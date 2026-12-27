@@ -1,8 +1,5 @@
 import type { IncomingHttpHeaders } from 'node:http';
 
-/** Pictures of boards must not stay in the browser for whoever uses it next. */
-export const forgetPictures = { 'clear-site-data': '"cache"' } as const;
-
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 
 /** Cookie that holds the session. Browsers accept its strict form only over HTTPS. */

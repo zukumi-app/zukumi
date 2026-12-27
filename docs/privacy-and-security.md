@@ -54,7 +54,7 @@ Zukumi loads nothing from other companies and has no trackers. The browser keeps
 - your last steps for “Undo”, in the open tab
 - colour scheme, recent commands, last choices for export, which hints you have seen
 
-Signing out removes all of this except language and colour scheme. The addresses of visited pages stay until the tab is closed.
+Signing out removes all of this except language and colour scheme. Pictures you have looked at also lie in the cache of the browser. Zukumi has them removed in the background after you sign out, which can take half a minute. If you close the browser before that, they stay until somebody signs in to Zukumi or joins as a guest in it, or until the browser removes them itself. Until then, somebody with access to your account on this computer could find them. The addresses of visited pages stay until the tab is closed.
 
 ## How it is protected
 

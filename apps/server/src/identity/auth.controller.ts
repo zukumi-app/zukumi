@@ -1,5 +1,16 @@
 import { setTimeout as pause } from 'node:timers/promises';
-import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import { demoSignInSchema, type DemoPerson, type DemoSignIn, type SignedIn } from '@zukumi/model';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ProblemException } from '../http/problem.ts';
@@ -10,7 +21,7 @@ import { IDENTITY_PROVIDER } from '../tokens.ts';
 import { demoPersons } from './demo-persons.ts';
 import type { IdentityProvider } from './identity-provider.ts';
 import { ownPathOf } from './return-path.ts';
-import { forgetPictures, SessionCookie } from './session-cookie.ts';
+import { SessionCookie } from './session-cookie.ts';
 import { CurrentSession, isFromTabOfAnother, SessionGuard } from './session.guard.ts';
 import { Sessions, sessionLifetimeSeconds, type Session } from './sessions.ts';
 
@@ -48,9 +59,7 @@ export class AuthController {
       throw new ProblemException('unknown_person');
     }
     await this.endPreviousSession(request);
-    // Also without a session before, because an expired one leaves no trace.
-    const cookie = this.cookie.write(token, sessionLifetimeSeconds);
-    reply.headers({ 'set-cookie': cookie, ...forgetPictures });
+    reply.header('set-cookie', this.cookie.write(token, sessionLifetimeSeconds));
     return { redirectTo: ownPathOf(signIn.returnTo) };
   }
 
@@ -66,7 +75,7 @@ export class AuthController {
       throw new ProblemException('signed_out');
     }
     await this.endPreviousSession(request);
-    reply.headers(this.farewell());
+    reply.header('set-cookie', this.cookie.remove());
   }
 
   @Post('logout-all')
@@ -77,11 +86,18 @@ export class AuthController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<void> {
     await this.sessions.endAll(session.person.id);
-    reply.headers(this.farewell());
+    reply.header('set-cookie', this.cookie.remove());
   }
 
-  private farewell(): Record<string, string> {
-    return { 'set-cookie': this.cookie.remove(), ...forgetPictures };
+  /**
+   * Pictures of boards must not stay in the browser for whoever uses it next. With a large cache, some
+   * browsers hold this answer back for seconds, so nothing else may depend on it.
+   */
+  @Post('forget-pictures')
+  @HttpCode(204)
+  @Header('clear-site-data', '"cache"')
+  forgetPictures(): void {
+    // The header says it all.
   }
 
   private checkLimits(address: string): void {

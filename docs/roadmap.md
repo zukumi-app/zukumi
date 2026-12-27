@@ -23,7 +23,7 @@ A version comes out when all of its points are done. There are no dates.
 
 ## State of the tests
 
-The last complete run on 27 December 2026 passed except for one browser test, which checked something a few milliseconds too early. The test is corrected and has passed since, the application is unchanged.
+The last complete run on 27 December 2026 passed except for one browser test, which checked something a few milliseconds too early. The test is corrected and has passed since. After that run, signing in and out was changed so that nobody waits for the browser to clear its cache. For this, the tests it concerns were run again, not all of them.
 
 | Tests                         | Number |
 | ----------------------------- | ------ |

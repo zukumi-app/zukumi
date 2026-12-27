@@ -11,7 +11,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ProblemException } from '../http/problem.ts';
 import { RequestLimits } from '../http/request-limits.ts';
 import { SchemaPipe } from '../http/schema.pipe.ts';
-import { forgetPictures, SessionCookie } from '../identity/session-cookie.ts';
+import { SessionCookie } from '../identity/session-cookie.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import { Sessions, type Session } from '../identity/sessions.ts';
 import { Invitations } from './invitations.ts';
@@ -59,9 +59,7 @@ export class InvitationsController {
     if (session !== null) {
       const previous = this.cookie.read(request.headers);
       if (previous !== null) await this.sessions.end(previous);
-      // Also without a session before, because an expired one leaves no trace.
-      const cookie = this.cookie.write(session.token, session.lifetimeSeconds);
-      reply.headers({ 'set-cookie': cookie, ...forgetPictures });
+      reply.header('set-cookie', this.cookie.write(session.token, session.lifetimeSeconds));
     }
     return { board };
   }

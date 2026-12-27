@@ -367,14 +367,15 @@ it.each([
   ['nobody is signed in, perhaps no longer', stranger],
   ['somebody else is signed in', () => server.signIn('jonas')],
 ])(
-  'ZUG-06: with a guest joining where %s should make the browser forget the pictures of others',
+  'ZUG-06: with a guest joining where %s should not keep them waiting until the browser has forgotten pictures',
   async (_, find) => {
     const { token } = await createLink(aylin, await aylin.createBoard());
     const visitor = await find();
 
-    const { headers } = await join(visitor, token, 'Robin Falk');
+    const { status, headers } = await join(visitor, token, 'Robin Falk');
 
-    expect(headers.get('clear-site-data')).toBe('"cache"');
+    expect(status).toBe(200);
+    expect(headers.get('clear-site-data')).toBeNull();
   },
 );
 
@@ -664,10 +665,9 @@ it('ZUG-06 AK9: with a guest leaving the board should end the session', async ()
   const copy = stranger();
   copy.cookie = guest.cookie;
 
-  const { headers } = await guest.request('POST', '/auth/logout');
+  await guest.request('POST', '/auth/logout');
 
   expect((await copy.request('GET', '/api/me')).status).toBe(401);
-  expect(headers.get('clear-site-data')).toBe('"cache"');
 });
 
 it('with a guest changing preferences should keep the others', async () => {
