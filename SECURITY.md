@@ -6,7 +6,7 @@ Please do not open a public issue. Use [this form](https://github.com/zukumi-app
 
 ## Supported versions
 
-There is no release yet. Until the first one, only the latest state of the main branch is supported. After that:
+Only the latest release gets security updates.
 
 | Version        | Security updates            |
 | -------------- | --------------------------- |

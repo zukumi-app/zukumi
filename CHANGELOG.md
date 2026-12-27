@@ -1,8 +1,10 @@
 # Changelog
 
-All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). No version has been released yet.
+All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.1.0] - 2026-12-27
+
+The first release.
 
 ### Added
 
@@ -26,4 +28,4 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Interface in English and German, light and dark scheme
 - Local stack with Docker Compose and fictional demo content
 
-[Unreleased]: https://github.com/zukumi-app/zukumi/commits/main
+[0.1.0]: https://github.com/zukumi-app/zukumi/releases/tag/v0.1.0
