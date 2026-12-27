@@ -2336,6 +2336,7 @@ async function start(element: HTMLElement): Promise<void> {
       changed: (ids) => {
         writing.changed(ids);
         authors.notice(ids);
+        pictures.changed(ids);
       },
       revertText: writing.revertText,
       write: writing.write,

@@ -1,9 +1,11 @@
 import type { Id } from '@zukumi/model';
 import { forgetHistories } from '../connection/tab-history';
 import { forgetInvitation } from '../joining/kept-invitation';
+import { forgetMemory } from './tab-memory';
 
 /** Removes what this tab has kept for the person, which would otherwise stay until it is closed. */
 export function forgetTabData(person: Id): void {
+  forgetMemory();
   forgetHistories(person);
   for (const key of Object.keys(sessionStorage)) {
     if (key.includes(person)) sessionStorage.removeItem(key);

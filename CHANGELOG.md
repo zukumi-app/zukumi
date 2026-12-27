@@ -12,6 +12,7 @@ Speed and fixes.
 - Favourites change at once and are saved in the background
 - The first page no longer waits until a language or colour scheme chosen before signing in has been saved
 - “New board” is there at once, even while the overview is still loading
+- Signing in and out, changing the person, joining as a guest and leaving no longer wait while the browser clears its cache. In Chromium, this could take up to nine seconds
 
 ### Fixed
 
@@ -22,6 +23,12 @@ Speed and fixes.
 - Joining with a link, exporting and the search for commands work when the storage of the browser is full
 - A request for access also reaches owners and administrators of the organisation who have only a smaller right on the board
 - In Firefox on narrow pages, nothing is missing from the bar during Incognito
+
+### Security
+
+- The browser no longer stores pictures of boards. The open tab keeps them in memory and gives them up when you sign out, lose access or a picture is hidden from you. Opening a board again loads them again
+- Signing out also removes the small pictures of the overview from the memory of the tab
+- If you used 0.1.0 on a shared computer, clear the cache of the browser once. That version stored pictures there, and they stay until the browser removes them
 
 ## [0.1.0] - 2026-12-27
 

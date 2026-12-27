@@ -53,8 +53,6 @@ export class MediaController {
     const tag = `"${checksum.toString('hex')}"`;
     reply.headers({
       etag: tag,
-      // The browser may keep the picture but has to ask each time, because the right can be gone.
-      'cache-control': 'private, no-cache',
       // Opened on its own, a picture must not be able to do anything.
       'content-security-policy': "default-src 'none'; sandbox",
       'cross-origin-resource-policy': 'same-origin',

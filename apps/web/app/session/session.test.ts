@@ -11,6 +11,7 @@ import {
   startSession,
   suggestLanguage,
 } from './session';
+import { whenPersonLeaves } from './tab-memory';
 
 vi.mock('../api/routes');
 
@@ -246,4 +247,15 @@ it('ZUG-03 AK2: with no answer about the session should keep what is known', asy
   await refreshSessionEnd();
 
   expect(currentMe.value).toEqual(before);
+});
+
+it('ZUG-03 AK2: with somebody else signing in on the same page should leave them nothing in memory', () => {
+  const forget = vi.fn();
+  const stop = whenPersonLeaves(forget);
+
+  forgetSession();
+  stop();
+  forgetSession();
+
+  expect(forget).toHaveBeenCalledOnce();
 });

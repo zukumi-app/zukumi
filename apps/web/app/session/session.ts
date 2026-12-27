@@ -4,6 +4,7 @@ import { actFor } from '../api/request';
 import * as routes from '../api/routes';
 import type { OwnKeys } from '../commands/own-keys';
 import { languageFor, offeredLanguage } from './language';
+import { forgetMemory } from './tab-memory';
 
 /** What the preferences act on, supplied by the framework. */
 export interface PreferenceTargets {
@@ -107,6 +108,7 @@ export async function refreshSessionEnd(): Promise<void> {
 }
 
 export function forgetSession(): void {
+  forgetMemory();
   me.value = null;
   actFor(null);
   saving = Promise.resolve();

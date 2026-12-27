@@ -187,7 +187,6 @@ export const channels: {
     // Before the session is gone, because the ways at the end follow this order.
     'POST /auth/logout-all': { atTheEnd: ask('POST /auth/logout-all') },
     'POST /auth/logout': { atTheEnd: ask('POST /auth/logout') },
-    'POST /auth/forget-pictures': { harmless: 'Answers nothing.' },
     'POST /api/invitations': { harmless: 'Only the name of a board and of whoever invites.' },
     'POST /api/invitations/accept': { harmless: 'Only the id of the board.' },
     'POST /api/guest': { harmless: 'Only the id of the board and a session.' },

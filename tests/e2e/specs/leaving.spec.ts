@@ -8,6 +8,8 @@ import {
   writeNotes,
   writingField,
 } from '../board-page.ts';
+import { clearingAnswers, isStored, lookAtPicture } from '../browser-cache.ts';
+import { inkOn } from '../pixels.ts';
 import { createBoard, openPage, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 
@@ -19,6 +21,12 @@ const mayStay = [
   'database zukumi-hidden-notes',
   'database zukumi-pictures',
 ];
+
+/** An invented picture: a plain red area of 60 by 40 pixels. */
+const redArea = Buffer.from(
+  'R0lGODlhPAAoAIAAAExpcbVBKyH5BAUAAAAALAAAAAA8ACgAAAIyjI+py+0Po5y02ouz3rz7D4biSJbmiabqyrbuC8fyTNf2jef6zvf+DwwKh8Si8YjUFQAAOw==',
+  'base64',
+);
 
 /** Whatever is left in any storage of the browser and is not expected there. */
 async function leftovers(page: Page): Promise<string[]> {
@@ -155,29 +163,68 @@ if (needsServer) {
     await expect(objectOn(other, 'Note, Straw: Bring the ladder')).toHaveCount(1);
   });
 
-  for (const [name, isAnswering] of [
-    ['takes long to forget the pictures', false],
-    ['cannot be asked to forget the pictures', true],
-  ] as const) {
-    test(`ZUG-03 AK1: with a browser that ${name} should sign out and in without waiting`, async ({
-      signIn,
-    }) => {
-      const page = await openPage(await signIn('mira'), '/');
-      let asked = 0;
-      await page.route('**/auth/forget-pictures', async (route) => {
-        asked += 1;
-        if (isAnswering) await route.abort();
-      });
+  test('ZUG-03 AK1: with signing out, signing in and changing the person should leave no picture and never have the browser clear its cache', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openPage(mira, '/');
+    const picture = await lookAtPicture(page, await createBoard(mira, baseURL, 'Tool wall'));
+    const clearing = clearingAnswers(mira);
 
-      await signOut(page);
-      await expect(page).toHaveURL(/sign-in/);
-      await expect.poll(() => asked).toBe(1);
-      await page.getByRole('button', { name: 'Aylin Torun' }).click();
+    await signOut(page);
+    await expect(page).toHaveURL(/sign-in/);
+    expect(await isStored(page, picture)).toBe(false);
+    await page.getByRole('button', { name: 'Aylin Torun' }).click();
+    await page.getByRole('button', { name: /Aylin Torun, settings/ }).click();
+    await page.getByRole('button', { name: 'Jonas Perlich' }).click();
 
-      await expect(page.getByRole('button', { name: /Aylin Torun, settings/ })).toBeVisible();
-      await expect.poll(() => asked).toBe(2);
+    await expect(page.getByRole('button', { name: /Jonas Perlich, settings/ })).toBeVisible();
+    // The boards are there, and with them every answer to signing in.
+    await expect(page.getByRole('heading', { level: 1, name: /Jonas/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'New board' })).toBeVisible();
+    await expect(page.getByRole('article').first()).toBeVisible();
+    expect(clearing).toEqual([]);
+  });
+
+  test('ZUG-03 AK1: with a picture shown on a board should not store it, and load it again after signing in', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Tool wall');
+    const page = await openBoardPage(mira, board);
+    await writeNotes(page, 'Bring the ladder');
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Insert more' }).click();
+    await page.getByRole('button', { name: 'Image', exact: true }).click();
+    await (await chooser).setFiles({ name: 'ladder.gif', mimeType: 'image/gif', buffer: redArea });
+    const picture = objectOn(page, /^Image/);
+    await expect(picture).toBeVisible();
+    await expect(statusLine(page, 'Saved')).toBeVisible();
+    const loaded: string[] = [];
+    page.on('response', (response) => {
+      const { pathname } = new URL(response.url());
+      const isPicture = pathname.startsWith(`/api/boards/${board}/media/`);
+      if (isPicture && response.status() === 200) loaded.push(pathname);
     });
-  }
+    // A place without its picture is grey.
+    const colour = async () => (await inkOn(picture)).colour;
+
+    await showBoard(page, board);
+    await expect.poll(colour).toBeGreaterThan(100);
+    expect(loaded).toHaveLength(1);
+    expect(await isStored(page, loaded[0] ?? '')).toBe(false);
+    await signOut(page);
+    await expect(page).toHaveURL(/sign-in/);
+    await page.getByRole('button', { name: 'Mira Sandhoff' }).click();
+    await overviewLoaded(page);
+    // Other tests have boards with the same name.
+    await page.locator(`a[href="/boards/${board}"]`).first().click();
+
+    await expect.poll(colour).toBeGreaterThan(100);
+    expect(loaded).toHaveLength(2);
+  });
 
   test('ZUG-02 AK3: with another person chosen should not pass on what the former one used', async ({
     signIn,

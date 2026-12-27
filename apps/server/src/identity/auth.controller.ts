@@ -1,16 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises';
-import {
-  Body,
-  Controller,
-  Get,
-  Header,
-  HttpCode,
-  Inject,
-  Post,
-  Req,
-  Res,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { demoSignInSchema, type DemoPerson, type DemoSignIn, type SignedIn } from '@zukumi/model';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ProblemException } from '../http/problem.ts';
@@ -87,17 +76,6 @@ export class AuthController {
   ): Promise<void> {
     await this.sessions.endAll(session.person.id);
     reply.header('set-cookie', this.cookie.remove());
-  }
-
-  /**
-   * Pictures of boards must not stay in the browser for whoever uses it next. With a large cache, some
-   * browsers hold this answer back for seconds, so nothing else may depend on it.
-   */
-  @Post('forget-pictures')
-  @HttpCode(204)
-  @Header('clear-site-data', '"cache"')
-  forgetPictures(): void {
-    // The header says it all.
   }
 
   private checkLimits(address: string): void {

@@ -1,5 +1,6 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { objectOn, writeNotes, writingField } from '../board-page.ts';
+import { clearingAnswers, isStored, lookAtPicture } from '../browser-cache.ts';
 import { expectAccessible, selectOption } from '../fixtures.ts';
 import { createBoard, openPage, test } from '../real-server.ts';
 import { endSoon } from '../session-end.ts';
@@ -56,31 +57,6 @@ async function copyLink(page: Page): Promise<string> {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   return pathname + hash;
-}
-
-/** Puts an invented picture on a board and looks at it once, so that the browser keeps it. */
-function keepPicture(page: Page, board: string): Promise<string> {
-  return page.evaluate(async (id) => {
-    const address = `/api/boards/${id}/media/${crypto.randomUUID()}`;
-    const canvas = new OffscreenCanvas(30, 20);
-    canvas.getContext('2d')?.fillRect(0, 0, 30, 20);
-    const body = await canvas.convertToBlob();
-    await fetch(address, { method: 'PUT', body });
-    await (await fetch(address)).blob();
-    return address;
-  }, board);
-}
-
-/** Whether the browser still has it, without asking the server. */
-function isKept(page: Page, address: string): Promise<boolean> {
-  return page.evaluate(
-    (path) =>
-      fetch(path, { cache: 'only-if-cached', mode: 'same-origin' }).then(
-        ({ ok }) => ok,
-        () => false,
-      ),
-    address,
-  );
 }
 
 /** On a board that is not empty, a note begins with its tool. */
@@ -168,33 +144,48 @@ if (needsServer) {
     const board = await createBoard(mira, baseURL, 'Tool wall');
     const link = await createLink(mira, baseURL, board);
     const page = await openPage(mira, `/boards/${board}`);
-    const picture = await keepPicture(page, board);
+    const picture = await lookAtPicture(page, board);
     // The browser drops the cookie by itself once its time is up.
     await mira.clearCookies({ name: 'zukumi_session' });
-    const before = await isKept(page, picture);
     await page.close();
+    const clearing = clearingAnswers(mira);
 
     const guest = await join(mira, link);
 
-    expect(before).toBe(true);
-    await expect.poll(() => isKept(guest, picture)).toBe(false);
+    expect(await isStored(guest, picture)).toBe(false);
+    expect(clearing).toEqual([]);
   });
 
-  test('ZUG-03: with another person chosen should forget the pictures of the former one, although the page starts afresh', async ({
+  test('ZUG-03: with a picture looked at should never store it, not even while the person is signed in', async ({
     signIn,
     baseURL,
   }) => {
     const mira = await signIn('mira');
     const page = await openPage(mira, '/');
-    const picture = await keepPicture(page, await createBoard(mira, baseURL, 'Tool wall'));
-    const before = await isKept(page, picture);
+
+    const picture = await lookAtPicture(page, await createBoard(mira, baseURL, 'Tool wall'));
+
+    // The files of the application may stay. They show that a stored answer would be found.
+    const script = await page.evaluate(() =>
+      document.querySelector('script[src]')?.getAttribute('src'),
+    );
+    expect(await isStored(page, script ?? '')).toBe(true);
+    expect(await isStored(page, picture)).toBe(false);
+  });
+
+  test('ZUG-03: with another person chosen should have no picture of the former one', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openPage(mira, '/');
+    const picture = await lookAtPicture(page, await createBoard(mira, baseURL, 'Tool wall'));
 
     await page.getByRole('button', { name: /settings and sign out/ }).click();
     await page.getByRole('button', { name: 'Aylin Torun' }).click();
 
     await expect(page.getByRole('button', { name: /Aylin Torun, settings/ })).toBeVisible();
-    expect(before).toBe(true);
-    await expect.poll(() => isKept(page, picture)).toBe(false);
+    expect(await isStored(page, picture)).toBe(false);
   });
 
   test('ZUG-06 AK4: with the link opened again should be the same guest without a name', async ({
@@ -377,11 +368,13 @@ if (needsServer) {
     await openMenu(guest);
     await guest.getByRole('button', { name: 'Leave board' }).click();
     await expect(guest.getByText('you need the link')).toBeVisible();
+    const clearing = clearingAnswers(guest.context());
 
     await guest.getByRole('button', { name: 'Leave board' }).click();
 
     await expect(guest.getByRole('heading', { name: 'You have left the board' })).toBeVisible();
     expect((await guest.context().request.get('/api/me')).status()).toBe(401);
+    expect(clearing).toEqual([]);
     const kept = await guest.evaluate(() => Object.keys(sessionStorage).join());
     expect(kept).not.toContain('zukumi-history');
     await expect(writingField(guest)).toHaveCount(0);

@@ -35,10 +35,7 @@ it('ZUG-06 AK1: with a name given should join as a guest and learn the board', a
   const joined = await joinAsGuest(wish);
 
   expect(joined).toEqual({ board });
-  expect(asked()).toMatchObject([
-    { method: 'POST', path: '/api/guest', body: wish },
-    { method: 'POST', path: '/auth/forget-pictures' },
-  ]);
+  expect(asked()).toMatchObject([{ method: 'POST', path: '/api/guest', body: wish }]);
 });
 
 it('ZUG-04 AK4: with somebody signed in should accept with the secret in the body only', async () => {
