@@ -24,7 +24,7 @@ A version comes out when all of its points are done. There are no dates.
 
 ## State of the tests
 
-In the last complete run on 27 December 2026, 2,811 of 2,822 browser tests and 1,731 of 1,736 drawing tests passed, and all others. Three of the failures were mistakes in the tests, now corrected. Two were about signing out from an overview with 1,457 boards on a busy machine. In the other eleven, Firefox crashed before a page was open, and we do not know why yet. Repeated on their own, all of them passed.
+In the last complete run on 27 December 2026, 2,811 of 2,822 browser tests and 1,731 of 1,736 drawing tests passed, and all others. Three of the failures were mistakes in the tests, now corrected. Two were about signing out from an overview with 1,457 boards on a busy machine. In ten of the other eleven, Firefox crashed before a page was open, and one ran out of time. We do not know why yet. Repeated on their own, all of them passed, but another test crashed once in the same way.
 
 After that run, pictures of boards were taken out of the cache of the browser. All unit tests, the tests of the server and leaks it concerns and 598 browser tests were run again for this, not all of them.
 
