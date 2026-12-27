@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "@fontsource-variable/figtree": "5.3.1",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@types/node": "catalog:",
     "@zukumi/design": "workspace:*",
     "@zukumi/engine": "workspace:*",
