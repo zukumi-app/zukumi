@@ -23,7 +23,7 @@ overrides:
 
 catalog:
   '@types/node': 26.6.12
-  fast-check: 4.11.0
+  fast-check: 5.0.1
   prosemirror-model: 1.25.13
   typescript: 6.0.3
   vitest: 5.1.2
