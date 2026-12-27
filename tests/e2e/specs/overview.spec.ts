@@ -122,6 +122,44 @@ test('BRD-02 AK1: with "New board" should create a named board and open it', asy
   expect(request?.body).toEqual({ name: 'Untitled board', language: 'en' });
 });
 
+test('BRD-02 AK1: with the list still on its way should offer both ways to a new board and create one', async ({
+  quietPage,
+  api,
+}) => {
+  const created = board(50, { name: 'Untitled board' });
+  const details = detailsOf(created);
+  const { promise: isWanted, resolve: letItCome } = Promise.withResolvers<undefined>();
+  api
+    .boards(board(1))
+    .on('POST /api/boards', () => ({ status: 201, body: details }))
+    .on('GET /api/boards/*', () => ({ body: details }));
+  await quietPage.route(/\/api\/boards(\?|$)/, async (route) => {
+    if (route.request().method() === 'GET') await isWanted;
+    await route.fallback();
+  });
+  await quietPage.goto('/');
+  await expect(quietPage.getByRole('button', { name: 'Start from a template' })).toBeVisible();
+
+  await quietPage.getByRole('button', { name: 'New board' }).click();
+
+  await expect(quietPage).toHaveURL(new RegExp(String(created.id)));
+  const answered = quietPage.waitForResponse(/\/api\/boards(\?|$)/);
+  letItCome(undefined);
+  await answered;
+});
+
+test('BRD-02: with no boards yet should leave the way to a new one to the note', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards();
+
+  await quietPage.goto('/');
+
+  await expect(quietPage.getByRole('button', { name: /first board/i })).toBeVisible();
+  await expect(quietPage.getByRole('button', { name: 'New board', exact: true })).toHaveCount(0);
+});
+
 test('SPR-04 AK2: with German active should name a new board in German', async ({
   quietPage,
   api,

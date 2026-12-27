@@ -55,15 +55,19 @@ function move(index: number, by: -1 | 1): void {
   order.value = [...ids, ...left.value];
 }
 
+const isApplied = shallowRef(false);
+
+/** Stays open if it fails, otherwise the order would have to be put together again. */
 async function apply(): Promise<void> {
   const ids = (what.value === 'draw' ? listed.value.slice(0, 1) : listed.value).map(({ id }) => id);
-  await attempt(() => workshop.change({ turns: { people: ids, position: 0 } }));
-  emit('close');
+  if (await attempt(() => workshop.change({ turns: { people: ids, position: 0 } }))) emit('close');
+  else isApplied.value = false;
 }
 </script>
 
 <template>
   <ArrangePanel
+    v-model:applied="isApplied"
     :title="text('turns.title')"
     :can-apply="listed.length > 0"
     @apply="apply"

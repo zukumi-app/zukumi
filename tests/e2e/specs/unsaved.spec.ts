@@ -75,6 +75,62 @@ if (needsServer) {
     await expect(objectOn(other, 'Note, Straw: Oneness')).toBeVisible();
   });
 
+  test('ZFL-13 AK4: with the storage of the tab full should still save every change', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Full'));
+    await page.evaluate(() => {
+      for (let size = 2 ** 23; size >= 1; size /= 2) {
+        try {
+          sessionStorage.setItem(`filler-${String(size)}`, 'x'.repeat(size));
+        } catch {
+          // The next half may still fit.
+        }
+      }
+    });
+
+    await writeNotes(page, 'One', 'Two');
+
+    await expect(statusLine(page, 'Saved')).toBeVisible();
+    await page.reload();
+    await expect(objectOn(page, 'Note, Straw: One')).toBeVisible();
+    await expect(objectOn(page, 'Note, Straw: Two')).toBeVisible();
+  });
+
+  test('ZFL-13 AK4: with a reload right after a step should still take it back', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Reloaded'));
+    await writeNotes(page, 'One');
+    await paint(page, 'Note, Straw: One', 'Mint');
+    await page.reload();
+    await expect(objectOn(page, 'Note, Mint: One')).toBeVisible();
+
+    await page.keyboard.press('ControlOrMeta+z');
+
+    await expect(objectOn(page, 'Note, Straw: One')).toBeVisible();
+  });
+
+  test('ZUG-03 AK1: with somebody else taking over right after a step should leave no steps in the tab', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Left'));
+    await writeNotes(page, 'One');
+    await page.getByRole('button', { name: /settings and sign out$/ }).click();
+    await page.getByRole('button', { name: 'Jonas Perlich' }).click();
+    await expect(page).toHaveURL('/');
+
+    const kept = await page.evaluate(() => Object.keys(sessionStorage).join());
+
+    expect(kept).not.toContain('zukumi-history');
+  });
+
   test('ZUS-05 AK2: with a kept text discarded should not show it again', async ({
     signIn,
     baseURL,

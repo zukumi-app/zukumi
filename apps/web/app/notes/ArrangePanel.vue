@@ -6,8 +6,8 @@ const { title, canApply } = defineProps<{ title: string; canApply: boolean }>();
 const emit = defineEmits<{ apply: []; close: [] }>();
 const text = useText();
 
-/** Enter in the last field and the button must not apply twice. */
-const isApplied = shallowRef(false);
+/** Enter in the last field and the button must not apply twice. Taken back if applying has failed. */
+const isApplied = defineModel<boolean>('applied', { default: false });
 
 function apply(): void {
   if (!canApply || isApplied.value) return;

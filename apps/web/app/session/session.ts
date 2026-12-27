@@ -9,6 +9,8 @@ import { languageFor, offeredLanguage } from './language';
 export interface PreferenceTargets {
   setLanguage(language: string): Promise<void>;
   setColorScheme(scheme: Preferences['colorScheme']): void;
+  /** A choice made before signing in could not be kept at the account. */
+  notKept(error: unknown): void;
 }
 
 const me = shallowRef<Me | null>(null);
@@ -25,8 +27,13 @@ export async function startSession(targets: PreferenceTargets): Promise<void> {
   actFor(loaded);
   const chosen = early.value;
   early.value = {};
-  if (Object.keys(chosen).length > 0) await changePreferences(chosen, targets);
-  else await applyPreferences(loaded.preferences, targets);
+  // No page has to wait until the choice is saved.
+  if (Object.keys(chosen).length > 0) {
+    changePreferences(chosen, targets).catch((error: unknown) => {
+      targets.notKept(error);
+    });
+  }
+  await applyPreferences(changed(loaded.preferences, chosen), targets);
 }
 
 /** One request after the other, so that of two changes the later one stays. */

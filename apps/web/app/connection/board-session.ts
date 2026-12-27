@@ -3,6 +3,7 @@ import {
   createBoardClient,
   createHistory,
   emptyTextField,
+  joinOutcomes,
   limits,
   plainText,
   needsDecision,
@@ -51,6 +52,7 @@ import { PresentPeople } from './present-people';
 import type { ServerClock } from '../workshop/server-clock';
 import type { HiddenStorage, StoredHiddenNote } from '../rounds/hidden-storage';
 import type { QueueChange, QueueStorage, StoredText } from './queue-storage';
+import type { HistoryStore } from './tab-history';
 import { untilLoaded, type AskAgain } from '../loading/retry';
 import { offlineAfter, saveStatus, type SaveStatus } from './save-status';
 import { transactionParts } from './transaction-parts';
@@ -71,8 +73,7 @@ export interface SessionPorts {
   /** Only after a second failure. The board goes on working meanwhile, but without a connection. */
   readonly askAgain: AskAgain;
   explainRefusal(): Promise<FinalReason | null>;
-  /** Undo steps that survive a reload of the page. */
-  readonly historyStore: { read(): string | undefined; write(history: string): void };
+  readonly historyStore: HistoryStore;
   /** Tells when everybody sees what the server has announced for later. */
   readonly clock: Pick<ServerClock, 'at'>;
   newId(): Id;
@@ -334,6 +335,8 @@ export class BoardSession {
       unnamed: (notes) => {
         this.#forgetSelection(notes);
         this.#history.forget(notes);
+        // The steps stored so far would still name them, even if the page breaks down now.
+        this.#ports.historyStore.writeNow((most) => this.#history.serialize(most));
         this.#events.unnamed(notes);
       },
       late: (note, step) => {
@@ -359,6 +362,7 @@ export class BoardSession {
     clearTimeout(this.#statusTimer);
     for (const timer of this.#reveals) clearTimeout(timer);
     this.#connection.stop();
+    this.#ports.historyStore.close();
     void this.#saving.finally(() => {
       this.#ports.storage.close();
       this.#ports.hiddenStorage.close();
@@ -613,17 +617,17 @@ export class BoardSession {
     if (isHiding && open.some(({ op }) => op === 'create')) this.#events.addedOpenly();
     const named = onlyIf.filter((id) => !this.isHidden(id));
     const condition = named.length === 0 ? {} : { onlyIf: named };
-    for (const part of transactionParts(open)) {
-      const own = texts.filter(({ object }) =>
-        part.some((operation) => operation.object === object),
-      );
-      const { queued, outcome } = this.#client.submit(
+    const parts = transactionParts(open).map((part) => {
+      const named = new Set(part.map(({ object }) => object));
+      return this.#client.submit(
         { id: this.#ports.newId(), operations: part, ...condition },
-        own,
+        texts.filter(({ object }) => named.has(object)),
         this.#connection.state.type === 'live',
       );
-      this.#store({ put: [queued] });
-      this.#take(outcome);
+    });
+    if (parts.length > 0) {
+      this.#store({ put: parts.map(({ queued }) => queued) });
+      this.#take(joinOutcomes(parts.map(({ outcome }) => outcome)));
     }
     this.#send();
   }
@@ -635,7 +639,7 @@ export class BoardSession {
       const operations = [...action.operations, ...this.#textOperations(action.texts)];
       if (operations.length > 0) this.#submit(operations, action.texts);
     }
-    this.#ports.historyStore.write(this.#history.serialize());
+    this.#storeHistory();
     if (action !== null) this.#events.stepped();
     return action;
   }
@@ -835,7 +839,7 @@ export class BoardSession {
     });
     const seq = Math.max(...created.map(({ createdSeq }) => createdSeq));
     this.#history.settle({ id: '', operations }, { ...savedAtOnce, seq });
-    this.#ports.historyStore.write(this.#history.serialize());
+    this.#storeHistory();
     this.#events.stepped();
   }
 
@@ -935,7 +939,7 @@ export class BoardSession {
     if (changed.size > 0) this.#events.changed(changed);
     this.#recordArrived();
     for (const { reason } of rejected) this.#events.rejected(reason);
-    this.#ports.historyStore.write(this.#history.serialize());
+    this.#storeHistory();
   }
 
   /** Everybody sees it in the same moment, whenever it has arrived. */
@@ -973,6 +977,10 @@ export class BoardSession {
     // Together, so that a refused text is never in neither place.
     this.#store({ ...change, keep, forget });
     this.#update({ keptTexts: [...rest, ...keep] });
+  }
+
+  #storeHistory(): void {
+    this.#ports.historyStore.write((most) => this.#history.serialize(most));
   }
 
   #store(change: QueueChange): void {

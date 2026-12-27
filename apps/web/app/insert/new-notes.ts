@@ -1,7 +1,7 @@
 import { tokens } from '@zukumi/design';
 import type { ObjectTemplate } from '@zukumi/engine';
 import {
-  holderAt,
+  holderFinder,
   newObject,
   objectSize,
   orderRun,
@@ -54,6 +54,7 @@ export function newNotes(
     }),
   );
   const orders = orderRun(above, null, placed.length);
+  const holderOf = holderFinder(view);
   return placed.map(({ text, box }, index) => {
     const object = newId();
     const props = {
@@ -61,7 +62,7 @@ export function newNotes(
       x: box.x,
       y: box.y,
       order: orders[index] ?? '',
-      parent: holderAt(box, new Set([object]), view),
+      parent: holderOf(box, new Set([object])),
     };
     return { operation: { op: 'create', object, kind: 'note', props }, texts: { text } };
   });

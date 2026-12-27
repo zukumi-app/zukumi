@@ -1369,6 +1369,63 @@ it.each([
   },
 );
 
+const setRoleOfJonas = (role: string) =>
+  ask(mira, 'PATCH', `/api/organization/accounts/${accountOf('jonas')}`, { role });
+
+/** Jonas belongs to the administration, but not to the team. He may only view the board as an entry says. */
+async function movedWithEntry(team: Id): Promise<Id> {
+  const board = await aylin.createBoard();
+  await aylin.share(board, accountOf('jonas'), 'view');
+  const { status } = await move(aylin, board, { type: 'team', team, project: null });
+  expect(status).toBe(200);
+  return board;
+}
+
+async function promotedAfterEntry(team: Id): Promise<Id> {
+  await setRoleOfJonas('member');
+  const board = await createBoard(aylin, team);
+  await aylin.share(board, accountOf('jonas'), 'view');
+  await setRoleOfJonas('admin');
+  return board;
+}
+
+it.each([
+  ['on a board that moved to the team later', movedWithEntry],
+  ['from before the person joined the administration', promotedAfterEntry],
+])(
+  'ZUG-13 AK2: with full access of the administration through a smaller entry %s should tell them as well as the member who can decide',
+  async (_case, arrange) => {
+    const team = await createTeam(aylin);
+    await putMember(aylin, team, 'emil');
+    const board = await arrange(team);
+    await ask(aylin, 'PATCH', `/api/boards/${board}/access`, { memberDefault: 'full' });
+    await blockAylin();
+    const jonas = await server.signIn('jonas');
+
+    await ask(lotte, 'POST', '/api/access-requests', { board });
+
+    await vi.waitUntil(async () => (await toldAbout(board)).length > 0);
+    expect(await rightOf(jonas, board)).toBe('full');
+    expect((await toldAbout(board)).toSorted()).toEqual(
+      [accountOf('emil'), accountOf('jonas')].toSorted(),
+    );
+    const { items } = await jonas.get('/api/me/notifications', notificationPageSchema);
+    expect(items).toMatchObject([
+      { kind: 'access_requested', request: expect.any(String) as unknown },
+    ]);
+  },
+);
+
+it('ZUG-13 AK2: with only one of the administration able to decide should not tell the others that nobody can', async () => {
+  const board = await movedWithEntry(await createTeam(aylin));
+  await blockAylin();
+
+  await ask(lotte, 'POST', '/api/access-requests', { board });
+
+  await vi.waitUntil(async () => (await toldAbout(board)).length > 0);
+  expect(await toldAbout(board)).toEqual([accountOf('jonas')]);
+});
+
 it('ZUG-13 AK2: with a new member who can decide by default should not show the request to the administration any more', async () => {
   const team = await createTeam(aylin);
   const board = await createBoard(aylin, team);

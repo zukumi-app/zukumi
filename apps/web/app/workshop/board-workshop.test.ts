@@ -21,7 +21,11 @@ vi.mock('./routes');
 const board = 'board';
 const mira: PersonRef = { id: 'mira', name: 'Mira', color: 'ocean', label: null };
 const jonas: PersonRef = { id: 'jonas', name: 'Jonas', color: 'copper', label: null };
-const targets = { setLanguage: () => Promise.resolve(), setColorScheme: () => undefined };
+const targets = {
+  setLanguage: () => Promise.resolve(),
+  setColorScheme: () => undefined,
+  notKept: () => undefined,
+};
 
 let page: EventTarget;
 let right: ReturnType<typeof shallowRef<Right>>;

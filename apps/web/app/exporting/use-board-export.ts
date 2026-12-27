@@ -118,7 +118,8 @@ export function useBoardExport({
       showNotice({ text: text('exporting.finished') });
       return true;
     } catch (error) {
-      fail(error);
+      // Closing takes the pictures away from a file that is still being made.
+      if (!isClosed) fail(error);
       return false;
     } finally {
       working.value = null;

@@ -102,12 +102,7 @@ void load();
         <TeamNav />
         <div class="flex flex-wrap items-center gap-4">
           <h1 ref="heading" tabindex="-1" class="text-display">{{ greeting }}</h1>
-          <!-- Keeps its room while the list loads, so that nothing moves afterwards. -->
-          <div
-            v-if="mayCreate"
-            class="flex flex-wrap gap-2 md:ms-auto"
-            :class="{ invisible: list.state !== 'ready' }"
-          >
+          <div v-if="mayCreate" class="flex flex-wrap gap-2 md:ms-auto">
             <UButton
               color="neutral"
               variant="outline"
@@ -116,8 +111,9 @@ void load();
             >
               <template #leading><AppIcon name="template" /></template>
             </UButton>
+            <!-- Keeps its room, so that the one beside it does not move. -->
             <UButton
-              v-if="!isEmpty"
+              :class="{ invisible: isEmpty }"
               :label="text('overview.newBoard')"
               :disabled="isCreating"
               @click="create()"

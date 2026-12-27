@@ -114,7 +114,12 @@ export {
   type RefusedHiddenNote,
   type WaitingHiddenNote,
 } from './client/hidden-notes.ts';
-export { type KeptText, type Outcome, type SettledTransaction } from './client/outcome.ts';
+export {
+  joinOutcomes,
+  type KeptText,
+  type Outcome,
+  type SettledTransaction,
+} from './client/outcome.ts';
 export { joinParts, needsDecision, type OwnText, type QueuedTransaction } from './client/queue.ts';
 export {
   inkColors,
@@ -293,6 +298,7 @@ export {
 export {
   hasPlaceFromOthers,
   holderAt,
+  holderFinder,
   holdersOfUnchangeable,
   layerOrder,
   newHolders,

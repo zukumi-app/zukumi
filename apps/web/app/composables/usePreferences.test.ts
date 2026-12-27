@@ -17,6 +17,7 @@ beforeEach(() => {
   colorMode.preference = 'system';
   forgetSession();
   vi.mocked(routes.loadMe).mockResolvedValue({ role: 'member', preferences } as Me);
+  vi.stubGlobal('useProblemText', () => () => 'the usual words');
   vi.stubGlobal('useColorMode', () => colorMode);
   vi.stubGlobal('useNuxtApp', () => ({
     $areas: {

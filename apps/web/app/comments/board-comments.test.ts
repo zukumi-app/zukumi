@@ -324,6 +324,21 @@ it('ZUS-07 AK3: with a comment deleted should bring it back with "Undo"', async 
   );
 });
 
+it('ZUS-07 AK3: with "Undo" pressed while something else is being sent should still bring the comment back', async () => {
+  const comments = await openThread();
+  server.restoreComment.mockResolvedValue(thread({ version: 2 }));
+  await comments.remove('comment');
+  server.startThread.mockReturnValue(new Promise(() => undefined));
+  comments.begin(middle);
+  void comments.send(words('Who has the key?'));
+
+  showNotice.mock.calls[0]?.[0].action?.run();
+
+  await vi.waitFor(() => {
+    expect(comments.threads.value?.size).toBe(1);
+  });
+});
+
 it('ZUS-07 AK3: with a thread resolved should close it, take its pin away and open it again with "Undo"', async () => {
   const comments = await openThread();
   let version = 1;

@@ -12,7 +12,11 @@ const member = { role: 'member', board: null, preferences } as Me;
 const guest = { role: 'link_guest', board, preferences } as Me;
 
 const navigateTo = vi.fn((target: unknown) => target);
-const targets = { setLanguage: vi.fn(async () => undefined), setColorScheme: vi.fn() };
+const targets = {
+  setLanguage: vi.fn(async () => undefined),
+  setColorScheme: vi.fn(),
+  notKept: vi.fn(),
+};
 
 beforeEach(() => {
   vi.resetAllMocks();

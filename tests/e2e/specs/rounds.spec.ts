@@ -920,6 +920,30 @@ if (needsServer) {
     await expect(objectOn(page, new RegExp(secret))).toHaveCount(1);
   });
 
+  test('BAR-04: with 390 px and the part about the round arriving late should still show it', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await mira.newPage();
+    await page.setViewportSize({ width: 390, height: 780 });
+    const released = Promise.withResolvers<undefined>();
+    await page.route('**/_nuxt/*.js', async (route) => {
+      const response = await route.fetch();
+      const body = await response.text();
+      if (body.includes('rounds.goOn')) await released.promise;
+      await route.fulfill({ response, body });
+    });
+    await showBoard(page, await createBoard(mira, baseURL, 'Late'));
+    await openStart(page);
+    await dialog(page).getByRole('button', { name: 'Start', exact: true }).click();
+    await expect(strip(page)).toContainText('Incognito', longWait);
+
+    released.resolve(undefined);
+
+    await expect(strip(page).getByRole('button', { name: 'Who sees what' })).toBeVisible();
+  });
+
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`BAR-04, BAR-08 AK1: with 390 px and the ${colorScheme} scheme should fit and be accessible`, async ({
       signIn,

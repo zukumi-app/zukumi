@@ -6,7 +6,11 @@ import { wayBackToBoard } from './link-guest';
 
 vi.mock('../api/routes');
 
-const targets = { setLanguage: async () => undefined, setColorScheme: () => undefined };
+const targets = {
+  setLanguage: async () => undefined,
+  setColorScheme: () => undefined,
+  notKept: () => undefined,
+};
 
 async function signInWith(board: string | null): Promise<void> {
   vi.mocked(routes.loadMe).mockResolvedValue({ board, preferences: { language: 'en' } } as Me);

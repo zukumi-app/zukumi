@@ -48,6 +48,11 @@ const hasActs = computed(
     mayControl && ((strip.value?.step ?? null) !== null || (strip.value?.time ?? null) !== null),
 );
 
+/** Nothing but what acts on the time, which a narrow strip only shows on demand. */
+const hasOnlyControls = computed(
+  () => !isOpen.value && ((strip.value?.step ?? null) === null || state.value === null),
+);
+
 const observer = new ResizeObserver(() => {
   if (brief.value === null || isOpen.value) return;
   isCut.value = brief.value.scrollHeight > brief.value.clientHeight + 1;
@@ -154,9 +159,14 @@ onBeforeUnmount(() => {
     <!-- One line for both, so that a round takes two at most where there is room. -->
     <div
       v-if="hasActs || $slots.round"
-      class="more flex flex-wrap items-center justify-center gap-x-4"
+      class="flex flex-wrap items-center justify-center gap-x-4"
+      :class="{ 'on-demand': hasOnlyControls && !$slots.round }"
     >
-      <div v-if="hasActs" class="acts flex flex-wrap items-center justify-center">
+      <div
+        v-if="hasActs"
+        class="flex flex-wrap items-center justify-center"
+        :class="{ 'on-demand': hasOnlyControls }"
+      >
         <NextStepButton v-if="strip.step && state" :workshop="workshop" :agenda="state.agenda" />
         <TimeControls
           v-if="strip.time"
@@ -215,8 +225,7 @@ onBeforeUnmount(() => {
   }
 
   .controls:not(.open),
-  .acts:has(> .controls:only-child:not(.open)),
-  .more:has(> .acts:only-child > .controls:only-child:not(.open)) {
+  .on-demand {
     display: none;
   }
 }

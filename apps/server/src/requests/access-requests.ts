@@ -214,7 +214,10 @@ function administratorsOfTeam(database: Database, board: Id): Promise<{ account:
     .execute();
 }
 
-/** Of the team or the project. What they may do comes from the default of the board or the project. */
+/**
+ * Of the team, the project or the board. What they may do comes from the default of the board, the
+ * project or their role in the organization.
+ */
 function membersOf(database: Database, board: Id): Promise<{ account: Id }[]> {
   return database
     .selectFrom('board')
@@ -226,6 +229,14 @@ function membersOf(database: Database, board: Id): Promise<{ account: Id }[]> {
       database
         .selectFrom('board')
         .innerJoin('project_access as entry', 'entry.project_id', 'board.project_id')
+        .select('entry.account_id as account')
+        .where('board.id', '=', board)
+        .where('board.trashed_at', 'is', null),
+    )
+    .union(
+      database
+        .selectFrom('board')
+        .innerJoin('board_access as entry', 'entry.board_id', 'board.id')
         .select('entry.account_id as account')
         .where('board.id', '=', board)
         .where('board.trashed_at', 'is', null),

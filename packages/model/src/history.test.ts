@@ -312,6 +312,19 @@ it('with a stored history should undo the same step', () => {
   expect(restored.undo(view([moved]))).toEqual(movedNote().undo(view([moved])));
 });
 
+it('ZFL-13 AK4: with more steps than there is room for should store the newest ones', () => {
+  const history = movedNote();
+  const moves = [other, testId(3)].map((object) => ({ op: 'delete' as const, object }));
+  for (const move of moves) history.record(step({ undo: [move], redo: [move] }));
+
+  const stored = JSON.parse(history.serialize(4)) as { undo: HistoryStep[]; own: object };
+
+  expect(stored.undo.map(({ undo }) => undo)).toEqual(moves.map((move) => [move]));
+  expect(stored.own).toEqual({});
+  expect(createHistory(history.serialize(1)).undo(view([moved]))).toBeNull();
+  expect(history.serialize(6)).toBe(history.serialize());
+});
+
 it('with a stored deletion should still know that it was an own one', () => {
   const restored = createHistory(deletedNote().serialize());
 

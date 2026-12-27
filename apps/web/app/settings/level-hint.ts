@@ -1,3 +1,5 @@
+import { remember } from '../session/remember';
+
 const key = 'zukumi-more-used';
 const usesBeforeHint = 3;
 
@@ -12,6 +14,6 @@ export function suggestsLevel(
 ): boolean {
   if (isShown) return false;
   const uses = (Number(storage.getItem(key)) || 0) + 1;
-  storage.setItem(key, String(uses));
+  remember(storage, key, String(uses));
   return uses >= usesBeforeHint;
 }

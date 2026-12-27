@@ -7,6 +7,7 @@ import * as laterParts from '../later/parts.ts';
 import { inReadingOrder } from '../scene/reading-order.ts';
 import { Scene, type SceneObject, type TextTools } from '../scene/scene.ts';
 import type { Face } from '../text/styled.ts';
+import { LONGEST_WORK, Turns } from './turns.ts';
 import { voteMark } from './vote-mark.ts';
 
 export type ExportTarget =
@@ -62,8 +63,6 @@ provideLaterParts(laterParts);
 
 /** Free room around the objects, so that shadows and wide lines are not cut off. */
 const MARGIN = 24;
-/** Milliseconds of work, after which the board gets its turn again. */
-const LONGEST_WORK = 10;
 
 /** Draws parts of a board the way it is now, apart from the canvas on the screen. */
 export class BoardDrawing {
@@ -82,16 +81,20 @@ export class BoardDrawing {
 
   /** Null if there is nothing to draw. */
   async draw(target: ExportTarget): Promise<Drawing | null> {
-    while (this.#scene.route(LONGEST_WORK)) await turnOfOthers();
+    const turns = new Turns();
+    while (this.#scene.route(LONGEST_WORK)) await turns.pass();
     const frame = target.type === 'frame' ? this.#scene.get(target.frame) : undefined;
     const entries = this.#entriesOf(target, frame);
     const around = union(entries.map(({ extent }) => grow(extent, MARGIN)));
     if (around === null || (target.type === 'frame' && frame === undefined)) return null;
     const view = target.type === 'area' ? target.area : (frame?.rect ?? around);
-    await this.#layOut(entries);
-    const groups = entries.map((entry) =>
-      entry === frame ? withoutText(this.#scene.groupOf(entry)) : this.#scene.groupOf(entry),
-    );
+    const groups: DrawGroup[] = [];
+    for (const entry of entries) {
+      this.#scene.layOut(entry);
+      const group = this.#scene.groupOf(entry);
+      groups.push(entry === frame ? withoutText(group) : group);
+      if (turns.isOver) await turns.pass();
+    }
     const title = frame === undefined ? null : textOf(this.#scene.groupOf(frame));
     const marks = entries.flatMap(({ object, rect }) => {
       const votes = this.#tools.votes?.get(object.id);
@@ -134,16 +137,6 @@ export class BoardDrawing {
       return holder !== undefined && isChosen(holder);
     };
     return this.#scene.layers.filter(({ object }) => isChosen(object));
-  }
-
-  async #layOut(entries: readonly SceneObject[]): Promise<void> {
-    let start = performance.now();
-    for (const entry of entries) {
-      this.#scene.layOut(entry);
-      if (performance.now() - start < LONGEST_WORK) continue;
-      await turnOfOthers();
-      start = performance.now();
-    }
   }
 
   #readingOf(objects: readonly BoardObject[], groups: readonly DrawGroup[]): ReadingItem[] {
@@ -189,10 +182,4 @@ function textOf({ items }: DrawGroup): string | null {
 /** The title stands above its frame, so it would lie outside of the picture. */
 function withoutText(group: DrawGroup): DrawGroup {
   return { ...group, items: group.items.filter(({ type }) => type !== 'text') };
-}
-
-function turnOfOthers(): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve);
-  });
 }

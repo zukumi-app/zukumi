@@ -4,6 +4,7 @@ import type { Drawing } from './drawing.ts';
 import type { Look } from './look.ts';
 import { printScale, type Sheet } from './paper.ts';
 import { type PictureScale, pictureSize } from './picture-size.ts';
+import { Turns } from './turns.ts';
 
 export interface PictureOptions extends Look {
   /** Without one, whatever lies behind the picture shines through. */
@@ -21,7 +22,7 @@ export async function toPng(
 ): Promise<Blob> {
   const canvas = tools.document.createElement('canvas');
   const size = pictureSize(drawing.view, scale);
-  drawOn(canvas, drawing, { ...options, ...size }, tools);
+  await drawInTurns(canvas, drawing, { ...options, ...size }, tools);
   return blobOf(canvas, 'image/png');
 }
 
@@ -35,19 +36,41 @@ export async function toSheetPicture(
   const canvas = tools.document.createElement('canvas');
   const groups = drawing.groups.filter(({ bounds }) => intersects(bounds, view));
   const size = pictureSize(view, printScale(sheet));
-  drawOn(canvas, { ...drawing, view, groups }, { ...options, ...size }, tools);
+  await drawInTurns(canvas, { ...drawing, view, groups }, { ...options, ...size }, tools);
   return blobOf(canvas, 'image/png');
 }
 
-/** Fills a canvas with a drawing. The scale says how many pixels a unit of the board gets. */
+/** The scale says how many pixels a unit of the board gets. */
+type SizedOptions = PictureOptions & {
+  readonly width: number;
+  readonly height: number;
+  readonly scale: number;
+};
+
+/** The same as below for large canvases, while the page goes on. */
+async function drawInTurns(
+  canvas: HTMLCanvasElement,
+  drawing: Drawing,
+  options: SizedOptions,
+  tools: CanvasTools,
+): Promise<void> {
+  drawOn(canvas, { ...drawing, groups: [] }, options, tools);
+  const { view } = drawing;
+  const { scale, ...look } = options;
+  const context = contextOf(canvas);
+  const painter = new CanvasPainter(look, tools);
+  const turns = new Turns();
+  for (const group of drawing.groups) {
+    if (turns.isOver) await turns.pass();
+    painter.paint(context, [group], { view, scale, background: false });
+  }
+}
+
+/** Fills a canvas with a drawing. */
 export function drawOn(
   canvas: HTMLCanvasElement,
   { view, groups }: Drawing,
-  options: PictureOptions & {
-    readonly width: number;
-    readonly height: number;
-    readonly scale: number;
-  },
+  options: SizedOptions,
   tools: CanvasTools,
 ): void {
   const { width, height, scale, background, ...look } = options;

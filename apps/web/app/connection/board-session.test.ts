@@ -985,6 +985,38 @@ it('ZUS-04 AK4: with the overruled changes read should not name them again', asy
   expect(offline.session.state.overruled).toEqual([]);
 });
 
+it('Q-05: with a change of several transactions should show and store it once, and save all of it', async () => {
+  const { session, events, queue } = await openTab(server);
+  await pass();
+  const save = vi.spyOn(queue, 'save');
+  events.changed.mockClear();
+  const objects = Array.from({ length: 2 * limits.textUpdatesPerTransaction + 1 }, () => newId());
+  const content = contentOf('Saw');
+
+  session.perform({
+    operations: [
+      ...objects.map((object) => ({
+        ...{ op: 'create' as const, object, kind: 'note' as const },
+        props: noteProps(),
+      })),
+      ...objects.map((object) => ({
+        ...{ op: 'text' as const, object, field: 'text', generation: object },
+        update: textUpdateFrom(content, emptyTextField(object)),
+      })),
+    ],
+    texts: objects.map((object) => ({ object, field: 'text', content })),
+  });
+
+  expect(events.changed.mock.calls).toEqual([[new Set(objects)]]);
+  expect(save.mock.calls.map(([{ put = [] }]) => put.length)).toEqual([3]);
+  await pass(2_000);
+  const saved = [...server.board.state.objects.values()];
+  expect(saved.map(({ texts }) => plainText(texts.text?.content ?? contentOf('')))).toEqual(
+    objects.map(() => 'Saw'),
+  );
+  expect(queue.queued.size).toBe(0);
+});
+
 it('ZFL-13: with a gesture that changes nothing should leave nothing to undo', async () => {
   const { session, events } = await openTab(server);
 

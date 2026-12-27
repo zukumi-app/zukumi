@@ -3,7 +3,7 @@ import { failureCode } from '../api/request';
 import { loadDocument } from '../api/board-content';
 import { loadBoard, loadMe } from '../api/routes';
 import { loadEngineParts } from '../board/engine-parts';
-import { BoardSession, type SessionEvents, type SessionPorts } from './board-session';
+import { BoardSession, type SessionEvents } from './board-session';
 import { openBrowserQueue } from './browser-queue';
 import type { FinalReason, OpenSocket } from './live-connection';
 import type { AskAgain } from '../loading/retry';
@@ -11,6 +11,7 @@ import type { ServerClock } from '../workshop/server-clock';
 import { openBrowserHiddenNotes } from '../rounds/browser-hidden-notes';
 import { noHiddenStorage } from '../rounds/hidden-storage';
 import { noStorage } from './queue-storage';
+import { TabHistory, type HistoryStore } from './tab-history';
 
 export interface BoardAddress {
   readonly board: Id;
@@ -47,7 +48,7 @@ export async function openBoard(
       loadHiding: () => import('../rounds/hidden-writing'),
       askAgain,
       explainRefusal: () => explainRefusal(board, person),
-      historyStore: storage === noStorage ? noHistory : historyOf(person, board),
+      historyStore: storage === noStorage ? noHistory : new TabHistory(person, board),
       clock,
       newId: () => crypto.randomUUID(),
       random: () => Math.random(),
@@ -76,26 +77,12 @@ async function loadWithParts(board: Id): Promise<BoardDocument> {
   return document;
 }
 
-const noHistory: SessionPorts['historyStore'] = {
+const noHistory: HistoryStore = {
   read: () => undefined,
   write: () => undefined,
+  writeNow: () => undefined,
+  close: () => undefined,
 };
-
-/** Survives a reload of the same tab. */
-function historyOf(person: Id, board: Id): SessionPorts['historyStore'] {
-  const key = `zukumi-history/${person}/${board}`;
-  return {
-    read: () => sessionStorage.getItem(key) ?? undefined,
-    write: (history) => {
-      try {
-        sessionStorage.setItem(key, history);
-      } catch {
-        // Full storage must not stop the change itself. An outdated history would undo the wrong steps.
-        sessionStorage.removeItem(key);
-      }
-    },
-  };
-}
 
 /** A refused upgrade looks like a lost network, but the board itself tells the difference. */
 async function explainRefusal(board: Id, person: Id): Promise<FinalReason | null> {

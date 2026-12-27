@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import type { Id, PersonRef, WorkshopState } from '@zukumi/model';
+import type { Id, PersonRef, ToolName, WorkshopState } from '@zukumi/model';
+import { useChoices } from '~/api/use-choices';
 import AppIcon from '~/look/AppIcon.vue';
+import { showNotice } from '~/notice/notices';
 import PresentationStart from '~/presentation/PresentationStart.vue';
 import type { Presentation } from '~/presentation/use-presentation';
 import type { Voting } from '~/votes/use-voting';
@@ -15,7 +17,7 @@ import TimerStart from './TimerStart.vue';
 import ToolChoice from './ToolChoice.vue';
 import WorkshopButton from './WorkshopButton.vue';
 import NextStepButton from './NextStepButton.vue';
-import { useAttempt } from './use-attempt';
+import { useAttempt, useWorkshopProblemText } from './use-attempt';
 import type { Workshop } from './use-workshop';
 
 /** Everything the moderator needs. Others who may moderate find out here who is in charge. */
@@ -55,6 +57,7 @@ const {
 const emit = defineEmits<{ leave: [to: WorkshopExit] }>();
 const text = useText();
 const { isBusy, attempt } = useAttempt();
+const explain = useWorkshopProblemText();
 
 const isOpen = shallowRef(false);
 /** What is being prepared takes the place of the menu. */
@@ -72,6 +75,18 @@ watch(isOpen, (opens) => {
   frames.value = framesOf();
 });
 const moderation = computed(() => moderationOf(state, own, powers));
+
+const toolChoices = useChoices(
+  (_key, tools: ToolName[] | null) => workshop.change({ tools }),
+  (error) => {
+    showNotice({ text: explain(error) });
+  },
+);
+/** What has just been chosen counts at once, because the next choice adds to it. */
+const tools = computed(() => {
+  const waiting = toolChoices.waiting('tools');
+  return waiting === undefined ? state.tools : waiting;
+});
 /**
  * Needed less often than what starts something. Calling everybody is there with nobody to call as
  * well, because somebody who arrives must not move the buttons below.
@@ -205,10 +220,7 @@ defineExpose({
           <div class="flex flex-col gap-3 border-t border-line pt-4">
             <template v-if="powers.mayControl">
               <BriefField :workshop="workshop" :brief="state.brief" />
-              <ToolChoice
-                :tools="state.tools"
-                @change="attempt(() => workshop.change({ tools: $event }))"
-              />
+              <ToolChoice :tools="tools" @change="toolChoices.choose('tools', $event)" />
             </template>
             <section class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="text-label">{{ text('agenda.title') }}</h2>

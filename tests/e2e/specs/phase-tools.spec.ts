@@ -34,6 +34,34 @@ if (needsServer) {
     await expect(toolbar(other).getByRole('button', { name: 'Shape' })).toBeVisible();
   });
 
+  test('WRK-02 AK2: with a second tool chosen before the first is saved should give the others both', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
+    const board = await createBoard(mira, baseURL, 'Quickly', aylin);
+    const host = await openBoardPage(mira, board);
+    await writeNotes(host, 'Start');
+    const other = await openBoardPage(aylin, board);
+    await expect(objectOn(other, 'Note, Straw: Start')).toBeVisible();
+    const { promise: isAllowed, resolve: allow } = Promise.withResolvers<undefined>();
+    await host.route(`**/api/boards/${board}/workshop`, async (route) => {
+      if (route.request().method() === 'PATCH') await isAllowed;
+      await route.continue();
+    });
+    await host.getByRole('button', { name: 'Workshop', exact: true }).click();
+    await host.getByRole('combobox', { name: 'Tools for everyone' }).click();
+    await host.getByRole('option', { name: 'Note' }).click();
+
+    await host.getByRole('option', { name: 'Text' }).click();
+
+    await expect(host.getByRole('option', { selected: true })).toHaveText(['Note', 'Text']);
+    allow(undefined);
+    await expect(toolbar(other).getByRole('button', { name: 'Shape' })).toHaveCount(0);
+    await expect(toolbar(other).getByRole('button', { name: /^Note/ })).toBeVisible();
+    await expect(toolbar(other).getByRole('button', { name: /^Text/ })).toBeVisible();
+  });
+
   test('WRK-02 AK2: with the phase for notes over should go back to selecting', async ({
     signIn,
     baseURL,

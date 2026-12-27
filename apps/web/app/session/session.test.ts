@@ -16,7 +16,11 @@ vi.mock('../api/routes');
 
 const preferences = { language: null, colorScheme: 'system', showOwnPointer: true } as Preferences;
 const me = { role: 'member', preferences } as Me;
-const targets = { setLanguage: vi.fn(async () => undefined), setColorScheme: vi.fn() };
+const targets = {
+  setLanguage: vi.fn(async () => undefined),
+  setColorScheme: vi.fn(),
+  notKept: vi.fn(),
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -104,6 +108,29 @@ it('SPR-02 AK2: with a language chosen before signing in should save it at the a
 
   expect(routes.savePreferences).toHaveBeenCalledExactlyOnceWith({ language: 'en' });
   expect(currentMe.value?.preferences.language).toBe('en');
+});
+
+it('SPR-02 AK2: with a choice made before signing in should open the page without waiting for it to be saved', async () => {
+  vi.mocked(routes.savePreferences).mockReturnValue(new Promise(() => undefined));
+  await changePreferences({ language: 'en', colorScheme: 'dark' }, targets);
+
+  await startSession(targets);
+
+  expect(currentMe.value?.preferences).toMatchObject({ language: 'en', colorScheme: 'dark' });
+  expect(targets.setLanguage).toHaveBeenLastCalledWith('en');
+  expect(targets.setColorScheme).toHaveBeenLastCalledWith('dark');
+});
+
+it('SPR-02 AK2: with a choice made before signing in that cannot be saved should open the page and say so', async () => {
+  vi.mocked(routes.savePreferences).mockRejectedValue(new Error('offline'));
+  await changePreferences({ colorScheme: 'dark' }, targets);
+
+  await startSession(targets);
+
+  await vi.waitFor(() => {
+    expect(targets.notKept).toHaveBeenCalledExactlyOnceWith(new Error('offline'));
+  });
+  expect(currentMe.value?.preferences.colorScheme).toBe('system');
 });
 
 it('PER-06 AK1: with another colour scheme should apply it before it is saved', async () => {

@@ -68,6 +68,24 @@ it('OBJ-05 AK1: with a copy placed in a frame should belong to it', () => {
   expect(operations[0]).toMatchObject({ props: { parent: frame.id } });
 });
 
+it('Q-05: with many objects copied should go through the board no more often than with one', () => {
+  const objects = Array.from({ length: 20 }, (_, index) =>
+    boardObject('shape', { x: index * 200 }, { id: id(1000 + index) }),
+  );
+  const timesFor = (copied: readonly BoardObject[]): number => {
+    const view = viewOf(...objects);
+    let times = 0;
+    const ids = () => {
+      times += 1;
+      return view.ids();
+    };
+    copiesOf(copied, options({ ...view, ids }));
+    return times;
+  };
+
+  expect(timesFor(objects)).toBe(timesFor(objects.slice(0, 1)));
+});
+
 it('with a frame copied should select the frame and not its content', () => {
   const frame = boardObject('frame', {}, { id: id(9) });
   const held = boardObject('shape', { x: 10, y: 10, parent: frame.id }, { id: id(1) });

@@ -113,6 +113,35 @@ it('with an own change should show it before any answer', () => {
   });
 });
 
+it('Q-02: with an own change confirmed as it was should name nothing to draw again', () => {
+  const client = clientWith();
+  client.submit(transaction(first, setX(5)), [], true);
+
+  const confirmed = client.receive({ type: 'entries', entries: [entry(11, first, savedX(5))] });
+  const settled = receiveResults(client, accepted(first, 11));
+
+  expect([confirmed.changed.size, settled.changed.size]).toEqual([0, 0]);
+  expect(client.get(note)?.changedSeqs).toMatchObject({ x: 11 });
+});
+
+it('Q-02: with an own change refused should name the object to draw again', () => {
+  const client = clientWith();
+  client.submit(transaction(first, setX(5)), [], true);
+
+  const outcome = receiveResults(client, rejected(first));
+
+  expect(outcome.changed).toEqual(new Set([note]));
+});
+
+it('ZUS-01 AK2: with the value somebody else has saved already on the board should still name the object', () => {
+  const client = clientWith();
+  client.submit(transaction(first, setX(5)), [], true);
+
+  const outcome = client.receive({ type: 'entries', entries: [entry(11, foreign, savedX(5))] });
+
+  expect(outcome.changed).toEqual(new Set([note]));
+});
+
 it('with stored changes should show and send them again after loading', () => {
   const client = clientWith();
   const { queued } = client.submit(transaction(first, setX(5)), [], true);

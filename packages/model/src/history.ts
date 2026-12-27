@@ -101,8 +101,11 @@ export interface History {
   redo(view: HistoryView): HistoryAction | null;
   /** Drops every step that names one of the objects. */
   forget(objects: ReadonlySet<Id>): void;
-  /** Without texts: the editor forgets its steps on reloading, and all others can be very large. */
-  serialize(): string;
+  /**
+   * Without texts: the editor forgets its steps on reloading, and all others can be very large. In each
+   * direction only the newest steps that have at most so many operations together.
+   */
+  serialize(most?: number): string;
 }
 
 /** A stored history that is damaged or outdated is worth less than a working page: it starts empty. */
@@ -266,9 +269,9 @@ class BoardHistory implements History {
     }
   }
 
-  serialize(): string {
-    const undo = this.#undo.flatMap(stored);
-    const redo = this.#redo.flatMap(stored);
+  serialize(most = Infinity): string {
+    const undo = newest(this.#undo.flatMap(stored), most);
+    const redo = newest(this.#redo.flatMap(stored), most);
     const objects = new Set(
       [...undo, ...redo].flatMap((step) => step.undo.map(({ object }) => object)),
     );
@@ -479,6 +482,16 @@ function joined(first: HistoryStep, second: HistoryStep): HistoryStep {
     redo: [...first.redo, ...second.redo],
     selectAfter: second.selectAfter,
   };
+}
+
+/** They come last. None is left out in between, because each one builds on those before. */
+function newest(steps: StoredHistory['undo'], most: number): StoredHistory['undo'] {
+  let room = most;
+  const firstLeftOut = steps.findLastIndex(({ undo, redo }) => {
+    room -= undo.length + redo.length;
+    return room < 0;
+  });
+  return steps.slice(firstLeftOut + 1);
 }
 
 /** Only steps that outlive the page as a whole. Half of one would bring back labels without texts. */

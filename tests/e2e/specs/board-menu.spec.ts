@@ -169,6 +169,28 @@ if (needsServer) {
     ).toBeVisible();
   });
 
+  test('BRD-08 AK1: with a favourite on a slow server should show it at once and take it back if it fails', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Repair café'));
+    const { promise: isWanted, resolve: letCome } = Promise.withResolvers<undefined>();
+    await page.route('**/favorite', async (route) => {
+      await isWanted;
+      await route.abort();
+    });
+    await (await inBoardMenu(page, 'Add to favourites', { within: 'Board' })).click();
+
+    await expect(
+      await inBoardMenu(page, 'Remove from favourites', { within: 'Board' }),
+    ).toBeVisible();
+    await expect(page.getByText('one of your favourites now')).toHaveCount(0);
+
+    letCome(undefined);
+    await expect(page.getByRole('menuitem', { name: 'Add to favourites' })).toBeVisible();
+  });
+
   test('BRD-08 AK2: with the details open should tell what is known about the board, but nobody who worked on it', async ({
     signIn,
     baseURL,

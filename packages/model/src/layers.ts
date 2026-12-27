@@ -84,8 +84,17 @@ export function holderAt(
   objects: DocumentView,
   height?: MeasuredHeight,
 ): Id | null {
+  return holderFinder(objects, height)(rect, moved);
+}
+
+/** The same for many rectangles on one board, which is only searched for frames once. */
+export function holderFinder(
+  objects: DocumentView,
+  height?: MeasuredHeight,
+): (rect: Rect, moved: ReadonlySet<Id>) => Id | null {
   const get = objects.get.bind(objects);
-  return innermost(rect, moved, holdersOf(all(objects), get, height), get);
+  const holders = holdersOf(all(objects), get, height);
+  return (rect, moved) => innermost(rect, moved, holders, get);
 }
 
 /**

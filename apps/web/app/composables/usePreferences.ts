@@ -1,4 +1,5 @@
 import type { Language, PreferencesPatch } from '@zukumi/model';
+import { showNotice } from '../notice/notices';
 import {
   changePreferences,
   startSession,
@@ -14,6 +15,7 @@ export function usePreferences(): {
 } {
   const { $areas, $i18n } = useNuxtApp();
   const colorMode = useColorMode();
+  const problemText = useProblemText();
   const targets: PreferenceTargets = {
     setLanguage: async (language) => {
       const locale = language as typeof $i18n.locale.value;
@@ -25,6 +27,9 @@ export function usePreferences(): {
     },
     setColorScheme: (scheme) => {
       colorMode.preference = scheme;
+    },
+    notKept: (error) => {
+      showNotice({ text: problemText(error) });
     },
   };
   return {

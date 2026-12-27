@@ -35,6 +35,19 @@ export interface Outcome {
   held: { readonly until: string; readonly ids: ReadonlySet<Id> } | null;
 }
 
+/** What several calls in a row have changed, to be dealt with once. */
+export function joinOutcomes(parts: readonly Outcome[]): Outcome {
+  return {
+    changed: new Set(parts.flatMap(({ changed }) => [...changed])),
+    settled: parts.flatMap(({ settled }) => settled),
+    requeued: parts.flatMap(({ requeued }) => requeued),
+    overruled: mergeOverruled(parts.flatMap(({ overruled }) => overruled)),
+    rejected: parts.flatMap(({ rejected }) => rejected),
+    keptTexts: parts.flatMap(({ keptTexts }) => keptTexts),
+    held: parts.findLast(({ held }) => held !== null)?.held ?? null,
+  };
+}
+
 /** Joins what several transactions report about the same object. */
 export function mergeOverruled(parts: readonly Overruled[]): Overruled[] {
   const merged = new Map<string, Overruled>();

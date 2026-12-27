@@ -224,6 +224,22 @@ it('with the dialog closed before the export is open should close it at once', a
   expect(result.source.value).toBeNull();
 });
 
+it('with the dialog closed while a file is made should not report that its pictures are gone', async () => {
+  const making = Promise.withResolvers<Blob>();
+  create.mockReturnValue(making.promise);
+  const { save, hasFailed } = await ready();
+  const saving = save('png', drawings(null), look);
+  await vi.waitUntil(() => create.mock.calls.length > 0);
+  mounted?.unmount();
+  mounted = undefined;
+
+  making.reject(new DOMException('The image is closed', 'InvalidStateError'));
+
+  await expect(saving).resolves.toBe(false);
+  expect(hasFailed.value).toBe(false);
+  expect(reported).not.toHaveBeenCalled();
+});
+
 it('with the dialog closed while a file is made should not save it any more', async () => {
   const making = Promise.withResolvers<Blob>();
   create.mockReturnValue(making.promise);

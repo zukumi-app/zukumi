@@ -50,6 +50,7 @@ beforeEach(() => {
   stored = new Map();
   vi.stubGlobal('WebSocket', FakeSocket);
   vi.stubGlobal('location', { href: 'https://board.example/boards/1' });
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
   vi.stubGlobal('sessionStorage', {
     getItem: (key: string) => stored.get(key) ?? null,
     setItem: (key: string, value: string) => stored.set(key, value),
@@ -338,6 +339,7 @@ it('ZFL-15 AK4: with the storage of the tab full should still send every change 
   const sent = FakeSocket.last.send.mock.calls.map(([text]) => text).join(' ');
   expect(sent).toContain(first);
   expect(session.state.waitingObjects).toBe(2);
+  await vi.advanceTimersByTimeAsync(1_000);
   expect(stored.size).toBe(0);
   session.stop();
 });

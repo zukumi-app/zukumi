@@ -17,6 +17,7 @@ import {
   type ResultsMessage,
 } from '../protocol.ts';
 import { plainText } from '../rich-text.ts';
+import { isSameValue } from '../values.ts';
 import { addSavedWrites } from '../writes.ts';
 import { visibleObject, waitingChanges } from './layers.ts';
 import { mergeOverruled, type KeptText, type Outcome, type SettledTransaction } from './outcome.ts';
@@ -74,6 +75,8 @@ interface Waiting {
 
 interface Report {
   readonly changed: Set<Id>;
+  /** What own transactions name. Mostly it looks the same once the server has confirmed them. */
+  readonly touched: Set<Id>;
   readonly settled: SettledTransaction[];
   readonly requeued: Set<Waiting>;
   readonly overruled: Overruled[];
@@ -227,7 +230,8 @@ class LayeredBoard implements BoardClient {
     }
     for (const entry of news) {
       const ids = entry.operations.map(objectIdOf);
-      for (const id of ids) report.changed.add(id);
+      const own = this.#waiting.get(entry.transaction);
+      for (const id of ids) (own === undefined ? report.changed : report.touched).add(id);
       if (entry.shownAt !== undefined) this.#hold(ids, entry.shownAt, report);
       applyEntryTo(
         {
@@ -240,7 +244,6 @@ class LayeredBoard implements BoardClient {
         entry,
       );
       this.stand = { epoch: this.stand.epoch, seq: entry.seq };
-      const own = this.#waiting.get(entry.transaction);
       if (own !== undefined) {
         own.isApplied = true;
         touch(report, own.queued.transaction);
@@ -404,23 +407,29 @@ class LayeredBoard implements BoardClient {
   }
 
   #finish(report: Report): Outcome {
-    for (const id of this.#heldUntil.keys()) report.changed.delete(id);
+    const { changed } = report;
+    const concerned = new Set([...changed, ...report.touched]);
+    for (const id of this.#heldUntil.keys()) {
+      changed.delete(id);
+      concerned.delete(id);
+    }
     const queue = [...this.#waiting.values()].filter(({ isApplied }) => !isApplied);
     const changes = waitingChanges(
       queue.map(({ queued }) => queued),
-      report.changed,
+      concerned,
     );
-    for (const id of report.changed) {
+    for (const id of concerned) {
       const object = visibleObject(
         this.#confirmed.get(id),
         this.#deleted.get(id),
         changes.get(id) ?? [],
       );
+      if (!changed.has(id) && !looksSame(this.#visible.get(id), object)) changed.add(id);
       if (object === undefined) this.#visible.delete(id);
       else this.#visible.set(id, object);
     }
     return {
-      changed: report.changed,
+      changed,
       settled: report.settled,
       requeued: [...report.requeued]
         .map(({ queued }) => queued)
@@ -448,6 +457,7 @@ function deletionsWithoutEffect({ operations }: Transaction, result: Transaction
 function newReport(changed: Iterable<Id> = []): Report {
   return {
     changed: new Set(changed),
+    touched: new Set(),
     settled: [],
     requeued: new Set(),
     overruled: [],
@@ -458,5 +468,13 @@ function newReport(changed: Iterable<Id> = []): Report {
 }
 
 function touch(report: Report, { operations }: Transaction): void {
-  for (const { object } of operations) report.changed.add(object);
+  for (const { object } of operations) report.touched.add(object);
+}
+
+/** Whether two versions differ at most in the numbers of their changes. */
+function looksSame(before: BoardObject | undefined, after: BoardObject | undefined): boolean {
+  const numbers = { createdSeq: 0, changedSeqs: {} };
+  return before === undefined || after === undefined
+    ? before === after
+    : isSameValue({ ...before, ...numbers }, { ...after, ...numbers });
 }
