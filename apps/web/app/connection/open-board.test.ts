@@ -53,6 +53,7 @@ beforeEach(() => {
   vi.stubGlobal('sessionStorage', {
     getItem: (key: string) => stored.get(key) ?? null,
     setItem: (key: string, value: string) => stored.set(key, value),
+    removeItem: (key: string) => stored.delete(key),
   });
   vi.mocked(openBrowserQueue).mockResolvedValue(new MemoryQueue());
   vi.mocked(loadDocument).mockResolvedValue({ epoch, seq: 0, objects: [] });
@@ -318,5 +319,25 @@ it('ZFL-15 AK4: with no storage in the browser should still send every change', 
     transactions: [{ operations: [{ object }] }],
   });
   expect(events.storageFailed).toHaveBeenCalledTimes(1);
+  session.stop();
+});
+
+it('ZFL-15 AK4: with the storage of the tab full should still send every change and keep no outdated steps', async () => {
+  stored.set(`zukumi-history/${person}/${board}`, '[]');
+  const session = await open();
+  greet();
+  const [first, second] = [newId(), newId()];
+  vi.spyOn(sessionStorage, 'setItem').mockImplementation(() => {
+    throw new DOMException('full', 'QuotaExceededError');
+  });
+
+  for (const object of [first, second]) {
+    session.perform({ operations: [{ op: 'create', object, kind: 'note', props: noteProps() }] });
+  }
+
+  const sent = FakeSocket.last.send.mock.calls.map(([text]) => text).join(' ');
+  expect(sent).toContain(first);
+  expect(session.state.waitingObjects).toBe(2);
+  expect(stored.size).toBe(0);
   session.stop();
 });

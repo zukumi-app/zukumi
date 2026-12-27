@@ -177,7 +177,24 @@ if (needsServer) {
     const guest = await join(mira, link);
 
     expect(before).toBe(true);
-    expect(await isKept(guest, picture)).toBe(false);
+    await expect.poll(() => isKept(guest, picture)).toBe(false);
+  });
+
+  test('ZUG-03: with another person chosen should forget the pictures of the former one, although the page starts afresh', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openPage(mira, '/');
+    const picture = await keepPicture(page, await createBoard(mira, baseURL, 'Tool wall'));
+    const before = await isKept(page, picture);
+
+    await page.getByRole('button', { name: /settings and sign out/ }).click();
+    await page.getByRole('button', { name: 'Aylin Torun' }).click();
+
+    await expect(page.getByRole('button', { name: /Aylin Torun, settings/ })).toBeVisible();
+    expect(before).toBe(true);
+    await expect.poll(() => isKept(page, picture)).toBe(false);
   });
 
   test('ZUG-06 AK4: with the link opened again should be the same guest without a name', async ({

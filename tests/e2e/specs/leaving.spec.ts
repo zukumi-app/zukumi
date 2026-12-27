@@ -155,6 +155,30 @@ if (needsServer) {
     await expect(objectOn(other, 'Note, Straw: Bring the ladder')).toHaveCount(1);
   });
 
+  for (const [name, isAnswering] of [
+    ['takes long to forget the pictures', false],
+    ['cannot be asked to forget the pictures', true],
+  ] as const) {
+    test(`ZUG-03 AK1: with a browser that ${name} should sign out and in without waiting`, async ({
+      signIn,
+    }) => {
+      const page = await openPage(await signIn('mira'), '/');
+      let asked = 0;
+      await page.route('**/auth/forget-pictures', async (route) => {
+        asked += 1;
+        if (isAnswering) await route.abort();
+      });
+
+      await signOut(page);
+      await expect(page).toHaveURL(/sign-in/);
+      await expect.poll(() => asked).toBe(1);
+      await page.getByRole('button', { name: 'Aylin Torun' }).click();
+
+      await expect(page.getByRole('button', { name: /Aylin Torun, settings/ })).toBeVisible();
+      await expect.poll(() => asked).toBe(2);
+    });
+  }
+
   test('ZUG-02 AK3: with another person chosen should not pass on what the former one used', async ({
     signIn,
     baseURL,

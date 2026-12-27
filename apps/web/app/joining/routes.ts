@@ -6,14 +6,17 @@ import {
   type Joined,
 } from '@zukumi/model';
 import { request } from '../api/request';
+import { forgetPictures } from '../api/routes';
 
 /** The secret travels in the body, because addresses end up in logs. */
 export function openInvitation(token: string): Promise<Invitation> {
   return request(invitationSchema, '/api/invitations', { method: 'POST', body: { token } });
 }
 
-export function joinAsGuest(body: GuestJoin): Promise<Joined> {
-  return request(joinedSchema, '/api/guest', { method: 'POST', body });
+export async function joinAsGuest(body: GuestJoin): Promise<Joined> {
+  const joined = await request(joinedSchema, '/api/guest', { method: 'POST', body });
+  forgetPictures();
+  return joined;
 }
 
 /** For everyone the server already knows: accounts, and guests who come back. */

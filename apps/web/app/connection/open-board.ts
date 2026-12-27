@@ -87,7 +87,12 @@ function historyOf(person: Id, board: Id): SessionPorts['historyStore'] {
   return {
     read: () => sessionStorage.getItem(key) ?? undefined,
     write: (history) => {
-      sessionStorage.setItem(key, history);
+      try {
+        sessionStorage.setItem(key, history);
+      } catch {
+        // Full storage must not stop the change itself. An outdated history would undo the wrong steps.
+        sessionStorage.removeItem(key);
+      }
     },
   };
 }

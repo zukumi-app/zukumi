@@ -101,12 +101,20 @@ it('with a sign-in should give a new cookie that scripts cannot read', async () 
   );
 });
 
-it('ZUG-03: with a sign-in should make the browser forget the pictures of whoever was there before', async () => {
+it('ZUG-03: with nobody signed in any more should still make the browser forget the pictures of boards', async () => {
+  const { status, headers } = await new Client(server.url).request('POST', '/auth/forget-pictures');
+
+  expect(status).toBe(204);
+  expect(headers.get('clear-site-data')).toBe('"cache"');
+  expect(headers.get('set-cookie')).toBeNull();
+});
+
+it('ZUG-03: with a sign-in should not keep the person waiting until the browser has forgotten the pictures', async () => {
   const { headers } = await new Client(server.url).request('POST', '/auth/demo', {
     body: { person: 'mira' },
   });
 
-  expect(headers.get('clear-site-data')).toBe('"cache"');
+  expect(headers.get('clear-site-data')).toBeNull();
 });
 
 it('with another person signing in should end the previous session', async () => {
@@ -204,13 +212,13 @@ it('ZUG-03 AK1: with a sign-out should end this session only', async () => {
 });
 
 it.each(['/auth/logout', '/auth/logout-all'])(
-  'ZUG-03: with a sign-out through %s should make the browser forget the pictures of boards',
+  'ZUG-03: with a sign-out through %s should not keep the person waiting until the browser has forgotten the pictures',
   async (path) => {
     const client = await server.signIn('emil');
 
     const { headers } = await client.request('POST', path);
 
-    expect(headers.get('clear-site-data')).toBe('"cache"');
+    expect(headers.get('clear-site-data')).toBeNull();
     expect(headers.get('set-cookie')).toContain('Max-Age=0');
   },
 );

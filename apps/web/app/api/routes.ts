@@ -38,11 +38,25 @@ export async function loadDemoPersons(): Promise<DemoPerson[]> {
 /** Signs in and names the page to continue with. */
 export async function signInAs(body: DemoSignIn): Promise<string> {
   const { redirectTo } = await request(signedInSchema, '/auth/demo', { method: 'POST', body });
+  forgetPictures();
   return redirectTo;
 }
 
-export function signOut(everywhere: boolean): Promise<void> {
-  return command(everywhere ? '/auth/logout-all' : '/auth/logout', { method: 'POST' });
+export async function signOut(everywhere: boolean): Promise<void> {
+  await command(everywhere ? '/auth/logout-all' : '/auth/logout', { method: 'POST' });
+  forgetPictures();
+}
+
+/**
+ * Makes the browser forget the pictures it has kept, for whoever uses it next. With a large cache that
+ * takes seconds, so nobody waits for it, and it goes on while the page changes.
+ */
+export function forgetPictures(): void {
+  // An own signal lifts the usual time limit, which clearing a large cache can exceed.
+  const { signal } = new AbortController();
+  command('/auth/forget-pictures', { method: 'POST', outlivesPage: true, signal }).catch(() => {
+    // Nobody can see them without the right, and the next sign-in here tries again.
+  });
 }
 
 export function loadMe(): Promise<Me> {
