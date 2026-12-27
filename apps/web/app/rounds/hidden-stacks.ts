@@ -1,4 +1,4 @@
-import type { Id, Operation, Point } from '@zukumi/model';
+import { toCoordinate, type Id, type Operation, type Point } from '@zukumi/model';
 
 /** Far enough apart to see every note. */
 const beside = 20;
@@ -41,7 +41,12 @@ export function placesOutside(
     [...stacks].flatMap(([stack, { x, y }]) =>
       (byStack.get(stack) ?? []).map(({ id }, index): [Id, LoosePlace] => [
         id,
-        { x: x + index * beside, y: y + index * beside, parent: null, rank: null },
+        {
+          x: toCoordinate(x + index * beside),
+          y: toCoordinate(y + index * beside),
+          parent: null,
+          rank: null,
+        },
       ]),
     ),
   );

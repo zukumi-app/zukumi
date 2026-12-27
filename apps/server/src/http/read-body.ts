@@ -34,5 +34,8 @@ export async function readBody(
     throw error;
   } finally {
     clearTimeout(timer);
+    // Lets go of the body, so that somebody else can read the rest. While a part is awaited, that comes
+    // first, so nobody waits for this.
+    void parts.return?.();
   }
 }

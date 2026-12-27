@@ -1,5 +1,7 @@
 import { Logger } from '@nestjs/common';
+import { limits } from '@zukumi/model';
 import type { FastifyInstance } from 'fastify';
+import { discardRest } from './discard-rest.ts';
 import { isOwnHost, isSameOrigin } from './origin.ts';
 import { ProblemException } from './problem.ts';
 
@@ -7,6 +9,9 @@ import { ProblemException } from './problem.ts';
 const personalPaths = ['/api/', '/auth/'];
 
 export const readingMethods: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** Whoever sends a picture that is a little too large still gets the answer. */
+const largestRest = { bytes: limits.imageBytes, milliseconds: 3_000 };
 
 const securityHeaders = {
   'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
@@ -39,6 +44,12 @@ export function addRequestHooks(server: FastifyInstance, publicOrigin: URL): voi
     if (isForeign || (!readingMethods.has(request.method) && !isSameOrigin(request.headers))) {
       throw new ProblemException('foreign_origin');
     }
+  });
+
+  // The entry shares its connections to the server between people, so a rest must never stay in one.
+  server.addHook('onSend', async ({ raw }, reply) => {
+    if (reply.statusCode < 400 || (await discardRest(raw, largestRest))) return;
+    reply.header('connection', 'close');
   });
 
   server.addHook('onResponse', async (request, reply) => {

@@ -73,6 +73,14 @@ async function leaveTraces(page: Page): Promise<void> {
   expect(await leftovers(page)).toContain('localStorage zukumi-palette');
 }
 
+/** Firefox reports parts it was still loading when the page went away. A long list has one of them. */
+async function overviewLoaded(page: Page): Promise<void> {
+  await expect(page.getByRole('heading', { name: 'Tool wall' }).first()).toBeVisible();
+  const lists = page.getByRole('heading', { name: 'All boards' });
+  const choices = page.getByRole('combobox', { name: 'Show' });
+  await expect.poll(async () => (await lists.count()) - (await choices.count())).toBe(0);
+}
+
 async function signOut(page: Page): Promise<void> {
   await page.getByRole('button', { name: /settings and sign out/ }).click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
@@ -138,6 +146,7 @@ if (needsServer) {
     await expect(page).toHaveURL(/sign-in/);
     await page.getByRole('button', { name: 'Mira Sandhoff' }).click();
     await expect(page.getByRole('button', { name: /Mira Sandhoff, settings/ })).toBeVisible();
+    await overviewLoaded(page);
 
     await showBoard(page, board);
 

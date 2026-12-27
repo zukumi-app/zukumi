@@ -19,7 +19,9 @@ export type LateStep =
 
 /** What to do with a version that has reached the server after the reveal. */
 export function lateStep(note: StoredHiddenNote, board: DocumentView): LateStep {
-  const { draft, names, wasSaved } = note;
+  const { draft, names, wasSaved, addedAs } = note;
+  // The answer to an earlier attempt to add it may have been lost.
+  if (addedAs !== null && board.get(addedAs) !== undefined) return { type: 'nothing' };
   const isEmpty = isEmptyDraft(draft);
   const isRevealed = wasSaved || board.get(draft.id) !== undefined;
   if (isEmpty && !isRevealed) return { type: 'nothing' };

@@ -140,6 +140,39 @@ test('OBJ-07: with a picture in the care of another tab should know about it unt
   expect(await isKept()).toBe(false);
 });
 
+test('OBJ-07: with objects refused for a lost picture should know them after a reload, and bring back no finished picture', async ({
+  openPage,
+}) => {
+  const page = await openPage();
+  await put(page, 11, 12);
+  await page.evaluate(
+    async ([lost, finished]) => {
+      const refused = [{ type: 'replace' as const, object: 'copy' }];
+      await storage.remember(lost, refused);
+      await storage.remove(finished);
+      await storage.remember(finished, refused);
+    },
+    [id(11), id(12)] as const,
+  );
+
+  await page.reload();
+  const loaded = await page.evaluate(
+    async ([person, place]) => {
+      const found: unknown[] = [];
+      const opened = await tested.openBrowserPictures(person, place);
+      await opened.load(({ media, refused, blob }) => {
+        found.push({ media, refused, size: blob.size });
+      });
+      return found;
+    },
+    [mira, board] as const,
+  );
+
+  expect(loaded).toEqual([
+    { media: id(11), refused: [{ type: 'replace', object: 'copy' }], size: id(11).length },
+  ]);
+});
+
 test('with a person signed out should keep nothing of them', async ({ openPage }) => {
   const page = await openPage();
   await put(page, 11);

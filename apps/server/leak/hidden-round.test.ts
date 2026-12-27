@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { boardEventPageSchema } from '@zukumi/model';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { isOpenToLinkGuests } from '../src/identity/link-guest-routes.ts';
+import { boardRequests, isBoardRoute, type BoardRequest } from '../test/support/board-requests.ts';
 import { newNote } from '../test/support/changes.ts';
+import { isAllowed, type withRights } from '../test/support/club.ts';
 import { accountOf } from '../test/support/server.ts';
 import { afterReveal, channels, routesToThings, type Channel, type Exercise } from './channels.ts';
 import { Scene, writingPerson, type HiddenRound } from './support/scene.ts';
@@ -76,6 +79,34 @@ function silentWays(scene: Scene): string[] {
     'harmless' in channel || answered.has(name) || name in onlyRefused ? [] : [name],
   );
 }
+
+const standings: Readonly<Record<string, (typeof withRights)[number]>> = {
+  ...{ mira: 'full', jonas: 'edit', lotte: 'guest', emil: 'view', guest: 'guest' },
+};
+
+/** Name people, so they rest for everybody until the round is off. */
+const restingReads: readonly string[] = [
+  'GET /api/boards/:board/reactions/:object',
+  'GET /api/boards/:board/objects/:object/info',
+];
+
+/** Whoever may read what of the board while a round is on, by the table of the requirement. */
+function readersOf(route: string): string[] {
+  if (restingReads.includes(route)) return [];
+  const requests = isBoardRoute(route)
+    ? new Array<BoardRequest>().concat(boardRequests[route] ?? [])
+    : [];
+  return Object.entries(standings).flatMap(([name, standing]) =>
+    requests.some((request) => isAllowed(standing, request)) &&
+    (name !== 'guest' || isOpenToLinkGuests('GET', route.slice('GET '.length)))
+      ? [name]
+      : [],
+  );
+}
+
+const readsOfBoard = everyChannel.flatMap(([name, channel]) =>
+  name.startsWith('GET ') && isBoardRoute(name) && typeof channel === 'function' ? [name] : [],
+);
 
 /** Everybody uses the ways the server offers, on one instance after the other. */
 async function readEverything(
@@ -257,6 +288,19 @@ describe.each(kindsOfRounds)('with names $names and $others on the $where', (rou
     expect(routesToThings.length).toBeGreaterThan(0);
     expect(missing).toEqual([]);
   });
+
+  it.each(readsOfBoard)(
+    'WRK-04 AK2: should have answered whoever may use %s while the round was on, and nobody else',
+    (route) => {
+      const answered = scene.observers.filter((observer) =>
+        duringRound.some(
+          ({ channel, text }) => channel === `${observer.name}: ${route}` && text.startsWith('200'),
+        ),
+      );
+
+      expect(answered.map(({ name }) => name)).toEqual(readersOf(route));
+    },
+  );
 
   it('WRK-04 AK2: should have got a real answer on every way', () => {
     expect(silentWays(scene)).toEqual([]);

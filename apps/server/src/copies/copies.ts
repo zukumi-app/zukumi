@@ -4,6 +4,7 @@ import {
   copyObjects,
   isGuest,
   mayExport,
+  picturesIn,
   withoutHidden,
   type BoardCopy,
   type BoardDetails,
@@ -22,7 +23,7 @@ import { type AddPictures, Media } from '../media/media.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { refuseDuringRound } from '../rounds/round-store.ts';
 import { copyVoteResults } from '../votes/copy-results.ts';
-import { hiddenIds } from '../withheld/withheld-store.ts';
+import { hiddenIds, secretPictures } from '../withheld/withheld-store.ts';
 import { replaceSteps, stepsOf } from '../workshop/workshop-store.ts';
 import { Boards } from '../workspace/boards.ts';
 import { createdBoard, insertBoard } from '../workspace/new-board.ts';
@@ -75,7 +76,11 @@ export class Copies {
         ? await this.documents.read(from, ({ objects }) => [...objects.values()])
         : await this.objectsOf(from, version);
     await refuseDuringRound(this.database, from, this.clock.now());
-    const { objects, ids, images } = copyObjects(originals, {
+    const secret = await secretPictures(this.database, from);
+    const empty = originals.filter((object) => picturesIn(object).some((id) => secret.has(id)));
+    // The copy gets no file for such a picture, so its object would stay empty for good.
+    const shown = withoutHidden(originals, new Set(empty.map(({ id }) => id)));
+    const { objects, ids, images } = copyObjects(shown, {
       newId: randomUUID,
       people: 'kept',
     });

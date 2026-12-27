@@ -4,6 +4,7 @@ import {
   boardDocumentSchema,
   emptyTextField,
   kinds,
+  picturesIn,
   plainText,
   type AgendaStep,
   type BoardObject,
@@ -149,18 +150,27 @@ it('BRD-04 AK1: with comments on the board should copy none of them', async () =
   expect(await objectsOn(id)).toHaveLength(1);
 });
 
-/** A board that shows a picture. */
-async function boardWithImage(): Promise<{ board: Id; media: Id }> {
-  const board = await aylin.createBoard();
-  const [media, object] = [randomUUID(), randomUUID()];
+async function uploaded(board: Id): Promise<Id> {
+  const media = randomUUID();
   await fetch(new URL(`/api/boards/${board}/media/${media}`, server.url), {
     method: 'PUT',
     headers: { cookie: aylin.cookie, origin: server.url, 'content-type': 'image/png' },
     body: new Uint8Array(pictures.png),
   });
+  return media;
+}
+
+function image(id: Id, media: Id): NewObject {
   const props = { ...kinds.image.defaults(), x: 0, y: 0, order: 'V00000', media };
-  await put(board, { id: object, kind: 'image', props, texts: {} });
-  return { board, media };
+  return { id, kind: 'image', props, texts: {} };
+}
+
+/** A board that shows a picture. */
+async function boardWithImage(): Promise<{ board: Id; media: Id; object: Id }> {
+  const board = await aylin.createBoard();
+  const [media, object] = [await uploaded(board), randomUUID()];
+  await put(board, image(object, media));
+  return { board, media, object };
 }
 
 it('BRD-04 AK1: with an image should give the copy a file of its own', async () => {
@@ -194,6 +204,43 @@ it('WRK-13 AK2: with a picture that is hidden elsewhere on the board should not 
   expect(known).toEqual([]);
   expect(await new BoardFiles(server.mediaDirectory).boards()).not.toContain(id);
 });
+
+it.each(['a version', 'a board after a version was restored'])(
+  'WRK-13 AK2: with %s that shows a picture hidden since should copy everything but its object and what is tied to it',
+  async (source) => {
+    const { board, media, object } = await boardWithImage();
+    const [duplicate, note, line, group] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const { start, end, ...connector } = kinds.connector.defaults();
+    const ends = { start: { ...start, object: note }, end: { ...end, object } };
+    await work(board, [newNote(note, { groups: [group] })]);
+    await put(
+      board,
+      { ...image(object, media), props: { ...image(object, media).props, groups: [group] } },
+      {
+        ...{ id: line, kind: 'connector', texts: {} },
+        props: { ...connector, ...ends, x: 0, y: 0, order: 'V00001' },
+      },
+    );
+    const versions = `/api/boards/${board}/versions`;
+    const { body } = await aylin.request('POST', versions, { body: { name: 'Before' } });
+    const { id: version } = body as { id: Id };
+    await put(board, image(duplicate, media), image(object, await uploaded(board)));
+    const hiding = await aylin.request('POST', `/api/boards/${board}/objects/${duplicate}/hide`);
+    if (source !== 'a version') await aylin.request('POST', `${versions}/${version}/restore`);
+
+    const id = await copied(board, source === 'a version' ? { ...choice, version } : choice);
+
+    const objects = await objectsOn(id);
+    const answers = await Promise.all(
+      objects
+        .flatMap(picturesIn)
+        .map((picture) => aylin.request('GET', `/api/boards/${id}/media/${picture}`)),
+    );
+    expect(hiding.status).toBe(204);
+    expect(answers.map(({ status }) => status)).toEqual([]);
+    expect(objects.map(({ kind }) => kind)).toEqual(['note']);
+  },
+);
 
 /** Lets the keeper do what is due after some minutes, and names what still has pictures. */
 async function placesAfter(minutes: number): Promise<string[]> {

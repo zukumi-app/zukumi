@@ -1,18 +1,19 @@
 import type { Id } from '@zukumi/model';
+import type { IDBPDatabase } from 'idb';
 import { countPictures, expirePictures, forgetPictures } from '../media/browser-pictures';
 import {
   countHiddenNotes,
   expireHiddenNotes,
   forgetHiddenNotes,
 } from '../rounds/browser-hidden-notes';
-import { openDatabase, partOf } from './browser-queue';
+import { openDatabase, partOf, type QueueDatabase } from './browser-queue';
 import { expireQueue } from './expire-queue';
 import { Expiry } from './expiry';
 import { dropLastWrite, lastWrites, removalIn } from './last-writes';
 import { withDatabase } from './with-database';
 
 /**
- * Number of changes, pictures and hidden notes of a person that no server has confirmed, on all boards.
+ * Number of changes, kept texts, pictures and hidden notes of a person that no server has, on all boards.
  * `null` if this browser does not tell.
  */
 export async function countWaiting(person: Id): Promise<number | null> {
@@ -45,10 +46,23 @@ function countChanges(person: Id): Promise<number> {
           if (lying?.transaction.id === removed) places.delete(name);
         }
       }
-      return places.size;
+      return places.size + (await countTexts(database, person));
     },
     0,
   );
+}
+
+async function countTexts(database: IDBPDatabase<QueueDatabase>, person: Id): Promise<number> {
+  const stored = await database.getAllKeys('texts', partOf(person));
+  const texts = new Set(stored.map(([, board, id]) => `${board} ${id}`));
+  for (const { key, value } of lastWrites(person)) {
+    const [, board, store, id] = key;
+    if (store !== 'texts') continue;
+    const name = `${board} ${String(id)}`;
+    if (removalIn(value) === undefined) texts.add(name);
+    else texts.delete(name);
+  }
+  return texts.size;
 }
 
 /** Removes everything this browser remembers of a person. Tells whether nothing is left. */

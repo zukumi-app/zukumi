@@ -81,14 +81,16 @@ Signing out removes all of this except language and colour scheme. The addresses
 
 ## What has been checked
 
-AI agents have read the code for security, in several independent reviews. They found 45 problems, six of them serious. The two serious ones of the last review let a single person who may edit make a board unusable for everybody. All but two are fixed:
+AI agents have read the code for security, in several independent reviews. They found 46 problems, six of them serious. The two serious ones of the last review let a single person who may edit make a board unusable for everybody. All but two are fixed:
 
 - For a moment after somebody signs out, the server still accepts changes from a board that was open.
 - Nothing stops you from opening the port of the local stack to a network, where signing in needs no password. There is only a warning.
 
+On 27 December 2026, another AI agent read most of what had changed since 25 December. It found nine more problems that are not counted above. With three of them, own work could get lost in rare cases. Two left something out of copies or left an empty picture in them. One sent a request for access to the wrong people, and one called a saved note refused. The other two were gaps in tests. None of them gave anybody access to a board or to hidden notes. All are fixed, except for a few rare cases in the [known issues](known-issues.md). This agent did not search for ways around the permissions. In a second pass, the same agent looked up where the server checks permissions: for all 152 routes, for opening the live connection and for the eight messages a browser can send over it. It found the check in the code in 122 of these 161 places. The agent that had done the last review then read most of the others and found no gap. The second pass did not search for ways around the permissions either.
+
 On 27 December 2026, an AI agent compared the versions of Node.js, PostgreSQL, Valkey and HAProxy in the containers with the security notices of their makers, by hand and without a scanner. HAProxy 3.4.11 fixes four known vulnerabilities that the version used here still has. Some system packages in the images have known vulnerabilities as well. From reading the configuration, we found no way to reach any of them from outside, but nobody has tried.
 
-Not checked are Safari, the behaviour under a deliberate overload and the inside of the libraries used. In the containers, gosu, the packages of the build image and the images for amd64 are not checked either. **No human expert has tested Zukumi yet.** That happens before it is used with real people, see the [roadmap](roadmap.md).
+Not checked are Safari, the behaviour under a deliberate overload and the inside of the libraries used. In the containers, gosu, the packages of the build image and the images for amd64 are not checked either. **No human has reviewed the code, and no human expert has tested Zukumi yet.** That happens before it is used with real people, see the [roadmap](roadmap.md).
 
 ## If you run it for others
 

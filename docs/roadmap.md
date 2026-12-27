@@ -6,6 +6,7 @@ A version comes out when all of its points are done. There are no dates.
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **0.1.0** | the whiteboard for your own machine, first release                                                                                                                                                                                                                                      |
 | **0.1.1** | a new overview for many teams and boards, more symbols for teams and your own team logos, grouping that is easier to find, the mascot on every page except the board, polish of the interface, a section for accessibility in the settings, licences of others shown in the application |
+| **0.1.2** | technical foundation: stricter rules for TypeScript and ESLint that also cover the web app; packages, container images and GitHub Actions on current versions; a measurement of whether the server still needs NestJS on top of Fastify, and the decision that follows from it          |
 | **0.2.0** | sign-in with SSO or with e-mail and password through a separate service, e-mails, deleting accounts, guest links with a finer expiry, installation on a server, backups, a security review by a human expert, a guide for users                                                         |
 | **0.3.0** | AI agents on the board, only on boards where somebody allows it, off by default                                                                                                                                                                                                         |
 | **0.4.0** | all 24 official languages of the EU, each read by a native speaker                                                                                                                                                                                                                      |
@@ -22,14 +23,14 @@ A version comes out when all of its points are done. There are no dates.
 
 ## State of the tests
 
-The last complete run on 27 December 2026 was green:
+The last complete run on 27 December 2026 passed except for one browser test, which checked something a few milliseconds too early. The test is corrected and has passed since, the application is unchanged.
 
 | Tests                         | Number |
 | ----------------------------- | ------ |
-| units                         | 9,606  |
-| server with a real PostgreSQL | 3,047  |
-| leaks of hidden notes         | 163    |
-| browser, Chromium and Firefox | 2,792  |
+| units                         | 9,634  |
+| server with a real PostgreSQL | 3,067  |
+| leaks of hidden notes         | 313    |
+| browser, Chromium and Firefox | 2,796  |
 | drawing                       | 1,736  |
 
 Tests reach between 96 and 100 % of the lines in every part. `pnpm audit` knows no vulnerability in the packages used.

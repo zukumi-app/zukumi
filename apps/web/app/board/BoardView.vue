@@ -2794,7 +2794,7 @@ function allObjects(): BoardObject[] {
 
 /** The note is only forgotten here once it is on the board or its text is kept. */
 async function addLateNote(note: StoredHiddenNote): Promise<void> {
-  const outcome = await addLate(note);
+  const outcome = desk?.session?.isAdded(note) === true ? 'added' : await addLate(note);
   if (outcome === 'added') desk?.session?.forgetLate(note.draft.id);
   if (outcome === 'too_late') desk?.session?.keepLate(note);
 }

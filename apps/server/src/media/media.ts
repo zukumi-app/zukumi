@@ -148,7 +148,8 @@ export class Media {
 
   /**
    * Copies the files of the images to a new board, which the work creates. A file that is missing
-   * already is missing in the copy, too, and so are pictures that are hidden right now.
+   * already is missing in the copy, too, and so are pictures that are hidden right now. The work
+   * must not show those.
    */
   async copyToBoard<T>(
     from: Id,
