@@ -36,4 +36,5 @@ As of 27 December 2026. What is planned is in the [roadmap](roadmap.md). Found s
 - Uploads on several boards at the same moment can exceed the storage limit of the organisation a little, copies of boards by up to 500 MB.
 - If a board is deleted within 14 days after you asked for access, the request disappears from your own data export.
 - Permissions do not compare the organisation of a person and a board. This matters only with several organisations, which Zukumi does not support.
+- The visual tests of the sheet with all kinds of objects are unreliable on a busy machine, and no script runs them yet.
 - Screenshots from a test browser without a graphics card can lack a strip of the board. The cause is a bug in Chromium.

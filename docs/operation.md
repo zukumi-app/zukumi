@@ -58,7 +58,7 @@ The server takes its settings from the environment. If one is missing or wrong, 
 | `DATABASE_URL`, `VALKEY_URL`                     | addresses of PostgreSQL and Valkey                                                                                                                                                          |
 | `DATABASE_PASSWORD_FILE`, `VALKEY_PASSWORD_FILE` | files with the passwords, optional                                                                                                                                                          |
 | `MEDIA_DIRECTORY`                                | directory for pictures, the same for all servers                                                                                                                                            |
-| `AUDIT_MONTHS`                                   | months the audit log is kept, 1 to 12, default 12                                                                                                                                           |
+| `AUDIT_MONTHS`                                   | months the audit log is kept, 1 to 12, default 12. Only `setup` and `settle` read it, at each start                                                                                         |
 | `WEB_FILES_DIRECTORY`                            | files of earlier versions of the web app, so that open tabs keep working, optional                                                                                                          |
 
 For Compose, `ZUKUMI_PORT` changes the port and `AUDIT_MONTHS` is passed on.
