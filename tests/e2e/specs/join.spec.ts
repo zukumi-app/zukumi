@@ -53,7 +53,7 @@ test('ZUG-06 AK1: with the storage of the tab full should still join', async ({
   api,
 }) => {
   invite(api);
-  await quietPage.goto('/sign-in');
+  await quietPage.goto('/sign-in', { waitUntil: 'networkidle' });
   await quietPage.evaluate(() => {
     for (let size = 2 ** 23; size >= 1; size /= 2) {
       try {

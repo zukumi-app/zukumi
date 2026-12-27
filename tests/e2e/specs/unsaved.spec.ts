@@ -122,7 +122,7 @@ if (needsServer) {
     const mira = await signIn('mira');
     const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Left'));
     await writeNotes(page, 'One');
-    await page.getByRole('button', { name: /settings and sign out$/ }).click();
+    await page.getByRole('button', { name: /settings and sign out/ }).click();
     await page.getByRole('button', { name: 'Jonas Perlich' }).click();
     await expect(page).toHaveURL('/');
 
