@@ -23,14 +23,14 @@ A version comes out when all of its points are done. There are no dates.
 
 ## State of the tests
 
-The last complete run on 27 December 2026 was green:
+The last complete run on 27 December 2026 passed except for one browser test, which checked something a few milliseconds too early. The test is corrected and has passed since, the application is unchanged.
 
 | Tests                         | Number |
 | ----------------------------- | ------ |
-| units                         | 9,606  |
-| server with a real PostgreSQL | 3,047  |
-| leaks of hidden notes         | 163    |
-| browser, Chromium and Firefox | 2,792  |
+| units                         | 9,634  |
+| server with a real PostgreSQL | 3,067  |
+| leaks of hidden notes         | 313    |
+| browser, Chromium and Firefox | 2,796  |
 | drawing                       | 1,736  |
 
 Tests reach between 96 and 100 % of the lines in every part. `pnpm audit` knows no vulnerability in the packages used.

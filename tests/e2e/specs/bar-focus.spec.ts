@@ -124,7 +124,7 @@ test('OBJ-14 AK3, Q-08: with the zoom clicked before the full field has loaded s
   const page = await openWithUsualTools(mira, await createBoard(mira, baseURL, 'Early'));
   await expect(writingField(page)).toBeFocused();
   await page.keyboard.type('One');
-  expect(held).not.toEqual([]);
+  await expect.poll(() => held).not.toEqual([]);
 
   await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
   await expect(writingField(page)).toBeFocused();
