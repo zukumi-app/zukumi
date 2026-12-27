@@ -1,0 +1,139 @@
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { problemSchema, type Id } from '@zukumi/model';
+import { afterAll, beforeAll, expect, inject, it } from 'vitest';
+import { createApp } from '../src/app.ts';
+import { isOpenToLinkGuests, linkGuestRoutes } from '../src/identity/link-guest-routes.ts';
+import { boardRequests, isBoardRoute, send, type BoardRequest } from './support/board-requests.ts';
+import type { Client } from './support/client.ts';
+import { Club } from './support/club.ts';
+import { codeOf, createLink, joinedGuest } from './support/guests.ts';
+import { startServer, type TestServer } from './support/server.ts';
+
+let server: TestServer;
+let club: Club;
+let guest: Client;
+let foreignBoard: Id;
+
+beforeAll(async () => {
+  server = await startServer();
+  club = await Club.found(server);
+  const { token } = await createLink(club.owner, await club.createBoard(), 'edit');
+  guest = await joinedGuest(server.url, token);
+  foreignBoard = await club.createBoard();
+});
+
+afterAll(async () => {
+  await server.close();
+});
+
+/** The routes as the server registers them, whatever module they come from. */
+async function registeredRoutes(): Promise<string[]> {
+  const directory = await mkdtemp(join(tmpdir(), 'zukumi-routes-'));
+  await writeFile(join(directory, '200.html'), '<html></html>');
+  const app = await createApp({
+    databaseUrl: server.databaseUrl,
+    busUrl: inject('busUrl'),
+    publicOrigin: new URL('http://127.0.0.1'),
+    requestsPerMinute: 300,
+    mediaDirectory: directory,
+    webRoot: pathToFileURL(`${directory}/`),
+  });
+  app.useLogger(false);
+  const routes = new Set(['GET /*']);
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .addHook('onRoute', ({ method, url }) => {
+      for (const each of [method].flat()) if (each !== 'HEAD') routes.add(`${each} ${url}`);
+    });
+  await app.init();
+  await app.close();
+  await rm(directory, { recursive: true });
+  return [...routes].toSorted();
+}
+
+function routesFor(audience: string): string[] {
+  return Object.keys(linkGuestRoutes).filter((route) => linkGuestRoutes[route] === audience);
+}
+
+const openBoardRoutes = routesFor('open').filter(isBoardRoute);
+
+/** Requests that work for whoever may send them. */
+const openRequests = openBoardRoutes.flatMap((route) => {
+  const requests = [boardRequests[route] ?? []].flat();
+  if (requests.length === 0) throw new Error(`No request for ${route}`);
+  return requests.map((request: BoardRequest) => {
+    const { what } = request;
+    return [`${route}${what === undefined ? '' : ` (${what})`}`, route, request] as const;
+  });
+});
+
+function ask(client: Client, route: string, board: Id = randomUUID()) {
+  const [method = '', path = ''] = route.split(' ');
+  return client.request(
+    method,
+    path.replace(':board', board).replaceAll(/:\w+/g, () => randomUUID()),
+    { ...(method !== 'GET' && { body: {} }) },
+  );
+}
+
+it('ZUG-06 AK2: with every route of the server should have decided whether guests may use it', async () => {
+  const routes = await registeredRoutes();
+
+  // A missing route is a new one. It stays closed to guests until somebody decides otherwise.
+  expect(Object.keys(linkGuestRoutes).toSorted()).toEqual(routes);
+});
+
+it.each(routesFor('closed'))(
+  'ZUG-06 AK2, ZUG-13 AK3: with a guest without an account should refuse %s',
+  async (route) => {
+    const answer = await ask(guest, route);
+
+    expect([answer.status, codeOf(answer)]).toEqual([403, 'forbidden']);
+  },
+);
+
+it.each(openRequests)(
+  'ZUG-10 AK2: with a guest asking for a board of others should answer %s as if there was none',
+  async (_name, route, request) => {
+    await club.signInAgain();
+    const { place, parts } = await club.placeFor('none', request.prepare);
+
+    const answer = await send(guest, route, request, place, parts);
+
+    const nowhere = { ...place, board: randomUUID() };
+    expect(answer).toEqual(await send(guest, route, request, nowhere, parts));
+    expect([answer.status, problemSchema.parse(JSON.parse(answer.body)).code]).toEqual([
+      404,
+      'not_found',
+    ]);
+  },
+);
+
+it.each(openBoardRoutes)(
+  'ZUG-10 AK2: with a guest sending nothing useful should not admit that a board exists: %s',
+  async (route) => {
+    const answer = await ask(guest, route, foreignBoard);
+
+    // Some routes check the content of the request first, which says nothing about the board.
+    expect(['not_found', 'invalid_request', 'unsupported_media_type']).toContain(codeOf(answer));
+    const missing = await ask(guest, route);
+    expect([answer.status, codeOf(answer)]).toEqual([missing.status, codeOf(missing)]);
+  },
+);
+
+it('PER-08 AK2: with a guest without an account should accept a report about a problem', async () => {
+  const { status } = await guest.request('POST', '/api/problems', {
+    body: { requestId: null, browser: 'Firefox 151', version: '1.0.0' },
+  });
+
+  expect(status).toBe(204);
+});
+
+it('with a route nobody has decided about should keep guests out', () => {
+  expect(isOpenToLinkGuests('GET', '/api/something-new')).toBe(false);
+});

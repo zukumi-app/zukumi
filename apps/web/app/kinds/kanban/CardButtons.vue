@@ -1,0 +1,67 @@
+<script setup lang="ts">
+import type { Engine } from '@zukumi/engine';
+import {
+  kanbanColumn,
+  type DocumentView,
+  type Id,
+  type ObjectOf,
+  type Operation,
+  type Rect,
+} from '@zukumi/model';
+import type { Size } from '~/selection/bar-place';
+import PlusButton from '../PlusButton.vue';
+import { kanbanLines } from '../edge-lines';
+import { placeCardButtons } from './card-buttons';
+import { columnNames } from './column-names';
+import { addCard, cardsIn } from './kanban-operations';
+
+/** Adds a card right where it will stand. */
+const { kanban, view, engine, bounds, canvas, obstacles, size } = defineProps<{
+  kanban: ObjectOf<'kanban'>;
+  view: DocumentView;
+  engine: Engine;
+  bounds: Rect;
+  canvas: Size;
+  obstacles: readonly Rect[];
+  size: number;
+}>();
+const emit = defineEmits<{ add: [operations: readonly Operation[], object: Id, field: string] }>();
+const text = useText();
+
+const buttons = computed(() => {
+  const { columns, width } = kanbanLines(kanban);
+  const top = engine.bounds(kanban.id)?.y ?? 0;
+  const places = columns.map(({ id, start, size: across }) => {
+    const last = cardsIn(kanban, id, view).at(-1);
+    const card = last === undefined ? null : engine.bounds(last.id);
+    // An empty column has a title above, and the button must not touch it.
+    const next =
+      card === null
+        ? (engine.cardsTop(kanban.id) ?? 0) + size
+        : card.y + card.height - top + kanbanColumn.gap;
+    return { id, middle: start + across / 2, next };
+  });
+  return placeCardButtons(places, bounds, bounds.width / width, size, canvas, obstacles);
+});
+const names = computed(() => new Map(columnNames(kanban, text).map(({ id, name }) => [id, name])));
+
+function add(column: Id): void {
+  const card = crypto.randomUUID();
+  emit('add', [addCard(kanban, column, card, view)], card, 'text');
+}
+</script>
+
+<template>
+  <div
+    v-for="{ column, x, y } in buttons"
+    :key="column"
+    class="absolute"
+    :style="{ left: `${x}px`, top: `${y}px` }"
+  >
+    <PlusButton
+      :label="text('kanban.addCard', { column: names.get(column) ?? '' })"
+      :size="size"
+      @add="add(column)"
+    />
+  </div>
+</template>

@@ -1,0 +1,34 @@
+{
+  "figures": {
+    "title": "People",
+    "alone": "You are still alone here.",
+    "invite": "Invite",
+    "you": "{name} (you)",
+    "follow": "Follow",
+    "more": "More for {name}",
+    "place": "Put on the board",
+    "placeIn": "Put into the frame “{frame}”",
+    "assign": "Give “{object}” to this person",
+    "release": "Take “{object}” back from this person",
+    "hold": "Assign several notes",
+    "hint": "You can also drag a figure onto the board: onto a note, a card or a shape to give it to the person, elsewhere to put the figure there.",
+    "hintPlain": "You can also drag a figure onto the board, to the place where it should stand.",
+    "plan": {
+      "open": "Groups and frames",
+      "title": "Place people",
+      "what": "What do you want to do?",
+      "all": "Everybody onto the board",
+      "groups": "Groups by chance",
+      "frames": "Spread over the frames",
+      "split": "Divide by",
+      "by": {
+        "groups": "Number of groups",
+        "size": "People per group"
+      },
+      "people": "Who takes part?",
+      "group": "Group {number}",
+      "preview": "Preview",
+      "again": "Shuffle again"
+    }
+  }
+}

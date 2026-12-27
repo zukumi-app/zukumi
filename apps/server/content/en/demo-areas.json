@@ -1,0 +1,70 @@
+{
+  "names": {
+    "planning": "Tasks for the winter party",
+    "process": "How a tool is lent out",
+    "workshop": "Looking back at the summer party"
+  },
+  "texts": {
+    "tasks": "Who does what",
+    "todo": "To do",
+    "doing": "In progress",
+    "finished": "Done",
+    "card_mugs": "Count the mugs on the shelf",
+    "card_lights": "Repair the fairy lights",
+    "card_poster": "Hang up the poster in the stairwell",
+    "card_yard": "Ask whether the yard is free",
+    "shopping": "What we need",
+    "thing": "What",
+    "amount": "How much",
+    "brings": "Who brings it",
+    "wood": "Firewood",
+    "wood_amount": "3 crates",
+    "wood_by": "Jonas",
+    "punch": "Punch",
+    "punch_amount": "15 litres",
+    "punch_by": "Aylin",
+    "candles": "Candles",
+    "candles_amount": "40",
+    "candles_by": "Mira",
+    "program": "Programme",
+    "party": "Winter party",
+    "music": "Music",
+    "choir": "Choir from the corner house",
+    "games": "Games",
+    "sledges": "Try out sledges",
+    "food": "Food",
+    "soup": "Soup for everyone",
+    "later": "For next year",
+    "idea_tent": "Set up a tent for rain",
+    "idea_oven": "Borrow the bread oven",
+    "idea_cinema": "Show a film on the wall"
+  },
+  "notes": {
+    "went_well": [
+      {
+        "by": "mira",
+        "text": "Everybody found something at the swap table"
+      },
+      {
+        "by": "jonas",
+        "text": "The repair corner was full all afternoon"
+      }
+    ],
+    "was_hard": [
+      {
+        "by": "aylin",
+        "text": "We had too few chairs in the shade"
+      }
+    ],
+    "try_next": [
+      {
+        "by": "jonas",
+        "text": "Put up signs from the tram stop"
+      },
+      {
+        "by": "aylin",
+        "text": "Share out the clearing up beforehand"
+      }
+    ]
+  }
+}

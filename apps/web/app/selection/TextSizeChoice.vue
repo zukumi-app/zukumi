@@ -1,0 +1,27 @@
+<script setup lang="ts">
+import { textFontSizes } from '@zukumi/model';
+import AppIcon from '~/look/AppIcon.vue';
+import BarButton from '~/look/BarButton.vue';
+
+const { chosen = undefined } = defineProps<{ chosen?: number | undefined }>();
+const emit = defineEmits<{ choose: [value: number] }>();
+const text = useText();
+
+const names = ['small', 'medium', 'large'] as const;
+const sizes = textFontSizes.map((value, index) => ({ value, name: names[index] ?? 'medium' }));
+const iconScales = [0.7, 0.9, 1.15];
+</script>
+
+<template>
+  <div role="group" :aria-label="text('text.size')" class="flex shrink-0 gap-1">
+    <BarButton
+      v-for="({ value, name }, index) in sizes"
+      :key="value"
+      :label="text(`text.${name}`)"
+      :pressed="value === chosen"
+      @click="emit('choose', value)"
+    >
+      <AppIcon name="text" :style="{ scale: iconScales[index] }" />
+    </BarButton>
+  </div>
+</template>

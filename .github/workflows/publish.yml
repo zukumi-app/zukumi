@@ -1,0 +1,26 @@
+name: Publish
+
+# The same check as in the hooks, for everybody who has not turned them on. Everything pushed here is
+# public at once, so it looks at every branch and every tag.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # The commits as they were written, not the merge that GitHub makes for a pull request.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .nvmrc }
+      # Whoever contributes may use any address of their own and only gets a hint.
+      - run: node scripts/check-publish.ts ${{ github.event_name == 'pull_request' && 'contribution' || 'history' }}

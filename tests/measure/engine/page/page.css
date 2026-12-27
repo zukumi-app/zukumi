@@ -1,0 +1,15 @@
+/*
+ * Over the canvas a scaled field would get a layer of its own, and WebKit draws emoji in such a layer
+ * unscaled and enlarges them. In a layer that is not scaled itself they are sharp and in place.
+ */
+#writing {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+#board {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}

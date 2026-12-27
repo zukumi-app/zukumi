@@ -1,0 +1,18 @@
+{
+  "name": "Get to know each other",
+  "purpose": "Find out who can help with what.",
+  "texts": {
+    "about_us": "About us",
+    "about_us_hint": "Write one note for each area. Put your name on it.",
+    "my_work": "What I do here",
+    "i_help_with": "What I can help with",
+    "ask_me_about": "What you can ask me about",
+    "together": "Working together",
+    "together_hint": "What does everybody need to work well here?",
+    "we_want": "What we want",
+    "we_avoid": "What we avoid",
+    "brief_write": "Write one note for each of the three areas.",
+    "brief_tell": "Everybody introduces themselves in one minute.",
+    "brief_together": "Collect what helps you to work together."
+  }
+}

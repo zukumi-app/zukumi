@@ -1,0 +1,22 @@
+{
+  "formatting": {
+    "tools": "Textformatierung",
+    "bold": "Fett",
+    "italic": "Kursiv",
+    "underline": "Unterstrichen",
+    "strike": "Durchgestrichen",
+    "link": "Link",
+    "address": "Web- oder E-Mail-Adresse",
+    "saveLink": "Link speichern",
+    "openLink": "Link öffnen",
+    "removeLink": "Link entfernen",
+    "wrongAddress": "Geben Sie eine Web- oder E-Mail-Adresse ein, zum Beispiel „example.org“.",
+    "list": "Liste",
+    "bullet": "Aufzählung",
+    "number": "Nummerierte Liste",
+    "check": "Checkliste",
+    "indent": "Einzug vergrößern",
+    "outdent": "Einzug verkleinern",
+    "tick": "Haken setzen oder entfernen"
+  }
+}

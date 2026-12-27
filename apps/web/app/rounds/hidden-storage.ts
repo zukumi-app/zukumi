@@ -1,0 +1,28 @@
+import type { Id, RoundSettings, WaitingHiddenNote } from '@zukumi/model';
+
+/** The latest own version of a hidden note that nobody has confirmed or decided about. */
+export interface StoredHiddenNote extends WaitingHiddenNote {
+  readonly names: RoundSettings['names'];
+  readonly createdAt: number;
+  /** Id under which it comes to the board after the reveal, so that trying again adds it once. */
+  readonly addedAs: Id | null;
+}
+
+export interface HiddenChange {
+  readonly put?: readonly StoredHiddenNote[];
+  readonly remove?: readonly Id[];
+}
+
+/** What a browser remembers of a person's hidden notes on a board until the server has them. */
+export interface HiddenStorage {
+  load(): Promise<StoredHiddenNote[]>;
+  save(change: HiddenChange): Promise<void>;
+  close(): void;
+}
+
+/** For browsers without storage. */
+export const noHiddenStorage: HiddenStorage = {
+  load: () => Promise.resolve([]),
+  save: () => Promise.resolve(),
+  close: () => undefined,
+};

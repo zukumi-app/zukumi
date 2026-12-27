@@ -1,0 +1,47 @@
+# Throwaway services for the server tests. Nothing is stored, the ports are chosen by Docker.
+name: zukumi-test
+
+services:
+  postgres:
+    image: postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    environment:
+      POSTGRES_USER: test
+      # Local and disposable, so no password is needed.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    # Everything about the log is the same as in the local stack, a test compares both.
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - max_connections=500
+      # The log for recovery shares the memory with the databases and is never needed.
+      - -c
+      - max_wal_size=256MB
+      - -c
+      - log_min_messages=warning,backend:log
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - log_parameter_max_length=0
+      - -c
+      - log_parameter_max_length_on_error=0
+    tmpfs: /var/lib/postgresql
+    ports: ['127.0.0.1::5432']
+    healthcheck:
+      test: ['CMD', 'pg_isready', '--host=127.0.0.1', '--username=test']
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  valkey:
+    image: valkey/valkey:9.1.5-alpine@sha256:c2047d12bffb8c00e1aafbb2b64322250bc3ca09a3da7e0cb740d678969e94bc
+    command: ['valkey-server', '--save', '', '--appendonly', 'no', '--protected-mode', 'no']
+    ports: ['127.0.0.1::6379']
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+      interval: 1s
+      timeout: 3s
+      retries: 60

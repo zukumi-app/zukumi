@@ -1,0 +1,64 @@
+{
+  "overview": {
+    "greeting": {
+      "morning": "Good morning, {name}",
+      "day": "Hello, {name}",
+      "evening": "Good evening, {name}"
+    },
+    "continue": "Continue",
+    "recent": "Recently opened",
+    "all": "All boards",
+    "more": "More boards",
+    "newBoard": "New board",
+    "creating": "Creating board",
+    "opened": "Opened {time}",
+    "openedOn": "Opened on {date}",
+    "neverOpened": "New for you",
+    "discardedOn": "Moves to the trash on {date} unless somebody opens it",
+    "present": "{names} here now",
+    "loading": "Your boards are loading",
+    "emptyTitle": "Your first board is waiting",
+    "emptyHint": "Start with an empty canvas and one note.",
+    "emptyAction": "Start a board",
+    "errorTitle": "Your boards could not be loaded",
+    "shareBoard": "Share {board}",
+    "previewEmpty": "Nothing on it yet",
+    "openedNow": "Opened just now",
+    "emptyForGuests": "Boards that others share with you appear here.",
+    "favorites": "Favourites",
+    "addFavorite": "Add {board} to favourites",
+    "show": "Show",
+    "showing": {
+      "all": "All boards",
+      "favorites": "Favourites",
+      "own": "My boards",
+      "shared": "Shared with me"
+    },
+    "sort": "Sort by",
+    "sorting": {
+      "name": "Name",
+      "visited": "Last opened"
+    },
+    "noMatch": "No board matches this choice.",
+    "more_actions": "More actions for {board}",
+    "trashed": "“{board}” is in the trash.",
+    "trash": "Trash",
+    "copied": "“{board}” is ready.",
+    "open": "Open",
+    "places": "Overview and teams",
+    "myOverview": "Overview",
+    "newTeam": "New team",
+    "moved": "“{board}” was moved.",
+    "fromTemplate": "Start from a template"
+  },
+  "board": {
+    "untitled": "Untitled board"
+  },
+  "place": {
+    "personal": "Personal",
+    "sharedBy": "Shared by {name}",
+    "sharedWith": "Personal, shared with {count}",
+    "team": "the team {team}",
+    "inProject": "{team}, {project}"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "Ideen sammeln",
+  "purpose": "Zu einer Frage viele Ideen finden und die besten auswählen.",
+  "texts": {
+    "ask": "Die Frage",
+    "ask_hint": "Schreiben Sie eine Frage auf. Sie passt, wenn alle sie gleich verstehen.",
+    "question_example": "Wie können wir …?",
+    "collect": "Sammeln",
+    "collect_hint": "Eine Idee je Notiz. Ungewöhnliche Ideen sind willkommen, noch bewertet sie niemand.",
+    "choose": "Auswählen",
+    "choose_hint": "Legen Sie zuerst die Ideen mit den meisten Stimmen hierher.",
+    "do_now": "Jetzt umsetzen",
+    "try_out": "Im Kleinen ausprobieren",
+    "keep_for_later": "Für später behalten",
+    "brief_ask": "Einigen Sie sich auf eine Frage.",
+    "brief_write": "Schreiben Sie so viele Ideen auf, wie Ihnen einfallen. Namen erscheinen nie.",
+    "brief_group": "Lesen Sie alle Ideen und legen Sie ähnliche zusammen.",
+    "question": "Welche Ideen helfen uns am meisten?",
+    "brief_choose": "Entscheiden Sie, was mit den ausgewählten Ideen geschieht."
+  }
+}

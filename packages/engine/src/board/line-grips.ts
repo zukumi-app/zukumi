@@ -1,0 +1,313 @@
+import {
+  cellField,
+  columnTitleField,
+  entriesOf,
+  kanbanColumn,
+  lanePlaces,
+  lanesChange,
+  leastKanbanColumn,
+  leastLaneLength,
+  leastLaneSize,
+  leastTableCell,
+  orderBetween,
+  rowsOf,
+  type BoardObject,
+  type DocumentView,
+  type Id,
+  type LanesChange,
+  type LanesProps,
+  type ObjectOf,
+  type Point,
+} from '@zukumi/model';
+import { widthForCard } from '../kinds/card.ts';
+import type { DrawGroup, DrawItem } from '../kinds/draw-item.ts';
+import { kanbanLayoutOf, widthForColumn } from '../kinds/kanban.ts';
+import type { SizeOf } from '../kinds/kind-view.ts';
+import { laneTitles } from '../kinds/lanes.ts';
+import { ellipsePath, roundedPath } from '../kinds/paths.ts';
+import { gridOf, widthForTexts } from '../kinds/table.ts';
+import type { Mark } from '../render/encode.ts';
+import type { LineGrip, LineKind } from '../tools/tool.ts';
+import type { Lined } from './lined.ts';
+
+/** From the beginning of the lane, in front of its title. */
+const LANE_GRIP_DISTANCE = 12;
+/** CSS pixels. Lanes that are too narrow to hit one of several grips have none. */
+const LEAST_LANE = 40;
+const LEAST_LINE = 24;
+/** CSS pixels on both sides of a line between two rows or columns. */
+const LINE_REACH = 6;
+/** Longer texts break, so that a whole paragraph does not make a column endless. */
+const WIDEST_FITTED = 600;
+/** CSS pixels. */
+const ORDER_GRIP = { long: 20, short: 10, dot: 2.5, step: 5 };
+
+interface Line {
+  readonly id: Id;
+  /** Along the axis, from the corner of the object. */
+  readonly start: number;
+  readonly size: number;
+}
+
+/** Everything that follows one after the other along an axis. */
+interface Lines {
+  readonly kind: LineKind;
+  readonly axis: 'x' | 'y';
+  readonly lines: readonly Line[];
+  /** Across the axis, where the lines begin. */
+  readonly from: number;
+}
+
+interface PlacedLineGrip {
+  readonly grip: LineGrip;
+  /** On the board. */
+  readonly at: Point;
+}
+
+function linesOf(object: Lined, sizeOf: SizeOf): Lines[] {
+  switch (object.kind) {
+    case 'lanes': {
+      const axis = object.props.direction === 'rows' ? 'y' : 'x';
+      return [{ kind: 'lanes', axis, lines: lanePlaces(object.props), from: 0 }];
+    }
+    case 'table': {
+      const { rows, columns } = gridOf(object, sizeOf);
+      return [
+        { kind: 'columns', axis: 'x', lines: columns, from: 0 },
+        { kind: 'rows', axis: 'y', lines: rows, from: 0 },
+      ];
+    }
+    case 'kanban': {
+      const { columns, top } = kanbanLayoutOf(object, sizeOf);
+      const { gap } = kanbanColumn;
+      // Each column ends in the middle of the gap behind it.
+      const lines = columns.map(({ id, x, width }) => ({
+        id,
+        start: x - gap / 2,
+        size: width + gap,
+      }));
+      return [{ kind: 'columns', axis: 'x', lines, from: top }];
+    }
+  }
+}
+
+/** What shows where rows, columns and lanes can be taken. */
+export function gripsOfLines(object: Lined, zoom: number, sizeOf: SizeOf): PlacedLineGrip[] {
+  const { x, y } = object.props;
+  const grips =
+    object.kind === 'lanes'
+      ? laneGripsOf(object, LEAST_LANE / zoom)
+      : linesOf(object, sizeOf).flatMap((lines) => orderGripsOf(lines, LEAST_LINE / zoom));
+  return grips.map(({ grip, at }) => ({ grip, at: { x: x + at.x, y: y + at.y } }));
+}
+
+/** At the edge where the lines begin, in the middle of each one. */
+function orderGripsOf({ kind, axis, lines, from }: Lines, least: number): PlacedLineGrip[] {
+  if (lines.length < 2) return [];
+  return lines
+    .filter(({ size }) => size >= least)
+    .map(({ id, start, size }) => {
+      const middle = start + size / 2;
+      const at = axis === 'x' ? { x: middle, y: from } : { x: from, y: middle };
+      return { grip: `order/${kind}/${id}`, at };
+    });
+}
+
+/**
+ * At the end of each title to change the size of a lane, in front of the title to bring it to
+ * another place, and at the end of all lanes to change their length.
+ */
+function laneGripsOf(lanes: ObjectOf<'lanes'>, least: number): PlacedLineGrip[] {
+  const { direction, length } = lanes.props;
+  const areas = laneTitles(lanes);
+  const isRows = direction === 'rows';
+  const grips = areas
+    .filter((area) => (isRows ? area.height : area.width) >= least)
+    .flatMap((area): PlacedLineGrip[] => {
+      const [middleX, middleY] = [area.x + area.width / 2, area.y + area.height / 2];
+      const end = isRows
+        ? { x: middleX, y: area.y + area.height }
+        : { x: area.x + area.width, y: middleY };
+      const front = { x: area.x + LANE_GRIP_DISTANCE, y: middleY };
+      return [
+        { grip: `size/lanes/${area.id}`, at: end },
+        ...(areas.length < 2 ? [] : [{ grip: `order/lanes/${area.id}` as const, at: front }]),
+      ];
+    });
+  const across = lanePlaces(lanes.props).reduce((sum, { size }) => sum + size, 0);
+  const end = isRows ? { x: length, y: across / 2 } : { x: across / 2, y: length };
+  return [...grips, { grip: 'length', at: end }];
+}
+
+/**
+ * The row or column that ends at a point on the board. Its line can be taken anywhere, so it needs
+ * no mark. Small ones leave room to hit what is in them.
+ */
+export function lineEndAt(
+  object: Lined,
+  point: Point,
+  { reach, zoom }: { readonly reach: number; readonly zoom: number },
+  sizeOf: SizeOf,
+  { width, height }: { readonly width: number; readonly height: number },
+): LineGrip | null {
+  if (object.kind === 'lanes') return null;
+  const at = { x: point.x - object.props.x, y: point.y - object.props.y };
+  const within = Math.min(reach, LINE_REACH) / zoom;
+  let nearest: LineGrip | null = null;
+  let distance = Infinity;
+  for (const { kind, axis, lines, from } of linesOf(object, sizeOf)) {
+    const [along, across, most] = axis === 'x' ? [at.x, at.y, height] : [at.y, at.x, width];
+    if (across < from || across > most) continue;
+    for (const { id, start, size } of lines) {
+      const away = Math.abs(along - start - size);
+      if (away > Math.min(within, size / 4) || away >= distance) continue;
+      distance = away;
+      nearest = `size/${kind}/${id}`;
+    }
+  }
+  return nearest;
+}
+
+export function isOrderGrip(grip: string): boolean {
+  return grip.startsWith('order/');
+}
+
+/** Along which axis a grip is dragged. */
+export function axisOf(object: Lined, grip: LineGrip): 'x' | 'y' {
+  if (object.kind !== 'lanes') return partsOf(grip).kind === 'rows' ? 'y' : 'x';
+  const isRows = object.props.direction === 'rows';
+  return isRows === (grip === 'length') ? 'x' : 'y';
+}
+
+function partsOf(grip: LineGrip): { readonly kind: string; readonly id: Id } {
+  const [, kind = '', ...rest] = grip.split('/');
+  return { kind, id: rest.join('/') };
+}
+
+type Change = Readonly<Record<string, unknown>>;
+
+/** What a person changes by dragging a grip this far. */
+export function lineDragged(object: Lined, grip: LineGrip, by: Point, sizeOf: SizeOf): Change {
+  const way = by[axisOf(object, grip)];
+  if (way === 0) return {};
+  if (grip === 'length') {
+    const { length } = object.props as LanesProps;
+    return { length: Math.max(leastLaneLength, Math.round(length + way)) };
+  }
+  const { kind, id } = partsOf(grip);
+  const found = linesOf(object, sizeOf).find((lines) => lines.kind === kind);
+  const line = found?.lines.find((each) => each.id === id);
+  if (found === undefined || line === undefined) return {};
+  if (!isOrderGrip(grip)) {
+    const gap = object.kind === 'kanban' ? kanbanColumn.gap : 0;
+    return lineResized(object, grip, line.size - gap + way);
+  }
+  const rank = rankAfter(object, found, line, way);
+  return rank === null ? {} : entryChange(object, grip, { rank });
+}
+
+/** The change that gives a row, a column or a lane this size, or the least one it may have. */
+export function lineResized(object: Lined, grip: LineGrip, size: number): Change {
+  const { kind } = partsOf(grip);
+  const [name, least] =
+    object.kind === 'lanes'
+      ? (['size', leastLaneSize] as const)
+      : object.kind === 'kanban'
+        ? (['width', leastKanbanColumn] as const)
+        : kind === 'rows'
+          ? (['height', leastTableCell.height] as const)
+          : (['width', leastTableCell.width] as const);
+  return entryChange(object, grip, { [name]: Math.max(least, Math.round(size)) });
+}
+
+/** What tells how much room the content of a row or a column needs. */
+export interface Content {
+  /** How wide a text is without any break. */
+  wholeWidthOf(object: BoardObject, field: string): number;
+  cardsIn(kanban: Id): readonly ObjectOf<'card'>[];
+}
+
+/** The change that makes a row or a column as large as its content. None without any content. */
+export function lineFitted(object: Lined, grip: LineGrip, content: Content): Change {
+  const { kind, id } = partsOf(grip);
+  if (object.kind === 'lanes') return {};
+  // Rows are never lower than their texts.
+  if (kind === 'rows') return lineResized(object, grip, 0);
+  const width =
+    object.kind === 'kanban'
+      ? widthForColumn(object, id, content.cardsIn(object.id), {
+          title: content.wholeWidthOf(object, columnTitleField(id)),
+          card: (card) =>
+            widthForCard(
+              content.wholeWidthOf(card, 'text'),
+              content.wholeWidthOf(card, 'description'),
+            ),
+        })
+      : widthForTexts(
+          rowsOf(object.props).map((row) => content.wholeWidthOf(object, cellField(row.id, id))),
+        );
+  return width === 0 ? {} : lineResized(object, grip, Math.min(width, WIDEST_FITTED));
+}
+
+/** The change of an object together with those of everything that lies in its lanes. */
+export function withMoved(
+  object: Lined,
+  change: Change,
+  objects: DocumentView,
+  height: (id: Id) => number | undefined,
+): ReadonlyMap<Id, Change> {
+  if (object.kind !== 'lanes') return new Map([[object.id, change]]);
+  // The properties come from the lanes themselves, which the compiler cannot follow.
+  return lanesChange(object, change as LanesChange, objects, height);
+}
+
+function entryChange(object: Lined, grip: LineGrip, change: Change): Change {
+  const { kind, id } = partsOf(grip);
+  const entry = entriesOf(object.props, kind).find((each) => each.id === id);
+  return entry === undefined ? {} : { [`${kind}/${id}`]: { ...entry.value, ...change } };
+}
+
+/** It changes places with another one once it covers half of it. Null if it stays. */
+function rankAfter({ props }: Lined, { kind, lines }: Lines, own: Line, by: number): string | null {
+  const front = (by > 0 ? own.start + own.size : own.start) + by;
+  const others = lines.filter((line) => line !== own);
+  const passed = others.filter(({ start, size }) => start + size / 2 < front).length;
+  if (passed === lines.indexOf(own)) return null;
+  const ranks = entriesOf(props, kind)
+    .filter(({ id }) => id !== own.id)
+    .map(({ value }) => value.rank);
+  return orderBetween(ranks[passed - 1] ?? null, ranks[passed] ?? null);
+}
+
+/** Longer than wide and with three dots, so that nobody takes it for a connection point. */
+export function orderGripMark(at: Point, axis: 'x' | 'y', zoom: number): Mark {
+  const { long, short, dot, step } = ORDER_GRIP;
+  const [width, height] = axis === 'x' ? [long, short] : [short, long];
+  const body = { x: -width / 2, y: -height / 2, width, height };
+  const dots = [-step, 0, step].map((along): DrawItem => {
+    const middle = axis === 'x' ? { x: along, y: 0 } : { x: 0, y: along };
+    const rect = { x: middle.x - dot / 2, y: middle.y - dot / 2, width: dot, height: dot };
+    return { type: 'path', path: ellipsePath(rect), fill: 'selection', stroke: null };
+  });
+  const group: DrawGroup = {
+    object: 'grip',
+    matrix: [1 / zoom, 0, 0, 1 / zoom, at.x, at.y],
+    bounds: {
+      x: at.x - width / 2 / zoom,
+      y: at.y - height / 2 / zoom,
+      width: width / zoom,
+      height: height / zoom,
+    },
+    opacity: 1,
+    items: [
+      {
+        type: 'path',
+        path: roundedPath(body, short / 2),
+        fill: 'canvas',
+        stroke: { color: 'selection', width: 1.5, style: 'solid' },
+      },
+      ...dots,
+    ],
+  };
+  return { type: 'drawing', group };
+}

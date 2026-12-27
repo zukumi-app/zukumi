@@ -1,0 +1,17 @@
+const key = 'zukumi-more-used';
+const usesBeforeHint = 3;
+
+/**
+ * Counts how often something behind "More" was used and says when it is time to suggest a higher
+ * level, which happens only once. The number stays on this device, because it would be needless
+ * knowledge at the account.
+ */
+export function suggestsLevel(
+  isShown: boolean,
+  storage: Pick<Storage, 'getItem' | 'setItem'>,
+): boolean {
+  if (isShown) return false;
+  const uses = (Number(storage.getItem(key)) || 0) + 1;
+  storage.setItem(key, String(uses));
+  return uses >= usesBeforeHint;
+}

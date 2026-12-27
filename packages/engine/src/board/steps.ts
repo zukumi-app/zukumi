@@ -1,0 +1,206 @@
+import {
+  kinds,
+  orderBetween,
+  planRoom,
+  roomDistance,
+  roomOperations,
+  type BoardObject,
+  type ConnectorEnd,
+  type DocumentView,
+  type Id,
+  type ObjectOf,
+  type Operation,
+  type OwnText,
+  type Point,
+  type Rect,
+  type RoomPlan,
+} from '@zukumi/model';
+import { GAP } from '../arrange/follow.ts';
+import type { ObjectTemplate } from '../contract.ts';
+import { centerOf, type Size } from '../geometry.ts';
+import type { SceneView } from '../scene/open-scene.ts';
+import type { SceneObject } from '../scene/scene.ts';
+import { captionsSplit, type Cut } from './captions.ts';
+import { createObject, rounded, startSizeOf, topOrder } from './commands.ts';
+import { lookOf } from './following.ts';
+import { canSplit, isStep } from './splitting.ts';
+
+type Connector = ObjectOf<'connector'>;
+
+export interface Step {
+  readonly object: Id;
+  readonly middle: Point;
+  /** Where it lies on the way of the connector. */
+  readonly cut: Cut;
+}
+const IN_THE_MIDDLE: Cut = { at: 0.5, from: 0.5, to: 0.5 };
+
+export interface Split {
+  readonly operations: Operation[];
+  readonly texts: readonly OwnText[];
+}
+const WHOLE: Split = { operations: [], texts: [] };
+
+/**
+ * The connector ends at the step, and another one that looks the same leads on from there. What is
+ * written on it goes with the part it stands on. `moved` are ends that change their place meanwhile.
+ */
+export function splitOperations(
+  scene: SceneView,
+  connector: Id,
+  { object, middle, cut }: Step,
+  newId: () => Id,
+  moved: Partial<Pick<Connector['props'], 'start' | 'end'>> = {},
+): Split {
+  const entry = scene.get(connector);
+  if (entry === undefined || !canSplit(entry.object)) return WHOLE;
+  const { props } = entry.object;
+  const at: ConnectorEnd = { object, anchor: null, x: rounded(middle.x), y: rounded(middle.y) };
+  const id = newId();
+  const { before, behind, texts } = captionsSplit(entry.object, cut, id);
+  const look = withoutCaptions(lookOf(entry.object) as ObjectTemplate<'connector'>);
+  const rest = { start: at, end: moved.end ?? props.end, bend: 0, groups: props.groups };
+  const { operation } = createObject(
+    { ...look, props: { ...look.props, ...rest, ...behind } },
+    id,
+    { x: 0, y: 0 },
+    orderAbove(scene, entry),
+  );
+  const first: Operation = {
+    op: 'set',
+    object: connector,
+    props: { ...moved, end: at, bend: 0, ...before },
+  };
+  return { operations: [first, operation], texts };
+}
+
+/** With the one text every connector has, in its usual place. */
+function withoutCaptions({
+  kind,
+  props,
+}: ObjectTemplate<'connector'>): ObjectTemplate<'connector'> {
+  const { textPlace } = kinds.connector.defaults();
+  const kept = Object.entries(props).filter(([name]) => !name.startsWith('captions/'));
+  // Only further texts are missing, which none has to have.
+  return { kind, props: { ...(Object.fromEntries(kept) as typeof props), textPlace } };
+}
+
+function orderAbove(scene: SceneView, { layer, object }: SceneObject): string {
+  const { order } = object.props;
+  const above = scene.layers.slice(layer + 1).find(({ object: { props } }) => props.order > order);
+  return orderBetween(order, above?.object.props.order ?? null);
+}
+
+export interface StepInput {
+  readonly scene: SceneView;
+  readonly document: DocumentView;
+  /** For a connector between objects that cannot be repeated. */
+  readonly template: ObjectTemplate;
+  /** Then the step has to be something else, because nobody else would see what it leads to. */
+  readonly hidesNotes: boolean;
+  /** Whether the server would refuse to change the object. */
+  readonly isFixed: (object: BoardObject) => boolean;
+  readonly newId: () => Id;
+}
+
+/**
+ * A new object in the middle of a connector, like the one it comes from. What lies behind it makes
+ * room if there is too little. Null if the connector has to stay whole.
+ */
+export function insertStep(connector: Id, input: StepInput): (Step & Split) | null {
+  const { scene, document, template, hidesNotes, newId } = input;
+  const entry = scene.get(connector);
+  if (entry === undefined || !canSplit(entry.object)) return null;
+  const { start, end } = entry.object.props;
+  const like = [start, end]
+    .flatMap(({ object }) => (object === null ? [] : (scene.get(object)?.object ?? [])))
+    .find(({ kind }) => isStep(kind) && !(hidesNotes && kind === 'note'));
+  const look = like === undefined ? template : lookOf(like);
+  const size = startSizeOf(look);
+
+  const gap = gapBetween(endOf(scene, start), endOf(scene, end));
+  const { plan, distance } = roomFor(gap, size, connector, input);
+  const room = roomOperations(plan, distance, document);
+  const middle = middleOf(gap, distance);
+  const object = newId();
+  const corner = {
+    x: rounded(middle.x - size.width / 2),
+    y: rounded(middle.y - size.height / 2),
+  };
+  const { operation } = createObject(look, object, corner, topOrder(scene));
+  const isOwn = (change: Operation): boolean => change.object === connector;
+  // Only its free ends can move, and the step takes the place of one of them.
+  const moved = room.find((change) => change.op === 'set' && isOwn(change));
+  const ends = moved?.op === 'set' ? moved.props : {};
+  const step = { object, middle, cut: IN_THE_MIDDLE };
+  const split = splitOperations(scene, connector, step, newId, ends);
+  return {
+    ...step,
+    texts: split.texts,
+    operations: [...room.filter((change) => !isOwn(change)), operation, ...split.operations],
+  };
+}
+
+interface End {
+  readonly object: Id | null;
+  readonly rect: Rect;
+}
+
+function endOf(scene: SceneView, { object, x, y }: ConnectorEnd): End {
+  const rect = object === null ? undefined : scene.get(object)?.rect;
+  return { object, rect: rect ?? { x, y, width: 0, height: 0 } };
+}
+
+/** The room between two ends, along the axis on which they are further apart. */
+interface Gap {
+  readonly axis: 'x' | 'y';
+  /** The left or upper end. */
+  readonly before: End;
+  readonly after: End;
+  readonly from: number;
+  /** Negative if they overlap. */
+  readonly length: number;
+}
+
+function gapBetween(one: End, other: End): Gap {
+  const [x, y] = [gapAlong('x', one, other), gapAlong('y', one, other)];
+  return x.length >= y.length ? x : y;
+}
+
+function gapAlong(axis: 'x' | 'y', one: End, other: End): Gap {
+  const isInOrder = centerOf(one.rect)[axis] <= centerOf(other.rect)[axis];
+  const [before, after] = isInOrder ? [one, other] : [other, one];
+  const from = before.rect[axis] + (axis === 'x' ? before.rect.width : before.rect.height);
+  return { axis, before, after, from, length: after.rect[axis] - from };
+}
+
+/** How the end behind the gap makes room for a step with the usual distance on both sides. */
+function roomFor(
+  { axis, before, after, from, length }: Gap,
+  { width, height }: Size,
+  connector: Id,
+  { scene, document, isFixed }: StepInput,
+): { readonly plan: RoomPlan; readonly distance: number } {
+  const between = (centerOf(before.rect)[axis] + centerOf(after.rect)[axis]) / 2;
+  const plan = planRoom({
+    objects: document,
+    rectOf: ({ id }) => scene.get(id)?.rect ?? { x: 0, y: 0, width: 0, height: 0 },
+    axis,
+    line: length > 0 ? from + length / 2 : between,
+    isFixed,
+  });
+  const moves = ({ object }: End): boolean =>
+    object === null ? plan.ends.has(connector) : plan.moved.has(object);
+  const missing = Math.max(0, (axis === 'x' ? width : height) + 2 * GAP - length);
+  // Moving everything else would not help.
+  const isOfUse = moves(after) && (before.object === null || !moves(before));
+  return { plan, distance: isOfUse ? roomDistance(plan, missing) : 0 };
+}
+
+function middleOf({ axis, before, after, from, length }: Gap, distance: number): Point {
+  const along = from + (length + distance) / 2;
+  const [one, other] = [centerOf(before.rect), centerOf(after.rect)];
+  return axis === 'x'
+    ? { x: along, y: (one.y + other.y) / 2 }
+    : { x: (one.x + other.x) / 2, y: along };
+}

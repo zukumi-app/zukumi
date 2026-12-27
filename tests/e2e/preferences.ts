@@ -1,0 +1,35 @@
+import type { Page } from '@playwright/test';
+
+type Values = Record<string, unknown>;
+type Changes = Values & { toolDefaults?: Record<string, Values> };
+
+/**
+ * Keeps the preferences of a page to itself. They belong to the account, which tests running at the
+ * same time share. Choices for single tools leave the others as they are.
+ */
+export async function ownPreferences(page: Page, start: Changes = {}): Promise<void> {
+  const { toolDefaults: chosen = {}, ...others } = start;
+  // Kept here, because a request of its own could still be running when the test has ended.
+  let current: Values = {};
+  let changed: Values = others;
+  await page.route('**/api/me', async (route) => {
+    const response = await route.fetch();
+    const { preferences, ...me } = (await response.json()) as Values & {
+      preferences: Values & { toolDefaults: Record<string, Values> };
+    };
+    const toolDefaults = Object.fromEntries(
+      Object.entries(preferences.toolDefaults).map(([tool, usual]) => [
+        tool,
+        { ...usual, ...chosen[tool] },
+      ]),
+    );
+    current = { ...preferences, toolDefaults, ...changed };
+    await route.fulfill({ response, json: { ...me, preferences: current } });
+  });
+  await page.route('**/api/me/preferences', async (route) => {
+    const change = route.request().postDataJSON() as Values;
+    changed = { ...changed, ...change };
+    current = { ...current, ...change };
+    await route.fulfill({ json: current });
+  });
+}

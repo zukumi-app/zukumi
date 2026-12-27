@@ -1,0 +1,74 @@
+{
+  "name": "Winter party in the yard",
+  "title": "Ideas for the winter party in the yard",
+  "introduction": "Lindenau lending library, first planning round. One idea per note.",
+  "steps": ["1  Collect ideas", "2  Sort them together", "3  Vote", "4  Share out the tasks"],
+  "columns": [
+    {
+      "title": "Food and drinks",
+      "color": "straw",
+      "notes": [
+        {
+          "by": "mira",
+          "text": "Soup from the big pot, everyone brings one ingredient"
+        },
+        {
+          "by": "jonas",
+          "text": "Fire bowl instead of patio heaters"
+        },
+        {
+          "by": "aylin",
+          "text": "Punch without alcohol first"
+        },
+        {
+          "by": "jonas",
+          "text": "Borrow mugs from our own shelf, no disposable cups"
+        }
+      ]
+    },
+    {
+      "title": "Things to do",
+      "color": "mint",
+      "notes": [
+        {
+          "by": "aylin",
+          "text": "Repair corner for fairy lights"
+        },
+        {
+          "by": "mira",
+          "text": "Lend out sledges for one evening"
+        },
+        {
+          "by": "aylin",
+          "text": "Stories by the fire, the microphone goes round"
+        },
+        {
+          "by": "mira",
+          "text": "Children test the new tool wall"
+        }
+      ]
+    },
+    {
+      "title": "Open questions",
+      "color": "sky",
+      "notes": [
+        {
+          "by": "jonas",
+          "text": "Who provides the electricity?"
+        },
+        {
+          "by": "aylin",
+          "text": "May we be loud until ten?"
+        },
+        {
+          "by": "mira",
+          "text": "Where do we put the bicycles?"
+        },
+        {
+          "by": "jonas",
+          "text": "What do we do if it rains?"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,186 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Headers,
+  HttpCode,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  domainsCheckSchema,
+  handoverSchema,
+  idSchema,
+  deletionOrderSchema,
+  organizationPatchSchema,
+  recordedActionSchema,
+  roleChangeSchema,
+  type AccountRow,
+  type AccountsOutside,
+  type AuditEvent,
+  type Belongings,
+  type DomainsCheck,
+  type Handover,
+  type Id,
+  type DeletionOrder,
+  type OrderedDeletion,
+  type Organization,
+  type OrganizationPatch,
+  type Page,
+  type RecordedAction,
+  type RoleChange,
+} from '@zukumi/model';
+import type { FastifyReply } from 'fastify';
+import { cursorSchema } from '../http/cursor.ts';
+import { idPipe, SchemaPipe, versionTagPipe } from '../http/schema.pipe.ts';
+import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
+import type { Session } from '../identity/sessions.ts';
+import { AdministratorGuard } from './administrator.guard.ts';
+import { AuditReader } from './audit-reader.ts';
+import { ManagedAccounts } from './managed-accounts.ts';
+import { OrganizationSettingsStore } from './organization-settings.ts';
+
+const cursorPipe = new SchemaPipe(cursorSchema);
+
+@Controller('api/organization')
+@UseGuards(SessionGuard, AdministratorGuard)
+export class OrganizationController {
+  constructor(
+    @Inject(OrganizationSettingsStore) private readonly settings: OrganizationSettingsStore,
+    @Inject(ManagedAccounts) private readonly accounts: ManagedAccounts,
+    @Inject(AuditReader) private readonly audit: AuditReader,
+  ) {}
+
+  @Get()
+  async show(
+    @CurrentSession() { organization }: Session,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<Organization> {
+    return withVersionTag(reply, await this.settings.of(organization));
+  }
+
+  @Patch()
+  async change(
+    @CurrentSession() session: Session,
+    @Headers('if-match') tag: unknown,
+    @Body(new SchemaPipe(organizationPatchSchema)) patch: OrganizationPatch,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<Organization> {
+    const version = versionTagPipe.transform(tag);
+    return withVersionTag(reply, await this.settings.change(session, version, patch));
+  }
+
+  @Post('domains-check')
+  @HttpCode(200)
+  checkDomains(
+    @CurrentSession() { organization }: Session,
+    @Body(new SchemaPipe(domainsCheckSchema)) check: DomainsCheck,
+  ): Promise<AccountsOutside> {
+    return this.settings.countOutside(organization, check);
+  }
+
+  @Get('accounts')
+  listAccounts(
+    @CurrentSession() { organization }: Session,
+    @Query('cursor', cursorPipe) cursor: string | undefined,
+  ): Promise<Page<AccountRow>> {
+    return this.accounts.list(organization, cursor);
+  }
+
+  @Patch('accounts/:account')
+  @HttpCode(204)
+  async changeRole(
+    @CurrentSession() session: Session,
+    @Param('account', idPipe) account: Id,
+    @Body(new SchemaPipe(roleChangeSchema)) { role }: RoleChange,
+  ): Promise<void> {
+    await this.accounts.changeRole(session, account, role);
+  }
+
+  @Put('accounts/:account/block')
+  @HttpCode(204)
+  async block(
+    @CurrentSession() session: Session,
+    @Param('account', idPipe) account: Id,
+  ): Promise<void> {
+    await this.accounts.block(session, account);
+  }
+
+  @Delete('accounts/:account/block')
+  @HttpCode(204)
+  async unblock(
+    @CurrentSession() session: Session,
+    @Param('account', idPipe) account: Id,
+  ): Promise<void> {
+    await this.accounts.unblock(session, account);
+  }
+
+  @Post('accounts/:account/deletion')
+  @HttpCode(200)
+  orderDeletion(
+    @CurrentSession() session: Session,
+    @Param('account', idPipe) account: Id,
+    @Body(new SchemaPipe(deletionOrderSchema)) { boardsUsedByOthers }: DeletionOrder,
+  ): Promise<OrderedDeletion> {
+    return this.accounts.orderDeletion(session, account, boardsUsedByOthers);
+  }
+
+  @Delete('accounts/:account/deletion')
+  @HttpCode(204)
+  async cancelDeletion(
+    @CurrentSession() session: Session,
+    @Param('account', idPipe) account: Id,
+  ): Promise<void> {
+    await this.accounts.cancelDeletion(session, account);
+  }
+
+  @Get('accounts/:account/belongings')
+  belongings(
+    @CurrentSession() session: Session,
+    @Param('account', idPipe) account: Id,
+  ): Promise<Belongings> {
+    return this.accounts.belongings(session, account);
+  }
+
+  @Delete('accounts/:account/links')
+  @HttpCode(204)
+  async revokeLinks(
+    @CurrentSession() session: Session,
+    @Param('account', idPipe) account: Id,
+  ): Promise<void> {
+    await this.accounts.revokeLinks(session, account);
+  }
+
+  @Post('accounts/:account/handover')
+  @HttpCode(204)
+  async handOver(
+    @CurrentSession() session: Session,
+    @Param('account', idPipe) account: Id,
+    @Body(new SchemaPipe(handoverSchema)) handover: Handover,
+  ): Promise<void> {
+    await this.accounts.handOver(session, account, handover);
+  }
+
+  @Get('audit')
+  readAudit(
+    @CurrentSession() { person }: Session,
+    @Query('action', new SchemaPipe(recordedActionSchema.optional()))
+    action: RecordedAction | undefined,
+    @Query('actor', new SchemaPipe(idSchema.optional())) actor: Id | undefined,
+    @Query('cursor', cursorPipe) cursor: string | undefined,
+  ): Promise<Page<AuditEvent>> {
+    return this.audit.read(person.id, { action, actor }, cursor);
+  }
+}
+
+function withVersionTag(reply: FastifyReply, organization: Organization): Organization {
+  reply.header('etag', `"${String(organization.version)}"`);
+  return organization;
+}

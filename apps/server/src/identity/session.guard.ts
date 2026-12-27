@@ -1,0 +1,64 @@
+import {
+  createParamDecorator,
+  type CanActivate,
+  type ExecutionContext,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
+import type { FastifyRequest } from 'fastify';
+import { ProblemException } from '../http/problem.ts';
+import { readingMethods } from '../http/request-hooks.ts';
+import { RequestLimits } from '../http/request-limits.ts';
+import { isOpenToLinkGuests } from './link-guest-routes.ts';
+import { SessionCookie } from './session-cookie.ts';
+import { Sessions, type Session } from './sessions.ts';
+
+const sessionOfRequest = new WeakMap<FastifyRequest, Session>();
+
+/** Lets only people with a session through and counts their requests. */
+@Injectable()
+export class SessionGuard implements CanActivate {
+  constructor(
+    @Inject(SessionCookie) private readonly cookie: SessionCookie,
+    @Inject(Sessions) private readonly sessions: Sessions,
+    @Inject(RequestLimits) private readonly limits: RequestLimits,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest<FastifyRequest>();
+    const token = this.cookie.read(request.headers);
+    const session = token === null ? null : await this.sessions.resolve(token);
+    if (session === null || isFromTabOfAnother(request, session)) {
+      throw new ProblemException('signed_out');
+    }
+    if (!this.limits.perPerson.take(session.person.id)) {
+      throw new ProblemException('rate_limited');
+    }
+    const { method, routeOptions } = request;
+    if (session.role === 'link_guest' && !isOpenToLinkGuests(method, routeOptions.url ?? '')) {
+      throw new ProblemException('forbidden');
+    }
+    sessionOfRequest.set(request, session);
+    return true;
+  }
+}
+
+/** Somebody else has signed in since the tab was loaded. What it changes would count as theirs. */
+export function isFromTabOfAnother(
+  { method, headers }: FastifyRequest,
+  { person }: Session,
+): boolean {
+  const sender = headers['x-zukumi-person'];
+  return sender !== undefined && sender !== person.id && !readingMethods.has(method);
+}
+
+/** Session of a request that has passed the guard. */
+export function sessionOf(context: ExecutionContext): Session {
+  const session = sessionOfRequest.get(context.switchToHttp().getRequest<FastifyRequest>());
+  if (session === undefined) throw new Error('The route is not protected by the session guard');
+  return session;
+}
+
+export const CurrentSession = createParamDecorator((_data: unknown, context: ExecutionContext) =>
+  sessionOf(context),
+);

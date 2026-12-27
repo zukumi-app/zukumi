@@ -1,0 +1,104 @@
+{
+  "title": "Hilfe",
+  "guidesTitle": "Kurze Anleitungen",
+  "guides": [
+    {
+      "title": "Notizen schreiben",
+      "steps": [
+        "„Notiz“ wählen, auf eine freie Stelle klicken und schreiben.",
+        "Tab legt daneben die nächste Notiz an, Esc beendet das Schreiben."
+      ]
+    },
+    {
+      "title": "Auf dem Board zurechtfinden",
+      "steps": [
+        "Ansicht verschieben: Mausrad, zwei Finger auf dem Trackpad oder ein Finger auf dem Touchscreen.",
+        "Zoomen: dabei Strg oder ⌘ halten, auf dem Touchscreen zwei Finger spreizen.",
+        "„Alles anzeigen“ zeigt das ganze Board."
+      ]
+    },
+    {
+      "title": "Objekte verschieben",
+      "steps": [
+        "Objekt anklicken und ziehen, auf dem Touchscreen zuerst antippen.",
+        "Ohne Ziehen: Objekt auswählen, dann in der Leiste daneben „Mehr“ und „Verschieben nach …“."
+      ]
+    },
+    {
+      "title": "Namen anzeigen oder ausblenden",
+      "steps": [
+        "Oben „Mehr“, „Board“ und „Einstellungen des Boards …“ öffnen, dann unter „Namen an Notizen“ wählen.",
+        "Das gilt für alle auf dem Board und geht nur mit vollem Zugriff.",
+        "Bei „Nie“ sieht niemand die Namen, gespeichert bleiben sie."
+      ]
+    },
+    {
+      "title": "Verdeckt schreiben mit Inkognito",
+      "steps": [
+        "„Workshop“ und „Inkognito starten“ wählen.",
+        "Bis zum Aufdecken zeigt Zukumi Ihre neuen Notizen nur Ihnen. Andere sehen leere Blätter oder nur die Anzahl.",
+        "Mit „Aufdecken“ oder am Ende des Zeitlimits sehen alle die Notizen im selben Moment.",
+        "Zeiger und Namen bleiben bis „Inkognito ausschalten“ ausgeblendet."
+      ]
+    },
+    {
+      "title": "Ohne Namen schreiben",
+      "steps": [
+        "„Workshop“, „Inkognito starten“ und „Namen nie speichern“ wählen. Nach dem Start lässt sich das nicht mehr ändern.",
+        "Zukumi speichert dann keine Namen zu den Notizen, und alle sehen gleich aus.",
+        "In kleinen Gruppen kann der Schreibstil die Person verraten.",
+        "Wer den Server betreibt, kann die Texte lesen und mit technischem Aufwand herausfinden, wer sie sendet."
+      ]
+    },
+    {
+      "title": "Suchen und ersetzen",
+      "steps": [
+        "Strg+F oder ⌘+F drücken oder oben „Auf dem Board suchen“ wählen.",
+        "Die Eingabetaste springt zum nächsten Treffer. „Filter“ grenzt nach Art, Farbe oder Schlagwort ein.",
+        "„Ersetzen“ ändert einzelne oder alle Treffer. „Rückgängig“ hilft nur, bis Sie die Seite neu laden."
+      ]
+    },
+    {
+      "title": "Andere einladen",
+      "steps": [
+        "„Teilen“ und „Link kopieren“ wählen und den Link verschicken.",
+        "Wer ihn öffnet, gibt nur einen Namen ein. Sind Gäste nicht erlaubt, ist ein Konto nötig.",
+        "Unter „Teilen“ entfernen Sie auch Gäste, widerrufen den Link oder fügen Personen mit Konto hinzu. Diese finden das Board in ihrer Übersicht."
+      ]
+    },
+    {
+      "title": "Präsentieren",
+      "steps": [
+        "Je Folie einen Rahmen zeichnen. Die Rahmenliste legt die Reihenfolge fest.",
+        "„Workshop“ und „Präsentation starten“ wählen. Die anderen sehen einen Hinweis und können bleiben, wo sie sind.",
+        "Blättern: Pfeiltasten, Leertaste oder Schaltflächen, im Vollbild auch Wischen.",
+        "Alles neben dem Rahmen ist nur abgedeckt. Wer das Board öffnen darf, kann es dort finden."
+      ]
+    },
+    {
+      "title": "Kommentieren",
+      "steps": [
+        "„Kommentar“ wählen und auf ein Objekt oder eine freie Stelle klicken.",
+        "Wer mit @ erwähnt wird, bekommt eine Mitteilung.",
+        "„Als erledigt markieren“ nimmt das Zeichen vom Board. In der Liste steht der Kommentar unter „Erledigt“."
+      ]
+    },
+    {
+      "title": "Ohne Verbindung arbeiten",
+      "steps": [
+        "Weiterschreiben. Änderungen bleiben auf diesem Gerät, bis der Server sie gespeichert hat.",
+        "Oben steht, wann alles gespeichert ist."
+      ]
+    }
+  ],
+  "report": {
+    "title": "Problem melden",
+    "intro": "Der Bericht enthält nur, was Sie hier sehen. Er nennt weder Sie noch Ihr Board.",
+    "number": "Nummer aus der Fehlermeldung, falls vorhanden",
+    "numberWrong": "Diese Nummer ist unvollständig. Kopieren Sie sie aus der Fehlermeldung.",
+    "browser": "Browser",
+    "version": "Version",
+    "send": "Bericht senden",
+    "sent": "Der Bericht wurde gesendet."
+  }
+}

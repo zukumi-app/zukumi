@@ -1,0 +1,167 @@
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import { idSchema, limits, type Id, type Page, type TrashedBoard } from '@zukumi/model';
+import { z } from 'zod';
+import { BoardAccess } from '../access/board-access.ts';
+import { AuditLog } from '../audit/audit-log.ts';
+import type { Clock } from '../clock.ts';
+import type { Database } from '../database/database.ts';
+import { recordEvent } from '../events/record-event.ts';
+import { decodeCursor, toPage } from '../http/cursor.ts';
+import { ProblemException } from '../http/problem.ts';
+import { CLOCK, DATABASE } from '../tokens.ts';
+import { known, placesOf } from '../workspace/places.ts';
+
+const dayMs = 24 * 60 * 60 * 1000;
+
+const positionSchema = z.object({
+  trashedAt: z.iso.datetime().transform((time) => new Date(time)),
+  id: idSchema,
+});
+
+/** Boards nobody can open any more, until somebody brings them back or they are deleted for good. */
+@Injectable()
+export class Trash {
+  constructor(
+    @Inject(DATABASE) private readonly database: Database,
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(BoardAccess) private readonly access: BoardAccess,
+    @Inject(AuditLog) private readonly auditLog: AuditLog,
+  ) {}
+
+  /** Last thrown away first. */
+  async list(account: Id, cursor: string | undefined): Promise<Page<TrashedBoard>> {
+    const after = decodeCursor(positionSchema, cursor);
+    const rows = await this.database
+      .selectFrom('board')
+      .innerJoin('organization', 'organization.id', 'board.organization_id')
+      .select((builder) => [
+        'board.id',
+        'board.name',
+        'organization.trash_days as trashDays',
+        builder.ref('board.trashed_at').$notNull().as('trashedAt'),
+        builder
+          .exists(
+            builder
+              .selectFrom('deletion_order')
+              .select('deletion_order.id')
+              .whereRef('deletion_order.board_id', '=', 'board.id')
+              .where('deletion_order.kind', '=', 'board'),
+          )
+          .$castTo<boolean>()
+          .as('isErasing'),
+      ])
+      .where((builder) => this.access.isRestorable(builder, account))
+      .$if(after !== null, (query) =>
+        query.where((builder) =>
+          builder.or([
+            builder('board.trashed_at', '<', after?.trashedAt ?? null),
+            builder.and([
+              builder('board.trashed_at', '=', after?.trashedAt ?? null),
+              builder('board.id', '>', after?.id ?? ''),
+            ]),
+          ]),
+        ),
+      )
+      .orderBy('board.trashed_at', 'desc')
+      .orderBy('board.id')
+      .limit(limits.itemsPerPage + 1)
+      .execute();
+    const places = await placesOf(
+      this.database,
+      rows.map(({ id }) => id),
+      account,
+    );
+    return toPage(
+      rows,
+      limits.itemsPerPage,
+      ({ id, name, trashDays, trashedAt, isErasing }) => ({
+        id,
+        name,
+        place: known(places, id),
+        trashedAt: trashedAt.toISOString(),
+        deletionAt: new Date(trashedAt.getTime() + trashDays * dayMs).toISOString(),
+        isErasing,
+      }),
+      ({ id, trashedAt }) => ({ id, trashedAt }),
+    );
+  }
+
+  /** Everybody who has the board open loses it at once. */
+  async discard(board: Id, account: Id): Promise<void> {
+    await this.access.changeAccess(board, account, 'delete_board', async (transaction) => {
+      const now = this.clock.now();
+      await setTrashed(transaction, board, now);
+      await recordEvent(transaction, board, { kind: 'trashed' }, { by: account, at: now });
+    });
+  }
+
+  async restore(board: Id, account: Id): Promise<void> {
+    await this.access.changeAccess(
+      board,
+      account,
+      'delete_board',
+      async (transaction) => {
+        if (await isErasing(transaction, board)) throw new ProblemException('not_found');
+        await setTrashed(transaction, board, null);
+        const origin = { by: account, at: this.clock.now() };
+        await recordEvent(transaction, board, { kind: 'taken_from_trash' }, origin);
+      },
+      'in_trash',
+    );
+  }
+
+  /** Orders the deletion, once for each board. The name makes sure that it is the right one. */
+  async erase(board: Id, account: Id, name: string): Promise<void> {
+    await this.access.change(
+      board,
+      account,
+      'delete_board',
+      async (transaction) => {
+        const stored = await transaction
+          .selectFrom('board')
+          .select('name')
+          .where('id', '=', board)
+          .executeTakeFirstOrThrow();
+        if (stored.name !== name) throw new ProblemException('invalid_request');
+        if (await isErasing(transaction, board)) return;
+        await transaction
+          .insertInto('deletion_order')
+          .values({
+            id: randomUUID(),
+            kind: 'board',
+            target: board,
+            board_id: board,
+            ordered_by: account,
+            ordered_at: this.clock.now(),
+          })
+          .execute();
+        await this.auditLog.record(transaction, {
+          actor: account,
+          action: 'board.erased',
+          target: { type: 'board', id: board },
+        });
+      },
+      'in_trash',
+    );
+  }
+}
+
+async function setTrashed(transaction: Database, board: Id, trashedAt: Date | null): Promise<void> {
+  await transaction
+    .updateTable('board')
+    .set({ trashed_at: trashedAt })
+    .where('id', '=', board)
+    .execute();
+}
+
+/** Needs the lock of the board. */
+async function isErasing(transaction: Database, board: Id): Promise<boolean> {
+  const order = await transaction
+    .selectFrom('deletion_order')
+    .select('id')
+    .where('board_id', '=', board)
+    .where('kind', '=', 'board')
+    .executeTakeFirst();
+  return order !== undefined;
+}

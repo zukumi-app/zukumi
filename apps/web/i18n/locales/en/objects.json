@@ -1,0 +1,170 @@
+{
+  "insert": {
+    "search": "Search",
+    "nothing": "Nothing found for “{search}”.",
+    "lines": "One line per note",
+    "linesHint": "Type the lines or paste a list or a table. Each cell of a table becomes a note.",
+    "count": "{count} note | {count} notes",
+    "tooMany": "You can insert up to {most} notes at once. Remove {count} line. | You can insert up to {most} notes at once. Remove {count} lines.",
+    "confirm": "Insert",
+    "stickers": "All stickers",
+    "linkTo": "Link card to {target}",
+    "as": {
+      "label": "Insert as",
+      "table": "Table",
+      "notes": "Notes"
+    },
+    "tooLarge": "A table can have up to 100 rows and 30 columns.",
+    "words": {
+      "template": "pattern, preset, blueprint",
+      "frame": "section, area, container",
+      "image": "photo, picture, graphic, screenshot, file, upload",
+      "table": "grid, rows, columns, spreadsheet, Excel",
+      "card": "task, to-do, ticket",
+      "kanban": "tasks, task board, scrum, to-do",
+      "lanes": "lanes, flowchart, cross-functional, process, workflow, responsibilities",
+      "mindmap_node": "brainstorming, ideas, tree",
+      "sticker": "emoji, smiley, symbol, icon",
+      "link_card": "bookmark, URL, web address, website, hyperlink",
+      "list": "bullet points, several notes, lines",
+      "connector": "arrow, line, connection",
+      "note": "sticky note, Post-it, Postit",
+      "text": "heading, caption, label, text box",
+      "shape": "rectangle, square, circle, triangle, diamond, arrow",
+      "stroke": "draw, freehand, sketch",
+      "pad": "sticky notes, post-its, tear-off pad",
+      "room": "space, gap, distance, push, move apart",
+      "laser": "point, highlight, beam, present"
+    }
+  },
+  "link": {
+    "open": "Open link",
+    "edit": "Edit link card",
+    "title": "Title",
+    "address": "Address",
+    "invalid": "This is not a web or email address. Example: https://example.com",
+    "save": "Save",
+    "example": "https://example.com"
+  },
+  "picture": {
+    "preparing": "{count} image is being prepared | {count} images are being prepared",
+    "sending": "{count} image is being uploaded | {count} images are being uploaded",
+    "waiting": "{count} image is waiting for the connection | {count} images are waiting for the connection",
+    "progress": "Upload progress",
+    "failed": "{count} image was not uploaded. | {count} images were not uploaded.",
+    "reason": {
+      "forbidden": "You do not have permission to edit this board.",
+      "quota_exceeded": "This board has no room left for images.",
+      "payload_too_large": "The file is too large.",
+      "other": "A technical error occurred."
+    },
+    "discard": "Discard",
+    "words": "Alternative text",
+    "addWords": "Add alternative text",
+    "wordsHint": "Describe what the image shows, for people who cannot see it.",
+    "save": "Save",
+    "replace": "Replace image",
+    "crop": "Crop image",
+    "cropHint": "Cut off in percent",
+    "whole": "Show the whole image",
+    "side": {
+      "left": "Left",
+      "top": "Top",
+      "right": "Right",
+      "bottom": "Bottom"
+    }
+  },
+  "table": {
+    "header": "First row is a header",
+    "rows": {
+      "add": "Add row",
+      "limit": "A table can have up to {count} rows.",
+      "all": "Rows",
+      "name": "{number}. {text}",
+      "size": "Height",
+      "back": "Move up",
+      "forth": "Move down",
+      "insert": "Insert a row below",
+      "remove": "Delete row"
+    },
+    "columns": {
+      "add": "Add column",
+      "limit": "A table can have up to {count} columns.",
+      "all": "Columns",
+      "name": "{number}. {text}",
+      "size": "Width",
+      "back": "Move left",
+      "forth": "Move right",
+      "insert": "Insert a column on the right",
+      "remove": "Delete column"
+    }
+  },
+  "card": {
+    "done": "Done",
+    "details": "Due date and labels",
+    "due": "Due date",
+    "labels": "Labels",
+    "addLabel": "Add",
+    "removeLabel": "Remove label {name}"
+  },
+  "kanban": {
+    "columns": "Columns",
+    "unnamed": "Column {number}",
+    "card": "Add card",
+    "cardBelow": "Add a card below",
+    "addCard": "Add a card to “{column}”",
+    "move": "Move card",
+    "column": "Column",
+    "limit": "A kanban board can have up to {count} columns."
+  },
+  "mindmap": {
+    "child": "Add a subtopic",
+    "childOn": {
+      "left": "Add a subtopic on the left",
+      "right": "Add a subtopic on the right"
+    },
+    "sibling": "Add a topic below",
+    "collapse": "Collapse the branch",
+    "expand": "Expand the branch",
+    "arrange": "Move the branch",
+    "hangOn": "Attach to",
+    "otherSide": "To the other side"
+  },
+  "pen": {
+    "tool": "Tool",
+    "color": "Colour",
+    "erase": {
+      "label": "Eraser removes",
+      "whole": "Whole lines",
+      "part": "Only parts"
+    }
+  },
+  "lanes": {
+    "all": "Lanes",
+    "unnamed": "Lane {number}",
+    "size": "Size",
+    "add": "Add lane",
+    "insert": "Add a lane after this one",
+    "limit": "Swimlanes can have up to {count} lanes.",
+    "remove": "Delete lane",
+    "move": "Move to lane",
+    "length": "Length of all lanes",
+    "direction": "Direction",
+    "rows": "Horizontal",
+    "columns": "Vertical"
+  },
+  "stack": {
+    "previous": "Previous note",
+    "next": "Next note",
+    "fan": "Fan out",
+    "order": "Shuffle or sort",
+    "shuffle": "Shuffle",
+    "sort": {
+      "color": "Sort by colour",
+      "label": "Sort by label",
+      "person": "Sort by person",
+      "votes": "Sort by votes"
+    },
+    "layOut": "Lay out all notes"
+  }
+}

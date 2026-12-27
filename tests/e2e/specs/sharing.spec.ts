@@ -1,0 +1,329 @@
+import { expect, type Page } from '@playwright/test';
+import { expectAccessible, test } from '../fixtures.ts';
+import { board, persons, problem, type MockApi } from '../mock-api.ts';
+
+type Person = Record<'id' | 'name' | 'color', string> & { readonly label: null };
+
+function entry(person: Person, right: string) {
+  return { person, right, source: 'board_entry', entry: right, canReturn: true };
+}
+
+const addressOf = (name: string) => `${name.toLowerCase().replace(' ', '.')}@example.org`;
+
+/** The server keeps the entries, so that the dialog finds its own changes again. */
+async function openDialog(
+  page: Page,
+  api: MockApi,
+  ...given: ReturnType<typeof entry>[]
+): Promise<void> {
+  const entries = new Map(given.map((listed) => [listed.person.id, listed]));
+  const idIn = (url: URL) => url.pathname.split('/').at(-1) ?? '';
+  api
+    .boards(board(1, { name: 'Tool wall' }))
+    .on('GET /api/boards/*/access', () => ({
+      body: { memberDefault: null, memberCount: 0, entries: [...entries.values()] },
+    }))
+    .on('PUT /api/boards/*/access/*', ({ url, body }) => {
+      const person = Object.values(persons).find(({ id }) => id === idIn(url));
+      if (person !== undefined) entries.set(person.id, entry(person, String(body.right)));
+      return { status: 204 };
+    })
+    .on('POST /api/boards/*/invitations', ({ body }) => {
+      const person = Object.values(persons).find(
+        ({ id, name }) => id === body.person || addressOf(name) === body.email,
+      );
+      if (person === undefined) return problem(400, 'unknown_person');
+      const right = entries.get(person.id)?.right ?? String(body.right);
+      entries.set(person.id, entry(person, right));
+      return { body: { person, right } };
+    })
+    .on('DELETE /api/boards/*/access/*', ({ url }) => {
+      entries.delete(idIn(url));
+      return { status: 204 };
+    });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Share Tool wall' }).click();
+  await expect(page.getByRole('list', { name: 'People with access' })).toBeVisible();
+}
+
+test('ZUG-09 AK2: with a person chosen should say what they will see before giving access', async ({
+  quietPage,
+  api,
+}) => {
+  await openDialog(quietPage, api);
+  await expect(quietPage.getByText('Only you have access.')).toBeVisible();
+  await quietPage.getByLabel('Add a person').click();
+  await quietPage.getByRole('option', { name: 'Aylin Torun' }).click();
+  await expect(quietPage.getByText('Aylin Torun will see everything on this board')).toBeVisible();
+
+  await quietPage.getByRole('button', { name: 'Give access' }).click();
+
+  await expect(quietPage.getByText('You and 1 other person have access.')).toBeVisible();
+  const request = api.requests.find(({ path }) => path.endsWith('/invitations'));
+  expect(request?.body).toEqual({ person: persons.aylin.id, right: 'edit' });
+});
+
+test('BAR-04 AK3: with access given should move the focus to the next choice', async ({
+  quietPage,
+  api,
+}) => {
+  await openDialog(quietPage, api);
+  await quietPage.getByLabel('Add a person').click();
+  await quietPage.getByRole('option', { name: 'Aylin Torun' }).click();
+
+  await quietPage.getByRole('button', { name: 'Give access' }).click();
+
+  await expect(quietPage.getByLabel('Add a person')).toBeFocused();
+});
+
+test('ZUG-12 AK3: with a right changed should offer to undo it', async ({ quietPage, api }) => {
+  await openDialog(quietPage, api, entry(persons.jonas, 'comment'));
+  const right = quietPage.getByRole('combobox', { name: 'Access for Jonas Perlich' });
+  await right.click();
+  await quietPage.getByRole('option', { name: 'Can edit' }).click();
+  await expect(quietPage.getByText('Jonas Perlich: Can edit.')).toBeVisible();
+
+  await quietPage.getByRole('button', { name: 'Undo' }).click();
+
+  await expect(right).toHaveText('Can comment');
+  const sent = api.requests.filter(({ method }) => method === 'PUT').map(({ body }) => body);
+  expect(sent).toEqual([{ right: 'edit' }, { right: 'comment' }]);
+});
+
+test('BAR-05 AK1: with a right taken away should say so in a place that screen readers already know', async ({
+  quietPage,
+  api,
+}) => {
+  await openDialog(quietPage, api, entry(persons.jonas, 'comment'));
+  const dialog = quietPage.getByRole('dialog');
+  const known = await dialog.getByRole('status').evaluateAll((places) => {
+    for (const place of places) place.dataset.known = '';
+    return places.length;
+  });
+
+  await quietPage.getByRole('button', { name: 'Remove Jonas Perlich' }).click();
+
+  await expect(
+    dialog.locator('[data-known]', { hasText: 'Jonas Perlich no longer has individual access.' }),
+  ).toBeVisible();
+  expect(known).toBeGreaterThan(0);
+});
+
+/** More people than fit into the dialog. */
+const crowd = Array.from({ length: 30 }, (_, index) =>
+  entry(
+    {
+      ...persons.jonas,
+      id: `00000000-0000-4000-9000-${String(index).padStart(12, '0')}`,
+      name: `Person ${String(index).padStart(2, '0')}`,
+    },
+    'comment',
+  ),
+);
+
+test('ZUG-12 AK3: with more people than fit into the dialog should show the way to undo at once', async ({
+  quietPage,
+  api,
+}) => {
+  await openDialog(quietPage, api, ...crowd);
+
+  await quietPage.getByRole('button', { name: 'Remove Person 00' }).click();
+
+  await expect(quietPage.getByRole('button', { name: 'Undo' })).toBeInViewport({ ratio: 1 });
+});
+
+test('ZUG-12 AK3: with a change refused at the end of a long list should show why at once', async ({
+  quietPage,
+  api,
+}) => {
+  await openDialog(quietPage, api, ...crowd);
+  api.on('DELETE /api/boards/*/access/*', () => problem(403, 'forbidden'));
+
+  await quietPage.getByRole('button', { name: 'Remove Person 29' }).click();
+
+  await expect(quietPage.getByRole('alert')).toBeInViewport({ ratio: 1 });
+});
+
+test('ZUG-05 AK1: with the address of somebody with an account should give access and say that nothing is sent', async ({
+  quietPage,
+  api,
+}) => {
+  await openDialog(quietPage, api);
+  await expect(quietPage.getByText('Zukumi does not send an e-mail.')).toBeVisible();
+  await quietPage.getByLabel('Invite by e-mail address').fill('aylin.torun@example.org');
+
+  await quietPage.getByRole('button', { name: 'Invite', exact: true }).click();
+
+  await expect(quietPage.getByText('Aylin Torun: Can edit.')).toBeVisible();
+  await expect(quietPage.getByText('send them the address of the board yourself')).toBeVisible();
+  await expect(quietPage.getByRole('button', { name: 'Copy address of the board' })).toBeVisible();
+  const request = api.requests.find(({ path }) => path.endsWith('/invitations'));
+  expect(request?.body).toEqual({ email: 'aylin.torun@example.org', right: 'edit' });
+});
+
+test('ZUG-05 AK1: with a clipboard that refuses should leave the address of the board until it is closed', async ({
+  quietPage,
+  api,
+  baseURL,
+}) => {
+  await quietPage.clock.install();
+  await quietPage.addInitScript(() => {
+    navigator.clipboard.write = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
+  });
+  await openDialog(quietPage, api);
+  await quietPage.getByLabel('Invite by e-mail address').fill('aylin.torun@example.org');
+  await quietPage.getByRole('button', { name: 'Invite', exact: true }).click();
+  await quietPage.getByRole('button', { name: 'Copy address of the board' }).click();
+  const shown = quietPage.getByText(`Copy the address yourself: ${baseURL ?? ''}/boards/`);
+  await expect(shown).toBeVisible();
+
+  await quietPage.clock.runFor(60_000);
+
+  await expect(shown).toBeVisible();
+});
+
+for (const [name, address, answer, message] of [
+  [
+    'nobody has',
+    'no.one@example.org',
+    'unknown_person',
+    'Nobody in your organisation has an account',
+  ],
+  ['is not allowed', 'a@elsewhere.example', 'domain_not_allowed', 'e-mail domain is not allowed'],
+  ['is one too many', 'aylin@example.org', 'rate_limited', 'Try again in an hour'],
+] as const) {
+  test(`ZUG-05 AK1, VWC-02 AK1: with an address that ${name} should say what helps`, async ({
+    quietPage,
+    api,
+  }) => {
+    await openDialog(quietPage, api);
+    api.on('POST /api/boards/*/invitations', () => problem(403, answer));
+    await quietPage.getByLabel('Invite by e-mail address').fill(address);
+
+    await quietPage.keyboard.press('Enter');
+
+    await expect(quietPage.getByRole('dialog')).toContainText(message);
+    await expect(quietPage.getByLabel('Invite by e-mail address')).toHaveValue(address);
+  });
+}
+
+test('ZUG-05 AK1: with too many invitations should say to wait an hour, but not for another change', async ({
+  quietPage,
+  api,
+}) => {
+  await openDialog(quietPage, api, entry(persons.jonas, 'comment'));
+  api
+    .on('POST /api/boards/*/invitations', () => problem(429, 'rate_limited'))
+    .on('DELETE /api/boards/*/access/*', () => problem(429, 'rate_limited'));
+  await quietPage.getByLabel('Add a person').click();
+  await quietPage.getByRole('option', { name: 'Aylin Torun' }).click();
+  await quietPage.getByRole('button', { name: 'Give access' }).click();
+  await expect(quietPage.getByRole('alert')).toContainText('Try again in an hour');
+
+  await quietPage.getByRole('button', { name: 'Remove Jonas Perlich' }).click();
+
+  await expect(quietPage.getByRole('alert')).toContainText('Wait a minute');
+});
+
+test('ZUG-05 AK1: with an address nobody has should mark only the address as wrong', async ({
+  quietPage,
+  api,
+}) => {
+  await openDialog(quietPage, api);
+  const address = quietPage.getByLabel('Invite by e-mail address');
+  await address.fill('no.one@example.org');
+
+  await quietPage.getByRole('button', { name: 'Invite', exact: true }).click();
+
+  await expect(address).toHaveAttribute('aria-invalid', 'true');
+  await expect(
+    quietPage.getByRole('combobox', { name: 'Access for this address' }),
+  ).not.toHaveAttribute('aria-invalid', 'true');
+});
+
+test('ZUG-05 AK1: with an incomplete address should ask for a complete one', async ({
+  quietPage,
+  api,
+}) => {
+  await openDialog(quietPage, api);
+  await quietPage.getByLabel('Invite by e-mail address').fill('aylin');
+
+  await quietPage.keyboard.press('Enter');
+
+  await expect(quietPage.getByText('Enter a complete e-mail address.')).toBeVisible();
+  expect(api.requests.some(({ path }) => path.endsWith('/invitations'))).toBe(false);
+});
+
+test('ZUG-12 AK3, VWC-02 AK1: with somebody who could not return should say so before, and offer no undo', async ({
+  quietPage,
+  api,
+}) => {
+  await openDialog(quietPage, api, { ...entry(persons.jonas, 'comment'), canReturn: false });
+  await quietPage.getByRole('button', { name: 'Remove Jonas Perlich' }).click();
+  await expect(quietPage.getByText('Jonas Perlich cannot get access again')).toBeVisible();
+  expect(api.requests.some(({ method }) => method === 'DELETE')).toBe(false);
+
+  await quietPage.getByRole('button', { name: 'Remove access' }).click();
+
+  await expect(quietPage.getByText('Jonas Perlich no longer has individual access.')).toBeVisible();
+  await expect(quietPage.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+});
+
+test('ZUG-12 AK3, VWC-02 AK1: with the domains changed meanwhile should say why undoing fails', async ({
+  quietPage,
+  api,
+}) => {
+  await openDialog(quietPage, api, entry(persons.jonas, 'comment'));
+  await quietPage.getByRole('button', { name: 'Remove Jonas Perlich' }).click();
+  api.on('PUT /api/boards/*/access/*', () => problem(403, 'domain_not_allowed'));
+
+  await quietPage.getByRole('button', { name: 'Undo' }).click();
+
+  await expect(quietPage.getByRole('dialog')).toContainText('e-mail domain is not allowed');
+});
+
+test('ZUG-12 AK3: with access removed should offer to undo it', async ({ quietPage, api }) => {
+  await openDialog(quietPage, api, entry(persons.jonas, 'comment'));
+  await quietPage.getByRole('button', { name: 'Remove Jonas Perlich' }).click();
+  await expect(quietPage.getByText('Jonas Perlich no longer has individual access.')).toBeVisible();
+
+  await quietPage.getByRole('button', { name: 'Undo' }).click();
+
+  await expect(quietPage.getByRole('combobox', { name: 'Access for Jonas Perlich' })).toBeVisible();
+  expect(api.requests.findLast(({ method }) => method === 'PUT')?.body).toEqual({
+    right: 'comment',
+  });
+});
+
+test('with a change the server refuses should return to the former right and say so', async ({
+  quietPage,
+  api,
+}) => {
+  await openDialog(quietPage, api, entry(persons.jonas, 'view'));
+  api.on('PUT /api/boards/*/access/*', () => problem(403, 'forbidden'));
+
+  await quietPage.getByRole('combobox', { name: 'Access for Jonas Perlich' }).click();
+  await quietPage.getByRole('option', { name: 'Full access' }).click();
+
+  await expect(quietPage.getByRole('alert')).toContainText('You do not have permission');
+  await expect(quietPage.getByRole('combobox', { name: 'Access for Jonas Perlich' })).toHaveText(
+    'Can view',
+  );
+});
+
+test('BAR-04 AK3: with the dialog closed should return the focus to its button', async ({
+  quietPage,
+  api,
+}) => {
+  await openDialog(quietPage, api);
+
+  await quietPage.keyboard.press('Escape');
+
+  await expect(quietPage.getByRole('button', { name: 'Share Tool wall' })).toBeFocused();
+});
+
+test('BAR-08 AK1: with the dialog open should have no violation', async ({ quietPage, api }) => {
+  await openDialog(quietPage, api, entry(persons.jonas, 'edit'));
+
+  await expectAccessible(quietPage);
+});

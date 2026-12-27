@@ -1,0 +1,303 @@
+import { randomUUID } from 'node:crypto';
+import { setTimeout as wait } from 'node:timers/promises';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type BeforeApplicationShutdown,
+  type OnApplicationBootstrap,
+} from '@nestjs/common';
+import {
+  clientMessageSchema,
+  limits,
+  PROTOCOL_VERSION,
+  type ClientMessage,
+  type Id,
+  type Right,
+} from '@zukumi/model';
+import type { RawData, WebSocket } from 'ws';
+import { z } from 'zod';
+import { BoardAccess } from '../access/board-access.ts';
+import { Bus } from '../bus/bus.ts';
+import { PresentPeople } from '../bus/present-people.ts';
+import type { Clock } from '../clock.ts';
+import { Documents } from '../document/documents.ts';
+import { Readiness } from '../health/readiness.ts';
+import { Sessions, type Session } from '../identity/sessions.ts';
+import { parseJson } from '../json.ts';
+import { describeError } from '../log.ts';
+import { Metrics } from '../metrics/metrics.ts';
+import { CLOCK } from '../tokens.ts';
+import { Connection } from './connection.ts';
+import type { CreateRoomExtension } from './room-extension.ts';
+import { Room, type RoomContext } from './room.ts';
+
+const connectionsPerPerson = 10;
+/** Without the bus, the database is the only way to learn about changes. */
+const compareWithoutBusMs = 400;
+/** With the bus, comparing only repairs lost hints. It has to happen within two seconds. */
+const compareWithBusMs = 1_600;
+const beatMs = 3_000;
+const responseCheckMs = 15_000;
+const drainMs = 3_000;
+const longestReturnMs = 2_000;
+const longestGoodbyeMs = 1_000;
+const retryAfterFloodMs = 5_000;
+
+const knownMessages: readonly string[] = clientMessageSchema.options.map(
+  ({ shape }) => shape.type.value,
+);
+const unknownMessageSchema = z.object({
+  type: z.string().refine((type) => !knownMessages.includes(type)),
+});
+
+/** All connections of this instance and the rooms they are in. */
+@Injectable()
+export class LiveBoards implements OnApplicationBootstrap, BeforeApplicationShutdown {
+  private readonly logger = new Logger(LiveBoards.name);
+  private readonly rooms = new Map<Id, Room>();
+  private readonly context: RoomContext;
+  private readonly extensions: CreateRoomExtension[] = [];
+  private timers: NodeJS.Timeout[] = [];
+  private isEnding = false;
+  private isComparing = false;
+  private comparedAt = 0;
+
+  constructor(
+    @Inject(Bus) private readonly bus: Bus,
+    @Inject(Documents) private readonly documents: Documents,
+    @Inject(Sessions) private readonly sessions: Sessions,
+    @Inject(Readiness) private readonly readiness: Readiness,
+    @Inject(Metrics) private readonly metrics: Metrics,
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(PresentPeople) presentPeople: PresentPeople,
+    @Inject(CLOCK) clock: Clock,
+  ) {
+    this.context = {
+      instance: randomUUID(),
+      access,
+      bus,
+      clock,
+      documents,
+      metrics,
+      presentPeople,
+      extensions: this.extensions,
+      endInvalidSessions: (connections) => this.endInvalidSessions(connections),
+      inBackground: (task) => {
+        task().catch((error: unknown) => {
+          this.logger.warn('background task failed', describeError(error));
+        });
+      },
+    };
+    metrics.addGauge('zukumi_connections', 'Open connections.', () => this.connections().length);
+    metrics.addGauge('zukumi_bus_up', 'Whether the bus is available.', () => Number(bus.isUp));
+  }
+
+  /** Has to be called before the server listens. */
+  extendWith(create: CreateRoomExtension): void {
+    this.extensions.push(create);
+  }
+
+  onApplicationBootstrap(): void {
+    this.bus.onSessionHint(({ account }) => {
+      if (this.connectionsOf(account).length === 0) return;
+      this.context.inBackground(() => this.endInvalidSessions());
+    });
+    this.timers = [
+      setInterval(() => {
+        this.context.inBackground(() => this.compareWithDatabase());
+      }, compareWithoutBusMs),
+      setInterval(() => {
+        for (const room of this.rooms.values()) room.beat();
+      }, beatMs),
+      setInterval(() => {
+        for (const connection of this.connections()) connection.checkResponse();
+      }, responseCheckMs),
+    ];
+  }
+
+  /**
+   * Leaves the load balancer time to notice, then writes what was received, says goodbye and stores
+   * the boards. Without a signal nobody is waiting, for example in tests.
+   */
+  async beforeApplicationShutdown(signal?: string): Promise<void> {
+    this.readiness.stop();
+    if (signal !== undefined) await wait(drainMs);
+    this.timers.forEach(clearInterval);
+    this.isEnding = true;
+    await this.documents.settled();
+    const connections = this.connections();
+    for (const connection of connections) {
+      connection.end('shutting_down', Math.floor(Math.random() * longestReturnMs));
+    }
+    await Promise.race([
+      Promise.all(connections.map(({ closed }) => closed)),
+      wait(longestGoodbyeMs, undefined, { ref: false }),
+    ]);
+    await this.documents.finish();
+  }
+
+  /** Takes the guests other instances have reported, because this one knows only its own. */
+  connect(
+    board: Id,
+    socket: WebSocket,
+    session: Session,
+    right: Right,
+    reportedGuests: ReadonlySet<Id>,
+  ): void {
+    const connection = new Connection(socket, session, right);
+    socket.on('error', (error) => {
+      this.logger.debug('connection failed', { requestId: connection.id, ...describeError(error) });
+    });
+    if (this.connectionsOf(connection.account).length >= connectionsPerPerson) {
+      connection.end('too_many_connections', null);
+      connection.release();
+      return;
+    }
+    if (session.role === 'link_guest' && this.isFull(board, session.person.id, reportedGuests)) {
+      connection.end('board_full', null);
+      connection.release();
+      return;
+    }
+
+    const room = this.rooms.get(board) ?? new Room(board, this.context);
+    this.rooms.set(board, room);
+    room.add(connection);
+    this.metrics.connectionsOpened.add();
+    socket.on('message', (data, isBinary) => {
+      this.receive(room, connection, bytesOf(data), isBinary);
+    });
+    socket.on('close', (code) => {
+      room.remove(connection);
+      connection.release();
+      this.metrics.connectionsClosed.add({
+        reason: connection.endedBecause ?? (isIntended(code) ? 'left' : 'lost'),
+      });
+      if (room.connections.size > 0) return;
+      this.rooms.delete(board);
+      this.context.inBackground(() => room.close());
+    });
+  }
+
+  /** Whoever comes back or opens another tab has a place already. */
+  private isFull(board: Id, guest: Id, reported: ReadonlySet<Id>): boolean {
+    const here = [...(this.rooms.get(board)?.connections ?? [])]
+      .filter(({ session, phase }) => session.role === 'link_guest' && phase !== 'ended')
+      .map(({ account }) => account);
+    const guests = new Set([...reported, ...here]);
+    return !guests.has(guest) && guests.size >= limits.guestsPerBoard;
+  }
+
+  private receive(room: Room, connection: Connection, data: Buffer, isBinary: boolean): void {
+    // Whatever arrives while ending is repeated by the browser on another instance.
+    if (this.isEnding || connection.phase === 'ended') return;
+    connection.received(data.length);
+    if (!connection.budget.spend()) {
+      connection.end('too_many_messages', retryAfterFloodMs);
+      return;
+    }
+    const content = parseJson(isBinary ? '' : data.toString());
+    const message = clientMessageSchema.safeParse(content);
+    if (message.success) {
+      this.handle(room, connection, message.data);
+    } else if (unknownMessageSchema.safeParse(content).success) {
+      this.metrics.ignoredMessages.add();
+    } else {
+      connection.end('invalid_message', null);
+    }
+  }
+
+  private handle(room: Room, connection: Connection, message: ClientMessage): void {
+    const { phase } = connection;
+    const extension = room.extensionFor(message.type);
+    if (message.type === 'hello' && phase === 'waiting') {
+      if (message.protocol === PROTOCOL_VERSION) {
+        this.orDrop(connection, () => room.greet(connection, message.stand));
+      } else {
+        connection.end('protocol_unsupported', null);
+      }
+    } else if (message.type === 'transactions' && phase === 'live') {
+      this.orDrop(connection, () => room.submit(connection, message.transactions));
+    } else if (message.type === 'presence' && phase !== 'waiting') {
+      room.show(connection, message.presence);
+    } else if (extension !== undefined && phase !== 'waiting') {
+      // Catching up can take a moment. Until then nobody has seen what the message is about.
+      if (phase === 'live') this.orDrop(connection, () => extension.receive(connection, message));
+    } else {
+      connection.end('invalid_message', null);
+    }
+  }
+
+  /** After a failure nobody knows what was saved. Connecting again and repeating clears that up. */
+  private orDrop(connection: Connection, task: () => Promise<void>): void {
+    task().catch((error: unknown) => {
+      this.logger.error('connection dropped', {
+        requestId: connection.id,
+        ...describeError(error),
+      });
+      connection.drop();
+    });
+  }
+
+  private async compareWithDatabase(): Promise<void> {
+    const now = performance.now();
+    // The timer may fire a little early.
+    const isDue = !this.bus.isUp || now - this.comparedAt > compareWithBusMs - 50;
+    if (this.isComparing || !isDue || this.rooms.size === 0) return;
+    this.isComparing = true;
+    this.comparedAt = now;
+    try {
+      await Promise.all([this.compareBoards(), this.endInvalidSessions()]);
+    } finally {
+      this.isComparing = false;
+    }
+  }
+
+  private async compareBoards(): Promise<void> {
+    const rooms = new Map(this.rooms);
+    const numbers = await this.documents.numbersOf([...rooms.keys()]);
+    await Promise.all(
+      [...rooms].map(async ([board, room]) => {
+        const current = numbers.get(board);
+        if (current !== undefined) {
+          await room.compare(current);
+          return;
+        }
+        for (const connection of room.connections) connection.end('no_access', null);
+      }),
+    );
+  }
+
+  private async endInvalidSessions(
+    connections: readonly Connection[] = this.connections(),
+  ): Promise<void> {
+    const hashes = new Map(
+      connections.map(({ session }) => [session.hash.toString('hex'), session.hash]),
+    );
+    const valid = await this.sessions.stillValid([...hashes.values()]);
+    const validHashes = new Set(valid.map((hash) => hash.toString('hex')));
+    for (const connection of connections) {
+      if (validHashes.has(connection.session.hash.toString('hex'))) continue;
+      // Guests without an account cannot sign in again. Their access has ended.
+      const isGuest = connection.session.role === 'link_guest';
+      connection.end(isGuest ? 'no_access' : 'signed_out', null);
+    }
+  }
+
+  private connections(): Connection[] {
+    return [...this.rooms.values()].flatMap((room) => [...room.connections]);
+  }
+
+  private connectionsOf(account: Id): Connection[] {
+    return this.connections().filter((connection) => connection.account === account);
+  }
+}
+
+function bytesOf(data: RawData): Buffer {
+  if (Array.isArray(data)) return Buffer.concat(data);
+  return Buffer.isBuffer(data) ? data : Buffer.from(data);
+}
+
+function isIntended(code: number): boolean {
+  return code === 1000 || code === 1001;
+}

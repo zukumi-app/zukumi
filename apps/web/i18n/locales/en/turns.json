@@ -1,0 +1,26 @@
+{
+  "turns": {
+    "title": "Order of turns",
+    "you": "It is your turn",
+    "now": "{name} has the turn",
+    "youNext": "You are next",
+    "next": "Next: {name}",
+    "position": "{number} of {count}",
+    "forth": "Next person",
+    "skip": "Skip",
+    "shuffle": "Shuffle the rest",
+    "end": "End",
+    "plan": {
+      "what": "What do you need?",
+      "order": "An order for everybody",
+      "draw": "One person by lot",
+      "people": "Who takes part?",
+      "none": "Choose at least one person.",
+      "preview": "Order",
+      "drawn": "Drawn: {name}",
+      "up": "Move {name} up",
+      "down": "Move {name} down",
+      "again": "Shuffle again"
+    }
+  }
+}

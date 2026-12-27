@@ -1,0 +1,94 @@
+import type { Id } from '@zukumi/model';
+import { countPictures, expirePictures, forgetPictures } from '../media/browser-pictures';
+import {
+  countHiddenNotes,
+  expireHiddenNotes,
+  forgetHiddenNotes,
+} from '../rounds/browser-hidden-notes';
+import { openDatabase, partOf } from './browser-queue';
+import { expireQueue } from './expire-queue';
+import { Expiry } from './expiry';
+import { dropLastWrite, lastWrites, removalIn } from './last-writes';
+import { withDatabase } from './with-database';
+
+/**
+ * Number of changes, pictures and hidden notes of a person that no server has confirmed, on all boards.
+ * `null` if this browser does not tell.
+ */
+export async function countWaiting(person: Id): Promise<number | null> {
+  const counts = await Promise.allSettled([
+    countChanges(person),
+    countPictures(person),
+    countHiddenNotes(person),
+  ]);
+  return counts.reduce<number | null>(
+    (sum, count) => (sum === null || count.status === 'rejected' ? null : sum + count.value),
+    0,
+  );
+}
+
+function countChanges(person: Id): Promise<number> {
+  return withDatabase(
+    openDatabase,
+    async (database) => {
+      const stored = await database.getAllKeys('queue', partOf(person));
+      const left = lastWrites(person).filter(({ key }) => key[2] === 'queue');
+      // A copy may have arrived in both places.
+      const places = new Set(stored.map(([, board, tab, place]) => [board, tab, place].join(' ')));
+      for (const { key, value } of left) {
+        const [, board, , tab, place] = key;
+        const name = [board, tab, place].join(' ');
+        const removed = removalIn(value);
+        if (removed === undefined) places.add(name);
+        else {
+          const lying = await database.get('queue', [person, board, String(tab), Number(place)]);
+          if (lying?.transaction.id === removed) places.delete(name);
+        }
+      }
+      return places.size;
+    },
+    0,
+  );
+}
+
+/** Removes everything this browser remembers of a person. Tells whether nothing is left. */
+export async function forgetPerson(person: Id): Promise<boolean> {
+  // Each on its own, so that one storage that fails does not keep the others from it.
+  const removals = await Promise.allSettled([
+    forgetChanges(person),
+    forgetPictures(person),
+    forgetHiddenNotes(person),
+  ]);
+  return removals.every(({ status }) => status === 'fulfilled');
+}
+
+async function forgetChanges(person: Id): Promise<void> {
+  for (const { key } of lastWrites(person)) dropLastWrite(key);
+  await withDatabase(
+    openDatabase,
+    async (database) => {
+      const change = database.transaction(['queue', 'texts'], 'readwrite');
+      await Promise.all([
+        change.objectStore('queue').delete(partOf(person)),
+        change.objectStore('texts').delete(partOf(person)),
+        change.done,
+      ]);
+    },
+    undefined,
+  );
+}
+
+/**
+ * Removes what others have left in this browser for too long. Answers the boards where own work of the
+ * person has been waiting just as long, which nobody but them may give up.
+ */
+export async function expireKeptWork(person: Id, now: number): Promise<readonly Id[]> {
+  const expiry = new Expiry(person, now);
+  // Each on its own, so that one storage that fails does not keep the others from it.
+  await Promise.allSettled([
+    expireQueue(expiry),
+    expirePictures(expiry),
+    expireHiddenNotes(expiry),
+  ]);
+  return [...expiry.ownBoards];
+}

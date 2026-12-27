@@ -1,0 +1,199 @@
+<script setup lang="ts">
+import {
+  limits,
+  rightSchema,
+  type Id,
+  type PersonRef,
+  type Project,
+  type ProjectAccess,
+  type Right,
+  type Team,
+} from '@zukumi/model';
+import { failureCode } from '~/api/request';
+import DialogFrame from '~/look/DialogFrame.vue';
+import PersonFigure from '~/people/PersonFigure.vue';
+import { usePersonName } from '~/people/use-person-name';
+import {
+  createProject,
+  deleteProject,
+  loadMembers,
+  loadProjectAccess,
+  renameProject,
+  setProjectAccess,
+} from './routes';
+import { useStanding } from './use-standing';
+import { useTeamProblem } from './use-team-problem';
+
+/** A project of a team: its name, who has other access than the team, and its end. */
+const { team, project = null } = defineProps<{ team: Team; project?: Project | null }>();
+const emit = defineEmits<{ saved: [project: Project]; deleted: []; close: [] }>();
+
+const text = useText();
+const personName = usePersonName();
+const teamProblemText = useTeamProblem();
+/** Members can create projects, but not delete them, so they need to know who can. */
+const problemText = (error: unknown) =>
+  failureCode(error) === 'quota_exceeded'
+    ? text('teams.project.full', { count: limits.projectsPerTeam })
+    : teamProblemText(error);
+
+const standing = useStanding()(team);
+const usual = 'usual';
+
+const name = shallowRef(project?.name ?? '');
+const problem = shallowRef<unknown>(null);
+const isBusy = shallowRef(false);
+const isAsking = shallowRef(false);
+const cancel = useTemplateRef<{ $el: HTMLElement }>('cancel');
+const members = shallowRef<readonly PersonRef[]>([]);
+const entries = shallowRef<ProjectAccess['entries']>([]);
+
+const rightItems = computed(() => [
+  { value: usual, label: text('teams.project.usual') } as const,
+  ...rightSchema.options.toReversed().map((value) => ({
+    value,
+    label: text(`share.rights.${value}`),
+  })),
+]);
+const rightOf = (person: Id) =>
+  entries.value.find((entry) => entry.person.id === person)?.right ?? usual;
+
+async function attempt(action: () => Promise<void>): Promise<void> {
+  if (isBusy.value) return;
+  isBusy.value = true;
+  problem.value = null;
+  try {
+    await action();
+  } catch (error) {
+    problem.value = error;
+  } finally {
+    isBusy.value = false;
+  }
+}
+
+function save(): void {
+  const chosen = name.value.trim();
+  if (chosen === '') return;
+  void attempt(async () => {
+    const saved = await (project === null
+      ? createProject(team.id, chosen)
+      : renameProject(project.id, chosen));
+    emit('saved', saved);
+    emit('close');
+  });
+}
+
+function setRight(person: Id, right: Right | typeof usual): void {
+  if (project === null) return;
+  void attempt(async () => {
+    await setProjectAccess(project.id, person, right === usual ? null : right);
+    entries.value = await loadProjectAccess(project.id);
+  });
+}
+
+async function ask(): Promise<void> {
+  isAsking.value = true;
+  await nextTick();
+  cancel.value?.$el.focus();
+}
+
+function erase(): void {
+  if (project === null) return;
+  void attempt(async () => {
+    await deleteProject(project.id);
+    emit('deleted');
+    emit('close');
+  });
+}
+
+if (project !== null && standing.mayManage) {
+  void attempt(async () => {
+    const [everybody, given] = await Promise.all([
+      loadMembers(team.id),
+      loadProjectAccess(project.id),
+    ]);
+    entries.value = given;
+    // Owners and admins have full access anyway.
+    members.value = everybody
+      .filter(({ role }) => role === 'member' || role === 'guest')
+      .map(({ person }) => person);
+  });
+}
+</script>
+
+<template>
+  <DialogFrame
+    :title="project === null ? text('teams.project.create') : project.name"
+    @close="emit('close')"
+  >
+    <div class="flex flex-col gap-6">
+      <form class="flex flex-wrap items-end gap-2" @submit.prevent="save">
+        <UFormField :label="text('teams.project.name')" class="min-w-48 flex-1">
+          <UInput
+            v-model="name"
+            required
+            :autofocus="project === null"
+            :maxlength="limits.projectNameCharacters"
+            class="w-full"
+          />
+        </UFormField>
+        <UButton
+          type="submit"
+          :label="text(project === null ? 'teams.project.save' : 'teams.project.rename')"
+        />
+      </form>
+
+      <section v-if="members.length > 0" class="flex flex-col gap-2">
+        <h3 class="text-label">{{ text('teams.project.access') }}</h3>
+        <p class="text-small text-ink-soft">{{ text('teams.project.accessHint') }}</p>
+        <ul class="flex flex-col gap-1">
+          <li
+            v-for="person in members"
+            :key="person.id"
+            class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1"
+          >
+            <PersonFigure :id="person.id" :color="person.color" class="h-10" />
+            <span class="min-w-14 flex-1 break-words">{{ personName(person) }}</span>
+            <USelect
+              :model-value="rightOf(person.id)"
+              :items="rightItems"
+              :aria-label="text('share.right', { name: personName(person) })"
+              class="min-w-44 shrink-0"
+              @update:model-value="setRight(person.id, $event)"
+            />
+          </li>
+        </ul>
+      </section>
+
+      <section
+        v-if="project && standing.mayManage"
+        class="flex flex-col items-start gap-3 border-t border-line pt-6"
+      >
+        <template v-if="isAsking">
+          <p id="delete-project">{{ text('teams.project.deleteAsk') }}</p>
+          <div role="group" aria-labelledby="delete-project" class="flex flex-wrap gap-2">
+            <UButton
+              ref="cancel"
+              color="neutral"
+              variant="outline"
+              :label="text('common.cancel')"
+              @click="isAsking = false"
+            />
+            <UButton color="error" :label="text('teams.project.delete')" @click="erase" />
+          </div>
+        </template>
+        <UButton
+          v-else
+          color="error"
+          variant="outline"
+          :label="text('teams.project.delete')"
+          @click="ask"
+        />
+      </section>
+    </div>
+    <!-- Stays in sight, however long the list is. -->
+    <template v-if="problem" #footer>
+      <p role="alert">{{ problemText(problem) }}</p>
+    </template>
+  </DialogFrame>
+</template>

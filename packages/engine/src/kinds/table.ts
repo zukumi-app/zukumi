@@ -1,0 +1,168 @@
+import {
+  cellField,
+  columnsOf,
+  rowsOf,
+  type ObjectOf,
+  type Rect,
+  type TableProps,
+} from '@zukumi/model';
+import { contains, grow } from '../geometry.ts';
+import { fixedSize } from '../text/index.ts';
+import type { DrawItem, PathCommand } from './draw-item.ts';
+import type { KindView, SizeOf } from './kind-view.ts';
+import { rectanglePath } from './paths.ts';
+
+const PADDING = 8;
+const FONT_SIZE = 16;
+/** Tables without any row or column can come about while several people work on them. */
+const LEAST_SIDE = 16;
+
+interface Track {
+  readonly id: string;
+  readonly start: number;
+  readonly size: number;
+}
+
+/** Where the rows and columns of a table lie. */
+export interface TableGrid {
+  readonly rows: readonly Track[];
+  readonly columns: readonly Track[];
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The last grid for each way of measuring. A table asks for it once for every cell. */
+const known = new WeakMap<SizeOf, { readonly props: TableProps; readonly grid: TableGrid }>();
+
+/** Rows grow until all of their texts have room. */
+export function gridOf({ props }: ObjectOf<'table'>, sizeOf: SizeOf): TableGrid {
+  const before = known.get(sizeOf);
+  if (before?.props === props) return before.grid;
+  const grid = calculateGrid(props, sizeOf);
+  known.set(sizeOf, { props, grid });
+  return grid;
+}
+
+function calculateGrid(props: TableProps, sizeOf: SizeOf): TableGrid {
+  const columns = tracksOf(columnsOf(props).map(({ id, value }) => ({ id, size: value.width })));
+  const rows = tracksOf(
+    rowsOf(props).map(({ id, value }) => {
+      const heights = columns.map((column) => sizeOf(cellField(id, column.id)).height);
+      return { id, size: Math.max(value.height, ...heights.map((each) => each + 2 * PADDING)) };
+    }),
+  );
+  return { rows, columns, width: endOf(columns), height: endOf(rows) };
+}
+
+function tracksOf(sizes: readonly { readonly id: string; readonly size: number }[]): Track[] {
+  let start = 0;
+  return sizes.map(({ id, size }) => {
+    const track = { id, start, size };
+    start += size;
+    return track;
+  });
+}
+
+function endOf(tracks: readonly Track[]): number {
+  const last = tracks.at(-1);
+  return last === undefined ? LEAST_SIDE : last.start + last.size;
+}
+
+/** How wide a column has to be for all of its texts, 0 if there are none. */
+export function widthForTexts(widths: readonly number[]): number {
+  const widest = Math.max(0, ...widths);
+  return widest === 0 ? 0 : Math.ceil(widest + 2 * PADDING);
+}
+
+export const tableView: KindView<'table'> = {
+  textBox({ props, ...object }, field, _way, sizeOf) {
+    const { rows, columns } = gridOf({ ...object, props }, sizeOf);
+    const [, row, column] = field.split('/');
+    const { start: x, size } = columns.find(({ id }) => id === column) ?? { start: 0, size: 0 };
+    const { start: y } = rows.find(({ id }) => id === row) ?? { start: 0 };
+    return {
+      x: x + PADDING,
+      y: y + PADDING,
+      scale: 1,
+      width: Math.max(1, size - 2 * PADDING),
+      height: null,
+      align: 'start',
+      attempts: fixedSize(FONT_SIZE),
+      color: 'ink',
+      growsTo: null,
+    };
+  },
+
+  measure(object, sizeOf) {
+    const { width, height } = gridOf(object, sizeOf);
+    return { width, height };
+  },
+
+  draw(object, context) {
+    const { rows, columns, width, height } = gridOf(object, context.sizeOf);
+    const [head] = rows;
+    const area = { x: 0, y: 0, width, height };
+    const header =
+      object.props.header && head !== undefined ? { ...area, height: head.size } : null;
+    const texts = rows.flatMap((row) =>
+      columns.flatMap((column): DrawItem[] => {
+        const text = context.text(cellField(row.id, column.id));
+        if (text === null || text.layout.width === 0) return [];
+        const place = { x: column.start + PADDING, y: row.start + PADDING, scale: 1 };
+        return [{ type: 'text', text, color: 'ink', ...place }];
+      }),
+    );
+    return [
+      filled(area, 'raised'),
+      ...(header === null ? [] : [filled(header, 'sunken')]),
+      {
+        type: 'path',
+        path: linesBetween(rows, columns, area),
+        fill: null,
+        stroke: { color: 'line', width: 1, style: 'solid' },
+      },
+      {
+        type: 'path',
+        path: rectanglePath(area),
+        fill: null,
+        stroke: { color: 'frame-line', width: 1, style: 'solid' },
+      },
+      ...texts,
+    ];
+  },
+
+  hit(object, point, tolerance, { sizeOf }) {
+    const { rows, columns, width, height } = gridOf(object, sizeOf);
+    if (!contains(grow({ x: 0, y: 0, width, height }, tolerance), point)) return null;
+    const isAt =
+      (place: number) =>
+      ({ start, size }: Track): boolean =>
+        place >= start && place < start + size;
+    const [row, column] = [rows.find(isAt(point.y)), columns.find(isAt(point.x))];
+    if (row === undefined || column === undefined) return { type: 'body' };
+    return { type: 'body', field: cellField(row.id, column.id) };
+  },
+
+  opacity: () => 1,
+};
+
+function filled(rect: Rect, fill: 'raised' | 'sunken'): DrawItem {
+  return { type: 'path', path: rectanglePath(rect), fill, stroke: null };
+}
+
+function linesBetween(
+  rows: readonly Track[],
+  columns: readonly Track[],
+  { width, height }: Rect,
+): PathCommand[] {
+  return [
+    ...rows.slice(1).flatMap(({ start }): PathCommand[] => [
+      ['M', 0, start],
+      ['L', width, start],
+    ]),
+    ...columns.slice(1).flatMap(({ start }): PathCommand[] => [
+      ['M', start, 0],
+      ['L', start, height],
+    ]),
+  ];
+}

@@ -1,0 +1,70 @@
+{
+  "names": {
+    "planning": "Aufgaben für das Winterfest",
+    "process": "So wird ein Werkzeug verliehen",
+    "workshop": "Rückblick auf das Sommerfest"
+  },
+  "texts": {
+    "tasks": "Wer macht was",
+    "todo": "Offen",
+    "doing": "In Arbeit",
+    "finished": "Erledigt",
+    "card_mugs": "Becher im Regal zählen",
+    "card_lights": "Lichterketten reparieren",
+    "card_poster": "Plakat im Treppenhaus aufhängen",
+    "card_yard": "Fragen, ob der Hof frei ist",
+    "shopping": "Was wir brauchen",
+    "thing": "Was",
+    "amount": "Wie viel",
+    "brings": "Wer bringt es mit",
+    "wood": "Feuerholz",
+    "wood_amount": "3 Kisten",
+    "wood_by": "Jonas",
+    "punch": "Punsch",
+    "punch_amount": "15 Liter",
+    "punch_by": "Aylin",
+    "candles": "Kerzen",
+    "candles_amount": "40",
+    "candles_by": "Mira",
+    "program": "Programm",
+    "party": "Winterfest",
+    "music": "Musik",
+    "choir": "Chor aus dem Eckhaus",
+    "games": "Spiele",
+    "sledges": "Schlitten ausprobieren",
+    "food": "Essen",
+    "soup": "Suppe für alle",
+    "later": "Für nächstes Jahr",
+    "idea_tent": "Zelt gegen Regen aufbauen",
+    "idea_oven": "Brotofen ausleihen",
+    "idea_cinema": "Film an der Hauswand zeigen"
+  },
+  "notes": {
+    "went_well": [
+      {
+        "by": "mira",
+        "text": "Am Tauschtisch haben alle etwas gefunden"
+      },
+      {
+        "by": "jonas",
+        "text": "Die Reparaturecke war den ganzen Nachmittag voll"
+      }
+    ],
+    "was_hard": [
+      {
+        "by": "aylin",
+        "text": "Im Schatten standen zu wenige Stühle"
+      }
+    ],
+    "try_next": [
+      {
+        "by": "jonas",
+        "text": "Schilder ab der Straßenbahn aufstellen"
+      },
+      {
+        "by": "aylin",
+        "text": "Das Aufräumen vorher verteilen"
+      }
+    ]
+  }
+}

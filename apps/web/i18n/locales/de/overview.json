@@ -1,0 +1,64 @@
+{
+  "overview": {
+    "greeting": {
+      "morning": "Guten Morgen, {name}",
+      "day": "Guten Tag, {name}",
+      "evening": "Guten Abend, {name}"
+    },
+    "continue": "Weiterarbeiten",
+    "recent": "Zuletzt geöffnet",
+    "all": "Alle Boards",
+    "more": "Weitere Boards",
+    "newBoard": "Neues Board",
+    "creating": "Board wird erstellt",
+    "opened": "Geöffnet {time}",
+    "openedOn": "Geöffnet am {date}",
+    "neverOpened": "Neu für Sie",
+    "discardedOn": "Kommt am {date} in den Papierkorb, wenn niemand es öffnet",
+    "present": "Gerade anwesend: {names}",
+    "loading": "Ihre Boards werden geladen",
+    "emptyTitle": "Hier entsteht Ihr erstes Board",
+    "emptyHint": "Beginnen Sie mit einer leeren Fläche und einer Notiz.",
+    "emptyAction": "Board erstellen",
+    "errorTitle": "Ihre Boards konnten nicht geladen werden",
+    "shareBoard": "{board} teilen",
+    "previewEmpty": "Noch leer",
+    "openedNow": "Gerade eben geöffnet",
+    "emptyForGuests": "Hier erscheinen Boards, die andere mit Ihnen teilen.",
+    "favorites": "Favoriten",
+    "addFavorite": "{board} zu den Favoriten hinzufügen",
+    "show": "Anzeigen",
+    "showing": {
+      "all": "Alle Boards",
+      "favorites": "Favoriten",
+      "own": "Meine Boards",
+      "shared": "Mit mir geteilt"
+    },
+    "sort": "Sortieren nach",
+    "sorting": {
+      "name": "Name",
+      "visited": "Zuletzt geöffnet"
+    },
+    "noMatch": "Zu dieser Auswahl gibt es kein Board.",
+    "more_actions": "Weitere Aktionen für {board}",
+    "trashed": "„{board}“ ist im Papierkorb.",
+    "trash": "Papierkorb",
+    "copied": "„{board}“ ist fertig.",
+    "open": "Öffnen",
+    "places": "Übersicht und Teams",
+    "myOverview": "Übersicht",
+    "newTeam": "Neues Team",
+    "moved": "„{board}“ wurde verschoben.",
+    "fromTemplate": "Aus Vorlage starten"
+  },
+  "board": {
+    "untitled": "Unbenanntes Board"
+  },
+  "place": {
+    "personal": "Persönlich",
+    "sharedBy": "Geteilt von {name}",
+    "sharedWith": "Persönlich, geteilt mit {count}",
+    "team": "das Team {team}",
+    "inProject": "{team}, {project}"
+  }
+}

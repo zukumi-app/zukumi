@@ -1,0 +1,124 @@
+{
+  "exporting": {
+    "title": "Export board",
+    "format": "File",
+    "formats": {
+      "pdf": "Document (PDF)",
+      "png": "Picture (PNG)",
+      "svg": "Drawing (SVG)",
+      "csv": "Table (CSV)"
+    },
+    "part": "Content",
+    "parts": {
+      "board": "Whole board",
+      "selection": "Selection, {count} object | Selection, {count} objects",
+      "frames": "Frames",
+      "area": "Draw an area"
+    },
+    "frames": "Choose frames",
+    "allFrames": "All frames",
+    "noFrame": "Choose at least one frame.",
+    "untitled": "Frame {number} without a title",
+    "size": "Size",
+    "sizes": "{scale}×, {width} by {height} pixels",
+    "colors": "Colours",
+    "schemes": {
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "background": "With background",
+    "raised": "3D notes",
+    "preview": "Preview of the export",
+    "firstPage": "The preview shows the first page.",
+    "firstFile": "The preview shows the first frame. Every frame becomes a file of its own.",
+    "preparing": "Preparing the preview",
+    "empty": "There is nothing to export here yet.",
+    "small": "Printed on A4, the smallest text is only {points} points high and hard to read.",
+    "smallFrames": "Export the frames instead of the whole board.",
+    "smallNoFrames": "Put frames around the parts of the board and export those.",
+    "missing": "{count} picture could not be loaded and stays blank. | {count} pictures could not be loaded and stay blank.",
+    "download": "Download",
+    "working": "Creating the file",
+    "failed": "The file could not be created. Try a smaller size or a single frame.",
+    "area": {
+      "about": "Next, draw a box on the board around the area you want.",
+      "draw": "Draw an area",
+      "again": "Draw another area",
+      "hint": "Drag to draw a box, or tap two opposite corners.",
+      "keys": "The arrow keys move it, Shift with an arrow key changes its size.",
+      "size": "{width} by {height}",
+      "confirm": "Export",
+      "back": "Back"
+    },
+    "votes": "{count} vote | {count} votes",
+    "connector": "Connector from “{from}” to “{to}”",
+    "right": {
+      "label": "Who may export",
+      "view": "Everybody with access",
+      "edit": "Only people who may edit",
+      "hint": "This only hides the export. People who can see the board can still take a screenshot."
+    },
+    "aboutTable": "The table contains the texts with their frame, colour, labels, votes and the person they are assigned to.",
+    "aboutOneTable": "The file contains the rows and columns of the selected table.",
+    "writers": "The file does not say who has written the notes.",
+    "columns": {
+      "kind": "Kind",
+      "text": "Text",
+      "description": "Description",
+      "frame": "Frame",
+      "color": "Colour",
+      "labels": "Labels",
+      "votes": "Votes",
+      "assignee": "Assigned to",
+      "due": "Due",
+      "done": "Done"
+    },
+    "finished": "The file has been created.",
+    "done": {
+      "yes": "Yes",
+      "no": "No"
+    },
+    "print": {
+      "title": "Print board",
+      "paper": "Paper",
+      "papers": {
+        "a4": "A4",
+        "a3": "A3",
+        "letter": "Letter"
+      },
+      "layout": "Layout",
+      "one": "Fit on one page",
+      "oneEach": "Fit each frame on one page",
+      "several": "Spread over several pages at full size",
+      "pages": "{count} page. | {count} pages.",
+      "tooMany": "No more than {most} pages are possible. Choose a smaller area, or fit it on one page.",
+      "small": "Printed, the smallest text is only {points} points high and hard to read. Spread the content over several pages, or print single frames.",
+      "start": "Print",
+      "working": "Preparing the pages",
+      "failed": "The print dialog could not be opened. Export the board as a PDF and print the file.",
+      "writers": "The printout does not say who has written the notes."
+    }
+  },
+  "closing": {
+    "frames": "Frames",
+    "cards": "Cards",
+    "frame": "{title}, {count} text | {title}, {count} texts",
+    "ranked": "{place}. {name}, {count} vote | {place}. {name}, {count} votes",
+    "card": {
+      "taken": "{title}",
+      "takenDue": "{title}, due on {due}",
+      "open": "{title}, assigned to nobody",
+      "openDue": "{title}, assigned to nobody, due on {due}",
+      "assigned": "{title}, assigned to {person}",
+      "assignedDue": "{title}, assigned to {person}, due on {due}",
+      "done": "{card}, done"
+    },
+    "empty": "There are no frames or cards on the board, and nobody has voted.",
+    "copy": "Copy summary",
+    "copied": "The summary has been copied.",
+    "notCopied": "The browser did not allow copying. Select the text and copy it yourself.",
+    "keep": "Keep the result",
+    "about": "This ends the current phase, the timer and the moderation for everybody. The board and the agenda stay as they are.",
+    "version": "Workshop finished"
+  }
+}

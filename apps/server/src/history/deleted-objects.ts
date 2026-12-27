@@ -1,0 +1,169 @@
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  completeObject,
+  layerOrder,
+  limits,
+  seqSchema,
+  standaloneCopies,
+  withoutHidden,
+  type BoardObject,
+  type DeletedPage,
+  type DeletedStep,
+  type Id,
+  type Seq,
+} from '@zukumi/model';
+import { sql } from 'kysely';
+import { BoardAccess } from '../access/board-access.ts';
+import { AuditLog } from '../audit/audit-log.ts';
+import type { Clock } from '../clock.ts';
+import type { Database } from '../database/database.ts';
+import { isBeingErased } from '../document/document-store.ts';
+import { Documents } from '../document/documents.ts';
+import { decodeCursor, toPage } from '../http/cursor.ts';
+import { ProblemException } from '../http/problem.ts';
+import { CLOCK, DATABASE } from '../tokens.ts';
+import { deletedAmongHidden, hiddenIds } from '../withheld/withheld-store.ts';
+
+/** A single one can contain thousands of objects. */
+const stepsPerPage = 20;
+
+interface StoredStep {
+  readonly seq: Seq;
+  readonly at: Date;
+  readonly objects: readonly BoardObject[];
+}
+
+/** Objects somebody has deleted, as long as they are kept. */
+@Injectable()
+export class DeletedObjects {
+  constructor(
+    @Inject(DATABASE) private readonly database: Database,
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(BoardAccess) private readonly access: BoardAccess,
+    @Inject(AuditLog) private readonly auditLog: AuditLog,
+    @Inject(Documents) private readonly documents: Documents,
+  ) {}
+
+  /** Last deleted first. */
+  async list(board: Id, person: Id, cursor: string | undefined): Promise<DeletedPage> {
+    await this.access.require(board, person, 'see_history');
+    const after = decodeCursor(seqSchema, cursor);
+    const numbers = await this.numbersOf(board, after);
+    const steps = new Map(
+      (await stepsOf(this.database, board, numbers.slice(0, stepsPerPage))).map((step) => [
+        step.seq,
+        step,
+      ]),
+    );
+    const { items, next } = toPage(
+      numbers,
+      stepsPerPage,
+      (seq) => steps.get(seq),
+      (seq) => seq,
+    );
+    return {
+      items: items.flatMap((step) => (step === undefined ? [] : [describe(step)])),
+      next,
+      keptDays: await this.keptDays(board),
+    };
+  }
+
+  /** Each organization can shorten it. */
+  private async keptDays(board: Id): Promise<number> {
+    const { days } = await this.database
+      .selectFrom('board')
+      .innerJoin('organization', 'organization.id', 'board.organization_id')
+      .select('organization.deleted_object_days as days')
+      .where('board.id', '=', board)
+      .executeTakeFirstOrThrow();
+    return days;
+  }
+
+  /** Orders to delete everything of the steps for good, also from versions and entries. */
+  async erase(board: Id, person: Id, steps: readonly Seq[]): Promise<void> {
+    await this.access.change(board, person, 'erase_history', async (transaction) => {
+      const found = await stepsOf(transaction, board, steps);
+      const objects = found.flatMap((step) => step.objects.map(({ id }) => id));
+      if (objects.length === 0) throw new ProblemException('not_found');
+      await transaction
+        .insertInto('deletion_order')
+        .values({
+          id: randomUUID(),
+          kind: 'objects',
+          target: board,
+          board_id: board,
+          objects: sql<Id[]>`${objects}::uuid[]`,
+          ordered_by: person,
+          ordered_at: this.clock.now(),
+        })
+        .execute();
+      await this.auditLog.record(transaction, {
+        actor: person,
+        action: 'board.objects_erased',
+        target: { type: 'board', id: board },
+        after: objects.length,
+      });
+    });
+    await this.documents.renewSnapshot(board);
+  }
+
+  /** Numbers of the entries that have deleted something, one more than fits on a page. */
+  private async numbersOf(board: Id, after: Seq | null): Promise<Seq[]> {
+    const rows = await this.database
+      .selectFrom('deleted_object')
+      .select('seq')
+      .distinct()
+      .where('board_id', '=', board)
+      .where((builder) => builder.not(isBeingErased(builder)))
+      .$if(after !== null, (query) => query.where('seq', '<', after ?? 0))
+      .orderBy('seq', 'desc')
+      .limit(stepsPerPage + 1)
+      .execute();
+    return rows.map(({ seq }) => seq);
+  }
+}
+
+/** Without what is hidden right now. A step with nothing else is missing. */
+async function stepsOf(
+  database: Database,
+  board: Id,
+  numbers: readonly Seq[],
+): Promise<StoredStep[]> {
+  if (numbers.length === 0) return [];
+  const rows = await database
+    .selectFrom('deleted_object')
+    .select(['seq', 'object', 'deleted_at as at'])
+    .where('board_id', '=', board)
+    .where('seq', 'in', numbers)
+    .where((builder) => builder.not(isBeingErased(builder)))
+    .execute();
+  // What it was tied to may have been deleted in another step.
+  const ids = rows.map(({ object }) => object.id);
+  const hidden = new Set([
+    ...(await hiddenIds(database, board)),
+    ...(await deletedAmongHidden(database, board, ids)),
+  ]);
+  return [...Map.groupBy(rows, ({ seq }) => seq)].flatMap(([seq, deleted]) => {
+    const [first] = deleted;
+    const objects = withoutHidden(
+      // Hidden notes leave their sheets behind when they are revealed.
+      deleted.flatMap(({ object }) =>
+        object.kind === 'hidden_sheet' ? [] : [completeObject(object)],
+      ),
+      hidden,
+    );
+    return first === undefined || objects.length === 0 ? [] : [{ seq, at: first.at, objects }];
+  });
+}
+
+function describe({ seq, at, objects }: StoredStep): DeletedStep {
+  const known = new Map(objects.map((object) => [object.id, object]));
+  const shown = layerOrder(objects).slice(-limits.previewObjects);
+  return {
+    seq,
+    at: at.toISOString(),
+    ids: objects.map(({ id }) => id),
+    objects: standaloneCopies(shown, (id) => known.get(id)),
+  };
+}

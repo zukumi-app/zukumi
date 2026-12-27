@@ -1,0 +1,79 @@
+import type { BoardObject, DocumentView, Id } from '@zukumi/model';
+import { expect, it } from 'vitest';
+import { boardObject } from '../board/test-support';
+import { copiesOf } from './copies';
+
+const id = (number: number): Id => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
+
+function viewOf(...objects: BoardObject[]): DocumentView {
+  const byId = new Map(objects.map((object) => [object.id, object]));
+  return { size: byId.size, get: (key) => byId.get(key), ids: () => byId.keys() };
+}
+
+function options(view: DocumentView, by = { x: 0, y: 0 }) {
+  let next = 100;
+  const newId = () => {
+    next += 1;
+    return id(next);
+  };
+  return { view, by, above: 'V00000', newId };
+}
+
+const from = boardObject('shape', {}, { id: id(1), text: 'From' });
+const to = boardObject('shape', { x: 400 }, { id: id(2) });
+const free = { anchor: null, x: 0, y: 0 };
+const connector = boardObject(
+  'connector',
+  { start: { ...free, object: from.id }, end: { ...free, object: to.id } },
+  { id: id(3) },
+);
+
+it('ZFL-16 AK1: with a connector between the objects should connect the copies', () => {
+  const objects = [from, to, connector];
+
+  const { operations, select } = copiesOf(objects, options(viewOf(...objects)));
+
+  const created = operations.filter(({ op }) => op === 'create');
+  const copy = created.find(
+    (operation) => operation.op === 'create' && operation.kind === 'connector',
+  );
+  expect(created).toHaveLength(3);
+  expect(copy).toMatchObject({
+    props: { start: { object: select[0] }, end: { object: select[1] } },
+  });
+});
+
+it('ZFL-16 AK1: with an object copied should take its text along and lie above', () => {
+  const { operations, texts, select } = copiesOf([from], options(viewOf(from), { x: 20, y: 20 }));
+
+  expect(operations.map(({ op }) => op)).toEqual(['create', 'text']);
+  expect(operations[0]).toMatchObject({ props: { x: 20, y: 20 } });
+  expect(texts).toMatchObject([{ object: select[0], field: 'text' }]);
+});
+
+it('ZFL-16 AK1: with several objects copied should name the lowest one and its copy', () => {
+  const above = boardObject('shape', { order: 'V00001' }, { id: id(2) });
+
+  const { pair, operations } = copiesOf([above, from], options(viewOf(from, above)));
+
+  expect(pair?.original).toBe(from.id);
+  expect(operations.find(({ op }) => op === 'text')).toMatchObject({ object: pair?.copy });
+});
+
+it('OBJ-05 AK1: with a copy placed in a frame should belong to it', () => {
+  const frame = boardObject('frame', { x: 1000, y: 0 }, { id: id(9) });
+
+  const { operations } = copiesOf([from], options(viewOf(from, frame), { x: 1100, y: 100 }));
+
+  expect(operations[0]).toMatchObject({ props: { parent: frame.id } });
+});
+
+it('with a frame copied should select the frame and not its content', () => {
+  const frame = boardObject('frame', {}, { id: id(9) });
+  const held = boardObject('shape', { x: 10, y: 10, parent: frame.id }, { id: id(1) });
+
+  const { operations, select } = copiesOf([frame, held], options(viewOf(frame, held)));
+
+  expect(operations).toHaveLength(2);
+  expect(select).toHaveLength(1);
+});

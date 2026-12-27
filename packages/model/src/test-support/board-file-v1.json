@@ -1,0 +1,116 @@
+{
+  "format": "zukumi-board",
+  "version": 1,
+  "name": "Garden party",
+  "language": "en",
+  "objects": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "kind": "frame",
+      "props": {
+        "x": 0,
+        "y": 0,
+        "order": "V00000",
+        "parent": null,
+        "groups": [],
+        "locked": false,
+        "width": 800,
+        "height": 600,
+        "fill": "none",
+        "position": "V00000"
+      },
+      "texts": {
+        "text": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Ideas"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "kind": "note",
+      "props": {
+        "x": 40,
+        "y": 60,
+        "order": "V00001",
+        "parent": "00000000-0000-4000-8000-000000000001",
+        "groups": [],
+        "locked": false,
+        "rotation": 0,
+        "format": "normal",
+        "scale": 1,
+        "color": "straw",
+        "fontSizeLimit": null
+      },
+      "texts": {
+        "text": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Buy "
+                },
+                {
+                  "type": "text",
+                  "text": "lamps",
+                  "marks": [
+                    {
+                      "type": "bold"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "kind": "image",
+      "props": {
+        "x": 900,
+        "y": 0,
+        "order": "V00002",
+        "parent": null,
+        "groups": [],
+        "locked": false,
+        "rotation": 0,
+        "media": "00000000-0000-4000-8000-000000000009",
+        "natural": {
+          "width": 24,
+          "height": 16
+        },
+        "width": 240,
+        "height": 160,
+        "crop": {
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 1
+        },
+        "alternative": "A lamp"
+      },
+      "texts": {}
+    }
+  ],
+  "images": {
+    "00000000-0000-4000-8000-000000000009": {
+      "type": "image/png",
+      "data": "iVBORw0KGgo="
+    }
+  }
+}

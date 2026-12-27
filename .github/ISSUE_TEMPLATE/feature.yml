@@ -1,0 +1,20 @@
+name: Feature
+description: Something is missing or could work better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to achieve?
+      description: Describe the situation, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: Please describe it in your own words, without copied texts, icons or screenshots of other products.
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you manage today?

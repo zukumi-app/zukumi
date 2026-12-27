@@ -1,0 +1,40 @@
+{
+  "name": "@zukumi/web",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt generate",
+    "typecheck": "nuxt prepare && vue-tsc -b --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "5.3.1",
+    "@iconify-json/lucide": "1.2.167",
+    "@nuxt/ui": "4.13.2",
+    "@nuxtjs/i18n": "10.8.0",
+    "@zukumi/design": "workspace:*",
+    "@zukumi/engine": "workspace:*",
+    "@zukumi/model": "workspace:*",
+    "idb": "8.0.4",
+    "nuxt": "4.7.1",
+    "prosemirror-commands": "1.7.2",
+    "prosemirror-inputrules": "1.7.0",
+    "prosemirror-keymap": "1.2.3",
+    "prosemirror-model": "catalog:",
+    "prosemirror-schema-list": "1.6.1",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-view": "1.44.4",
+    "tailwindcss": "4.3.5",
+    "vue": "3.5.47",
+    "yjs": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "vue-tsc": "3.4.2"
+  }
+}

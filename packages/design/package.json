@@ -1,0 +1,27 @@
+{
+  "name": "@zukumi/design",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0 AND OFL-1.1",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./glyphs": "./src/glyphs.ts",
+    "./tokens.css": "./src/generated/tokens.css",
+    "./tailwind.css": "./src/generated/tailwind.css"
+  },
+  "scripts": {
+    "generate": "node generator/generate.ts",
+    "check:tokens": "node generator/generate.ts --check",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "yaml": "2.9.1"
+  }
+}

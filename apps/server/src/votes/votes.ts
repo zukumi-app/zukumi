@@ -1,0 +1,348 @@
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  changeTime,
+  endingIn,
+  idSchema,
+  limits,
+  restOf,
+  type Id,
+  type Page,
+  type TimeBox,
+  type TimeChange,
+  type VoteInfo,
+  type VoteResult,
+  type VoteStart,
+} from '@zukumi/model';
+import { sql, type Selectable } from 'kysely';
+import { z } from 'zod';
+import { BoardAccess } from '../access/board-access.ts';
+import type { Clock } from '../clock.ts';
+import type { Database } from '../database/database.ts';
+import { Documents } from '../document/documents.ts';
+import { recordEvent } from '../events/record-event.ts';
+import { decodeCursor, toPage } from '../http/cursor.ts';
+import { ProblemException } from '../http/problem.ts';
+import type { Session } from '../identity/sessions.ts';
+import { refuseDuringRound } from '../rounds/round-store.ts';
+import { CLOCK, DATABASE } from '../tokens.ts';
+import { Moderation } from '../workshop/moderation.ts';
+import { changeWorkshop, countWorkshopChange, withoutTimer } from '../workshop/workshop-store.ts';
+import { isFrameHidden } from '../withheld/withheld-store.ts';
+import type { VoteTables } from './tables.ts';
+
+export type StoredVote = Selectable<VoteTables['vote']>;
+
+/** Choices name people, so a vote without an end does not stay open any longer. */
+const longestWithoutEndMs = 24 * 60 * 60 * 1000;
+
+/** Each of them needs a connection to the database for a moment. */
+const overdueAtOnce = 5;
+
+const positionSchema = z.object({
+  startedAt: z.iso.datetime().transform((time) => new Date(time)),
+  id: idSchema,
+});
+
+/** Votes of a board, from the start to the ranking. Who has voted for what never leaves this module. */
+@Injectable()
+export class Votes {
+  constructor(
+    @Inject(DATABASE) private readonly database: Database,
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(BoardAccess) private readonly access: BoardAccess,
+    @Inject(Documents) private readonly documents: Documents,
+    @Inject(Moderation) private readonly moderation: Moderation,
+  ) {}
+
+  /** Newest first. */
+  async list(board: Id, person: Id, cursor: string | undefined): Promise<Page<VoteInfo>> {
+    await this.access.require(board, person, 'view');
+    const after = decodeCursor(positionSchema, cursor);
+    const rows = await this.database
+      .selectFrom('vote')
+      .selectAll()
+      .where('board_id', '=', board)
+      .$if(after !== null, (query) =>
+        query.where((builder) =>
+          builder.or([
+            builder('started_at', '<', after?.startedAt ?? null),
+            builder.and([
+              builder('started_at', '=', after?.startedAt ?? null),
+              builder('id', '>', after?.id ?? ''),
+            ]),
+          ]),
+        ),
+      )
+      .orderBy('started_at', 'desc')
+      .orderBy('id')
+      .limit(limits.itemsPerPage + 1)
+      .execute();
+    const infos = await this.describe(board, rows);
+    const { next } = toPage(
+      rows,
+      limits.itemsPerPage,
+      ({ id }) => id,
+      ({ started_at: startedAt, id }) => ({ startedAt, id }),
+    );
+    return { items: infos.slice(0, limits.itemsPerPage), next };
+  }
+
+  /** What everybody may know. Objects may be gone by now, and nobody learns that they had votes. */
+  async describe(board: Id, votes: readonly StoredVote[]): Promise<VoteInfo[]> {
+    const ranked = votes.flatMap(({ result }) => result?.ranking.map(({ object }) => object) ?? []);
+    const present =
+      ranked.length === 0 ? new Set<Id>() : await this.documents.existing(board, ranked);
+    return votes.map((vote) => infoOf(vote, present));
+  }
+
+  async start(board: Id, session: Session, settings: VoteStart): Promise<VoteInfo> {
+    const vote = await this.moderation.control(board, session, ({ transaction, now }) =>
+      startVote(transaction, board, settings, { by: session.person.id, at: now }),
+    );
+    return this.infoOf(board, vote);
+  }
+
+  /** Ends the vote before its time. */
+  async end(board: Id, session: Session, vote: Id): Promise<VoteInfo> {
+    await this.moderation.control(board, session, async ({ transaction, now }) => {
+      const open = await openVoteOf(transaction, board);
+      if (open?.id !== vote) throw new ProblemException('vote_over');
+      await closeVote(transaction, open, now);
+    });
+    return this.infoOf(board, vote);
+  }
+
+  /**
+   * Closes the vote if its time is up. Any instance may try this at any time, only one does it. Tells
+   * whether it was this one.
+   */
+  async closeOver(board: Id): Promise<boolean> {
+    const version = await this.database.transaction().execute(async (transaction) => {
+      await transaction
+        .selectFrom('board')
+        .select('id')
+        .where('id', '=', board)
+        .forNoKeyUpdate()
+        .execute();
+      const now = this.clock.now();
+      const vote = await openVoteOf(transaction, board);
+      if (vote === null || !isOver(vote, now)) return null;
+      await closeVote(transaction, vote, now);
+      return countWorkshopChange(transaction, board);
+    });
+    if (version !== null) this.moderation.announce(board, version);
+    return version !== null;
+  }
+
+  /** Boards with a vote whose time is up. */
+  async overdue(now: Date): Promise<Id[]> {
+    const rows = await this.database
+      .selectFrom('vote')
+      .select('board_id as board')
+      .where('closed_at', 'is', null)
+      .where((builder) =>
+        builder.or([
+          builder('ends_at', '<=', now),
+          builder.and([
+            builder('ends_at', 'is', null),
+            builder('started_at', '<=', new Date(now.getTime() - longestWithoutEndMs)),
+          ]),
+        ]),
+      )
+      .limit(overdueAtOnce)
+      .execute();
+    return rows.map(({ board }) => board);
+  }
+
+  private async infoOf(board: Id, id: Id): Promise<VoteInfo> {
+    const vote = await this.database
+      .selectFrom('vote')
+      .selectAll()
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+    const [info] = await this.describe(board, [vote]);
+    if (info === undefined) throw new Error('Every vote has a description');
+    return info;
+  }
+}
+
+/** Needs the lock of the board. */
+export async function startVote(
+  transaction: Database,
+  board: Id,
+  { question, perPerson, perObject, frame, guestsMayVote, durationMs, endsAt }: VoteStart,
+  { by, at: now }: { readonly by: Id; readonly at: Date },
+): Promise<Id> {
+  if (endsAt !== null && !isWithinReach(Date.parse(endsAt) - now.getTime())) {
+    throw new ProblemException('invalid_request');
+  }
+  await refuseDuringRound(transaction, board, now);
+  if (frame !== null && (await isFrameHidden(transaction, board, frame))) {
+    throw new ProblemException('contents_hidden');
+  }
+  const open = await openVoteOf(transaction, board);
+  if (open !== null) {
+    if (!isOver(open, now)) throw new ProblemException('vote_running');
+    await closeVote(transaction, open, now);
+  }
+  const time = durationMs === null ? null : endingIn(durationMs, now.getTime());
+  // Its own time takes the place of the timer.
+  if (time !== null) await changeWorkshop(transaction, board, withoutTimer);
+  const id = randomUUID();
+  await transaction
+    .insertInto('vote')
+    .values({
+      id,
+      board_id: board,
+      question,
+      per_person: perPerson,
+      per_object: perObject,
+      frame_id: frame,
+      guests_may_vote: guestsMayVote,
+      started_at: now,
+      ...columnsOf(time ?? { endsAt, remainingMs: null }),
+    })
+    .execute();
+  await recordEvent(transaction, board, { kind: 'vote_started', question }, { by, at: now });
+  return id;
+}
+
+/** Needs the lock of the board. Tells whether there is an open vote. */
+export async function changeVoteTime(
+  transaction: Database,
+  board: Id,
+  change: TimeChange,
+  now: Date,
+): Promise<boolean> {
+  const vote = await openVoteOf(transaction, board);
+  if (vote === null) return false;
+  if (change === 'end') {
+    await closeVote(transaction, vote, now);
+    return true;
+  }
+  const time = changeTime(timeOf(vote), change, now.getTime());
+  await transaction.updateTable('vote').set(columnsOf(time)).where('id', '=', vote.id).execute();
+  return true;
+}
+
+/** Whether there is a vote about one of the frames right now. Needs the lock of the board. */
+export async function isVoteIn(
+  transaction: Database,
+  board: Id,
+  frames: ReadonlySet<Id>,
+  now: Date,
+): Promise<boolean> {
+  const vote = await openVoteOf(transaction, board);
+  return vote !== null && !isOver(vote, now) && frames.has(vote.frame_id ?? '');
+}
+
+/** The open vote or the last closed one. */
+export async function latestVoteOf(database: Database, board: Id): Promise<StoredVote | null> {
+  const vote = await database
+    .selectFrom('vote')
+    .selectAll()
+    .where('board_id', '=', board)
+    .orderBy('started_at', 'desc')
+    .orderBy('id')
+    .limit(1)
+    .executeTakeFirst();
+  return vote ?? null;
+}
+
+/** Whether the time is up. The vote may not be closed yet. */
+export function isOver(vote: StoredVote, now: Date): boolean {
+  if (vote.closed_at !== null) return true;
+  if (vote.ends_at !== null) return restOf(timeOf(vote), now.getTime()) === 0;
+  return now.getTime() - vote.started_at.getTime() >= longestWithoutEndMs;
+}
+
+/** Turns the choices into sums and forgets who has made them. */
+async function closeVote(transaction: Database, vote: StoredVote, now: Date): Promise<void> {
+  const result = await resultOf(transaction, vote);
+  await transaction.deleteFrom('vote_choice').where('vote_id', '=', vote.id).execute();
+  await transaction.deleteFrom('vote_done').where('vote_id', '=', vote.id).execute();
+  await transaction
+    .updateTable('vote')
+    .set({
+      ...columnsOf(changeTime(timeOf(vote), 'end', now.getTime())),
+      closed_at: now,
+      result: JSON.stringify(result),
+    })
+    .where('id', '=', vote.id)
+    .execute();
+}
+
+/** Waits for everybody who is voting right now and keeps others from starting to. */
+async function openVoteOf(transaction: Database, board: Id): Promise<StoredVote | null> {
+  const vote = await transaction
+    .selectFrom('vote')
+    .selectAll()
+    .where('board_id', '=', board)
+    .where('closed_at', 'is', null)
+    .forNoKeyUpdate()
+    .executeTakeFirst();
+  return vote ?? null;
+}
+
+/** Without votes for objects that have left the board. Nobody learns that there were any. */
+async function resultOf(
+  transaction: Database,
+  { id, board_id: board }: StoredVote,
+): Promise<VoteResult> {
+  const counted = transaction
+    .selectFrom('vote_choice')
+    .where('vote_id', '=', id)
+    .where(
+      'object_id',
+      'not in',
+      sql<Id>`(
+        select object_id from deleted_object where board_id = ${board}::uuid
+        union all
+        select object_id from withheld_object where board_id = ${board}::uuid
+      )`,
+    );
+  const ranking = await counted
+    .select(['object_id as object', sql<number>`sum(votes)::integer`.as('votes')])
+    .groupBy('object_id')
+    .orderBy('votes', 'desc')
+    .orderBy('object_id')
+    .execute();
+  const { voters } = await counted
+    .select(sql<number>`count(distinct person_id)::integer`.as('voters'))
+    .executeTakeFirstOrThrow();
+  return { ranking, voters };
+}
+
+function infoOf(vote: StoredVote, objects: ReadonlySet<Id>): VoteInfo {
+  const { result } = vote;
+  return {
+    id: vote.id,
+    question: vote.question,
+    perPerson: vote.per_person,
+    perObject: vote.per_object,
+    frame: vote.frame_id,
+    guestsMayVote: vote.guests_may_vote,
+    ...timeOf(vote),
+    result: result && resultAbout(result, objects),
+  };
+}
+
+/** Objects can leave the board after the vote. More people than votes would show that some are missing. */
+function resultAbout({ ranking, voters }: VoteResult, objects: ReadonlySet<Id>): VoteResult {
+  const visible = ranking.filter(({ object }) => objects.has(object));
+  const given = visible.reduce((sum, { votes }) => sum + votes, 0);
+  return { ranking: visible, voters: Math.min(voters, given) };
+}
+
+function timeOf({ ends_at: endsAt, remaining_ms: remainingMs }: StoredVote): TimeBox {
+  return { endsAt: endsAt?.toISOString() ?? null, remainingMs };
+}
+
+function columnsOf({ endsAt, remainingMs }: TimeBox): Pick<StoredVote, 'ends_at' | 'remaining_ms'> {
+  return { ends_at: endsAt === null ? null : new Date(endsAt), remaining_ms: remainingMs };
+}
+
+function isWithinReach(milliseconds: number): boolean {
+  return milliseconds > 0 && milliseconds <= limits.longestVoteMs;
+}

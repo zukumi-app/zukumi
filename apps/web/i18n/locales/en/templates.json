@@ -1,0 +1,47 @@
+{
+  "templates": {
+    "title": "Templates",
+    "loading": "Templates are loading",
+    "search": "Search templates",
+    "categories": "Categories",
+    "category": {
+      "all": "All",
+      "own": "Saved",
+      "team": "Team",
+      "ideas": "Ideas and decisions",
+      "planning": "Planning"
+    },
+    "found": "{count} template found | {count} templates found",
+    "nothing": "No template matches this search.",
+    "minutes": "{from} to {to} minutes",
+    "people": "{from} to {to} people",
+    "paused": "Incognito is running. You can insert templates again after the reveal.",
+    "full": "This board has no room left for the template. Delete objects you no longer need.",
+    "noneSaved": "Nobody has saved a template for you yet. Open a board and choose “Save as template” in its menu.",
+    "audience": {
+      "personal": "Only you",
+      "team": "Team {name}",
+      "organization": "Everyone in the organization"
+    },
+    "delete": "Delete",
+    "deleteNamed": "Delete the template “{name}”",
+    "deleteAsk": "Delete “{name}” for everyone who can use it? Boards it was inserted into stay as they are.",
+    "deleteNow": "Delete for good",
+    "save": {
+      "title": "Save as template",
+      "name": "Name",
+      "content": "Content",
+      "board": "The whole board",
+      "frame": "Frame: {name}",
+      "unnamed": "Frame without a title",
+      "audience": "Who can use it",
+      "hint": "The template contains no names of authors, no comments, votes or hidden content. It is a separate copy: what you change or delete on the board later stays in the template.",
+      "submit": "Save template",
+      "done": "Template “{name}” saved.",
+      "paused": "Incognito is running. You can save templates again after the reveal.",
+      "empty": "There is nothing on the board to save yet.",
+      "noRoom": "The organization has no room left for the pictures. The template was not saved.",
+      "tooMany": "There are already {limit} templates. Delete one you no longer need."
+    }
+  }
+}

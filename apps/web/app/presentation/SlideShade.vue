@@ -1,0 +1,27 @@
+<script setup lang="ts">
+import type { BoardView, Rect } from '@zukumi/model';
+import { rectOnCanvas, type CanvasSize } from '~/rounds/visible-rect';
+
+/** Covers everything around the slide, also for the pointer. */
+const { rect, view, canvas } = defineProps<{ rect: Rect; view: BoardView; canvas: CanvasSize }>();
+
+const hole = computed(() => {
+  const { x, y, width, height } = rectOnCanvas(rect, view, canvas);
+  const [left, top, right, bottom] = [x, y, x + width, y + height].map(
+    (edge) => `${String(edge)}px`,
+  );
+  const inner = [`${left} ${top}`, `${left} ${bottom}`, `${right} ${bottom}`, `${right} ${top}`];
+  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${inner.join(', ')}, ${left} ${top})`;
+});
+</script>
+
+<template>
+  <!-- Safari overlooks the hole when it decides who gets the wheel. Without a listener here, the canvas in
+    the hole would never hear of it. -->
+  <div
+    class="absolute inset-0 bg-canvas"
+    :style="{ clipPath: hole }"
+    aria-hidden="true"
+    @wheel.prevent
+  />
+</template>

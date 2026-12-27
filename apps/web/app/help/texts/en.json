@@ -1,0 +1,104 @@
+{
+  "title": "Help",
+  "guidesTitle": "Short guides",
+  "guides": [
+    {
+      "title": "Write notes",
+      "steps": [
+        "Choose “Note”, click a free spot and type.",
+        "Tab adds the next note beside it, Esc ends writing."
+      ]
+    },
+    {
+      "title": "Find your way around",
+      "steps": [
+        "Move the view: mouse wheel, two fingers on the trackpad or one finger on a touchscreen.",
+        "Zoom: hold Ctrl or ⌘ as well. On a touchscreen, spread two fingers.",
+        "“Show everything” shows the whole board."
+      ]
+    },
+    {
+      "title": "Move objects",
+      "steps": [
+        "Click an object and drag it. On a touchscreen, tap it first.",
+        "Without dragging: select it, then choose “More” and “Move to …” in the bar next to it."
+      ]
+    },
+    {
+      "title": "Show or hide names",
+      "steps": [
+        "At the top, open “More”, “Board” and “Board settings …”, then choose under “Names on notes”.",
+        "This applies to everybody on the board and needs full access.",
+        "With “Never”, nobody sees the names, but they stay stored."
+      ]
+    },
+    {
+      "title": "Write in private with Incognito",
+      "steps": [
+        "Choose “Workshop” and “Start Incognito”.",
+        "Until the reveal, Zukumi shows your new notes only to you. Others see blank sheets or just the number.",
+        "With “Reveal” or at the end of a time limit, everybody sees the notes at the same moment.",
+        "Pointers and names stay hidden until “Turn off Incognito”."
+      ]
+    },
+    {
+      "title": "Write without names",
+      "steps": [
+        "Choose “Workshop”, “Start Incognito” and “Never store names”. This cannot be changed after the start.",
+        "Zukumi then stores no names with the notes, and all of them look the same.",
+        "In small groups, the writing style may give the person away.",
+        "Whoever runs the server can read the texts and, with technical effort, find out who sends them."
+      ]
+    },
+    {
+      "title": "Search and replace",
+      "steps": [
+        "Press Ctrl+F or ⌘+F, or choose “Search this board” at the top.",
+        "Enter goes to the next result. “Filters” narrow them down by type, colour or label.",
+        "“Replace” changes single results or all. “Undo” only helps until you reload the page."
+      ]
+    },
+    {
+      "title": "Invite others",
+      "steps": [
+        "Choose “Share” and “Copy link”, then send the link.",
+        "Whoever opens it only enters a name. If guests are not allowed, an account is needed.",
+        "Under “Share”, you also remove guests, revoke the link or add people with an account. They find the board in their overview."
+      ]
+    },
+    {
+      "title": "Present",
+      "steps": [
+        "Draw a frame for every slide. The list of frames sets the order.",
+        "Choose “Workshop” and “Start presentation”. The others see a notice and can stay where they are.",
+        "Turn pages: arrow keys, space bar or buttons, on the full screen also swiping.",
+        "Everything beside the frame is only covered. Whoever may open the board can find it there."
+      ]
+    },
+    {
+      "title": "Commenting",
+      "steps": [
+        "Choose “Comment” and click an object or a free spot.",
+        "Whoever is mentioned with @ gets a notification.",
+        "“Mark as resolved” removes the pin from the board. The list has the comment under “Resolved”."
+      ]
+    },
+    {
+      "title": "Work without a connection",
+      "steps": [
+        "Keep writing. Changes stay on this device until the server has saved them.",
+        "The line at the top shows when everything is saved."
+      ]
+    }
+  ],
+  "report": {
+    "title": "Report a problem",
+    "intro": "The report contains only what you see here. It names neither you nor your board.",
+    "number": "Number from the error message, if there was one",
+    "numberWrong": "This number is not complete. Copy it from the error message.",
+    "browser": "Browser",
+    "version": "Version",
+    "send": "Send report",
+    "sent": "The report has been sent."
+  }
+}

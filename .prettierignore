@@ -1,0 +1,11 @@
+# A test looks for its cells as they are, without padding.
+apps/web/i18n/key-texts.md
+
+pnpm-lock.yaml
+**/generated/
+**/generated-*.json
+**/dist/
+**/.nuxt/
+**/.output/
+test-results/
+playwright-report/

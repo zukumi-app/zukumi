@@ -1,0 +1,365 @@
+import { expect, it } from 'vitest';
+import { type Id } from '../base.ts';
+import { type ObjectOf } from '../objects.ts';
+import { type Operation } from '../operations.ts';
+import { emptyTextField, plainText } from '../rich-text.ts';
+import { type HiddenNote, type HiddenResult } from '../round.ts';
+import { createNote, noteObject, richText, testId } from '../test-support/factories.ts';
+import {
+  createHiddenNotes,
+  isEmptyDraft,
+  type HiddenNotes,
+  type HiddenNoteSurroundings,
+} from './hidden-notes.ts';
+import { type DocumentView } from './index.ts';
+import { type OwnText } from './queue.ts';
+
+const round = testId(0x501);
+const note = testId(1);
+const other = testId(2);
+const frame = testId(3);
+
+const surroundings: HiddenNoteSurroundings = {
+  order: 'W00000',
+  textField: (content, id) => ({ ...emptyTextField(id), content }),
+};
+
+function boardWith(...ids: Id[]): DocumentView {
+  const objects = new Map(ids.map((id) => [id, noteObject(id)]));
+  return { size: objects.size, get: (id) => objects.get(id), ids: () => objects.keys() };
+}
+
+function savedNote(change: Partial<HiddenNote> = {}): HiddenNote {
+  return {
+    round,
+    id: note,
+    version: 1,
+    place: { x: 10, y: 20 },
+    look: { format: 'wide', scale: 1.4, color: 'straw' },
+    content: richText('mine'),
+    frame,
+    ...change,
+  };
+}
+
+function answer(change: Partial<HiddenResult> = {}): HiddenResult {
+  return { id: note, version: 1, status: 'saved', place: null, ...change };
+}
+
+const typing: Operation = {
+  op: 'text',
+  object: note,
+  field: 'text',
+  generation: note,
+  update: 'AAA=',
+};
+const move: Operation = { op: 'set', object: note, props: { x: 300 } };
+
+function ownText(content: string): OwnText {
+  return { object: note, field: 'text', content: richText(content) };
+}
+
+function withNewNote(): HiddenNotes {
+  const notes = createHiddenNotes();
+  notes.apply(round, [createNote(note, { x: 5, color: 'straw' }), typing], [ownText('first')]);
+  return notes;
+}
+
+function textIn(notes: HiddenNotes): string {
+  const text = notes.over(boardWith()).get(note)?.texts.text;
+  return text === undefined ? '' : plainText(text.content);
+}
+
+it('WRK-04 AK8: with a new note should make one version with its place, look and text', () => {
+  const notes = createHiddenNotes();
+
+  const versions = notes.apply(
+    round,
+    [createNote(note, { x: 5, format: 'wide' }), typing],
+    [ownText('first')],
+  );
+
+  expect(versions).toEqual([
+    {
+      draft: {
+        round,
+        id: note,
+        version: 1,
+        place: { x: 5, y: 0 },
+        look: { format: 'wide', scale: 1, color: 'straw' },
+        content: richText('first'),
+      },
+      wasSaved: false,
+    },
+  ]);
+});
+
+it('WRK-04 AK2: with a hidden note should name neither its layer nor its frame to the server', () => {
+  const [version] = createHiddenNotes().apply(round, [createNote(note, { parent: frame })], []);
+
+  expect(Object.keys(version?.draft ?? {}).toSorted()).toEqual([
+    'content',
+    'id',
+    'look',
+    'place',
+    'round',
+    'version',
+  ]);
+});
+
+it('with another change should raise the version and keep the text', () => {
+  const notes = withNewNote();
+
+  const [version] = notes.apply(round, [move], []);
+
+  expect(version?.draft).toMatchObject({
+    version: 2,
+    place: { x: 300, y: 0 },
+    content: richText('first'),
+  });
+});
+
+it('with an own note over its sheet should show the note once', () => {
+  const notes = withNewNote();
+
+  const view = notes.over(boardWith(note, other));
+
+  expect(view.size).toBe(2);
+  expect([...view.ids()].toSorted()).toEqual([note, other]);
+  expect(view.get(note)?.props.x).toBe(5);
+});
+
+it('with a deleted note should hide its sheet and send a version without content', () => {
+  const notes = withNewNote();
+
+  const [version] = notes.apply(round, [{ op: 'delete', object: note }], []);
+
+  const view = notes.over(boardWith(note, other));
+  expect(version?.draft.content).toBeNull();
+  expect(view.get(note)).toBeUndefined();
+  expect(view.size).toBe(1);
+  expect([...view.ids()]).toEqual([other]);
+});
+
+it('with a deleted note restored should bring the text back', () => {
+  const notes = withNewNote();
+  notes.apply(round, [{ op: 'delete', object: note }], []);
+
+  const [version] = notes.apply(round, [{ op: 'restore', object: note }], []);
+
+  expect(version?.draft).toMatchObject({ version: 3, content: richText('first') });
+});
+
+it('with a conversion should leave the note as it is', () => {
+  const notes = withNewNote();
+
+  const versions = notes.apply(round, [{ op: 'convert', object: note, kind: 'shape' }], []);
+
+  expect(versions).toEqual([]);
+  expect(notes.over(boardWith()).get(note)?.kind).toBe('note');
+});
+
+it('with an unknown note or invalid properties should make no version', () => {
+  const invalid = { ...createNote(other), props: { x: 'left' } } as unknown as Operation;
+
+  const versions = createHiddenNotes().apply(round, [move, invalid], []);
+
+  expect(versions).toEqual([]);
+});
+
+it('WRK-04 AK7: with notes saved before a reload should show them again', () => {
+  const notes = createHiddenNotes();
+
+  const changed = notes.receiveSaved(round, [savedNote()], surroundings);
+
+  expect(changed).toEqual(new Set([note]));
+  expect(textIn(notes)).toBe('mine');
+  expect(notes.over(boardWith()).get(note)?.props).toMatchObject({
+    x: 10,
+    y: 20,
+    scale: 1.4,
+    order: 'W00000',
+    parent: frame,
+  });
+  expect(notes.waiting()).toEqual([]);
+});
+
+it('WRK-04 AK7: with a newer version waiting should keep it instead of the saved one', () => {
+  const notes = createHiddenNotes();
+  const { frame: _, ...draft } = savedNote({ version: 2, content: richText('newer') });
+  notes.receiveWaiting([{ draft, wasSaved: false }], surroundings);
+
+  notes.receiveSaved(round, [savedNote()], surroundings);
+
+  expect(textIn(notes)).toBe('newer');
+  expect(notes.waiting()).toEqual([{ draft, wasSaved: true }]);
+});
+
+it('with a newer version from another tab should show that one', () => {
+  const notes = createHiddenNotes();
+  notes.receiveSaved(round, [savedNote()], surroundings);
+
+  notes.receiveSaved(round, [savedNote({ version: 4, content: richText('later') })], surroundings);
+
+  expect(textIn(notes)).toBe('later');
+});
+
+it('with a saved note missing in the list should take it away', () => {
+  const notes = createHiddenNotes();
+  notes.receiveSaved(round, [savedNote()], surroundings);
+
+  const changed = notes.receiveSaved(round, [], surroundings);
+
+  expect(changed).toEqual(new Set([note]));
+  expect(notes.has(note)).toBe(false);
+});
+
+it('with a waiting deletion from before a reload should keep the note away', () => {
+  const notes = createHiddenNotes();
+  const { frame: _, ...draft } = savedNote({ version: 2, content: null });
+
+  notes.receiveWaiting([{ draft, wasSaved: true }], surroundings);
+
+  expect(notes.over(boardWith(note)).get(note)).toBeUndefined();
+  expect(notes.waiting()).toEqual([{ draft, wasSaved: true }]);
+});
+
+it('with a note the server did not show to everybody should hide it with all it contains', () => {
+  const notes = createHiddenNotes();
+  const refused = noteObject(note, { x: 7 }) as ObjectOf<'note'>;
+
+  const [version] = notes.adopt(round, [refused]);
+
+  expect(version).toMatchObject({ draft: { round, id: note, version: 1, place: { x: 7, y: 0 } } });
+  expect(notes.has(note)).toBe(true);
+});
+
+it('with the latest version saved should have nothing waiting', () => {
+  const notes = withNewNote();
+
+  notes.receiveResults([answer()]);
+
+  expect(notes.waiting()).toEqual([]);
+});
+
+it('with an earlier version saved should still wait for the later one', () => {
+  const notes = withNewNote();
+  notes.apply(round, [move], []);
+
+  notes.receiveResults([answer()]);
+
+  expect(notes.waiting()).toMatchObject([{ draft: { version: 2 }, wasSaved: true }]);
+});
+
+it('WRK-04 AK8: with another place from the server should move the note there', () => {
+  const notes = withNewNote();
+
+  const { changed } = notes.receiveResults([answer({ place: { x: 90, y: 80 } })]);
+
+  expect(changed).toEqual(new Set([note]));
+  expect(notes.over(boardWith()).get(note)?.props).toMatchObject({ x: 90, y: 80 });
+});
+
+it('with a place for an earlier version should leave the note where the person has moved it', () => {
+  const notes = withNewNote();
+  notes.apply(round, [move], []);
+
+  const { changed } = notes.receiveResults([answer({ place: { x: 90, y: 80 } })]);
+
+  expect(changed.size).toBe(0);
+  expect(notes.over(boardWith()).get(note)?.props.x).toBe(300);
+});
+
+it('with a version that comes after the reveal should report it and keep it in view', () => {
+  const notes = withNewNote();
+
+  const { refused } = notes.receiveResults([answer({ status: 'round_over' })]);
+
+  expect(refused).toMatchObject([
+    { status: 'round_over', wasSaved: false, draft: { content: richText('first') } },
+  ]);
+  expect(textIn(notes)).toBe('first');
+});
+
+it('with the same refusal again should report it once', () => {
+  const notes = withNewNote();
+  notes.receiveResults([answer({ status: 'round_over' })]);
+
+  const { refused } = notes.receiveResults([answer({ status: 'round_over' })]);
+
+  expect(refused).toEqual([]);
+});
+
+it('with a repeated version that is outdated should count it as done', () => {
+  const notes = withNewNote();
+
+  const { refused } = notes.receiveResults([answer({ status: 'outdated' })]);
+
+  expect(refused).toEqual([]);
+  expect(notes.waiting()).toEqual([]);
+});
+
+it('with an answer for an unknown note should do nothing', () => {
+  const { changed, refused } = createHiddenNotes().receiveResults([answer()]);
+
+  expect(changed.size).toBe(0);
+  expect(refused).toEqual([]);
+});
+
+it('WRK-06 AK3: with the round over should forget what is saved and keep what waits', () => {
+  const notes = createHiddenNotes();
+  notes.receiveSaved(round, [savedNote({ id: other })], surroundings);
+  notes.apply(round, [createNote(note)], []);
+
+  const gone = notes.forget();
+
+  expect(gone).toEqual(new Set([other]));
+  expect(notes.waiting()).toHaveLength(1);
+});
+
+it('WRK-04 AK7: with the round going on should forget only the notes of others', () => {
+  const notes = createHiddenNotes();
+  notes.receiveSaved(round, [savedNote()], surroundings);
+  const before = notes.forget(round);
+
+  const gone = notes.forget(testId(0x502));
+
+  expect([...before]).toEqual([]);
+  expect([...gone]).toEqual([note]);
+});
+
+it('WRK-04 AK7: with a note confirmed while the list was on its way should keep the note', () => {
+  const notes = createHiddenNotes();
+  notes.receiveSaved(round, [savedNote(), savedNote({ id: other })], surroundings);
+
+  const changed = notes.receiveSaved(round, [], surroundings, new Set([note]));
+
+  expect([...changed]).toEqual([other]);
+  expect(notes.has(note)).toBe(true);
+});
+
+it('with a note dropped should show what the board has', () => {
+  const notes = withNewNote();
+
+  notes.drop(note);
+
+  expect(notes.over(boardWith()).get(note)).toBeUndefined();
+});
+
+it('with only spaces should count as empty', () => {
+  const { frame: _, ...draft } = savedNote({ content: richText(' ') });
+
+  expect(isEmptyDraft(draft)).toBe(true);
+});
+
+it('with a deletion should count as empty', () => {
+  const { frame: _, ...draft } = savedNote({ content: null });
+
+  expect(isEmptyDraft(draft)).toBe(true);
+});
+
+it('with text should not count as empty', () => {
+  const { frame: _, ...draft } = savedNote();
+
+  expect(isEmptyDraft(draft)).toBe(false);
+});

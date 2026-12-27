@@ -1,0 +1,94 @@
+import type {
+  AgendaStep,
+  Id,
+  Point,
+  TimeChange,
+  WorkshopPatch,
+  WorkshopState,
+} from '@zukumi/model';
+import { readonly, shallowRef, type Ref } from 'vue';
+import { failureCode } from '../api/request';
+import * as routes from './routes';
+import { ServerClock } from './server-clock';
+
+/** The workshop of the open board. All actions fail with the error of the request. */
+export interface Workshop {
+  /** `null` until loaded, and for good if the server offers none. */
+  readonly state: Readonly<Ref<WorkshopState | null>>;
+  readonly clock: ServerClock;
+  load(): Promise<void>;
+  /** The clock of this device may have been set since the last connection. */
+  connected(serverTime: string): void;
+  /** Takes a state the server has sent, unless a newer one is known. */
+  receive(state: WorkshopState): void;
+  change(patch: WorkshopPatch): Promise<void>;
+  startTimer(durationMs: number): Promise<void>;
+  removeTimer(): Promise<void>;
+  changeTime(change: TimeChange): Promise<void>;
+  saveAgenda(steps: readonly AgendaStep[], version: number): Promise<void>;
+  startNextStep(from: Id | null): Promise<void>;
+  chooseModerator(person: Id): Promise<void>;
+  /** Asks the moderator to hand the moderation on. */
+  requestModeration(): Promise<void>;
+  finish(): Promise<void>;
+}
+
+/** Knows the middle of what the person sees, `null` until there is a first picture. */
+export function useWorkshop(board: Id, center: () => Point | null): Workshop {
+  const current = shallowRef<WorkshopState | null>(null);
+  const clock = new ServerClock();
+
+  function receive(state: WorkshopState): void {
+    clock.observe(state.serverTime, Date.now());
+    if (current.value === null || state.version >= current.value.version) current.value = state;
+  }
+
+  async function load(): Promise<void> {
+    try {
+      receive(await routes.loadWorkshop(board));
+    } catch (error) {
+      if (failureCode(error) !== 'not_found') throw error;
+    }
+  }
+
+  async function act(answer: Promise<WorkshopState>): Promise<void> {
+    try {
+      receive(await answer);
+    } catch (error) {
+      // Somebody else was faster, so the person should see what is going on now.
+      if (
+        [
+          'nothing_running',
+          'somebody_presents',
+          'step_changed',
+          'vote_over',
+          'vote_running',
+          'forbidden',
+        ].includes(failureCode(error))
+      ) {
+        await load();
+      }
+      throw error;
+    }
+  }
+
+  return {
+    state: readonly(current) as Readonly<Ref<WorkshopState | null>>,
+    clock,
+    load,
+    connected: (serverTime) => {
+      clock.reset();
+      clock.observe(serverTime, Date.now());
+    },
+    receive,
+    change: (patch) => act(routes.changeWorkshop(board, patch)),
+    startTimer: (durationMs) => act(routes.startTimer(board, durationMs)),
+    removeTimer: () => act(routes.removeTimer(board)),
+    changeTime: (change) => act(routes.changeTime(board, change)),
+    saveAgenda: (steps, version) => act(routes.saveAgenda(board, steps, version)),
+    startNextStep: (from) => act(routes.startNextStep(board, from, center())),
+    chooseModerator: (person) => act(routes.chooseModerator(board, person)),
+    requestModeration: () => routes.requestModeration(board),
+    finish: () => act(routes.finishWorkshop(board)),
+  };
+}

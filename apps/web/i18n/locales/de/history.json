@@ -1,0 +1,117 @@
+{
+  "history": {
+    "versions": "Versionen",
+    "name": "Name für den jetzigen Stand",
+    "save": "Version speichern",
+    "keep": "Umbenennen",
+    "saved": "Version „{name}“ gespeichert.",
+    "loading": "Versionen werden geladen",
+    "opening": "Version wird geöffnet",
+    "none": "Noch keine Versionen. Solange jemand etwas ändert, entsteht alle zehn Minuten eine.",
+    "older": "Ältere anzeigen",
+    "rename": "Umbenennen",
+    "deleteAsk": "Version löschen …",
+    "delete": "Version löschen",
+    "forGood": "Diese Version lässt sich danach nicht mehr ansehen oder wiederherstellen. Das Board selbst ändert sich nicht.",
+    "by": "von {name}",
+    "more": "Optionen für „{name}“, {date}",
+    "kind": {
+      "automatic": "Automatisch gespeichert",
+      "named": "Benannte Version",
+      "before_restore": "Stand vor dem Wiederherstellen"
+    },
+    "viewing": "Version vom {date}",
+    "hint": "Sie sehen einen früheren Stand. Verborgene Inhalte sind nicht enthalten.",
+    "restore": "Diesen Stand wiederherstellen",
+    "copy": "Als neues Board öffnen",
+    "copyName": "{board}, {date}",
+    "copyPaused": "Bis zum Aufdecken lässt sich daraus kein neues Board erstellen.",
+    "back": "Zurück zum Board",
+    "restored": "Das Board zeigt jetzt für alle diesen Stand. Der vorherige ist als Version gespeichert.",
+    "same": "Das Board sieht bereits so aus.",
+    "refused": "Sie können diese Version nicht wiederherstellen. Wenn sie geschützte Objekte ändert, ist dafür voller Zugriff nötig.",
+    "gone": "Diese Version gibt es nicht mehr.",
+    "paused": "Bis zum Aufdecken pausieren die Versionen.",
+    "full": "Dieses Board hat die Höchstzahl benannter Versionen erreicht. Löschen Sie eine, die Sie nicht mehr brauchen."
+  },
+  "deleted": {
+    "title": "Gelöschte Objekte",
+    "hint": "Gelöschte Objekte lassen sich {count} Tag lang zurückholen. | Gelöschte Objekte lassen sich {count} Tage lang zurückholen.",
+    "loading": "Gelöschte Objekte werden geladen",
+    "none": "Am letzten Tag wurde nichts gelöscht. | In den letzten {count} Tagen wurde nichts gelöscht.",
+    "objects": "{count} Objekt | {count} Objekte",
+    "restore": "Zurückholen",
+    "eraseAsk": "Endgültig löschen …",
+    "erase": "Endgültig löschen",
+    "forGood": "Die Objekte verschwinden damit auch aus allen Versionen. Das lässt sich nicht rückgängig machen. In Backups bleiben sie bis zum Ende der Aufbewahrungsfrist."
+  },
+  "events": {
+    "title": "Verlauf",
+    "hint": "Was mit dem Board als Ganzem geschehen ist. Wer was bearbeitet hat, steht hier nicht.",
+    "loading": "Verlauf wird geladen",
+    "none": "Noch keine Einträge. Hier erscheinen zum Beispiel neue Namen, Versionen, Inkognito und Abstimmungen.",
+    "renamed": "Neuer Name: {name}",
+    "access": {
+      "none": "{person} hat keinen Zugriff",
+      "view": "{person} kann das Board ansehen",
+      "comment": "{person} kann kommentieren",
+      "edit": "{person} kann das Board bearbeiten",
+      "full": "{person} hat vollen Zugriff",
+      "removed": "Freigabe für {person} entfernt"
+    },
+    "team": {
+      "none": "Nur einzelne Mitglieder des Teams haben Zugriff",
+      "view": "Alle im Team können das Board ansehen",
+      "comment": "Alle im Team können kommentieren",
+      "edit": "Alle im Team können das Board bearbeiten",
+      "full": "Alle im Team haben vollen Zugriff"
+    },
+    "moved": {
+      "none": "In ein Team verschoben, dort haben nur einzelne Mitglieder Zugriff",
+      "view": "In ein Team verschoben, dort können alle das Board ansehen",
+      "comment": "In ein Team verschoben, dort können alle kommentieren",
+      "edit": "In ein Team verschoben, dort können alle das Board bearbeiten",
+      "full": "In ein Team verschoben, dort haben alle vollen Zugriff",
+      "out": "Aus dem Team genommen: Das Team hat keinen Zugriff mehr",
+      "project": "Projekt geändert, dadurch kann sich der Zugriff ändern"
+    },
+    "link": {
+      "view": "Link zum Ansehen erstellt",
+      "comment": "Link zum Kommentieren erstellt",
+      "edit": "Link zum Bearbeiten erstellt",
+      "revoked": "Link widerrufen"
+    },
+    "versionKept": "Version „{name}“ gespeichert",
+    "versionKeptUnnamed": "Version gespeichert",
+    "versionRestored": "Version vom {date} wiederhergestellt",
+    "round": "Inkognito gestartet",
+    "vote": "Abstimmung gestartet: {question}",
+    "trashed": "In den Papierkorb verschoben",
+    "untrashed": "Aus dem Papierkorb wiederhergestellt"
+  },
+  "boardFile": {
+    "title": "Board als Datei",
+    "save": "Board als Datei sichern",
+    "saveHint": "Die Datei enthält alle Objekte mit Texten und Bildern, aber keine Personennamen, Kommentare oder Versionen.",
+    "saveNow": "Datei speichern",
+    "tooLargeToSave": "Das Board ist mit seinen Bildern größer als 50 MB und passt nicht in eine Datei.",
+    "insert": "Objekte aus einer Datei einfügen",
+    "insertHint": "Die Objekte kommen auf diesem Board dazu. Alles Vorhandene bleibt, wie es ist.",
+    "choose": "Datei aus Zukumi",
+    "insertNow": "{count} Objekt einfügen | {count} Objekte einfügen",
+    "objects": "{count} Objekt | {count} Objekte",
+    "pictures": "mit {count} Bild | mit {count} Bildern",
+    "storing": "Bilder werden übertragen: {done} von {total}",
+    "leftOut": "Diese Objekte lassen sich nicht einfügen:",
+    "unknown": "{count} der unbekannten Art „{kind}“ | {count} der unbekannten Art „{kind}“",
+    "damaged": "{count} beschädigtes der Art „{kind}“ | {count} beschädigte der Art „{kind}“",
+    "nameless": "{count} unlesbarer Eintrag | {count} unlesbare Einträge",
+    "noRoom": "Der Speicherplatz reicht für die Bilder nicht aus. Es wurde nichts eingefügt.",
+    "refused": {
+      "no_board": "Das ist kein Board aus Zukumi.",
+      "newer_version": "Diese Datei stammt aus einer neueren Version von Zukumi. Laden Sie die Seite neu und versuchen Sie es noch einmal.",
+      "too_many_objects": "Diese Datei enthält mehr Objekte, als auf ein Board passen.",
+      "too_large": "Diese Datei ist größer als 50 MB."
+    }
+  }
+}

@@ -1,0 +1,167 @@
+<script setup lang="ts">
+import DialogFrame from '~/look/DialogFrame.vue';
+import { objectKinds, type BoardDetails, type BoardObject, type Id } from '@zukumi/model';
+import { failureCode, requestFile } from '~/api/request';
+import { saveFile } from '~/api/save-file';
+import { picturePath } from '~/media/picture-source';
+import { withPatience } from '~/media/passing';
+import { uploadPicture } from '~/media/upload';
+import { openBoardFile, picturesIn, withStoredPictures, type OpenedFile } from './bring-in';
+import { boardFileBlob, fileName } from './take-out';
+
+/** Takes the whole board out as a file, or puts the objects of such a file on it. */
+const { board, objects, mayEdit } = defineProps<{
+  board: Pick<BoardDetails, 'id' | 'name' | 'language'>;
+  objects: () => readonly BoardObject[];
+  mayEdit: boolean;
+}>();
+const emit = defineEmits<{ close: []; insert: [objects: readonly BoardObject[]] }>();
+
+const text = useText();
+const problemText = useProblemText();
+
+const opened = shallowRef<OpenedFile | null>(null);
+const problem = shallowRef<string | null>(null);
+const isBusy = shallowRef(false);
+/** Pictures that are on the server already. */
+const stored = shallowRef(0);
+const stop = new AbortController();
+onBeforeUnmount(() => {
+  stop.abort();
+});
+
+const contents = computed(() => (opened.value?.ok === true ? opened.value : null));
+const refusal = computed(() => (opened.value?.ok === false ? opened.value.reason : null));
+const pictures = computed(() => (contents.value === null ? 0 : picturesIn(contents.value).length));
+const leftOut = computed(() => [
+  ...(contents.value?.unknown ?? []).map((entry) => ({ ...entry, reason: 'unknown' as const })),
+  ...(contents.value?.damaged ?? []).map((entry) => ({ ...entry, reason: 'damaged' as const })),
+]);
+
+/** Kinds of a newer version have no name here but the one in the file. */
+function nameOf(kind: string): string {
+  const known = objectKinds.find((name) => name === kind);
+  return known === undefined ? kind : text(`kind.${known}`);
+}
+
+async function attempt(action: () => Promise<void>): Promise<void> {
+  if (isBusy.value) return;
+  isBusy.value = true;
+  problem.value = null;
+  try {
+    await action();
+  } catch (error) {
+    const isFull = failureCode(error) === 'quota_exceeded';
+    problem.value = isFull ? text('boardFile.noRoom') : problemText(error);
+  } finally {
+    isBusy.value = false;
+  }
+}
+
+function takeOut(): Promise<void> {
+  return attempt(async () => {
+    const load = (media: Id) => requestFile(picturePath(board.id, media), stop.signal);
+    const file = await boardFileBlob(board, objects(), load);
+    if (file === 'too_large') problem.value = text('boardFile.tooLargeToSave');
+    else saveFile(file, fileName(board.name));
+  });
+}
+
+function choose({ target }: Event): void {
+  const input = target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (file === undefined) return;
+  void attempt(async () => {
+    opened.value = await openBoardFile(file);
+    // The same file can be chosen once more.
+    input.value = '';
+  });
+}
+
+function insert(): Promise<void> {
+  return attempt(async () => {
+    const { value } = contents;
+    if (value === null) return;
+    stored.value = 0;
+    const ready = await withStoredPictures(value, {
+      newId: () => crypto.randomUUID(),
+      store: async (media, picture) => {
+        const options = { onProgress: () => undefined, signal: stop.signal };
+        const send = () => uploadPicture(board.id, media, picture, options);
+        await withPatience(send, stop.signal);
+        stored.value += 1;
+      },
+    });
+    emit('insert', ready);
+    emit('close');
+  });
+}
+</script>
+
+<template>
+  <DialogFrame :title="text('boardFile.title')" @close="emit('close')">
+    <div class="flex flex-col gap-6">
+      <section class="flex flex-col items-start gap-3">
+        <h2 class="text-label">{{ text('boardFile.save') }}</h2>
+        <p class="text-small text-ink-soft">{{ text('boardFile.saveHint') }}</p>
+        <UButton
+          color="neutral"
+          variant="outline"
+          :label="text('boardFile.saveNow')"
+          :disabled="isBusy"
+          @click="takeOut"
+        />
+      </section>
+      <section v-if="mayEdit" class="flex flex-col items-start gap-3 border-t border-line pt-6">
+        <h2 class="text-label">{{ text('boardFile.insert') }}</h2>
+        <p class="text-small text-ink-soft">{{ text('boardFile.insertHint') }}</p>
+        <label class="flex w-full flex-col gap-1.5">
+          <span class="text-small">{{ text('boardFile.choose') }}</span>
+          <input
+            type="file"
+            accept=".json,application/json"
+            :disabled="isBusy"
+            class="w-full rounded-sm border border-edge bg-raised p-2 file:me-3 file:rounded-sm file:bg-hover file:px-3 file:py-1.5"
+            @change="choose"
+          />
+        </label>
+        <p v-if="refusal" role="alert">{{ text(`boardFile.refused.${refusal}`) }}</p>
+        <div
+          v-if="contents"
+          role="status"
+          class="flex w-full flex-col gap-2 rounded-md bg-sunken p-4"
+        >
+          <p class="text-label break-words">{{ contents.name }}</p>
+          <p>
+            {{ text('boardFile.objects', { count: contents.objects.length }) }}
+            <template v-if="pictures > 0">
+              {{ text('boardFile.pictures', { count: pictures }) }}
+            </template>
+          </p>
+          <template v-if="leftOut.length > 0">
+            <p>{{ text('boardFile.leftOut') }}</p>
+            <ul class="list-disc ps-6 text-small">
+              <li v-for="{ kind, count, reason } in leftOut" :key="`${reason} ${kind}`">
+                {{
+                  kind === ''
+                    ? text('boardFile.nameless', { count })
+                    : text(`boardFile.${reason}`, { count, kind: nameOf(kind) })
+                }}
+              </li>
+            </ul>
+          </template>
+        </div>
+        <UButton
+          v-if="contents && contents.objects.length > 0"
+          :label="text('boardFile.insertNow', { count: contents.objects.length })"
+          :disabled="isBusy"
+          @click="insert"
+        />
+        <p v-if="isBusy && pictures > 0" role="status" class="text-small tabular-nums">
+          {{ text('boardFile.storing', { done: stored, total: pictures }) }}
+        </p>
+      </section>
+      <p v-if="problem" role="alert">{{ problem }}</p>
+    </div>
+  </DialogFrame>
+</template>

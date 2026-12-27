@@ -1,0 +1,149 @@
+import { expect, type Page } from '@playwright/test';
+import { loseNote, objectOn, openBoardPage, showBoard, writeNotes } from '../board-page.ts';
+import { ownPreferences } from '../preferences.ts';
+import { createBoard, test } from '../real-server.ts';
+import { needsServer } from '../stack.ts';
+
+/** Collects from now on what the page says to screen readers. */
+async function listen(page: Page): Promise<string[]> {
+  const said: string[] = [];
+  await page.exposeFunction('hear', (text: string) => said.push(text));
+  await page.evaluate(() => {
+    const { hear } = globalThis as unknown as { hear: (text: string) => void };
+    const region = document.querySelector('p[aria-live="polite"]');
+    if (region === null) throw new Error('There is no live region');
+    new MutationObserver(() => {
+      hear(region.textContent);
+    }).observe(region, { childList: true, characterData: true, subtree: true });
+  });
+  return said;
+}
+
+/** What others change before the page has caught up comes with the board and is not told on its own. */
+async function untilCaughtUp(page: Page): Promise<void> {
+  const connection = await page.waitForEvent('websocket');
+  await connection.waitForEvent('framereceived', ({ payload }) =>
+    payload.toString().includes('"type":"catch_up"'),
+  );
+}
+
+if (needsServer) {
+  test('BAR-01 AK4: with the board open should name the canvas and say how to use it', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Instructions'));
+
+    await expect(page.getByRole('application')).toHaveAccessibleName(
+      'Board. Tab moves between objects, Enter opens one for writing, F6 leads to the tools.',
+    );
+  });
+
+  for (const [announceOthers, expected] of [
+    [true, ['1 object changed by others.']],
+    [false, []],
+  ] as const) {
+    test(`BAR-05 AK2: with announcements of others ${announceOthers ? 'on' : 'off'} should say ${String(expected.length)} sentence after ten seconds`, async ({
+      signIn,
+      baseURL,
+    }) => {
+      const mira = await signIn('mira');
+      const aylin = await signIn('aylin');
+      const board = await createBoard(mira, baseURL, 'Announcements', aylin);
+      const other = await openBoardPage(aylin, board);
+      await writeNotes(other, 'One');
+      const page = await mira.newPage();
+      await page.clock.install();
+      await ownPreferences(page, { announceOthers });
+      await Promise.all([untilCaughtUp(page), showBoard(page, board)]);
+      await expect(objectOn(page, 'Note, Straw: One')).toBeVisible();
+      const said = await listen(page);
+
+      await other
+        .getByRole('toolbar', { name: 'Selected objects' })
+        .getByRole('button', { name: 'Mint' })
+        .click();
+      await expect(objectOn(page, 'Note, Mint: One')).toBeVisible();
+      await page.clock.fastForward(10_000);
+
+      await expect.poll(() => said.filter((text) => text.includes('by others'))).toEqual(expected);
+    });
+  }
+
+  test('BAR-05 AK4: with a text that could not be saved should say so once', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const aylin = await signIn('aylin');
+    const board = await createBoard(mira, baseURL, 'Announcements', aylin);
+    const page = await openBoardPage(mira, board);
+    const said = await listen(page);
+    await loseNote(page, await openBoardPage(aylin, board), 'Important');
+    const opener = page.getByRole('button', { name: 'Something was not saved' });
+
+    await opener.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(said.filter((text) => text.includes('Something was not saved'))).toHaveLength(1);
+    expect(said.filter((text) => text.startsWith('Saved'))).toEqual([]);
+  });
+
+  for (const [toolbar, leave, back] of [
+    ['Tools', 'Tab', 'Shift+Tab'],
+    // Nothing follows this toolbar, so a browser decides for itself where Tab leads from here.
+    ['View', 'Shift+Tab', 'Tab'],
+    ['Selected objects', 'Tab', 'Shift+Tab'],
+  ] as const) {
+    test(`BAR-04 AK2: with ${leave} pressed in "${toolbar}" should leave it, and return to the same button`, async ({
+      signIn,
+      baseURL,
+    }) => {
+      const mira = await signIn('mira');
+      const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Tab order'));
+      await writeNotes(page, 'One');
+      const bar = page.getByRole('toolbar', { name: toolbar });
+      const buttons = bar.getByRole('button');
+      await buttons.first().focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(buttons.nth(1)).toBeFocused();
+
+      await page.keyboard.press(leave);
+
+      await expect(bar.locator(':focus')).toHaveCount(0);
+      await page.keyboard.press(back);
+      await expect(buttons.nth(1)).toBeFocused();
+    });
+
+    test(`BAR-04 AK2: with the arrow keys in "${toolbar}" should reach every button`, async ({
+      signIn,
+      baseURL,
+    }) => {
+      const mira = await signIn('mira');
+      const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Arrows'));
+      await writeNotes(page, 'One');
+      const buttons = page.getByRole('toolbar', { name: toolbar }).getByRole('button');
+      const names = await buttons.evaluateAll((all) =>
+        all.map((button) => button.getAttribute('aria-label') ?? button.textContent.trim()),
+      );
+      await buttons.first().focus();
+
+      const reached: string[] = [];
+      for (const _ of names) {
+        await page.keyboard.press('ArrowRight');
+        reached.push(
+          await page.evaluate(() => {
+            const focused = document.activeElement;
+            return focused?.getAttribute('aria-label') ?? focused?.textContent.trim() ?? '';
+          }),
+        );
+      }
+
+      expect(reached).toEqual([...names.slice(1), ...names.slice(0, 1)]);
+    });
+  }
+}

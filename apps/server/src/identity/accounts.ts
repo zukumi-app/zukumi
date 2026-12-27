@@ -1,0 +1,45 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { idSchema, limits, type Id, type Me, type Page, type PersonRef } from '@zukumi/model';
+import { sql } from 'kysely';
+import { z } from 'zod';
+import type { Database } from '../database/database.ts';
+import { inNameOrder } from '../database/name-order.ts';
+import { decodeCursor, toPage } from '../http/cursor.ts';
+import { DATABASE } from '../tokens.ts';
+import { accountRef } from './people.ts';
+
+/** The database takes no control characters, and no name contains one. */
+const positionSchema = z.object({ name: z.string().regex(/^\P{Cc}*$/u), id: idSchema });
+
+/** Same order for every language, so that the pages of a list fit together. */
+const byName = inNameOrder('account.display_name');
+
+@Injectable()
+export class Accounts {
+  constructor(@Inject(DATABASE) private readonly database: Database) {}
+
+  /** What everybody with an account may know about their organization. */
+  organization(id: Id): Promise<NonNullable<Me['organization']>> {
+    return this.database
+      .selectFrom('organization')
+      .select(['name', 'default_language as defaultLanguage'])
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+  }
+
+  async list(organization: Id, cursor: string | undefined): Promise<Page<PersonRef>> {
+    const after = decodeCursor(positionSchema, cursor);
+    const rows = await this.database
+      .selectFrom('account')
+      .select(['id', 'display_name as name', 'color'])
+      .where('organization_id', '=', organization)
+      .$if(after !== null, (query) =>
+        query.where(sql<boolean>`(${byName}, account.id) > (${after?.name}, ${after?.id}::uuid)`),
+      )
+      .orderBy(byName)
+      .orderBy('id')
+      .limit(limits.itemsPerPage + 1)
+      .execute();
+    return toPage(rows, limits.itemsPerPage, accountRef, ({ name, id }) => ({ name, id }));
+  }
+}

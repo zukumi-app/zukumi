@@ -1,0 +1,34 @@
+{
+  "figures": {
+    "title": "Personen",
+    "alone": "Noch sind Sie allein hier.",
+    "invite": "Einladen",
+    "you": "{name} (Sie)",
+    "follow": "Folgen",
+    "more": "Mehr zu {name}",
+    "place": "Auf das Board setzen",
+    "placeIn": "In den Rahmen „{frame}“ setzen",
+    "assign": "„{object}“ dieser Person zuweisen",
+    "release": "Zuweisung von „{object}“ aufheben",
+    "hold": "Mehrere Notizen zuweisen",
+    "hint": "Sie können eine Figur auch auf das Board ziehen: auf eine Notiz, Karte oder Form, um sie der Person zuzuweisen, sonst an die Stelle, an der die Figur stehen soll.",
+    "hintPlain": "Sie können eine Figur auch auf das Board ziehen, an die Stelle, an der sie stehen soll.",
+    "plan": {
+      "open": "Gruppen und Rahmen",
+      "title": "Personen verteilen",
+      "what": "Was möchten Sie tun?",
+      "all": "Alle auf das Board setzen",
+      "groups": "Zufallsgruppen bilden",
+      "frames": "Auf die Rahmen verteilen",
+      "split": "Aufteilen nach",
+      "by": {
+        "groups": "Anzahl der Gruppen",
+        "size": "Personen je Gruppe"
+      },
+      "people": "Wer macht mit?",
+      "group": "Gruppe {number}",
+      "preview": "Vorschau",
+      "again": "Neu mischen"
+    }
+  }
+}

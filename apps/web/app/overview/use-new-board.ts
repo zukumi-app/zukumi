@@ -1,0 +1,36 @@
+import { languages, type PlaceChoice } from '@zukumi/model';
+import { createBoard } from '~/api/routes';
+import { showNotice } from '~/notice/notices';
+
+/** Creates a board where the person is right now and opens it. */
+export function useNewBoard(): {
+  isCreating: Readonly<Ref<boolean>>;
+  /** Without a place the board is personal. */
+  create: (place?: PlaceChoice) => Promise<void>;
+} {
+  const { locale } = useI18n();
+  const text = useText();
+  const problemText = useProblemText();
+  const isCreating = shallowRef(false);
+  // Stays the same until it worked, so that a second attempt finds the board of the first.
+  let key = crypto.randomUUID();
+
+  return {
+    isCreating,
+    create: async (place) => {
+      if (isCreating.value) return;
+      isCreating.value = true;
+      try {
+        const language = languages.find((offered) => offered === locale.value) ?? 'en';
+        const board = { name: text('board.untitled'), language, ...(place && { place }) };
+        const { id } = await createBoard(board, key);
+        key = crypto.randomUUID();
+        await navigateTo(`/boards/${id}`);
+      } catch (error) {
+        showNotice({ text: problemText(error) });
+      } finally {
+        isCreating.value = false;
+      }
+    },
+  };
+}

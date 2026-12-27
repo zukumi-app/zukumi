@@ -1,0 +1,74 @@
+{
+  "notes": {
+    "sort": {
+      "title": "Notizen ordnen",
+      "by": "Ordnen nach",
+      "color": "Farbe",
+      "label": "Schlagwort",
+      "person": "Person",
+      "personHint": "Die Namen stehen danach als Titel der Spalten für alle sichtbar auf dem Board.",
+      "votes": "Stimmen",
+      "keyword": "Gemeinsame Wörter",
+      "keywordHint": "Schlägt Gruppen von Notizen vor, die ein Wort gemeinsam haben. Das geschieht in Ihrem Browser.",
+      "summary": "{notes} Notizen in {columns} Spalten",
+      "one": "Alle {notes} Notizen kommen in dieselbe Spalte.",
+      "leftOut": "{count} Notiz ohne Verfasser bleibt liegen. | {count} Notizen ohne Verfasser bleiben liegen.",
+      "nothing": "Nach {by} gibt es hier nichts zu ordnen."
+    },
+    "column": {
+      "noLabel": "Ohne Schlagwort",
+      "noWord": "Alles andere",
+      "votes": "{count} Stimme | {count} Stimmen",
+      "person": "Unbekannte Person"
+    },
+    "deal": {
+      "title": "Notizen austeilen",
+      "to": "Austeilen an",
+      "people": "Personen auf diesem Board",
+      "frames": "Rahmen",
+      "targets": "Notizen je Ziel",
+      "untitled": "Rahmen ohne Titel",
+      "count": "{count} Notiz | {count} Notizen",
+      "again": "Neu mischen",
+      "noFrames": "Auf diesem Board gibt es noch keine Rahmen.",
+      "none": "Wählen Sie mindestens ein Ziel."
+    },
+    "apply": "Übernehmen",
+    "label": {
+      "button": "Schlagworte",
+      "add": "Neues Schlagwort",
+      "hint": "Höchstens {most} Zeichen",
+      "remove": "Schlagwort „{label}“ entfernen",
+      "suggestions": "Schlagworte auf diesem Board",
+      "tooMany": "Eine Notiz kann höchstens {most} Schlagworte haben."
+    },
+    "reaction": {
+      "button": "Reagieren",
+      "thumbs_up": "Daumen hoch",
+      "heart": "Herz",
+      "celebrate": "Feiern",
+      "laugh": "Lachen",
+      "idea": "Idee",
+      "question": "Frage",
+      "withdraw": "Zurücknehmen: {reaction}",
+      "people": "Wer hat reagiert?",
+      "by": "{reaction}: {names}",
+      "nobody": "Noch hat niemand reagiert.",
+      "counted": "{reaction}, {count}"
+    },
+    "next": {
+      "title": "Alle Notizen sind jetzt sichtbar.",
+      "sort": "Notizen ordnen"
+    },
+    "pad": {
+      "take": "Notiz abnehmen",
+      "hint": "Ziehen Sie Notizen vom Block ab, sobald er nicht mehr ausgewählt ist, oder wählen Sie „Notiz abnehmen“.",
+      "limit": "Notizen je Person",
+      "unlimited": "Unbegrenzt",
+      "each": "Je {count} Notiz | Je {count} Notizen",
+      "left": "Sie können noch {count} Notiz abnehmen. | Sie können noch {count} Notizen abnehmen.",
+      "share": "Ein Block für alle Anwesenden",
+      "shareHint": "Nur die Person, deren Name am Block steht, kann Notizen abnehmen. Solange Inkognito eingeschaltet ist, sind diese Blöcke gesperrt."
+    }
+  }
+}

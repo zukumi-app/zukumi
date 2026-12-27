@@ -1,0 +1,28 @@
+{
+  "name": "Entscheidung vorbereiten",
+  "purpose": "Möglichkeiten vergleichen, entscheiden und die Gründe festhalten.",
+  "texts": {
+    "situation": "Ausgangslage",
+    "situation_hint": "Was ist zu entscheiden, und was muss die Lösung leisten?",
+    "why_now": "Warum wir jetzt entscheiden",
+    "what_matters": "Was uns wichtig ist",
+    "options": "Möglichkeiten",
+    "options_hint": "Beschreiben Sie jede Möglichkeit mit denselben Fragen.",
+    "option": "Möglichkeit",
+    "advantages": "Was dafür spricht",
+    "risks": "Was schiefgehen kann",
+    "effort": "Was es uns kostet",
+    "option_a": "Möglichkeit A",
+    "option_b": "Möglichkeit B",
+    "option_c": "Alles bleibt, wie es ist",
+    "result": "Ergebnis",
+    "result_hint": "Schreiben Sie es so auf, dass auch Abwesende es verstehen.",
+    "decided": "Wir haben entschieden",
+    "because": "Weil",
+    "check_again": "Wir prüfen es erneut, wenn",
+    "brief_situation": "Sammeln Sie, warum eine Entscheidung nötig ist und was zählt.",
+    "brief_options": "Füllen Sie die Tabelle aus. Passen Sie die Namen der Möglichkeiten an.",
+    "question": "Welche Möglichkeit bevorzugen Sie?",
+    "brief_result": "Halten Sie die Entscheidung und den Grund fest."
+  }
+}

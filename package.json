@@ -1,0 +1,62 @@
+{
+  "name": "zukumi",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Collaborative whiteboard for the browser, built for workshops and everyday teamwork",
+  "homepage": "https://github.com/zukumi-app/zukumi#readme",
+  "bugs": "https://github.com/zukumi-app/zukumi/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zukumi-app/zukumi.git"
+  },
+  "keywords": [
+    "whiteboard",
+    "collaboration",
+    "real-time",
+    "workshop",
+    "sticky-notes",
+    "webgl",
+    "yjs",
+    "nuxt",
+    "nestjs"
+  ],
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=26.15.0"
+  },
+  "scripts": {
+    "generate": "pnpm --filter @zukumi/design generate",
+    "format": "prettier --write .",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc && pnpm --recursive typecheck",
+    "check:rules": "pnpm --filter @zukumi/design check:tokens && node scripts/check-boundaries.ts && node scripts/check-translations.ts && node scripts/check-raw-values.ts && node scripts/check-licenses.ts && node scripts/check-doc-links.ts && node scripts/check-publish.ts files && node scripts/check-requirements.ts",
+    "test": "vitest run",
+    "test:server": "pnpm --filter @zukumi/server build && vitest run --config vitest.server.config.ts --coverage",
+    "test:leak": "pnpm --filter @zukumi/server build && pnpm --filter @zukumi/server test:leak",
+    "test:e2e": "pnpm --filter @zukumi/e2e test",
+    "test:measure": "pnpm --filter @zukumi/measure test",
+    "test:visual": "pnpm --filter @zukumi/e2e test:visual",
+    "build": "pnpm --recursive build && node scripts/check-bundle-size.ts && node scripts/check-delivered-code.ts",
+    "check": "prettier --check . && pnpm check:rules && pnpm typecheck && pnpm lint && pnpm test --coverage && node scripts/check-coverage.ts && pnpm build",
+    "check:coverage": "docker build --quiet --target source-maps --output node_modules/.coverage/app . && node scripts/check-coverage.ts --strict",
+    "check:requirements": "node scripts/check-requirements.ts --strict",
+    "check:milestone": "node scripts/check-milestone.ts",
+    "check:publish": "node scripts/check-publish.ts files && node scripts/check-publish.ts history",
+    "hooks": "node scripts/turn-on-hooks.ts",
+    "release:sbom": "node scripts/write-sbom.ts",
+    "start:local": "ZUKUMI_ENV=local pnpm --filter @zukumi/server start"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-vue": "10.13.0",
+    "prettier": "3.10.3",
+    "typescript": "catalog:",
+    "typescript-eslint": "8.76.0",
+    "vitest": "catalog:",
+    "vue-eslint-parser": "10.5.1"
+  }
+}

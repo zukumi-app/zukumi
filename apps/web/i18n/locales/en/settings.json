@@ -1,0 +1,236 @@
+{
+  "mySpace": {
+    "title": "My settings",
+    "forYou": "Everything here applies only to you, on all your devices.",
+    "search": "Search settings",
+    "found": "{count} setting found | {count} settings found",
+    "fromLevel": "From level {level}",
+    "about": {
+      "simple": "The most important tools with their names",
+      "advanced": "More tools, and all commands directly in the menus",
+      "expert": "Every tool and every setting"
+    },
+    "section": {
+      "general": "General",
+      "toolbar": "Toolbar",
+      "board": "Board",
+      "input": "Mouse and keyboard",
+      "notifications": "Announcements and sounds"
+    },
+    "undoIn": "Undo the last change in “{section}”",
+    "resetIn": "Reset “{section}”",
+    "reset": "Reset",
+    "resetAll": "Reset everything",
+    "hidden": "Hidden settings",
+    "stillActive": "Your level hides this setting, but it still applies: {names} | Your level hides these settings, but they still apply: {names}",
+    "show": "Show",
+    "hide": "Hide"
+  },
+  "settings": {
+    "level": {
+      "label": "Level",
+      "hint": "How much Zukumi shows. What you can do stays the same on every level.",
+      "keywords": "beginner, professional, tools, menus",
+      "options": {
+        "simple": "Simple",
+        "advanced": "Advanced",
+        "expert": "Expert"
+      }
+    },
+    "language": {
+      "label": "Language",
+      "hint": "For menus and messages. The content of boards stays as it is.",
+      "keywords": "translation, English, German"
+    },
+    "colorScheme": {
+      "label": "Colour scheme",
+      "hint": "Notes and shapes keep their colour. In the dark scheme notes look muted.",
+      "keywords": "dark, light, night, theme, appearance",
+      "options": {
+        "system": "Same as device",
+        "light": "Light",
+        "dark": "Dark"
+      }
+    },
+    "toolbarSide": {
+      "label": "Place of the toolbar",
+      "hint": "On a board you can also drag the toolbar by its handle. In narrow windows it is at the bottom.",
+      "keywords": "dock, move, edge, position",
+      "options": {
+        "bottom": "Bottom",
+        "left": "Left",
+        "right": "Right",
+        "top": "Top"
+      }
+    },
+    "toolbarSize": {
+      "label": "Size of the toolbar",
+      "hint": "Larger tools are easier to hit.",
+      "keywords": "small, large, buttons",
+      "options": {
+        "small": "Small",
+        "medium": "Medium",
+        "large": "Large"
+      }
+    },
+    "toolbarLabels": {
+      "label": "Names of the tools",
+      "hint": "Without names, pointing at a tool shows what it is called.",
+      "keywords": "labels, text, icons",
+      "options": {
+        "by_level": "Only on “Simple”",
+        "always": "Always",
+        "never": "Never"
+      }
+    },
+    "tools": {
+      "label": "Tools in the toolbar",
+      "hint": "Choose the tools and their order. You find all others by searching for commands.",
+      "keywords": "order, arrange, select, customise"
+    },
+    "toolsets": {
+      "label": "Toolsets",
+      "hint": "Change to the tools for a task with one click.",
+      "keywords": "write, draw, facilitate, present, save"
+    },
+    "handedness": {
+      "label": "Hand you use",
+      "hint": "Panels and zoom are on the side of this hand.",
+      "keywords": "left-handed, right-handed, panel, zoom",
+      "options": {
+        "right": "Right",
+        "left": "Left"
+      }
+    },
+    "toolbarHides": {
+      "label": "Hide the toolbar while it is not needed",
+      "hint": "It appears when the pointer reaches its edge or when you press F6.",
+      "keywords": "automatic, space, full screen"
+    },
+    "notePaper": {
+      "label": "3D notes",
+      "hint": "Notes look like a sheet of paper that curls up at the bottom.",
+      "keywords": "paper, curved, flat, shadow, sticky note",
+      "options": {
+        "flat": "Off",
+        "raised": "On"
+      }
+    },
+    "showOwnPointer": {
+      "label": "Show my pointer to others",
+      "hint": "The others see where you point, together with your name.",
+      "keywords": "mouse, cursor, privacy"
+    },
+    "showOtherPointers": {
+      "label": "Show the pointers of others",
+      "hint": "You see where the others point, together with their names.",
+      "keywords": "mouse, cursor, distraction"
+    },
+    "motion": {
+      "label": "Motion",
+      "hint": "Pointers and objects that others move glide to their place. With reduced motion they jump.",
+      "keywords": "animation, glide, calm, accessibility",
+      "options": {
+        "system": "Same as device",
+        "reduced": "Reduced",
+        "full": "Full"
+      }
+    },
+    "snapping": {
+      "label": "Snap to objects",
+      "hint": "While you drag, objects align with the edges and centres of others. Hold Ctrl, or ⌘ on a Mac, to switch it off for a moment.",
+      "keywords": "magnetic, guides, align",
+      "options": {
+        "off": "Off",
+        "soft": "Light",
+        "strong": "Strong"
+      }
+    },
+    "grid": {
+      "label": "Snap to a grid",
+      "hint": "The distance is 10, 20 or 50 units. Edges of other objects come first.",
+      "keywords": "raster, align, precision, spacing",
+      "options": {
+        "off": "Off",
+        "fine": "Fine",
+        "medium": "Medium",
+        "coarse": "Coarse"
+      }
+    },
+    "wheel": {
+      "label": "Mouse wheel",
+      "hint": "Also applies to two fingers on a trackpad.",
+      "keywords": "scroll, zoom, trackpad",
+      "options": {
+        "pan": "Moves the view",
+        "zoom": "Zooms"
+      }
+    },
+    "singleKeyShortcuts": {
+      "label": "Shortcuts with a single letter",
+      "hint": "For example N for a note. Shortcuts with several keys always work.",
+      "keywords": "keyboard, keys, letters, accessibility"
+    },
+    "nudgeStep": {
+      "label": "Step of the arrow keys",
+      "hint": "How far one press moves the selection, from 1 to 20. With Shift it is ten times as far.",
+      "keywords": "keyboard, move, distance, precision"
+    },
+    "shortcuts": {
+      "label": "Own shortcuts",
+      "hint": "Choose the keys for each command yourself.",
+      "keywords": "keyboard, keys, hotkeys, key bindings"
+    },
+    "announceOthers": {
+      "label": "Announce changes by others",
+      "hint": "Your screen reader says how many objects others have changed.",
+      "keywords": "screen reader, speech, accessibility"
+    },
+    "timerSound": {
+      "label": "Play a sound when the timer ends",
+      "hint": "Only you hear it.",
+      "keywords": "tone, bell, time, quiet"
+    },
+    "showComments": {
+      "label": "Show comments on the board",
+      "hint": "When hidden, they stay in the list, and the button still tells how many are new.",
+      "keywords": "pin, hide, distraction"
+    }
+  },
+  "ownKeys": {
+    "open": "Change shortcuts",
+    "close": "Close the list",
+    "none": "None",
+    "change": "Change",
+    "changeFor": "Change the shortcut for “{command}”",
+    "press": "Press the new keys",
+    "remove": "Remove shortcut",
+    "usual": "Use the default",
+    "takeOver": "Use them anyway",
+    "taken": "These keys belong to “{command}”. If you use them here, “{command}” no longer has a shortcut.",
+    "unusable": "Not every keyboard has these keys. Choose others.",
+    "reserved": {
+      "browser": "The browser uses these keys. Choose others.",
+      "system": "The operating system uses these keys. Choose others.",
+      "writing": "These keys are for writing. Choose others.",
+      "board": "These keys always do the same on a board. Choose others."
+    }
+  },
+  "palette": {
+    "title": "Commands",
+    "search": "Search for a command or a setting",
+    "results": "Results",
+    "nothing": "Nothing found",
+    "on": "On",
+    "off": "Off",
+    "toolset": "Tools: {name}"
+  },
+  "toolChoice": {
+    "earlier": "Move {tool} forward",
+    "later": "Move {tool} back",
+    "name": "Save the present tools as",
+    "save": "Save",
+    "remove": "Delete “{name}”",
+    "full": "You have saved {count} toolsets, which is the most possible."
+  }
+}

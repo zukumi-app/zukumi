@@ -1,0 +1,39 @@
+{
+  "name": "@zukumi/server",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "rolldown -c",
+    "start": "node --enable-source-maps dist/main.js",
+    "migrate": "node --enable-source-maps dist/migrate.js",
+    "test:leak": "vitest run --config leak/vitest.config.ts",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@fastify/static": "10.1.12",
+    "@nestjs/common": "12.7.1",
+    "@nestjs/core": "12.7.1",
+    "@nestjs/platform-fastify": "12.7.1",
+    "fastify": "5.12.10",
+    "iovalkey": "0.4.0",
+    "kysely": "0.29.9",
+    "pg": "8.23.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "sharp": "0.35.6",
+    "ws": "8.23.2",
+    "yjs": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/pg": "8.23.1",
+    "@types/ws": "8.18.2",
+    "@zukumi/model": "workspace:*",
+    "rolldown": "1.5.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

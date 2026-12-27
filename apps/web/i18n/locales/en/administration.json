@@ -1,0 +1,257 @@
+{
+  "administration": {
+    "title": "Administration",
+    "pages": {
+      "accounts": "Accounts",
+      "settings": "Settings",
+      "audit": "Audit log"
+    },
+    "problem": {
+      "belongings_changed": "Others now use different personal boards. Check the boards and confirm again.",
+      "not_found": "This account no longer exists.",
+      "invalid_request": "Someone else has changed this account in the meantime. You now see the latest state.",
+      "last_owner": "The organisation needs at least one owner. Make someone else an owner first.",
+      "version_mismatch": "Someone else has changed the settings in the meantime. Your entries are still here but not saved. Check them and save again.",
+      "domain_not_allowed": "This person’s e-mail domain is not allowed. Add it to the settings under “Allowed domains” first."
+    },
+    "accounts": {
+      "search": "Search by name or e-mail address",
+      "count": "{count} account | {count} accounts",
+      "noMatch": "No matching account",
+      "loading": "Loading accounts",
+      "failed": "The accounts could not be loaded",
+      "noEmail": "No e-mail address",
+      "blockedForLong": "{count} account has been blocked for more than 12 months. Decide whether it is still needed. | {count} accounts have been blocked for more than 12 months. Decide whether they are still needed."
+    },
+    "state": {
+      "active": "Active",
+      "blocked": "Blocked",
+      "blockedForLong": "Blocked for more than 12 months",
+      "deleting": "Blocked, will be deleted for good on {time}",
+      "deletionPaused": "Blocked, deletion ordered"
+    },
+    "account": {
+      "own": "This is your own account. Another owner or admin can change it.",
+      "owner": "Only owners can change the account of an owner.",
+      "role": "Role",
+      "access": "Sign-in",
+      "blockHint": "Ends all sessions and closes open boards within 5 seconds. Nothing is deleted.",
+      "block": "Block account",
+      "unblockHint": "The person can sign in again with the same access as before.",
+      "unblock": "Unblock account",
+      "data": "Personal data",
+      "dataHint": "The file contains what is stored about this person. It leaves out what only the person may see, for example names of personal boards, and lists what is missing. The download is recorded in the audit log.",
+      "download": "Download data"
+    },
+    "boards": {
+      "title": "Teams and personal boards",
+      "loading": "Loading boards",
+      "failed": "The boards could not be loaded.",
+      "none": "No personal boards.",
+      "count": "{count} personal board. Its name and contents stay hidden from you. | {count} personal boards. Their names and contents stay hidden from you.",
+      "shared": "{count} of them is also used by others. | {count} of them are also used by others.",
+      "blockFirst": "To hand something over, block the account first.",
+      "usedBy": "Used by {names}",
+      "usedByIn": "Used by {names}, last in {month}",
+      "newOwner": "New owner",
+      "choose": "Choose a person",
+      "handOver": "Hand over",
+      "handedOver": "{name} is now the owner.",
+      "team": "Team {team}, without another owner"
+    },
+    "deletion": {
+      "title": "Delete account",
+      "start": "Delete account",
+      "goes": "The name, e-mail address, settings, notifications and all personal boards are deleted.",
+      "boards": "{count} personal board is lost for good. | {count} personal boards are lost for good.",
+      "shared": "{count} personal board is also used by others. They lose access unless you hand it over first. | {count} personal boards are also used by others. They lose access unless you hand them over first.",
+      "stays": "Contributions to shared boards stay and are marked “Former member”. The name may remain in texts written by others, and in backups until these expire.",
+      "sharedToo": "Also delete the board others use | Also delete the {count} boards others use",
+      "when": "The account is blocked at once. You can take the deletion back until {time}. After that, it is final.",
+      "confirm": "Delete account now",
+      "until": "You can take the deletion back until {time}. The account then stays blocked.",
+      "paused": "The deletion has been ordered but is not carried out at the moment. You can take it back at any time. The account then stays blocked.",
+      "cancel": "Take deletion back",
+      "teams": "{count} team has no other owner. Hand it over first, otherwise the account cannot be deleted. | {count} teams have no other owner. Hand them over first, otherwise the account cannot be deleted."
+    },
+    "settings": {
+      "loading": "Loading settings",
+      "failed": "The settings could not be loaded",
+      "groups": {
+        "general": "General",
+        "access": "Guests and links",
+        "retention": "Retention",
+        "quotas": "Quotas"
+      },
+      "save": "Save changes",
+      "discard": "Discard changes",
+      "changed": "{count} change is not saved yet. | {count} changes are not saved yet.",
+      "saved": "Settings saved. They apply within 5 seconds.",
+      "range": "Enter a whole number from {min} to {max}.",
+      "invalidName": "Enter a name with at most 60 characters.",
+      "invalidDomains": "Enter one domain per line, for example example.org.",
+      "name": {
+        "label": "Name of the organisation",
+        "hint": "Everyone with an account sees this name in their menu."
+      },
+      "defaultLanguage": {
+        "label": "Default language",
+        "hint": "Used for people who have not chosen a language and whose browser asks for one that is not offered."
+      },
+      "allowedDomains": {
+        "label": "Allowed domains",
+        "hint": "Only people with an e-mail address of these domains can get new access. This applies to invitations, teams, links and guests who become members. Whoever has access already keeps it. It does not apply to guests without an account or to signing in. If the list is empty, every domain is allowed. One domain per line."
+      },
+      "allowsGuests": {
+        "label": "Guests without an account",
+        "hint": "If you switch this off, guests lose access to all boards at once, and links lead to the sign-in page."
+      },
+      "highestLinkRight": {
+        "label": "Highest access through links",
+        "hint": "Links that allow more are lowered to this access."
+      },
+      "longestLinkDays": {
+        "label": "Longest validity of links, in days",
+        "hint": "New links cannot be valid for longer."
+      },
+      "retention": {
+        "trashDays": {
+          "label": "Boards in the trash, in days",
+          "hint": "After that, boards are deleted for good with all versions and images."
+        },
+        "deletedObjectDays": {
+          "label": "Deleted objects and comments, in days",
+          "hint": "After that, nobody can restore them."
+        },
+        "automaticVersionDays": {
+          "label": "Automatic versions, in days",
+          "hint": "After that, automatic versions are deleted. Named versions stay."
+        }
+      },
+      "quotas": {
+        "boardObjects": {
+          "label": "Objects per board",
+          "hint": "A full board accepts no new objects. Viewing and deleting still work."
+        },
+        "boardMegabytes": {
+          "label": "Images per board, in megabytes",
+          "hint": "Above this size, a board accepts no new images."
+        },
+        "organizationMegabytes": {
+          "label": "Images of the whole organisation, in megabytes",
+          "hint": "Above this size, no board accepts new images."
+        }
+      },
+      "longerLinks": "{count} link in use is valid for longer than this. It stays valid until it ends or someone revokes it. | {count} links in use are valid for longer than this. They stay valid until they end or someone revokes them.",
+      "outside": "{count} person with an account has another domain. They keep their access, but get nothing new. | {count} people with an account have another domain. They keep their access, but get nothing new.",
+      "saveAnyway": "Save anyway"
+    },
+    "audit": {
+      "hint": "Sign-ins are kept for up to 90 days, everything else for up to 12 months. Each time someone opens this log or loads more entries, that is recorded too.",
+      "filterAction": "Action",
+      "allActions": "All actions",
+      "filterActor": "Person",
+      "everybody": "Everybody",
+      "search": "Search by name",
+      "noPerson": "No matching person",
+      "list": "Entries, newest first",
+      "loading": "Loading entries",
+      "empty": "No matching entries",
+      "more": "Load older entries",
+      "by": "By {name}",
+      "nobody": "Nobody was signed in",
+      "former": "Former member",
+      "unknown": "unknown",
+      "target": "{type}: {name}",
+      "change": "{before} → {after}",
+      "setting": "{setting}: {value}",
+      "notRecorded": "value not recorded",
+      "on": "On",
+      "off": "Off",
+      "noAccess": "No access",
+      "boardLink": "Link to the board",
+      "personalLink": "Link to a personal board",
+      "personalBoard": "Personal board",
+      "targets": {
+        "account": "Account",
+        "team": "Team",
+        "project": "Project",
+        "board": "Board",
+        "link": "Link",
+        "organization": "Organisation",
+        "audit_log": "Audit log",
+        "version": "Version",
+        "guest": "Guest",
+        "template": "Template"
+      },
+      "action": {
+        "sign_in": "Signed in",
+        "sign_in_failed": "Sign-in failed",
+        "account": {
+          "blocked": "Account blocked",
+          "unblocked": "Account unblocked",
+          "role_changed": "Role changed",
+          "deletion_ordered": "Account deletion ordered",
+          "deletion_cancelled": "Account deletion taken back",
+          "deleted": "Account deleted",
+          "data_exported": "Personal data downloaded"
+        },
+        "team": {
+          "created": "Team created",
+          "deleted": "Team deleted",
+          "member_changed": "Team member changed",
+          "rights_removed": "Access within a team removed"
+        },
+        "project": {
+          "access_changed": "Access to a project changed",
+          "deleted": "Project deleted"
+        },
+        "board": {
+          "access_changed": "Access to a board changed",
+          "default_changed": "Default access of a board changed",
+          "place_changed": "Board moved",
+          "owner_changed": "Board handed over",
+          "erased": "Board deleted for good",
+          "objects_erased": "Objects deleted for good",
+          "version_deleted": "Version of a board deleted",
+          "guest_removed": "Guest removed from a board",
+          "export_changed": "Export right of a board changed",
+          "opened_with_reason": "Board opened by the administration"
+        },
+        "template": {
+          "deleted": "Template deleted"
+        },
+        "link": {
+          "created": "Link created",
+          "revoked": "Link revoked",
+          "replaced": "Link replaced"
+        },
+        "invitation": {
+          "created": "Invitation created"
+        },
+        "organization": {
+          "changed": "Setting changed"
+        },
+        "audit_log": {
+          "read": "Audit log opened"
+        }
+      },
+      "about": "Concerns {name}",
+      "nothing": "Nothing",
+      "ended": "{target}, before: {right}"
+    },
+    "usage": {
+      "share": "Images use {used} of {limit} megabytes.",
+      "nearly_full": "The organisation will soon have no room for new images. Delete boards or images that nobody needs.",
+      "full": "The organisation has no room for new images. Viewing and deleting still work.",
+      "failed": "The space in use could not be loaded."
+    },
+    "links": {
+      "title": "Links on boards of others",
+      "also": "Also revoke {count} link this person has created on boards of others | Also revoke {count} links this person has created on boards of others",
+      "left": "{count} link created by this person on boards of others is still valid. | {count} links created by this person on boards of others are still valid.",
+      "hint": "Whoever came through such a link loses access at once.",
+      "revoke": "Revoke links"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "hiding": {
+    "sign": {
+      "own": "Für andere verborgen",
+      "by": "Verborgen von {name}",
+      "contents": "Inhalt verborgen",
+      "open": "{sign}: {name}. Für alle anzeigen …"
+    },
+    "hide": {
+      "frame": "Inhalt von „{name}“ verbergen?",
+      "object": "„{name}“ verbergen?",
+      "hintFrame": "Andere sehen nur den Titel, bis Sie den Inhalt anzeigen. Personen mit vollem Zugriff sehen ihn weiterhin. Wer das Board schon offen hatte, kann ihn bereits gesehen haben.",
+      "hintObject": "Andere sehen das Objekt erst wieder, wenn Sie es anzeigen. Personen mit vollem Zugriff sehen es weiterhin. Wer das Board schon offen hatte, kann es bereits gesehen haben.",
+      "above": "{count} Objekt liegt auf dem Rahmen, ohne dazuzugehören, und bleibt sichtbar. | {count} Objekte liegen auf dem Rahmen, ohne dazuzugehören, und bleiben sichtbar.",
+      "confirm": "Verbergen"
+    },
+    "show": {
+      "frame": "Inhalt von „{name}“ für alle anzeigen?",
+      "object": "„{name}“ für alle anzeigen?",
+      "hint": "{count} Objekt erscheint für alle im selben Moment. | {count} Objekte erscheinen für alle im selben Moment.",
+      "confirm": "Für alle anzeigen"
+    },
+    "done": {
+      "hidden": "Für andere verborgen.",
+      "shown": "Für alle sichtbar."
+    },
+    "news": {
+      "hidden": "Der Inhalt von „{name}“ ist jetzt verborgen.",
+      "shown": "Der Inhalt von „{name}“ ist jetzt für alle sichtbar."
+    },
+    "problem": {
+      "vote": "Dazu läuft gerade eine Abstimmung. Verbergen Sie es, wenn sie beendet ist.",
+      "round": "Solange Inkognito läuft, lässt sich nichts verbergen.",
+      "hidden": "Hier ist noch etwas anderes verborgen. Zeigen Sie es zuerst an.",
+      "gone": "Das ist schon sichtbar oder gelöscht.",
+      "protected": "Hier ist etwas geschützt. Nur Personen mit vollem Zugriff können es verbergen oder anzeigen.",
+      "notAllowed": "Dazu fehlt Ihnen inzwischen die Berechtigung."
+    }
+  }
+}

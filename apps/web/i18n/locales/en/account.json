@@ -1,0 +1,32 @@
+{
+  "menu": {
+    "help": "Help",
+    "settings": "Settings",
+    "switchTo": "Switch person",
+    "signOut": "Sign out",
+    "signOutEverywhere": "Sign out everywhere",
+    "signedOutEverywhere": "You are signed out on all devices.",
+    "unsaved": "{count} change is not saved yet. If you sign out now, it is lost. | {count} changes are not saved yet. If you sign out now, they are lost.",
+    "unsavedUnknown": "Your browser does not tell whether changes on this device are still waiting to be saved. If you sign out now, they may be lost.",
+    "notForgotten": "Some of your data could not be removed from this browser. To remove it, delete the website data in the browser settings.",
+    "stay": "Stay signed in",
+    "discard": "Discard and sign out",
+    "mySpace": "My settings …",
+    "administration": "Administration",
+    "ownData": "Download my data",
+    "signOutHidden": "If you sign out now, you will not see your own notes until the reveal."
+  },
+  "role": {
+    "owner": "Owner",
+    "admin": "Admin",
+    "member": "Member",
+    "guest": "Guest",
+    "link_guest": "Guest"
+  },
+  "guest": {
+    "leave": "Leave board",
+    "leaveHint": "To come back you need the link. The others will then see you as a new person.",
+    "unsaved": "{count} change is not saved yet and will be lost. | {count} changes are not saved yet and will be lost.",
+    "unsavedUnknown": "Your browser does not tell whether changes on this device are still waiting to be saved. They may be lost."
+  }
+}

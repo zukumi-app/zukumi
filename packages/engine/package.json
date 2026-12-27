@@ -1,0 +1,24 @@
+{
+  "name": "@zukumi/engine",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./export": "./src/export/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@zukumi/design": "workspace:*",
+    "@zukumi/model": "workspace:*",
+    "hyphen": "1.14.1"
+  },
+  "devDependencies": {
+    "fast-check": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

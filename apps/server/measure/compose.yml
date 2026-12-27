@@ -1,0 +1,73 @@
+# Two instances with one processor core each, as the quality requirements describe them. The image of
+# the local stack brings runtime and packages, the program comes from a copy of the last build. Another
+# image can be named.
+name: zukumi-measure
+
+x-server: &server
+  image: ${SERVER_IMAGE:-zukumi:local}
+  environment: &environment
+    ZUKUMI_ENV: test
+    DATABASE_URL: postgres://zukumi_app@postgres:5432/measure
+    # Each instance is called directly, under an address of its own.
+    PUBLIC_ORIGIN: http://127.0.0.1:${FIRST_PORT:?}
+    MEDIA_DIRECTORY: /tmp
+    VALKEY_URL: redis://valkey:6379
+  volumes: ['${SERVER_BUILD:?}:/app/apps/server/dist:ro']
+
+x-instance: &instance
+  <<: *server
+  cpus: 1
+  # No limit unless one is named.
+  mem_limit: ${SERVER_MEMORY:-0}
+  memswap_limit: ${SERVER_MEMORY:-0}
+  depends_on:
+    setup: { condition: service_completed_successfully }
+    valkey: { condition: service_started }
+  healthcheck:
+    test:
+      - CMD
+      - /nodejs/bin/node
+      - --eval
+      - "fetch('http://127.0.0.1:3000/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+    interval: 1s
+    timeout: 3s
+    retries: 60
+
+services:
+  first:
+    <<: *instance
+    ports: ['127.0.0.1:${FIRST_PORT:?}:3000']
+
+  second:
+    <<: *instance
+    environment:
+      <<: *environment
+      PUBLIC_ORIGIN: http://127.0.0.1:${SECOND_PORT:?}
+    ports: ['127.0.0.1:${SECOND_PORT:?}:3000']
+
+  setup:
+    <<: *server
+    environment:
+      <<: *environment
+      DATABASE_URL: postgres://measure@postgres:5432/measure
+    command: [apps/server/dist/migrate.js]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # Writes to disk like the real one, because the lock of a board lasts until that is done.
+  postgres:
+    image: postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    environment:
+      POSTGRES_USER: measure
+      # Local and disposable, so no password is needed.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports: ['127.0.0.1::5432']
+    healthcheck:
+      test: ['CMD', 'pg_isready', '--host=127.0.0.1', '--username=measure']
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  valkey:
+    image: valkey/valkey:9.1.5-alpine@sha256:c2047d12bffb8c00e1aafbb2b64322250bc3ca09a3da7e0cb740d678969e94bc
+    command: ['valkey-server', '--save', '', '--appendonly', 'no', '--protected-mode', 'no']

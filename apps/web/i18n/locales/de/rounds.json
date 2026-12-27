@@ -1,0 +1,81 @@
+{
+  "rounds": {
+    "title": "Inkognito",
+    "hint": "Alle schreiben gleichzeitig, und niemand kann mitlesen. Zeiger und Namen sind für alle ausgeblendet.",
+    "open": "Inkognito starten",
+    "start": "Starten",
+    "more": "Weitere Einstellungen",
+    "area": {
+      "label": "Bereich",
+      "board": "Ganzes Board",
+      "view": "Was Sie gerade sehen",
+      "frame": "Rahmen: {name}",
+      "unnamed": "Rahmen ohne Titel"
+    },
+    "duration": {
+      "label": "Dauer",
+      "minutes": "{count} Minute | {count} Minuten",
+      "unlimited": "Ohne Zeitlimit"
+    },
+    "names": {
+      "label": "Namen",
+      "shown": "Namen nach dem Ausschalten anzeigen",
+      "withheld": "Namen nicht anzeigen",
+      "anonymous": "Namen nie speichern"
+    },
+    "promise": {
+      "hidden": "Bis zum Aufdecken zeigt Zukumi nur Ihnen, was Sie schreiben.",
+      "shown": "Bis zum Aufdecken zeigt Zukumi nur Ihnen, was Sie schreiben. Namen werden angezeigt, sobald Inkognito ausgeschaltet ist.",
+      "withheld": "Namen werden nicht angezeigt und beim Aufdecken gelöscht.",
+      "anonymous": "Namen werden nicht gespeichert und erscheinen nie.",
+      "limit": "Zukumi speichert keine Namen zu Ihren Notizen. Wer den Server betreibt, kann die Texte lesen und mit technischem Aufwand herausfinden, wer sie sendet."
+    },
+    "warning": {
+      "smallGroup": "Bei weniger als vier Anwesenden lässt sich erraten, wer was geschrieben hat.",
+      "severalFrames": "Notizen bleiben in ihrem Rahmen. Arbeitet eine Gruppe in einem Rahmen, ist erkennbar, von welcher Gruppe die Notizen stammen.",
+      "cannotWrite": "{count} anwesende Person kann auf diesem Board nicht schreiben und zählt nicht zu den Fertigen. | {count} anwesende Personen können auf diesem Board nicht schreiben und zählen nicht zu den Fertigen."
+    },
+    "openForAll": "Für diesen Workshop Bearbeiten erlauben",
+    "others": {
+      "label": "Vor dem Aufdecken sehen andere",
+      "sheets": "Leere Blätter",
+      "count": "Nur die Zahl der Notizen",
+      "anonymous": "Andere sehen nur die Zahl der Notizen, und alle Notizen sehen gleich aus."
+    },
+    "announced": "Inkognito beginnt in {count}",
+    "countdown": "Aufdecken in {count}",
+    "revealing": "Wird aufgedeckt …",
+    "progress": "{done} von {total} fertig",
+    "notes": "{count} Notiz | {count} Notizen",
+    "inFrame": "{name}: {count} Notiz | {name}: {count} Notizen",
+    "outsideFrames": "Außerhalb von Rahmen: {count} Notiz | Außerhalb von Rahmen: {count} Notizen",
+    "done": "Ich bin fertig",
+    "notDone": "Weiterschreiben",
+    "reveal": "Aufdecken",
+    "goOn": "Countdown abbrechen",
+    "wholeBoard": "Das gilt auf dem ganzen Board für neue Notizen. Vorhandene Notizen bleiben für alle sichtbar und bearbeitbar.",
+    "details": "Wer sieht was",
+    "said": {
+      "announced": "Inkognito beginnt in fünf Sekunden.",
+      "running": "Inkognito hat begonnen. Bis zum Aufdecken zeigt Zukumi Ihre Notizen nur Ihnen.",
+      "countdown": "Aufdecken in fünf Sekunden. Sie können noch zu Ende schreiben.",
+      "over": "Alle Notizen sind jetzt sichtbar."
+    },
+    "emptyStays": "Diese Notiz ist für alle sichtbar und bleibt bis zum Aufdecken leer. Sie schreiben daneben in einer verdeckten Notiz.",
+    "openObjects": "Nur Notizen sind verdeckt. Formen, Texte und alles andere, was Sie anlegen, sehen alle sofort.",
+    "late": {
+      "title": "Notizen nach dem Aufdecken",
+      "new": "Diese Notiz war beim Aufdecken noch nicht gespeichert.",
+      "single": "Eine einzelne Notiz, die später dazukommt, fällt auf.",
+      "earlier": "Eine frühere Fassung dieser Notiz ist bereits sichtbar.",
+      "deleted": "Sie haben diese Notiz gelöscht, sie war aber schon aufgedeckt.",
+      "add": "Für alle hinzufügen",
+      "addAnother": "Als weitere Notiz hinzufügen",
+      "discard": "Verwerfen"
+    },
+    "areaMark": "Bereich für Inkognito",
+    "stillOn": "Zeiger und Namen sind noch ausgeblendet.",
+    "turnOff": "Inkognito ausschalten",
+    "again": "Nächste Runde starten"
+  }
+}

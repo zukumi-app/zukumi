@@ -1,0 +1,92 @@
+import * as Y from 'yjs';
+import { z } from 'zod';
+import { inkColors } from '../colors.ts';
+import { storedLinkSchema } from '../links.ts';
+import { listLevels, type Mark, type ParagraphAttrs } from '../rich-text.ts';
+
+const on = z.literal(true).exactOptional();
+const markShape = {
+  bold: on,
+  italic: on,
+  underline: on,
+  strike: on,
+  color: z.enum(inkColors).exactOptional(),
+  link: storedLinkSchema.exactOptional(),
+};
+const listShape = {
+  list: z.enum(['bullet', 'number', 'check']).exactOptional(),
+  level: z
+    .int()
+    .min(0)
+    .max(listLevels - 1)
+    .exactOptional(),
+  checked: on,
+};
+const attributesSchema = z.strictObject({ ...markShape, ...listShape });
+
+/**
+ * Look of characters as Yjs keeps it. A line break carries the list of the paragraph it begins. The
+ * first paragraph has none in front of it, so its list belongs to the element around the text.
+ */
+export type TextAttributes = z.infer<typeof attributesSchema>;
+
+/** Runs of characters with an equal look. */
+export const runsSchema = z.array(
+  z.strictObject({ insert: z.string(), attributes: attributesSchema.exactOptional() }),
+);
+export const elementAttributesSchema = z.strictObject(listShape);
+
+const switches = ['bold', 'italic', 'underline', 'strike'] as const;
+
+export function marksOf(attributes: TextAttributes = {}): Mark[] {
+  const { color, link } = attributes;
+  return [
+    ...switches.filter((type) => attributes[type] === true).map((type): Mark => ({ type })),
+    ...(color === undefined ? [] : [{ type: 'color', attrs: { color } } as const]),
+    ...(link === undefined ? [] : [{ type: 'link', attrs: { href: link } } as const]),
+  ];
+}
+
+/** A level or a tick without a list means nothing. */
+export function paragraphAttrsOf({ list, level = 0, checked }: TextAttributes): {
+  attrs?: ParagraphAttrs;
+} {
+  if (list === undefined) return {};
+  return { attrs: { list, level, ...(list === 'check' && { checked: checked === true }) } };
+}
+
+export function attributesOfMarks(marks: readonly Mark[] = []): TextAttributes {
+  const attributes: TextAttributes = {};
+  for (const mark of marks) {
+    if (mark.type === 'color') attributes.color = mark.attrs.color;
+    else if (mark.type === 'link') attributes.link = mark.attrs.href;
+    else attributes[mark.type] = true;
+  }
+  return attributes;
+}
+
+export function attributesOfParagraph(attrs: ParagraphAttrs | undefined): TextAttributes {
+  if (attrs === undefined) return {};
+  const { list, level, checked } = attrs;
+  return { list, level, ...(checked === true && { checked }) };
+}
+
+/** Whether a format in the text or an attribute of its element may be there. `null` ends it. */
+export function isKnownFormat(content: Y.ContentFormat): boolean {
+  return isKnownValue(attributesSchema.shape, content.key, content.value);
+}
+
+export function isKnownAttribute(name: string, { content }: Y.Item): boolean {
+  if (content instanceof Y.ContentDeleted) return Object.hasOwn(listShape, name);
+  if (!(content instanceof Y.ContentAny) || content.arr.length !== 1) return false;
+  return isKnownValue(listShape, name, content.arr[0]);
+}
+
+function isKnownValue(
+  shape: Readonly<Record<string, z.ZodType>>,
+  name: string,
+  value: unknown,
+): boolean {
+  if (!Object.hasOwn(shape, name)) return false;
+  return value === null || (value !== undefined && shape[name]?.safeParse(value).success === true);
+}

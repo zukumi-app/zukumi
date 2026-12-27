@@ -1,0 +1,79 @@
+{
+  "app": {
+    "name": "Zukumi"
+  },
+  "common": {
+    "close": "Close",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "undo": "Undo",
+    "toOverview": "To the overview",
+    "loading": "Loading",
+    "reload": "Reload page",
+    "missing": "Part of this page could not be loaded.",
+    "stillMissing": "Part of this page is still missing. Reloading brings it back.",
+    "nothing": "Nothing found"
+  },
+  "language": {
+    "label": "Language"
+  },
+  "scheme": {
+    "label": "Colour scheme",
+    "system": "Same as device",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "signIn": {
+    "privacyLink": "Read the privacy notice"
+  },
+  "menu": {
+    "open": "{name}, settings and sign out",
+    "openAsGuest": "{name}, settings and leaving the board",
+    "notifications": "Notifications",
+    "unread": "{count} unread notification | {count} unread notifications",
+    "search": "Search"
+  },
+  "problem": {
+    "offline": "There is no connection to the server. Check your network and try again.",
+    "unavailable": "Zukumi is not available right now. Try again in a few minutes.",
+    "rate_limited": "Too many requests in a short time. Wait a minute and try again.",
+    "not_found": "This board does not exist, or you do not have access.",
+    "forbidden": "You do not have permission to do this.",
+    "signed_out": "You are no longer signed in in this browser, or someone else has signed in. Copy any text you have not sent, then reload the page.",
+    "version_mismatch": "Someone has changed the board in the meantime. Check the current version and try again.",
+    "other": "Something went wrong. Try again. If it keeps happening, report it with this number: {id}",
+    "otherWithoutId": "Something went wrong. Try again.",
+    "domain_not_allowed": "This person’s e-mail domain is not allowed in your organisation."
+  },
+  "waiting": {
+    "long": "A board has had unsaved changes of yours for more than 30 days. Open it to save or discard them.",
+    "open": "Open board"
+  },
+  "error": {
+    "pageTitle": "This page does not exist",
+    "pageHint": "The address may be incomplete.",
+    "failedTitle": "Zukumi could not start"
+  },
+  "people": {
+    "you": "You",
+    "here": "People on this board",
+    "more": "{count} more person here | {count} more people here",
+    "joined": "{name} is here",
+    "follow": "Follow {name}",
+    "formerMember": "Former member",
+    "imported": "Import",
+    "open": "{count} person here, show all | {count} people here, show all",
+    "openWithOwn": "You: {count} person here, show all | You: {count} people here, show all",
+    "openMany": "You +{rest}, {count} people here, show all"
+  },
+  "ended": {
+    "signIn": "Sign in again",
+    "soon": "Your session ends at {time}.",
+    "soonInRound": "Your session ends at {time}. Once you sign in again, you will not see your own notes until the reveal."
+  },
+  "guest": {
+    "soon": "Your access as a guest ends at {time}.",
+    "named": "{name} (guest)",
+    "unnamed": "Guest"
+  }
+}

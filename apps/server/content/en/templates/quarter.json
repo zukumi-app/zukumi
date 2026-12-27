@@ -1,0 +1,25 @@
+{
+  "name": "Quarterly plan",
+  "purpose": "Agree on goals and spread the work over three months.",
+  "texts": {
+    "goals": "Goals",
+    "goals_hint": "A goal is good if you can tell at the end whether you have reached it.",
+    "we_achieve": "What we want to achieve",
+    "we_leave_out": "What we leave out",
+    "months": "Three months",
+    "months_hint": "One card per result. Assign each card to a person.",
+    "first_month": "First month",
+    "second_month": "Second month",
+    "third_month": "Third month",
+    "later": "Later",
+    "card_goal": "First result towards a goal",
+    "card_open": "Something from the last quarter",
+    "risks": "Risks",
+    "risks_hint": "What could upset the plan, and what do you need for it to work?",
+    "could_fail": "What could go wrong",
+    "we_need": "What we need",
+    "brief_goals": "Agree on a few goals and on what you leave out.",
+    "brief_months": "Spread the results over the months.",
+    "brief_risks": "Collect risks and what you need from others."
+  }
+}

@@ -1,0 +1,175 @@
+import type { BoardSharing } from '@zukumi/model';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { ApiError } from '../api/request';
+import { currentMe } from '../session/session';
+import { copyWhenReady } from './clipboard';
+import * as routes from './routes';
+import { useBoardSharing, type LinkPerson } from './use-board-sharing';
+
+vi.mock('./routes');
+vi.mock('./clipboard');
+vi.mock('../session/session', async () => {
+  const { shallowRef } = await import('vue');
+  return { currentMe: shallowRef() };
+});
+
+const board = '3f0c2f5e-8a53-4b0e-9d6f-0d5a4c1f7b11';
+const link = '8d3f6a44-6f0e-4a53-9f3b-0c5a7d1e2b90';
+const sharing = { links: [], people: [] } as unknown as BoardSharing;
+const choice = { right: 'view', expiresAt: '2026-12-30T12:00:00Z' } as const;
+const made = { id: link, state: 'active', ...choice };
+const listed = (more = {}) => ({ ...sharing, links: [{ ...made, ...more }] }) as BoardSharing;
+/** What the browser gets to copy, or the failure it waits for. */
+const lastCopied = () => vi.mocked(copyWhenReady).mock.lastCall?.[0];
+const guest = { person: { id: 'guest-1', name: 'Pia' }, link } as LinkPerson;
+
+function signIn(id: string): void {
+  (currentMe as { value: unknown }).value = { person: { id } };
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubGlobal('location', { origin: 'https://zukumi.test' });
+  signIn('mira');
+  vi.mocked(routes.loadSharing).mockResolvedValue(sharing);
+  vi.mocked(routes.createLink).mockResolvedValue({ link: made, token: 'secret' } as never);
+  vi.mocked(copyWhenReady).mockResolvedValue(true);
+  return () => {
+    vi.unstubAllGlobals();
+  };
+});
+
+it('ZUG-04 AK1: with a new link should show its address and that it was copied', async () => {
+  const { create, fresh } = useBoardSharing(board);
+
+  const isDone = await create(choice);
+
+  expect(isDone).toBe(true);
+  expect(fresh.value).toEqual({ address: 'https://zukumi.test/join#secret', isCopied: true });
+});
+
+it('ZUG-04 AK4: with the next change should no longer show the secret of the last link', async () => {
+  const { create, revoke, fresh } = useBoardSharing(board);
+  await create(choice);
+
+  await revoke(link);
+
+  expect(fresh.value).toBeNull();
+});
+
+it('with a second click while the first still runs should not create two links', async () => {
+  vi.mocked(routes.createLink).mockReturnValue(new Promise(() => undefined));
+  const { create, isBusy } = useBoardSharing(board);
+  void create(choice);
+
+  const isDone = await create(choice);
+
+  expect(isDone).toBe(false);
+  expect(isBusy.value).toBe(true);
+  await vi.waitFor(() => {
+    expect(routes.createLink).toHaveBeenCalledOnce();
+  });
+});
+
+it('ZUG-04 AK1: with the same choice again should copy the same link, also in another dialog', async () => {
+  await useBoardSharing(board).create(choice);
+  vi.mocked(routes.loadSharing).mockResolvedValue(listed());
+  const { create, fresh } = useBoardSharing(board);
+
+  await create({ ...choice, expiresAt: '2026-12-30T12:59:00Z' });
+
+  expect(routes.createLink).toHaveBeenCalledOnce();
+  expect(fresh.value).toEqual({ address: 'https://zukumi.test/join#secret', isCopied: true });
+});
+
+it.each([
+  ['revoked meanwhile', { state: 'revoked' }, choice],
+  ['replaced meanwhile', { state: 'replaced' }, choice],
+  ['that allows something else now', { right: 'comment' }, choice],
+  ['that ends much sooner', {}, { ...choice, expiresAt: '2026-12-30T13:01:00Z' }],
+  ['that lasts longer than wanted', {}, { ...choice, expiresAt: '2026-12-30T11:59:00Z' }],
+])('ZUG-04: with a link %s should make a new one', async (_case, change, wanted) => {
+  const { create } = useBoardSharing(board);
+  await create(choice);
+  vi.mocked(routes.loadSharing).mockResolvedValue(listed(change));
+
+  await create(wanted);
+
+  expect(routes.createLink).toHaveBeenCalledTimes(2);
+});
+
+it('ZUG-04: with a link replaced should copy the new one again', async () => {
+  vi.mocked(routes.replaceLink).mockResolvedValue({ link: made, token: 'next' } as never);
+  const { create, replace, fresh } = useBoardSharing(board);
+  await replace(link);
+  vi.mocked(routes.loadSharing).mockResolvedValue(listed());
+
+  await create(choice);
+
+  expect(routes.createLink).not.toHaveBeenCalled();
+  expect(fresh.value?.address).toBe('https://zukumi.test/join#next');
+});
+
+it('ZUG-04 AK4: with somebody else signed in should not know the links of the person before', async () => {
+  await useBoardSharing(board).create(choice);
+  signIn('jonas');
+  vi.mocked(routes.loadSharing).mockResolvedValue(listed());
+
+  await useBoardSharing(board).create(choice);
+
+  expect(routes.createLink).toHaveBeenCalledTimes(2);
+});
+
+it('ZUG-04: with a list that cannot be read should copy nothing and say why', async () => {
+  const { create, fresh, problem } = useBoardSharing(board);
+  await create(choice);
+  const error = new ApiError('offline');
+  vi.mocked(routes.loadSharing).mockRejectedValue(error);
+
+  const isDone = await create(choice);
+
+  expect(isDone).toBe(false);
+  expect(problem.value).toBe(error);
+  expect(fresh.value).toBeNull();
+  await expect(lastCopied()).rejects.toBe(error);
+  expect(routes.createLink).toHaveBeenCalledOnce();
+});
+
+it('ZUG-04 AK1: with the list still on its way should already have asked the browser to copy', () => {
+  vi.mocked(routes.loadSharing).mockReturnValue(new Promise(() => undefined));
+
+  void useBoardSharing(board).create(choice);
+
+  expect(copyWhenReady).toHaveBeenCalledOnce();
+});
+
+it('with a refusal should keep the reason and allow another attempt', async () => {
+  const error = new ApiError('forbidden');
+  vi.mocked(routes.revokeLink).mockRejectedValueOnce(error);
+  const { revoke, problem, isBusy } = useBoardSharing(board);
+
+  const isDone = await revoke(link);
+
+  expect(isDone).toBe(false);
+  expect(problem.value).toBe(error);
+  expect(isBusy.value).toBe(false);
+});
+
+it('ZUG-06 AK7: with a guest removed should name them, so that the dialog can warn', async () => {
+  const { remove, removed } = useBoardSharing(board);
+
+  await remove(guest);
+
+  expect(routes.removeGuest).toHaveBeenCalledWith(board, 'guest-1');
+  expect(removed.value).toEqual(guest);
+});
+
+it('with a server that offers no links should stay empty without a problem', async () => {
+  vi.mocked(routes.loadSharing).mockRejectedValue(new ApiError('not_found'));
+  const { load, sharing: loaded, problem } = useBoardSharing(board);
+
+  await load();
+
+  expect(loaded.value).toBeNull();
+  expect(problem.value).toBeNull();
+});

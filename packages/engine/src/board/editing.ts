@@ -1,0 +1,109 @@
+import type { DocumentView, Id, Operation, TurnedRect } from '@zukumi/model';
+import type { Command } from '../contract.ts';
+import { clamp, union } from '../geometry.ts';
+import { canTurn, handlesOf, propsFor, reshapingOf } from '../kinds/reshaping.ts';
+import type { SceneView } from '../scene/open-scene.ts';
+import type { SceneObject } from '../scene/scene.ts';
+import { arrangeOperations } from './arrange-commands.ts';
+import { moveOperations, rounded } from './commands.ts';
+import { openLevels } from './grouping.ts';
+
+/** Commands that change the selected objects at once. */
+export type EditCommand = Extract<
+  Command,
+  {
+    type:
+      | 'align'
+      | 'ungroup'
+      | 'lock'
+      | 'unlock'
+      | 'distribute'
+      | 'to_front'
+      | 'to_back'
+      | 'to_top'
+      | 'to_bottom'
+      | 'even_font_sizes'
+      | 'resize'
+      | 'turn_to'
+      | 'move_to';
+  }
+>;
+
+type Resize = Extract<Command, { type: 'resize' }>;
+
+/** What a command changes in the document. Fixed objects stay as they are. */
+export function editOperations(
+  command: EditCommand,
+  selected: ReadonlySet<Id>,
+  scene: SceneView,
+  document: DocumentView,
+): Operation[] {
+  const entries = scene.layers.filter(
+    ({ object }) => selected.has(object.id) && !scene.isFixed(object),
+  );
+  switch (command.type) {
+    case 'resize':
+      return entries
+        .filter(({ object }) => handlesOf(object).length > 0)
+        .flatMap((entry) => setOperation(entry, propsFor(entry.object, resized(entry, command))));
+    case 'turn_to': {
+      const rotation = rounded(((command.rotation % 360) + 360) % 360) % 360;
+      return entries
+        .filter(({ object }) => canTurn(object))
+        .flatMap((entry) => setOperation(entry, { rotation }));
+    }
+    case 'move_to': {
+      const movable = entries.filter(({ object }) => !scene.isAnchored(object));
+      const bounds = union(movable.map(({ rect }) => rect));
+      if (bounds === null) return [];
+      const by = { x: rounded(command.x - bounds.x), y: rounded(command.y - bounds.y) };
+      if (by.x === 0 && by.y === 0) return [];
+      const ids = movable.map(({ object }) => object.id);
+      return moveOperations(document, ids, by);
+    }
+    case 'even_font_sizes':
+      return evenFontSizes(entries, scene);
+    default:
+      return arrangeOperations(command, selected, scene, openLevels(selected, scene));
+  }
+}
+
+/** The top left corner stays. A size out of range becomes the closest one that is allowed. */
+function resized({ object, box }: SceneObject, { width, height }: Resize): TurnedRect {
+  const { keepsRatio, least, most } = reshapingOf(object).limits;
+  const share = width === undefined ? (height ?? box.height) / box.height : width / box.width;
+  const wanted = keepsRatio
+    ? { width: box.width * share, height: box.height * share }
+    : { width: width ?? box.width, height: height ?? box.height };
+  return {
+    ...box,
+    width: clamp(wanted.width, least.width, most.width),
+    height: clamp(wanted.height, least.height, most.height),
+  };
+}
+
+/** Only what differs is saved, so that other changes at the same time remain. */
+function setOperation(
+  { object }: SceneObject,
+  props: Readonly<Record<string, number | string>>,
+): Operation[] {
+  const known: Readonly<Record<string, unknown>> = { ...object.props };
+  const changed = Object.entries(props)
+    .map(([name, value]) => [name, typeof value === 'number' ? rounded(value) : value] as const)
+    .filter(([name, value]) => known[name] !== value);
+  if (changed.length === 0) return [];
+  return [{ op: 'set', object: object.id, props: Object.fromEntries(changed) }];
+}
+
+/** The limit counts at scale 1, so that a note made larger later enlarges its text as well. */
+function evenFontSizes(entries: readonly SceneObject[], scene: SceneView): Operation[] {
+  const notes = entries.flatMap(({ object }) => (object.kind === 'note' ? [object] : []));
+  const sizes = notes.flatMap((note) => scene.naturalFontSize(note) ?? []);
+  if (notes.length < 2 || sizes.length === 0) return [];
+  const smallest = Math.min(...sizes);
+  return notes.flatMap(({ id, props }): Operation[] => {
+    const fontSizeLimit = clamp(rounded(smallest / props.scale), 1, 400);
+    if (fontSizeLimit === props.fontSizeLimit) return [];
+    return [{ op: 'set', object: id, props: { fontSizeLimit } }];
+  });
+}

@@ -1,0 +1,35 @@
+import type { Id, Rect } from '@zukumi/model';
+import type { Size } from './prepare-picture';
+
+/** A picture on its way to the server. It appears for the others once the server has it. */
+export interface WaitingPicture {
+  readonly media: Id;
+  readonly blob: Blob;
+  /** In pixels. */
+  readonly size: Size;
+  /** The new object with its place, or the picture whose content is replaced. */
+  readonly target:
+    | { readonly type: 'new'; readonly object: Id; readonly box: Rect }
+    | { readonly type: 'replace'; readonly object: Id };
+  readonly addedAt: number;
+}
+
+/** Keeps pictures until the server has them, also when the page is closed in between. */
+export interface PictureStorage {
+  /** Reports every picture that no other tab takes care of, now or later. */
+  load(found: (picture: WaitingPicture) => void): Promise<void>;
+  save(picture: WaitingPicture): Promise<void>;
+  /** Whether the picture is still in this browser, no matter which tab takes care of it. */
+  has(media: Id): Promise<boolean>;
+  remove(media: Id): Promise<void>;
+  close(): void;
+}
+
+/** For browsers without storage. A reload loses what has not been sent. */
+export const noPictureStorage: PictureStorage = {
+  load: () => Promise.resolve(),
+  save: () => Promise.resolve(),
+  has: () => Promise.resolve(false),
+  remove: () => Promise.resolve(),
+  close: () => undefined,
+};

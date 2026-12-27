@@ -1,0 +1,138 @@
+<script setup lang="ts">
+import type { DeletedStep, Id } from '@zukumi/model';
+import SidePanel from '~/look/SidePanel.vue';
+import { pictureOf } from '~/overview/picture';
+import { previewItems, previewView } from '~/overview/preview';
+import PreviewPicture from '~/overview/PreviewPicture.vue';
+import * as routes from './routes';
+import { useHistoryAttempt } from './use-history-attempt';
+import { useMoment } from './use-moment';
+import { usePages } from './use-pages';
+
+/** What was deleted from the board and can still come back. */
+const { board, mayErase } = defineProps<{
+  board: Id;
+  /** For good, also from versions. */
+  mayErase: boolean;
+}>();
+const emit = defineEmits<{ close: []; restore: [objects: readonly Id[]] }>();
+
+const text = useText();
+const problemText = useProblemText();
+const momentOf = useMoment();
+const { isBusy, attempt } = useHistoryAttempt();
+/** The organization decides about it. `null` until the first answer. */
+const keptDays = shallowRef<number | null>(null);
+const { items, hasMore, problem, reload, loadMore, change } = usePages(
+  async (cursor) => {
+    const page = await routes.loadDeleted(board, cursor);
+    keptDays.value = page.keptDays;
+    return page;
+  },
+  ({ seq }) => seq,
+);
+/** Asks once more, because nobody can undo it. */
+const doomed = shallowRef<DeletedStep | null>(null);
+
+const steps = computed(() =>
+  (items.value ?? []).map((step) => ({
+    step,
+    picture:
+      step.objects.length === 0
+        ? null
+        : pictureOf(step.objects, previewView(previewItems(step.objects))),
+  })),
+);
+
+function leaveOut({ seq }: DeletedStep): void {
+  change((shown) => shown.filter((step) => step.seq !== seq));
+}
+
+function restore(step: DeletedStep): void {
+  emit('restore', step.ids);
+  leaveOut(step);
+}
+
+async function erase(step: DeletedStep): Promise<void> {
+  if (!(await attempt(() => routes.eraseDeleted(board, [step.seq])))) return;
+  doomed.value = null;
+  leaveOut(step);
+}
+
+void reload();
+</script>
+
+<template>
+  <SidePanel :title="text('deleted.title')" @close="emit('close')">
+    <template #top>
+      <p v-if="keptDays !== null" class="px-4 pb-3 text-small text-ink-soft">
+        {{ text('deleted.hint', { count: keptDays }) }}
+      </p>
+    </template>
+    <p v-if="items === null && !problem" role="status" class="late px-2 py-4">
+      {{ text('deleted.loading') }}
+    </p>
+    <p v-if="items?.length === 0 && keptDays !== null" class="px-2 py-4 text-ink-soft">
+      {{ text('deleted.none', { count: keptDays }) }}
+    </p>
+    <ul v-if="steps.length > 0" class="flex flex-col gap-4 px-2">
+      <li v-for="{ step, picture } in steps" :key="step.seq" class="flex flex-col gap-2">
+        <div v-if="picture" class="h-32 w-full overflow-hidden rounded-frame bg-canvas">
+          <PreviewPicture :picture="picture" />
+        </div>
+        <p>
+          {{ text('deleted.objects', { count: step.ids.length }) }}
+          <span class="text-small text-ink-soft">{{ momentOf(step.at) }}</span>
+        </p>
+        <div v-if="doomed?.seq === step.seq" role="alert" class="flex flex-col gap-2">
+          <p class="text-small">{{ text('deleted.forGood') }}</p>
+          <div class="flex flex-wrap gap-2">
+            <UButton
+              color="error"
+              :label="text('deleted.erase')"
+              :disabled="isBusy"
+              @click="erase(step)"
+            />
+            <UButton
+              color="neutral"
+              variant="ghost"
+              :label="text('common.cancel')"
+              @click="doomed = null"
+            />
+          </div>
+        </div>
+        <div v-else class="flex flex-wrap gap-2">
+          <UButton
+            color="neutral"
+            variant="outline"
+            :label="text('deleted.restore')"
+            @click="restore(step)"
+          />
+          <UButton
+            v-if="mayErase"
+            color="neutral"
+            variant="ghost"
+            :label="text('deleted.eraseAsk')"
+            @click="doomed = step"
+          />
+        </div>
+      </li>
+    </ul>
+    <div v-if="problem" role="alert" class="flex flex-col items-start gap-3 px-2 py-4">
+      <p>{{ problemText(problem) }}</p>
+      <UButton
+        color="neutral"
+        variant="outline"
+        :label="text('common.retry')"
+        @click="items === null ? reload() : loadMore()"
+      />
+    </div>
+    <UButton
+      v-else-if="hasMore"
+      color="neutral"
+      variant="ghost"
+      :label="text('history.older')"
+      @click="loadMore"
+    />
+  </SidePanel>
+</template>

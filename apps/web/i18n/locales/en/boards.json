@@ -1,0 +1,74 @@
+{
+  "boards": {
+    "menu": {
+      "rename": "Rename",
+      "move": "Move",
+      "duplicate": "Duplicate",
+      "trash": "Move to trash"
+    },
+    "rename": {
+      "title": "Rename board",
+      "name": "Name of the board",
+      "save": "Rename"
+    },
+    "copy": {
+      "title": "Duplicate “{board}”",
+      "name": "Name",
+      "suggestion": "Copy of {board}",
+      "votes": "Include vote results",
+      "hint": "Comments, deleted and hidden content, and access for others are not copied.",
+      "create": "Create copy"
+    },
+    "trash": {
+      "title": "Trash",
+      "hint": "Nobody can open a board while it is in the trash. A restored board comes back with all its contents and with access for the same people.",
+      "loading": "Loading the trash",
+      "failed": "The trash could not be loaded",
+      "empty": "The trash is empty.",
+      "list": "Boards in the trash",
+      "since": "In the trash since {date}",
+      "until": "Will be deleted for good on {date}",
+      "erasing": "Being deleted for good",
+      "restore": "Restore",
+      "restored": "“{board}” is back in the overview.",
+      "erase": "Delete for good",
+      "ask": "Delete “{board}” for good? All contents, versions and images disappear, for everyone who used the board. This cannot be undone.",
+      "confirm": "Delete board for good"
+    },
+    "details": {
+      "title": "Details of “{board}”",
+      "owner": "Owner",
+      "place": "Place",
+      "objects": "Objects",
+      "created": "Created on",
+      "changed": "Last changed on",
+      "unknown": "Not known",
+      "never": "Not changed yet",
+      "loading": "Loading details"
+    },
+    "settings": {
+      "title": "Board settings",
+      "forAll": "Changes apply at once to everybody on this board.",
+      "readOnly": "These settings apply to everybody on this board. Only people with full access can change them.",
+      "on": "On",
+      "off": "Off",
+      "assigning": {
+        "label": "Assigning",
+        "hint": "Notes, cards and shapes can be assigned to people. When this is off, nobody can be assigned any more. Existing assignments stay visible and can be removed."
+      },
+      "recording": {
+        "label": "Record who creates and changes objects",
+        "hint": "“Info” in the menu of an object then shows the name, the date and the time. There is no history.",
+        "askOn": "From now on Zukumi stores who created each object and who changed it last, with date and time. Everyone on this board except guests can see it. Guests are recorded without their name. Nothing is stored during Incognito.",
+        "askOff": "Everything recorded on this board will be deleted at once. This cannot be undone.",
+        "on": "Turn on",
+        "off": "Turn off and delete"
+      },
+      "start": {
+        "label": "Start view",
+        "set": "Whoever opens the board for the first time starts at the chosen place.",
+        "unset": "Whoever opens the board for the first time sees all of it."
+      }
+    }
+  }
+}

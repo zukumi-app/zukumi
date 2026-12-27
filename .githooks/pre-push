@@ -1,0 +1,3 @@
+#!/bin/sh
+# Checks all files and all new commits once more. Git passes where the push goes and what it sends.
+exec node scripts/check-publish.ts push "$2"

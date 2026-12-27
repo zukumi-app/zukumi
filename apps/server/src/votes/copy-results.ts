@@ -1,0 +1,35 @@
+import { randomUUID } from 'node:crypto';
+import type { Id } from '@zukumi/model';
+import type { Database } from '../database/database.ts';
+
+/** Takes over the votes that are closed, with the sums only. Nobody can vote in a copy. */
+export async function copyVoteResults(
+  transaction: Database,
+  from: Id,
+  to: Id,
+  objects: ReadonlyMap<Id, Id>,
+): Promise<void> {
+  const votes = await transaction
+    .selectFrom('vote')
+    .selectAll()
+    .where('board_id', '=', from)
+    .where('closed_at', 'is not', null)
+    .execute();
+  const copies = votes.flatMap(({ result, frame_id: frame, ...vote }) => {
+    if (result === null) return [];
+    const ranking = result.ranking.flatMap(({ object, votes: count }) => {
+      const copy = objects.get(object);
+      return copy === undefined ? [] : [{ object: copy, votes: count }];
+    });
+    return [
+      {
+        ...vote,
+        id: randomUUID(),
+        board_id: to,
+        frame_id: objects.get(frame ?? '') ?? null,
+        result: JSON.stringify({ ...result, ranking }),
+      },
+    ];
+  });
+  if (copies.length > 0) await transaction.insertInto('vote').values(copies).execute();
+}

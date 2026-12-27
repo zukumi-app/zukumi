@@ -1,0 +1,105 @@
+{
+  "a bold word": [
+    "Bitte",
+    "heute",
+    "abgeben"
+  ],
+  "only bold": [
+    "Alle Werkzeuge",
+    "bis Freitag",
+    "zurück"
+  ],
+  "an italic word": [
+    "Das",
+    "Leihwerk",
+    "ist offen"
+  ],
+  "bold and italic overlapping": [
+    "Bitte die Regale prüfen und melden"
+  ],
+  "a long bold compound": [
+    "Die",
+    "Haftpflicht-",
+    "versicherungs-",
+    "bescheinigung",
+    "abgeben"
+  ],
+  "a look within a word": [
+    "Haftpflicht-",
+    "versicherungs-",
+    "bescheinigung und",
+    "Schlüssel"
+  ],
+  "underlined": [
+    "Bis Freitag",
+    "um zehn",
+    "Uhr"
+  ],
+  "struck through": [
+    "Säge ölen",
+    "und",
+    "aufräumen"
+  ],
+  "both lines at once": [
+    "Preis zwanzig Euro zehn Euro"
+  ],
+  "a link": [
+    "Mehr dazu im",
+    "Handbuch",
+    "nachlesen"
+  ],
+  "colours side by side": [
+    "AVATTo",
+    "TaVa"
+  ],
+  "a bold coloured link over two lines": [
+    "Anmeldung: Formular",
+    "für neue Mitglieder"
+  ],
+  "emoji in bold text": [
+    "Säge 🪚",
+    "zurück ✅",
+    "danke 👍🏽"
+  ],
+  "a bulleted list": [
+    "Kasse",
+    "schließen",
+    "Licht aus"
+  ],
+  "a list with levels": [
+    "Aufbau",
+    "Tische holen",
+    "aus dem Keller",
+    "aus der Werkstatt neben dem Eingang",
+    "zum Hof und dem Lager",
+    "Stühle"
+  ],
+  "a check list": [
+    "Schlüssel abgeben",
+    "Fenster alle",
+    "schließen"
+  ],
+  "the deepest level in a small note": [
+    "Haft-",
+    "pflicht-",
+    "versiche-",
+    "rungs-",
+    "beschei-",
+    "nigung",
+    "Regal"
+  ],
+  "a list after centred text": [
+    "Einkauf",
+    "Schrauben M4 und",
+    "Dübel für die",
+    "neuen Regale"
+  ],
+  "Arabic with a bold word": [
+    "مرحبا بكم",
+    "في الورشة"
+  ],
+  "an Arabic list": [
+    "مرحبا بكم",
+    "شكرا"
+  ]
+}

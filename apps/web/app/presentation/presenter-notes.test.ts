@@ -1,0 +1,86 @@
+import type { Id } from '@zukumi/model';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { effectScope, nextTick, shallowRef, type EffectScope } from 'vue';
+import { usePresenterNote } from './presenter-notes';
+
+const frame = shallowRef<Id | null>('a');
+const load = vi.fn<(frame: Id) => Promise<string>>();
+const save = vi.fn<(frame: Id, text: string) => Promise<void>>();
+const failed = vi.fn<(error: unknown) => void>();
+let scope: EffectScope;
+let page: EventTarget & { visibilityState: string };
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  vi.stubGlobal('document', page);
+  frame.value = 'a';
+  load.mockReset().mockImplementation((id) => Promise.resolve(`Notes for ${id}`));
+  save.mockReset().mockResolvedValue();
+  failed.mockReset();
+  scope = effectScope();
+  return () => {
+    scope.stop();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  };
+});
+
+async function open(): Promise<ReturnType<typeof usePresenterNote>> {
+  const note = scope.run(() => usePresenterNote(frame, { load, save, failed }));
+  if (note === undefined) throw new Error('The scope has ended');
+  await vi.advanceTimersByTimeAsync(0);
+  return note;
+}
+
+it('WRK-11 AK2: with another slide should show its notes', async () => {
+  const { text } = await open();
+
+  frame.value = 'b';
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(text.value).toBe('Notes for b');
+});
+
+it('WRK-11 AK2: with a pause in writing should save once', async () => {
+  const { write } = await open();
+  write('Say');
+  write('Say hello');
+
+  await vi.advanceTimersByTimeAsync(800);
+
+  expect(save).toHaveBeenCalledExactlyOnceWith('a', 'Say hello');
+});
+
+it('WRK-11 AK2: with the slide turned while writing should save for the slide before', async () => {
+  const { write } = await open();
+  write('Say hello');
+
+  frame.value = 'b';
+  await nextTick();
+
+  expect(save).toHaveBeenCalledExactlyOnceWith('a', 'Say hello');
+});
+
+it('WRK-11 AK2: with the connection lost should keep the text and try again', async () => {
+  save.mockRejectedValueOnce(new Error('offline'));
+  const { text, write } = await open();
+  write('Say hello');
+  await vi.advanceTimersByTimeAsync(800);
+
+  await vi.advanceTimersByTimeAsync(5_000);
+
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(text.value).toBe('Say hello');
+  expect(failed).toHaveBeenCalledOnce();
+});
+
+it('WRK-11 AK2: with the page hidden while writing should save at once', async () => {
+  const { write } = await open();
+  write('Say hello');
+
+  page.visibilityState = 'hidden';
+  page.dispatchEvent(new Event('visibilitychange'));
+
+  expect(save).toHaveBeenCalledExactlyOnceWith('a', 'Say hello');
+});

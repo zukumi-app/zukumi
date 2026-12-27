@@ -1,0 +1,213 @@
+import { emptyTextField, type BoardObject, type Id, type Operation } from '@zukumi/model';
+import { beforeEach, expect, it } from 'vitest';
+import { boardObject } from '../board/test-support';
+import { adopt, highestOrder, type AdoptionOptions } from './adoption';
+import { newId } from './test-support';
+
+const content = {
+  type: 'doc' as const,
+  content: [{ type: 'paragraph' as const, content: [{ type: 'text' as const, text: 'Ladder' }] }],
+};
+let objects: Map<Id, BoardObject>;
+let options: AdoptionOptions;
+let note: BoardObject;
+
+beforeEach(() => {
+  note = boardObject('note', {}, { id: newId() });
+  objects = new Map([[note.id, note]]);
+  options = {
+    view: {
+      get: (id) => objects.get(id),
+      ids: () => objects.keys(),
+      get size() {
+        return objects.size;
+      },
+    },
+    renamed: new Map(),
+    place: { x: 7, y: 8 },
+    newId,
+    textUpdate: () => 'update',
+  };
+});
+
+const waiting = (operations: Operation[], texts: Parameters<typeof adopt>[0]['texts'] = []) => ({
+  transaction: { id: newId(), operations },
+  base: { epoch: newId(), seq: 1 },
+  createdAt: 0,
+  texts,
+  conditional: true,
+  own: {},
+});
+
+it('ZUS-04 AK3: with values and deletions should apply them without their old conditions', () => {
+  const { operations } = adopt(
+    waiting([
+      { op: 'set', object: note.id, props: { x: 1 }, ifUnchangedSince: { x: 1 } },
+      { op: 'delete', object: note.id, ifUnchangedSince: 3 },
+    ]),
+    options,
+  );
+
+  expect(operations).toEqual([
+    { op: 'set', object: note.id, props: { x: 1 } },
+    { op: 'delete', object: note.id },
+  ]);
+});
+
+it('OBJ-02 AK2: with a deletion meant for a blank object should keep that condition', () => {
+  const { operations } = adopt(
+    waiting([{ op: 'delete', object: note.id, ifUnchangedSince: 3, onlyIfBlank: true }]),
+    options,
+  );
+
+  expect(operations).toEqual([{ op: 'delete', object: note.id, onlyIfBlank: true }]);
+});
+
+it('ZUS-04 AK3: with an object converted should convert it instead of deleting it', () => {
+  const { operations } = adopt(
+    waiting([{ op: 'convert', object: note.id, kind: 'shape', ifUnchangedSince: 3 }]),
+    options,
+  );
+
+  expect(operations).toEqual([{ op: 'convert', object: note.id, kind: 'shape' }]);
+});
+
+it('ZUS-04 AK3: with an object that is gone should leave out what concerns it', () => {
+  const gone = newId();
+
+  const { operations } = adopt(
+    waiting([
+      { op: 'set', object: gone, props: { x: 1 } },
+      { op: 'delete', object: gone },
+      { op: 'restore', object: note.id },
+    ]),
+    options,
+  );
+
+  expect(operations).toEqual([]);
+});
+
+it('ZUS-04 AK3: with a deleted object to restore should restore it', () => {
+  const gone = newId();
+
+  const { operations } = adopt(waiting([{ op: 'restore', object: gone }]), options);
+
+  expect(operations).toEqual([{ op: 'restore', object: gone }]);
+});
+
+it('ZUS-04 AK3: with an object created and changed should give it a new id for all that follows', () => {
+  const former = newId();
+  const { author: _author, ...props } = note.props as Extract<
+    BoardObject,
+    { kind: 'note' }
+  >['props'];
+
+  const { operations } = adopt(
+    waiting([
+      { op: 'create', object: former, kind: 'note', props },
+      { op: 'set', object: former, props: { x: 5 } },
+    ]),
+    options,
+  );
+  const later = adopt(waiting([{ op: 'set', object: former, props: { x: 9 } }]), {
+    ...options,
+    view: { ...options.view, get: () => note, size: 1 },
+  });
+
+  const renamed = operations[0]?.object;
+  expect(renamed).not.toBe(former);
+  expect(operations[1]).toEqual({ op: 'set', object: renamed, props: { x: 5 } });
+  expect(later.operations[0]?.object).toBe(renamed);
+});
+
+it('ZUS-04 AK3: with text for an object that is still there should replace its text as a whole', () => {
+  const field = { object: note.id, field: 'text', content };
+
+  const { operations, texts } = adopt(
+    waiting(
+      [{ op: 'text', object: note.id, field: 'text', generation: note.id, update: 'old' }],
+      [field],
+    ),
+    options,
+  );
+
+  const { generation } = note.texts.text ?? emptyTextField(note.id);
+  expect(operations).toEqual([
+    { op: 'text', object: note.id, field: 'text', generation, update: 'update' },
+  ]);
+  expect(texts).toEqual([field]);
+});
+
+it('ZUS-04 AK3: with text for an object that is gone should put it on a new note on top', () => {
+  const { operations, texts } = adopt(
+    waiting([], [{ object: newId(), field: 'text', content }]),
+    options,
+  );
+
+  const [created, written] = operations;
+  expect(created).toMatchObject({ op: 'create', kind: 'note', props: { x: 7, y: 8 } });
+  expect(written).toMatchObject({ op: 'text', object: created?.object, update: 'update' });
+  expect(texts[0]?.object).toBe(created?.object);
+  expect(created?.op === 'create' && created.props.order > note.props.order).toBe(true);
+});
+
+it('OBJ-08, ZUS-04 AK3: with text of a table row that is gone should put it on a new note', () => {
+  const table = boardObject('table', {}, { id: newId() });
+  objects.set(table.id, table);
+
+  const { operations, texts } = adopt(
+    waiting([], [{ object: table.id, field: `cell/${newId()}/${newId()}`, content }]),
+    options,
+  );
+
+  expect(operations).toMatchObject([
+    { op: 'create', kind: 'note' },
+    { op: 'text', object: operations[0]?.object, field: 'text' },
+  ]);
+  expect(texts).toEqual([{ object: operations[0]?.object, field: 'text', content }]);
+});
+
+it('OBJ-08, ZUS-04 AK3: with one row gone should leave everything else with the table', () => {
+  const [row, column] = [newId(), newId()];
+  // One property per row and column, which the types only know as a pattern.
+  const cells = {
+    [`rows/${row}`]: { rank: 'V00000', height: 40 },
+    [`columns/${column}`]: { rank: 'V00000', width: 120 },
+  } as Partial<Extract<BoardObject, { kind: 'table' }>['props']>;
+  const table = boardObject('table', cells, { id: newId() });
+  objects.set(table.id, table);
+  const present = { object: table.id, field: `cell/${row}/${column}`, content };
+  adopt(waiting([], [{ ...present, field: `cell/${newId()}/${column}` }]), options);
+
+  const { texts } = adopt(waiting([], [present]), options);
+  const { operations } = adopt(
+    waiting([
+      { op: 'set', object: table.id, props: { x: 5 } },
+      { op: 'delete', object: table.id },
+    ]),
+    options,
+  );
+
+  expect(texts).toEqual([present]);
+  expect(operations.map(({ object }) => object)).toEqual([table.id, table.id]);
+});
+
+it('OBJ-08, ZUS-04 AK3: with several cells of a table that is gone should give each its own note', () => {
+  const table = newId();
+  const cell = () => ({ object: table, field: `cell/${newId()}/${newId()}`, content });
+
+  const { operations, texts } = adopt(waiting([], [cell(), cell()]), options);
+  const later = adopt(waiting([{ op: 'delete', object: table }]), options);
+
+  expect(operations.map(({ op }) => op)).toEqual(['create', 'text', 'create', 'text']);
+  expect(new Set(texts.map(({ object }) => object)).size).toBe(2);
+  expect(texts.every(({ field }) => field === 'text')).toBe(true);
+  // Deleting the table long ago is no reason to delete what has just been saved.
+  expect(later.operations).toEqual([]);
+});
+
+it('with an empty board should have no topmost object', () => {
+  objects.clear();
+
+  expect(highestOrder(options.view)).toBeNull();
+});

@@ -1,0 +1,99 @@
+import { limits, readBoardFile } from '@zukumi/model';
+import { describe, expect, it, vi } from 'vitest';
+import { boardObject } from '../board/test-support';
+import { areaOf, offsetTo, openBoardFile, withStoredPictures } from './bring-in';
+import { boardFileBlob, fileName } from './take-out';
+
+const board = { name: 'Tool wall', language: 'en' } as const;
+const media = '00000000-0000-4000-8000-000000000001';
+const newMedia = '00000000-0000-4000-8000-000000000002';
+const bytes = new Uint8Array([0, 200, 255]);
+const picture = () => new Blob([bytes], { type: 'image/png' });
+
+const photo = () => ({ ...boardObject('image', { media }), texts: {} });
+
+async function written(objects = [photo()]): Promise<Blob> {
+  const blob = await boardFileBlob(board, objects, async () => picture());
+  if (blob === 'too_large') throw new Error('The file is too large');
+  return blob;
+}
+
+describe('taking a board out', () => {
+  it('SVE-07 AK2: with the same picture twice should fetch and keep it once', async () => {
+    const load = vi.fn(async () => picture());
+
+    const blob = await boardFileBlob(board, [photo(), photo()], load);
+
+    expect(load).toHaveBeenCalledExactlyOnceWith(media);
+    const file = blob === 'too_large' ? null : readBoardFile(JSON.parse(await blob.text()));
+    expect(file).toMatchObject({ ok: true, name: 'Tool wall', damaged: [] });
+  });
+
+  it('with more than a file may hold should say so instead of writing it', async () => {
+    const large = {
+      size: 0,
+      type: 'image/png',
+      arrayBuffer: async () => new ArrayBuffer(limits.boardFileBytes),
+    };
+
+    expect(await boardFileBlob(board, [photo()], async () => large as unknown as Blob)).toBe(
+      'too_large',
+    );
+  });
+
+  it.each([
+    ['Tool wall', 'Tool wall.zukumi.json'],
+    ['../Q3: plan?', 'Q3 plan.zukumi.json'],
+    ['???', 'board.zukumi.json'],
+  ])('with a board called "%s" should name the file "%s"', (name, expected) => {
+    expect(fileName(name)).toBe(expected);
+  });
+});
+
+describe('bringing a board in', () => {
+  it('SVE-07 AK3: with a file should show what is in it', async () => {
+    const read = await openBoardFile(await written());
+
+    expect(read).toMatchObject({ ok: true, objects: [{ kind: 'image' }], damaged: [] });
+  });
+
+  it('with a file that is too large should not even read it', async () => {
+    const text = vi.fn<() => Promise<string>>();
+
+    expect(await openBoardFile({ size: limits.boardFileBytes + 1, text })).toEqual({
+      ok: false,
+      reason: 'too_large',
+    });
+    expect(text).not.toHaveBeenCalled();
+  });
+
+  it('with something else than a board should say so', async () => {
+    expect(await openBoardFile(new Blob(['not json']))).toEqual({ ok: false, reason: 'no_board' });
+  });
+
+  it('SVE-07 AK3: with a picture should store it under a new id and use this one', async () => {
+    const read = await openBoardFile(await written());
+    if (!read.ok) throw new Error(read.reason);
+    const store = vi.fn<(id: string, blob: Blob) => Promise<void>>(async () => undefined);
+
+    const [object] = await withStoredPictures(read, { store, newId: () => newMedia });
+
+    expect(object?.props).toMatchObject({ media: newMedia });
+    const [id, blob] = store.mock.calls[0] ?? [];
+    expect(id).toBe(newMedia);
+    expect(new Uint8Array((await blob?.arrayBuffer()) ?? [])).toEqual(bytes);
+  });
+
+  it('with objects far away should bring their corner to the free place', () => {
+    const area = areaOf([
+      boardObject('note', { x: 5_000, y: 800 }),
+      boardObject('note', { x: 6_000, y: 700 }),
+    ]);
+
+    expect(area).toMatchObject({ x: 5_000, y: 700, width: 1_200 });
+    expect(offsetTo(area ?? { x: 0, y: 0, width: 0, height: 0 }, { x: 100, y: 100 })).toEqual({
+      x: -4_900,
+      y: -600,
+    });
+  });
+});

@@ -1,0 +1,124 @@
+{
+  "exporting": {
+    "title": "Board exportieren",
+    "format": "Datei",
+    "formats": {
+      "pdf": "Dokument (PDF)",
+      "png": "Bild (PNG)",
+      "svg": "Zeichnung (SVG)",
+      "csv": "Tabelle (CSV)"
+    },
+    "part": "Inhalt",
+    "parts": {
+      "board": "Ganzes Board",
+      "selection": "Auswahl, {count} Objekt | Auswahl, {count} Objekte",
+      "frames": "Rahmen",
+      "area": "Bereich aufziehen"
+    },
+    "frames": "Rahmen auswählen",
+    "allFrames": "Alle Rahmen",
+    "noFrame": "Wählen Sie mindestens einen Rahmen aus.",
+    "untitled": "Rahmen {number} ohne Titel",
+    "size": "Größe",
+    "sizes": "{scale}×, {width} mal {height} Pixel",
+    "colors": "Farben",
+    "schemes": {
+      "light": "Hell",
+      "dark": "Dunkel"
+    },
+    "background": "Mit Hintergrund",
+    "raised": "3D-Notizen",
+    "preview": "Vorschau des Exports",
+    "firstPage": "Die Vorschau zeigt die erste Seite.",
+    "firstFile": "Die Vorschau zeigt den ersten Rahmen. Für jeden Rahmen wird eine eigene Datei erstellt.",
+    "preparing": "Die Vorschau wird vorbereitet",
+    "empty": "Hier gibt es noch nichts zu exportieren.",
+    "small": "Auf A4 gedruckt ist der kleinste Text nur {points} Punkt hoch und schwer zu lesen.",
+    "smallFrames": "Exportieren Sie statt des ganzen Boards die Rahmen.",
+    "smallNoFrames": "Legen Sie Rahmen um die Teile des Boards und exportieren Sie diese.",
+    "missing": "{count} Bild konnte nicht geladen werden und bleibt leer. | {count} Bilder konnten nicht geladen werden und bleiben leer.",
+    "download": "Herunterladen",
+    "working": "Die Datei wird erstellt",
+    "failed": "Die Datei konnte nicht erstellt werden. Versuchen Sie es mit einer kleineren Größe oder einem einzelnen Rahmen.",
+    "area": {
+      "about": "Als Nächstes ziehen Sie auf dem Board einen Kasten um den gewünschten Bereich.",
+      "draw": "Bereich aufziehen",
+      "again": "Anderen Bereich aufziehen",
+      "hint": "Ziehen Sie einen Kasten auf, oder tippen Sie auf zwei gegenüberliegende Ecken.",
+      "keys": "Mit den Pfeiltasten verschieben Sie ihn, mit Umschalt und Pfeiltasten ändern Sie die Größe.",
+      "size": "{width} mal {height}",
+      "confirm": "Exportieren",
+      "back": "Zurück"
+    },
+    "votes": "{count} Stimme | {count} Stimmen",
+    "connector": "Verbinder von „{from}“ zu „{to}“",
+    "right": {
+      "label": "Wer exportieren darf",
+      "view": "Alle mit Zugriff",
+      "edit": "Nur Personen mit Bearbeitungsrecht",
+      "hint": "Diese Einstellung blendet den Export nur aus. Wer das Board sieht, kann weiterhin ein Bildschirmfoto machen."
+    },
+    "aboutTable": "Die Tabelle enthält die Texte mit Rahmen, Farbe, Schlagworten, Stimmen und zuständiger Person.",
+    "aboutOneTable": "Die Datei enthält die Zeilen und Spalten der ausgewählten Tabelle.",
+    "writers": "Die Datei enthält keine Angaben dazu, wer die Notizen geschrieben hat.",
+    "columns": {
+      "kind": "Art",
+      "text": "Text",
+      "description": "Beschreibung",
+      "frame": "Rahmen",
+      "color": "Farbe",
+      "labels": "Schlagworte",
+      "votes": "Stimmen",
+      "assignee": "Zuständig",
+      "due": "Fällig",
+      "done": "Erledigt"
+    },
+    "finished": "Die Datei wurde erstellt.",
+    "done": {
+      "yes": "Ja",
+      "no": "Nein"
+    },
+    "print": {
+      "title": "Board drucken",
+      "paper": "Papier",
+      "papers": {
+        "a4": "A4",
+        "a3": "A3",
+        "letter": "Letter"
+      },
+      "layout": "Aufteilung",
+      "one": "Auf eine Seite einpassen",
+      "oneEach": "Jeden Rahmen auf eine Seite einpassen",
+      "several": "In voller Größe auf mehrere Seiten verteilen",
+      "pages": "{count} Seite. | {count} Seiten.",
+      "tooMany": "Höchstens {most} Seiten sind möglich. Wählen Sie einen kleineren Bereich, oder passen Sie ihn auf eine Seite ein.",
+      "small": "Der kleinste Text ist gedruckt nur {points} Punkt hoch und schwer zu lesen. Verteilen Sie den Inhalt auf mehrere Seiten, oder drucken Sie einzelne Rahmen.",
+      "start": "Drucken",
+      "working": "Die Seiten werden vorbereitet",
+      "failed": "Der Druckdialog konnte nicht geöffnet werden. Exportieren Sie das Board als PDF, und drucken Sie die Datei.",
+      "writers": "Auf dem Ausdruck steht nicht, wer die Notizen geschrieben hat."
+    }
+  },
+  "closing": {
+    "frames": "Rahmen",
+    "cards": "Karten",
+    "frame": "{title}, {count} Text | {title}, {count} Texte",
+    "ranked": "{place}. {name}, {count} Stimme | {place}. {name}, {count} Stimmen",
+    "card": {
+      "taken": "{title}",
+      "takenDue": "{title}, fällig am {due}",
+      "open": "{title}, niemand zuständig",
+      "openDue": "{title}, niemand zuständig, fällig am {due}",
+      "assigned": "{title}, zuständig: {person}",
+      "assignedDue": "{title}, zuständig: {person}, fällig am {due}",
+      "done": "{card}, erledigt"
+    },
+    "empty": "Auf dem Board gibt es weder Rahmen noch Karten, und es wurde nicht abgestimmt.",
+    "copy": "Zusammenfassung kopieren",
+    "copied": "Die Zusammenfassung wurde kopiert.",
+    "notCopied": "Der Browser hat das Kopieren nicht erlaubt. Markieren Sie den Text und kopieren Sie ihn selbst.",
+    "keep": "Ergebnis sichern",
+    "about": "Damit enden Phase, Timer und Moderation für alle. Das Board und der Ablauf bleiben erhalten.",
+    "version": "Workshop abgeschlossen"
+  }
+}

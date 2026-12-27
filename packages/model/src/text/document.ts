@@ -1,0 +1,248 @@
+/// <reference lib="esnext.typedarrays" />
+import * as Y from 'yjs';
+import { type Base64, type Id } from '../base.ts';
+import {
+  emptyTextField,
+  type Paragraph,
+  type RichText,
+  type TextField,
+  type TextNode,
+} from '../rich-text.ts';
+import { isSameValue } from '../values.ts';
+import {
+  attributesOfMarks,
+  attributesOfParagraph,
+  elementAttributesSchema,
+  marksOf,
+  paragraphAttrsOf,
+  runsSchema,
+  type TextAttributes,
+} from './format.ts';
+
+export const fragmentName = 'text';
+export const paragraphName = 'paragraph';
+
+/** Update without any change. */
+const nothing = Uint8Array.of(0, 0);
+
+/** Document of a field with everything received so far and a new random Yjs client id. */
+export function openTextDoc(field: TextField): Y.Doc {
+  const doc = new Y.Doc();
+  openInto(doc, field);
+  return doc;
+}
+
+export function openInto(doc: Y.Doc, field: TextField): void {
+  for (const update of [field.state, ...(field.tail ?? [])]) {
+    applyTextUpdate(doc, Uint8Array.fromBase64(update));
+  }
+}
+
+/**
+ * Applies an update without the tidying Yjs does on its own after formatted text of others. It would
+ * be a change nobody has made, and prepared updates could make it take seconds.
+ */
+export function applyTextUpdate(doc: Y.Doc, update: Uint8Array, origin?: unknown): void {
+  doc.transact((transaction) => {
+    Y.applyUpdate(doc, update);
+    // Yjs only tidies up after changes from elsewhere.
+    transaction.local = true;
+    // Then it also keeps the places it remembers in a text, although they have moved.
+    for (const text of textsIn(doc)) text._searchMarker = [];
+  }, origin);
+}
+
+function textsIn(doc: Y.Doc): Y.XmlText[] {
+  return textFragment(doc)
+    .toArray()
+    .filter(isParagraph)
+    .flatMap((paragraph) => paragraph.toArray().filter((node) => node instanceof Y.XmlText));
+}
+
+/** The part of the document that holds the paragraphs. An editor binds to it. */
+export function textFragment(doc: Y.Doc): Y.XmlFragment {
+  return doc.getXmlFragment(fragmentName);
+}
+
+/**
+ * What the text is written in. It stays the same while people write, and changes as soon as somebody
+ * replaces the text as a whole.
+ */
+export function basisOf(doc: Y.Doc): string {
+  return textFragment(doc)
+    .toArray()
+    .map(({ _item: item }) =>
+      item === null ? '' : `${String(item.id.client)}:${String(item.id.clock)}`,
+    )
+    .join(' ');
+}
+
+/** Throws on nodes, marks and attributes the format does not know. */
+export function readRichText(doc: Y.Doc): RichText {
+  const paragraphs = textFragment(doc).toArray().flatMap(readParagraphs);
+  return { type: 'doc', content: paragraphs.length > 0 ? paragraphs : [{ type: 'paragraph' }] };
+}
+
+/**
+ * Line breaks are characters, so that nobody takes away what others write beside one. Deleting one
+ * adds the paragraph it has begun to the one before.
+ */
+function readParagraphs(node: unknown): Paragraph[] {
+  if (!isParagraph(node)) throw new Error('Unknown node in a text field');
+  const runs = node.toArray().flatMap(readRuns);
+  const first = elementAttributesSchema.parse(node.getAttributes());
+  const paragraphs = [{ ...paragraphAttrsOf(first), nodes: [] as TextNode[] }];
+  for (const { insert, attributes = {} } of runs) {
+    const marks = marksOf(attributes);
+    for (const [index, text] of insert.split('\n').entries()) {
+      if (index > 0) paragraphs.push({ ...paragraphAttrsOf(attributes), nodes: [] });
+      if (text !== '') addText(paragraphs.at(-1)?.nodes ?? [], text, marks);
+    }
+  }
+  return paragraphs.map(({ nodes, ...paragraph }) => ({
+    type: 'paragraph',
+    ...paragraph,
+    ...(nodes.length > 0 && { content: nodes }),
+  }));
+}
+
+/** Neighbours that look the same are one, however they came about. */
+function addText(nodes: TextNode[], text: string, marks: TextNode['marks'] & object): void {
+  const last = nodes.at(-1);
+  if (last !== undefined && isSameValue(last.marks ?? [], marks)) last.text += text;
+  else nodes.push({ type: 'text', text, ...(marks.length > 0 && { marks }) });
+}
+
+export function readRuns(node: unknown): { insert: string; attributes?: TextAttributes }[] {
+  if (!(node instanceof Y.XmlText)) throw new Error('Unknown node in a paragraph');
+  return runsSchema.parse(node.toDelta());
+}
+
+export function isParagraph(node: unknown): node is Y.XmlElement {
+  return node instanceof Y.XmlElement && node.nodeName === paragraphName;
+}
+
+/** Update that replaces the whole text of the field. */
+export function textUpdateFrom(content: RichText, field: TextField): Base64 {
+  const doc = openTextDoc(field);
+  const fragment = textFragment(doc);
+  return recorded(doc, () => {
+    doc.transact(() => {
+      fragment.delete(0, fragment.length);
+      fragment.insert(0, [newParagraph(content)]);
+    });
+  });
+}
+
+/** A text of its own with the given content. */
+export function newTextField(generation: Id, content: RichText): TextField {
+  const empty = emptyTextField(generation);
+  if (isSameValue(content, empty.content)) return empty;
+  return compactText({ ...empty, tail: [textUpdateFrom(content, empty)] });
+}
+
+/** Everything a change adds to the document, as one update. */
+export function recorded(doc: Y.Doc, change: () => void): Base64 {
+  const updates: Uint8Array[] = [];
+  doc.on('update', (update: Uint8Array) => {
+    updates.push(update);
+  });
+  change();
+  return (updates.length === 0 ? nothing : Y.mergeUpdates(updates)).toBase64();
+}
+
+function newParagraph(content: RichText): Y.XmlElement {
+  const element = new Y.XmlElement(paragraphName);
+  setAttributes(element, attributesOfParagraph(content.content[0]?.attrs));
+  const runs = runsOf(content);
+  if (runs.length === 0) return element;
+  const text = new Y.XmlText();
+  // In one walk, because Yjs would begin anew for every single run. Every run ends its own look, so that
+  // later changes beside it cannot give a paragraph the list of another one.
+  text.applyDelta(runs);
+  element.insert(0, [text]);
+  return element;
+}
+
+export interface TextRun {
+  insert: string;
+  attributes: TextAttributes;
+}
+
+/** Characters with their look, line breaks included. */
+export function runsOf({ content }: RichText): TextRun[] {
+  const all = content.flatMap(({ attrs, content: nodes = [] }, index) => [
+    ...(index === 0 ? [] : [{ insert: '\n', attributes: attributesOfParagraph(attrs) }]),
+    ...nodes.map(({ text, marks }) => ({ insert: text, attributes: attributesOfMarks(marks) })),
+  ]);
+  const runs: typeof all = [];
+  for (const run of all) {
+    const last = runs.at(-1);
+    if (last !== undefined && isSameValue(last.attributes, run.attributes))
+      last.insert += run.insert;
+    else runs.push({ ...run });
+  }
+  return runs;
+}
+
+export function setAttributes(element: Y.XmlElement, attributes: TextAttributes): void {
+  // The types of Yjs only expect strings, unless the element says otherwise.
+  const typed = element as unknown as Y.XmlElement<Record<string, string | number | boolean>>;
+  for (const [name, value] of Object.entries(attributes)) typed.setAttribute(name, value);
+}
+
+/** Update that ticks an item of a check list or takes the tick away. */
+export function checkedUpdate(field: TextField, paragraph: number, checked: boolean): Base64 {
+  const doc = openTextDoc(field);
+  const beginning = beginningOf(textFragment(doc), paragraph);
+  if (beginning === null) throw new RangeError('The text has no such paragraph');
+  return recorded(doc, () => {
+    if (beginning instanceof Y.XmlElement) {
+      if (checked) setAttributes(beginning, { checked });
+      else beginning.removeAttribute('checked');
+    } else {
+      beginning.text.format(beginning.index, 1, { checked: checked ? true : null });
+    }
+  });
+}
+
+/** The line break that begins a paragraph, or the element if it is the first one there. */
+function beginningOf(
+  fragment: Y.XmlFragment,
+  paragraph: number,
+): Y.XmlElement | { text: Y.XmlText; index: number } | null {
+  let rest = paragraph;
+  for (const element of fragment.toArray().filter(isParagraph)) {
+    if (rest === 0) return element;
+    for (const text of element.toArray().filter((node) => node instanceof Y.XmlText)) {
+      const characters = readRuns(text)
+        .map(({ insert }) => insert)
+        .join('');
+      for (
+        let index = characters.indexOf('\n');
+        index !== -1;
+        index = characters.indexOf('\n', index + 1)
+      ) {
+        rest -= 1;
+        if (rest === 0) return { text, index };
+      }
+    }
+    rest -= 1;
+  }
+  return null;
+}
+
+/** Folds the received updates into the state, so that deleted characters leave the field. */
+export function compactText(field: TextField): TextField {
+  if (field.tail === undefined) return field;
+  return withState(field, openTextDoc(field));
+}
+
+/** The field as the document has it now, without deleted characters. */
+export function withState({ generation }: TextField, doc: Y.Doc): TextField {
+  return {
+    generation,
+    content: readRichText(doc),
+    state: Y.encodeStateAsUpdate(doc).toBase64(),
+  };
+}

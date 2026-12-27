@@ -1,0 +1,251 @@
+import type { ParagraphAttrs, RichText } from '@zukumi/model';
+import { EditorState, TextSelection, type Transaction } from 'prosemirror-state';
+import { expect, it } from 'vitest';
+import { contentOf, docFrom } from './editor-schema';
+import {
+  commanded,
+  deleteMarked,
+  deleteNext,
+  leaveList,
+  lookOf,
+  splitLine,
+  type TextCommand,
+} from './text-commands';
+
+type Line = readonly [text: string, list?: ParagraphAttrs];
+const bullet: ParagraphAttrs = { list: 'bullet', level: 0 };
+const check = (checked: boolean): ParagraphAttrs => ({ list: 'check', level: 0, checked });
+
+function stateOf(content: RichText, from: number, to = from): EditorState {
+  const doc = docFrom(content);
+  return EditorState.create({ doc, selection: TextSelection.create(doc, from, to) });
+}
+
+function linesOf(...lines: Line[]): RichText {
+  return {
+    type: 'doc',
+    content: lines.map(([text, attrs]) => ({
+      type: 'paragraph',
+      ...(attrs && { attrs }),
+      ...(text !== '' && { content: [{ type: 'text', text }] }),
+    })),
+  };
+}
+
+function after(state: EditorState, transaction: Transaction | null): EditorState {
+  return transaction === null ? state : state.apply(transaction);
+}
+
+function run(state: EditorState, ...commands: TextCommand[]): EditorState {
+  return commands.reduce((current, command) => after(current, commanded(current, command)), state);
+}
+
+function shown({ doc }: EditorState): unknown[] {
+  return contentOf(doc).content.map(({ attrs, content = [] }) => [
+    content.map(({ text }) => text).join(''),
+    ...(attrs === undefined ? [] : [attrs]),
+  ]);
+}
+
+it('OBJ-01 AK3: with partly bold text marked should make all of it bold, then none', () => {
+  const start = run(stateOf(linesOf(['one two']), 1, 4), { type: 'bold' });
+  const { doc } = start;
+  const all = start.apply(start.tr.setSelection(TextSelection.create(doc, 1, 8)));
+
+  const bold = run(all, { type: 'bold' });
+  const plain = run(bold, { type: 'bold' });
+
+  expect(lookOf(all).switches).toEqual([]);
+  expect(contentOf(bold.doc).content[0]?.content).toEqual([
+    { type: 'text', text: 'one two', marks: [{ type: 'bold' }] },
+  ]);
+  expect(contentOf(plain.doc)).toEqual(linesOf(['one two']));
+});
+
+it('OBJ-01 AK3: with nothing marked should give the look to the next characters', () => {
+  const state = run(
+    stateOf(linesOf(['one']), 4),
+    { type: 'italic' },
+    { type: 'color', color: 'brick' },
+  );
+
+  const typed = state.apply(state.tr.insertText('!'));
+
+  expect(lookOf(state)).toMatchObject({ switches: ['italic'], color: 'brick' });
+  expect(contentOf(typed.doc).content[0]?.content?.[1]).toEqual({
+    type: 'text',
+    text: '!',
+    marks: [{ type: 'italic' }, { type: 'color', attrs: { color: 'brick' } }],
+  });
+});
+
+it('OBJ-01 AK3: with the caret inside a link should change or end the whole link', () => {
+  const linked = run(stateOf(linesOf(['see here now']), 5, 9), {
+    type: 'link',
+    href: 'https://example.org',
+  });
+  const partlyBold = run(
+    linked.apply(linked.tr.setSelection(TextSelection.create(linked.doc, 5, 7))),
+    { type: 'bold' },
+  );
+  const inside = partlyBold.apply(
+    partlyBold.tr.setSelection(TextSelection.create(partlyBold.doc, 8)),
+  );
+
+  const changed = run(inside, { type: 'link', href: 'https://example.com' });
+  const ended = run(inside, { type: 'link', href: null });
+
+  expect(lookOf(inside).link).toBe('https://example.org');
+  expect(changed.doc.textContent).toBe('see here now');
+  expect(lookOf(changed).link).toBe('https://example.com');
+  expect(JSON.stringify(contentOf(changed.doc))).not.toContain('example.org');
+  expect(JSON.stringify(contentOf(ended.doc))).not.toContain('link');
+});
+
+it('OBJ-01 AK3: with nothing marked should write the address as a link and go on without it', () => {
+  const state = run(stateOf(linesOf(['']), 1), { type: 'link', href: 'mailto:mira@example.org' });
+
+  const typed = state.apply(state.tr.insertText('!'));
+
+  expect(contentOf(typed.doc).content[0]?.content).toEqual([
+    {
+      type: 'text',
+      text: 'mira@example.org',
+      marks: [{ type: 'link', attrs: { href: 'mailto:mira@example.org' } }],
+    },
+    { type: 'text', text: '!' },
+  ]);
+});
+
+it('OBJ-01 AK3: with several lines marked should make one list of them and end it again', () => {
+  const state = stateOf(linesOf(['one'], ['two', check(true)], ['three']), 2, 8);
+
+  const list = run(state, { type: 'list', list: 'number' });
+  const ended = run(list, { type: 'list', list: 'number' });
+
+  const number = { list: 'number', level: 0 };
+  expect(shown(list)).toEqual([['one', number], ['two', number], ['three']]);
+  expect(lookOf(list).list).toBe('number');
+  expect(shown(ended)).toEqual([['one'], ['two'], ['three']]);
+});
+
+it('OBJ-01 AK3: with indenting should stop at the last level and end the list ahead of the first', () => {
+  const state = stateOf(linesOf(['one', bullet], ['two']), 2, 7);
+  const deeper = run(state, ...Array.from({ length: 6 }, () => ({ type: 'indent' }) as const));
+  const back = run(state, { type: 'outdent' });
+
+  expect(shown(deeper)).toEqual([['one', { list: 'bullet', level: 4 }], ['two']]);
+  expect(shown(back)).toEqual([['one'], ['two']]);
+  expect(commanded(back, { type: 'outdent' })).toBeNull();
+});
+
+it('OBJ-01 AK3: with some items ticked should tick all of them first', () => {
+  const state = stateOf(linesOf(['one', check(true)], ['two', check(false)]), 2, 7);
+
+  const ticked = run(state, { type: 'tick' });
+  const open = run(ticked, { type: 'tick' });
+
+  expect(shown(ticked)).toEqual([
+    ['one', check(true)],
+    ['two', check(true)],
+  ]);
+  expect(shown(open)).toEqual([
+    ['one', check(false)],
+    ['two', check(false)],
+  ]);
+});
+
+it.each([
+  [
+    'in the middle of a ticked item',
+    ['one', check(true)],
+    3,
+    [
+      ['on', check(true)],
+      ['e', check(false)],
+    ],
+  ],
+  [
+    'ahead of a ticked item',
+    ['one', check(true)],
+    1,
+    [
+      ['', check(false)],
+      ['one', check(true)],
+    ],
+  ],
+  [
+    'behind an item',
+    ['one', bullet],
+    4,
+    [
+      ['one', bullet],
+      ['', bullet],
+    ],
+  ],
+  ['in an empty item', ['', bullet], 1, [['']]],
+  [
+    'in an empty item further in',
+    ['', { ...bullet, level: 2 }],
+    1,
+    [['', { ...bullet, level: 1 }]],
+  ],
+] as const)('OBJ-01 AK3: with Enter %s should go on as expected', (_name, line, caret, lines) => {
+  const state = stateOf(linesOf(line), caret);
+
+  expect(shown(state.apply(splitLine(state)))).toEqual(lines);
+});
+
+it('OBJ-01 AK3: with Enter behind bold text should go on in bold', () => {
+  const bold = run(stateOf(linesOf(['one']), 1, 4), { type: 'bold' });
+  const atEnd = bold.apply(bold.tr.setSelection(TextSelection.create(bold.doc, 4)));
+
+  const next = atEnd.apply(splitLine(atEnd));
+
+  expect(lookOf(next).switches).toEqual(['bold']);
+});
+
+it('OBJ-01 AK3: with backspace ahead of an item should end the list before it joins lines', () => {
+  const state = stateOf(linesOf(['one'], ['two', bullet]), 6);
+
+  const plain = after(state, leaveList(state));
+
+  expect(shown(plain)).toEqual([['one'], ['two']]);
+  expect(leaveList(plain)).toBeNull();
+});
+
+it.each([
+  ['a break', 4, 6, [['onetwo'], ['three']]],
+  ['parts of two lines', 3, 7, [['onwo'], ['three']]],
+  ['a whole line and its break', 6, 11, [['one'], ['three']]],
+] as const)(
+  'OBJ-01 AK4: with %s marked should take away exactly that',
+  (_name, from, to, lines) => {
+    const state = stateOf(linesOf(['one'], ['two'], ['three']), from, to);
+
+    expect(shown(after(state, deleteMarked(state)))).toEqual(lines);
+  },
+);
+
+it('with nothing marked should leave deleting to others', () => {
+  expect(deleteMarked(stateOf(linesOf(['one']), 2))).toBeNull();
+});
+
+it('OBJ-01 AK3: with bold words marked and written over should go on in bold', () => {
+  const bold = run(stateOf(linesOf(['one two']), 5, 8), { type: 'bold' });
+
+  const deleted = after(bold, deleteMarked(bold));
+
+  expect(shown(deleted)).toEqual([['one ']]);
+  expect(lookOf(deleted).switches).toEqual(['bold']);
+});
+
+it.each([
+  ['a letter', 'one', 2, 'oe'],
+  ['an emoji of several parts', 'a👩‍🚀b', 2, 'ab'],
+  ['nothing at the end of the line', 'one', 4, 'one'],
+])('OBJ-01 AK4: with Delete ahead of %s should take away exactly that', (_name, text, at, rest) => {
+  const state = stateOf(linesOf([text], ['two']), at);
+
+  expect(shown(after(state, deleteNext(state)))).toEqual([[rest], ['two']]);
+});

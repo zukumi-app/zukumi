@@ -1,0 +1,8 @@
+/** Ends the process at a named place, so that tests can prove what the other instances make of it. */
+export class StopPoints {
+  constructor(private readonly stopAt: string | null) {}
+
+  reach(name: string): void {
+    if (name === this.stopAt) process.kill(process.pid, 'SIGKILL');
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "name": "Winterfest im Hof",
+  "title": "Ideen für das Winterfest im Hof",
+  "introduction": "Leihwerk Lindenau, erste Planungsrunde. Eine Idee je Notiz.",
+  "steps": ["1  Ideen sammeln", "2  Gemeinsam sortieren", "3  Abstimmen", "4  Aufgaben verteilen"],
+  "columns": [
+    {
+      "title": "Essen und Trinken",
+      "color": "straw",
+      "notes": [
+        {
+          "by": "mira",
+          "text": "Suppe aus dem großen Topf, jeder bringt eine Zutat"
+        },
+        {
+          "by": "jonas",
+          "text": "Feuerschale statt Heizpilz"
+        },
+        {
+          "by": "aylin",
+          "text": "Punsch ohne Alkohol zuerst"
+        },
+        {
+          "by": "jonas",
+          "text": "Becher aus dem eigenen Regal leihen, kein Einweggeschirr"
+        }
+      ]
+    },
+    {
+      "title": "Zum Mitmachen",
+      "color": "mint",
+      "notes": [
+        {
+          "by": "aylin",
+          "text": "Reparaturecke für Lichterketten"
+        },
+        {
+          "by": "mira",
+          "text": "Schlittenverleih für einen Abend"
+        },
+        {
+          "by": "aylin",
+          "text": "Geschichten am Feuer, das Mikrofon geht herum"
+        },
+        {
+          "by": "mira",
+          "text": "Kinder testen die neue Werkzeugwand"
+        }
+      ]
+    },
+    {
+      "title": "Offene Fragen",
+      "color": "sky",
+      "notes": [
+        {
+          "by": "jonas",
+          "text": "Wer stellt den Strom?"
+        },
+        {
+          "by": "aylin",
+          "text": "Dürfen wir bis zehn Uhr laut sein?"
+        },
+        {
+          "by": "mira",
+          "text": "Wohin mit den Fahrrädern?"
+        },
+        {
+          "by": "jonas",
+          "text": "Was machen wir bei Regen?"
+        }
+      ]
+    }
+  ]
+}

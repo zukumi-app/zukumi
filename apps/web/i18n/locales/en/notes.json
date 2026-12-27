@@ -1,0 +1,74 @@
+{
+  "notes": {
+    "sort": {
+      "title": "Sort notes",
+      "by": "Sort by",
+      "color": "Colour",
+      "label": "Label",
+      "person": "Person",
+      "personHint": "The names will then stand on the board as titles of the columns, visible to everyone.",
+      "votes": "Votes",
+      "keyword": "Words in common",
+      "keywordHint": "Suggests groups of notes that share a word. This happens in your browser.",
+      "summary": "{notes} notes in {columns} columns",
+      "one": "All {notes} notes end up in the same column.",
+      "leftOut": "{count} note without a writer stays where it is. | {count} notes without a writer stay where they are.",
+      "nothing": "There is nothing to sort by {by}."
+    },
+    "column": {
+      "noLabel": "No label",
+      "noWord": "Everything else",
+      "votes": "{count} vote | {count} votes",
+      "person": "Unknown person"
+    },
+    "deal": {
+      "title": "Deal notes",
+      "to": "Deal to",
+      "people": "People on this board",
+      "frames": "Frames",
+      "targets": "Notes for each",
+      "untitled": "Frame without a title",
+      "count": "{count} note | {count} notes",
+      "again": "Shuffle again",
+      "noFrames": "This board has no frames yet.",
+      "none": "Choose at least one."
+    },
+    "apply": "Apply",
+    "label": {
+      "button": "Labels",
+      "add": "New label",
+      "hint": "Up to {most} characters",
+      "remove": "Remove the label “{label}”",
+      "suggestions": "Labels on this board",
+      "tooMany": "A note can have up to {most} labels."
+    },
+    "reaction": {
+      "button": "React",
+      "thumbs_up": "Thumbs up",
+      "heart": "Heart",
+      "celebrate": "Celebrate",
+      "laugh": "Laugh",
+      "idea": "Idea",
+      "question": "Question",
+      "withdraw": "Take back: {reaction}",
+      "people": "Who has reacted?",
+      "by": "{reaction}: {names}",
+      "nobody": "Nobody has reacted yet.",
+      "counted": "{reaction}, {count}"
+    },
+    "next": {
+      "title": "All notes are visible now.",
+      "sort": "Sort notes"
+    },
+    "pad": {
+      "take": "Take a note",
+      "hint": "Drag notes off the pad once it is no longer selected, or choose “Take a note”.",
+      "limit": "Notes for each person",
+      "unlimited": "No limit",
+      "each": "{count} note each | {count} notes each",
+      "left": "You can take {count} more note. | You can take {count} more notes.",
+      "share": "One pad for everyone here",
+      "shareHint": "Only the person named on a pad can take notes from it. While Incognito is on, these pads are closed."
+    }
+  }
+}

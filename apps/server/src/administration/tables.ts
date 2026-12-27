@@ -1,0 +1,29 @@
+import type { Id, OrganizationSettings } from '@zukumi/model';
+import type { Generated } from 'kysely';
+
+/** Adds to the tables of the identity what only the administration changes. */
+export interface AdministrationTables {
+  organization: {
+    /** Counts changes of the settings. */
+    version: Generated<number>;
+    allowed_domains: Generated<string[]>;
+    longest_link_days: Generated<number>;
+    highest_link_right: Generated<OrganizationSettings['highestLinkRight']>;
+    trash_days: Generated<number>;
+    deleted_object_days: Generated<number>;
+    /** How long the audit log keeps its entries. Only set when the installation is set up. */
+    audit_months: Generated<number>;
+    automatic_version_days: Generated<number>;
+    board_objects: Generated<number>;
+    board_megabytes: Generated<number>;
+    organization_megabytes: Generated<number>;
+  };
+  account: {
+    email: string | null;
+    blocked_at: Date | null;
+    /** From then on the deletion cannot be taken back. */
+    deletion_at: Date | null;
+  };
+  /** People whose account is deleted. */
+  former_person: { id: Id; kind: 'member' | 'guest' };
+}

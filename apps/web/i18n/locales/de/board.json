@@ -1,0 +1,328 @@
+{
+  "board": {
+    "loading": "Das Board wird geladen",
+    "name": "Name des Boards",
+    "canvas": "Zeichenfläche. Mit Tab wechseln Sie zwischen Objekten, mit der Eingabetaste bearbeiten Sie den Text. F6 führt zu den Werkzeugen.",
+    "total": "{count} Objekt auf dem Board | {count} Objekte auf dem Board",
+    "viewOnly": "Sie können dieses Board nur ansehen. Fragen Sie {name} nach Bearbeitungsrechten.",
+    "commentOnly": "Sie können dieses Board ansehen und kommentieren. Fragen Sie {name} nach Bearbeitungsrechten.",
+    "backToContent": "Zurück zum Inhalt",
+    "graphicsRestoring": "Die Zeichenfläche wird wiederhergestellt.",
+    "graphicsMissing": "Dieser Browser kann die Zeichenfläche nicht anzeigen. Das Board ist deshalb als Liste geöffnet. Aktualisieren Sie den Browser oder verwenden Sie Chrome, Edge, Firefox oder Safari.",
+    "describe": {
+      "note": "Notiz, {color}: {text}",
+      "text": "Text: {text}",
+      "shape": "{variant}: {text}",
+      "empty": "leer",
+      "connector": "Verbinder: {text}",
+      "frame": "Rahmen: {text}",
+      "other": "{kind}: {text}",
+      "labelled": "Notiz, {color}: {text}. Schlagworte: {labels}",
+      "by": "{object}. Verfasser: {name}",
+      "locked": "{object}. Gesperrt",
+      "protected": "{object}. Geschützt",
+      "veiled": "{object}. Inhalt verborgen",
+      "stack": "Stapel mit {count} Notiz, oben: {text} | Stapel mit {count} Notizen, oben: {text}",
+      "figure": "Figur von {name}",
+      "unnamedFigure": "Figur ohne Namen",
+      "away": "nicht da",
+      "assigned": "{object}, zuständig: {name}"
+    },
+    "invitation": "Leeres Board. Schreiben Sie los, oder drücken Sie Tab für weitere Möglichkeiten.",
+    "language": "Sprache des Boards",
+    "more": "Mehr",
+    "visitWaits": "Auf diesem Board läuft gerade Inkognito. Sie besuchen es für die Verwaltung und können nach dem Aufdecken wieder bearbeiten.",
+    "savesItself": "Das Board wird automatisch gespeichert.",
+    "exportRefused": "Das Board wird automatisch gespeichert. Exportieren ist hier nicht erlaubt.",
+    "printRefused": "Drucken ist hier nicht erlaubt.",
+    "printHint": "Zum Drucken öffnen Sie auf dem Board „Mehr“, dann „Export und Dateien“ und „Drucken“.",
+    "pointers": {
+      "hide": "Zeiger der anderen ausblenden",
+      "show": "Zeiger der anderen einblenden",
+      "hidden": "Die Zeiger der anderen sind ausgeblendet.",
+      "shown": "Die Zeiger der anderen sind eingeblendet."
+    }
+  },
+  "share": {
+    "button": "Teilen"
+  },
+  "color": {
+    "straw": "Stroh",
+    "salmon": "Lachs",
+    "mint": "Minze",
+    "sky": "Himmel",
+    "lilac": "Flieder",
+    "sand": "Sand",
+    "mist": "Nebel",
+    "white": "Weiß",
+    "yellow": "Gelb",
+    "none": "Keine",
+    "ink": "Tinte",
+    "brick": "Ziegel",
+    "amber": "Bernstein",
+    "green": "Grün",
+    "petrol": "Petrol",
+    "blue": "Blau",
+    "violet": "Violett",
+    "grey": "Grau"
+  },
+  "kind": {
+    "note": "Notiz",
+    "text": "Text",
+    "shape": "Form",
+    "connector": "Verbinder",
+    "frame": "Rahmen",
+    "stroke": "Strich",
+    "image": "Bild",
+    "table": "Tabelle",
+    "card": "Karte",
+    "kanban": "Kanban-Board",
+    "mindmap_node": "Mindmap-Punkt",
+    "sticker": "Sticker",
+    "link_card": "Link-Karte",
+    "lanes": "Swimlanes",
+    "stack": "Stapel",
+    "person_figure": "Figur",
+    "hidden_sheet": "Verdeckte Notiz",
+    "pad": "Notizblock"
+  },
+  "variant": {
+    "rectangle": "Rechteck",
+    "ellipse": "Ellipse",
+    "diamond": "Raute",
+    "rounded_rectangle": "Abgerundetes Rechteck",
+    "triangle": "Dreieck",
+    "parallelogram": "Parallelogramm",
+    "trapezoid": "Trapez",
+    "pentagon": "Fünfeck",
+    "hexagon": "Sechseck",
+    "octagon": "Achteck",
+    "star": "Stern",
+    "arrow": "Pfeil",
+    "process": "Prozessschritt",
+    "speech_bubble": "Sprechblase",
+    "cylinder": "Zylinder"
+  },
+  "ended": {
+    "unsentHint": "Sie haben einen angefangenen Kommentar. Senden oder kopieren Sie ihn, bevor Sie neu laden."
+  },
+  "saving": {
+    "saved": "Gespeichert",
+    "saving": "Wird gespeichert",
+    "offline": "Offline, {count} Objekt noch nicht gespeichert | Offline, {count} Objekte noch nicht gespeichert",
+    "reconnecting": "Verbindung wird wiederhergestellt",
+    "holdingBack": "Es geht weiter, sobald Ihre Änderungen gespeichert sind.",
+    "attention": "Etwas wurde nicht gespeichert",
+    "open": "Nicht gespeicherte Änderungen anzeigen",
+    "title": "Nicht gespeicherte Änderungen",
+    "keptTitle": "Gesicherte Texte",
+    "cause": {
+      "deleted": "Jemand hat diese Notiz gelöscht. Ihr Text ist gesichert.",
+      "text_replaced": "Jemand hat diesen Text ersetzt. Ihre Fassung ist gesichert.",
+      "changed": "Jemand hat diesen Text inzwischen geändert. Ihre Fassung ist gesichert.",
+      "forbidden": "Ihnen fehlt die Berechtigung, dieses Board zu bearbeiten. Ihr Text ist gesichert.",
+      "limit_reached": "Der Text ist zu lang oder das Board hat die maximale Größe erreicht. Ihr Text ist gesichert.",
+      "protected": "Dieses Objekt ist geschützt. Ihr Text ist gesichert.",
+      "locked_by_round": "Bis zum Aufdecken lässt sich dieser Bereich nicht ändern. Ihr Text ist gesichert.",
+      "too_late": "Diese Notiz lässt sich nicht mehr hinzufügen, weil das Aufdecken mehr als 24 Stunden zurückliegt. Ihr Text ist gesichert. Wenn Sie ihn einfügen, steht Ihr Name an der neuen Notiz.",
+      "technical": "Der Server konnte diesen Text wegen eines technischen Fehlers nicht verarbeiten. Ihr Text ist gesichert."
+    },
+    "insert": "Als neue Notiz einfügen",
+    "discard": "Verwerfen",
+    "overruled": "{count} Ihrer Änderungen wurde durch eine neuere ersetzt | {count} Ihrer Änderungen wurden durch neuere ersetzt",
+    "overruledHint": "Andere haben dieselben Objekte später geändert. Das Board zeigt deren Stand.",
+    "show": "Auf dem Board anzeigen",
+    "understood": "Verstanden",
+    "undecidedTitle": "Ältere Änderungen",
+    "undecidedHint": "Diese Änderungen sind zu alt, um sie automatisch zu speichern. Entscheiden Sie, was damit geschehen soll.",
+    "adopt": "Übernehmen",
+    "when": "Vom {date}",
+    "storage": "Dieser Browser kann Änderungen nicht zwischenspeichern. Schließen Sie die Seite erst, wenn alles gespeichert ist.",
+    "rejected": {
+      "forbidden": "Ihnen fehlt die Berechtigung, dieses Board zu bearbeiten.",
+      "limit_reached": "Dieses Board hat die maximale Größe erreicht. Sie können weiter lesen und löschen.",
+      "protected": "Dieses Objekt ist geschützt. Ihre Änderung wurde rückgängig gemacht.",
+      "locked_by_round": "Bis zum Aufdecken lässt sich dieser Bereich nicht ändern. Ihre Änderung wurde rückgängig gemacht.",
+      "other": "Eine Änderung konnte wegen eines technischen Fehlers nicht gespeichert werden und wurde rückgängig gemacht."
+    },
+    "disconnected": "Offline"
+  },
+  "tools": {
+    "label": "Werkzeuge",
+    "kept": "{tool} bleibt ausgewählt",
+    "undo": "Rückgängig",
+    "redo": "Wiederholen",
+    "help": "Tastenkürzel",
+    "place": "Werkzeugleiste verschieben",
+    "at": {
+      "bottom": "Unten",
+      "left": "Links",
+      "right": "Rechts",
+      "top": "Oben"
+    },
+    "all": "Alle Werkzeuge",
+    "pad": "Notizblock"
+  },
+  "note": {
+    "color": "Farbe",
+    "format": "Format",
+    "normal": "Quadratisch",
+    "wide": "Breit",
+    "size": "Größe",
+    "small": "Klein",
+    "medium": "Mittel",
+    "large": "Groß"
+  },
+  "shape": {
+    "choose": "Form auswählen"
+  },
+  "selection": {
+    "lock": "Sperren",
+    "unlock": "Entsperren",
+    "clipboardRefused": "Der Browser erlaubt hier keinen Zugriff auf die Zwischenablage. Verwenden Sie zum Kopieren und Einfügen die Tastenkürzel.",
+    "protect": "Schützen",
+    "unprotect": "Schutz aufheben",
+    "holdsProtected": "Das bleibt hier, weil es Geschütztes enthält. Verschieben und löschen dürfen es nur Personen mit vollem Zugriff.",
+    "holdsHidden": "Das bleibt hier, weil ein Rahmen mit verborgenem Inhalt darin liegt. Zeigen Sie ihn zuerst an."
+  },
+  "zoom": {
+    "label": "Ansicht",
+    "in": "Vergrößern",
+    "out": "Verkleinern",
+    "all": "Alles anzeigen",
+    "menu": "Zoom {percent}, weitere Optionen",
+    "hundred": "100 %",
+    "selection": "Auswahl anzeigen",
+    "setStart": "Als Startansicht festlegen",
+    "removeStart": "Startansicht aufheben",
+    "wheel": "Mit dem Mausrad zoomen",
+    "wheelHint": "Das gilt auch für zwei Finger auf dem Trackpad.",
+    "paper": "3D-Notizen",
+    "map": "Übersichtskarte"
+  },
+  "done": {
+    "startSet": "Wer das Board zum ersten Mal öffnet, beginnt jetzt hier.",
+    "startRemoved": "Wer das Board zum ersten Mal öffnet, sieht wieder den ganzen Inhalt.",
+    "undoNothing": "Keine Änderung zum Rückgängigmachen.",
+    "redoNothing": "Keine Änderung zum Wiederholen.",
+    "deleted": "{count} Objekt gelöscht. | {count} Objekte gelöscht.",
+    "added": "{kind} erstellt.",
+    "addedNextTo": "{kind} erstellt, neben „{text}“.",
+    "changed": "{count} Objekt geändert. | {count} Objekte geändert.",
+    "kept": "Jemand anderes hat Ihr Objekt bearbeitet. Es bleibt deshalb bestehen. | Jemand anderes hat {count} Ihrer Objekte bearbeitet. Sie bleiben deshalb bestehen.",
+    "others": "Andere haben {count} Objekt geändert. | Andere haben {count} Objekte geändert.",
+    "severalAdded": "{count} Objekt erstellt. | {count} Objekte erstellt.",
+    "locked": "{count} Objekt gesperrt. | {count} Objekte gesperrt.",
+    "unlocked": "{count} Objekt entsperrt. | {count} Objekte entsperrt.",
+    "protected": "{count} Objekt geschützt. Nur Personen mit vollem Zugriff können es ändern. | {count} Objekte geschützt. Nur Personen mit vollem Zugriff können sie ändern.",
+    "unprotected": "Schutz von {count} Objekt aufgehoben. | Schutz von {count} Objekten aufgehoben."
+  },
+  "keys": {
+    "control": "Strg",
+    "shift": "Umschalt",
+    "delete": "Entf",
+    "backspace": "Rücktaste",
+    "enter": "Eingabe",
+    "tab": "Tab",
+    "escape": "Esc",
+    "space": "Leertaste",
+    "alt": "Alt",
+    "command": "Befehl",
+    "option": "Wahltaste",
+    "pageUp": "Bild auf",
+    "pageDown": "Bild ab",
+    "arrowUp": "Pfeil nach oben",
+    "arrowDown": "Pfeil nach unten",
+    "arrowLeft": "Pfeil nach links",
+    "arrowRight": "Pfeil nach rechts"
+  },
+  "writing": {
+    "next": "Nächste Notiz",
+    "ticked": "Erledigt",
+    "unticked": "Offen",
+    "notLoaded": "Das Schreibfeld konnte nicht geladen werden. Ihr Text steht noch da.",
+    "stillNotLoaded": "Das Schreibfeld fehlt weiterhin. Kopieren Sie Ihren Text und laden Sie die Seite dann neu."
+  },
+  "commands": {
+    "select": "Auswählen",
+    "hand": "Hand",
+    "note": "Notiz",
+    "text": "Text",
+    "shape": "Form",
+    "rectangle": "Rechteck",
+    "ellipse": "Ellipse",
+    "pen": "Stift",
+    "marker": "Marker",
+    "eraser": "Radierer",
+    "comment": "Kommentar",
+    "report": "Inhalt melden …",
+    "undo": "Rückgängig",
+    "redo": "Wiederholen",
+    "zoom_in": "Vergrößern",
+    "zoom_out": "Verkleinern",
+    "connector": "Verbinder",
+    "frame": "Rahmen",
+    "outline": "Als Liste öffnen"
+  },
+  "levelHint": {
+    "text": "Eine höhere Stufe zeigt diese Befehle direkt an.",
+    "show": "Stufen anzeigen"
+  },
+  "boardSearch": {
+    "title": "Auf dem Board suchen",
+    "replaced": "{count} Treffer ersetzt. | {count} Treffer ersetzt.",
+    "partly": "{count} Treffer ersetzt, {left} unverändert.",
+    "notReplaced": "Es wurde nichts ersetzt. {reason}"
+  },
+  "link": {
+    "copied": "Der Link ist kopiert. Er öffnet das Board bei diesem Objekt.",
+    "gone": "Dieses Objekt gibt es nicht mehr.",
+    "shown": "Der Browser erlaubt hier kein Kopieren. Das ist der Link: {address}"
+  },
+  "frames": {
+    "label": "Rahmen"
+  },
+  "toolset": {
+    "write": "Schreiben",
+    "draw": "Zeichnen",
+    "facilitate": "Moderieren",
+    "present": "Zeigen"
+  },
+  "outline": {
+    "title": "Liste"
+  },
+  "comments": {
+    "title": "Kommentare",
+    "unread": "{count} ungelesen | {count} ungelesen"
+  },
+  "insert": {
+    "more": "Mehr einfügen",
+    "template": "Vorlage wählen",
+    "list": "Liste einfügen",
+    "templateDone": "„{name}“ liegt jetzt auf dem Board.",
+    "templateWithAgenda": "„{name}“ liegt jetzt auf dem Board. Den Ablauf finden Sie im Menü „Workshop“."
+  },
+  "picture": {
+    "refused": {
+      "unsupported": "Zukumi kann diese Datei nicht lesen. Möglich sind PNG, JPEG, GIF, WebP, AVIF und SVG. Speichern Sie HEIC-Bilder vorher als JPEG.",
+      "unreadable": "Dieses Bild lässt sich nicht öffnen. Vielleicht ist die Datei beschädigt.",
+      "too_large": "Dieses Bild ist zu groß. Verkleinern Sie es, und versuchen Sie es erneut."
+    },
+    "storage": "Dieser Browser kann Bilder nicht zwischenspeichern. Schließen Sie die Seite erst, wenn alle Bilder hochgeladen sind.",
+    "noWords": "ohne Alternativtext",
+    "missing": "{count} Bild konnte nicht kopiert werden. | {count} Bilder konnten nicht kopiert werden.",
+    "gone": "Ein Bild ist nicht mehr gespeichert und fehlt deshalb auf dem Board. Fügen Sie es erneut ein."
+  },
+  "kanban": {
+    "todo": "Offen",
+    "doing": "In Arbeit",
+    "finished": "Erledigt"
+  },
+  "rounds": {
+    "openStays": "Inkognito hat begonnen. Ihre letzte Notiz bleibt für alle sichtbar, Sie schreiben in einer verdeckten weiter.",
+    "overtaken": "Inkognito hatte schon begonnen. {count} Ihrer Notizen ist jetzt verdeckt. | Inkognito hatte schon begonnen. {count} Ihrer Notizen sind jetzt verdeckt.",
+    "placesHidden": "Zeiger und Namen sind für alle ausgeblendet, bis Inkognito ausgeschaltet wird.",
+    "shown": "{count} Notiz wurde aufgedeckt. | {count} Notizen wurden aufgedeckt.",
+    "show": "Anzeigen"
+  }
+}

@@ -1,0 +1,54 @@
+import { type Id } from '../base.ts';
+import {
+  type Overruled,
+  type RejectedResult,
+  type RejectReason,
+  type Transaction,
+  type TransactionResult,
+} from '../operations.ts';
+import { type OwnText, type QueuedTransaction } from './queue.ts';
+
+/** Own text the server did not take over. The person can insert it again. */
+export interface KeptText extends OwnText {
+  cause: RejectReason | Overruled['cause'] | 'too_late';
+  at: number;
+}
+
+export interface SettledTransaction {
+  transaction: Transaction;
+  result: TransactionResult;
+}
+
+/** What a call has changed. Everything the person or the storage of the browser needs to know. */
+export interface Outcome {
+  /** Objects to draw again, including those that are gone. */
+  changed: ReadonlySet<Id>;
+  /** To remove from the storage and to hand to the history. */
+  settled: readonly SettledTransaction[];
+  /** To replace in the storage, in the same step as removing the settled ones. */
+  requeued: readonly QueuedTransaction[];
+  /** One item per object and cause. */
+  overruled: readonly Overruled[];
+  rejected: readonly RejectedResult[];
+  keptTexts: readonly KeptText[];
+  /** Changes this call has received, but nobody may see before the given time of the server. */
+  held: { readonly until: string; readonly ids: ReadonlySet<Id> } | null;
+}
+
+/** Joins what several transactions report about the same object. */
+export function mergeOverruled(parts: readonly Overruled[]): Overruled[] {
+  const merged = new Map<string, Overruled>();
+  for (const part of parts) {
+    const key = [part.object, part.cause, part.field].join('/');
+    const known = merged.get(key);
+    merged.set(key, known === undefined ? part : joined(known, part));
+  }
+  return [...merged.values()];
+}
+
+function joined(a: Overruled, b: Overruled): Overruled {
+  const { props: _, ...whole } = a;
+  // Without a list the whole object is meant.
+  if (a.props === undefined || b.props === undefined) return whole;
+  return { ...whole, props: [...new Set([...a.props, ...b.props])] };
+}

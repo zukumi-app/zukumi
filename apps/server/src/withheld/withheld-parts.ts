@@ -1,0 +1,42 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { can, type Id } from '@zukumi/model';
+import { BoardAccess } from '../access/board-access.ts';
+import type { Database } from '../database/database.ts';
+import type { Session } from '../identity/sessions.ts';
+import { DATABASE } from '../tokens.ts';
+import { Moderation } from '../workshop/moderation.ts';
+import { hidersOf, partsOf, secretPictures, type StoredPart } from './withheld-store.ts';
+
+/** Decides who may see hidden contents. */
+@Injectable()
+export class WithheldParts {
+  constructor(
+    @Inject(DATABASE) private readonly database: Database,
+    @Inject(BoardAccess) private readonly access: BoardAccess,
+    @Inject(Moderation) private readonly moderation: Moderation,
+  ) {}
+
+  /**
+   * What the person has hidden, or everything with full access. Whoever may no longer moderate loses
+   * it to the people with full access.
+   */
+  async for(
+    board: Id,
+    session: Session,
+    database: Database = this.database,
+  ): Promise<StoredPart[]> {
+    const right = await this.access.rightFor(board, session.person.id, database);
+    if (can(right, 'manage_access')) return partsOf(database, board);
+    if (!(await this.moderation.mayModerate(board, session, database))) return [];
+    const parts = await partsOf(database, board);
+    return parts.filter(({ hidden_by: hider }) => hider === session.person.id);
+  }
+
+  /** Whether the picture is only part of something this person may not see. */
+  async hidePicture(board: Id, session: Session, picture: Id): Promise<boolean> {
+    if (!(await secretPictures(this.database, board)).has(picture)) return false;
+    const parts = await this.for(board, session);
+    const hiders = new Set(await hidersOf(this.database, board, picture));
+    return !parts.some(({ hidden_by: hider }) => hiders.has(hider));
+  }
+}

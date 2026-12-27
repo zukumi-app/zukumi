@@ -1,0 +1,23 @@
+{
+  "name": "Process with responsibilities",
+  "purpose": "Draw who does what, and find the open points.",
+  "texts": {
+    "flow": "The process",
+    "flow_hint": "Each lane belongs to one role. Change the names and the steps.",
+    "requesting": "Requesting person",
+    "working": "Team",
+    "approving": "Approval",
+    "request": "Send a request",
+    "check": "Check the request",
+    "approved": "Approved?",
+    "carry_out": "Carry it out",
+    "done": "Request completed",
+    "open_points": "Open points",
+    "open_points_hint": "What did you notice while drawing?",
+    "unclear": "What is unclear",
+    "faster": "What could be faster",
+    "brief_flow": "Draw the process as it works today.",
+    "brief_roles": "Check for each step who is responsible.",
+    "brief_points": "Collect what is unclear and what could be faster."
+  }
+}

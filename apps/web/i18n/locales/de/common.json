@@ -1,0 +1,79 @@
+{
+  "app": {
+    "name": "Zukumi"
+  },
+  "common": {
+    "close": "Schließen",
+    "retry": "Erneut versuchen",
+    "cancel": "Abbrechen",
+    "undo": "Rückgängig",
+    "toOverview": "Zur Übersicht",
+    "loading": "Wird geladen",
+    "reload": "Seite neu laden",
+    "missing": "Ein Teil dieser Seite konnte nicht geladen werden.",
+    "stillMissing": "Ein Teil dieser Seite fehlt weiterhin. Laden Sie die Seite neu.",
+    "nothing": "Nichts gefunden"
+  },
+  "language": {
+    "label": "Sprache"
+  },
+  "scheme": {
+    "label": "Farbschema",
+    "system": "Systemeinstellung",
+    "light": "Hell",
+    "dark": "Dunkel"
+  },
+  "signIn": {
+    "privacyLink": "Datenschutzhinweis lesen"
+  },
+  "menu": {
+    "open": "{name}, Einstellungen und Abmelden",
+    "openAsGuest": "{name}, Einstellungen und Board verlassen",
+    "notifications": "Mitteilungen",
+    "unread": "{count} ungelesene Mitteilung | {count} ungelesene Mitteilungen",
+    "search": "Suchen"
+  },
+  "problem": {
+    "offline": "Keine Verbindung zum Server. Prüfen Sie Ihre Netzwerkverbindung und versuchen Sie es erneut.",
+    "unavailable": "Zukumi ist zurzeit nicht erreichbar. Versuchen Sie es in wenigen Minuten erneut.",
+    "rate_limited": "Zu viele Anfragen in kurzer Zeit. Warten Sie eine Minute und versuchen Sie es erneut.",
+    "not_found": "Dieses Board gibt es nicht, oder Sie haben keinen Zugriff.",
+    "forbidden": "Dazu fehlt Ihnen die Berechtigung.",
+    "signed_out": "Sie sind in diesem Browser nicht mehr angemeldet, oder eine andere Person hat sich angemeldet. Kopieren Sie Texte, die Sie noch nicht gesendet haben. Laden Sie dann die Seite neu.",
+    "version_mismatch": "Jemand hat das Board inzwischen geändert. Prüfen Sie den aktuellen Stand und versuchen Sie es erneut.",
+    "other": "Ein Fehler ist aufgetreten. Versuchen Sie es erneut. Wenn der Fehler bleibt, melden Sie ihn mit dieser Nummer: {id}",
+    "otherWithoutId": "Ein Fehler ist aufgetreten. Versuchen Sie es erneut.",
+    "domain_not_allowed": "Die E-Mail-Domain dieser Person ist in Ihrer Organisation nicht erlaubt."
+  },
+  "waiting": {
+    "long": "Auf einem Board warten seit mehr als 30 Tagen Ihre nicht gespeicherten Änderungen. Öffnen Sie es, um sie zu speichern oder zu verwerfen.",
+    "open": "Board öffnen"
+  },
+  "error": {
+    "pageTitle": "Diese Seite gibt es nicht",
+    "pageHint": "Prüfen Sie, ob die Adresse vollständig ist.",
+    "failedTitle": "Zukumi konnte nicht gestartet werden"
+  },
+  "people": {
+    "you": "Sie",
+    "here": "Personen auf diesem Board",
+    "more": "{count} weitere Person anwesend | {count} weitere Personen anwesend",
+    "joined": "{name} ist anwesend",
+    "follow": "{name} folgen",
+    "formerMember": "Ehemaliges Mitglied",
+    "imported": "Import",
+    "open": "{count} Person ist hier, alle anzeigen | {count} Personen sind hier, alle anzeigen",
+    "openWithOwn": "Sie: {count} Person ist hier, alle anzeigen | Sie: {count} Personen sind hier, alle anzeigen",
+    "openMany": "Sie +{rest}, {count} Personen sind hier, alle anzeigen"
+  },
+  "ended": {
+    "signIn": "Neu anmelden",
+    "soon": "Ihre Sitzung endet um {time} Uhr.",
+    "soonInRound": "Ihre Sitzung endet um {time} Uhr. Wenn Sie sich neu anmelden, sehen Sie Ihre eigenen Notizen bis zum Aufdecken nicht mehr."
+  },
+  "guest": {
+    "soon": "Ihr Zugang als Gast endet um {time} Uhr.",
+    "named": "{name} (Gast)",
+    "unnamed": "Gast"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "Kennenlernen",
+  "purpose": "Herausfinden, wer wobei helfen kann.",
+  "texts": {
+    "about_us": "Über uns",
+    "about_us_hint": "Schreiben Sie je Feld eine Notiz mit Ihrem Namen.",
+    "my_work": "Was ich hier mache",
+    "i_help_with": "Wobei ich helfen kann",
+    "ask_me_about": "Wonach Sie mich fragen können",
+    "together": "Zusammenarbeit",
+    "together_hint": "Was brauchen alle, um hier gut zu arbeiten?",
+    "we_want": "Was wir möchten",
+    "we_avoid": "Was wir vermeiden",
+    "brief_write": "Schreiben Sie je eine Notiz in die drei Felder.",
+    "brief_tell": "Alle stellen sich in einer Minute vor.",
+    "brief_together": "Sammeln Sie, was Ihnen bei der Zusammenarbeit hilft."
+  }
+}

@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+.DS_Store
+.claude/
+node_modules
+dist
+.nuxt/
+.output/
+.data/
+test-results/
+tests/visual/proposed/
+playwright-report/
+.eslintcache
+.private-words
+sbom.cdx.json

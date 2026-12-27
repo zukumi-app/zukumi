@@ -1,0 +1,164 @@
+import { expect, type Page } from '@playwright/test';
+import {
+  networkOf,
+  objectOn,
+  openBoardPage,
+  showBoard,
+  statusLine,
+  writeNotes,
+  writingField,
+} from '../board-page.ts';
+import { createBoard, openPage, test } from '../real-server.ts';
+import { needsServer } from '../stack.ts';
+
+/** What the sign-in page needs, and databases that may stay as long as they are empty. */
+const mayStay = [
+  'cookie zukumi-language',
+  'localStorage zukumi-scheme',
+  'database zukumi',
+  'database zukumi-hidden-notes',
+  'database zukumi-pictures',
+];
+
+/** Whatever is left in any storage of the browser and is not expected there. */
+async function leftovers(page: Page): Promise<string[]> {
+  const cookies = await page.context().cookies();
+  const stored = await page.evaluate(async () => {
+    const settled = <T>(request: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        request.onsuccess = () => {
+          resolve(request.result);
+        };
+        request.onerror = () => {
+          reject(request.error ?? new Error('The database did not answer'));
+        };
+      });
+    const names = [
+      ...Object.keys(localStorage).map((key) => `localStorage ${key}`),
+      ...Object.keys(sessionStorage).map((key) => `sessionStorage ${key}`),
+      ...(await caches.keys()).map((key) => `cache ${key}`),
+    ];
+    for (const { name = '' } of await indexedDB.databases()) {
+      names.push(`database ${name}`);
+      const database = await settled(indexedDB.open(name));
+      for (const store of database.objectStoreNames) {
+        const count = await settled(database.transaction(store).objectStore(store).count());
+        if (count > 0) names.push(`entries in ${name}/${store}`);
+      }
+      database.close();
+    }
+    return names;
+  });
+  const names = [...cookies.map(({ name }) => `cookie ${name}`), ...stored];
+  return names.filter((name) => !mayStay.includes(name));
+}
+
+/** Leaves traces the way people do, and those that would take a whole workshop directly. */
+async function leaveTraces(page: Page): Promise<void> {
+  await writeNotes(page, 'Bring the ladder');
+  await expect(statusLine(page, 'Saved')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ControlOrMeta+k');
+  const search = page.getByRole('combobox', { name: 'Search for a command' });
+  await search.fill('Show everything');
+  await page.keyboard.press('Enter');
+  await expect(search).toHaveCount(0);
+  await page.evaluate(() => {
+    for (const key of ['export', 'print', 'more-used', 'seen-vote', 'added-later']) {
+      localStorage.setItem(`zukumi-${key}`, 'something');
+    }
+    localStorage.setItem('zukumi-scheme', 'dark');
+  });
+  // Otherwise the end would prove nothing.
+  expect(await leftovers(page)).toContain('localStorage zukumi-palette');
+}
+
+async function signOut(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /settings and sign out/ }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+}
+
+if (needsServer) {
+  test('ZUG-03 AK1: with the person signed out should leave nothing in the browser but language and colour scheme', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Tool wall'));
+    await leaveTraces(page);
+
+    await signOut(page);
+
+    await expect(page).toHaveURL(/sign-in/);
+    await expect.poll(() => leftovers(page)).toEqual([]);
+    expect(await page.evaluate(() => localStorage.getItem('zukumi-scheme'))).toBe('dark');
+  });
+
+  test('ZUG-03 AK1: with the person signed out in another tab should leave nothing in this one either', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Tool wall'));
+    await leaveTraces(page);
+    const other = await openPage(mira, '/');
+
+    await signOut(other);
+
+    await expect(page).toHaveURL(/sign-in/);
+    await expect.poll(() => leftovers(page)).toEqual([]);
+    await expect.poll(() => leftovers(other)).toEqual([]);
+  });
+
+  test('ZUG-03 AK1, AK2: with somebody else signed in and out meanwhile should still send what waited for the former person', async ({
+    signIn,
+    openBrowser,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Tool wall');
+    const page = await mira.newPage();
+    const network = await networkOf(page);
+    await showBoard(page, board);
+    await expect(writingField(page)).toBeFocused();
+    // The same session in another browser, so that it can end while this one has no connection.
+    const elsewhere = await openBrowser();
+    await elsewhere.addCookies(await mira.cookies());
+    network.cut();
+    await page.keyboard.type('Bring the ladder');
+    await page.keyboard.press('Escape');
+    await expect(statusLine(page, /^Offline.* 1 object/)).toBeVisible();
+    const headers = { origin: baseURL ?? '' };
+    expect((await elsewhere.request.post('/auth/logout', { headers })).status()).toBe(204);
+    network.restore();
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Aylin Torun' }).click();
+    await expect(page.getByRole('button', { name: /Aylin Torun, settings/ })).toBeVisible();
+    await signOut(page);
+    await expect(page).toHaveURL(/sign-in/);
+    await page.getByRole('button', { name: 'Mira Sandhoff' }).click();
+    await expect(page.getByRole('button', { name: /Mira Sandhoff, settings/ })).toBeVisible();
+
+    await showBoard(page, board);
+
+    await expect(objectOn(page, 'Note, Straw: Bring the ladder')).toHaveCount(1);
+    const other = await openPage(await signIn('mira'), `/boards/${board}`);
+    await expect(objectOn(other, 'Note, Straw: Bring the ladder')).toHaveCount(1);
+  });
+
+  test('ZUG-02 AK3: with another person chosen should not pass on what the former one used', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Tool wall'));
+    await leaveTraces(page);
+    await page.getByRole('button', { name: /settings and sign out/ }).click();
+
+    await page.getByRole('button', { name: 'Aylin Torun' }).click();
+
+    await expect(page.getByRole('button', { name: /Aylin Torun, settings/ })).toBeVisible();
+    const kept = await page.evaluate(() => Object.keys(localStorage));
+    expect(kept.filter((key) => key !== 'zukumi-scheme')).toEqual([]);
+  });
+}

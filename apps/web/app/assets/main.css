@@ -1,0 +1,286 @@
+@import 'tailwindcss';
+@import './fonts.css';
+
+/* Removes the default palette, so that utilities only offer token colours. */
+@theme {
+  --color-*: initial;
+  --font-sans: var(--sr-typography-body-font-family), sans-serif;
+}
+
+@import '@nuxt/ui';
+@import '@zukumi/design/tokens.css';
+@import '@zukumi/design/tailwind.css';
+
+/* The component library uses its own names for sizes and colours. All of them lead to tokens. */
+@theme inline {
+  --text-xs: var(--sr-typography-tiny-font-size);
+  --text-sm: var(--sr-typography-small-font-size);
+  --text-base: var(--sr-typography-body-font-size);
+  --text-lg: var(--sr-typography-title-font-size);
+  --shadow-sm: var(--shadow-on);
+  --shadow-lg: var(--shadow-above);
+  --shadow-xl: var(--shadow-far-above);
+}
+
+:root {
+  /* Something that lies on a surface, and something above it. */
+  --shadow-on: 0 1px 2px var(--sr-color-shadow-near);
+  --shadow-above: var(--shadow-on), 0 10px 30px var(--sr-color-shadow-far);
+  --shadow-far-above: 0 20px 60px var(--sr-color-shadow-far);
+
+  --ui-primary: var(--sr-color-fill);
+  --ui-secondary: var(--sr-color-ink-soft);
+  --ui-success: var(--sr-color-success);
+  --ui-info: var(--sr-color-focus);
+  --ui-warning: var(--sr-color-warning);
+  --ui-error: var(--sr-color-danger);
+
+  --ui-text-dimmed: var(--sr-color-ink-soft);
+  --ui-text-muted: var(--sr-color-ink-soft);
+  --ui-text-toned: var(--sr-color-ink);
+  --ui-text: var(--sr-color-ink);
+  --ui-text-highlighted: var(--sr-color-ink);
+  --ui-text-inverted: var(--sr-color-on-fill);
+
+  --ui-bg: var(--sr-color-raised);
+  --ui-bg-muted: var(--sr-color-sunken);
+  --ui-bg-elevated: var(--sr-color-hover);
+  --ui-bg-accented: var(--sr-color-hover);
+  --ui-bg-inverted: var(--sr-color-fill);
+
+  --ui-border: var(--sr-color-line);
+  --ui-border-muted: var(--sr-color-line);
+  --ui-border-accented: var(--sr-color-edge);
+  --ui-border-inverted: var(--sr-color-ink);
+}
+
+/* A shadow alone does not set one dark surface off from another. */
+.dark {
+  --shadow-above:
+    var(--shadow-on), 0 10px 30px var(--sr-color-shadow-far), 0 0 0 1px var(--sr-color-line);
+}
+
+@media (width < 820px) {
+  :root {
+    --sr-typography-display-font-size: 26px;
+  }
+}
+
+body {
+  background: var(--sr-color-ground);
+  color: var(--sr-color-ink);
+  font-size: var(--sr-typography-body-font-size);
+  font-weight: var(--sr-typography-body-font-weight);
+  line-height: var(--sr-typography-body-line-height);
+}
+
+/* Browsers draw it in a colour of their own. */
+::-webkit-search-cancel-button {
+  filter: grayscale(1);
+}
+
+/* Tools and panels lie above the board, never against its edge. */
+.floating {
+  border-radius: var(--sr-rounded-lg);
+  background: var(--sr-color-raised);
+  box-shadow: var(--shadow-above);
+}
+
+@media (forced-colors: active) {
+  .floating,
+  .notice,
+  .strip-bar,
+  [role='listbox'],
+  [role='menu'] {
+    border: 1px solid;
+  }
+
+  /* The system takes away the shadows these are drawn with. */
+  [aria-haspopup='listbox'],
+  [role='checkbox'],
+  [role='combobox'],
+  [role='dialog'],
+  [role='radio'],
+  [role='switch'],
+  input,
+  textarea {
+    outline: 1px solid;
+  }
+
+  /* Its place says whether the switch is on. */
+  [role='switch'] > * {
+    background: canvastext;
+  }
+
+  /* It replaces backgrounds as well, so what is chosen needs an edge. */
+  [aria-pressed='true'],
+  [aria-checked='true'],
+  [data-slot='item']:has([aria-checked='true']),
+  [aria-current]:not([aria-current='false']) {
+    outline: 2px solid highlight;
+    outline-offset: -2px;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--sr-color-focus);
+  outline-offset: 2px;
+}
+
+/* Entries touch the edge of their list, which would cut off an outer ring. */
+[role='option']:focus-visible,
+[role^='menuitem']:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Nothing moves. Every state is there at once, also in menus and dialogs of the library. */
+*:not(.late),
+::before,
+::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* Waits for a moment, because a fast answer should not flash a message. */
+.late {
+  animation: appear 1ms 300ms both;
+}
+
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+
+/*
+ * The writing field lies over the canvas and shows the same letters at the same place. Browsers draw
+ * them bolder unless both ask for the same smoothing. Lines break only where the canvas breaks them.
+ */
+.board-canvas,
+.writing-page {
+  -webkit-font-smoothing: antialiased;
+}
+
+/* WebKit draws emoji small and enlarges them if the layer of the field itself is scaled. */
+.writing-page {
+  will-change: transform;
+}
+
+.writing-field {
+  position: absolute;
+  box-sizing: border-box;
+  font-family: var(--sr-typography-board-font-family);
+  font-kerning: normal;
+  font-synthesis: none;
+  font-weight: var(--sr-typography-board-font-weight);
+  inset-block-start: 0;
+  left: 0;
+  letter-spacing: normal;
+  outline: none;
+  pointer-events: auto;
+  text-align: start;
+  text-rendering: geometricprecision;
+  /* Firefox cuts off emoji at their right edge when small, unless a shadow gives them room. */
+  text-shadow: 0 0 0.25em transparent;
+  transform-origin: 0 0;
+  white-space: pre;
+}
+
+.writing-field p {
+  margin: 0;
+}
+
+/* For the first characters of a text, as a plain field of the browser. */
+.writing-field.starting {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  overflow: hidden;
+  padding: 0;
+  resize: none;
+  white-space: pre-wrap;
+}
+
+/* Lines below and through letters are drawn by the canvas, browsers place them differently. */
+.writing-field strong {
+  font-weight: var(--sr-typography-board-bold-weight);
+}
+
+.writing-field em {
+  font-style: italic;
+}
+
+.writing-field :is(u, s, a) {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The canvas draws emoji in the look of the plain text, too. */
+.writing-field .picture {
+  font-style: normal;
+  font-weight: var(--sr-typography-board-font-weight);
+}
+
+/* Only the canvas reacts to the pointer until the first character arrives. */
+.writing-field.waiting {
+  caret-color: transparent;
+  pointer-events: none;
+}
+
+/* The line feed ends the line without adding anything to the text. */
+.writing-field .line-end::after {
+  content: '\A';
+}
+
+.writing-field .line-end.hyphen::after {
+  content: '-\A';
+  content: '-\A' / '';
+}
+
+/* The same field among other content of the page. */
+.page-field {
+  outline: none;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.page-field p {
+  margin: 0;
+}
+
+.page-field a {
+  text-decoration: underline;
+}
+
+/* No canvas draws the signs of a list here. */
+.page-field [data-sign] {
+  position: relative;
+  padding-inline-start: calc((var(--level) + 1) * 1.6em);
+}
+
+.page-field [data-sign]::before {
+  position: absolute;
+  content: attr(data-sign);
+  inset-inline-start: calc(var(--level) * 1.6em + 0.2em);
+}
+
+/* Marker lines in drawings let through the text below them, like on the board. */
+.sr-marker {
+  mix-blend-mode: darken;
+}
+
+.sr-marker-shine {
+  display: none;
+}
+
+.dark .sr-marker {
+  fill-opacity: 0.7;
+}
+
+.dark .sr-marker-shine {
+  display: inline;
+  filter: brightness(0.28);
+  mix-blend-mode: lighten;
+}

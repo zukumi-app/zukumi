@@ -1,0 +1,267 @@
+import { expect } from '@playwright/test';
+import { expectAccessible, overflow, selectOption, test } from '../fixtures.ts';
+import { speak } from '../language.ts';
+import { board, detailsOf, personalPlace, persons, problem } from '../mock-api.ts';
+
+const longName = 'A very long board name that somebody wrote to test this page';
+
+test('BRD-01 AK1: with visited boards should lead back to the last one with one click', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(board(1, { name: 'Tool wall' }), board(2));
+  await quietPage.goto('/');
+  const latest = quietPage.getByRole('region', { name: 'Continue' });
+
+  await latest.getByRole('link', { name: 'Tool wall' }).click();
+
+  await expect(quietPage).toHaveURL(/\/boards\/.+101$/);
+});
+
+test('BRD-01 AK2: with people at work should show content, place and names', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(
+    board(1, { place: personalPlace(persons.jonas), present: [persons.jonas, persons.aylin] }),
+  );
+
+  await quietPage.goto('/');
+
+  const card = quietPage.getByRole('article');
+  await expect(card).toContainText('Shared by Jonas Perlich');
+  await expect(card).toContainText('Jonas Perlich and Aylin Torun here now');
+  await expect(card.locator('svg[viewBox*="-40"] rect').first()).toBeVisible();
+});
+
+test('BRD-01 AK1: with a new board nobody has touched should lead back to the one before', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(board(1, { name: 'Just opened', isUntouched: true }), board(2, { name: 'Tool wall' }));
+
+  await quietPage.goto('/');
+
+  const latest = quietPage.getByRole('region', { name: 'Continue' });
+  await expect(latest.getByRole('link')).toHaveText('Tool wall');
+  await expect(quietPage.getByRole('link', { name: 'Just opened' })).toBeVisible();
+});
+
+test('BRD-01 AK2: with own boards should tell how many others can open them', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(
+    board(1, { sharedWith: 4 }),
+    board(2, { sharedWith: 1 }),
+    board(3, { sharedWith: 0 }),
+    board(4, { place: personalPlace(persons.jonas), sharedWith: 4 }),
+  );
+
+  await quietPage.goto('/');
+
+  const cardOf = (name: string) => quietPage.getByRole('article').filter({ hasText: name });
+  await expect(cardOf('Board 1').getByText(/^Personal/)).toHaveText('Personal, shared with 4');
+  await expect(cardOf('Board 2').getByText(/^Personal/)).toHaveText('Personal, shared with 1');
+  await expect(cardOf('Board 3').getByText(/^Personal/)).toHaveText('Personal');
+  await expect(cardOf('Board 4')).toContainText('Shared by Jonas Perlich');
+  await expect(cardOf('Board 4')).not.toContainText('shared with');
+});
+
+test('BRD-01 AK3: with twelve boards should add the recently opened ones', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(...Array.from({ length: 12 }, (_, index) => board(index)));
+
+  await quietPage.goto('/');
+
+  const recent = quietPage.getByRole('region', { name: 'Recently opened' });
+  await expect(recent.getByRole('listitem')).toHaveCount(4);
+  await expect(
+    quietPage.getByRole('region', { name: 'All boards' }).getByRole('listitem'),
+  ).toHaveCount(11);
+});
+
+test('BRD-01 AK5: with 200 boards should load only the pictures in view', async ({
+  quietPage,
+  api,
+}) => {
+  const all = Array.from({ length: 200 }, (_, index) => board(index, { name: longName }));
+  api.on('GET /api/boards', ({ url }) => ({
+    body: url.searchParams.has('cursor')
+      ? { items: all.slice(100), next: null }
+      : { items: all.slice(0, 100), next: 'second' },
+  }));
+
+  await quietPage.goto('/', { waitUntil: 'networkidle' });
+
+  const all200 = quietPage.getByRole('region', { name: 'All boards' }).locator('li');
+  await expect(all200).toHaveCount(199);
+  const pictures = api.requests.filter(({ path }) => path.endsWith('/preview'));
+  expect(pictures.length).toBeLessThan(40);
+  expect(await overflow(quietPage)).toBe(0);
+});
+
+test('BRD-02 AK1: with "New board" should create a named board and open it', async ({
+  quietPage,
+  api,
+}) => {
+  const created = board(50, { name: 'Untitled board' });
+  const details = detailsOf(created);
+  api
+    .boards(board(1))
+    .on('POST /api/boards', () => ({ status: 201, body: details }))
+    .on('GET /api/boards/*', () => ({ body: details }));
+  await quietPage.goto('/');
+
+  await quietPage.getByRole('button', { name: 'New board' }).click();
+
+  await expect(quietPage).toHaveURL(new RegExp(String(created.id)));
+  const request = api.requests.find(({ method }) => method === 'POST');
+  expect(request?.body).toEqual({ name: 'Untitled board', language: 'en' });
+});
+
+test('SPR-04 AK2: with German active should name a new board in German', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(board(1));
+  await quietPage.goto('/');
+  await quietPage.getByRole('button', { name: /settings/ }).click();
+  await selectOption(quietPage, 'Language', 'Deutsch');
+  await quietPage.keyboard.press('Escape');
+
+  await quietPage.getByRole('button', { name: 'Neues Board' }).click();
+
+  await expect
+    .poll(() => api.requests.find(({ method }) => method === 'POST')?.body)
+    .toEqual({ name: 'Unbenanntes Board', language: 'de' });
+});
+
+test('with no boards should invite to the first one', async ({ quietPage, api }) => {
+  api.boards();
+
+  await quietPage.goto('/');
+
+  await expect(quietPage.getByRole('button', { name: 'Start a board' })).toBeVisible();
+  await expectAccessible(quietPage);
+});
+
+test('with a failure should say so and recover on the next attempt', async ({ quietPage, api }) => {
+  api.on('GET /api/boards', () => problem(503, 'unavailable'));
+  await quietPage.goto('/');
+  await expect(quietPage.getByRole('alert')).toContainText('not available right now');
+  api.boards(board(1));
+
+  await quietPage.getByRole('button', { name: 'Try again' }).click();
+
+  await expect(quietPage.getByRole('link', { name: 'Board 1' })).toBeVisible();
+});
+
+test('ZUG-02 AK3: with the person menu should change the person with two clicks', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(board(1));
+  await quietPage.goto('/');
+
+  await quietPage.getByRole('button', { name: /settings/ }).click();
+  await quietPage.getByRole('button', { name: 'Jonas Perlich' }).click();
+
+  await expect
+    .poll(() => api.requests.find(({ method }) => method === 'POST')?.body)
+    .toEqual({ person: 'jonas' });
+});
+
+test('ZUG-03 AK1: with "Sign out" should end the session', async ({ quietPage, api }) => {
+  await quietPage.goto('/');
+  await quietPage.getByRole('button', { name: /settings/ }).click();
+
+  await quietPage.getByRole('button', { name: 'Sign out', exact: true }).click();
+
+  await expect(quietPage).toHaveURL('/sign-in');
+  expect(api.requests.map(({ path }) => path)).toContain('/auth/logout');
+});
+
+test('PER-06 AK1: with the dark scheme chosen should apply and save it', async ({
+  quietPage,
+  api,
+}) => {
+  await quietPage.goto('/');
+  await quietPage.getByRole('button', { name: /settings/ }).click();
+
+  await selectOption(quietPage, 'Colour scheme', 'Dark');
+
+  await expect(quietPage.locator('html')).toHaveClass(/dark/);
+  await quietPage.reload();
+  await expect(quietPage.locator('html')).toHaveClass(/dark/);
+  expect(api.requests.find(({ method }) => method === 'PATCH')?.body).toEqual({
+    colorScheme: 'dark',
+  });
+});
+
+test('PER-09 AK1, SPR-02 AK2, AK3: with another language chosen in the person menu should switch at once', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(board(1));
+  await quietPage.goto('/');
+  await quietPage.getByRole('button', { name: /settings/ }).click();
+
+  await selectOption(quietPage, 'Language', 'Deutsch');
+
+  await expect(quietPage.getByRole('combobox', { name: 'Farbschema' })).toBeVisible();
+  await expect(quietPage.locator('html')).toHaveAttribute('lang', 'de');
+});
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`BAR-08 AK1: with the overview in the ${colorScheme} scheme should have no violation`, async ({
+    quietPage,
+    api,
+  }) => {
+    api.boards(board(1, { present: [persons.jonas] }), board(2));
+    await quietPage.emulateMedia({ colorScheme });
+    await quietPage.goto('/', { waitUntil: 'networkidle' });
+    await expectAccessible(quietPage);
+
+    await quietPage.getByRole('button', { name: /settings/ }).click();
+    await expect(quietPage.getByText('Switch person')).toBeVisible();
+
+    await expectAccessible(quietPage);
+  });
+}
+
+test('BAR-06 AK3, SPR-06 AK1: with 320 px and longer texts should not overflow', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(
+    board(1, { name: longName }),
+    board(2, { name: 'Donaudampfschifffahrtsgesellschaft'.repeat(2) }),
+  );
+  await quietPage.setViewportSize({ width: 320, height: 640 });
+  await quietPage.goto('/', { waitUntil: 'networkidle' });
+
+  await speak(quietPage, 'qps');
+
+  await expect(quietPage.getByRole('heading', { level: 1 })).toContainText('~');
+  expect(await overflow(quietPage)).toBe(0);
+});
+
+test('ZUG-11 AK2: with a board only editors may take along should offer the copy to them alone', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(
+    board(1, { right: 'edit', exportRight: 'edit' }),
+    board(2, { right: 'view', exportRight: 'edit' }),
+  );
+  await quietPage.goto('/');
+  await expect(quietPage.getByRole('link', { name: 'Board 2' })).toBeVisible();
+
+  await quietPage.getByRole('button', { name: 'More actions for Board 1' }).click();
+
+  await expect(quietPage.getByRole('menuitem')).toHaveText(['Rename', 'Duplicate']);
+  await expect(quietPage.getByRole('button', { name: 'More actions for Board 2' })).toHaveCount(0);
+});

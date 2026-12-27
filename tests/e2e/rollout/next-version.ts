@@ -1,0 +1,115 @@
+import { execFileSync } from 'node:child_process';
+import { compose, project } from '../stack.ts';
+
+const mark = 'next-';
+
+/** Gives each hashed file and everything that mentions it a new name, as if all of them had changed. */
+const rename = `
+const { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } = require('node:fs');
+const root = '/next/app/apps/web/.output/public/';
+const files = () => readdirSync(root, { recursive: true });
+for (const name of files()) if (/[.](br|gz)$/.test(name)) rmSync(root + name);
+const hashed = readdirSync(root + '_nuxt').filter((name) => /[.](js|css|woff2)$/.test(name));
+const mentions = new RegExp(hashed.map((name) => name.replaceAll('.', '[.]')).join('|'), 'g');
+for (const name of files().filter((name) => /[.](js|css|html)$/.test(name))) {
+  const text = readFileSync(root + name, 'utf8');
+  writeFileSync(root + name, text.replace(mentions, (found) => '${mark}' + found));
+}
+for (const name of hashed) renameSync(root + '_nuxt/' + name, root + '_nuxt/${mark}' + name);
+`;
+
+/**
+ * Takes a word out of what the servers accept, as in a version from before it existed. Fails if no
+ * file knows it, because the version would then not be older at all.
+ */
+const forget = `
+const { readdirSync, readFileSync, writeFileSync } = require('node:fs');
+const root = '/next/app/apps/server/dist/';
+let found = 0;
+for (const name of readdirSync(root).filter((name) => name.endsWith('.js'))) {
+  const text = readFileSync(root + name, 'utf8');
+  const older = text.replace(/onlyIfBlank: [^,\\n]*[.]exactOptional[(][)],?/g, () => (found++, ''));
+  writeFileSync(root + name, older);
+}
+if (found === 0) throw new Error('No server file accepts the word');
+`;
+
+const image = `${project}:local`;
+
+/** Builds the next version from the image of the running one and replaces all instances with it. */
+export function rollOut(): void {
+  replaceInstances(rename);
+}
+
+/** Puts older instances in place of all running ones. Returns what brings the newer ones back. */
+export function rollBack(): () => void {
+  const newer = `${project}:newer`;
+  execFileSync('docker', ['tag', image, newer]);
+  replaceInstances(forget);
+  return () => {
+    execFileSync('docker', ['tag', newer, image]);
+    execFileSync('docker', ['rmi', newer], { stdio: 'ignore' });
+    startInstances();
+  };
+}
+
+/** The script finds all files of the running version below its own folder. */
+function replaceInstances(script: string): void {
+  const instructions = [
+    `FROM ${image} AS running`,
+    'FROM node:26.15.1-trixie-slim AS changed',
+    'COPY --from=running / /next',
+    `RUN ["node", "--eval", ${JSON.stringify(script)}]`,
+    // Starts empty, because the files of the running version would otherwise still be below.
+    'FROM scratch',
+    'COPY --from=changed /next /',
+    'ENV NODE_ENV=production NODE_OPTIONS=--enable-source-maps HOST=0.0.0.0',
+    'WORKDIR /app',
+    'USER 65532',
+    'ENTRYPOINT ["/nodejs/bin/node"]',
+    'CMD ["apps/server/dist/main.js"]',
+  ].join('\n');
+  execFileSync('docker', ['build', '--quiet', '--tag', image, '-'], { input: instructions });
+  startInstances();
+}
+
+function startInstances(): void {
+  compose('up', '--detach', '--wait', '--no-build');
+}
+
+interface Container {
+  readonly State: {
+    readonly StartedAt: string;
+    readonly ExitCode: number;
+    readonly Status: string;
+  };
+  readonly Image: string;
+}
+
+/** Containers of a service, also those that have ended. */
+function containersOf(service: string): Container[] {
+  const filters = [`project=${project}`, `service=${service}`].flatMap((label) => [
+    '--filter',
+    `label=com.docker.compose.${label}`,
+  ]);
+  const listed = execFileSync('docker', ['ps', '--all', '--quiet', ...filters]).toString();
+  const ids = listed.split(/\s+/).filter((id) => id !== '');
+  return JSON.parse(execFileSync('docker', ['inspect', ...ids]).toString()) as Container[];
+}
+
+/** Whether the setup has run once more after the last old server was gone. */
+export function hasSettled(): boolean {
+  const servers = containersOf('server');
+  const [settle] = containersOf('settle');
+  if (settle === undefined || servers.length === 0) return false;
+  const { Status, ExitCode, StartedAt } = settle.State;
+  return (
+    Status === 'exited' &&
+    ExitCode === 0 &&
+    servers.every(({ Image, State }) => Image === settle.Image && State.StartedAt < StartedAt)
+  );
+}
+
+export function isOfNextVersion(url: string): boolean {
+  return new URL(url).pathname.startsWith(`/_nuxt/${mark}`);
+}

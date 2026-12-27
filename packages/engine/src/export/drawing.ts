@@ -1,0 +1,198 @@
+import type { BoardObject, DocumentView, Id, Language, Rect } from '@zukumi/model';
+import { grow, union } from '../geometry.ts';
+import type { DrawGroup } from '../kinds/draw-item.ts';
+import type { CaptionTools } from '../kinds/kind-view.ts';
+import { provideLaterParts } from '../later/index.ts';
+import * as laterParts from '../later/parts.ts';
+import { inReadingOrder } from '../scene/reading-order.ts';
+import { Scene, type SceneObject, type TextTools } from '../scene/scene.ts';
+import type { Face } from '../text/styled.ts';
+import { voteMark } from './vote-mark.ts';
+
+export type ExportTarget =
+  | { readonly type: 'board' }
+  | { readonly type: 'frame'; readonly frame: Id }
+  /** What this part of the board shows, cut off at its edges. */
+  | { readonly type: 'area'; readonly area: Rect }
+  /** With everything that lies in the frames among them. */
+  | { readonly type: 'selection'; readonly objects: readonly Id[] };
+
+/** A part of the board, ready for every format. */
+export interface Drawing {
+  /** Of the frame, null for everything else. */
+  readonly title: string | null;
+  readonly view: Rect;
+  /** From bottom to top. */
+  readonly groups: readonly DrawGroup[];
+  /** What people read or hear of it, in this order. Everything else only decorates. */
+  readonly reading: readonly ReadingItem[];
+  /** All objects in it, in the order in which people read them. */
+  readonly order: readonly Id[];
+}
+
+export interface ReadingItem {
+  readonly object: Id;
+  readonly role: 'heading' | 'paragraph' | 'figure';
+  /** Said in place of what is drawn, for objects without a text of their own. */
+  readonly alternative: Alternative | null;
+}
+
+export interface VoteResult {
+  /** The number as it stands at the object. */
+  readonly text: string;
+  readonly alternative: Alternative;
+}
+
+export interface Alternative {
+  readonly text: string;
+  readonly language: Language;
+}
+
+export interface DrawingTools extends CaptionTools {
+  readonly text: TextTools;
+  /** What people have decided by voting, by object. Only a vote that has ended may be in it. */
+  readonly votes?: ReadonlyMap<Id, VoteResult>;
+  /** Null for an object that only decorates. */
+  describe(object: BoardObject): Alternative | null;
+  onError(error: unknown): void;
+}
+
+// An export knows every kind, whatever the board has loaded so far.
+provideLaterParts(laterParts);
+
+/** Free room around the objects, so that shadows and wide lines are not cut off. */
+const MARGIN = 24;
+/** Milliseconds of work, after which the board gets its turn again. */
+const LONGEST_WORK = 10;
+
+/** Draws parts of a board the way it is now, apart from the canvas on the screen. */
+export class BoardDrawing {
+  readonly #scene: Scene;
+  readonly #tools: DrawingTools;
+
+  constructor(document: DocumentView, tools: DrawingTools) {
+    this.#tools = tools;
+    this.#scene = new Scene((error) => {
+      tools.onError(error);
+    });
+    this.#scene.setCaptionTools(tools);
+    this.#scene.setTextTools(tools.text);
+    this.#scene.load(document);
+  }
+
+  /** Null if there is nothing to draw. */
+  async draw(target: ExportTarget): Promise<Drawing | null> {
+    while (this.#scene.route(LONGEST_WORK)) await turnOfOthers();
+    const frame = target.type === 'frame' ? this.#scene.get(target.frame) : undefined;
+    const entries = this.#entriesOf(target, frame);
+    const around = union(entries.map(({ extent }) => grow(extent, MARGIN)));
+    if (around === null || (target.type === 'frame' && frame === undefined)) return null;
+    const view = target.type === 'area' ? target.area : (frame?.rect ?? around);
+    await this.#layOut(entries);
+    const groups = entries.map((entry) =>
+      entry === frame ? withoutText(this.#scene.groupOf(entry)) : this.#scene.groupOf(entry),
+    );
+    const title = frame === undefined ? null : textOf(this.#scene.groupOf(frame));
+    const marks = entries.flatMap(({ object, rect }) => {
+      const votes = this.#tools.votes?.get(object.id);
+      if (votes === undefined) return [];
+      const group = voteMark({ object, rect }, votes.text, this.#tools.text);
+      return { object: object.id, group, alternative: votes.alternative };
+    });
+    const ordered = inReadingOrder(
+      entries.map(({ object, rect }) => ({
+        id: object.id,
+        parent: object.props.parent,
+        rect,
+        object,
+      })),
+    );
+    const order = ordered.map(({ id }) => id);
+    const reading = this.#readingOf(
+      ordered.map(({ object }) => object),
+      groups,
+    ).flatMap((item): ReadingItem[] => [
+      item,
+      ...marks
+        .filter(({ object }) => object === item.object)
+        .map(
+          ({ group, alternative }) =>
+            ({ object: group.object, role: 'figure', alternative }) as const,
+        ),
+    ]);
+    return { title, view, groups: [...groups, ...marks.map(({ group }) => group)], reading, order };
+  }
+
+  #entriesOf(target: ExportTarget, frame: SceneObject | undefined): readonly SceneObject[] {
+    if (target.type === 'board') return this.#scene.layers;
+    if (target.type === 'area') return this.#scene.within(target.area);
+    if (target.type === 'frame') return frame === undefined ? [] : this.#scene.within(frame.rect);
+    const chosen = new Set(target.objects);
+    const isChosen = ({ id, props }: BoardObject): boolean => {
+      if (chosen.has(id)) return true;
+      const holder = props.parent === null ? undefined : this.#scene.get(props.parent)?.object;
+      return holder !== undefined && isChosen(holder);
+    };
+    return this.#scene.layers.filter(({ object }) => isChosen(object));
+  }
+
+  async #layOut(entries: readonly SceneObject[]): Promise<void> {
+    let start = performance.now();
+    for (const entry of entries) {
+      this.#scene.layOut(entry);
+      if (performance.now() - start < LONGEST_WORK) continue;
+      await turnOfOthers();
+      start = performance.now();
+    }
+  }
+
+  #readingOf(objects: readonly BoardObject[], groups: readonly DrawGroup[]): ReadingItem[] {
+    const textById = new Map(groups.map((group) => [group.object, textOf(group)]));
+    return objects.flatMap((object): ReadingItem[] => {
+      const { id } = object;
+      if (textById.get(id) !== null) {
+        const role = object.kind === 'frame' ? 'heading' : 'paragraph';
+        return [{ object: id, role, alternative: null }];
+      }
+      const alternative = object.kind === 'frame' ? null : this.#tools.describe(object);
+      return alternative === null ? [] : [{ object: id, role: 'figure', alternative }];
+    });
+  }
+}
+
+/** Every picture that has to be loaded before the drawings can be shown. */
+export function picturesIn(drawings: readonly Drawing[]): Id[] {
+  const items = drawings.flatMap(({ groups }) => groups.flatMap((group) => group.items));
+  return [...new Set(items.flatMap((item) => (item.type === 'image' ? item.media : [])))];
+}
+
+/** The faces that the texts need. Points and numbers of lists always use the regular one. */
+export function facesIn(drawings: readonly Drawing[]): ReadonlySet<Face> {
+  const items = drawings.flatMap(({ groups }) => groups.flatMap((group) => group.items));
+  const looks = items.flatMap((item) =>
+    item.type === 'text'
+      ? item.text.layout.lines.flatMap(({ parts }) => parts.map(({ look }) => look.face))
+      : [],
+  );
+  return new Set<Face>(['regular', ...looks]);
+}
+
+/** The characters to be seen, null if there are none. */
+function textOf({ items }: DrawGroup): string | null {
+  const text = items
+    .flatMap((item) => (item.type === 'text' ? item.text.paragraphs : []))
+    .join(' ')
+    .trim();
+  return text === '' ? null : text;
+}
+
+/** The title stands above its frame, so it would lie outside of the picture. */
+function withoutText(group: DrawGroup): DrawGroup {
+  return { ...group, items: group.items.filter(({ type }) => type !== 'text') };
+}
+
+function turnOfOthers(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve);
+  });
+}

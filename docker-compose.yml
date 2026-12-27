@@ -1,0 +1,205 @@
+# Local stack for development and demonstration. Only Docker is needed.
+#
+# Credentials are created at random on the first start. They exist only in the volumes of this
+# stack, are valid only here and disappear with "docker compose down --volumes".
+name: zukumi
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+
+x-app: &app
+  <<: *hardened
+  image: ${COMPOSE_PROJECT_NAME:-zukumi}:local
+  build: .
+  networks: [internal]
+
+services:
+  entry:
+    <<: *hardened
+    image: haproxy:3.4.10-alpine@sha256:eb760ad68bff4bef110822057c299adf13919dcf21bcd4883e16516e8c7f9388
+    mem_limit: 256m
+    memswap_limit: 256m
+    volumes: ['./docker/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro']
+    # Leave this address as it is. Signing in needs no password, so on any other one everybody who
+    # reaches this machine could read and change all boards. The server cannot notice that.
+    ports: ['127.0.0.1:${ZUKUMI_PORT:-7440}:7440']
+    networks: [internal, published]
+    depends_on:
+      server: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'wget', '--quiet', '--output-document=/dev/null', 'http://127.0.0.1:7441/ready']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  server:
+    <<: *app
+    # Room for a full round on the largest board and as many pictures at once as an instance takes.
+    # If it runs out all the same, only this instance ends and starts again.
+    mem_limit: 3g
+    memswap_limit: 3g
+    restart: on-failure:5
+    # Signs in with a role that can change rows but neither tables nor rights.
+    environment:
+      ZUKUMI_ENV: ${ZUKUMI_ENV:-local}
+      PUBLIC_ORIGIN: http://127.0.0.1:${ZUKUMI_PORT:-7440}
+      DATABASE_URL: postgres://zukumi_app@postgres:5432/zukumi
+      DATABASE_PASSWORD_FILE: /application-credentials/password
+      VALKEY_URL: redis://valkey:6379
+      VALKEY_PASSWORD_FILE: /valkey-credentials/password
+      MEDIA_DIRECTORY: /media-data
+      WEB_FILES_DIRECTORY: /web-files
+    volumes:
+      - application-credentials:/application-credentials:ro
+      - valkey-credentials:/valkey-credentials:ro
+      - media-data:/media-data
+      - web-files:/web-files:ro
+    deploy: { replicas: 2 }
+    # Longer than the server takes to finish open work and move its connections.
+    stop_grace_period: 30s
+    depends_on:
+      setup: { condition: service_completed_successfully }
+      valkey: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - --eval
+        - "fetch('http://127.0.0.1:3000/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Migrates as the owner of the tables, sets the passwords of the other roles and adds demo content.
+  # Also keeps the files of the web app for tabs that are still open when a new version starts.
+  # Runs on every start and never changes existing data.
+  setup: &setup
+    <<: *app
+    mem_limit: 1g
+    memswap_limit: 1g
+    environment:
+      ZUKUMI_ENV: ${ZUKUMI_ENV:-local}
+      DATABASE_URL: postgres://zukumi@postgres:5432/zukumi
+      DATABASE_PASSWORD_FILE: /credentials/password
+      APPLICATION_PASSWORD_FILE: /application-credentials/password
+      KEEPER_PASSWORD_FILE: /keeper-credentials/password
+      AUDIT_MONTHS: ${AUDIT_MONTHS:-12}
+      WEB_FILES_DIRECTORY: /web-files
+    volumes:
+      - postgres-credentials:/credentials:ro
+      - application-credentials:/application-credentials:ro
+      - keeper-credentials:/keeper-credentials:ro
+      - web-files:/web-files
+    command: [apps/server/dist/migrate.js]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # The same once more when every server is a new one. Until then, old ones may have changed something
+  # without knowing the new tables. Without anything to catch up on, it ends at once.
+  settle:
+    <<: *setup
+    depends_on:
+      server: { condition: service_healthy }
+
+  # Deletes for good, by order and by period. Only this role may do so, and only one runs at a time.
+  keeper:
+    <<: *app
+    mem_limit: 1g
+    memswap_limit: 1g
+    restart: on-failure:5
+    environment:
+      DATABASE_URL: postgres://zukumi_keeper@postgres:5432/zukumi
+      DATABASE_PASSWORD_FILE: /keeper-credentials/password
+      MEDIA_DIRECTORY: /media-data
+    volumes:
+      - keeper-credentials:/keeper-credentials:ro
+      - media-data:/media-data
+    command: [apps/server/dist/keeper.js]
+    stop_grace_period: 30s
+    depends_on:
+      settle: { condition: service_completed_successfully }
+
+  postgres:
+    <<: *hardened
+    image: postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    mem_limit: 2g
+    memswap_limit: 2g
+    # Needed to start as root, create the passwords and continue as an ordinary user.
+    cap_add: [SETGID, SETUID]
+    entrypoint: [/bin/sh, -ec]
+    # Messages, details and statements of failed queries can contain what people wrote. The server
+    # logs the error code instead, so connections only log from the level "log" upwards.
+    command:
+      - |
+        for directory in /credentials /application-credentials /keeper-credentials; do
+          if [ ! -s "$$directory/password" ]; then
+            od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$$directory/password.new"
+            mv "$$directory/password.new" "$$directory/password"
+          fi
+        done
+        exec gosu postgres docker-entrypoint.sh postgres \
+          -c log_min_messages=warning,backend:log \
+          -c log_min_error_statement=panic \
+          -c log_error_verbosity=terse \
+          -c log_parameter_max_length=0 \
+          -c log_parameter_max_length_on_error=0
+    tmpfs: [/tmp, '/run/postgresql:uid=70,gid=70']
+    environment:
+      POSTGRES_USER: zukumi
+      POSTGRES_PASSWORD_FILE: /credentials/password
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - postgres-credentials:/credentials
+      - application-credentials:/application-credentials
+      - keeper-credentials:/keeper-credentials
+    networks: [internal]
+    healthcheck:
+      test: [CMD, pg_isready, --host=127.0.0.1, --username=zukumi]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Carries hints only and stores nothing.
+  valkey:
+    <<: *hardened
+    image: valkey/valkey:9.1.5-alpine@sha256:c2047d12bffb8c00e1aafbb2b64322250bc3ca09a3da7e0cb740d678969e94bc
+    # Twice of what it may store, for its connections.
+    mem_limit: 512m
+    memswap_limit: 512m
+    # Needed to start as root, create the password and continue as an ordinary user.
+    cap_add: [SETGID, SETUID]
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        if [ ! -s /credentials/password ]; then
+          od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > /credentials/password.new
+          mv /credentials/password.new /credentials/password
+        fi
+        echo "requirepass $$(cat /credentials/password)" > /tmp/valkey.conf
+        exec docker-entrypoint.sh valkey-server /tmp/valkey.conf --save '' --appendonly no --maxmemory 256mb
+    tmpfs: [/tmp]
+    volumes: ['valkey-credentials:/credentials']
+    networks: [internal]
+    healthcheck:
+      test:
+        [CMD-SHELL, 'REDISCLI_AUTH=$$(cat /credentials/password) valkey-cli ping | grep -q PONG']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+networks:
+  # Without a way to the outside.
+  internal:
+    internal: true
+  published:
+
+volumes:
+  postgres-data:
+  postgres-credentials:
+  application-credentials:
+  keeper-credentials:
+  valkey-credentials:
+  media-data:
+  web-files:

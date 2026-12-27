@@ -1,0 +1,8 @@
+# Adds a way for the measurement to fill the database. Only for this throwaway stack: it listens on the
+# own machine, holds invented content and disappears with its volumes.
+services:
+  postgres:
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports: ['127.0.0.1::5432']
+    networks: [internal, published]

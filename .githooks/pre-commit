@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuses a commit that contains something which must not become public.
+exec node scripts/check-publish.ts staged

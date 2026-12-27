@@ -1,0 +1,364 @@
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  completeObject,
+  copyObjects,
+  idSchema,
+  isGuest,
+  layerOrder,
+  limits,
+  standaloneCopies,
+  withContent,
+  withoutHidden,
+  type AgendaStep,
+  type BoardObject,
+  type Id,
+  type InsertedTemplate,
+  type OwnTemplate,
+  type Page,
+  type TemplateAudience,
+  type TemplateSave,
+} from '@zukumi/model';
+import { type Expression, type ExpressionBuilder, type SqlBool } from 'kysely';
+import { z } from 'zod';
+import { BoardAccess } from '../access/board-access.ts';
+import { AuditLog } from '../audit/audit-log.ts';
+import type { Clock } from '../clock.ts';
+import { copiedAgenda } from '../copies/copied-agenda.ts';
+import { InTurn } from '../copies/in-turn.ts';
+import type { Database, Tables } from '../database/database.ts';
+import { Documents } from '../document/documents.ts';
+import { decodeCursor, toPage } from '../http/cursor.ts';
+import { ProblemException } from '../http/problem.ts';
+import { isAdministrator } from '../identity/roles.ts';
+import type { Session } from '../identity/sessions.ts';
+import { type AddPictures, Media } from '../media/media.ts';
+import { hasAnonymous } from '../object-info/record-marks.ts';
+import { refuseDuringRound } from '../rounds/round-store.ts';
+import { CLOCK, DATABASE } from '../tokens.ts';
+import { hiddenIds } from '../withheld/withheld-store.ts';
+import { stepsOf } from '../workshop/workshop-store.ts';
+import { TemplateInsertion } from './template-insertion.ts';
+
+const positionSchema = z.object({ name: z.string(), id: idSchema });
+
+interface Content {
+  readonly objects: readonly BoardObject[];
+  readonly steps: readonly AgendaStep[];
+}
+
+/** Templates people have saved from their boards. Guests neither make nor see them. */
+@Injectable()
+export class OwnTemplates {
+  private readonly turns = new InTurn();
+
+  constructor(
+    @Inject(DATABASE) private readonly database: Database,
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(BoardAccess) private readonly access: BoardAccess,
+    @Inject(Documents) private readonly documents: Documents,
+    @Inject(Media) private readonly media: Media,
+    @Inject(TemplateInsertion) private readonly insertion: TemplateInsertion,
+    @Inject(AuditLog) private readonly auditLog: AuditLog,
+  ) {}
+
+  /** Those of the person, of their teams and of the organization, by name. */
+  async list(session: Session, cursor: string | undefined): Promise<Page<OwnTemplate>> {
+    const after = decodeCursor(positionSchema, cursor);
+    const rows = await this.visibleTo(session)
+      .$if(after !== null, (query) =>
+        query.where((where) =>
+          where.or([
+            where('template.name', '>', after?.name ?? ''),
+            where.and([
+              where('template.name', '=', after?.name ?? ''),
+              where('template.id', '>', after?.id ?? ''),
+            ]),
+          ]),
+        ),
+      )
+      .orderBy('template.name')
+      .orderBy('template.id')
+      .limit(limits.templatesPerPage + 1)
+      .execute();
+    return toPage(
+      rows,
+      limits.templatesPerPage,
+      (row) => describe(row, session),
+      ({ name, id }) => ({ name, id }),
+    );
+  }
+
+  /**
+   * Takes nothing along that says who has worked on the board or what is hidden there. Repeated with
+   * the same key, it only answers once more.
+   */
+  save(session: Session, key: Id, wanted: TemplateSave): Promise<OwnTemplate> {
+    return this.turns.during(session.person.id, () => this.saveNext(session, key, wanted));
+  }
+
+  private async saveNext(
+    session: Session,
+    key: Id,
+    { board, frame, name, audience }: TemplateSave,
+  ): Promise<OwnTemplate> {
+    const { person, role, organization } = session;
+    if (isGuest(role)) throw new ProblemException('forbidden');
+    const earlier = await this.savedBefore(session, key);
+    if (earlier !== null) return earlier;
+    await this.access.requireLasting(board, person.id, 'save_template');
+    await requireSayOver(this.database, session, audience);
+    await this.requireRoomFor(session, audience);
+
+    const { objects, steps } = await this.contentOf(board, frame);
+    const copy = copyObjects(objects, { newId: randomUUID, people: 'left_out' });
+    if (copy.objects.length === 0) throw new ProblemException('invalid_request');
+    const id = randomUUID();
+    const known = new Map(copy.objects.map((object) => [object.id, object]));
+    const shown = layerOrder(copy.objects).slice(-limits.previewObjects);
+    const create = (addImages: AddPictures) =>
+      this.access.change(board, person.id, 'save_template', async (transaction) => {
+        await this.access.requireLasting(board, person.id, 'save_template', transaction);
+        // Copying the pictures takes a while, and the right may have gone meanwhile.
+        await requireSayOver(transaction, session, audience);
+        const saved = await transaction
+          .insertInto('template')
+          .values({
+            id,
+            organization_id: organization,
+            owner_id: audience.type === 'personal' ? person.id : null,
+            team_id: audience.type === 'team' ? audience.team : null,
+            created_by: person.id,
+            creation_key: key,
+            created_at: this.clock.now(),
+            name,
+            objects: JSON.stringify(copy.objects),
+            preview: JSON.stringify(standaloneCopies(shown, (object) => known.get(object))),
+            steps: JSON.stringify(copiedAgenda(steps, copy.ids)),
+            allows_assigning: await allowsAssigning(transaction, board),
+            has_anonymous: await hasAnonymous(transaction, board, objects),
+          })
+          .onConflict((conflict) => conflict.columns(['created_by', 'creation_key']).doNothing())
+          .returning('id')
+          .executeTakeFirst();
+        if (saved === undefined) return null;
+        await addImages(transaction);
+        return id;
+      });
+    await this.media.copyToTemplate(board, id, copy.images, create);
+    // On another instance, a request with the same key may have been faster.
+    const template = await this.savedBefore(session, key);
+    if (template === null) throw new ProblemException('not_found');
+    return template;
+  }
+
+  async delete(session: Session, template: Id): Promise<void> {
+    const row = await this.visibleTo(session)
+      .where('template.id', '=', template)
+      .executeTakeFirst();
+    if (row === undefined) throw new ProblemException('not_found');
+    if (!mayDelete(row, session)) throw new ProblemException('forbidden');
+    await this.database.transaction().execute(async (transaction) => {
+      const gone = await transaction
+        .deleteFrom('template')
+        .where('id', '=', template)
+        .returning('team_id as team')
+        .executeTakeFirst();
+      // Nobody else could use a personal one.
+      if (gone === undefined || row.owner !== null) return;
+      await this.auditLog.record(transaction, {
+        actor: session.person.id,
+        action: 'template.deleted',
+        target:
+          gone.team === null
+            ? { type: 'organization', id: session.organization }
+            : { type: 'team', id: gone.team },
+        before: { type: 'template', id: template },
+      });
+    });
+  }
+
+  async insert(board: Id, session: Session, key: Id, template: Id): Promise<InsertedTemplate> {
+    // Whoever may not change the board does not learn whether there is such a template.
+    await this.access.require(board, session.person.id, 'edit_objects');
+    if (isGuest(session.role)) throw new ProblemException('forbidden');
+    const row = await this.visibleTo(session)
+      .select([
+        'template.objects',
+        'template.steps',
+        'template.allows_assigning',
+        'template.has_anonymous',
+      ])
+      .where('template.id', '=', template)
+      .executeTakeFirst();
+    if (row === undefined) throw new ProblemException('not_found');
+    const content = {
+      objects: row.objects.map(completeObject),
+      steps: row.steps,
+      allowsAssigning: row.allows_assigning,
+      hasAnonymous: row.has_anonymous,
+    };
+    return this.insertion.insert(
+      board,
+      session,
+      key,
+      () => content,
+      (images, insert) => this.media.copyFromTemplate(template, board, images, insert),
+    );
+  }
+
+  private async contentOf(board: Id, frame: Id | null): Promise<Content> {
+    const all = await this.documents.read(board, ({ objects }) => new Map(objects));
+    // Asked after reading, so that nothing is taken along that was hidden in between.
+    await refuseDuringRound(this.database, board, this.clock.now());
+    const visible = withoutHidden([...all.values()], await hiddenIds(this.database, board));
+    const steps = await stepsOf(this.database, board);
+    if (frame === null) return { objects: visible, steps };
+    if (visible.find(({ id }) => id === frame)?.kind !== 'frame') {
+      throw new ProblemException('not_found');
+    }
+    const known = new Map(visible.map((object) => [object.id, object]));
+    const within = withContent([frame], {
+      size: known.size,
+      get: (id) => known.get(id),
+      ids: () => known.keys(),
+    });
+    return {
+      objects: visible.filter(({ id }) => within.has(id)),
+      steps: steps.filter((step) => step.frame !== null && within.has(step.frame)),
+    };
+  }
+
+  private async requireRoomFor(session: Session, audience: TemplateAudience): Promise<void> {
+    const { person, organization } = session;
+    // Two requests at the same moment can exceed the limit by one, which does no harm.
+    const { count } = await this.database
+      .selectFrom('template')
+      .select(({ fn }) => fn.countAll<number>().as('count'))
+      .where('organization_id', '=', organization)
+      .where((where) =>
+        audience.type === 'personal'
+          ? where('owner_id', '=', person.id)
+          : where.and([
+              where('owner_id', 'is', null),
+              audience.type === 'team'
+                ? where('team_id', '=', audience.team)
+                : where('team_id', 'is', null),
+            ]),
+      )
+      .executeTakeFirstOrThrow();
+    if (count >= limits.templatesPerAudience) throw new ProblemException('too_many_templates');
+  }
+
+  private async savedBefore(session: Session, key: Id): Promise<OwnTemplate | null> {
+    const row = await this.visibleTo(session)
+      .where('template.created_by', '=', session.person.id)
+      .where('template.creation_key', '=', key)
+      .executeTakeFirst();
+    return row === undefined ? null : describe(row, session);
+  }
+
+  private visibleTo({ person, role, organization }: Session) {
+    return this.database
+      .selectFrom('template')
+      .leftJoin('team', 'team.id', 'template.team_id')
+      .leftJoin('team_member as member', (join) =>
+        join
+          .onRef('member.team_id', '=', 'template.team_id')
+          .on('member.account_id', '=', person.id),
+      )
+      .select([
+        'template.id',
+        'template.name',
+        'template.owner_id as owner',
+        'template.created_by as creator',
+        'template.preview',
+        'team.name as team',
+        'member.role as teamRole',
+      ])
+      .where('template.organization_id', '=', organization)
+      .where((where) => (isGuest(role) ? where.lit(false) : isFor(where, person.id)));
+  }
+}
+
+/** Whether the person may give templates to these people right now, whatever the session says. */
+async function requireSayOver(
+  database: Database,
+  { person }: Session,
+  audience: TemplateAudience,
+): Promise<void> {
+  const { role } = await database
+    .selectFrom('account')
+    .select('role')
+    .where('id', '=', person.id)
+    .executeTakeFirstOrThrow();
+  const isRefused = audience.type === 'organization' ? !isAdministrator(role) : isGuest(role);
+  if (isRefused) throw new ProblemException('forbidden');
+  if (audience.type !== 'team') return;
+  const member = await database
+    .selectFrom('team')
+    .innerJoin('team_member as member', 'member.team_id', 'team.id')
+    .select('member.role')
+    .where('team.id', '=', audience.team)
+    .where('member.account_id', '=', person.id)
+    // The team must not disappear before the template is in it. Whoever changes its members goes on.
+    .forKeyShare('team')
+    .executeTakeFirst();
+  if (member === undefined) throw new ProblemException('not_found');
+  if (member.role === 'guest') throw new ProblemException('forbidden');
+}
+
+async function allowsAssigning(database: Database, board: Id): Promise<boolean> {
+  const { allows_assigning: isAllowed } = await database
+    .selectFrom('board')
+    .select('allows_assigning')
+    .where('id', '=', board)
+    .executeTakeFirstOrThrow();
+  return isAllowed;
+}
+
+type VisibleTables = Tables & {
+  readonly member: { readonly role: Tables['team_member']['role'] | null };
+};
+
+function isFor(
+  where: ExpressionBuilder<VisibleTables, 'template' | 'member'>,
+  person: Id,
+): Expression<SqlBool> {
+  return where.or([
+    where('template.owner_id', '=', person),
+    where('member.role', 'in', ['owner', 'admin', 'member']),
+    where.and([where('template.owner_id', 'is', null), where('template.team_id', 'is', null)]),
+  ]);
+}
+
+interface VisibleTemplate {
+  readonly id: Id;
+  readonly name: string;
+  readonly owner: Id | null;
+  readonly creator: Id;
+  readonly preview: BoardObject[];
+  readonly team: string | null;
+  readonly teamRole: string | null;
+}
+
+function describe(row: VisibleTemplate, session: Session): OwnTemplate {
+  return {
+    id: row.id,
+    name: row.name,
+    audience:
+      row.team === null
+        ? { type: row.owner === null ? 'organization' : 'personal' }
+        : { type: 'team', name: row.team },
+    mayDelete: mayDelete(row, session),
+    objects: row.preview.map(completeObject),
+  };
+}
+
+function mayDelete(
+  { creator, owner, team, teamRole }: VisibleTemplate,
+  { person, role }: Session,
+): boolean {
+  if (creator === person.id || owner === person.id) return true;
+  return team === null ? isAdministrator(role) : teamRole === 'owner' || teamRole === 'admin';
+}
