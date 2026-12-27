@@ -29,7 +29,7 @@
   "scripts": {
     "generate": "pnpm --filter @zukumi/design generate",
     "format": "prettier --write .",
-    "lint": "eslint . --max-warnings 0",
+    "lint": "node --max-old-space-size=5120 node_modules/eslint/bin/eslint.js . --max-warnings 0",
     "typecheck": "tsc && pnpm --recursive typecheck",
     "check:rules": "pnpm --filter @zukumi/design check:tokens && node scripts/check-boundaries.ts && node scripts/check-translations.ts && node scripts/check-raw-values.ts && node scripts/check-licenses.ts && node scripts/check-doc-links.ts && node scripts/check-publish.ts files && node scripts/check-requirements.ts",
     "test": "vitest run",
