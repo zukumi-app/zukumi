@@ -8,6 +8,7 @@ const storage = {
   load: vi.fn<UploadPorts['storage']['load']>(),
   save: vi.fn<UploadPorts['storage']['save']>(),
   has: vi.fn<UploadPorts['storage']['has']>(),
+  remember: vi.fn<UploadPorts['storage']['remember']>(),
   remove: vi.fn<UploadPorts['storage']['remove']>(),
   close: vi.fn<UploadPorts['storage']['close']>(),
 };
@@ -23,6 +24,7 @@ beforeEach(() => {
   storage.load.mockResolvedValue();
   storage.save.mockResolvedValue();
   storage.has.mockResolvedValue(false);
+  storage.remember.mockResolvedValue();
   storage.remove.mockResolvedValue();
   send.mockImplementation(({ media }) => Promise.resolve(storedAs(media)));
   place.mockReturnValue(true);
@@ -149,6 +151,82 @@ it('OBJ-07: with a second object refused only later should bring back that one a
 
   expect(isSent).toBe(true);
   expect(place.mock.lastCall?.[2]).toEqual([{ type: 'replace', object: 'copy' }]);
+});
+
+/** Keeps what is saved, also for the next visit. */
+function keepPictures(): void {
+  const kept = new Map<Id, WaitingPicture>();
+  storage.save.mockImplementation((saved) => {
+    kept.set(saved.media, saved);
+    return Promise.resolve();
+  });
+  storage.remember.mockImplementation((media, refused) => {
+    const saved = kept.get(media);
+    if (saved !== undefined) kept.set(media, { ...saved, refused });
+    return Promise.resolve();
+  });
+  storage.load.mockImplementation((found) => {
+    for (const saved of kept.values()) found(saved);
+    return Promise.resolve();
+  });
+}
+
+it('OBJ-07: with the page closed while a lost picture is sent again should bring every object back on the next visit', async () => {
+  keepPictures();
+  const [before, moved] = [open(), { ...box, x: 100 }];
+  await before.add(picture('a'));
+  await settle();
+  send.mockImplementationOnce(() => new Promise(() => undefined));
+  await before.sendAgain({ media: 'a', object: 'object-a', box });
+  await before.sendAgain({ media: 'a', object: 'copy', box: moved });
+  before.stop();
+  const placedBefore = place.mock.calls.length;
+
+  await open().start();
+  await settle();
+
+  expect(placedBefore).toBe(1);
+  expect(place).toHaveBeenCalledTimes(2);
+  expect(place.mock.lastCall?.[2]).toEqual([
+    { type: 'new', object: 'object-a', box },
+    { type: 'new', object: 'copy', box: moved },
+  ]);
+});
+
+it('OBJ-07: with every object back but not confirmed should not bring them back again on the next visit', async () => {
+  keepPictures();
+  const before = open();
+  await before.add(picture('a'));
+  await settle();
+  await before.sendAgain({ media: 'a', object: 'copy', box });
+  await settle();
+  before.stop();
+
+  await open().start();
+  await settle();
+
+  expect(place).toHaveBeenCalledTimes(3);
+  expect(place.mock.lastCall?.[2]).toEqual([]);
+});
+
+it('OBJ-07: with an object refused before the picture is loaded should bring it back with those of the last visit', async () => {
+  const earlier = { type: 'new' as const, object: 'object-a', box };
+  let find: ((found: WaitingPicture) => void) | undefined;
+  storage.has.mockResolvedValue(true);
+  storage.load.mockImplementation((found) => {
+    find = found;
+    return Promise.resolve();
+  });
+  const uploads = open();
+  await uploads.start();
+  await uploads.sendAgain({ media: 'a', object: 'copy', box: null });
+
+  find?.({ ...picture('a'), refused: [earlier] });
+  await settle();
+
+  const all = [earlier, { type: 'replace', object: 'copy' }];
+  expect(storage.remember.mock.calls[0]).toEqual(['a', all]);
+  expect(place.mock.lastCall?.[2]).toEqual(all);
 });
 
 it('with a picture that is not here any more should say so', async () => {

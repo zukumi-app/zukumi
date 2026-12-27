@@ -227,6 +227,7 @@ export { captionFieldsOf, captionsOf, withoutCaption, type Caption } from './cap
 export {
   baseDefaults,
   entriesOf,
+  toCoordinate,
   type BaseProps,
   type KindAbilities,
   type KindDefinition,

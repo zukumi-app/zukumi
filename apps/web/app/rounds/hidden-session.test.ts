@@ -5,6 +5,7 @@ import {
   plainText,
   type Id,
   type Operation,
+  type Point,
   type RichText,
   type RoundInfo,
   type WritableProps,
@@ -104,6 +105,17 @@ function shapeProps(change: Partial<WritableProps<'shape'>> = {}): WritableProps
 
 function stackProps(): WritableProps<'stack'> {
   return { ...kinds.stack.defaults(), x: 400, y: 300, order: 'V00001' };
+}
+
+function stackWith(notes: readonly Id[], place: Point): Operation[] {
+  const stack = newId();
+  return [
+    { op: 'create', object: stack, kind: 'stack', props: { ...stackProps(), ...place } },
+    ...notes.map((object) => ({
+      ...{ op: 'create' as const, object, kind: 'note' as const },
+      props: noteProps({ parent: stack }),
+    })),
+  ];
 }
 
 function write(session: BoardSession, object: Id, text: string): void {
@@ -357,6 +369,45 @@ it('WRK-05 AK3: with a stack copied during a round should not show others an emp
     { x: 420, y: 320 },
   ]);
 });
+
+/** Where the notes of a stack lie that is copied there. */
+const edges = [
+  ['left', { x: -10_000_000, y: 300 }, { x: -9_999_980, y: 320 }],
+  ['top', { x: 400, y: -10_000_000 }, { x: 420, y: -9_999_980 }],
+  ['right', { x: 9_999_990, y: 300 }, { x: 10_000_000, y: 320 }],
+  ['bottom', { x: 400, y: 9_999_990 }, { x: 420, y: 10_000_000 }],
+] as const;
+
+it.each(edges)(
+  'WRK-05 AK3: with a stack copied to the %s edge of the board during a round should keep all its notes on the board',
+  async (_edge, place, next) => {
+    const { session } = await openMira();
+    begin();
+    const notes = [newId(), newId()];
+
+    session.perform({ operations: stackWith(notes, place) });
+    await pass();
+
+    expect(notes.map((note) => session.view.get(note)?.props)).toMatchObject([place, next]);
+    expect([...rounds.saved.values()].map((note) => note.place)).toEqual([place, next]);
+  },
+);
+
+it.each(edges)(
+  'WRK-05 AK3: with a stack at the %s edge of the board the round has overtaken should keep all its notes on the board',
+  async (_edge, place, next) => {
+    const { session } = await openMira();
+    server.rules = [lockedByRound];
+    const notes = [newId(), newId()];
+
+    session.perform({ operations: stackWith(notes, place) });
+    begin();
+    await pass(1_000);
+
+    expect(notes.map((note) => session.view.get(note)?.props)).toMatchObject([place, next]);
+    expect([...rounds.saved.values()].map((note) => note.place)).toEqual([place, next]);
+  },
+);
 
 it('WRK-05 AK3: with a stack the round has overtaken should not show others an empty one', async () => {
   const { session } = await openMira();
@@ -635,6 +686,102 @@ it('WRK-05 AK3: with the server refusing the late note for good should keep its 
   expect(server.board.entries).toHaveLength(sent);
 });
 
+/** The browser takes everything but texts to keep. */
+function refuseTexts({ queue }: TestTab): void {
+  const save = queue.save.bind(queue);
+  vi.spyOn(queue, 'save').mockImplementation((change) =>
+    change.keep === undefined ? save(change) : Promise.reject(new Error('The disk is full')),
+  );
+}
+
+it('WRK-05 AK3: with the text of a refused late note impossible to store should leave the note in the browser', async () => {
+  const tab = await openMira();
+  begin({ names: 'anonymous' });
+  await comeLate(tab, () => {
+    write(tab.session, createNote(tab.session), 'a day late');
+  });
+  const [late] = tab.session.state.lateNotes;
+  refuseTexts(tab);
+
+  if (late !== undefined) tab.session.keepLate(late);
+  await pass();
+
+  expect(tab.events.storageFailed).toHaveBeenCalledOnce();
+  expect(tab.session.state).toMatchObject({
+    lateNotes: [],
+    keptTexts: [{ content: richText('a day late') }],
+  });
+  expect([...tab.hiddenNotes.notes.values()]).toMatchObject([
+    { draft: { content: richText('a day late') } },
+  ]);
+});
+
+it('WRK-06 AK2: with a revealed note deleted meanwhile and its text impossible to store should leave the note in the browser', async () => {
+  const tab = await openMira();
+  begin();
+  const note = createNote(tab.session);
+  write(tab.session, note, 'first');
+  await pass();
+  server.disconnect();
+  write(tab.session, note, 'second');
+  reveal();
+  await pass(2_000);
+  server.board.change(0, [{ op: 'delete', object: note }]);
+  refuseTexts(tab);
+
+  server.isReachable = true;
+  tab.session.reconnect();
+  await pass();
+
+  expect(tab.session.state.keptTexts).toMatchObject([
+    { cause: 'deleted', content: richText('second') },
+  ]);
+  expect([...tab.hiddenNotes.notes.values()]).toMatchObject([
+    { draft: { content: richText('second') } },
+  ]);
+});
+
+it('WRK-06 AK2: with a late version to take the place of the revealed one impossible to store should leave the note in the browser', async () => {
+  const tab = await openMira();
+  begin();
+  const note = createNote(tab.session);
+  write(tab.session, note, 'first');
+  await pass();
+
+  await comeLate(tab, () => {
+    write(tab.session, note, 'second');
+    vi.spyOn(tab.queue, 'save').mockRejectedValue(new Error('The disk is full'));
+  });
+  await vi.dynamicImportSettled();
+  await pass();
+
+  expect(textOf(tab.session, note)).toBe('second');
+  expect([...tab.hiddenNotes.notes.values()]).toMatchObject([
+    { draft: { content: richText('second') } },
+  ]);
+});
+
+it('WRK-06 AK2: with a late note added although the answer was lost should know that it is on the board', async () => {
+  const [tab, other] = [await openMira(), await openJonas()];
+  begin({ names: 'withheld' });
+  await comeLate(tab, () => {
+    write(tab.session, createNote(tab.session), 'too late');
+  });
+  const [late] = tab.session.state.lateNotes;
+  if (late === undefined || late.addedAs === null) throw new Error('Nobody has been asked');
+  const before = tab.session.isAdded(late);
+  await pass(2_000);
+  other.session.reconnect();
+  await pass(2_000);
+
+  other.session.perform({
+    operations: [{ op: 'create', object: late.addedAs, kind: 'note', props: noteProps() }],
+  });
+  await pass();
+
+  expect([before, tab.session.isAdded(late)]).toEqual([false, true]);
+});
+
 it('with an empty note after the reveal should drop it without asking', async () => {
   const tab = await openMira();
   begin();
@@ -808,6 +955,25 @@ it('with a note the server refuses should keep its text', async () => {
     { cause: 'limit_reached', content: richText('one too many') },
   ]);
 });
+
+it.each([
+  ['its text stored', () => undefined, 0],
+  ['its text impossible to store', refuseTexts, 1],
+])(
+  'WRK-05 AK3: with a note the server refuses and %s should have it in one place at least',
+  async (_case, prepare, left) => {
+    const tab = await openMira();
+    begin();
+    prepare(tab);
+    rounds.answer = () => ({ status: 'limit_reached' });
+
+    write(tab.session, createNote(tab.session), 'one too many');
+    await pass();
+
+    expect(tab.session.state.keptTexts).toMatchObject([{ content: richText('one too many') }]);
+    expect(tab.hiddenNotes.notes.size).toBe(left);
+  },
+);
 
 it('WRK-06 AK2: with two new notes after the reveal should ask about both', async () => {
   const tab = await openMira();

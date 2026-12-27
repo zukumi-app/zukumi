@@ -115,6 +115,8 @@ it('Q-31: with a link ending while a guest writes should close the board within 
   const late = writing.submittedFrom(expiresAt);
   expect(late.length).toBeGreaterThan(0);
   expect(await savedAmong(late)).toEqual([]);
+  // Nor may it keep any that it got before, but wrote long after it.
+  expect(await entriesSavedAfter(expiresAt + 100)).toEqual([]);
 });
 
 it('Q-31: with a link ending while a change waits for its turn should not save it', async () => {
@@ -228,6 +230,17 @@ function savedAmong(transactions: readonly Id[]): Promise<Id[]> {
       return rows.map((row) => row.transaction_id);
     });
   });
+}
+
+function entriesSavedAfter(time: number): Promise<unknown[]> {
+  return inDatabase((database) =>
+    database
+      .selectFrom('board_entry')
+      .select(['seq', 'created_at'])
+      .where('board_id', '=', board)
+      .where('created_at', '>', new Date(time))
+      .execute(),
+  );
 }
 
 /** Both times are taken under the lock of the board, so they are in the order in which it happened. */

@@ -76,7 +76,7 @@ export class AccessRequests {
     if (rights.get(person)?.right !== 'none') return;
     await this.database.transaction().execute(async (transaction) => {
       let deciders: readonly { readonly account: Id }[] = [];
-      for (const find of [invitedWithFullAccess, ownersOf, administratorsOfTeam]) {
+      for (const find of [invitedWithFullAccess, ownersOf, administratorsOfTeam, membersOf]) {
         deciders = await this.entitledAmong(transaction, board, await find(transaction, board));
         if (deciders.length > 0) break;
       }
@@ -211,6 +211,25 @@ function administratorsOfTeam(database: Database, board: Id): Promise<{ account:
     .where('member.role', '=', 'admin')
     .where('board.id', '=', board)
     .where('board.trashed_at', 'is', null)
+    .execute();
+}
+
+/** Of the team or the project. What they may do comes from the default of the board or the project. */
+function membersOf(database: Database, board: Id): Promise<{ account: Id }[]> {
+  return database
+    .selectFrom('board')
+    .innerJoin('team_member as member', 'member.team_id', 'board.team_id')
+    .select('member.account_id as account')
+    .where('board.id', '=', board)
+    .where('board.trashed_at', 'is', null)
+    .union(
+      database
+        .selectFrom('board')
+        .innerJoin('project_access as entry', 'entry.project_id', 'board.project_id')
+        .select('entry.account_id as account')
+        .where('board.id', '=', board)
+        .where('board.trashed_at', 'is', null),
+    )
     .execute();
 }
 

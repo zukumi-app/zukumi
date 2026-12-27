@@ -14,6 +14,7 @@ import {
 import { sql, type RawBuilder } from 'kysely';
 import { z } from 'zod';
 import { BoardAccess } from '../access/board-access.ts';
+import { hasRight } from '../access/may-read.ts';
 import type { Clock } from '../clock.ts';
 import type { Database } from '../database/database.ts';
 import { decodeCursor, toPage } from '../http/cursor.ts';
@@ -237,7 +238,7 @@ export class Notifications {
               board.or([
                 this.access.isReadable(board, person),
                 board.and([
-                  nobodyDecidesFor(person),
+                  nobodyDecidesFor(person, this.clock.now()),
                   // Whoever has got access in another way asks for nothing any more.
                   board.not(this.access.isReadable(board, sql.ref<Id>('notification.actor_id'))),
                 ]),
@@ -260,10 +261,10 @@ export class Notifications {
 }
 
 /**
- * For the administration: an open request at a board of a team in which nobody can decide any more. It
- * is gone as soon as the team has somebody again.
+ * For the administration: an open request at a board of a team about which nobody can decide any more.
+ * It is gone as soon as somebody can again.
  */
-function nobodyDecidesFor(person: Id): RawBuilder<boolean> {
+function nobodyDecidesFor(person: Id, now: Date): RawBuilder<boolean> {
   return sql<boolean>`(
     notification.kind = 'access_requested'
     and board.team_id is not null
@@ -277,11 +278,14 @@ function nobodyDecidesFor(person: Id): RawBuilder<boolean> {
       where board_id = board.id and account_id = notification.actor_id and answered_at is null
     )
     and not exists (
-      select from team_member as member join account on account.id = member.account_id
-      where member.team_id = board.team_id
-        and member.role in ('owner', 'admin')
-        and account.role <> 'guest'
-        and account.blocked_at is null
+      select from account as decider
+      where decider.blocked_at is null
+        and decider.id in (
+          select account_id from team_member where team_id = board.team_id
+          union all select account_id from board_access where board_id = board.id
+          union all select account_id from project_access where project_id = board.project_id
+        )
+        and ${hasRight(sql.ref('decider.id'), 'full', sql`false`, now)}
     )
   )`;
 }

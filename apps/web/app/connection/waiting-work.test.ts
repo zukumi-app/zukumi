@@ -51,6 +51,17 @@ it('ZUG-03 AK1: with a copy of a stored change should count it once, and one tha
   browser.copy(['pia', 'garden', 'queue', 'tab', 1], change('two'));
   browser.copy(['pia', 'garden', 'texts', 'text'], { at: 1 });
 
+  expect(await countWaiting('pia')).toBe(2 + 1);
+});
+
+it('ZUG-03 AK1: with kept texts should count those of this person on all boards, each once', async () => {
+  await database.texts.put({ at: 1 }, ['pia', 'garden', 'stored']);
+  await database.texts.put({ at: 1 }, ['pia', 'kitchen', 'given up']);
+  await database.texts.put({ at: 1 }, ['mira', 'garden', 'other']);
+  browser.copy(['pia', 'garden', 'texts', 'stored'], { at: 1 });
+  browser.copy(['pia', 'garden', 'texts', 'copied'], { at: 1 });
+  browser.copy(['pia', 'kitchen', 'texts', 'given up'], { removed: 'given up' });
+
   expect(await countWaiting('pia')).toBe(2);
 });
 

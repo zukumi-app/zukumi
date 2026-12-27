@@ -207,6 +207,8 @@ export class BoardSession {
   #textTools: TextTools | null = null;
   #epoch: Id | null = null;
   #saving: Promise<void> = Promise.resolve();
+  /** Whether the browser has stored the latest change of the queue. */
+  #stored: Promise<boolean> = Promise.resolve(true);
   #lostAt: number | null = null;
   #wasOffline = false;
   #presence: Presence = idle;
@@ -313,7 +315,7 @@ export class BoardSession {
         this.#connection.send({ type: 'hidden_note', note });
       },
       store: (change) => {
-        this.#saveNext(() => this.#ports.hiddenStorage.save(change));
+        void this.#saveNext(() => this.#ports.hiddenStorage.save(change));
         this.#update({});
       },
       changed: (ids) => {
@@ -324,6 +326,7 @@ export class BoardSession {
       },
       refused: (text, cause) => {
         this.keepText(text, cause);
+        this.#forgetOnceStored(text.object);
       },
       rejected: (cause) => {
         this.#events.rejected(cause);
@@ -535,14 +538,35 @@ export class BoardSession {
 
   /** The person has decided about a hidden note that came after the reveal. */
   forgetLate(id: Id): void {
+    this.#stopAsking(id);
+    void this.#saveNext(() => this.#ports.hiddenStorage.save({ remove: [id] }));
+  }
+
+  #stopAsking(id: Id): void {
     this.#update({ lateNotes: this.state.lateNotes.filter(({ draft }) => draft.id !== id) });
-    this.#saveNext(() => this.#ports.hiddenStorage.save({ remove: [id] }));
+  }
+
+  /** The text of the hidden note has gone to the queue. Until it is safe there, the note stays. */
+  #forgetOnceStored(id: Id): void {
+    const isStored = this.#stored;
+    this.#stopAsking(id);
+    void this.#saveNext(async () => {
+      if (!(await isStored)) return;
+      // The person may have gone on writing meanwhile.
+      if (this.#hidden?.waiting.includes(id) === true) return;
+      await this.#ports.hiddenStorage.save({ remove: [id] });
+    });
+  }
+
+  /** Whether an earlier attempt has put the late note on the board, although its answer was lost. */
+  isAdded({ addedAs }: StoredHiddenNote): boolean {
+    return addedAs !== null && this.view.get(addedAs) !== undefined;
   }
 
   /** The server no longer takes the note, so the person can only keep its text. */
   keepLate({ draft: { id, content } }: StoredHiddenNote): void {
     if (content !== null) this.keepText({ object: id, field: 'text', content }, 'too_late');
-    this.forgetLate(id);
+    this.#forgetOnceStored(id);
   }
 
   acknowledgeOverruled(): void {
@@ -767,7 +791,7 @@ export class BoardSession {
       const others = this.state.lateNotes.filter(({ draft }) => draft.id !== id);
       const kept = { ...note, addedAs: note.addedAs ?? this.#ports.newId() };
       this.#update({ lateNotes: [...others, kept] });
-      this.#saveNext(() => this.#ports.hiddenStorage.save({ put: [kept] }));
+      void this.#saveNext(() => this.#ports.hiddenStorage.save({ put: [kept] }));
       return;
     }
     if (step.type === 'delete') this.perform({ operations: [{ op: 'delete', object: id }] });
@@ -785,7 +809,7 @@ export class BoardSession {
         });
       }
     }
-    this.forgetLate(id);
+    this.#forgetOnceStored(id);
   }
 
   #recordArrived(): void {
@@ -952,15 +976,20 @@ export class BoardSession {
   }
 
   #store(change: QueueChange): void {
-    this.#saveNext(() => this.#ports.storage.save(change));
+    this.#stored = this.#saveNext(() => this.#ports.storage.save(change));
   }
 
   /** Begins at once, because the page may close any moment. The storage keeps the order. */
-  #saveNext(save: () => Promise<void>): void {
-    const saved = save().catch(() => {
-      this.#events.storageFailed();
-    });
+  #saveNext(save: () => Promise<void>): Promise<boolean> {
+    const saved = save().then(
+      () => true,
+      () => {
+        this.#events.storageFailed();
+        return false;
+      },
+    );
     this.#saving = Promise.all([this.#saving, saved]).then(() => undefined);
+    return saved;
   }
 
   #update(change: Partial<SessionState>): void {

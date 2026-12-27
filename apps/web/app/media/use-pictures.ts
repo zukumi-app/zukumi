@@ -18,7 +18,7 @@ import { chooseFiles } from './choose-files';
 import { picturePath, PictureSource } from './picture-source';
 import type { MissingPicture, PictureUpload, PictureUploads } from './picture-uploads';
 import type { PictureProblem, PreparedPicture, Size } from './prepare-picture';
-import type { WaitingPicture } from './waiting-picture';
+import type { PictureTarget, WaitingPicture } from './waiting-picture';
 
 export interface PictureSurroundings {
   readonly board: Id;
@@ -107,7 +107,7 @@ export function usePictures(surroundings: PictureSurroundings): Pictures {
     { imageCreation, imageReplacement }: QueueTools,
     { media, target }: WaitingPicture,
     stored: StoredImage,
-    refused: readonly WaitingPicture['target'][],
+    refused: readonly PictureTarget[],
   ): boolean {
     const session = desk?.session;
     if (desk === null || !session || !mayAdd.value) return false;

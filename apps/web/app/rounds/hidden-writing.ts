@@ -262,7 +262,11 @@ export class HiddenWriting {
       if (status === 'invalid' && !wasSaved && this.#renew(draft)) continue;
       if (status !== 'round_over') this.#giveUp(note, status);
       // An ordinary new note would name its writer, so without names the text waits for the reveal.
-      if (status !== 'round_over' && note.names === 'shown') continue;
+      if (status !== 'round_over' && note.names === 'shown') {
+        // Whoever keeps the text removes the stored note as soon as the text is safe.
+        if (draft.content !== null && done.delete(draft.id)) this.#waiting.delete(draft.id);
+        continue;
+      }
       this.#late.push(note);
       this.#waiting.delete(draft.id);
       done.delete(draft.id);

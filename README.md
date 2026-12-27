@@ -45,6 +45,10 @@ Fonts, icons and scripts come from your own server.
 
 The [known issues](docs/known-issues.md) list the rest, the [roadmap](docs/roadmap.md) says what comes next.
 
+## Made with AI
+
+AI agents write, test and review the code, the documentation, the pictures and the translations of Zukumi. A person decides what is built and released. No human has reviewed the code yet, see [what has been checked](docs/privacy-and-security.md#what-has-been-checked).
+
 ## Read more
 
 [Architecture](docs/architecture.md) · [Operation](docs/operation.md) · [Privacy and security](docs/privacy-and-security.md) · [Design](docs/DESIGN.md)

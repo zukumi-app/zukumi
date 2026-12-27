@@ -73,6 +73,14 @@ export async function openBrowserPictures(person: Id, board: Id): Promise<Pictur
       await database.put('pictures', stored, [person, board, picture.media]);
     },
 
+    async remember(media, refused) {
+      const change = database.transaction('pictures', 'readwrite');
+      const key: PictureKey = [person, board, media];
+      const stored = await change.store.get(key);
+      if (stored !== undefined) await change.store.put({ ...stored, refused }, key);
+      await change.done;
+    },
+
     async has(media) {
       return (await database.count('pictures', [person, board, media])) > 0;
     },

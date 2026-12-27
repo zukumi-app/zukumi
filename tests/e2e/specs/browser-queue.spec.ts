@@ -383,6 +383,34 @@ test('with a confirmed change should remove it and put a changed one in its plac
   ]);
 });
 
+test('ZUG-03 AK1: with a text kept in the browser should count it until the person is forgotten', async ({
+  openPage,
+}) => {
+  const page = await openPage();
+  const content = { type: 'doc' as const, content: [{ type: 'paragraph' as const }] };
+  const text = {
+    id: id(7),
+    object: id(3),
+    field: 'text',
+    content,
+    cause: 'too_late',
+    at: 1,
+  } as const;
+  const counts = await page.evaluate(
+    async ([person, other, place, kept]) => {
+      const queue = await tested.openBrowserQueue(person, place);
+      await queue.load();
+      await queue.save({ keep: [kept] });
+      const before = [await tested.countWaiting(person), await tested.countWaiting(other)];
+      await tested.forgetPerson(person);
+      return [...before, await tested.countWaiting(person)];
+    },
+    [mira, id(9), board, text] as const,
+  );
+
+  expect(counts).toEqual([1, 0, 0]);
+});
+
 test('with a person signed out should forget everything of this person only', async ({
   openPage,
 }) => {

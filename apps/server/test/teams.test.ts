@@ -1333,6 +1333,57 @@ it('ZUG-13 AK2: with nobody in the team who can decide should tell the administr
   expect(await shownTo(mira)).toEqual([]);
 });
 
+it.each([
+  [
+    'the default for members',
+    async (board: Id) => {
+      await ask(aylin, 'PATCH', `/api/boards/${board}/access`, { memberDefault: 'full' });
+    },
+  ],
+  [
+    'the project',
+    async (_board: Id, project: Id) => {
+      const path = `/api/projects/${project}/access/${accountOf('emil')}`;
+      await ask(aylin, 'PUT', path, { right: 'full' });
+    },
+  ],
+])(
+  'ZUG-13 AK2: with full access of a member only through %s should tell the member, not the administration',
+  async (_case, give) => {
+    const team = await createTeam(aylin);
+    await putMember(aylin, team, 'emil');
+    const project = await ask(aylin, 'POST', `/api/teams/${team}/projects`, { name: 'Spring' });
+    const board = await createBoard(aylin, team, project);
+    await give(board, project);
+    await blockAylin();
+    const jonas = await server.signIn('jonas');
+
+    await ask(jonas, 'POST', '/api/access-requests', { board });
+
+    await vi.waitUntil(async () => (await toldAbout(board)).length > 0);
+    expect(await toldAbout(board)).toEqual([accountOf('emil')]);
+    const { items } = await emil.get('/api/me/notifications', notificationPageSchema);
+    expect(items).toMatchObject([
+      { kind: 'access_requested', request: expect.any(String) as unknown },
+    ]);
+  },
+);
+
+it('ZUG-13 AK2: with a new member who can decide by default should not show the request to the administration any more', async () => {
+  const team = await createTeam(aylin);
+  const board = await createBoard(aylin, team);
+  await ask(aylin, 'PATCH', `/api/boards/${board}/access`, { memberDefault: 'full' });
+  await blockAylin();
+  const shownTo = async (client: Client) =>
+    (await client.get('/api/me/notifications', notificationPageSchema)).items;
+  await ask(lotte, 'POST', '/api/access-requests', { board });
+  await vi.waitUntil(async () => (await shownTo(mira)).length > 0);
+
+  await putMember(mira, team, 'emil');
+
+  expect(await shownTo(mira)).toEqual([]);
+});
+
 it('ZUG-13 AK2: with access given by a link meanwhile should not ask the administration any more', async () => {
   const team = await createTeam(aylin);
   const board = await createBoard(aylin, team);

@@ -1,7 +1,7 @@
 import type { Id, Rect, StoredImage } from '@zukumi/model';
 import { failureCode, type FailureCode } from '../api/request';
 import { attemptPause, isPassing } from './passing';
-import type { PictureStorage, WaitingPicture } from './waiting-picture';
+import type { PictureStorage, PictureTarget, WaitingPicture } from './waiting-picture';
 
 export interface PictureUpload {
   readonly picture: WaitingPicture;
@@ -23,11 +23,7 @@ export interface UploadPorts {
    * Puts the picture on the board, for every object the server has refused or else where it was meant to
    * go. False if the person may not do that any more.
    */
-  place(
-    picture: WaitingPicture,
-    stored: StoredImage,
-    refused: readonly WaitingPicture['target'][],
-  ): boolean;
+  place(picture: WaitingPicture, stored: StoredImage, refused: readonly PictureTarget[]): boolean;
   changed(uploads: readonly PictureUpload[]): void;
   /** Pictures can no longer be kept for later. */
   storageFailed(): void;
@@ -49,7 +45,7 @@ export class PictureUploads {
   /** Media and object. */
   readonly #repeated = new Set<string>();
   /** Several objects may show the same picture. */
-  readonly #refused = new Map<Id, readonly WaitingPicture['target'][]>();
+  readonly #refused = new Map<Id, readonly PictureTarget[]>();
   readonly #ports: UploadPorts;
   #current: { readonly media: Id; readonly abort: AbortController } | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -62,7 +58,11 @@ export class PictureUploads {
   /** Continues with what an earlier visit has left. */
   start(): Promise<void> {
     return this.#store(
-      this.#ports.storage.load((picture) => {
+      this.#ports.storage.load(({ refused = [], ...picture }) => {
+        const { media } = picture;
+        const since = this.#refused.get(media) ?? [];
+        if (refused.length > 0) this.#refused.set(media, [...refused, ...since]);
+        if (since.length > 0) this.#remember(media);
         this.#enter(picture);
       }),
     );
@@ -103,9 +103,13 @@ export class PictureUploads {
       box === null ? { type: 'replace' as const, object } : { type: 'new' as const, object, box };
     this.#refused.set(media, [...(this.#refused.get(media) ?? []), target]);
     // Another object needs it too, or an earlier visit has left it.
-    if (this.#uploads.some(({ picture }) => picture.media === media)) return true;
+    if (this.#uploads.some(({ picture }) => picture.media === media)) {
+      this.#remember(media);
+      return true;
+    }
     const picture = this.#placed.get(media);
     if (picture !== undefined) {
+      this.#remember(media);
       this.#placed.delete(media);
       this.#enter({ ...picture, target });
       return true;
@@ -163,7 +167,8 @@ export class PictureUploads {
       });
       if (abort.signal.aborted) return true;
       if (this.#ports.place(picture, stored, this.#refused.get(media) ?? [])) {
-        this.#refused.delete(media);
+        // From here on, the waiting changes of the board bring them back.
+        if (this.#refused.delete(media)) this.#remember(media);
         this.#placed.set(media, picture);
         this.#hide(media);
       } else this.#change(media, { status: 'failed', problem: 'forbidden' });
@@ -177,6 +182,11 @@ export class PictureUploads {
     } finally {
       this.#current = null;
     }
+  }
+
+  /** The refused changes are gone, so the next visit knows only from here what the picture is for. */
+  #remember(media: Id): void {
+    void this.#store(this.#ports.storage.remember(media, this.#refused.get(media) ?? []));
   }
 
   #hide(media: Id): void {

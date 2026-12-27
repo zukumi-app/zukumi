@@ -64,6 +64,15 @@ it('with the same text already on the board should do nothing', () => {
   expect(lateStep(lateNote({ names: 'anonymous' }), board)).toEqual({ type: 'nothing' });
 });
 
+it.each(['shown', 'withheld', 'anonymous'] as const)(
+  'WRK-06 AK2: with names %s and the note added although the answer was lost should do nothing',
+  (names) => {
+    const board = boardWith(noteWith('latest', other));
+
+    expect(lateStep(lateNote({ names, addedAs: other }), board)).toEqual({ type: 'nothing' });
+  },
+);
+
 it('with an untouched revealed version should replace it', () => {
   const revealed = noteWith('earlier');
 
