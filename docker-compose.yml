@@ -18,7 +18,7 @@ x-app: &app
 services:
   entry:
     <<: *hardened
-    image: haproxy:3.4.10-alpine@sha256:eb760ad68bff4bef110822057c299adf13919dcf21bcd4883e16516e8c7f9388
+    image: haproxy:3.5.0-alpine@sha256:e2f143f24f03c0139b94fb8a5bc833e8921c895baec9eb598b643924d51c2e68
     mem_limit: 256m
     memswap_limit: 256m
     volumes: ['./docker/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro']
@@ -164,7 +164,7 @@ services:
   # Carries hints only and stores nothing.
   valkey:
     <<: *hardened
-    image: valkey/valkey:9.1.5-alpine@sha256:c2047d12bffb8c00e1aafbb2b64322250bc3ca09a3da7e0cb740d678969e94bc
+    image: valkey/valkey:9.2.1-alpine@sha256:89a978dab433c98ba6dfcd06cb94a8adb57ccc465306d35e4e03bd3ce5083b66
     # Twice of what it may store, for its connections.
     mem_limit: 512m
     memswap_limit: 512m
