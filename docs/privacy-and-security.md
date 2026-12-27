@@ -81,7 +81,7 @@ Signing out removes all of this except language and colour scheme. The addresses
 
 ## What has been checked
 
-AI agents have read the code for security, in several independent reviews. They found 45 problems, six of them serious. The two serious ones of the last review let a single person who may edit make a board unusable for everybody. All but two are fixed:
+AI agents have read the code for security, in several independent reviews. They found 46 problems, six of them serious. The two serious ones of the last review let a single person who may edit make a board unusable for everybody. All but two are fixed:
 
 - For a moment after somebody signs out, the server still accepts changes from a board that was open.
 - Nothing stops you from opening the port of the local stack to a network, where signing in needs no password. There is only a warning.
