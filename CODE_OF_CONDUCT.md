@@ -10,4 +10,4 @@ This project follows the [Contributor Covenant, version 2.1](https://www.contrib
 
 ## Reporting
 
-Report a violation to the maintainer. The contact is on the [legal notice page](https://zukumi-app.github.io/legal-notice/) of the project website.
+Report a violation to the maintainer. The contact is on the [legal notice page](https://zukumi.app/legal-notice/) of the project website.

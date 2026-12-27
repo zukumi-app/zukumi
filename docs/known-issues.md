@@ -21,6 +21,8 @@ As of 27 December 2026. What is planned is in the [roadmap](roadmap.md). Found s
 
 ## Small things
 
+- After you insert a board file, wait until its objects appear and the header says “Saved” again. If you leave the board before that, they are lost without a message. We are working on it for 0.1.1.
+- If the storage of a browser tab is full, for example after moving thousands of objects several times, undo no longer works after a reload. All changes are still saved.
 - Keep typing while a comment is being sent, and the part already sent stays in the field.
 - If two people delete the same text at the same moment and both undo it, the text is there twice.
 - If a board moves to somebody's personal area and back to the team, it forgets what members may do there. The dialog shows a suggestion you can change.
