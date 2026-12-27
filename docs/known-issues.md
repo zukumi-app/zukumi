@@ -35,6 +35,7 @@ As of 27 December 2026. What is planned is in the [roadmap](roadmap.md). Found s
 - Very long Arabic words are sometimes broken one or two letters early.
 - With a text at the very bottom left, beside the toolbar, the formatting bar appears at the top of the board instead of next to the text. It still works.
 - The sticker panel stays open after you add one and covers part of the board. Escape closes it.
+- If a link is revoked just while a guest opens the board, an earlier message about the end of the access stays on the page as well. The guest has no access any more.
 - For a moment after you sign out, the server still accepts changes from a board that was open.
 - With a window 1024 px wide and German, the bar of the facilitator takes three lines instead of two during an Incognito round with a timer. Everything stays within reach.
 - Signing out first counts the changes that are not saved yet. While the browser is busy with stored pictures, this can take a moment.
