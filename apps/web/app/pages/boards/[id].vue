@@ -15,6 +15,7 @@ import {
 import { announce } from '~/announce/announcer';
 import { ApiError, failureCode } from '~/api/request';
 import { changeBoard, changeFavorite, findBoard } from '~/api/routes';
+import { useChoices } from '~/api/use-choices';
 import BoardHeader from '~/board/BoardHeader.vue';
 import type { MoreAction } from '~/board/more-action';
 import type { CommentedBoard } from '~/comments/board-comments';
@@ -557,17 +558,26 @@ async function save(patch: BoardPatch): Promise<void> {
   }
 }
 
+const favorites = useChoices(
+  async (_board, isFavorite: boolean) => {
+    await changeFavorite(id, isFavorite);
+    if (board.value !== null) board.value = { ...board.value, isFavorite };
+    showNotice({ text: text(isFavorite ? 'board.menu.favorited' : 'board.menu.unfavorited') });
+  },
+  (error) => {
+    showNotice({ text: problemText(error) });
+  },
+);
+
+/** The board as the person has just chosen it, before the server has answered. */
+function withChoice(found: BoardDetails): BoardDetails {
+  const isFavorite = favorites.waiting(id);
+  return isFavorite === undefined ? found : { ...found, isFavorite };
+}
+
 async function switchFavorite(): Promise<void> {
   if (board.value === null) return;
-  const isFavorite = !board.value.isFavorite;
-  try {
-    await changeFavorite(id, isFavorite);
-  } catch (error) {
-    showNotice({ text: problemText(error) });
-    return;
-  }
-  board.value = { ...board.value, isFavorite };
-  showNotice({ text: text(isFavorite ? 'board.menu.favorited' : 'board.menu.unfavorited') });
+  await favorites.choose(id, !withChoice(board.value).isFavorite);
 }
 
 // The board is of use from then on.
@@ -604,7 +614,7 @@ useHead({ title: () => (board.value ?? closed.value)?.name ?? text('app.name') }
         {{ text('commands.outline') }}
       </button>
       <BoardHeader
-        :board="board"
+        :board="withChoice(board)"
         :right="right"
         :session="session"
         :unread="unread"

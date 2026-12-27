@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { remember } from '../session/remember';
 
 const key = 'zukumi-palette';
 const most = 5;
@@ -16,5 +17,5 @@ export function recentItems(storage: Pick<Storage, 'getItem'>): string[] {
 
 export function rememberItem(storage: Pick<Storage, 'getItem' | 'setItem'>, id: string): void {
   const others = recentItems(storage).filter((other) => other !== id);
-  storage.setItem(key, JSON.stringify([id, ...others].slice(0, most)));
+  remember(storage, key, JSON.stringify([id, ...others].slice(0, most)));
 }

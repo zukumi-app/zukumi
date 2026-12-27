@@ -1,5 +1,5 @@
 import {
-  holderAt,
+  holderFinder,
   layerOrder,
   outerRect,
   type BoardObject,
@@ -51,8 +51,9 @@ export function copiesOf(
   const [original] = layerOrder(objects);
   const [copy] = copies.keys();
   const free = [...copies.values()].filter(({ props }) => props.parent === null);
+  const holderOf = holderFinder(view);
   const holders = new Map(
-    free.map((copy) => [copy.id, holderAt(outerRect(copy, get), new Set([copy.id]), view)]),
+    free.map((copy) => [copy.id, holderOf(outerRect(copy, get), new Set([copy.id]))]),
   );
   return {
     operations: operations.map((operation) => {

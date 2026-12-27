@@ -1,4 +1,5 @@
 import type { Id } from '@zukumi/model';
+import { remember } from '../session/remember';
 
 const key = 'zukumi-seen-vote';
 
@@ -8,5 +9,5 @@ export function hasSeenResult(storage: Pick<Storage, 'getItem'>, vote: Id): bool
 }
 
 export function rememberSeenResult(storage: Pick<Storage, 'setItem'>, vote: Id): void {
-  storage.setItem(key, vote);
+  remember(storage, key, vote);
 }

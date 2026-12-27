@@ -1,7 +1,12 @@
 import type { Id } from '@zukumi/model';
+import { forgetHistories } from '../connection/tab-history';
+import { forgetInvitation } from '../joining/kept-invitation';
+import { forgetMemory } from './tab-memory';
 
 /** Removes what this tab has kept for the person, which would otherwise stay until it is closed. */
 export function forgetTabData(person: Id): void {
+  forgetMemory();
+  forgetHistories(person);
   for (const key of Object.keys(sessionStorage)) {
     if (key.includes(person)) sessionStorage.removeItem(key);
   }
@@ -15,6 +20,7 @@ const lasting = 'zukumi-scheme';
  * marks what belongs to one person, as others may have unsent work in this browser.
  */
 export function forgetHabits(): void {
+  forgetInvitation();
   for (const storage of [localStorage, sessionStorage]) {
     for (const key of Object.keys(storage)) {
       if (key !== lasting && !key.includes('/')) storage.removeItem(key);

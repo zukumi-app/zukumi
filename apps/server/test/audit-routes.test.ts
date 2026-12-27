@@ -86,7 +86,6 @@ const notRecorded: Readonly<Record<string, readonly string[]>> = {
     'PUT /api/boards/:board/comments/:thread/read',
   ],
   'changes nothing': [
-    'POST /auth/forget-pictures',
     'POST /api/invitations',
     'POST /api/organization/domains-check',
     'POST /api/problems',
@@ -305,7 +304,6 @@ describe('elsewhere', () => {
       new Client(server.url).request('POST', '/auth/demo', { body: { person: 'mira' } }),
     'POST /auth/logout': () => () => aylin.request('POST', '/auth/logout'),
     'POST /auth/logout-all': () => () => aylin.request('POST', '/auth/logout-all'),
-    'POST /auth/forget-pictures': () => () => aylin.request('POST', '/auth/forget-pictures'),
 
     'POST /api/invitations': async () => {
       const token = await linkToken();

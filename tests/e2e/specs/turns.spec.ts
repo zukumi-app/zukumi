@@ -56,6 +56,26 @@ if (needsServer) {
     await expect(bar(other)).toHaveCount(0);
   });
 
+  test('WRK-10 AK2: with the order not saved should keep it for a second try', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const { host, other } = await openPlan(signIn, baseURL);
+    const order = plan(host).getByRole('list', { name: 'Order' }).getByRole('listitem');
+    const before = await order.allTextContents();
+    const workshop = '**/api/boards/*/workshop';
+    await host.route(workshop, (route) => route.abort());
+    await plan(host).getByRole('button', { name: 'Apply' }).click();
+    await expect(host.getByText(/no connection/i).first()).toBeVisible();
+    await expect(order).toHaveText(before);
+    await host.unroute(workshop);
+
+    await plan(host).getByRole('button', { name: 'Apply' }).click();
+
+    await expect(bar(other).getByText(/your turn|has the turn/)).toBeVisible();
+    await expect(plan(host)).toHaveCount(0);
+  });
+
   test('WRK-10 AK3: with the next person called should tell everybody whose turn it is', async ({
     signIn,
     baseURL,

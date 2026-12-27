@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { forgetPerson } from '../connection/kept-work';
 import { leaveAndForget } from './leave';
 import { tellOtherTabs } from './other-tabs';
+import { whenPersonLeaves } from './tab-memory';
 
 vi.mock('../connection/kept-work');
 vi.mock('./other-tabs');
@@ -66,6 +67,20 @@ it('ZUG-06 AK9, ZUG-03 AK1: with a next page that does not load should have forg
 
   expect(forgetPerson).toHaveBeenCalledExactlyOnceWith('pia');
   expect(Object.keys(storage)).toEqual([]);
+});
+
+it('ZUG-03 AK1: with a next page that does not load should have emptied the memory of the tab already', async () => {
+  vi.stubGlobal('sessionStorage', storageWith({}));
+  const forget = vi.fn();
+  const stop = whenPersonLeaves(forget);
+  closeBoard.mockImplementation(async () => {
+    expect(forget).toHaveBeenCalledOnce();
+    throw new Error('missing page');
+  });
+
+  await expect(leaveAndForget('pia', end, closeBoard)).rejects.toThrow('missing page');
+
+  stop();
 });
 
 it('ZUG-03 AK1: with a board that remembers habits until it closes should leave none of them', async () => {

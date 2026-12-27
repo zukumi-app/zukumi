@@ -1,7 +1,7 @@
 import type { BoardObject, Id, ObjectOf, StoredImage } from '@zukumi/model';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, shallowRef, type EffectScope } from 'vue';
-import { ApiError } from '../api/request';
+import { ApiError, requestFile } from '../api/request';
 import type { Desk } from '../board/desk';
 import { boardObject, FakeEngine } from '../board/test-support';
 import type { SessionState } from '../connection/board-session';
@@ -13,6 +13,7 @@ import { uploadPicture } from './upload';
 import { usePictures, type Pictures } from './use-pictures';
 import { noPictureStorage } from './waiting-picture';
 
+vi.mock('../api/request', { spy: true });
 vi.mock(import('./browser-codec'), () => ({ browserCodec: {} }) as never);
 vi.mock(import('./browser-pictures'), () => ({ openBrowserPictures: vi.fn() }));
 vi.mock(import('./choose-files'), () => ({ chooseFiles: vi.fn() }));
@@ -66,6 +67,7 @@ beforeEach(() => {
   );
   return () => {
     scope.stop();
+    vi.unstubAllGlobals();
   };
 });
 
@@ -391,6 +393,58 @@ it('with a browser that stores nothing should say so and still send pictures', a
   expect(storageFailed).toHaveBeenCalledOnce();
   expect(perform).toHaveBeenCalledOnce();
 });
+
+/** Looks at a picture of the board, and answers how to count the requests for it. */
+async function lookAt(pictures: Pictures, media: Id): Promise<() => number> {
+  vi.stubGlobal(
+    'createImageBitmap',
+    vi.fn((blob: Blob) => Promise.resolve(blob)),
+  );
+  vi.mocked(requestFile).mockResolvedValue(file);
+  await pictures.load(media);
+  return () => vi.mocked(requestFile).mock.calls.length;
+}
+
+it('with other objects changed should not ask for a picture again', async () => {
+  const image = boardObject('image', { media: newId() }) as ObjectOf<'image'>;
+  objects.set(image.id, image);
+  const pictures = await open();
+  const requests = await lookAt(pictures, image.props.media);
+
+  pictures.changed(new Set([image.id]));
+  await pictures.load(image.props.media);
+
+  expect(requests()).toBe(1);
+});
+
+it('WRK-13 AK2: with a picture hidden from the person or deleted should no longer keep it', async () => {
+  const image = boardObject('image', { media: newId() }) as ObjectOf<'image'>;
+  objects.set(image.id, image);
+  const pictures = await open();
+  const requests = await lookAt(pictures, image.props.media);
+
+  objects.delete(image.id);
+  pictures.changed(new Set([image.id]));
+  await pictures.load(image.props.media);
+
+  expect(requests()).toBe(2);
+});
+
+it.each(['signed_out', 'no_access'])(
+  'ZUG-03 AK1, ZUG-10 AK3: with the connection ended by "%s" should no longer keep pictures',
+  async (reason) => {
+    const image = boardObject('image', { media: newId() }) as ObjectOf<'image'>;
+    objects.set(image.id, image);
+    const pictures = await open();
+    const requests = await lookAt(pictures, image.props.media);
+
+    session.value = { right: 'edit', connection: { type: 'ended', reason } } as SessionState;
+    await nextTick();
+    await pictures.load(image.props.media);
+
+    expect(requests()).toBe(2);
+  },
+);
 
 it('with the board left before the storage is open should close it again', async () => {
   const close = vi.fn();

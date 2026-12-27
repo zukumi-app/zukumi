@@ -14,7 +14,6 @@ export const linkGuestRoutes: Readonly<Record<string, Audience>> = {
   'POST /auth/demo': 'public',
   'POST /auth/logout': 'public',
   'POST /auth/logout-all': 'closed',
-  'POST /auth/forget-pictures': 'public',
   'POST /api/invitations': 'public',
   'POST /api/invitations/accept': 'open',
   'POST /api/guest': 'public',

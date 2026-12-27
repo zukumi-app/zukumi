@@ -6,6 +6,7 @@ import { POINTS_PER_UNIT } from '../readability.ts';
 import { Lettering } from './lettering.ts';
 import { type Link, linksOf, PagePainter, type PictureTools } from './page-painter.ts';
 import { array, dictionary, PdfFile, type Ref, textString } from './pdf-file.ts';
+import { Turns } from '../turns.ts';
 import { operator, Resources } from './resources.ts';
 import { addStructure, type StructurePage, type StructureRole } from './structure.ts';
 
@@ -98,7 +99,9 @@ async function paintPage(
     operator('cm', scale, 0, 0, -scale, -view.x * scale, (view.y + view.height) * scale),
     ...(background ? [asDecoration(painter.cover(view))] : []),
   ];
+  const turns = new Turns();
   for (const group of groups) {
+    if (turns.isOver) await turns.pass();
     const painted = await painter.paint(group);
     if (!read.has(group.object)) {
       content.push(asDecoration(painted));

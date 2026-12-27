@@ -62,7 +62,8 @@ export const test = base.extend<RealServerFixtures>({
     await Promise.all(
       contexts.map(async (context) => {
         // A test may end while the page still loads parts for later.
-        await context.unrouteAll({ behavior: 'ignoreErrors' });
+        const routed = [...context.pages(), context];
+        await Promise.all(routed.map((one) => one.unrouteAll({ behavior: 'ignoreErrors' })));
         await context.close();
       }),
     );

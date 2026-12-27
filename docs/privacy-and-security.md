@@ -54,7 +54,7 @@ Zukumi loads nothing from other companies and has no trackers. The browser keeps
 - your last steps for “Undo”, in the open tab
 - colour scheme, recent commands, last choices for export, which hints you have seen
 
-Signing out removes all of this except language and colour scheme. Pictures you have looked at also lie in the cache of the browser. Zukumi has them removed in the background after you sign out, which can take half a minute. If you close the browser before that, they stay until somebody signs in to Zukumi or joins as a guest in it, or until the browser removes them itself. Until then, somebody with access to your account on this computer could find them. The addresses of visited pages stay until the tab is closed.
+Signing out removes all of this except language and colour scheme. Pictures you have looked at are only in the memory of the open tab, and the browser is told not to store them. The tab gives them up when you sign out, lose access or a picture is hidden from you. If you used 0.1.0 on a shared computer, clear the cache of the browser once, because that version still stored pictures there. The addresses of visited pages stay until the tab is closed.
 
 ## How it is protected
 
@@ -89,6 +89,8 @@ AI agents have read the code for security, in several independent reviews. They 
 On 27 December 2026, another AI agent read most of what had changed since 25 December. It found nine more problems that are not counted above. With three of them, own work could get lost in rare cases. Two left something out of copies or left an empty picture in them. One sent a request for access to the wrong people, and one called a saved note refused. The other two were gaps in tests. None of them gave anybody access to a board or to hidden notes. All are fixed, except for a few rare cases in the [known issues](known-issues.md). This agent did not search for ways around the permissions. In a second pass, the same agent looked up where the server checks permissions: for all 152 routes, for opening the live connection and for the eight messages a browser can send over it. It found the check in the code in 122 of these 161 places. The agent that had done the last review then read most of the others and found no gap. The second pass did not search for ways around the permissions either.
 
 On 27 December 2026, an AI agent compared the versions of Node.js, PostgreSQL, Valkey and HAProxy in the containers with the security notices of their makers, by hand and without a scanner. HAProxy 3.4.11 fixes four known vulnerabilities that the version used here still has. Some system packages in the images have known vulnerabilities as well. From reading the configuration, we found no way to reach any of them from outside, but nobody has tried.
+
+The library for live connections (ws 8.23.2) has a known vulnerability that is fixed in 8.23.4: somebody who is signed in or has joined through a link, and can open a board, could make a server stop responding for a while. It does not give access to any data. The next version contains the update.
 
 Not checked are Safari, the behaviour under a deliberate overload and the inside of the libraries used. In the containers, gosu, the packages of the build image and the images for amd64 are not checked either. **No human has reviewed the code, and no human expert has tested Zukumi yet.** That happens before it is used with real people, see the [roadmap](roadmap.md).
 

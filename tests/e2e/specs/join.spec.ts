@@ -48,6 +48,30 @@ test('ZUG-06 AK1: with a valid link should join with a name and one more action'
   ]);
 });
 
+test('ZUG-06 AK1: with the storage of the tab full should still join', async ({
+  quietPage,
+  api,
+}) => {
+  invite(api);
+  await quietPage.goto('/sign-in', { waitUntil: 'networkidle' });
+  await quietPage.evaluate(() => {
+    for (let size = 2 ** 23; size >= 1; size /= 2) {
+      try {
+        sessionStorage.setItem(`filler-${String(size)}`, 'x'.repeat(size));
+      } catch {
+        // The next half may still fit.
+      }
+    }
+  });
+  await openLink(quietPage);
+  await expect(quietPage.getByLabel('What is your name?')).toBeFocused();
+
+  await quietPage.keyboard.type('Pia Lindgren');
+  await quietPage.keyboard.press('Enter');
+
+  await expect.poll(() => bodiesOf(api, '/api/guest')).toHaveLength(1);
+});
+
 test('VWC-02 AK1: with a domain that is not allowed should say whom to ask', async ({
   quietPage,
   api,

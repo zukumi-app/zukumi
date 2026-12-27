@@ -14,6 +14,7 @@ import type { Clip } from '../clipboard/board-clip';
 import type { SessionState } from '../connection/board-session';
 import { untilLoaded, type AskAgain } from '../loading/retry';
 import { roomForBar } from '../selection/bar-place';
+import { forgetMemory } from '../session/tab-memory';
 import { chooseFiles } from './choose-files';
 import { picturePath, PictureSource } from './picture-source';
 import type { MissingPicture, PictureUpload, PictureUploads } from './picture-uploads';
@@ -41,6 +42,8 @@ export interface Pictures {
   readonly mayAdd: ComputedRef<boolean>;
   /** Loads a picture of the board, also one that is still on its way. */
   load(media: Id): Promise<ImageBitmap>;
+  /** Objects look different now or are gone. */
+  changed(ids: ReadonlySet<Id>): void;
   /** Continues with what an earlier visit has left. */
   begin(desk: Desk): Promise<void>;
   /** Adds pictures around a point, or on free space. */
@@ -69,11 +72,24 @@ export function usePictures(surroundings: PictureSurroundings): Pictures {
   const source = new PictureSource(
     board,
     (media) => uploads.value.find(({ picture }) => picture.media === media)?.picture.blob,
+    shownPictures,
   );
   let desk: Desk | null = null;
   let queue: PictureUploads | null = null;
   const begun = Promise.withResolvers<PictureUploads>();
   let isClosed = false;
+
+  /** Everything the person may see right now. */
+  function shownPictures(): ReadonlySet<Id> | null {
+    const view = desk?.session?.view;
+    if (view === undefined) return null;
+    const shown = new Set<Id>();
+    for (const id of view.ids()) {
+      const object = view.get(id);
+      if (object?.kind === 'image') shown.add(object.props.media);
+    }
+    return shown;
+  }
 
   async function begin(opened: Desk): Promise<void> {
     desk = opened;
@@ -189,6 +205,8 @@ export function usePictures(surroundings: PictureSurroundings): Pictures {
   watch(
     () => sessionState.value?.connection.type,
     (connection) => {
+      // Signed out or without access. Whoever comes back loads the pictures again.
+      if (connection === 'ended') forgetMemory();
       if (connection !== 'live') return;
       queue?.resume();
       source.resume();
@@ -200,6 +218,10 @@ export function usePictures(surroundings: PictureSurroundings): Pictures {
     preparing,
     mayAdd,
     load: (media) => source.load(media),
+    changed: (ids) => {
+      const view = desk?.session?.view;
+      if (view !== undefined && [...ids].some((id) => view.get(id) === undefined)) source.tidy();
+    },
     begin,
     add,
     bring: async (clip) => {

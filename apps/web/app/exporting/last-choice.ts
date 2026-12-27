@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { remember } from '../session/remember';
 import { formats, papers, parts } from './choices';
 
 const lookSchema = z.object({
@@ -36,11 +37,11 @@ export function lastPrint(storage: Pick<Storage, 'getItem'>): PrintChoice | null
 }
 
 export function rememberChoice(storage: Pick<Storage, 'setItem'>, choice: Choice): void {
-  storage.setItem(choices.save.key, JSON.stringify(choice));
+  remember(storage, choices.save.key, JSON.stringify(choice));
 }
 
 export function rememberPrint(storage: Pick<Storage, 'setItem'>, choice: PrintChoice): void {
-  storage.setItem(choices.print.key, JSON.stringify(choice));
+  remember(storage, choices.print.key, JSON.stringify(choice));
 }
 
 function read<T>(stored: string | null, schema: z.ZodType<T>): T | null {

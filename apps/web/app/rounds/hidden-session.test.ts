@@ -864,6 +864,25 @@ it.each(['withheld', 'anonymous'] as const)(
   },
 );
 
+it('WRK-05 AK3: with the reveal of a round without names should take the notes out of the stored steps at once', async () => {
+  const openSocket = rounds.behind(server.socketFor(mira, 0));
+  const writeNow = vi.fn<(serialize: (most: number) => string) => void>();
+  const historyStore = { read: () => undefined, write: vi.fn(), writeNow, close: vi.fn() };
+  const { session } = await openTab(server, { ports: { openSocket, historyStore } });
+  await pass();
+  await vi.dynamicImportSettled();
+  begin({ names: 'anonymous' });
+  const note = createNote(session);
+  write(session, note, 'mine');
+  await pass();
+
+  reveal();
+  await pass(2_000);
+
+  expect(writeNow).toHaveBeenCalledOnce();
+  expect(writeNow.mock.calls[0]?.[0](Infinity)).not.toContain(note);
+});
+
 it('with names shown should leave the selection alone at the reveal', async () => {
   const { session, events } = await openMira();
   begin();

@@ -216,9 +216,13 @@ export async function startTab(server: TestServer, options: TabOptions = {}): Pr
       explainRefusal: () => Promise.resolve(refusal),
       historyStore: {
         read: () => history,
-        write: (value) => {
-          history = value;
+        write: (serialize) => {
+          history = serialize(Infinity);
         },
+        writeNow: (serialize) => {
+          history = serialize(Infinity);
+        },
+        close: () => undefined,
       },
       clock: new ServerClock(),
       newId,

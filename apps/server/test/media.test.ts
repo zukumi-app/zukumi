@@ -420,7 +420,8 @@ it('with a picture on a board should deliver it so that it can do nothing on its
   expect(createHash('sha256').update(bytes).digest()).toEqual(stored?.sha256);
   expect(Object.fromEntries(response.headers)).toMatchObject({
     'content-type': 'image/png',
-    'cache-control': 'private, no-cache',
+    // Nothing may stay in the browser for whoever uses it next.
+    'cache-control': 'no-store',
     'content-security-policy': "default-src 'none'; sandbox",
     'cross-origin-resource-policy': 'same-origin',
     'x-content-type-options': 'nosniff',

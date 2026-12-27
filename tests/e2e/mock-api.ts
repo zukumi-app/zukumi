@@ -214,7 +214,6 @@ export class MockApi {
         this.#isSignedIn = false;
         return { status: 204 };
       })
-      .on('POST /auth/forget-pictures', () => ({ status: 204 }))
       .on('GET /api/me', () =>
         this.#isSignedIn
           ? {

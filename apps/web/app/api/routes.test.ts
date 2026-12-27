@@ -99,7 +99,7 @@ it('ZUG-03 AK3: with "everywhere" should end all sessions and not only this one'
 
   await signOut(true);
 
-  expect(pathsOf(fetched)).toEqual(['/auth/logout-all', '/auth/forget-pictures']);
+  expect(pathsOf(fetched)).toEqual(['/auth/logout-all']);
 });
 
 const waysToLeave: readonly [string, () => Promise<unknown>, () => Response][] = [
@@ -109,42 +109,23 @@ const waysToLeave: readonly [string, () => Promise<unknown>, () => Response][] =
 ];
 
 it.each(waysToLeave)(
-  'ZUG-03: with %s should ask the browser to forget the pictures, wait for no answer and go on when the page changes',
+  'ZUG-03: with %s should ask the server for nothing else, because that could hold up what comes next',
   async (_way, leave, response) => {
     const fetched = answer(response());
-    fetched.mockReturnValueOnce(new Promise(() => undefined));
 
     await leave();
-
-    expect(fetched).toHaveBeenLastCalledWith(
-      '/auth/forget-pictures',
-      expect.objectContaining({ method: 'POST', keepalive: true }),
-    );
-  },
-);
-
-it.each(waysToLeave)(
-  'ZUG-03: with %s and the browser not reaching the server for the pictures should succeed all the same',
-  async (_way, leave, response) => {
-    const fetched = answer(response());
-    fetched.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-
-    await leave();
-
-    expect(fetched).toHaveBeenCalledTimes(2);
-  },
-);
-
-it.each(waysToLeave)(
-  'ZUG-03: with %s refused should leave the pictures alone',
-  async (_way, leave) => {
-    const fetched = answer(new Response(null, { status: 503 }));
-
-    await expect(leave()).rejects.toMatchObject({ code: 'unavailable' });
 
     expect(fetched).toHaveBeenCalledOnce();
   },
 );
+
+it.each(waysToLeave)('ZUG-03: with %s refused should fail with the reason', async (_way, leave) => {
+  const fetched = answer(new Response(null, { status: 503 }));
+
+  await expect(leave()).rejects.toMatchObject({ code: 'unavailable' });
+
+  expect(fetched).toHaveBeenCalledOnce();
+});
 
 it('ZUG-02 AK5: with a page to return to should answer where the server leads', async () => {
   answer(Response.json({ redirectTo: `/boards/${board}` }));

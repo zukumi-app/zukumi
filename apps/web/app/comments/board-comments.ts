@@ -51,7 +51,7 @@ export function useBoardComments(
   const problemText = useProblemText();
   const personName = usePersonName();
   const route = useRoute();
-  const { isBusy, attempt } = useAttempt();
+  const { isBusy, attempt, attemptBeside } = useAttempt();
 
   const own = computed(() => currentMe.value?.person.id ?? '');
   const present = computed((): readonly PresentPerson[] => session.value?.people ?? []);
@@ -283,7 +283,7 @@ export function useBoardComments(
       text: text('comments.deleted'),
       action: {
         label: text('common.undo'),
-        run: () => void attempt(() => comments.restore(thread, comment), special()),
+        run: () => void attemptBeside(() => comments.restore(thread, comment), special()),
       },
       // There is no other way to bring a comment back.
       stays: true,
@@ -300,7 +300,7 @@ export function useBoardComments(
       text: text('comments.done'),
       action: {
         label: text('common.undo'),
-        run: () => void attempt(() => comments.resolve(thread, false), special()),
+        run: () => void attemptBeside(() => comments.resolve(thread, false), special()),
       },
     });
   }

@@ -14,6 +14,7 @@ beforeEach(async () => {
   vi.resetAllMocks();
   forgetSession();
   vi.stubGlobal('useText', () => (key: string) => key);
+  vi.stubGlobal('useProblemText', () => () => 'the usual words');
   vi.stubGlobal('useColorMode', () => ({ preference: 'system' }));
   vi.stubGlobal('useNuxtApp', () => ({
     $areas: { prepare: () => Promise.resolve() },
@@ -25,7 +26,11 @@ beforeEach(async () => {
     },
   }));
   vi.mocked(routes.loadMe).mockResolvedValue({ role: 'member', preferences } as Me);
-  await startSession({ setLanguage: () => Promise.resolve(), setColorScheme: () => undefined });
+  await startSession({
+    setLanguage: () => Promise.resolve(),
+    setColorScheme: () => undefined,
+    notKept: () => undefined,
+  });
   return () => {
     vi.unstubAllGlobals();
   };
