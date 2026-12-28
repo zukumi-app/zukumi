@@ -276,10 +276,16 @@ it('OBJ-14 AK4: with a selected connector should show its ends instead of a fram
   ]);
 });
 
+const uuid = (at: number) => `00000000-0000-4000-8000-00000000000${String(at)}`;
+
 it('OBJ-13: with lanes should show the grips for their order unlike connection points', () => {
   const lanes = new Scene(() => undefined);
   const [one, two] = [1, 2].map((rank) => ({ rank: `V0000${String(rank)}`, size: 200 }));
-  lanes.load(new TestDocument(testObject('l', 'lanes', { 'lanes/1': one, 'lanes/2': two })));
+  lanes.load(
+    new TestDocument(
+      testObject('l', 'lanes', { [`lanes/${uuid(1)}`]: one, [`lanes/${uuid(2)}`]: two }),
+    ),
+  );
 
   const marks = marksWith({ resizable: lanes.get('l') ?? null });
 

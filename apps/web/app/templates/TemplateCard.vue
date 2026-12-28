@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { OfferedTemplate } from './template-list';
 import { pictureOf } from '~/overview/picture';
-import { previewItems, previewView } from '~/overview/preview';
 import PreviewPicture from '~/overview/PreviewPicture.vue';
 
 /**
@@ -12,9 +11,7 @@ const { template, isDisabled } = defineProps<{ template: OfferedTemplate; isDisa
 const emit = defineEmits<{ choose: [] }>();
 
 const text = useText();
-const picture = computed(() =>
-  pictureOf(template.objects, previewView(previewItems(template.objects))),
-);
+const picture = computed(() => pictureOf(template.objects));
 </script>
 
 <template>

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Id } from '@zukumi/model';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { z } from 'zod';
 import { personalDataSections } from '../src/administration/personal-data.ts';
 import { Documents } from '../src/document/documents.ts';
 import { personColumns } from '../src/keeper/person-columns.ts';
@@ -13,6 +14,9 @@ import { accountOf, startServer, type TestServer } from './support/server.ts';
 import { saying, startThread } from './support/talk.ts';
 
 const path = dataPathOf(accountOf('aylin'));
+const notesSchema = z.array(
+  z.object({ board: z.string(), text: z.string(), isDeleted: z.boolean() }),
+);
 let server: TestServer;
 let mira: Client;
 let aylin: Client;
@@ -67,7 +71,6 @@ it('VWC-04 AK2: with the own account should give the person everything as a file
     },
     ownBoards: [{ board }],
     visits: [{ board }],
-    writtenNotes: [{ board, text: 'My own thought', isDeleted: false }],
     comments: { written: [{ board, body: [{ text: 'My own comment' }, { type: 'mention' }] }] },
     notifications: {
       received: [{ kind: 'mention', board, readAt: null }],
@@ -75,6 +78,9 @@ it('VWC-04 AK2: with the own account should give the person everything as a file
     },
   });
   expect(data['boardNames']).toContainEqual({ board, name: 'Secret plans' });
+  // There are also those on the demo boards.
+  const written = notesSchema.parse(data['writtenNotes']).filter((note) => note.board === board);
+  expect(written).toEqual([{ board, text: 'My own thought', isDeleted: false }]);
 });
 
 it('VWC-04 AK2: with the own data should reveal nothing others have written', async () => {

@@ -1,6 +1,7 @@
 import type { Id } from '@zukumi/model';
 import { onScopeDispose } from 'vue';
 import { isLinkGuest } from '../joining/link-guest';
+import { closeNotifications } from '../notifications/unread';
 import { onLeftElsewhere } from './other-tabs';
 import { currentMe, forgetSession } from './session';
 import { forgetStoredData, forgetTabData } from './tab-data';
@@ -22,6 +23,8 @@ export function useLeftElsewhere(): void {
     // Also in a tab that shows nobody by now.
     forgetTabData(person);
     if (shown === undefined) return;
+    // It lies above every page, also the next one.
+    closeNotifications();
     const page = isLinkGuest.value ? '/join?left' : '/sign-in';
     follow(person, page).catch(() => {
       // Nothing of the person may stay on the page, even if its next part cannot be loaded.

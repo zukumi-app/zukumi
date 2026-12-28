@@ -9,7 +9,7 @@ import {
 } from '@zukumi/model';
 import type { ObjectTemplate } from '../contract.ts';
 import { touches } from '../connectors/route.ts';
-import { contains, encloses, grow, intersects } from '../geometry.ts';
+import { contains, encloses, intersects } from '../geometry.ts';
 import { canConnect } from '../kinds/connecting.ts';
 import { holdsAnything } from '../kinds/holding.ts';
 import { reshapingOf } from '../kinds/reshaping.ts';
@@ -140,7 +140,7 @@ export class Pointing {
     const reach = APPROACH / viewport.camera.view.zoom;
     const near = open.layers.findLast(
       ({ object, rect }) =>
-        canConnect(object) && !holdsAnything(object) && contains(grow(rect, reach), point),
+        canConnect(object) && !holdsAnything(object) && contains(rect, point, reach),
     );
     return near?.object.id ?? null;
   }

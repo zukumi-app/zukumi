@@ -88,6 +88,21 @@ describe('loading and live messages', () => {
   });
 });
 
+it('ZUS-07 AK3: with comments arriving during the first request should show them as well', async () => {
+  const answer = Promise.withResolvers<Awaited<ReturnType<typeof routes.loadComments>>>();
+  server.loadComments.mockReturnValue(answer.promise);
+  const comments = useComments('board', () => mira.id);
+  const loading = comments.load();
+  const answered = thread({ version: 2, comments: [comment(), comment({ id: 'answer' })] });
+  const added = thread({ id: 'added' });
+  comments.receive(message({ threads: [answered, added] }));
+
+  answer.resolve({ threads: [thread()], people: [], readUntil: {} });
+  await loading;
+
+  expect([...(comments.threads.value?.values() ?? [])]).toEqual([answered, added]);
+});
+
 describe('writing', () => {
   it('ZUS-07 AK1: with a first comment should show the new thread', async () => {
     const comments = await loaded();

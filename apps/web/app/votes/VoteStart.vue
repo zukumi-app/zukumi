@@ -2,11 +2,17 @@
 import type { VoteArea } from './vote-area';
 import { limits } from '@zukumi/model';
 import { timerSuggestions } from '~/workshop/duration';
+import type { ServerClock } from '~/workshop/server-clock';
 import { useAttempt } from '~/workshop/use-attempt';
 import { endFrom, endRange, usualEnd } from './end-date';
 import type { Voting } from './use-voting';
 
-const { voting, frames } = defineProps<{ voting: Voting; frames: readonly VoteArea[] }>();
+const { voting, clock, frames } = defineProps<{
+  voting: Voting;
+  /** The server decides whether an end is possible. */
+  clock: Pick<ServerClock, 'at'>;
+  frames: readonly VoteArea[];
+}>();
 const emit = defineEmits<{ started: [] }>();
 /** Belongs to the menu, so that a click beside it does not take away what has been typed. */
 const question = defineModel<string>('question', { required: true });
@@ -19,7 +25,7 @@ const perObject = shallowRef(1);
 const area = shallowRef<string>(wholeBoard);
 /** Minutes, or how else the vote ends. */
 const duration = shallowRef<(typeof timerSuggestions)[number] | 'open' | 'date'>('open');
-const openedAt = Date.now();
+const openedAt = clock.at(Date.now());
 const range = endRange(openedAt);
 const end = shallowRef(usualEnd(openedAt));
 const isEndWrong = shallowRef(false);
@@ -44,7 +50,7 @@ const durations = computed(() => [
 ]);
 
 async function start(): Promise<void> {
-  const endsAt = duration.value === 'date' ? endFrom(end.value, Date.now()) : null;
+  const endsAt = duration.value === 'date' ? endFrom(end.value, clock.at(Date.now())) : null;
   isEndWrong.value = duration.value === 'date' && endsAt === null;
   if (isEndWrong.value) return;
   const hasStarted = await attempt(() =>

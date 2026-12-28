@@ -56,12 +56,18 @@ const discardTime = sql<Date | null>`
   end
 `;
 
-const shownBoards: Readonly<Record<BoardFilter, (reader: Id) => RawBuilder<SqlBool>>> = {
-  all: () => sql`true`,
-  favorites: () => sql`favorite.board_id is not null`,
-  own: (reader) => sql`board.owner_id = ${reader}`,
-  shared: (reader) => sql`board.owner_id <> ${reader}`,
-};
+function isShown(filter: BoardFilter, reader: Id): RawBuilder<SqlBool> {
+  switch (filter) {
+    case 'all':
+      return sql`true`;
+    case 'favorites':
+      return sql`favorite.board_id is not null`;
+    case 'own':
+      return sql`board.owner_id = ${reader}`;
+    case 'shared':
+      return sql`board.owner_id <> ${reader}`;
+  }
+}
 
 /** Columns for what is part of the change. */
 function columnsFor(patch: BoardPatch): Updateable<Tables['board']> {
@@ -172,7 +178,7 @@ export class Boards {
       ? isBehindName(decodeCursor(namePositionSchema, cursor))
       : isBehindVisit(decodeCursor(visitPositionSchema, cursor));
     return this.shownTo(account)
-      .where(shownBoards[show](account))
+      .where(isShown(show, account))
       .$if(team !== undefined, (query) => query.where('board.team_id', '=', team ?? null))
       .$if(project !== undefined, (query) => query.where('board.project_id', '=', project ?? null))
       .$if(contains !== undefined, (query) =>

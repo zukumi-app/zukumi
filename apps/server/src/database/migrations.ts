@@ -48,6 +48,7 @@ import { objectInfo } from './migrations/0097_object_info.ts';
 import { objectsFromTemplates } from './migrations/0098_objects_from_templates.ts';
 import { teamLooks } from './migrations/0099_team_looks.ts';
 import { sealedSettings } from './migrations/0100_sealed_settings.ts';
+import { leftTraces } from './migrations/0101_left_traces.ts';
 
 export type Migrations = Readonly<Record<string, Migration>>;
 
@@ -102,4 +103,5 @@ export const migrations: Migrations = {
   '0098_objects_from_templates': objectsFromTemplates,
   '0099_team_looks': teamLooks,
   '0100_sealed_settings': sealedSettings,
+  '0101_left_traces': leftTraces,
 };

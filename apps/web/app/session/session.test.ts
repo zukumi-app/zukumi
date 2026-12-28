@@ -287,3 +287,34 @@ it('ZUG-03 AK2: with somebody else signing in on the same page should leave them
 
   expect(forget).toHaveBeenCalledOnce();
 });
+
+it.each([
+  ['saved', (): Promise<Preferences> => Promise.resolve({ ...preferences, colorScheme: 'dark' })],
+  ['refused', (): Promise<Preferences> => Promise.reject(new Error('offline'))],
+])(
+  'ZUG-03 AK1: with a change %s only after somebody else has signed in should leave their settings alone',
+  async (_case, answer) => {
+    await startSession(targets);
+    const first = Promise.withResolvers<undefined>();
+    vi.mocked(routes.savePreferences).mockImplementation(async () => {
+      await first.promise;
+      return answer();
+    });
+    const both = [
+      changePreferences({ colorScheme: 'dark' }, targets),
+      changePreferences({ showOwnPointer: false }, targets),
+    ];
+    await vi.waitUntil(() => vi.mocked(routes.savePreferences).mock.calls.length > 0);
+    forgetSession();
+    const next = meOf({ person: personOf({ id: 'jonas' }), preferences });
+    vi.mocked(routes.loadMe).mockResolvedValue(next);
+    await startSession(targets);
+
+    first.resolve(undefined);
+    await Promise.allSettled(both);
+
+    expect(routes.savePreferences).toHaveBeenCalledOnce();
+    expect(currentMe.value).toEqual(next);
+    expect(targets.setColorScheme).toHaveBeenLastCalledWith('system');
+  },
+);

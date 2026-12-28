@@ -1,6 +1,7 @@
 import { createApp } from './app.ts';
 import { createClock } from './clock.ts';
 import { ConfigurationError, readConfiguration } from './config.ts';
+import { Readiness } from './health/readiness.ts';
 import { createLogger, describeError } from './log.ts';
 
 const endingSignals = ['SIGTERM', 'SIGINT'];
@@ -12,7 +13,14 @@ try {
   const { host, port, timeOffsetMs, ...configuration } = readConfiguration(process.env);
   const app = await createApp({ ...configuration, clock: createClock(timeOffsetMs), webRoot });
   app.enableShutdownHooks(endingSignals, { useProcessExit: true });
-  for (const signal of endingSignals) process.once(signal, limitEnding);
+  const readiness = app.get(Readiness);
+  for (const signal of endingSignals) {
+    process.once(signal, () => {
+      // At once, because work that has begun can still take a while before the boards say goodbye.
+      readiness.stop();
+      limitEnding();
+    });
+  }
   await app.listen(port, host);
   createLogger().log('listening', { port });
 } catch (error) {

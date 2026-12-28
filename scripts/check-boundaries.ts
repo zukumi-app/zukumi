@@ -61,7 +61,7 @@ function isAllowed(specifier: string, path: string, area: string, boundary: Boun
 
 function importsOf(source: string): string[] {
   const scripts = source.startsWith('<')
-    ? [...source.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((match) => match[1] ?? '')
+    ? [...source.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map((match) => match[1] ?? '')
     : [source];
   return scripts.flatMap((script) =>
     ts.preProcessFile(script, true, true).importedFiles.map(({ fileName }) => fileName),

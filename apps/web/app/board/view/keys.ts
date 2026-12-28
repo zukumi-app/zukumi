@@ -1,5 +1,6 @@
 import { matchesChord, printingKey, savingKey } from '~/commands/key-chord';
-import { focusKind, isEmptyField } from '~/keyboard/areas';
+import { focusKind, isEmptyField, type Holder } from '~/keyboard/areas';
+import type { KeyMute } from '~/keyboard/key-mute';
 import { isMac } from '~/keyboard/platform';
 import { HeldKey } from '~/keyboard/held-key';
 import { actionFor, holdsRoom, type FoundAction, type KeySituation } from '~/keyboard/shortcuts';
@@ -7,7 +8,10 @@ import { ReleaseKey } from '~/keyboard/release-key';
 import { SpaceKey } from '~/keyboard/space-key';
 import { showNotice } from '~/notice/notices';
 import { currentMe, ownKeys } from '~/session/session';
+import type { Engine, EngineState } from '@zukumi/engine';
+import type { BoardObject } from '@zukumi/model';
 import type { BoardCore } from './core';
+import type { Now } from './types';
 
 export interface BoardKeysPart {
   readonly space: SpaceKey;
@@ -15,8 +19,17 @@ export interface BoardKeysPart {
   readonly roomKey: HeldKey;
 }
 
+interface HoldingSurroundings {
+  readonly desk: RunningDesk;
+  readonly writing: { readonly writing: Pick<BoardCore['writing']['writing'], 'insert'> };
+}
+
+type RunningDesk = { readonly engine: Pick<Engine, 'run'> } | null;
+
 /** Keys that do something while they are held. */
-export function useBoardKeys(core: BoardCore): BoardKeysPart {
+export function useBoardKeys(
+  core: HoldingSurroundings & Pick<BoardCore, 'hasDraggedWithSpace'>,
+): BoardKeysPart {
   const releaseKey = new ReleaseKey();
   const roomKey = new HeldKey((on) => {
     core.desk?.engine.run({ type: 'hold_room', on });
@@ -42,8 +55,28 @@ export interface BoardKeyPressesPart {
   readonly onKeydown: (event: KeyboardEvent) => void;
 }
 
+interface PressSurroundings {
+  readonly hasDraggedWithSpace: boolean;
+  readonly click: { readonly pressed: { value: BoardCore['click']['pressed']['value'] } };
+  readonly keys: {
+    readonly space: Pick<SpaceKey, 'press' | 'yieldTo'>;
+    readonly releaseKey: Pick<ReleaseKey, 'cancel'>;
+    readonly roomKey: Pick<HeldKey, 'press'>;
+  };
+  readonly elements: { readonly host: Now<Holder | null> };
+  readonly phase: { readonly ended: Now<unknown> };
+  readonly situation: BoardSituationPart;
+  readonly keyActions: BoardKeyActionsPart;
+  readonly tellers: Pick<BoardCore['tellers'], 'text'>;
+  readonly wishes: { readonly mute: Pick<KeyMute, 'swallows'> };
+  readonly writing: { readonly writing: Pick<BoardCore['writing']['writing'], 'isReady'> };
+  readonly connecting: {
+    readonly ballot: Pick<BoardCore['connecting']['ballot'], 'press'>;
+  };
+}
+
 /** What a key does. */
-export function useBoardKeyPresses(core: BoardCore): BoardKeyPressesPart {
+export function useBoardKeyPresses(core: PressSurroundings): BoardKeyPressesPart {
   /** Before the field hears of the next key, so that nothing overtakes the space. */
   function onNextKey(event: KeyboardEvent): void {
     // Whatever the person does in between ends a double click.
@@ -99,8 +132,20 @@ export interface BoardSituationPart {
   readonly keySituation: (event: KeyboardEvent, focus: KeySituation['focus']) => KeySituation;
 }
 
+interface SituationSurroundings {
+  readonly props: { readonly voting: { readonly isOpen: Now<boolean> } };
+  readonly elements: { readonly page: Now<Holder | null> };
+  readonly connecting: { readonly connecting: { readonly canFollow: Now<boolean> } };
+  readonly objects: { readonly selected: Now<readonly Pick<BoardObject, 'kind'>[]> };
+  readonly movable: { readonly movable: Now<readonly unknown[]> };
+  readonly state: {
+    readonly engineState: Now<Pick<EngineState, 'selection' | 'selectedBy'> | null>;
+  };
+  readonly phase: { readonly mayEdit: Now<boolean> };
+}
+
 /** What a key means here. */
-export function useBoardSituation(core: BoardCore): BoardSituationPart {
+export function useBoardSituation(core: SituationSurroundings): BoardSituationPart {
   const { props } = core;
 
   function keySituation(event: KeyboardEvent, focus: KeySituation['focus']): KeySituation {
@@ -141,8 +186,16 @@ export interface BoardKeyActionsPart {
   readonly actOnKey: (event: KeyboardEvent, value: FoundAction) => void;
 }
 
+interface ActionSurroundings {
+  readonly desk: RunningDesk;
+  readonly keys: { readonly releaseKey: Pick<ReleaseKey, 'press'> };
+  readonly act: Pick<BoardCore['act'], 'act'>;
+  readonly areas: BoardCore['areas'];
+  readonly exports: Pick<BoardCore['exports'], 'openExport'>;
+}
+
 /** Carries out what a key means. */
-export function useBoardKeyActions(core: BoardCore): BoardKeyActionsPart {
+export function useBoardKeyActions(core: ActionSurroundings): BoardKeyActionsPart {
   function actOnKey(event: KeyboardEvent, { action, actsOnRelease }: FoundAction): void {
     if (actsOnRelease) {
       event.preventDefault();

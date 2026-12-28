@@ -81,9 +81,9 @@ export class VotesController {
     @CurrentSession() session: Session,
     @Param(idsPipe('board', 'vote', 'object'))
     { board, vote, object }: Record<'board' | 'vote' | 'object', Id>,
-    @Body(new SchemaPipe(voteChoiceSchema)) { votes }: VoteChoice,
+    @Body(new SchemaPipe(voteChoiceSchema)) choice: VoteChoice,
   ): Promise<OwnVotes> {
-    return this.ballots.choose(board, vote, session, { object, votes });
+    return this.ballots.choose(board, vote, session, { object, ...choice });
   }
 
   @Put(':vote/done')

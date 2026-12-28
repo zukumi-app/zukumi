@@ -73,6 +73,23 @@ it.each([
   expect(task.claim).toHaveBeenCalledOnce();
 });
 
+it('with the end of the server during a claim should finish that work and claim no other', async () => {
+  const claimed = Promise.withResolvers<() => Promise<void>>();
+  const work = vi.fn(() => Promise.resolve(undefined));
+  const task = { name: 'test', claim: vi.fn<DueTask['claim']>(() => claimed.promise) };
+  deadlines.add(task);
+  deadlines.onApplicationBootstrap();
+  await vi.advanceTimersByTimeAsync(interval);
+
+  const ending = deadlines.onModuleDestroy();
+  task.claim.mockResolvedValue(null);
+  claimed.resolve(work);
+  await ending;
+
+  expect(work).toHaveBeenCalledOnce();
+  expect(task.claim).toHaveBeenCalledOnce();
+});
+
 it('with the end of the server should finish what has begun and claim nothing more', async () => {
   const work = Promise.withResolvers<undefined>();
   const task = taskWith(() => work.promise);

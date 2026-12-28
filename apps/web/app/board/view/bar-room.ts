@@ -1,11 +1,11 @@
-import type { EngineState } from '@zukumi/engine';
+import type { Badge, Engine, EngineState } from '@zukumi/engine';
 import type { BoardObject, ObjectOf, Rect } from '@zukumi/model';
 import { growsDown, isLined, type Lined } from '~/kinds/lined';
-import { rectOnCanvas } from '~/rounds/visible-rect';
+import { rectOnCanvas, type CanvasSize } from '~/rounds/visible-rect';
 import type { LineRoom } from '~/selection/bar-place';
 import { withPlatesBelow } from '~/selection/bar-placing';
 import { withButtonsBelow } from '~/votes/place';
-import type { BoardCore } from './core';
+import type { Now } from './types';
 
 export interface BoardBarRoomPart {
   readonly partsOfSelection: () => readonly Rect[];
@@ -15,8 +15,21 @@ export interface BoardBarRoomPart {
   readonly selectedLine: ComputedRef<LineRoom | null>;
 }
 
+interface BarSurroundings {
+  readonly desk: {
+    readonly engine: Pick<Engine, 'bounds' | 'badgeReach' | 'middleOf'>;
+  } | null;
+  readonly state: { readonly engineState: Now<Pick<EngineState, 'selection' | 'view'> | null> };
+  readonly elements: { readonly canvasSize: Now<CanvasSize> };
+  readonly objects: { readonly selected: Now<readonly BoardObject[]> };
+  readonly movable: { readonly movable: Now<readonly BoardObject[]> };
+  readonly phase: { readonly mayEdit: Now<boolean> };
+  readonly pads: { readonly badges: Now<readonly Pick<Badge, 'object'>[]> };
+  readonly connecting: { readonly ballot: { readonly bounds: Now<Rect | null> } };
+}
+
 /** The room around the selection. */
-export function useBoardBarRoom(core: BoardCore): BoardBarRoomPart {
+export function useBoardBarRoom(core: BarSurroundings): BoardBarRoomPart {
   /** Among more there is no gap for a bar, and looking for one would take too long. */
   const mostParts = 50;
 
@@ -68,7 +81,7 @@ export function useBoardBarRoom(core: BoardCore): BoardBarRoomPart {
 }
 
 /** Where a bar finds room beside the one selected connector. */
-function useSelectedLine(core: BoardCore): ComputedRef<LineRoom | null> {
+function useSelectedLine(core: BarSurroundings): ComputedRef<LineRoom | null> {
   const selectedLine = computed<LineRoom | null>(() => {
     const [connector, second] = core.objects.selected.value;
     if (connector?.kind !== 'connector' || second !== undefined) return null;
@@ -77,7 +90,10 @@ function useSelectedLine(core: BoardCore): ComputedRef<LineRoom | null> {
       : roomOf(connector, core.state.engineState.value);
   });
 
-  function roomOf(connector: ObjectOf<'connector'>, state: EngineState): LineRoom | null {
+  function roomOf(
+    connector: ObjectOf<'connector'>,
+    state: Pick<EngineState, 'view'>,
+  ): LineRoom | null {
     const middle = core.desk?.engine.middleOf(connector.id) ?? null;
     if (middle === null) return null;
     const onCanvas = (rect: Rect): Rect =>

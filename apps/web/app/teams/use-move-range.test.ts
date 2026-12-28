@@ -2,29 +2,31 @@ import type { Me, Place, Team } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useMoveRange } from './use-move-range';
 import { useStanding } from './use-standing';
-import type * as useTeams from './use-teams';
+import { meOf, signedIn, teamOf } from '../session/test-support';
 
-interface State {
-  readonly me: { value: { person: { id: string }; role: string } | null };
-  readonly teams: { value: { id: string; role: string | null }[] };
-}
-const state = vi.hoisted((): State => ({ me: { value: null }, teams: { value: [] } }));
-vi.mock('~/session/session', () => ({ currentMe: state.me }));
-vi.mock('./use-teams', async (original) => ({
-  ...(await original<typeof useTeams>()),
-  knownTeams: state.teams,
+const teams = await vi.hoisted(async () => {
+  const { shallowRef: refTo } = await import('vue');
+  return refTo<readonly Team[]>([]);
+});
+vi.mock(import('~/session/session'), async () => {
+  const { signedIn: currentMe } = await import('~/session/test-support');
+  return { currentMe };
+});
+vi.mock(import('./use-teams'), async (original) => ({
+  ...(await original()),
+  knownTeams: teams,
 }));
 
 const team = { id: 'club', name: 'Club', color: 'berry', sign: 'leaf' } as const;
 const inTeam: Place = { type: 'team', team, project: null };
 
 function signIn(role: Me['role']): void {
-  state.me.value = { person: { id: 'mira' }, role };
+  signedIn.value = meOf({ role });
 }
 
 beforeEach(() => {
   signIn('member');
-  state.teams.value = [];
+  teams.value = [];
 });
 
 it.each<[Team['role'], ReturnType<ReturnType<typeof useMoveRange>>]>([
@@ -35,10 +37,7 @@ it.each<[Team['role'], ReturnType<ReturnType<typeof useMoveRange>>]>([
 ])(
   'ZUG-08 AK4: with the role %s in the team of the board should offer to move it %s',
   (role, expected) => {
-    state.teams.value = [
-      { id: 'other', role: 'guest' },
-      { id: 'club', role },
-    ];
+    teams.value = [teamOf({ id: 'other', role: 'guest' }), teamOf({ role })];
 
     expect(useMoveRange()({ place: inTeam, right: 'full' })).toBe(expected);
   },
@@ -71,7 +70,7 @@ it.each([
 );
 
 it('ZUG-07: with nobody signed in should allow nothing in a team', () => {
-  state.me.value = null;
+  signedIn.value = null;
 
   expect(useStanding()({ role: null })).toEqual({
     mayWork: false,

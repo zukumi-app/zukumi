@@ -1,9 +1,8 @@
-import { plainText, type Id, type ObjectKind } from '@zukumi/model';
-import { sql } from 'kysely';
+import { plainText, type Id } from '@zukumi/model';
 import type { Database } from '../database/database.ts';
 import { ownerFrom } from '../rounds/owner.ts';
+import { objectsNaming } from './named-objects.ts';
 import {
-  storedObjects,
   notesBy,
   objectInfoOf,
   commentsBy,
@@ -96,14 +95,10 @@ export const personalWork: readonly PersonalDataSection[] = [
     // With the own figure. The administration could count from it how much somebody has to do.
     isPrivate: true,
     read: async (database: Database, person: Id): Promise<unknown> => {
-      const { rows } = await sql<{ board: Id; id: Id; kind: ObjectKind; isDeleted: boolean }>`
-        select board_id as board, object ->> 'id' as id, object ->> 'kind' as kind,
-          is_deleted as "isDeleted"
-        from ${storedObjects} as stored
-        where ${person} in (object #>> '{props,assignee}', object #>> '{props,person}')
-        order by kind
-      `.execute(database);
-      return rows;
+      const assigned = await objectsNaming(database, person, ['assignee', 'person']);
+      return assigned
+        .map(({ board, object: { id, kind }, isDeleted }) => ({ board, id, kind, isDeleted }))
+        .toSorted((one, other) => one.kind.localeCompare(other.kind));
     },
   },
   {

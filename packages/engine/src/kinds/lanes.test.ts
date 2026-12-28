@@ -4,15 +4,22 @@ import { Scene } from '../scene/scene.ts';
 import { richText, TestDocument, testMeasure, testObject } from '../test-support.ts';
 import type { DrawItem } from './draw-item.ts';
 
+/** As the server gives them. Others do not count as entries. */
+const ids = {
+  one: '00000000-0000-4000-8000-000000000001',
+  two: '00000000-0000-4000-8000-000000000002',
+  three: '00000000-0000-4000-8000-000000000003',
+};
+
 type Texts = Readonly<Record<string, string>>;
 
 /** Three lanes of 200, 120 and 200. */
 function lanes(props: Partial<LanesProps> = {}, texts: Texts = {}): BoardObject {
   const object = testObject('l', 'lanes', {
     length: 800,
-    'lanes/one': { rank: 'V00001', size: 200 },
-    'lanes/two': { rank: 'V00002', size: 120 },
-    'lanes/three': { rank: 'V00003', size: 200 },
+    [`lanes/${ids.one}`]: { rank: 'V00001', size: 200 },
+    [`lanes/${ids.two}`]: { rank: 'V00002', size: 120 },
+    [`lanes/${ids.three}`]: { rank: 'V00003', size: 200 },
     ...props,
   });
   const fields = Object.entries(texts).map(([field, text]): [string, TextField] => [
@@ -40,7 +47,9 @@ function textsOf(items: readonly DrawItem[]) {
 
 describe('drawing', () => {
   it('OBJ-13 AK1: with named lanes should write each title at the beginning of its lane', () => {
-    const { scene, entry } = sceneOf(lanes({}, { 'title/one': 'Lager', 'title/two': 'Kasse' }));
+    const { scene, entry } = sceneOf(
+      lanes({}, { [`title/${ids.one}`]: 'Lager', [`title/${ids.two}`]: 'Kasse' }),
+    );
 
     const [first, second, ...others] = textsOf(scene.groupOf(entry).items);
 
@@ -52,7 +61,10 @@ describe('drawing', () => {
 
   it('OBJ-13: with columns should write the titles side by side', () => {
     const { scene, entry } = sceneOf(
-      lanes({ direction: 'columns' }, { 'title/one': 'Lager', 'title/two': 'Kasse' }),
+      lanes(
+        { direction: 'columns' },
+        { [`title/${ids.one}`]: 'Lager', [`title/${ids.two}`]: 'Kasse' },
+      ),
     );
 
     const [first, second] = textsOf(scene.groupOf(entry).items);
@@ -72,7 +84,9 @@ describe('drawing', () => {
   });
 
   it('OBJ-13: with a title too long for its lane should cut it with three dots', () => {
-    const { scene, entry } = sceneOf(lanes({}, { 'title/two': 'Kasse und Lager '.repeat(12) }));
+    const { scene, entry } = sceneOf(
+      lanes({}, { [`title/${ids.two}`]: 'Kasse und Lager '.repeat(12) }),
+    );
 
     const [title, dots] = textsOf(scene.groupOf(entry).items);
 
@@ -82,7 +96,9 @@ describe('drawing', () => {
   });
 
   it('OBJ-13: with the whole text asked for should show every line of a long title', () => {
-    const { scene, entry } = sceneOf(lanes({}, { 'title/two': 'Kasse und Lager '.repeat(12) }));
+    const { scene, entry } = sceneOf(
+      lanes({}, { [`title/${ids.two}`]: 'Kasse und Lager '.repeat(12) }),
+    );
 
     const { items } = scene.expandedGroupOf(entry);
 
@@ -115,11 +131,15 @@ describe('hits', () => {
       { x: 20, y: -15 },
     ].map((point) => scene.fieldAt(entry, point));
 
-    expect(fields).toEqual(['title/one', 'title/two', 'text']);
+    expect(fields).toEqual([`title/${ids.one}`, `title/${ids.two}`, 'text']);
   });
 
   it('OBJ-13: with no lanes left should still be there to be found', () => {
-    const none = { 'lanes/one': null, 'lanes/two': null, 'lanes/three': null };
+    const none = {
+      [`lanes/${ids.one}`]: null,
+      [`lanes/${ids.two}`]: null,
+      [`lanes/${ids.three}`]: null,
+    };
     const { scene } = sceneOf(lanes(none));
 
     expect(scene.objectAt({ x: 300, y: 2 }, 6)?.object.id).toBe('l');

@@ -115,7 +115,10 @@ function sheetPlan(handedness: Preferences['handedness']): LayoutPlan {
   };
 }
 
-/** The plan as values for a CSS grid. Free space goes to the row that holds nothing but the board. */
+/**
+ * The plan as values for a CSS grid. Free space goes to the row that holds nothing but the board. A
+ * panel beside the board stands there as well, so a low window can ask for some height.
+ */
 export function gridOf({
   side,
   panel,
@@ -125,11 +128,12 @@ export function gridOf({
   const main = panel === 'sheet' ? 'auto minmax(0, 1fr) auto' : evenColumns;
   const shown = isBaseApart ? [...rows.slice(0, -1), ['base', 'base', 'base']] : rows;
   const free = panel !== 'sheet' && side === 'top' ? 3 : 2;
+  const least = panel === 'sheet' ? '0' : 'var(--least-panel-height, 0)';
   return {
     gridTemplateAreas: areasOf(shown),
     gridTemplateColumns: withToolbarColumn(main, side),
     gridTemplateRows: rows
-      .map((...[, index]) => (index === free ? 'minmax(0, 1fr)' : 'auto'))
+      .map((...[, index]) => (index === free ? `minmax(${least}, 1fr)` : 'auto'))
       .join(' '),
   };
 }

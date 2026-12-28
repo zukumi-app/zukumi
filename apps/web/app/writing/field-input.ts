@@ -1,11 +1,11 @@
 import { limits } from '@zukumi/model';
-import type { Node } from 'prosemirror-model';
 import { Plugin } from 'prosemirror-state';
 import type { FieldActions } from './field-actions';
 import { endComposition, followLink, paste, pressBox, takeInput } from './field-events';
 import { pressKey, pressWaitingKey } from './field-keys';
 import { clipboardSerializer } from './pasting';
 import { isFromShared } from './shared-text-plugin';
+import { lengthOf } from './text-commands';
 
 /** Leads everything that arrives in the field to its action. */
 export function inputPlugin(actions: FieldActions): Plugin {
@@ -38,9 +38,4 @@ export function inputPlugin(actions: FieldActions): Plugin {
       },
     },
   });
-}
-
-/** Line breaks count, as they do on the server. */
-function lengthOf(doc: Node): number {
-  return doc.textBetween(0, doc.content.size, '\n').length;
 }

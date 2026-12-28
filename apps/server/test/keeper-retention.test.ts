@@ -69,6 +69,20 @@ it('VWC-05 AK1: with ended sessions should delete them and keep the others', asy
   expect(await countRows(owner, 'session')).toBe(1);
 });
 
+it('VWC-05 AK1: with many sessions that end at the same moment should delete no more than one portion', async () => {
+  const now = new Date();
+  await sql`
+    insert into session (token_hash, account_id, created_at, expires_at)
+    select sha256(gen_random_uuid()::text::bytea), id, now(), ${now}
+    from account where id in (${accountOf('mira')}, ${accountOf('jonas')}, ${accountOf('aylin')})
+  `.execute(owner);
+  const rule = retentionRules.find(({ name }) => name === 'sessions');
+
+  const deleted = [await rule?.deleteSome(keeper, now, 2), await rule?.deleteSome(keeper, now, 2)];
+
+  expect(deleted).toEqual([2, 1]);
+});
+
 it('VWC-05 AK1: with more rows than one portion should delete all of them', async () => {
   await addSessions(2500, daysFromNow(-1));
 
@@ -128,6 +142,26 @@ it.each([
   await runRetentionIfDue(keeper, daysFromNow(days));
 
   expect(await countRows(owner, 'board_visit')).toBe(left);
+});
+
+it('VWC-05 AK1: with a board opened again at the same moment should keep the visit', async () => {
+  const visitedAt = daysFromNow(91);
+  await sql`
+    insert into board_visit (account_id, board_id, visited_at, view)
+    values (${accountOf('jonas')}, ${demoBoard}, now(), '{"center": {"x": 0, "y": 0}, "zoom": 1}')
+  `.execute(owner);
+
+  const { running } = await owner.transaction().execute(async (opening) => {
+    await sql`update board_visit set visited_at = ${visitedAt}`.execute(opening);
+    const deletion = runRetentionIfDue(keeper, visitedAt);
+    await expect.poll(waitingForLock).toBe(1);
+    return { running: deletion };
+  });
+
+  expect((await running)?.counts['visits']).toBe(0);
+  expect(await owner.selectFrom('board_visit').select('visited_at').execute()).toEqual([
+    { visited_at: visitedAt },
+  ]);
 });
 
 it.each([
@@ -371,6 +405,7 @@ it('VWC-05 AK1: with a finished run should record numbers only', async () => {
         sessions: 2,
         share_links: 0,
         guest_sessions: 0,
+        left_traces: 0,
         entries: 0,
         versions: 0,
         visits: 0,
@@ -426,6 +461,7 @@ it('VWC-05 AK1: with a rule that fails should name it and apply the others', asy
     unused_boards: 0,
     objects: 0,
     share_links: 0,
+    left_traces: 0,
     entries: 0,
     versions: 0,
     visits: 0,

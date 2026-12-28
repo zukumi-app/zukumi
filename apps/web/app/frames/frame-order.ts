@@ -1,14 +1,18 @@
-import { orderRun, type BoardObject, type ObjectOf, type Operation } from '@zukumi/model';
+import {
+  compareFrames,
+  orderRun,
+  type BoardObject,
+  type ObjectOf,
+  type Operation,
+} from '@zukumi/model';
 
 export type Frame = BoardObject & ObjectOf<'frame'>;
 
 const isFrame = (object: BoardObject): object is Frame => object.kind === 'frame';
 
-/** In the order people have given them. The id decides between equal ranks, as everywhere. */
+/** In the order people have given them. */
 export function framesInOrder(objects: Iterable<BoardObject>): Frame[] {
-  return [...objects]
-    .filter(isFrame)
-    .sort((a, b) => compare(a.props.position + a.id, b.props.position + b.id));
+  return [...objects].filter(isFrame).sort(compareFrames);
 }
 
 /** New frames come last in the list, among themselves in the order they bring along. */

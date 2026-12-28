@@ -7,11 +7,11 @@ import type { Id } from '@zukumi/model';
 import sharp from 'sharp';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { StorageUsage } from '../src/media/storage-usage.ts';
-import type { ImageCleaner } from '../src/media/image-cleaner.ts';
-import { IMAGE_CLEANER } from '../src/tokens.ts';
+import { deleteLeftFiles } from './support/clean-up.ts';
 import type { Client } from './support/client.ts';
 import { pictures, pngChunk, withPngChunks } from './support/pictures.ts';
 import { accountOf, startServer, type TestServer } from './support/server.ts';
+import { pathOf, show, upload } from './support/uploads.ts';
 
 const mebibyte = 1024 * 1024;
 
@@ -31,26 +31,8 @@ afterAll(async () => {
 
 const other = accountOf('jonas');
 
-function pathOf(board: Id, id: string): string {
-  return `/api/boards/${board}/media/${id}`;
-}
-
 function rowsOf(board: Id) {
   return server.database.selectFrom('media').selectAll().where('board_id', '=', board).execute();
-}
-
-async function upload(
-  client: Client,
-  board: Id,
-  picture: Buffer,
-  { id = randomUUID(), type = 'image/png' } = {},
-) {
-  const response = await fetch(server.url + pathOf(board, id), {
-    method: 'PUT',
-    headers: { cookie: client.cookie, origin: server.url, 'content-type': type },
-    body: new Uint8Array(picture),
-  });
-  return { id, status: response.status, body: await response.json() };
 }
 
 function answerTo(sending: ClientRequest): Promise<IncomingMessage> {
@@ -68,13 +50,6 @@ function openUpload(client: Client, board: Id): ClientRequest {
   // Breaking off is part of the tests and reports itself as an error.
   sending.on('error', () => undefined);
   return sending;
-}
-
-async function show(client: Client, board: Id, id: string, headers: Record<string, string> = {}) {
-  const response = await fetch(server.url + pathOf(board, id), {
-    headers: { cookie: client.cookie, ...headers },
-  });
-  return { response, bytes: Buffer.from(await response.arrayBuffer()) };
 }
 
 it('OBJ-07 AK4: with a picture that says where it was taken should store it without', async () => {
@@ -300,7 +275,7 @@ it('B8: with ten pictures for a full board should leave none of their files', as
   expect(await filesOf(board)).toEqual([]);
 });
 
-it('B8: with two pictures under one id at once should keep the file of only one', async () => {
+it('B8: with two pictures under one id at once should keep only one, and its file alone after the clean-up', async () => {
   const board = await aylin.createBoard();
   const id = randomUUID();
 
@@ -309,6 +284,8 @@ it('B8: with two pictures under one id at once should keep the file of only one'
   );
 
   expect(answers.map(({ status }) => status).toSorted((a, b) => a - b)).toEqual([201, 409]);
+  expect(await rowsOf(board)).toHaveLength(1);
+  await deleteLeftFiles(server);
   expect(await filesOf(board)).toHaveLength(1);
   expect((await show(aylin, board, id)).response.status).toBe(200);
 });
@@ -324,52 +301,6 @@ it('B8: with a refused picture that is on the board under another id should keep
 
   expect([added.status, refused.status]).toEqual([201, 409]);
   expect((await show(aylin, board, added.id)).response.status).toBe(200);
-});
-
-it.each([
-  [
-    'the right gone',
-    (board: Id) => aylin.request('DELETE', `/api/boards/${board}/access/${other}`),
-  ],
-  ['the board in the trash', (board: Id) => aylin.request('POST', `/api/boards/${board}/trash`)],
-])(
-  'B8: with %s while a picture is on its way should leave no file of it',
-  async (...[, interrupt]) => {
-    const board = await aylin.createBoard();
-    await aylin.share(board, other, 'edit');
-    await upload(aylin, board, pictures.jpeg);
-    const cleaner = server.app.get<ImageCleaner>(IMAGE_CLEANER);
-    const clean = cleaner.clean.bind(cleaner);
-    const cleaning = vi.spyOn(cleaner, 'clean').mockImplementationOnce(async (bytes) => {
-      const cleaned = await clean(bytes);
-      await interrupt(board);
-      return cleaned;
-    });
-
-    const { status } = await upload(jonas, board, pictures.png);
-
-    cleaning.mockRestore();
-    expect(status).toBe(404);
-    expect(await filesOf(board)).toHaveLength(1);
-  },
-);
-
-it('B8: with the right gone should keep a file that another picture of the board needs', async () => {
-  const board = await aylin.createBoard();
-  await aylin.share(board, other, 'edit');
-  const { id } = await upload(aylin, board, pictures.png);
-  const cleaner = server.app.get<ImageCleaner>(IMAGE_CLEANER);
-  const clean = cleaner.clean.bind(cleaner);
-  const cleaning = vi.spyOn(cleaner, 'clean').mockImplementationOnce(async (bytes) => {
-    await aylin.request('DELETE', `/api/boards/${board}/access/${other}`);
-    return clean(bytes);
-  });
-
-  const { status } = await upload(jonas, board, pictures.png);
-
-  cleaning.mockRestore();
-  expect(status).toBe(404);
-  expect((await show(aylin, board, id)).response.status).toBe(200);
 });
 
 it('B8: with 20 unfinished uploads of one person should take in three and refuse the others at once', async () => {

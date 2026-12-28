@@ -1,6 +1,5 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { can, type Id } from '@zukumi/model';
-import { BoardAccess } from '../access/board-access.ts';
+import type { Id } from '@zukumi/model';
 import { candidatesFor } from '../access/candidates.ts';
 import { Bus } from '../bus/bus.ts';
 import { PresentPeople } from '../bus/present-people.ts';
@@ -13,7 +12,6 @@ import { needsOf } from '../needs.ts';
 
 interface ReportNoticesNeeds {
   readonly database: Database;
-  readonly access: BoardAccess;
   readonly bus: Bus;
   readonly deadlines: Deadlines;
   readonly moderation: Moderation;
@@ -22,7 +20,6 @@ interface ReportNoticesNeeds {
 }
 export const reportNoticesNeeds = needsOf<ReportNoticesNeeds>('ReportNotices', {
   database: DATABASE,
-  access: BoardAccess,
   bus: Bus,
   deadlines: Deadlines,
   moderation: Moderation,
@@ -36,7 +33,6 @@ export class ReportNotices implements DueTask, OnModuleInit {
   readonly name = 'tell about reports';
 
   private readonly database: Database;
-  private readonly access: BoardAccess;
   private readonly bus: Bus;
   private readonly deadlines: Deadlines;
   private readonly moderation: Moderation;
@@ -45,18 +41,9 @@ export class ReportNotices implements DueTask, OnModuleInit {
 
   constructor(
     @reportNoticesNeeds.injected
-    {
-      database,
-      access,
-      bus,
-      deadlines,
-      moderation,
-      notifications,
-      presentPeople,
-    }: ReportNoticesNeeds,
+    { database, bus, deadlines, moderation, notifications, presentPeople }: ReportNoticesNeeds,
   ) {
     this.database = database;
-    this.access = access;
     this.bus = bus;
     this.deadlines = deadlines;
     this.moderation = moderation;
@@ -80,7 +67,7 @@ export class ReportNotices implements DueTask, OnModuleInit {
       .executeTakeFirst();
     if (due === undefined) return null;
     const { board } = due;
-    // Asks many questions, so it comes before others have to wait for the board.
+    // Takes its time, so it comes before others have to wait for the board.
     const absent = await this.absentModerators(board);
     const isFirst = await this.database.transaction().execute(async (transaction) => {
       await transaction
@@ -131,12 +118,6 @@ export class ReportNotices implements DueTask, OnModuleInit {
     const here = new Set(present.map(({ id }) => id));
     const candidates = await candidatesFor(this.database, board);
     const away = candidates.filter((person) => !here.has(person));
-    const rights = await this.access.rightsOf(board, away);
-    const absent: Id[] = [];
-    for (const person of away) {
-      if (!can(rights.get(person)?.right ?? 'none', 'edit_objects')) continue;
-      if (await this.moderation.mayStillModerate(board, person)) absent.push(person);
-    }
-    return absent;
+    return [...(await this.moderation.moderatorsAmong(board, away))];
   }
 }

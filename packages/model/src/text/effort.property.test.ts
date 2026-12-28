@@ -1,6 +1,5 @@
 import * as fc from 'fast-check';
 import { expect, it, vi } from 'vitest';
-import type * as limitsModule from '../limits.ts';
 import { limits } from '../limits.ts';
 import { emptyTextField, type TextField } from '../rich-text.ts';
 import { crafted, firstCharacter, observed, type Place } from '../test-support/crafting.ts';
@@ -9,8 +8,8 @@ import { textUpdateFrom, yjsTextMerger } from './index.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
 // A tenth of the real limit, so that small texts reach it and many of them can be tried.
-vi.mock('../limits.ts', async (original) => {
-  const { limits: real } = await original<typeof limitsModule>();
+vi.mock(import('../limits.ts'), async (original) => {
+  const { limits: real } = await original();
   return { limits: { ...real, textSteps: 6_000 } };
 });
 

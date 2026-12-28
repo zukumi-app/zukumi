@@ -36,6 +36,8 @@ function setUp(settings: Partial<Pick<EngineSettings, 'wheel' | 'addKey'>> = {})
   });
   return {
     page,
+    host,
+    root,
     reactions,
     inputs,
     stop,
@@ -284,4 +286,33 @@ describe('pressure', () => {
       expect(pressures).toHaveLength(3);
     },
   );
+});
+
+describe('questions about the page', () => {
+  it('with many places in one movement should ask once where the canvas lies', () => {
+    const { root, inputs } = setUp();
+    const between = Array.from({ length: 20 }, (...[, index]) =>
+      pressEvent('pointermove', { clientX: index, clientY: 40 }),
+    );
+
+    const event = pressEvent('pointermove', middle);
+    root.send('pointermove', Object.assign(event, { getCoalescedEvents: () => between }));
+
+    expect(root.measured).toBe(1);
+    expect(inputs[0]?.trail.map(({ at }) => at.x)).toEqual(between.map(({ clientX }) => clientX));
+  });
+
+  it.each([
+    ['pixels', 0, 0, 2],
+    ['lines', 1, 0, 32],
+    ['pages', 2, 1, 1200],
+  ])('with the wheel turned by %s should ask for the height only if needed', (...given) => {
+    const [, deltaMode, measured, distance] = given;
+    const { host, turnWheel, reactions } = setUp();
+
+    turnWheel({ deltaMode, deltaY: 2 });
+
+    expect(host.measured).toBe(measured);
+    expect(reactions).toMatchObject([{ type: 'scroll', by: { y: -distance } }]);
+  });
 });

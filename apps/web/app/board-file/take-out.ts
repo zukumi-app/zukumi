@@ -1,4 +1,5 @@
 import {
+  fitsBoardFile,
   limits,
   writeBoardFile,
   type Base64,
@@ -11,12 +12,13 @@ import type { BoardDetails } from '@zukumi/model/service';
 /** Fetches a stored picture of the board. */
 export type LoadPicture = (media: Id) => Promise<Pick<Blob, 'type' | 'arrayBuffer'>>;
 
-/** The whole board with its pictures as one file, `too_large` if nobody could read it in again. */
+/** The whole board with its pictures as one file, or why nobody could read it in again. */
 export async function boardFileBlob(
   board: Pick<BoardDetails, 'name' | 'language'>,
   objects: readonly BoardObject[],
   load: LoadPicture,
-): Promise<Blob | 'too_large'> {
+): Promise<Blob | 'too_large' | 'too_many_objects'> {
+  if (!fitsBoardFile(objects)) return 'too_many_objects';
   const { name, language } = board;
   const pictures = new Set(
     objects.flatMap((object) => (object.kind === 'image' ? [object.props.media] : [])),

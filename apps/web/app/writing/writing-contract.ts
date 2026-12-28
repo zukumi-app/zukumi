@@ -26,12 +26,14 @@ export interface WritingBoard {
   readonly session: WrittenSession | null;
 }
 
-/** `Place` is the element of the page around a field, which only the field itself looks at. */
-export interface WritingDeskOptions<Place = HTMLElement> {
+/** Opens a field at a certain place of the page, which only the field itself looks at. */
+export type OpenField = (options: Omit<TextFieldOptions, 'parent'>) => TextField;
+
+export interface WritingDeskOptions {
   readonly engine: Engine;
   readonly session: WrittenSession;
-  readonly parent: Place;
-  readonly openField: (options: TextFieldOptions<Place>) => TextField;
+  /** Over the canvas. */
+  readonly openField: OpenField;
   readonly labelFor: (object: BoardObject) => string;
   /** The person may no longer write in it. */
   readonly isFixed: (object: BoardObject) => boolean;
@@ -59,7 +61,7 @@ export interface CheckedItem {
   readonly checked: boolean;
 }
 
-export interface WritingStart<Place = HTMLElement> {
+export interface WritingStart {
   readonly object: BoardObject;
   readonly field: string;
   /** The object, or its place for this text, is not on the board yet. It gets there with the first character. */
@@ -72,12 +74,17 @@ export interface WritingStart<Place = HTMLElement> {
   /** Leaves the focus where it is, because the person has gone on to something else. */
   readonly keepsFocus?: boolean;
   /** Takes the field instead of the canvas. */
-  readonly host?: WritingHost<Place>;
+  readonly host?: FieldHost;
 }
 
 /** A place in the page for the field, away from the canvas. */
-export interface WritingHost<Place = HTMLElement> {
-  readonly element: Place;
+export interface WritingHost extends Omit<FieldHost, 'openField'> {
+  readonly element: HTMLElement;
+}
+
+/** The same as the desk sees it. */
+export interface FieldHost {
+  readonly openField: OpenField;
   /** The person wants to go on with another note. */
   readonly next: () => void;
   /** The person has finished. Nobody is told when writing ends for another reason. */

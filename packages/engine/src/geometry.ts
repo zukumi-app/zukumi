@@ -39,12 +39,13 @@ export function centerOf(rect: Rect): Point {
   return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
 }
 
-export function contains(rect: Rect, point: Point): boolean {
+/** Also a point up to this far beside the rectangle. */
+export function contains(rect: Rect, point: Point, reach = 0): boolean {
   return (
-    point.x >= rect.x &&
-    point.x <= rect.x + rect.width &&
-    point.y >= rect.y &&
-    point.y <= rect.y + rect.height
+    point.x >= rect.x - reach &&
+    point.x <= rect.x + rect.width + reach &&
+    point.y >= rect.y - reach &&
+    point.y <= rect.y + rect.height + reach
   );
 }
 

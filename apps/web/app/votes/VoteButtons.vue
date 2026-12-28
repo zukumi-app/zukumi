@@ -4,18 +4,19 @@ import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 import { useRovingFocus } from '~/look/roving-focus';
 import type { Size } from '~/selection/bar-place';
+import type { Refusals } from './own-votes';
 import { placeBelow } from './place';
 import VoteCount from './VoteCount.vue';
 
 /** Gives votes to the selected object and takes them back. */
-const { bounds, canvas, obstacles, ownBar, given, left, hasMore } = defineProps<{
+const { bounds, canvas, obstacles, ownBar, given, refusals, hasMore } = defineProps<{
   bounds: Rect;
   canvas: Size;
   obstacles: readonly Rect[];
   /** The bar of the object, if it is there as well. */
   ownBar: Rect | null;
   given: number;
-  left: number;
+  refusals: Refusals;
   /** Everything else that can be done with the object is left out for now. */
   hasMore: boolean;
 }>();
@@ -44,7 +45,7 @@ const place = computed(() => placeBelow(bounds, size.value, canvas, { obstacles,
     @keydown="roving.onKeydown"
     @focusin="roving.onFocusin"
   >
-    <VoteCount :given="given" :left="left" @give="emit('give', $event)" />
+    <VoteCount :given="given" :refusals="refusals" @give="emit('give', $event)" />
     <BarButton v-if="hasMore" :label="text('selection.more')" @click="emit('more')">
       <AppIcon name="more" />
     </BarButton>

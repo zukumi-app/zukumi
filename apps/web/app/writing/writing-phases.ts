@@ -2,7 +2,7 @@ import { limits, textOf, type Id } from '@zukumi/model';
 import { checkedUpdate } from '@zukumi/model/text';
 import { saveMeasuredWidth } from './measured-width';
 import type { CheckedItem, WritingDeskOptions } from './writing-contract';
-import { WritingDocument } from './writing-document';
+import { WritingDocument, type WritingPlace } from './writing-document';
 
 /** What has been written from opening a field to leaving it, as single steps for undo. */
 export class WritingPhases {
@@ -18,6 +18,13 @@ export class WritingPhases {
     const [oldest] = this.#documents.keys();
     if (this.#documents.size > limits.historySteps && oldest !== undefined)
       this.#documents.delete(oldest);
+  }
+
+  /** The last phase in a field, `null` if nobody has written there. */
+  latestIn({ object, field }: WritingPlace): WritingDocument | null {
+    const isThere = ({ place }: WritingDocument): boolean =>
+      place.object === object && place.field === field;
+    return [...this.#documents.values()].findLast(isThere) ?? null;
   }
 
   forgetAll(): void {

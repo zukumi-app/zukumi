@@ -107,6 +107,37 @@ it('with ten seconds of silence should start over', () => {
   expect(sockets[0]?.isClosed).toBe(true);
 });
 
+it('with signs of life but no difference for half a minute should try again', () => {
+  const connection = connect();
+  sockets[0]?.events.opened();
+  const sayAlive = setInterval(() => {
+    say({ type: 'alive' });
+  }, 4_000);
+  vi.advanceTimersByTime(29_999);
+  expect(connection.state.type).toBe('connecting');
+
+  vi.advanceTimersByTime(1);
+
+  clearInterval(sayAlive);
+  expect(connection.state.type).toBe('waiting');
+  expect(sockets[0]?.isClosed).toBe(true);
+  vi.advanceTimersByTime(400);
+  expect(sockets).toHaveLength(2);
+});
+
+it('with a board that is live for longer should not count the time to arrive', () => {
+  const connection = connect();
+  goLive();
+  const sayAlive = setInterval(() => {
+    say({ type: 'alive' });
+  }, 4_000);
+
+  vi.advanceTimersByTime(60_000);
+
+  clearInterval(sayAlive);
+  expect(connection.state.type).toBe('live');
+});
+
 it('with a type from a newer server should ignore it', () => {
   const connection = connect();
   goLive();

@@ -91,12 +91,13 @@ describe('new objects', () => {
   });
 
   it('ZFL-10 AK4: with the card tool used on a column should create the card in it', () => {
+    const id = '00000000-0000-4000-8000-000000000001';
     const column = { rank: 'V00001', width: 264 };
-    const kanban = testObject('k', 'kanban', { x: 600, 'columns/one': column });
+    const kanban = testObject('k', 'kanban', { x: 600, [`columns/${id}`]: column });
 
     const [created] = place('card', 700, kanban);
 
-    expect(created).toMatchObject({ props: { parent: 'k', slot: { column: 'one' } } });
+    expect(created).toMatchObject({ props: { parent: 'k', slot: { column: id } } });
   });
 
   it('ZFL-10 AK4: with the note tool used beside a stack should create a note of its own', () => {

@@ -7,9 +7,10 @@ import { closeMySpace, firstSearch, isMySpaceOpen } from './my-space';
 import { useSettingsHint } from './use-settings-hint';
 
 vi.mock(import('../composables/useText'), () => ({ useText: () => (key: string) => key }));
-vi.mock('../composables/usePreferences', () => {
+vi.mock(import('../composables/usePreferences'), () => {
   const change = vi.fn(() => Promise.resolve());
-  return { usePreferences: () => ({ change }) };
+  const others = { start: () => Promise.resolve(), suggest: () => Promise.resolve() };
+  return { usePreferences: () => ({ ...others, change }) };
 });
 vi.mock(import('../session/session'), async () => {
   const { signedIn: currentMe } = await import('../session/test-support');

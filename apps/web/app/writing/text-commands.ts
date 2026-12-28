@@ -1,4 +1,4 @@
-import { inkColors, listLevels, type InkColor, type ParagraphAttrs } from '@zukumi/model';
+import { inkColors, limits, listLevels, type InkColor, type ParagraphAttrs } from '@zukumi/model';
 import { toggleMark } from 'prosemirror-commands';
 import type { Mark, Node } from 'prosemirror-model';
 import { TextSelection, type EditorState, type Transaction } from 'prosemirror-state';
@@ -69,7 +69,10 @@ function listed({ tr, selection, doc }: EditorState, list: List): Transaction {
   const lines = linesIn(doc, selection.from, selection.to);
   const isEnding = lines.every(({ line }) => listOf(line)?.list === list);
   for (const { at, line } of lines) {
-    setList(tr, at, isEnding ? null : { list, level: listOf(line)?.level ?? 0 });
+    const own = listOf(line);
+    // Whoever adds lines to a list keeps the ticks that are there.
+    const going = own?.list === list ? own : { list, level: own?.level ?? 0 };
+    setList(tr, at, isEnding ? null : going);
   }
   return tr;
 }
@@ -128,6 +131,19 @@ export function deleteMarked({ tr, selection, storedMarks }: EditorState): Trans
   return (marks === null ? tr : tr.ensureMarks(marks)).scrollIntoView();
 }
 
+/**
+ * The same ahead of a character that is about to come. In a text that others have made too long, the
+ * character is only taken in one step with what it replaces.
+ */
+export function deleteAhead(state: EditorState): Transaction | null {
+  return lengthOf(state.doc) > limits.textCharactersWhileWriting ? null : deleteMarked(state);
+}
+
+/** Line breaks count, as they do on the server. */
+export function lengthOf(doc: Node): number {
+  return doc.textBetween(0, doc.content.size, '\n').length;
+}
+
 /** The character behind the caret, `null` at the end of a line. Emoji of several parts count as one. */
 export function deleteNext({ tr, selection }: EditorState): Transaction | null {
   const { $from, from, empty } = selection;
@@ -171,7 +187,8 @@ function colored({ tr, selection }: EditorState, color: InkColor | null): Transa
 }
 
 /** Without marked text it changes the link around the caret, or writes the address. */
-function linked({ tr, selection }: EditorState, href: string | null): Transaction {
+function linked(state: EditorState, href: string | null): Transaction {
+  const { tr, selection } = state;
   const { $from, empty } = selection;
   const around = empty ? linkAt($from.parent, $from.parentOffset) : null;
   const start = $from.start();
@@ -179,10 +196,17 @@ function linked({ tr, selection }: EditorState, href: string | null): Transactio
   const to = around === null ? selection.to : start + around.to;
   const { link } = editorSchema.marks;
   if (href === null) return tr.removeMark(from, to, link);
-  const mark = link.create({ href });
-  if (from < to) return tr.addMark(from, to, mark);
+  return from < to ? tr.addMark(from, to, link.create({ href })) : addressWritten(state, href);
+}
+
+/** The address as text of its own that leads there, whatever stands beside it. */
+export function addressWritten(
+  { tr, selection: { from } }: EditorState,
+  href: string,
+): Transaction {
   tr.insertText(href.replace(/^mailto:/, ''), from);
   const end = tr.selection.to;
+  const mark = editorSchema.marks.link.create({ href });
   return tr.addMark(from, end, mark).setSelection(TextSelection.create(tr.doc, end));
 }
 

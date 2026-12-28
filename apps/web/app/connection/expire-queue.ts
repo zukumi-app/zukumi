@@ -62,13 +62,16 @@ async function expirePart(
     ({ key }) => key[2] === 'queue' && key[3] === tab,
   );
   const change = database.transaction('queue', 'readwrite');
-  for (const { key, value } of copies) {
-    await applyRemoval(change.store, key, value);
-  }
-  for await (const cursor of change.store.iterate(partOf(person, board, tab))) {
-    if (expiry.hasToGo(person, board, cursor.value)) await cursor.delete();
-  }
-  await change.done;
+  const remove = async (): Promise<void> => {
+    for (const { key, value } of copies) {
+      await applyRemoval(change.store, key, value);
+    }
+    for await (const cursor of change.store.iterate(partOf(person, board, tab))) {
+      if (expiry.hasToGo(person, board, cursor.value)) await cursor.delete();
+    }
+  };
+  // Both at once, because a request that fails takes the transaction with it.
+  await Promise.all([remove(), change.done]);
   for (const { key, value } of copies) {
     if (expiry.hasToGo(person, board, value)) dropLastWrite(key);
   }
@@ -77,17 +80,19 @@ async function expirePart(
 async function expireTexts(database: IDBPDatabase<QueueDatabase>, expiry: Expiry): Promise<void> {
   const copies = lastWrites().filter(({ key }) => key[2] === 'texts');
   const change = database.transaction('texts', 'readwrite');
-  for (const { key, value } of copies) {
-    const [person, board, , id] = key;
-    if (removalIn(value) !== undefined && !expiry.isOwn(person)) {
-      void change.store.delete([person, board, String(id)]);
+  const remove = async (): Promise<void> => {
+    for (const { key, value } of copies) {
+      const [person, board, , id] = key;
+      if (removalIn(value) !== undefined && !expiry.isOwn(person)) {
+        await change.store.delete([person, board, String(id)]);
+      }
     }
-  }
-  for await (const cursor of change.store) {
-    const [person, board] = cursor.key;
-    if (expiry.hasToGo(person, board, cursor.value)) await cursor.delete();
-  }
-  await change.done;
+    for await (const cursor of change.store) {
+      const [person, board] = cursor.key;
+      if (expiry.hasToGo(person, board, cursor.value)) await cursor.delete();
+    }
+  };
+  await Promise.all([remove(), change.done]);
   for (const { key, value } of copies) {
     if (expiry.hasToGo(key[0], key[1], value)) dropLastWrite(key);
   }

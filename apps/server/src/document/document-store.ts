@@ -41,51 +41,52 @@ export interface SavedTransaction {
 }
 
 /** Reads the board as it is now, or `null` if there is none. */
-export async function loadBoard(database: Database, board: Id): Promise<LoadedBoard | null> {
+export function loadBoard(database: Database, board: Id): Promise<LoadedBoard | null> {
   return database
     .transaction()
     .setIsolationLevel('repeatable read')
     .setAccessMode('read only')
-    .execute(async (transaction) => {
-      const row = await transaction
-        .selectFrom('board')
-        .leftJoin('board_snapshot as snapshot', 'snapshot.board_id', 'board.id')
-        .select(['board.epoch', 'board.forgotten_seq', 'snapshot.seq', 'snapshot.objects'])
-        .where('board.id', '=', board)
-        .executeTakeFirst();
-      if (row === undefined) return null;
+    .execute((transaction) => readBoard(transaction, board));
+}
 
-      const snapshotSeq = row.seq ?? 0;
-      const objects = new Map(
-        (row.objects ?? []).map((object) => [object.id, completeObject(object)]),
-      );
-      const entries = await entriesAfter(transaction, board, snapshotSeq);
-      const deleted = await transaction
-        .selectFrom('deleted_object')
-        .select(['object_id', 'seq'])
-        .where('board_id', '=', board)
-        // Those of a frame reach no browser, because an older stand has to load the board again.
-        .unionAll(
-          transaction
-            .selectFrom('withheld_object as object')
-            .innerJoin('withheld_part as part', (join) =>
-              join
-                .onRef('part.board_id', '=', 'object.board_id')
-                .onRef('part.id', '=', 'object.part_id'),
-            )
-            .select(['object.object_id', 'part.seq'])
-            .where('part.board_id', '=', board),
+/** The same inside a transaction that sees one moment only. */
+export async function readBoard(transaction: Database, board: Id): Promise<LoadedBoard | null> {
+  const row = await transaction
+    .selectFrom('board')
+    .leftJoin('board_snapshot as snapshot', 'snapshot.board_id', 'board.id')
+    .select(['board.epoch', 'board.forgotten_seq', 'snapshot.seq', 'snapshot.objects'])
+    .where('board.id', '=', board)
+    .executeTakeFirst();
+  if (row === undefined) return null;
+
+  const snapshotSeq = row.seq ?? 0;
+  const objects = new Map((row.objects ?? []).map((object) => [object.id, completeObject(object)]));
+  const entries = await entriesAfter(transaction, board, snapshotSeq);
+  const deleted = await transaction
+    .selectFrom('deleted_object')
+    .select(['object_id', 'seq'])
+    .where('board_id', '=', board)
+    // Those of a frame reach no browser, because an older stand has to load the board again.
+    .unionAll(
+      transaction
+        .selectFrom('withheld_object as object')
+        .innerJoin('withheld_part as part', (join) =>
+          join
+            .onRef('part.board_id', '=', 'object.board_id')
+            .onRef('part.id', '=', 'object.part_id'),
         )
-        .execute();
-      return {
-        state: followEntries({ epoch: row.epoch, seq: snapshotSeq, objects }, entries),
-        deleted: new Map(deleted.map(({ object_id, seq }) => [object_id, seq])),
-        forgottenSeq: row.forgotten_seq,
-        snapshotSeq,
-        // Snapshots never contain anything that is still held back.
-        held: new HeldChanges(entries),
-      };
-    });
+        .select(['object.object_id', 'part.seq'])
+        .where('part.board_id', '=', board),
+    )
+    .execute();
+  return {
+    state: followEntries({ epoch: row.epoch, seq: snapshotSeq, objects }, entries),
+    deleted: new Map(deleted.map(({ object_id, seq }) => [object_id, seq])),
+    forgottenSeq: row.forgotten_seq,
+    snapshotSeq,
+    // Snapshots never contain anything that is still held back.
+    held: new HeldChanges(entries),
+  };
 }
 
 export async function entriesAfter(database: Database, board: Id, seq: Seq): Promise<Entry[]> {

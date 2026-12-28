@@ -42,6 +42,8 @@ class KnownComments {
   readonly readUntil = shallowRef<ReadUntil>({});
   /** Gone since the last request for all comments began. Its answer may still contain them. */
   #removed = new Set<Id>();
+  /** Arrived while the first answer is on its way, which may not contain them yet. */
+  #early: Thread[] = [];
 
   readonly meet = (known: readonly PersonRef[]): void => {
     this.people.value = new Map([
@@ -54,8 +56,8 @@ class KnownComments {
     this.meet(message.people);
     for (const id of message.removed) this.#removed.add(id);
     for (const { id } of message.threads) this.#removed.delete(id);
-    // Before the first answer there is nothing to add to.
-    if (this.threads.value !== null) this.take(message.threads, new Set(message.removed));
+    if (this.threads.value === null) this.#early.push(...message.threads);
+    else this.take(message.threads, new Set(message.removed));
   };
 
   /** Whatever the order in which answers and messages arrive, the newer version stays. */
@@ -70,6 +72,7 @@ class KnownComments {
 
   async load(board: Id): Promise<void> {
     this.#removed = new Set();
+    this.#early = [];
     const before = [...(this.threads.value?.keys() ?? [])];
     let loaded: BoardComments;
     try {
@@ -83,7 +86,7 @@ class KnownComments {
     const present = new Set(loaded.threads.map(({ id }) => id));
     // What the answer no longer contains was removed while the connection was lost.
     const missing = before.filter((id) => !present.has(id));
-    this.take(loaded.threads, new Set([...missing, ...this.#removed]));
+    this.take([...loaded.threads, ...this.#early], new Set([...missing, ...this.#removed]));
   }
 }
 

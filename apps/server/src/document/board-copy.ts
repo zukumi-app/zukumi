@@ -168,6 +168,11 @@ export class BoardCopy {
     return new Set(ids.filter((id) => this.state.objects.has(id)));
   }
 
+  /** Number of objects as far as this instance knows. It does not wait either. */
+  get size(): number {
+    return this.state.objects.size;
+  }
+
   /** Whether the object has left the board, deleted or hidden. */
   isGone(object: Id): boolean {
     return this.deletedSeqs.has(object);

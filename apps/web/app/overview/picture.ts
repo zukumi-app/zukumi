@@ -17,13 +17,15 @@ export interface Picture {
 export async function loadPicture(board: Id): Promise<Picture | null> {
   const objects = await loadPreview(board);
   if (objects.length === 0) return null;
-  return pictureOf(objects, previewView(previewItems(objects)));
+  return pictureOf(objects);
 }
 
-/** A part of a board in small. */
-export function pictureOf(objects: readonly BoardObject[], { x, y, width, height }: Rect): Picture {
+/** A part of a board in small, or everything there is. */
+export function pictureOf(objects: readonly BoardObject[], part?: Rect): Picture {
+  const items = previewItems(objects);
+  const { x, y, width, height } = part ?? previewView(items);
   return {
-    items: previewItems(objects).map((item) => ({
+    items: items.map((item) => ({
       ...item,
       outline: item.kind === 'shape' ? outlineIn(item.variant, item.rect) : null,
     })),

@@ -169,6 +169,7 @@ export {
   boardDocumentSchema,
   boardObjectSchema,
   changedObject,
+  compareFrames,
   compareLayer,
   completeObject,
   objectSize,
@@ -250,6 +251,7 @@ export { standaloneCopies, withoutEditingState } from './copies.ts';
 export {
   readBoardFile,
   writeBoardFile,
+  fitsBoardFile,
   type BoardFile,
   type FileImage,
   type LeftOut,

@@ -155,6 +155,14 @@ export function changedObject<Whole extends BoardObject, Props extends ChangesOf
   return { ...object, props: { ...object.props, ...props } };
 }
 
+/** Order in which frames are listed and presented. The id decides between equal positions. */
+export function compareFrames(a: ObjectOf<'frame'>, b: ObjectOf<'frame'>): number {
+  // Positions differ in length, so position and id must not be compared as one text.
+  if (a.props.position !== b.props.position) return a.props.position < b.props.position ? -1 : 1;
+  if (a.id === b.id) return 0;
+  return a.id < b.id ? -1 : 1;
+}
+
 /** Order of the layers from bottom to top. The id decides between equal keys. */
 export function compareLayer(a: BoardObject, b: BoardObject): number {
   if (a.props.order !== b.props.order) return a.props.order < b.props.order ? -1 : 1;

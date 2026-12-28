@@ -2,9 +2,10 @@ import type { ThreadAnchor } from '@zukumi/model/service';
 import { shallowRef } from 'vue';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/request';
+import { meOf, preferencesOf, signedIn } from '../session/test-support';
 import { copyWhenReady } from '../sharing/clipboard';
 import { comment, jonas, mira, thread, words } from './test-support';
-import { own, showNotice } from './test-support/thread-page';
+import { showNotice } from './test-support/thread-page';
 import {
   server,
   middle,
@@ -21,19 +22,23 @@ vi.mock('../access/routes');
 
 vi.mock('../api/routes');
 
-vi.mock('~/notice/notices', () => ({ showNotice }));
+vi.mock(import('~/notice/notices'), () => ({ showNotice }));
 
 vi.mock(import('~/notifications/unread'), () => ({ setUnread: () => undefined }));
 
 vi.mock(import('~/people/present'), () => ({ presentPersons: () => [] }));
 
-vi.mock('~/people/use-person-name', () => ({
-  usePersonName: () => (person: { name: string }) => person.name,
+vi.mock(import('~/people/use-person-name'), () => ({
+  usePersonName:
+    () =>
+    ({ name }) =>
+      name ?? '',
 }));
 
-vi.mock('~/session/session', () => ({
-  currentMe: { value: { person: mira, preferences: own } },
-}));
+vi.mock(import('~/session/session'), async () => {
+  const { signedIn: currentMe } = await import('~/session/test-support');
+  return { currentMe };
+});
 
 vi.mock(import('~/sharing/clipboard'), () => ({ copyWhenReady: vi.fn() }));
 
@@ -51,7 +56,7 @@ it('ZUS-07 AK3: with the note deleted while writing a reply should keep the text
 });
 
 it('ZUS-07 AK7: with the comments hidden should only pin the open one', async () => {
-  own.showComments = false;
+  signedIn.value = meOf({ person: mira, preferences: preferencesOf({ showComments: false }) });
   const comments = await openThread();
 
   const whileOpen = comments.pins.value.map(({ id }) => id);

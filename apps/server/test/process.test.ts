@@ -131,6 +131,34 @@ it('with a time offset in a test should count the deadline of sessions from ther
   expect(status).toBe(401);
 });
 
+it('with a due task still running should no longer be ready as soon as it is told to end', async () => {
+  const databaseUrl = await createDemoDatabase();
+  const server = await processes.startServer(databaseUrl);
+  const blocker = new pg.Client({ connectionString: databaseUrl });
+  await blocker.connect();
+  await blocker.query('begin; lock table vote in access exclusive mode');
+  await waitForLock(blocker);
+
+  server.child.kill('SIGTERM');
+
+  await vi.waitUntil(async () => (await fetch(`${server.url}/health/ready`)).status === 503, {
+    timeout: 1_000,
+    interval: 10,
+  });
+  await blocker.end();
+  expect(await server.exited).toBe(0);
+});
+
+/** Asks for the locks themselves, because a transaction sees the activity only as it was at first. */
+async function waitForLock(observer: pg.Client): Promise<void> {
+  await vi.waitUntil(async () => {
+    const { rowCount } = await observer.query(
+      'select from pg_locks where not granted and database = (select oid from pg_database where datname = current_database())',
+    );
+    return rowCount !== 0;
+  });
+}
+
 it('with a database that no longer answers should end after 25 seconds all the same', async () => {
   const databaseUrl = await createDemoDatabase();
   const server = await processes.startServer(databaseUrl);
@@ -162,12 +190,7 @@ async function restartWhileWriting() {
   await blocker.query('begin; lock table board in access exclusive mode');
   const change = transaction(newNote(randomUUID()));
   connection.send({ type: 'transactions', transactions: [change] });
-  await vi.waitUntil(async () => {
-    const { rowCount } = await blocker.query(
-      "select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
-    );
-    return rowCount !== 0;
-  });
+  await waitForLock(blocker);
   await blocker.query(
     'select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()',
   );

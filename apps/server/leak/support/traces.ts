@@ -9,13 +9,17 @@ export interface Heard {
   readonly text: string;
 }
 
+/** Random in every line of a log, so that a part of a secret id would be found there by chance. */
+const requestId = /"requestId":"[^"]*"/g;
+
 /** Names every way on which a part of the secret has arrived, also inside of encoded data. */
 export function tracesOf(secret: string, heard: readonly Heard[]): string[] {
   const parts = Array.from({ length: secret.length - telling + 1 }, (_, start) =>
     secret.slice(start, start + telling).toLowerCase(),
   );
   const found = heard.flatMap(({ channel, text }) => {
-    const part = readingsOf(text).flatMap(
+    const searched = channel === 'log' ? text.replaceAll(requestId, '') : text;
+    const part = readingsOf(searched).flatMap(
       (reading) => parts.find((each) => reading.includes(each)) ?? [],
     )[0];
     return part === undefined ? [] : [`${channel} contains "${part}"`];

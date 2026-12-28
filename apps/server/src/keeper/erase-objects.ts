@@ -2,6 +2,7 @@ import type { Id } from '@zukumi/model';
 import { sql, type RawBuilder } from 'kysely';
 import type { Database, DatabaseTransaction } from '../database/database.ts';
 import { OrderRefused, type DeletionOrder } from './deletion-order.ts';
+import { eraseTraces } from './left-traces.ts';
 import { releasePictures } from './unused-pictures.ts';
 
 /** What an order names. A period can name the same. */
@@ -12,7 +13,7 @@ interface Erasable {
   readonly objects: readonly Id[];
 }
 
-/** Besides the entries, everything that is kept about an object. */
+/** Besides the entries, everything that is kept about an object and that no version needs. */
 const tablesWithObjects = [
   'comment_thread',
   'removed_text',
@@ -63,16 +64,27 @@ export async function eraseFromVersions(database: Database, order: DeletionOrder
   }
 }
 
+/** Leaves nothing of the objects, because all versions have been cleaned before. */
+export async function eraseEverywhere(
+  transaction: DatabaseTransaction,
+  order: DeletionOrder,
+): Promise<void> {
+  const erased = await eraseObjects(transaction, order);
+  if (erased !== null) await eraseTraces(transaction, erased.board, erased.objects);
+}
+
 /**
  * Removes objects that were deleted before, together with everything they ever contained. The
  * deletion itself stays in the entries, so that an instance that is behind still learns of it.
+ * Reactions and notes for presenting stay, because a version may bring the objects back. Returns
+ * `null` if there is no such board any more.
  */
 export async function eraseObjects(
   transaction: DatabaseTransaction,
   order: ErasableObjects,
-): Promise<void> {
+): Promise<Erasable | null> {
   const erasable = await lockErasable(transaction, order);
-  if (erasable === null) return;
+  if (erasable === null) return null;
   const { board, objects } = erasable;
 
   await sql`
@@ -94,6 +106,7 @@ export async function eraseObjects(
       .where('object_id', '=', anyOf(objects))
       .execute();
   }
+  return erasable;
 }
 
 /**

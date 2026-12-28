@@ -55,7 +55,10 @@ export function draftOf(settings: OrganizationSettings): SettingsDraft {
 }
 
 export function changedSettings(base: Organization, draft: SettingsDraft): SettingName[] {
-  const before = draftOf(base);
+  return differing(draftOf(base), draft);
+}
+
+function differing(before: SettingsDraft, draft: SettingsDraft): SettingName[] {
   return settingNames.filter((setting) => draft[setting] !== before[setting]);
 }
 
@@ -88,8 +91,17 @@ export function carryOver(
   draft: SettingsDraft,
   latest: Organization,
 ): SettingsDraft {
-  const carried = draftOf(latest);
-  for (const setting of changedSettings(base, draft)) keep(setting, draft, carried);
+  return enteredSince(draftOf(base), draft, latest);
+}
+
+/** What has been saved, with everything the person has entered since it was sent. */
+export function enteredSince(
+  sent: SettingsDraft,
+  draft: SettingsDraft,
+  saved: Organization,
+): SettingsDraft {
+  const carried = draftOf(saved);
+  for (const setting of differing(sent, draft)) keep(setting, draft, carried);
   return carried;
 }
 

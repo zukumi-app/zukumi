@@ -47,12 +47,14 @@ function withTexts(object: BoardObject, texts: Readonly<Record<string, string>>)
   return { ...object, texts: { ...object.texts, ...Object.fromEntries(fields) } };
 }
 
-/** Rows `id-1` and `id-2`, columns `id-3` and `id-4`. */
+const idOf = (at: number): Id => `00000000-0000-4000-8000-00000000000${String(at)}`;
+
+/** Rows 1 and 2, columns 3 and 4. */
 function table(texts: Readonly<Record<string, string>> = {}): BoardObject {
   let last = 0;
   const newId = (): Id => {
     last += 1;
-    return `id-${String(last)}`;
+    return idOf(last);
   };
   return withTexts(testObject('a', 'table', tableOf(2, 2, newId)), texts);
 }
@@ -89,7 +91,7 @@ describe('texts that follow from properties', () => {
 });
 
 it('OBJ-08 AK1: with a text that needs more lines should make its whole row higher', () => {
-  const long = table({ [cellField('id-1', 'id-3')]: 'Holz und Leim und Schrauben und Farbe' });
+  const long = table({ [cellField(idOf(1), idOf(3))]: 'Holz und Leim und Schrauben und Farbe' });
 
   const [before, after] = [table(), long].map((object) => entryOf(sceneOf(object)).box);
 
@@ -99,7 +101,7 @@ it('OBJ-08 AK1: with a text that needs more lines should make its whole row high
 });
 
 it('OBJ-08: with a higher first row should move the texts of the second one down', () => {
-  const [first, second] = [cellField('id-1', 'id-3'), cellField('id-2', 'id-4')];
+  const [first, second] = [cellField(idOf(1), idOf(3)), cellField(idOf(2), idOf(4))];
   const long = 'Holz und Leim und Schrauben und Farbe';
 
   const [calm, moved] = [{ [second]: 'Leim' }, { [first]: long, [second]: 'Leim' }].map((texts) =>
@@ -120,13 +122,13 @@ it('OBJ-08 AK2: with a point in a cell should mean its text', () => {
     { x: 900, y: 10 },
   ].map((point) => scene.fieldAt(entry, point));
 
-  expect(fields).toEqual([cellField('id-1', 'id-3'), cellField('id-2', 'id-4'), null]);
+  expect(fields).toEqual([cellField(idOf(1), idOf(3)), cellField(idOf(2), idOf(4)), null]);
 });
 
 it('OBJ-08: with one text changed should not lay out the others again', () => {
   const texts = {
-    [cellField('id-1', 'id-3')]: 'Holz',
-    [cellField('id-2', 'id-4')]: 'Leim',
+    [cellField(idOf(1), idOf(3))]: 'Holz',
+    [cellField(idOf(2), idOf(4))]: 'Leim',
   };
   const measured: string[] = [];
   const document = new TestDocument(table(texts));
@@ -142,7 +144,7 @@ it('OBJ-08: with one text changed should not lay out the others again', () => {
   scene.load(document);
   measured.length = 0;
 
-  document.put(table({ ...texts, [cellField('id-2', 'id-4')]: 'Farbe' }));
+  document.put(table({ ...texts, [cellField(idOf(2), idOf(4))]: 'Farbe' }));
   scene.refresh(['a']);
 
   expect(measured.length).toBeGreaterThan(0);

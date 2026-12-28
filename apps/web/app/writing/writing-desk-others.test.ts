@@ -1,9 +1,15 @@
 import { emptyTextField, limits, plainText } from '@zukumi/model';
 import { beforeEach, expect, it } from 'vitest';
-import { jonas, openTab, pass } from '../connection/test-support';
+import { boardObject } from '../board/test-support';
+import { jonas, newId, openTab, pass } from '../connection/test-support';
 import {
   server,
   session,
+  desk,
+  surroundings,
+  noText,
+  onBoard,
+  removeLast,
   field,
   interrupted,
   prepareDesk,
@@ -143,4 +149,52 @@ it('ZUS-05 AK2: with a text replaced in one new note should still keep a refused
   await pass(1_000);
 
   expect(endsOfKept()).toEqual(['Agenda: bring chairs', 'IMPORTANT']);
+});
+
+/** Takes back or repeats the latest step of the board. */
+function revert(direction: 'undo' | 'redo'): void {
+  const action = session[direction]();
+  if (action?.type === 'text') desk.revertPhase(action.phase, direction);
+}
+
+it('ZFL-13 AK2: with a deletion and then the writing before it taken back should leave nothing', async () => {
+  const note = createNote();
+  await pass();
+  open(note);
+  type('abc');
+  desk.end();
+  open(onBoard(note.id));
+  removeLast(1);
+  desk.end();
+  await pass();
+
+  revert('undo');
+  const afterFirst = plainText(onBoard(note.id).texts['text']?.content ?? noText);
+  revert('undo');
+  const afterSecond = plainText(onBoard(note.id).texts['text']?.content ?? noText);
+  revert('redo');
+  revert('redo');
+  await pass();
+
+  expect([afterFirst, afterSecond]).toEqual(['abc', '']);
+  expect(savedText(note.id)).toBe('ab');
+});
+
+it('OBJ-02 AK1: with free text of two people grown at the same time should save its whole width on leaving', async () => {
+  const other = await openTab(server, { person: jonas, instance: 1 });
+  const text = boardObject('text', {}, { id: newId() });
+  open(text, { isDraft: true });
+  type('Hello');
+  await pass(400);
+  other.session.perform({
+    operations: [{ op: 'set', object: text.id, props: { width: 120 } }],
+  });
+  await pass();
+  // The canvas measures what both have written.
+  surroundings.measuredWidth = 321;
+
+  desk.end();
+  await pass();
+
+  expect(server.board.state.objects.get(text.id)?.props).toMatchObject({ width: 321 });
 });

@@ -77,7 +77,26 @@ it('WRK-07 AK2: with two quick votes should send them in their order and keep th
   await Promise.all(both);
 
   expect(between?.left).toBe(1);
-  expect(server.giveVotes.mock.calls.map(([, , , votes]) => votes)).toEqual([1, 2]);
+  expect(server.giveVotes.mock.calls.map(([, , , choice]) => choice)).toEqual([
+    { votes: 1, before: 0 },
+    { votes: 2, before: 1 },
+  ]);
+});
+
+it('WRK-07 AK2: with more votes given in another tab should show those instead of the own change', async () => {
+  vote.value = { ...openVote(minute), perObject: 3 };
+  server.loadOwnVotes.mockResolvedValue(own({ choices: [{ object: 'note', votes: 1 }], left: 2 }));
+  const current = own({ choices: [{ object: 'note', votes: 3 }], left: 0 });
+  server.giveVotes.mockResolvedValue(current);
+  const voting = await open();
+
+  await voting.give('note', 1);
+
+  expect(server.giveVotes).toHaveBeenCalledExactlyOnceWith('board', 'vote', 'note', {
+    votes: 2,
+    before: 1,
+  });
+  expect(voting.own.value).toEqual(current);
 });
 
 it('with a vote the server refuses should show what really counts', async () => {
@@ -141,7 +160,10 @@ it('WRK-07 AK2: with the last vote on a note taken back should send none for it'
   const refusal = await voting.give('note', -1);
 
   expect(refusal).toBeNull();
-  expect(server.giveVotes).toHaveBeenCalledExactlyOnceWith('board', 'vote', 'note', 0);
+  expect(server.giveVotes).toHaveBeenCalledExactlyOnceWith('board', 'vote', 'note', {
+    votes: 0,
+    before: 1,
+  });
 });
 
 it.each([

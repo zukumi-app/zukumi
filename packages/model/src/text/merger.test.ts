@@ -213,3 +213,75 @@ it('OBJ-12: with a saved link no browser understands should still let people wri
 
   expect(plainText(accepted(merged(field, update)).content)).toBe('Plan!');
 });
+
+/** An older text whose lines are paragraphs of their own. */
+function twoParagraphs(): TextField {
+  const doc = openTextDoc(emptyTextField(note));
+  const update = recorded(doc, () => {
+    insertText(textFragment(doc), 'one');
+    const [second, text] = [new Y.XmlElement('paragraph'), new Y.XmlText()];
+    textFragment(doc).push([second]);
+    second.insert(0, [text]);
+    text.insert(0, 'two');
+  });
+  return accepted(merged(emptyTextField(note), update));
+}
+
+/** Joins the paragraphs the way a field does, which has to copy the characters of the second one. */
+function joining(field: TextField): Base64 {
+  const doc = openTextDoc(field);
+  return recorded(doc, () => {
+    doc.transact(() => {
+      textFragment(doc).delete(1, 1);
+      insertText(textFragment(doc), 'two', { offset: 3 });
+    });
+  });
+}
+
+function writingInSecond(field: TextField): Base64 {
+  const doc = openTextDoc(field);
+  return recorded(doc, () => {
+    insertText(textFragment(doc), '!', { paragraph: 1, offset: 3 });
+  });
+}
+
+it('OBJ-01 AK4: with older paragraphs joined should have their text once', () => {
+  const field = twoParagraphs();
+
+  expect(plainText(accepted(merged(field, joining(field))).content)).toBe('onetwo');
+});
+
+it('OBJ-01 AK4: with something written meanwhile into an older paragraph should refuse to take it away', () => {
+  const field = twoParagraphs();
+  const written = accepted(merged(field, writingInSecond(field)));
+
+  expect(merged(written, joining(field))).toBe('text_base_missing');
+  expect(plainText(accepted(merged(written, joining(written))).content)).toBe('onetwo');
+});
+
+it('ZUS-05: with a character deleted by two people should take both', () => {
+  const field = accepted(
+    merged(emptyTextField(note), textUpdateFrom(richText('ab'), emptyTextField(note))),
+  );
+  const deleting = (): Base64 => {
+    const doc = openTextDoc(field);
+    return recorded(doc, () => {
+      const paragraph = textFragment(doc).get(0);
+      const text = paragraph instanceof Y.XmlElement ? paragraph.get(0) : null;
+      if (text instanceof Y.XmlText) text.delete(0, 1);
+    });
+  };
+
+  const once = accepted(merged(field, deleting()));
+
+  expect(plainText(accepted(merged(once, deleting())).content)).toBe('b');
+});
+
+it('with the whole text replaced should do so whatever others have written meanwhile', () => {
+  const field = twoParagraphs();
+  const written = accepted(merged(field, writingInSecond(field)));
+
+  const replaced = accepted(merged(written, textUpdateFrom(richText('new'), field)));
+
+  expect(plainText(replaced.content)).toBe('new');
+});

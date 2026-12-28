@@ -25,20 +25,22 @@ export interface StartFieldOptions {
 export type HeldInput =
   /** Whatever only the full field understands. */
   | { readonly type: 'key'; readonly event: KeyboardEvent }
-  | { readonly type: 'text'; readonly text: string };
+  | { readonly type: 'text'; readonly text: string; readonly isPasted?: true | undefined };
 
 export interface StartedText {
   readonly text: string;
   /** Characters of the text, equal without a selection. */
   readonly anchor: number;
   readonly head: number;
+  /** Something in it was not typed, so its signs mean nothing but themselves. */
+  readonly isPasted?: true | undefined;
   readonly held: readonly HeldInput[];
 }
 
 export interface StartField {
   readonly hasFocus: boolean;
-  /** All characters so far, also in the middle of a composition. */
-  readonly written: string;
+  /** Everything so far, also in the middle of a composition. */
+  readonly soFar: StartedText;
   focus: () => void;
   /** Leaves the pointer to the canvas. The text stays until somebody takes it. */
   rest: () => void;
@@ -107,6 +109,7 @@ class PlainFields implements StartField {
   readonly #later = document.createElement('textarea');
   readonly #held: HeldInput[] = [];
   readonly #stopFollowing: (() => void) | undefined;
+  readonly #pastedInto = new Set<HTMLTextAreaElement>();
   #isComposing = false;
 
   constructor(options: StartFieldOptions) {
@@ -137,9 +140,16 @@ class PlainFields implements StartField {
     return document.activeElement === this.#field || document.activeElement === this.#later;
   }
 
-  get written(): string {
-    const texts = this.#heldSoFar().map((input) => (input.type === 'text' ? input.text : ''));
-    return [this.#field.value, ...texts].join('');
+  get soFar(): StartedText {
+    const { value: text, selectionStart, selectionEnd, selectionDirection } = this.#field;
+    const isBackward = selectionDirection === 'backward';
+    return {
+      text,
+      anchor: isBackward ? selectionEnd : selectionStart,
+      head: isBackward ? selectionStart : selectionEnd,
+      ...(this.#pastedInto.has(this.#field) && { isPasted: true }),
+      held: this.#heldSoFar(),
+    };
   }
 
   readonly focus = (): void => {
@@ -151,17 +161,7 @@ class PlainFields implements StartField {
     this.#field.classList.add('waiting');
   };
 
-  readonly take = (): StartedText | null => {
-    if (this.#isComposing) return null;
-    const { value: text, selectionStart, selectionEnd, selectionDirection } = this.#field;
-    const isBackward = selectionDirection === 'backward';
-    return {
-      text,
-      anchor: isBackward ? selectionEnd : selectionStart,
-      head: isBackward ? selectionStart : selectionEnd,
-      held: this.#heldSoFar(),
-    };
-  };
+  readonly take = (): StartedText | null => (this.#isComposing ? null : this.soFar);
 
   readonly close = (): void => {
     this.#stopFollowing?.();
@@ -173,6 +173,9 @@ class PlainFields implements StartField {
     element.setAttribute('aria-label', this.#options.label);
     element.addEventListener('keydown', (event) => {
       this.#onKeydown(event);
+    });
+    element.addEventListener('paste', () => {
+      this.#pastedInto.add(element);
     });
     element.addEventListener('compositionstart', () => {
       this.#isComposing = true;
@@ -187,12 +190,15 @@ class PlainFields implements StartField {
   /** What stands in the second field goes before whatever comes next. */
   #heldSoFar(): HeldInput[] {
     const { value: text } = this.#later;
-    return text === '' ? [...this.#held] : [...this.#held, { type: 'text', text }];
+    if (text === '') return [...this.#held];
+    const isPasted = this.#pastedInto.has(this.#later);
+    return [...this.#held, { type: 'text', text, ...(isPasted && { isPasted }) }];
   }
 
   #hold(input: HeldInput): void {
     this.#held.splice(0, this.#held.length, ...this.#heldSoFar(), input);
     this.#later.value = '';
+    this.#pastedInto.delete(this.#later);
     if (!this.#later.isConnected) this.#options.parent.append(this.#later);
     this.#later.focus({ preventScroll: true });
   }

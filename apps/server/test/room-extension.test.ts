@@ -17,6 +17,8 @@ class Recorder implements RoomExtension {
   readonly accepts = [];
   readonly calls: string[] = [];
   readonly workshopVersions: number[] = [];
+  /** What a comparison waits for. */
+  obstacle: Promise<undefined> = Promise.resolve(undefined);
 
   readonly room: ExtendedRoom;
 
@@ -35,9 +37,9 @@ class Recorder implements RoomExtension {
   hint({ type }: { type: string }): void {
     this.calls.push(`hint ${type}`);
   }
-  compare({ workshopVersion }: { workshopVersion: number }): Promise<void> {
+  async compare({ workshopVersion }: { workshopVersion: number }): Promise<void> {
     this.workshopVersions.push(workshopVersion);
-    return Promise.resolve();
+    await this.obstacle;
   }
   rightChanged({ right }: Connection): void {
     this.calls.push(`right ${right}`);
@@ -132,6 +134,24 @@ it('with the number of the workshop raised should show it without any hint', asy
     .execute();
 
   await vi.waitUntil(() => near.workshopVersions.includes(7), patience);
+});
+
+it('with one board that takes long to compare should go on comparing the others', async () => {
+  const [slow, other] = [await sharedBoard(), await sharedBoard()];
+  const obstacle = Promise.withResolvers<undefined>();
+  slow.near.obstacle = obstacle.promise;
+  const before = slow.near.workshopVersions.length;
+  await vi.waitUntil(() => slow.near.workshopVersions.length > before, patience);
+
+  await first.database
+    .updateTable('board')
+    .set({ workshop_version: 7 })
+    .where('id', 'in', [slow.board, other.board])
+    .execute();
+
+  await vi.waitUntil(() => other.near.workshopVersions.includes(7), patience);
+  expect(slow.near.workshopVersions).not.toContain(7);
+  obstacle.resolve(undefined);
 });
 
 it('with the last person gone should end the extension', async () => {

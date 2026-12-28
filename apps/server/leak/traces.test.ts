@@ -27,6 +27,22 @@ it('with seven characters of the secret should find nothing', () => {
   );
 });
 
+it.each([
+  ['the id of the request', { requestId: note }, 0],
+  ['another field', { requestId: 'other', board: note }, 1],
+  ['the message', { requestId: 'other', message: `failed for ${note}` }, 1],
+])('with an id in %s of a line of the log should find %o %d times', (_case, line, times) => {
+  expect(tracesOf(note, [{ at: 0, channel: 'log', text: JSON.stringify(line) }])).toHaveLength(
+    times,
+  );
+});
+
+it('with an id of a request anywhere else than in the log should find it', () => {
+  const text = JSON.stringify({ requestId: note });
+
+  expect(tracesOf(note, [{ at: 0, channel: 'POST /', text }])).toHaveLength(1);
+});
+
 function shapeOf(text: string, channel = 'entries'): string[] {
   return shapesOf([{ at: 0, channel, text }]);
 }

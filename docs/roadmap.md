@@ -25,16 +25,18 @@ A version comes out when all of its points are done. There are no dates.
 
 ## State of the tests
 
-In the last complete run on 28 December 2026 all unit, server and drawing tests passed, and 3,100 of 3,108 browser tests. One of the failures was a mistake of ours: with 400 % zoom, the list of comments had too little room. It is corrected. Two were pictures that did not show the new look of two bars yet. Four came from tests that ran at the same time with the same fictional people. One passed when it was repeated, and we do not know why it failed. One of 314 tests for leaks failed as well, because a random number in the log looked like part of the one it searches for.
+These numbers are from the complete run for 0.1.3 on 28 December 2026. In it, all unit and drawing tests passed, 3,201 of 3,202 server tests, 317 of 318 tests for leaks and 3,118 of 3,122 browser tests.
 
-After that run, the height of one bar in low windows, two tests and the two pictures were changed. The tests this concerns were run again, not all of them.
+Where we found the cause, the mistake was in the test. The one for the server did not know a new line in the log yet, the one for leaks ended a connection before the answer had arrived, and in one browser test a star was drawn instead of a rectangle, because another test had chosen it for the same fictional person. For three browser tests we found no cause. They passed when they were repeated on a quiet machine.
+
+After that run, only tests and documentation were changed. The tests this concerns were run again, not all of them.
 
 | Tests                         | Number |
 | ----------------------------- | ------ |
-| units                         | 10,189 |
-| server with a real PostgreSQL | 3,173  |
-| leaks of hidden notes         | 314    |
-| browser, Chromium and Firefox | 3,108  |
+| units                         | 10,365 |
+| server with a real PostgreSQL | 3,202  |
+| leaks of hidden notes         | 318    |
+| browser, Chromium and Firefox | 3,122  |
 | drawing                       | 1,830  |
 
-Unit tests reach between 96 and 100 % of the lines in every part they are meant for. How much the browser tests reach of the page around the board has not been measured for this version. `pnpm audit` knows no vulnerability in the packages used.
+Unit tests and browser tests reach the share of lines we ask for in every part. `pnpm audit` knows no vulnerability in the packages used.

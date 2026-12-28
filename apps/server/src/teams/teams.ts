@@ -60,6 +60,13 @@ export class Teams {
     if (role === 'guest' || role === 'link_guest') throw new ProblemException('forbidden');
     const team = { id: randomUUID(), ...look };
     await this.database.transaction().execute(async (transaction) => {
+      // Others may be creating a team as well, and together they must not exceed the limit.
+      await transaction
+        .selectFrom('organization')
+        .select('id')
+        .where('id', '=', organization)
+        .forNoKeyUpdate()
+        .execute();
       // The administration may be making the person a guest at this moment.
       const creator = await transaction
         .selectFrom('account')

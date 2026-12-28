@@ -5,6 +5,5 @@ interface ShownNotice {
   action?: { label: string; run: () => void };
 }
 
-/** Both take the place of modules, so nothing else may be imported here. */
-export const showNotice = vi.fn<(notice: ShownNotice) => void>();
-export const own = { showComments: true };
+/** Takes the place of a module, so nothing else may be imported here. */
+export const showNotice = vi.fn<(notice: ShownNotice) => number>();

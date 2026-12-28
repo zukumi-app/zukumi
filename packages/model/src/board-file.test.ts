@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest';
-import { readBoardFile, writeBoardFile, type BoardFile, type ReadBoardFile } from './board-file.ts';
+import {
+  fitsBoardFile,
+  readBoardFile,
+  writeBoardFile,
+  type BoardFile,
+  type ReadBoardFile,
+} from './board-file.ts';
 import { kinds } from './kinds/index.ts';
 import { limits } from './limits.ts';
 import { boardObjectSchema, type BoardObject } from './objects.ts';
@@ -235,6 +241,16 @@ it.each([
   ],
 ])('SVE-07 AK3: with %s should refuse the file', (_case, content, reason) => {
   expect(readBoardFile(content)).toEqual({ ok: false, reason });
+});
+
+it.each([
+  ['as many objects as a board can have', 0, true],
+  ['one object more', 1, false],
+])('SVE-07 AK2: with %s should know whether the file can be read again', (_case, more, fits) => {
+  const notes = Array.from({ length: limits.objectsPerBoard + more }, () => noteObject(note));
+
+  expect(fitsBoardFile(notes)).toBe(fits);
+  expect(readBoardFile(fileWith(notes)).ok).toBe(fits);
 });
 
 it('SVE-07 AK3: with objects taken over should give them new ids and nobody as author', () => {

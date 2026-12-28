@@ -34,7 +34,7 @@ vi.mock(import('./start-field'), () => ({
     startOptions.push(options);
     return {
       hasFocus: true,
-      written: typed.value?.text ?? '',
+      soFar: typed.value ?? hello,
       focus: focused,
       rest: vi.fn<() => void>(),
       take: () => typed.value,
@@ -186,7 +186,8 @@ it('BAR-02 AK4: with a text written elsewhere on the page should hand it over to
   await prepared;
 
   expect(startOptions[0]?.parent).toBe(host.element);
-  expect(begin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ host }));
+  const place: unknown = expect.objectContaining(host);
+  expect(begin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ host: place }));
   expect(adopt).toHaveBeenCalledExactlyOnceWith(hello);
 });
 
@@ -273,4 +274,20 @@ it('OBJ-14 AK3: with the full field still on its way should take the caret back 
   expect(writing.object.value).toBe(note.id);
   expect(focused).toHaveBeenCalledTimes(1);
   await prepared;
+});
+
+it('OBJ-01 AK4: with a text left in the middle of a character should hand over only once it is complete', async () => {
+  const prepared = prepare();
+  writing.write({ type: 'write', object: note, field: 'text', draft: false, caret: 'end' });
+  typed.value = null;
+  startOptions[0]?.left();
+  await prepared;
+  const early = adopt.mock.calls.length;
+
+  typed.value = hello;
+  startOptions[0]?.composed();
+
+  expect(early).toBe(0);
+  expect(adopt).toHaveBeenCalledExactlyOnceWith(hello);
+  expect(begin.mock.lastCall?.[0].object.id).toBe(note.id);
 });

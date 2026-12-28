@@ -206,13 +206,20 @@ it.each([
   },
 );
 
-it('WRK-07 AK2: with no vote left should say so instead of counting', async () => {
+it('WRK-07 AK2: with no vote left should tell screen readers instead of counting, and leave no notice', async () => {
   give.mockResolvedValue('none_left');
 
   await open().give(1, 'outside');
 
   expect(give).toHaveBeenCalledExactlyOnceWith('outside', 1);
-  expect(notices.value.map((notice) => notice.text)).toEqual(['vote.refused.none_left']);
+  expect(announcement.value).toContain('vote.refused.none_left');
+  expect(notices.value).toEqual([]);
+});
+
+it('WRK-07 AK1: with no vote left should know beforehand that none can be given', () => {
+  own.value = votes([{ object: 'outside', votes: 3 }], 0);
+
+  expect(open().refusals('inside')).toEqual({ give: 'none_left', take: 'none_given' });
 });
 
 it('WRK-07 AK2: with no connection should say why the vote did not count', async () => {

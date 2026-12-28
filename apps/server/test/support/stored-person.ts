@@ -87,7 +87,12 @@ export async function setUp(): Promise<void> {
   database = connect(await createDemoDatabase());
   await insert('organization', { id: organization, name: 'Club house', default_language: 'en' });
   for (const id of [person, other]) await addAccount(id);
-  await insert('board', board(shared, other, 'Shared plans'), board(closed, other, foreignWords));
+  // As far as their snapshots.
+  await insert(
+    'board',
+    { ...board(shared, other, 'Shared plans'), seq: 1 },
+    { ...board(closed, other, foreignWords), seq: 1 },
+  );
   await insert('team', {
     ...{ id: team, organization_id: organization, name: 'Club', color: 'ocean', sign: 'leaf' },
     created_at: at,

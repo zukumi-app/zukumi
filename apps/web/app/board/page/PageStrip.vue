@@ -95,6 +95,7 @@ const TurnsBar = rarePart(withTexts(['turns'], () => import('~/turns/TurnsBar.vu
   <VoteBar
     v-if="shownVote && (shownVote.result === null || !presenter)"
     :voting="voting"
+    :clock="workshop.clock"
     :vote="shownVote"
     :may-control="powers.mayControl"
     @ranking="isRankingOpen = true"

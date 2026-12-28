@@ -3,6 +3,7 @@ import type { Id } from '@zukumi/model';
 import { reactionEmojis, type NoteReactions, type ReactionEmoji } from '@zukumi/model/service';
 import { computed, shallowRef, type ComputedRef, type Ref } from 'vue';
 import { failureCode } from '../api/request';
+import { createTurns } from '../api/turns';
 import { reactionSigns } from './reaction-signs';
 import * as routes from './routes';
 
@@ -19,7 +20,7 @@ interface Reactions {
 export function useReactions(board: Id, failed: (error: unknown) => void): Reactions {
   const byNote = shallowRef<ReadonlyMap<Id, NoteReactions>>(new Map());
   /** One request after the other for each note, so that the last choice counts. */
-  const last = new Map<Id, Promise<unknown>>();
+  const turns = createTurns();
   let isLoading = false;
   let isOutdated = false;
 
@@ -49,18 +50,14 @@ export function useReactions(board: Id, failed: (error: unknown) => void): React
     const before = byNote.value.get(note) ?? { object: note, counts: {}, own: null };
     const own = before.own === emoji ? null : emoji;
     show(withOwn(before, own));
-    const turn = (last.get(note) ?? Promise.resolve()).then(() => routes.react(board, note, own));
-    // Whoever has asked gets the error, the next request does not care.
-    const settled = turn.catch(() => undefined);
-    last.set(note, settled);
     try {
-      show(await turn);
+      await turns.take(note, async () => {
+        show(await routes.react(board, note, own));
+      });
     } catch (error) {
       show(before);
       // The note is gone, and its reactions with it.
       if (failureCode(error) !== 'not_found') failed(error);
-    } finally {
-      if (last.get(note) === settled) last.delete(note);
     }
   }
 

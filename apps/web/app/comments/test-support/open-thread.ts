@@ -2,10 +2,10 @@ import type { ThreadAnchor } from '@zukumi/model/service';
 import { computed, nextTick, reactive, shallowRef, watch } from 'vue';
 import { expect, vi } from 'vitest';
 import * as api from '../../api/routes';
+import { meOf, preferencesOf, signedIn } from '../../session/test-support';
 import { copyWhenReady } from '../../sharing/clipboard';
 import * as routes from '../routes';
-import { jonas, thread } from '../test-support';
-import { own } from './thread-page';
+import { jonas, mira, thread } from '../test-support';
 import type { ThreadsMessage } from '../use-comments';
 import type { CommentPorts, BoardComments } from '../board-comments';
 
@@ -23,7 +23,7 @@ export const live: Session = { connection: { type: 'live' }, people: [] };
 
 export function preparePage(): () => void {
   vi.resetAllMocks();
-  own.showComments = true;
+  signedIn.value = meOf({ person: mira, preferences: preferencesOf({ showComments: true }) });
   route = reactive({ hash: '' });
   // The framework offers these without an import.
   vi.stubGlobal('computed', computed);

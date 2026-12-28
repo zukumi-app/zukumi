@@ -16,7 +16,7 @@ import { sql } from 'kysely';
 import { BoardAccess } from '../access/board-access.ts';
 import type { Database } from '../database/database.ts';
 import type { ServerDecision } from '../document/board-copy.ts';
-import { formerIds } from '../document/document-store.ts';
+import { formerIds, objectLimitOf } from '../document/document-store.ts';
 import { Documents } from '../document/documents.ts';
 import type { Session } from '../identity/sessions.ts';
 import { DATABASE } from '../tokens.ts';
@@ -28,6 +28,14 @@ import { areaOf, type StoredRound } from './round-store.ts';
 import { Inject } from '../inject.ts';
 
 type RoundProgress = Extract<ServerMessage, { type: 'round_progress' }>;
+
+interface Saving {
+  readonly draft: HiddenNoteDraft;
+  readonly isOnBoard: boolean;
+  /** Without the sheets that stand for hidden notes. */
+  readonly openObjects: number;
+  readonly transaction: Database;
+}
 
 interface Checked {
   readonly round: StoredRound;
@@ -75,10 +83,12 @@ export class HiddenNotes {
       );
     }
     const isOnBoard = isNew && (await this.documents.existing(board, [note.id])).has(note.id);
+    // Without sheets every object is an open one.
+    const openObjects = await this.documents.sizeOf(board);
     return this.database
       .transaction()
       .execute((transaction) =>
-        this.saveAlone(board, session, { draft: note, isOnBoard, transaction }),
+        this.saveAlone(board, session, { draft: note, isOnBoard, openObjects, transaction }),
       );
   }
 
@@ -184,17 +194,14 @@ export class HiddenNotes {
   private async saveAlone(
     board: Id,
     session: Session,
-    {
+    { draft, isOnBoard, openObjects, transaction }: Saving,
+  ): Promise<HiddenResult> {
+    const checked = await this.check(board, session, {
       draft,
       isOnBoard,
+      openObjects,
       transaction,
-    }: {
-      readonly draft: HiddenNoteDraft;
-      readonly isOnBoard: boolean;
-      readonly transaction: Database;
-    },
-  ): Promise<HiddenResult> {
-    const checked = await this.check(board, session, { draft, isOnBoard, transaction });
+    });
     if (!('round' in checked)) return checked;
     // Whoever writes sees the open objects and finds a free place, so this only keeps it inside.
     return store(checked, draft, placeWithin(checked.round.rect, draft), transaction);
@@ -215,7 +222,13 @@ export class HiddenNotes {
   ): Promise<ServerDecision<HiddenResult>> {
     const { id } = draft;
     const isOnBoard = state.objects.has(id);
-    const checked = await this.check(board, session, { draft, isOnBoard, transaction });
+    const openObjects = countOpen(state);
+    const checked = await this.check(board, session, {
+      draft,
+      isOnBoard,
+      openObjects,
+      transaction,
+    });
     if (!('round' in checked)) return { operations: [], result: checked };
     const { round } = checked;
     if (draft.content === null) {
@@ -252,15 +265,7 @@ export class HiddenNotes {
   private async check(
     board: Id,
     session: Session,
-    {
-      draft,
-      isOnBoard,
-      transaction,
-    }: {
-      readonly draft: HiddenNoteDraft;
-      readonly isOnBoard: boolean;
-      readonly transaction: Database;
-    },
+    { draft, isOnBoard, openObjects, transaction }: Saving,
   ): Promise<Checked | HiddenResult> {
     const round = await transaction
       .selectFrom('round')
@@ -286,18 +291,16 @@ export class HiddenNotes {
     if (before === undefined) {
       const former = await formerIds(transaction, board, [draft.id]);
       if (isOnBoard || former.has(draft.id)) return refused(draft, 'invalid');
-      // New notes of one person are counted one after the other, or several could take the last place.
-      await sql`
-        select pg_advisory_xact_lock(
-          hashtextextended(${`${round.id}/${owner.toString('hex')}`}, 0)
-        )
-      `.execute(transaction);
-      const isFull =
-        (await countOthers(transaction, round.id, owner, draft.id)) >= limits.hiddenNotesPerPerson;
-      return isFull ? refused(draft, 'limit_reached') : { round, owner };
+    } else {
+      if (!before.owner.equals(owner)) return refused(draft, 'forbidden');
+      if (before.version >= draft.version) return refused(draft, 'outdated');
     }
-    if (!before.owner.equals(owner)) return refused(draft, 'forbidden');
-    if (before.version >= draft.version) return refused(draft, 'outdated');
+    if (
+      isAdded(draft, before) &&
+      !(await hasRoom(transaction, { round, owner }, draft, openObjects))
+    ) {
+      return refused(draft, 'limit_reached');
+    }
     return { round, owner };
   }
 }
@@ -332,21 +335,45 @@ async function store(
   return written === undefined ? { ...result, status: 'outdated', place: null } : result;
 }
 
-/** Without the note itself, which another connection of the person may have saved a moment ago. */
-async function countOthers(
+/** Whether there is one more note than before. A deleted one leaves its row behind. */
+function isAdded(
+  { content }: HiddenNoteDraft,
+  before: { readonly content: unknown } | undefined,
+): boolean {
+  return before === undefined || (before.content === null && content !== null);
+}
+
+/**
+ * Whether the person may have one more note, and the board can hold it after the reveal. New notes of a
+ * round are counted one after the other, or several could take the last place.
+ */
+async function hasRoom(
   transaction: Database,
-  round: Id,
-  owner: Buffer,
-  note: Id,
-): Promise<number> {
-  const { count } = await transaction
+  { round, owner }: Checked,
+  { id }: HiddenNoteDraft,
+  openObjects: number,
+): Promise<boolean> {
+  await sql`select pg_advisory_xact_lock(hashtextextended(${round.id}::text, 0))`.execute(
+    transaction,
+  );
+  const { own, shown } = await transaction
     .selectFrom('hidden_note')
-    .select((builder) => builder.fn.countAll<number>().as('count'))
-    .where('round_id', '=', round)
-    .where('owner', '=', owner)
-    .where('id', '!=', note)
+    .select((note) => [
+      note.fn.countAll<number>().filterWhere('owner', '=', owner).as('own'),
+      note.fn.countAll<number>().filterWhere('content', 'is not', null).as('shown'),
+    ])
+    .where('round_id', '=', round.id)
+    // Without the note itself, which another connection of the person may have saved a moment ago.
+    .where('id', '!=', id)
     .executeTakeFirstOrThrow();
-  return count;
+  return (
+    own < limits.hiddenNotesPerPerson &&
+    openObjects + shown < (await objectLimitOf(transaction, round.board_id))
+  );
+}
+
+function countOpen({ objects }: BoardState): number {
+  return [...objects.values()].filter(({ kind }) => kind !== 'hidden_sheet').length;
 }
 
 export function refused(

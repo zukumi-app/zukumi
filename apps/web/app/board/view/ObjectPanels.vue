@@ -74,6 +74,7 @@ const { addInOutline } = useBoardOutlineAdding(core);
     :written="writing.object.value"
     :counts="ballot.counts.value"
     :can-get-votes="ballot.canGetVotes"
+    :refusals="ballot.refusals"
     :votes-left="voting.own.value?.left ?? null"
     @select="selectInOutline"
     @act="actInOutline"

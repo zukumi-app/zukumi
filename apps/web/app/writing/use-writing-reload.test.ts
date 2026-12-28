@@ -1,9 +1,13 @@
-import { withSentProps } from '@zukumi/model';
+import { emptyTextField, withSentProps } from '@zukumi/model';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { boardObject, withTexts } from '../board/test-support';
 import { newId } from '../connection/test-support';
 import { draftOf } from './begun-texts';
+import { writeContent } from './shared-text';
+import { plainContent } from './start-text';
+import { WritingDesk } from './writing-desk';
+import { WritingDocument } from './writing-document';
 import {
   typed,
   now,
@@ -39,7 +43,7 @@ vi.mock(import('./start-field'), () => ({
     startOptions.push(options);
     return {
       hasFocus: true,
-      written: typed.value?.text ?? '',
+      soFar: typed.value ?? hello,
       focus: focused,
       rest: vi.fn<() => void>(),
       take: () => typed.value,
@@ -181,3 +185,88 @@ it('ZUS-05: with first characters not stored on the board yet should keep them f
   expect(before).toBe(0);
   expect(writeBegun).toHaveBeenLastCalledWith([]);
 });
+
+const nextNote = { key: 'Tab', code: 'Tab', altKey: false };
+const twoNotes = () =>
+  ({
+    ...{ text: 'One', anchor: 0, head: 3 },
+    held: [
+      { type: 'key', event: new KeyboardEvent('keydown', nextNote) },
+      { type: 'text', text: 'Two' },
+    ],
+  }) as const;
+
+it('ZUS-05: with text, keys and more text before a reload should keep them in their order', async () => {
+  const prepared = prepare();
+  typed.value = twoNotes();
+  writing.write({ type: 'write', object: note, field: 'text', draft: false, caret: 'end' });
+
+  writing.save();
+  await prepared;
+
+  const event: unknown = expect.objectContaining(nextNote);
+  const held = [
+    { type: 'key', event },
+    { type: 'text', text: 'Two' },
+  ];
+  expect(writeBegun).toHaveBeenCalledExactlyOnceWith([
+    expect.objectContaining({ text: 'OneTwo', typed: { text: 'One', anchor: 0, head: 3, held } }),
+  ]);
+});
+
+it('ZUS-05: with text for two notes left by a reload should go on with the same keys', async () => {
+  const event = { ...nextNote, ctrlKey: false, metaKey: false, shiftKey: false };
+  now.begun = [
+    {
+      ...{ object: note.id, field: 'text', text: 'OneTwo', draft: null },
+      typed: {
+        ...{ text: 'One', anchor: 0, head: 3 },
+        held: [
+          { type: 'key', event: { ...event, modifierAltGraph: false } },
+          { type: 'text', text: 'Two' },
+        ],
+      },
+    },
+  ];
+
+  await prepare();
+
+  const given = adopt.mock.lastCall?.[0];
+  expect(given).toMatchObject({ text: 'One', anchor: 0, head: 3 });
+  const pressed: unknown = expect.objectContaining(nextNote);
+  expect(given?.held).toEqual([
+    { type: 'key', event: pressed },
+    { type: 'text', text: 'Two' },
+  ]);
+});
+
+it('ZUS-05: with first characters on the board but not safe yet should keep who has written them', async () => {
+  vi.spyOn(WritingDesk.prototype, 'writer', 'get').mockReturnValue(7);
+  const text = { object: note.id, field: 'text', text: 'Hello', draft: null };
+  now.begun = [text];
+  now.whenSafe = () => Promise.withResolvers<undefined>().promise;
+
+  await prepare();
+
+  expect(writeBegun).toHaveBeenLastCalledWith([{ ...text, writer: 7 }]);
+});
+
+it.each([
+  ['the change saved', true, 0],
+  ['the change lost', false, 1],
+])(
+  'ZUS-05: with %s before a second reload should show the text once',
+  async (_, isSaved, times) => {
+    const place = { object: note.id, field: 'text' };
+    const empty = emptyTextField(newId());
+    const document = new WritingDocument(place, empty, newId(), () => undefined);
+    writeContent(document.fragment, plainContent('Hello'));
+    const written = { ...empty, content: document.content, tail: [document.takeUpdate() ?? ''] };
+    objects.set(note.id, { ...note, texts: { text: isSaved ? written : empty } });
+    now.begun = [{ ...place, text: 'Hello', draft: null, writer: document.writer }];
+
+    await prepare();
+
+    expect(adopt).toHaveBeenCalledTimes(times);
+  },
+);

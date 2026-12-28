@@ -14,7 +14,7 @@ import {
 import { overflow } from '../fixtures.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
-import { zooms, openEnlargedWithVote, pointOnBoard } from '../support/narrow.ts';
+import { isWholeInSight, openEnlargedWithVote, pointOnBoard, zooms } from '../support/narrow.ts';
 
 if (needsServer) {
   for (const { zoom, width, height } of zooms) {
@@ -159,6 +159,44 @@ if (needsServer) {
     await page.getByRole('button', { name: 'More', exact: true }).click();
 
     await expect(page.getByRole('menuitem', { name: /Aylin Torun/ })).toBeVisible();
+  });
+
+  for (const [name, title] of [
+    ['Comments', 'Comments'],
+    ['People', 'People'],
+  ] as const) {
+    test(`BAR-06 AK3: with 400 % zoom, a vote and "${name}" chosen should show the panel high enough for the mouse`, async ({
+      signIn,
+      baseURL,
+    }) => {
+      const page = await openEnlargedWithVote(await signIn('mira'), baseURL);
+
+      await (await inBoardMenu(page, name)).click();
+
+      const panel = page.getByRole('complementary', { name: title });
+      await expect(panel).toBeInViewport({ ratio: 0.99 });
+      expect((await panel.boundingBox())?.height).toBeGreaterThanOrEqual(120);
+      const close = panel.getByRole('button', { name: 'Close' });
+      expect(await isWholeInSight(close)).toBe(true);
+      await close.click();
+      await expect(panel).toHaveCount(0);
+    });
+  }
+
+  test('BAR-06 AK3: with a wide but low window should show a panel above the toolbar', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Low'));
+    await page.setViewportSize({ width: 1280, height: 256 });
+
+    await page.getByRole('banner').getByRole('button', { name: 'Comments' }).click();
+
+    const panel = await page.locator('[data-area="panel"]').boundingBox();
+    const toolbar = await page.getByRole('toolbar', { name: 'Tools' }).boundingBox();
+    expect(panel?.height).toBeGreaterThanOrEqual(160);
+    expect((panel?.y ?? 0) + (panel?.height ?? 0)).toBeLessThanOrEqual(toolbar?.y ?? 0);
   });
 
   for (const [action, dialog, submenu] of [

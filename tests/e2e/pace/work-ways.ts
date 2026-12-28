@@ -4,25 +4,14 @@ import { selectOption } from '../fixtures.ts';
 import { createBoard } from '../real-server.ts';
 import { address } from '../stack.ts';
 import { patience, type Run } from './run.ts';
-
-/** Two pictures later everything the key has caused is on the screen. */
-function drawn(page: Page): Promise<unknown> {
-  return page.evaluate(
-    () =>
-      new Promise((resolve) => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(resolve);
-        });
-      }),
-  );
-}
+import { drawn, expectPicture } from './watch.ts';
 
 /** What everybody does first on a board, while most of the page has just begun to load. */
 async function firstWays({ page, measure, boardIsThere }: Run, round: number): Promise<void> {
   await statusLine(page, 'Saved').first().waitFor(patience);
   await page.reload();
   await boardIsThere();
-  const { x, y } = await settledCenterOf(objectOn(page, /^Note: Bring the ladder/));
+  const { x, y } = await settledCenterOf(objectOn(page, /^Note, .*: Bring the ladder/));
   const bar = page.getByRole('toolbar', { name: 'Selected objects' });
   await measure('Select a note right after opening', round, {
     act: () => page.mouse.click(x, y),
@@ -175,6 +164,7 @@ export async function moveEverything({ page, measure }: Run, round: number): Pro
     done: () => drawn(page),
     after: saving,
   });
+  await expectPicture(page);
   await measure('Undo it on a large board', round, {
     act: () => page.keyboard.press('ControlOrMeta+z'),
     done: () => drawn(page),

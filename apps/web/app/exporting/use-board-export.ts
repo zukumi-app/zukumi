@@ -6,11 +6,11 @@ import { dismissTopic, showNotice } from '~/notice/notices';
 import { usePersonName } from '~/people/use-person-name';
 import { rememberPerson } from '~/session/same-person';
 import { alternativeOf } from './alternative';
-import { BoardExport } from './board-export';
+import { openBoardExport, type OpenedExport } from './board-export';
 import { fileNameOf, filesOf, type Format, type Look } from './choices';
 import { csvFile } from './csv-file';
 
-type Drawings = Awaited<ReturnType<BoardExport['draw']>>;
+type Drawings = Awaited<ReturnType<OpenedExport['draw']>>;
 
 export interface ExportedBoard {
   readonly board: BoardDetails;
@@ -25,7 +25,7 @@ export interface ExportedBoard {
 
 export interface BoardSaving {
   /** Null until fonts and code are there. */
-  readonly source: Readonly<ShallowRef<BoardExport | null>>;
+  readonly source: Readonly<ShallowRef<OpenedExport | null>>;
   readonly hasFailed: ShallowRef<boolean>;
   /** The file that is being made. */
   readonly working: Readonly<ShallowRef<Format | null>>;
@@ -51,7 +51,7 @@ interface Wish {
 
 /** What outlives the component as long as a file is being made. */
 class OpenExport {
-  readonly source = shallowRef<BoardExport | null>(null);
+  readonly source = shallowRef<OpenedExport | null>(null);
   readonly working = shallowRef<Format | null>(null);
   /** Of people in charge of cards, also of those who have left. */
   names: ReadonlyMap<Id, string> = new Map();
@@ -61,7 +61,7 @@ class OpenExport {
     return this.#isClosed;
   }
 
-  take(opened: BoardExport): void {
+  take(opened: OpenedExport): void {
     if (this.#isClosed) opened.close();
     else this.source.value = opened;
   }
@@ -74,7 +74,7 @@ class OpenExport {
     return false;
   }
 
-  finish(opened: BoardExport): void {
+  finish(opened: OpenedExport): void {
     this.working.value = null;
     if (this.#isClosed) opened.close();
   }
@@ -142,7 +142,7 @@ function useOpening(
       const alternative = { text: text('exporting.votes', { count }), language: spoken };
       return [object, { text: decimal(count), alternative }] as const;
     });
-    const opened = await BoardExport.open({
+    const opened = await openBoardExport({
       view,
       name: board.name,
       language: board.language,
@@ -170,7 +170,7 @@ function useMaking({
   loadPeople,
 }: ExportedBoard): (
   state: OpenExport,
-  opened: BoardExport,
+  opened: OpenedExport,
   wish: Wish,
   isSamePerson: () => boolean,
 ) => Promise<boolean> {

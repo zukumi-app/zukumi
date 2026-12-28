@@ -1,14 +1,16 @@
-import type { PersonRole } from '@zukumi/model';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { mayCopy } from './may-copy';
+import { meOf, signedIn } from '../session/test-support';
 
-const me = vi.hoisted((): { value: { role: PersonRole } } => ({ value: { role: 'member' } }));
-vi.mock('~/session/session', () => ({ currentMe: me }));
+vi.mock(import('~/session/session'), async () => {
+  const { signedIn: currentMe } = await import('~/session/test-support');
+  return { currentMe };
+});
 
 const board = { isVisit: false, right: 'view', exportRight: 'view' } as const;
 
 beforeEach(() => {
-  me.value = { role: 'member' };
+  signedIn.value = meOf({ role: 'member' });
 });
 
 it('BRD-04 AK1: with the export open to everybody should offer a copy to whoever sees the board', () => {
@@ -34,7 +36,7 @@ it('ZUG-10 AK5: with a visit of the administration should offer no copy', () => 
 it.each(['guest', 'link_guest'] as const)(
   'BRD-04 AK1: with the role %s should offer no copy',
   (role) => {
-    me.value = { role };
+    signedIn.value = meOf({ role });
 
     expect(mayCopy({ ...board, right: 'edit' })).toBe(false);
   },

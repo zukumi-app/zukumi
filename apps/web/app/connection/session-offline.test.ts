@@ -169,6 +169,27 @@ it('with changes older than the server remembers should ask instead of sending t
   expect(queue.queued.size).toBe(0);
 });
 
+it('with a tab open for longer than the server remembers should ask instead of sending', async () => {
+  const { session, queue, events } = await openTab(server);
+  await pass();
+  server.disconnect();
+  const old = createNote(session, 70);
+  vi.setSystemTime(Date.now() + limits.entryRetentionMs + 1);
+  const recent = createNote(session, 90);
+
+  server.isReachable = true;
+  session.reconnect();
+  await pass();
+
+  expect(events.loaded).toHaveBeenCalledTimes(1);
+  expect(session.state.undecided.map(({ transaction }) => transaction.operations)).toEqual([
+    [expect.objectContaining({ op: 'create', object: old })],
+  ]);
+  expect(session.view.get(old)).toBeUndefined();
+  expect([...server.board.state.objects.keys()]).toEqual([recent]);
+  expect(queue.queued.size).toBe(1);
+});
+
 it('with another epoch should load the board again and ask about what waits', async () => {
   const { session, events } = await openTab(server);
   await pass();
@@ -209,6 +230,31 @@ it('with a board that cannot be loaded again at once should try once more', asyn
   expect(loadDocument).toHaveBeenCalledTimes(3);
   expect(events.loaded).toHaveBeenCalledTimes(2);
   expect(session.state.connection.type).toBe('live');
+});
+
+it('with the network back while the board is loaded again should not fall behind', async () => {
+  const late = Promise.withResolvers<undefined>();
+  const loadDocument = vi.fn(() => server.loadDocument());
+  const { session } = await openTab(server, { ports: { loadDocument } });
+  const other = await openTab(server, { person: jonas, instance: 1 });
+  await pass();
+  loadDocument.mockImplementationOnce(async () => {
+    const document = await server.loadDocument();
+    await late.promise;
+    return document;
+  });
+  server.board.startNewEpoch();
+  await pass(3000);
+
+  session.reconnect();
+  await pass(100);
+  const note = createNote(other.session);
+  await pass(100);
+  late.resolve(undefined);
+  await pass(100);
+
+  expect(session.state.connection.type).toBe('live');
+  expect(session.view.get(note)).toBeDefined();
 });
 
 it('ZUS-04 AK3: with the board loaded again before an old change is decided should ask only once', async () => {

@@ -1,7 +1,7 @@
 import { captionsOf, isBlank, type BoardObject, type Id } from '@zukumi/model';
 import type { EarlyText, EarlyWriting, WriteIntent } from './early-writing';
 import { objectOnBoard, type WritingContext } from './writing-context';
-import type { WritingHost } from './writing-contract';
+import type { WritingHost, WritingStart } from './writing-contract';
 
 /** Decides in which field and in which object writing begins. */
 export class WritingStarts {
@@ -46,29 +46,37 @@ export class WritingStarts {
       caret,
       isWaiting,
       isInvitation: object.id === invitation.value,
-      ...(host !== undefined && { host }),
+      ...this.#hostIn(host),
     });
   }
 
-  /** Goes on in the full field. Says whether the text has gone to a new note beside the object. */
-  take({ intent, isInvitation, host, typed, isLeft }: EarlyText, keepsFocus = true): boolean {
+  /** What the desk needs to open its field in this place. */
+  #hostIn(host: WritingHost | undefined): Pick<WritingStart, 'host'> {
+    const { openIn } = this.#context;
+    if (host === undefined || openIn === null) return {};
+    return { host: { ...host, openField: openIn(host.element) } };
+  }
+
+  /**
+   * Goes on in the full field. Says whether the text has gone to a new note beside the object, and who
+   * writes it.
+   */
+  take(
+    { intent, isInvitation, host, typed, isLeft }: EarlyText,
+    keepsFocus = true,
+  ): { readonly goesBeside: boolean; readonly writer: number | null } {
     const { writing, invitation } = this.#context;
-    const target = objectOnBoard(this.#context, intent.object.id) ?? intent.object;
+    const { object, field, draft, caret } = intent;
+    const target = objectOnBoard(this.#context, object.id) ?? object;
     const goesBeside = host === null && this.#staysEmpty({ ...intent, object: target });
     if (goesBeside) this.#divert(target);
     else
       writing?.begin({
-        object: intent.object,
-        field: intent.field,
-        isDraft: intent.draft,
-        caret: intent.caret,
-        isWaiting: false,
-        isInvitation: isInvitation && intent.object.id === invitation.value,
-        keepsFocus,
-        ...(host !== null && !isLeft && { host }),
+        ...{ object, field, isDraft: draft, caret, isWaiting: false, keepsFocus },
+        isInvitation: isInvitation && object.id === invitation.value,
+        ...this.#hostIn(isLeft ? undefined : (host ?? undefined)),
       });
-    writing?.adopt(typed);
-    return goesBeside;
+    return { goesBeside, writer: adopted(writing, typed) };
   }
 
   /** Listens for the first character of an object, if it is clear where that belongs. */
@@ -98,6 +106,14 @@ export class WritingStarts {
     else host.next();
     this.#context.surroundings.divertedFromEmpty();
   }
+}
+
+/** Returns who writes the text. Its keys may lead on to another one, so this is asked first. */
+function adopted(writing: WritingContext['writing'], typed: EarlyText['typed']): number | null {
+  if (writing === null) return null;
+  const { writer } = writing;
+  writing.adopt(typed);
+  return writer;
 }
 
 function hasNoText({ texts: { text } }: BoardObject): boolean {

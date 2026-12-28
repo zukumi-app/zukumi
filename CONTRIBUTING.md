@@ -37,6 +37,7 @@ To run the built server without Docker, set `DATABASE_URL`, `VALKEY_URL`, `PUBLI
 - Take the simplest solution that fully solves the problem.
 - Packages use each other only through their public interface.
 - No `any`, no `@ts-ignore`, no unused code, no swallowed errors.
+- `skipLibCheck` stays on. Without it, the compiler found 7 errors for the server, 11 for the model, 131 for the scripts and tests at the top and about 200 for the web app in December 2026. All of them were in other packages or in generated files, none in our code.
 - Validate every input from outside with the schemas in `packages/model`. The server decides about permissions, order and time.
 - Never log names, e-mail addresses, account ids, board names, contents, tokens or request bodies.
 - Every function works by dragging, by clicking and with the keyboard. Nothing on the board is animated.

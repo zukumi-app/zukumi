@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createPalette } from '../render/palette.ts';
 import { ForeignTags } from './tags.ts';
 import { createTestSign } from './test-support.ts';
+import { readsOf } from './test-support/reads.ts';
 
 const palette = createPalette('light');
 
@@ -79,4 +80,25 @@ describe('names at objects', () => {
 
     expect([shown[0]?.hidden, shown[0]?.style.display]).toEqual([true, 'none']);
   });
+});
+
+it('with the view moving should measure only names with another one beside them, and those once', () => {
+  const { tags, shown } = setUp();
+  const people = [
+    person('b', { selection: ['x'] }),
+    person('c', { writing: 'x' }),
+    person('d', { writing: 'y' }),
+  ];
+  tags.update(people, palette);
+  const measured = readsOf(shown, 'offsetWidth');
+
+  for (const x of [100, 101, 102]) {
+    tags.place(
+      () => ({ x, y: 50, width: 200, height: 200 }),
+      (point) => point,
+    );
+  }
+
+  expect(measured.map(({ textContent }) => textContent)).toEqual(['Person b']);
+  expect(shown[1]?.style.transform).toBe('translate(168.0px, 44.0px) translateY(-100%)');
 });

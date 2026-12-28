@@ -4,9 +4,13 @@ import { nextTick, shallowRef } from 'vue';
 import { ApiError } from '~/api/request';
 import { changeBoard, changeFavorite } from '~/api/routes';
 import { showNotice } from '~/notice/notices';
-import { boardDetailsOf } from '~/session/test-support';
+import { boardDetailsOf, signedIn, somebody } from '~/session/test-support';
 import { usePageFavorite, usePageSaving } from './loading';
 
+vi.mock(import('~/session/session'), async () => {
+  const { signedIn: currentMe } = await import('~/session/test-support');
+  return { currentMe };
+});
 vi.mock('~/api/routes');
 vi.mock('~/notice/notices');
 
@@ -17,6 +21,7 @@ const base = { id: 'board', problemText: () => 'Not saved', text: (key: string) 
 beforeEach(() => {
   vi.stubGlobal('shallowRef', shallowRef);
   board.value = boardDetailsOf();
+  signedIn.value = somebody('mira');
   refresh.mockResolvedValue();
   return () => {
     vi.unstubAllGlobals();
@@ -50,6 +55,20 @@ it('with two changes one after the other should send the second with the version
   ]);
   expect(board.value).toMatchObject({ name: 'Plans', language: 'de', version: 3 });
   expect(changesUnderWay.value).toBe(0);
+});
+
+it('ZUG-03 AK1: with somebody else signed in by then should not change the board in their name', async () => {
+  const saved = Promise.withResolvers<BoardDetails>();
+  vi.mocked(changeBoard).mockReturnValue(saved.promise);
+  const { change } = openSaving();
+  const both = [change({ name: 'Plans' }), change({ language: 'de' })];
+  await nextTick();
+  signedIn.value = somebody('jonas');
+
+  saved.resolve(boardDetailsOf({ name: 'Plans', version: 2 }));
+  await Promise.all(both);
+
+  expect(changeBoard).toHaveBeenCalledExactlyOnceWith('board', { name: 'Plans' }, 1);
 });
 
 it('with a change that fails should take it back and say so', async () => {

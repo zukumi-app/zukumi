@@ -6,16 +6,18 @@ import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef } from 'vue'
 import { saveFile } from '../api/save-file';
 import { boardObject, mountSetup, withTexts } from '../board/test-support';
 import { dismissNotices, notices } from '../notice/notices';
-import type { BoardExport, ExportSource } from './board-export';
+import { openBoardExport, type ExportSource, type OpenedExport } from './board-export';
 import type { Look } from './choices';
 import { useBoardExport, type ExportedBoard } from './use-board-export';
-import { boardDetailsOf } from '../session/test-support';
+import { boardDetailsOf, signedIn, somebody } from '../session/test-support';
 
 vi.mock('../api/save-file');
-const me = vi.hoisted((): { value: { person: { id: string } } | null } => ({ value: null }));
-vi.mock('../session/session', () => ({ currentMe: me }));
-const openExport = vi.hoisted(() => vi.fn<(source: ExportSource) => Promise<unknown>>());
-vi.mock('./board-export', () => ({ BoardExport: { open: openExport } }));
+vi.mock(import('../session/session'), async () => {
+  const { signedIn: currentMe } = await import('~/session/test-support');
+  return { currentMe };
+});
+vi.mock('./board-export');
+const openExport = vi.mocked(openBoardExport, { partial: true });
 
 const look: Look = { scale: 1, scheme: 'light', background: true, notePaper: 'flat' };
 const card = { ...boardObject('card', { assignee: 'mira' }), id: 'card' };
@@ -33,8 +35,8 @@ const drawings = (...titles: (string | null)[]) =>
     ...{ groups: [], reading: [], order: [] },
   }));
 
-const create = vi.fn<BoardExport['create']>();
-const close = vi.fn();
+const create = vi.fn<OpenedExport['create']>();
+const close = vi.fn<() => void>();
 const reported = vi.fn();
 const loadPeople = vi.fn<ExportedBoard['loadPeople']>();
 let locale: string;
@@ -63,7 +65,7 @@ const sourceGiven = (): ExportSource => {
   return source;
 };
 function signIn(id: string): void {
-  me.value = { person: { id } };
+  signedIn.value = somebody(id);
 }
 const savedNames = () => vi.mocked(saveFile).mock.calls.map(([, name]) => name);
 
@@ -236,7 +238,7 @@ it('SVE-05 AK2: with fonts that cannot be loaded should say so and save nothing'
 });
 
 it('with the dialog closed before the export is open should close it at once', async () => {
-  const opening = Promise.withResolvers<unknown>();
+  const opening = Promise.withResolvers<Partial<OpenedExport>>();
   openExport.mockReturnValue(opening.promise);
   const { result, unmount } = mount();
   unmount();

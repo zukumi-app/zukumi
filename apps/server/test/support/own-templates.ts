@@ -18,15 +18,12 @@ import {
   type TemplateAudience,
 } from '@zukumi/model/service';
 import { newTextField } from '@zukumi/model/text';
-import { expect } from 'vitest';
-import { connect } from '../../src/database/database.ts';
 import { Documents } from '../../src/document/documents.ts';
 import { BoardFiles } from '../../src/keeper/board-files.ts';
-import { executeNextOrder } from '../../src/keeper/execute-orders.ts';
 import { mebibyte } from '../../src/media/storage-usage.ts';
 import { richText, textOf } from './changes.ts';
+import { executeOrders } from './clean-up.ts';
 import { idIn, type Answer, type Client } from './client.ts';
-import { asKeeper } from './keeper.ts';
 import { pictures } from './pictures.ts';
 import { accountOf, startServer, type Person, type TestServer } from './server.ts';
 
@@ -184,18 +181,8 @@ export async function limitObjects(board_objects: number): Promise<void> {
 
 /** Lets the keeper do what is due by then, and names what still has pictures. */
 export async function placesAfter(hours: number): Promise<string[]> {
-  const then = new Date(Date.now() + hours * 60 * 60_000);
-  const files = new BoardFiles(server.mediaDirectory);
-  const keeper = connect(asKeeper(server.databaseUrl));
-  const failures: unknown[] = [];
-  for (;;) {
-    const executed = await executeNextOrder(keeper, files, then);
-    if (executed === null) break;
-    failures.push(executed.failure);
-  }
-  await keeper.destroy();
-  expect(failures.filter((failure) => failure !== null)).toEqual([]);
-  return files.boards();
+  await executeOrders(server, new Date(Date.now() + hours * 60 * 60_000));
+  return new BoardFiles(server.mediaDirectory).boards();
 }
 
 interface Target {

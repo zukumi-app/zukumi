@@ -1026,8 +1026,6 @@
       "nothing": "Zu diesem Objekt ist nichts festgehalten."
     },
     "assign": {
-      "off": "Zuweisen ist für dieses Board ausgeschaltet.",
-      "turnOn": "Einschalten",
       "label": "Zuständig",
       "me": "Mir zuweisen",
       "releaseMe": "Meine Zuweisung aufheben",
@@ -1703,6 +1701,7 @@
       "saveHint": "Die Datei enthält alle Objekte mit Texten und Bildern, aber keine Personennamen, Kommentare oder Versionen.",
       "saveNow": "Datei speichern",
       "tooLargeToSave": "Das Board ist mit seinen Bildern größer als 50 MB und passt nicht in eine Datei.",
+      "tooManyToSave": "Das Board hat mehr als 20.000 Objekte und passt nicht in eine Datei.",
       "insert": "Objekte aus einer Datei einfügen",
       "insertHint": "Die Objekte kommen auf diesem Board dazu. Alles Vorhandene bleibt, wie es ist.",
       "choose": "Datei aus Zukumi",
@@ -2818,6 +2817,7 @@
         "addLogo": "Logo hochladen",
         "otherLogo": "Anderes Logo wählen",
         "removeLogo": "Logo entfernen",
+        "waitsForLogo": "Das Team wird gespeichert, sobald das Logo bereit ist.",
         "logoHint": "Zukumi schneidet das Bild quadratisch zu. Verwenden Sie nur Logos, die Ihr Team nutzen darf.",
         "logoFirst": "Solange das Team ein Logo hat, erscheinen Farbe und Zeichen nur, wenn es nicht geladen werden kann.",
         "letters": "Anfangsbuchstaben",

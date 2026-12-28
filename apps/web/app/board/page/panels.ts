@@ -13,8 +13,18 @@ export interface PagePanelsPart {
   readonly isFrameListOpen: WritableComputedRef<boolean, boolean>;
 }
 
+interface PanelSurroundings {
+  readonly base: { readonly route: Pick<PageCore['base']['route'], 'query' | 'hash'> };
+  readonly workshop: { readonly powers: { readonly value: { readonly mayModerate: boolean } } };
+  readonly view: {
+    readonly boardView: { readonly value: Pick<ShownBoard, 'toggleSearch'> | null };
+  };
+}
+
+type ShownBoard = NonNullable<PageCore['view']['boardView']['value']>;
+
 /** What stands beside the board. */
-export function usePagePanels(core: PageCore): PagePanelsPart {
+export function usePagePanels(core: PanelSurroundings): PagePanelsPart {
   const panel = shallowRef<Panel | null>(
     // A second window of whoever presents.
     core.base.route.query['notes'] === undefined ? null : 'speaker',
@@ -72,8 +82,13 @@ export interface PageDialogsPart {
   readonly versionRestored: (step: Aside | null) => void;
 }
 
+interface DialogSurroundings {
+  readonly panels: Pick<PagePanelsPart, 'panel' | 'isSearchOpen'>;
+  readonly view: { readonly boardView: { readonly value: Pick<ShownBoard, 'record'> | null } };
+}
+
 /** What lies over the board. */
-export function usePageDialogs(core: PageCore): PageDialogsPart {
+export function usePageDialogs(core: DialogSurroundings): PageDialogsPart {
   /** The earlier state somebody is looking at. */
   const viewed = shallowRef<BoardVersion | null>(null);
   const versionPanel = shallowRef<{ reload: () => Promise<void> } | null>(null);

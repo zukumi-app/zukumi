@@ -1,5 +1,6 @@
 import {
   emptyTextField,
+  needsDecision,
   type DocumentView,
   type Id,
   type Point,
@@ -29,6 +30,17 @@ export class LeftWork {
 
   constructor(ports: LeftWorkPorts) {
     this.#ports = ports;
+  }
+
+  /** Leaves to the person what is too old to be sent, and names it. */
+  setAside(waiting: readonly QueuedTransaction[], epoch: Id): ReadonlySet<Id> {
+    const now = Date.now();
+    const old = waiting.filter((item) => needsDecision(item, epoch, now));
+    const { undecided } = this.#ports.status.state;
+    const known = new Set(undecided.map(({ transaction }) => transaction.id));
+    const added = old.filter(({ transaction }) => !known.has(transaction.id));
+    this.#ports.status.update({ undecided: [...undecided, ...added] });
+    return new Set(old.map(({ transaction }) => transaction.id));
   }
 
   /** Applies an old change to the board of today. Loads the text format only when it is needed. */

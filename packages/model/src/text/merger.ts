@@ -15,6 +15,7 @@ import {
   withState,
 } from './document.ts';
 import { countedDoc } from './counted-doc.ts';
+import { deletesUnseen } from './deleted-paragraphs.ts';
 import { Effort } from './effort.ts';
 import { isKnownAttribute, isKnownFormat } from './format.ts';
 import { Siblings } from './siblings.ts';
@@ -45,7 +46,8 @@ class CheckedText implements OpenText {
     return this.#attempt(() => {
       const doc = this.#open();
       const bytes = Uint8Array.fromBase64(update);
-      const structs = Y.decodeUpdate(bytes).structs.filter(isItemOrGap);
+      const { structs: all, ds: deleted } = Y.decodeUpdate(bytes);
+      const structs = all.filter(isItemOrGap);
       const known = ({ id }: Y.Item | Y.GC): number => Y.getState(doc.store, id.client);
       const added = structs.filter((struct) => struct.id.clock + struct.length > known(struct));
       const sessions = new Set(added.map(({ id }) => id.client));
@@ -58,6 +60,7 @@ class CheckedText implements OpenText {
         added.filter((struct) => struct instanceof Y.Item),
         doc,
       );
+      if (deletesUnseen(textFragment(doc), deleted, this.#effort)) return 'text_base_missing';
       applyTextUpdate(doc, bytes);
       if (isIncomplete(doc)) return 'text_base_missing';
       const isLost = added.some((struct) => struct instanceof Y.Item && isSwallowed(struct, doc));

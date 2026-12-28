@@ -14,6 +14,7 @@ import { chooseFiles } from '~/media/choose-files';
 import { changeTeam, createTeam, putLogo, removeLogo } from './routes';
 import { signGroups } from './sign-groups';
 import TeamMark from './TeamMark.vue';
+import { useTeamLogo } from './use-team-logo';
 import { keepTeam } from './use-teams';
 
 /** Name, logo, colour and sign of a team, for a new one and for a change. */
@@ -29,14 +30,16 @@ const look = ref<TeamCreate & { icon: TeamIcon | null }>({
   sign: team?.sign ?? 'leaf',
   icon: team === null ? 'letters' : knownIcon(team.icon),
 });
-/** A new picture, `null` to go without one, and `undefined` to leave it as it is. */
-const logo = shallowRef<{ readonly blob: Blob; readonly address: string } | null | undefined>();
 /** Known as soon as the team is saved, so that another attempt does not create a second one. */
 const saved = shallowRef(team);
-const isBusy = shallowRef(false);
+const isSaving = shallowRef(false);
 const problem = shallowRef<string | null>(null);
-/** Says whether the chosen picture can be used. */
-let preparing: Promise<boolean> | null = null;
+const logoChoice = useTeamLogo({
+  prepare: prepareLogo,
+  refused: (error) => void refuseLogo(error),
+});
+const { chosen: logo, isWaiting } = logoChoice;
+const isBusy = computed(() => isSaving.value || logoChoice.isPreparing.value);
 
 const letters = 'letters';
 const chosenSign = computed(() => look.value.icon ?? look.value.sign);
@@ -75,33 +78,16 @@ function chooseSign(sign: TeamSign | TeamIcon): void {
   else look.value.icon = knownIcon(sign);
 }
 
-function setLogo(next: typeof logo.value): void {
-  if (logo.value !== null && logo.value !== undefined) URL.revokeObjectURL(logo.value.address);
-  logo.value = next;
-}
-
-async function prepareLogo(file: File): Promise<boolean> {
-  problem.value = null;
-  isBusy.value = true;
-  const tools = await import('~/media/picture-tools').catch(() => null);
-  try {
-    if (tools === null) throw new Error('The tools for pictures have not loaded');
-    const { blob } = await tools.preparePicture(file, tools.browserCodec);
-    setLogo({ blob, address: URL.createObjectURL(blob) });
-    return true;
-  } catch (error) {
-    const code = tools !== null && error instanceof tools.PictureError ? error.code : null;
-    problem.value = code === null ? problemText(error) : text(`teams.form.refusedLogo.${code}`);
-    return false;
-  } finally {
-    preparing = null;
-    isBusy.value = false;
-  }
+async function prepareLogo(file: File): Promise<Blob> {
+  const tools = await import('~/media/picture-tools');
+  return (await tools.preparePicture(file, tools.browserCodec)).blob;
 }
 
 function chooseLogo(): void {
   chooseFiles(false, ([file]) => {
-    if (file !== undefined) preparing = prepareLogo(file);
+    if (file === undefined) return;
+    problem.value = null;
+    logoChoice.choose(file);
   });
 }
 
@@ -110,11 +96,18 @@ async function saveLogo(id: Team['id']): Promise<Team | null> {
   return logo.value === null && team?.logo !== undefined ? removeLogo(id) : null;
 }
 
+/** The reasons of the tools for pictures have words of their own. */
+async function refuseLogo(error: unknown): Promise<void> {
+  const tools = await import('~/media/picture-tools').catch(() => null);
+  const code = tools !== null && error instanceof tools.PictureError ? error.code : null;
+  problem.value = code === null ? problemText(error) : text(`teams.form.refusedLogo.${code}`);
+}
+
 async function save(): Promise<void> {
-  if (preparing !== null && !(await preparing)) return;
+  if (!(await logoChoice.whenReady())) return;
   const chosen = { ...look.value, name: look.value.name.trim() };
   if (isBusy.value || chosen.name === '') return;
-  isBusy.value = true;
+  isSaving.value = true;
   problem.value = null;
   try {
     saved.value = await (saved.value === null
@@ -128,13 +121,11 @@ async function save(): Promise<void> {
   } catch (error) {
     problem.value = problemText(error);
   } finally {
-    isBusy.value = false;
+    isSaving.value = false;
   }
 }
 
-onBeforeUnmount(() => {
-  setLogo(undefined);
-});
+onBeforeUnmount(logoChoice.close);
 </script>
 
 <template>
@@ -174,7 +165,7 @@ onBeforeUnmount(() => {
             variant="ghost"
             :label="text('teams.form.removeLogo')"
             :disabled="isBusy"
-            @click="setLogo(null)"
+            @click="logoChoice.remove"
           />
         </div>
         <p class="text-small text-ink-soft">
@@ -247,6 +238,9 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </fieldset>
+      <p role="status" class="empty:sr-only">
+        {{ isWaiting ? text('teams.form.waitsForLogo') : '' }}
+      </p>
       <p v-if="problem" role="alert">{{ problem }}</p>
       <div class="flex flex-wrap gap-2">
         <UButton

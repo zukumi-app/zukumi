@@ -5,8 +5,10 @@ import type { Palette } from '../render/palette.ts';
 import { mapViewOf, pointOnBoard, rectOnMap, type MapView } from './map-view.ts';
 
 export interface MapPicture {
-  /** From bottom to top. */
-  readonly groups: readonly DrawGroup[];
+  /** Changes whenever the drawings do. */
+  readonly revision: number;
+  /** From bottom to top. Only asked for when they have to be drawn. */
+  readonly groups: () => readonly DrawGroup[];
   /** Around all objects, null on an empty board. */
   readonly content: Rect | null;
   /** The part of the board on the screen. */
@@ -51,18 +53,35 @@ export interface MapCanvas extends Pick<
   ) => void;
 }
 
+/** Where all objects are drawn, to be laid below people and the view as often as those move. */
+interface MapSheet {
+  readonly canvas: Pick<MapCanvas, 'height' | 'width'>;
+  readonly pencil: MapPencil | null;
+  /** Lays the sheet on the map, pixel on pixel. */
+  readonly show: () => void;
+}
+
+export interface MapSurface {
+  readonly canvas: MapCanvas;
+  readonly sheet: MapSheet;
+}
+
 /** A small picture of the whole board. Pressing and dragging on it moves the view. */
 export class Minimap {
   readonly #canvas: MapCanvas;
   readonly #context: MapPencil | null;
+  readonly #sheet: MapSheet;
+  /** What the objects on the sheet were drawn from. */
+  #drawn: readonly unknown[] = [];
   readonly #events = new AbortController();
   #view: MapView | null = null;
   #isDragging = false;
 
   /** `onLook` gets the point of the board that should move into the middle. */
-  constructor(canvas: MapCanvas, onLook: (center: Point) => void) {
+  constructor({ canvas, sheet }: MapSurface, onLook: (center: Point) => void) {
     this.#canvas = canvas;
     this.#context = canvas.getContext('2d');
+    this.#sheet = sheet;
     const { signal } = this.#events;
     const look = (event: MapPress): void => {
       if (!this.#isDragging || this.#view === null) return;
@@ -87,17 +106,41 @@ export class Minimap {
   }
 
   draw(picture: MapPicture, pixelRatio: number): void {
-    if (this.#context === null) return;
+    const context = this.#context;
+    if (context === null) return;
     const size = { width: this.#canvas.clientWidth, height: this.#canvas.clientHeight };
-    const [width, height] = [size.width * pixelRatio, size.height * pixelRatio].map(Math.round);
-    if (this.#canvas.width !== width) this.#canvas.width = width ?? 0;
-    if (this.#canvas.height !== height) this.#canvas.height = height ?? 0;
+    const pixels = {
+      width: Math.round(size.width * pixelRatio),
+      height: Math.round(size.height * pixelRatio),
+    };
+    resize(this.#canvas, pixels);
     // While someone drags, the map keeps its scale, otherwise the board would slip away below.
     if (!this.#isDragging || this.#view === null) {
       this.#view = mapViewOf(picture.content, picture.visible, size);
     }
-    this.#context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    drawMap(this.#context, picture, this.#view, size);
+    this.#drawSheet(picture, this.#view, pixels, pixelRatio);
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, pixels.width, pixels.height);
+    // Browsers refuse to lay down a sheet without any room, as on a map that is hidden.
+    if (pixels.width > 0 && pixels.height > 0) this.#sheet.show();
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    drawSigns(context, picture, this.#view);
+  }
+
+  /** Most movements of the view change nothing about the objects. */
+  #drawSheet(picture: MapPicture, view: MapView, pixels: Size, pixelRatio: number): void {
+    const { canvas, pencil } = this.#sheet;
+    const { scale, origin } = view;
+    const { revision, palette } = picture;
+    const { width, height } = pixels;
+    const causes = [revision, palette, scale, origin.x, origin.y, width, height, pixelRatio];
+    if (pencil === null || causes.every((cause, index) => cause === this.#drawn[index])) return;
+    this.#drawn = causes;
+    resize(canvas, pixels);
+    pencil.setTransform(1, 0, 0, 1, 0, 0);
+    pencil.clearRect(0, 0, width, height);
+    pencil.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    drawObjects(pencil, picture, view);
   }
 
   destroy(): void {
@@ -105,14 +148,18 @@ export class Minimap {
   }
 }
 
-export function drawMap(
+/** A canvas becomes empty with each new size, even if it is the same. */
+function resize(canvas: MapSheet['canvas'], { width, height }: Size): void {
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+}
+
+export function drawObjects(
   pencil: Pencil,
-  { groups, visible, people, palette }: MapPicture,
+  { groups, palette }: Pick<MapPicture, 'groups' | 'palette'>,
   view: MapView,
-  size: Size,
 ): void {
-  pencil.clearRect(0, 0, size.width, size.height);
-  for (const group of groups) {
+  for (const group of groups()) {
     const color = colorOf(group);
     if (color === null) continue;
     const { x, y, width, height } = rectOnMap(view, group.bounds);
@@ -121,6 +168,14 @@ export function drawMap(
     pencil.fillRect(x, y, Math.max(SMALLEST_OBJECT, width), Math.max(SMALLEST_OBJECT, height));
   }
   pencil.globalAlpha = 1;
+}
+
+/** Where people are, and what the screen shows. */
+export function drawSigns(
+  pencil: Pencil,
+  { visible, people, palette }: Pick<MapPicture, 'visible' | 'people' | 'palette'>,
+  view: MapView,
+): void {
   for (const { at, color } of people) {
     const { x, y } = rectOnMap(view, { ...at, width: 0, height: 0 });
     pencil.fillStyle = palette.css(color);

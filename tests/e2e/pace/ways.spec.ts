@@ -59,7 +59,8 @@ async function save(
 }
 
 function namesFor(run: string): Boards {
-  return { small: `Small ${run}`, large: `Large ${run}`, pictured: `Pictures ${run}` };
+  // First by name, so that they are on the first page of the overview however many boards there are.
+  return { small: `A small ${run}`, large: `A large ${run}`, pictured: `A pictured ${run}` };
 }
 
 async function signInOnPage(run: Run, round: number): Promise<void> {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { BoardCopy, BoardSummary, PlaceChange } from '@zukumi/model/service';
 import { sayWhile } from '~/notice/in-background';
+import { rememberPlace } from '~/look/keep-place';
 import { showNotice } from '~/notice/notices';
 import { choiceOf, placeKey } from '~/teams/place-choices';
 import { previewPlace } from '~/teams/routes';
@@ -13,8 +14,11 @@ import type { PickedBoards } from './use-picked';
 import type { BoardsState } from './useBoards';
 
 /** Carries out what the cards of a page ask for, with the menu and the dialogs this needs. */
-const { state } = defineProps<{ state: BoardsState }>();
-const emit = defineEmits<{ gone: [] }>();
+const { state, onGone } = defineProps<{
+  state: BoardsState;
+  /** Takes the focus if no board is left to go on with. By then this part may be gone as well. */
+  onGone: () => void;
+}>();
 defineSlots<{ default?: (scope: { actions: typeof actions }) => unknown }>();
 
 const withTexts = useAreaLoader();
@@ -45,8 +49,24 @@ const moved = shallowRef<{ board: BoardSummary; to: PlaceChange | null } | null>
 const movedTogether = shallowRef<PickedBoards | null>(null);
 const menu = shallowRef<{ board: BoardSummary; at: HTMLElement } | null>(null);
 
+/** Where the person has begun, so that they can go on beside it. */
+let ownPlace = rememberPlace(null);
+let pickedPlace = rememberPlace(null);
+
+function goOnBeside(goOn: () => boolean): void {
+  if (!goOn()) onGone();
+}
+
+/** Picked last, so most likely in sight. */
+function rememberPicked({ boards }: PickedBoards): void {
+  const id = boards.value.at(-1)?.id;
+  pickedPlace = rememberPlace(
+    id === undefined ? null : document.querySelector(`[data-board="${CSS.escape(id)}"]`),
+  );
+}
+
 const many = useManyBoards(state, () => {
-  emit('gone');
+  goOnBeside(pickedPlace);
 });
 const rangeOf = useMoveRange();
 const commands = computed(() => [
@@ -65,9 +85,13 @@ const actions = {
     menu.value = { board, at };
   },
   moveAll: (picked: PickedBoards) => {
+    rememberPicked(picked);
     movedTogether.value = picked;
   },
-  trashAll: (picked: PickedBoards) => void many.trashAll(picked),
+  trashAll: (picked: PickedBoards) => {
+    rememberPicked(picked);
+    void many.trashAll(picked);
+  },
 };
 
 async function attempt(action: () => Promise<void>): Promise<boolean> {
@@ -82,7 +106,8 @@ async function attempt(action: () => Promise<void>): Promise<boolean> {
 
 function carryOut(command: 'rename' | 'move' | 'duplicate' | 'trash'): void {
   if (menu.value === null) return;
-  const { board } = menu.value;
+  const { board, at } = menu.value;
+  ownPlace = rememberPlace(at);
   if (command === 'rename') renamed.value = board;
   else if (command === 'move') moved.value = { board, to: null };
   else if (command === 'duplicate') copied.value = board;
@@ -95,9 +120,11 @@ function rename(board: BoardSummary, name: string): void {
 }
 
 async function trash(board: BoardSummary): Promise<void> {
+  const begun = ownPlace;
   const trashing = attempt(() => state.trash(board));
   // The card is gone, and with it the place of the focus.
-  emit('gone');
+  await nextTick();
+  goOnBeside(begun);
   if (!(await trashing)) return;
   showNotice({
     text: text('overview.trashed', { board: board.name }),
@@ -107,6 +134,7 @@ async function trash(board: BoardSummary): Promise<void> {
 
 /** Moves at once unless this changes who has access. Then the person sees it first. */
 async function drop(board: BoardSummary, to: PlaceChange): Promise<void> {
+  ownPlace = rememberPlace(document.activeElement);
   if (placeKey(to) === placeKey(choiceOf(board.place))) return;
   await attempt(async () => {
     const { gainCount, loseCount } = await sayWhile(movingText(board), () =>
@@ -121,8 +149,12 @@ const movingText = ({ name }: BoardSummary): string => text('overview.moving', {
 
 async function move(board: BoardSummary, place: PlaceChange): Promise<void> {
   moved.value = null;
+  const begun = ownPlace;
   const moving = (): Promise<void> => sayWhile(movingText(board), () => state.move(board, place));
   if (!(await attempt(moving))) return;
+  await nextTick();
+  // It may have left the list of this place.
+  if (document.activeElement === document.body) goOnBeside(begun);
   showNotice({ text: text('overview.moved', { board: board.name }) });
 }
 

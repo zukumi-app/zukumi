@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { languages, type Language } from '@zukumi/model';
-import type { Invitation, Joined } from '@zukumi/model/service';
+import type { Joined } from '@zukumi/model/service';
 import { failureCode } from '~/api/request';
 import { partOfDay } from '~/format/time';
 import JoinForm from '~/joining/JoinForm.vue';
-import { forgetInvitation, keepInvitation, keptInvitation } from '~/joining/kept-invitation';
-import { acceptInvitation, joinAsGuest, openInvitation } from '~/joining/routes';
+import { forgetInvitation, keepInvitation } from '~/joining/kept-invitation';
+import { acceptInvitation, joinAsGuest } from '~/joining/routes';
+import { useOpenedInvitation } from '~/joining/use-opened-invitation';
 import AppSign from '~/look/AppSign.vue';
 import AppMascot from '~/look/AppMascot.vue';
 import LanguageSelect from '~/session/LanguageSelect.vue';
@@ -22,58 +23,22 @@ const text = useText();
 const problemText = useProblemText();
 const preferences = usePreferences();
 
-const invitation = shallowRef<Invitation | { readonly state: 'unknown' | 'left' } | null>(null);
-const problem = shallowRef<unknown>(null);
-const isBusy = shallowRef(false);
 const part = partOfDay(new Date().getHours());
 
-async function load(): Promise<void> {
-  problem.value = null;
-  invitation.value = null;
-  const token = keptInvitation();
-  if (token === null) {
-    invitation.value = { state: route.query['left'] === undefined ? 'unknown' : 'left' };
-    return;
-  }
-  try {
-    const found = await openInvitation(token);
-    if (found.state === 'open' && found.you === 'guest_of_this_link') {
-      await enter(await acceptInvitation(token));
-      return;
-    }
-    if (found.state === 'open') {
-      if (found.you === 'signed_in') await preferences.start();
-      else await preferences.suggest(found.defaultLanguage);
-    }
-    invitation.value = found;
-  } catch (error) {
-    if (['not_found', 'invalid_request'].includes(failureCode(error))) {
-      invitation.value = { state: 'unknown' };
-    } else problem.value = error;
-  }
-}
+const { invitation, problem, isBusy, load, join } = useOpenedInvitation({
+  hasLeft: () => route.query['left'] !== undefined,
+  prepare: async (found) => {
+    if (found.you === 'signed_in') await preferences.start();
+    else await preferences.suggest(found.defaultLanguage);
+  },
+  enter,
+});
 
 async function enter({ board }: Joined): Promise<void> {
   forgetInvitation();
   clearNuxtState('guest-name');
   forgetSession();
   await navigateTo(`/boards/${board}`, { replace: true });
-}
-
-async function join(send: (token: string) => Promise<Joined>): Promise<void> {
-  const token = keptInvitation();
-  if (token === null || isBusy.value) return;
-  isBusy.value = true;
-  problem.value = null;
-  try {
-    await enter(await send(token));
-  } catch (error) {
-    // The link has ended while the page was open.
-    if (['not_found', 'link_ended'].includes(failureCode(error))) await load();
-    else problem.value = error;
-  } finally {
-    isBusy.value = false;
-  }
 }
 
 function joinWithName(name: string): Promise<void> {

@@ -4,7 +4,7 @@ import { inviteToBoard } from '../access/routes';
 import { ApiError } from '../api/request';
 import { copyWhenReady } from '../sharing/clipboard';
 import { comment, jonas, mira, thread, words } from './test-support';
-import { own, showNotice } from './test-support/thread-page';
+import { showNotice } from './test-support/thread-page';
 import {
   server,
   middle,
@@ -23,19 +23,23 @@ vi.mock('../access/routes');
 
 vi.mock('../api/routes');
 
-vi.mock('~/notice/notices', () => ({ showNotice }));
+vi.mock(import('~/notice/notices'), () => ({ showNotice }));
 
 vi.mock(import('~/notifications/unread'), () => ({ setUnread: () => undefined }));
 
 vi.mock(import('~/people/present'), () => ({ presentPersons: () => [] }));
 
-vi.mock('~/people/use-person-name', () => ({
-  usePersonName: () => (person: { name: string }) => person.name,
+vi.mock(import('~/people/use-person-name'), () => ({
+  usePersonName:
+    () =>
+    ({ name }) =>
+      name ?? '',
 }));
 
-vi.mock('~/session/session', () => ({
-  currentMe: { value: { person: mira, preferences: own } },
-}));
+vi.mock(import('~/session/session'), async () => {
+  const { signedIn: currentMe } = await import('~/session/test-support');
+  return { currentMe };
+});
 
 vi.mock(import('~/sharing/clipboard'), () => ({ copyWhenReady: vi.fn() }));
 

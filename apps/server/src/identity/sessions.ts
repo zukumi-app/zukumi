@@ -69,6 +69,8 @@ export class Sessions {
         // Nobody has an empty identity.
         .where('issuer', '=', identity?.issuer ?? '')
         .where('subject', '=', identity?.subject ?? '')
+        // Whoever blocks the account waits, and then ends this session as well.
+        .forShare()
         .executeTakeFirst();
       if (account?.blockedAt !== null) {
         await recordFailedSignIn(transaction, this.auditLog, { account: account?.id ?? null, now });

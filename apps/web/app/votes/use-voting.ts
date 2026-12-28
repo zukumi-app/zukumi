@@ -63,9 +63,9 @@ export function useVoting(
       if (own.value === null || rules === null) return null;
       const changed = withVote(own.value, object, change, rules);
       if (typeof changed === 'string') return changed;
+      const choice = { votes: votesFor(changed, object), before: votesFor(own.value, object) };
       own.value = changed;
-      const votes = changed.choices.find((choice) => choice.object === object)?.votes ?? 0;
-      await send(() => routes.giveVotes(board, rules.id, object, votes));
+      await send(() => routes.giveVotes(board, rules.id, object, choice));
       return null;
     },
     report: async (isDone) => {
@@ -75,6 +75,10 @@ export function useVoting(
       await send(() => routes.reportDone(board, id, isDone));
     },
   };
+}
+
+function votesFor({ choices }: OwnVotes, object: Id): number {
+  return choices.find((choice) => choice.object === object)?.votes ?? 0;
 }
 
 function useProgress(

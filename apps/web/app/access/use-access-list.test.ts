@@ -5,10 +5,13 @@ import { effectScope } from 'vue';
 import { withRight } from './access';
 import { loadAccess } from './routes';
 import { useAccessList, type AccessListState } from './use-access-list';
+import { signedIn, somebody } from '../session/test-support';
 
 vi.mock('./routes');
-const me = vi.hoisted((): { value: { person: { id: string } } | null } => ({ value: null }));
-vi.mock('../session/session', () => ({ currentMe: me }));
+vi.mock(import('../session/session'), async () => {
+  const { signedIn: currentMe } = await import('~/session/test-support');
+  return { currentMe };
+});
 
 const mira: PersonRef = { id: 'mira', name: 'Mira', color: 'ocean', label: null };
 const jonas: PersonRef = { id: 'jonas', name: 'Jonas', color: 'berry', label: null };
@@ -23,7 +26,7 @@ let state: AccessListState;
 
 beforeEach(() => {
   vi.resetAllMocks();
-  me.value = { person: { id: 'aylin' } };
+  signedIn.value = somebody('aylin');
   vi.mocked(loadAccess).mockReturnValue(Promise.withResolvers<never>().promise);
   state = useAccessList('board');
   state.take(empty);

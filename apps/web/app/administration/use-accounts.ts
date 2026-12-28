@@ -1,4 +1,4 @@
-import { foldText, type Role } from '@zukumi/model';
+import { foldText, type Id, type Role } from '@zukumi/model';
 import type { AccountRow } from '@zukumi/model/service';
 import { shallowRef, type ShallowRef } from 'vue';
 import { failureCode } from '../api/request';
@@ -58,16 +58,26 @@ function changesOf(change: Change): Omit<AccountsState, 'list' | 'load'> {
 
 export function useAccounts(): AccountsState {
   const list = shallowRef<AccountList>({ state: 'loading' });
+  /** Saved since the newest request for the list began. Its answer may not know it yet. */
+  const confirmed = new Map<Id, Partial<AccountRow>>();
+  let reads = 0;
 
   function show(accounts: readonly AccountRow[]): void {
-    list.value = { state: 'ready', accounts };
+    const rows = accounts.map((row) => ({ ...row, ...confirmed.get(row.person.id) }));
+    list.value = { state: 'ready', accounts: rows };
   }
 
-  async function read(onPage?: typeof show): Promise<void> {
+  async function read(showsPages: boolean): Promise<void> {
+    confirmed.clear();
+    reads += 1;
+    const own = reads;
+    const showNewest = (accounts: readonly AccountRow[]): void => {
+      if (own === reads) show(accounts);
+    };
     try {
-      show(await routes.loadAccounts(onPage));
+      showNewest(await routes.loadAccounts(showsPages ? showNewest : undefined));
     } catch (error) {
-      list.value = { state: 'failed', error };
+      if (own === reads) list.value = { state: 'failed', error };
     }
   }
 
@@ -77,16 +87,13 @@ export function useAccounts(): AccountsState {
   ): Promise<void> {
     try {
       const changed = await send();
-      if (list.value.state !== 'ready') return;
+      const { id } = account.person;
       // Another change of the same account may have been saved meanwhile.
-      show(
-        list.value.accounts.map((row) =>
-          row.person.id === account.person.id ? { ...row, ...changed } : row,
-        ),
-      );
+      confirmed.set(id, { ...confirmed.get(id), ...changed });
+      if (list.value.state === 'ready') show(list.value.accounts);
     } catch (error) {
       // Somebody else was faster, so the list is out of date.
-      if (['not_found', 'invalid_request'].includes(failureCode(error))) await read();
+      if (['not_found', 'invalid_request'].includes(failureCode(error))) await read(false);
       throw error;
     }
   }
@@ -95,7 +102,7 @@ export function useAccounts(): AccountsState {
     list,
     load: async () => {
       list.value = { state: 'loading' };
-      await read(show);
+      await read(true);
     },
     ...changesOf(change),
   };

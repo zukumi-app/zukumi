@@ -1,21 +1,24 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { rememberPerson } from './same-person';
+import { signedIn, somebody } from './test-support';
 
-const me = vi.hoisted((): { value: { person: { id: string } } | null } => ({ value: null }));
-vi.mock('./session', () => ({ currentMe: me }));
+vi.mock(import('./session'), async () => {
+  const { signedIn: currentMe } = await import('~/session/test-support');
+  return { currentMe };
+});
 
 beforeEach(() => {
-  me.value = { person: { id: 'mira' } };
+  signedIn.value = somebody('mira');
 });
 
 it.each([
-  ['nobody else', { person: { id: 'mira' } }, true],
-  ['somebody else', { person: { id: 'jonas' } }, false],
+  ['nobody else', somebody('mira'), true],
+  ['somebody else', somebody('jonas'), false],
   ['nobody at all', null, false],
 ])('ZUG-03 AK1: with %s signed in afterwards should tell', (_case, afterwards, expected) => {
   const isSame = rememberPerson();
 
-  me.value = afterwards;
+  signedIn.value = afterwards;
 
   expect(isSame()).toBe(expected);
 });

@@ -1,13 +1,16 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createTurns, type Turns } from './turns';
+import { signedIn, somebody } from '../session/test-support';
 
-const me = vi.hoisted((): { value: { person: { id: string } } | null } => ({ value: null }));
-vi.mock('../session/session', () => ({ currentMe: me }));
+vi.mock(import('../session/session'), async () => {
+  const { signedIn: currentMe } = await import('~/session/test-support');
+  return { currentMe };
+});
 
 let turns: Turns;
 
 beforeEach(() => {
-  me.value = { person: { id: 'mira' } };
+  signedIn.value = somebody('mira');
   turns = createTurns();
 });
 
@@ -27,14 +30,14 @@ it('with work for the same thing should wait for the earlier one, also if that f
 });
 
 it.each([
-  ['somebody else', { person: { id: 'jonas' } }],
+  ['somebody else', somebody('jonas')],
   ['nobody', null],
 ])('ZUG-03 AK1: with %s signed in by then should not do the work', async (_who, afterwards) => {
   const first = Promise.withResolvers<undefined>();
   const later = vi.fn(() => Promise.resolve());
   void turns.take('a', () => first.promise);
   void turns.take('a', later);
-  me.value = afterwards;
+  signedIn.value = afterwards;
 
   first.resolve(undefined);
   await turns.settled();

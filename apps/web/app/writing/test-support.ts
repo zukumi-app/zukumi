@@ -1,13 +1,14 @@
 import type { WritingSession, TextFrame } from '@zukumi/engine';
 import { emptyTextField, plainText, type BoardObject, type Id, type RichText } from '@zukumi/model';
 import { textUpdateFrom } from '@zukumi/model/text';
-import { vi } from 'vitest';
+import { vi, type Mocked } from 'vitest';
 import * as Y from 'yjs';
 import { boardObject, FakeEngine } from '../board/test-support';
 import type { BoardSession } from '../connection/board-session';
 import { newId, noteProps, openTab, pass, TestServer } from '../connection/test-support';
 import { typing } from './shared-text';
-import type { TextField, TextFieldOptions } from './text-field';
+import type { TextField } from './text-field';
+import type { FieldHost, OpenField } from './writing-contract';
 import { WritingDesk, type WritingStart } from './writing-desk';
 
 export const noText: RichText = { type: 'doc', content: [] };
@@ -16,8 +17,8 @@ export const noText: RichText = { type: 'doc', content: [] };
 export let server: TestServer;
 export let session: BoardSession;
 export let engine: FakeEngine;
-export let desk: WritingDesk<object>;
-export let field: TextFieldOptions<object> & { isComposing: boolean; isOpen: boolean };
+export let desk: WritingDesk;
+export let field: Parameters<OpenField>[0] & { isComposing: boolean; isOpen: boolean };
 
 /** What a test can change about the world around the desk. */
 export const surroundings = { measuredWidth: 100, isHidingNotes: false };
@@ -75,7 +76,7 @@ function writingOnCanvas(): WritingSession {
 }
 
 /** Stands in for the field of the page and records what the desk asks of it. */
-function openField(options: TextFieldOptions<object>): TextField {
+const openField: OpenField = (options): TextField => {
   const opened = { ...options, isComposing: false, isOpen: true };
   field = opened;
   return {
@@ -94,7 +95,16 @@ function openField(options: TextFieldOptions<object>): TextField {
       opened.isOpen = false;
     },
   };
-}
+};
+
+/** Somewhere else on the page. */
+export const hostOf = (
+  more: Partial<Pick<FieldHost, 'next' | 'left'>> = {},
+): Mocked<FieldHost> => ({
+  openField: vi.fn(openField),
+  next: vi.fn<() => void>(more.next),
+  left: vi.fn<() => void>(more.left),
+});
 
 /** A desk on an empty board that is connected. Belongs before each test, returns how to clean up. */
 export async function prepareDesk(): Promise<() => void> {
@@ -111,7 +121,6 @@ export async function prepareDesk(): Promise<() => void> {
   desk = new WritingDesk({
     engine,
     session,
-    parent: {},
     isFixed: ({ props }) => props.locked,
     staysEmpty: () => surroundings.isHidingNotes,
     openField,
@@ -177,7 +186,7 @@ export function createNote(): BoardObject {
 export function open(
   object: BoardObject,
   more: Partial<
-    Pick<WritingStart<object>, 'isDraft' | 'isInvitation' | 'isWaiting' | 'keepsFocus' | 'host'>
+    Pick<WritingStart, 'isDraft' | 'isInvitation' | 'isWaiting' | 'keepsFocus' | 'host'>
   > = {},
 ): void {
   desk.begin({ object, field: 'text', isDraft: false, caret: 'end', ...more });

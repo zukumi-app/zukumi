@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { kinds, plainText } from '@zukumi/model';
+import { kinds, limits, plainText } from '@zukumi/model';
 import {
   boardPreviewSchema,
   type HiddenNoteDraft,
@@ -331,6 +331,36 @@ it('B8: with several notes at once and room for only one should save a single on
 
   expect(answers).toEqual([...Array.from({ length: 4 }, () => 'limit_reached'), 'saved']);
 });
+
+it.each(['count', 'sheets'] as const)(
+  'B8: with room for one more object on the board and others seeing %s should save a single note',
+  async (others) => {
+    const { board, round, writer } = await runningRound({ others });
+    const { objects } = await read(board);
+    const limitTo = (board_objects: number) =>
+      first.database.updateTable('organization').set({ board_objects }).execute();
+    await limitTo(objects.length + 1);
+    onTestFinished(async () => {
+      await limitTo(limits.objectsPerBoard);
+    });
+    const [note, other] = [hiddenNote(round), hiddenNote(round)];
+
+    const added = await save(writer, note);
+    const refused = await save(writer, other);
+    const changed = await save(writer, { ...note, version: note.version + 1 });
+    await save(writer, { ...note, version: note.version + 2, content: null });
+    const next = await save(writer, { ...other, version: other.version + 1 });
+    const again = await save(writer, { ...note, version: note.version + 3 });
+
+    expect([added, refused, changed, next, again].map(({ status }) => status)).toEqual([
+      'saved',
+      'limit_reached',
+      'saved',
+      'saved',
+      'limit_reached',
+    ]);
+  },
+);
 
 it('WRK-04 AK7: with the last possible note sent twice at once should not call it one too many', async () => {
   const { round, writer } = await almostFullRound();

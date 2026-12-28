@@ -45,6 +45,8 @@ export interface BoardClient extends DocumentView {
   ) => { queued: QueuedTransaction; outcome: Outcome };
   /** Throws if messages are missing or out of order. Connecting again repairs that. */
   receive: (message: EntriesMessage | CatchUpMessage | ResultsMessage) => Outcome;
+  /** Takes back what waits and must not be sent any more, as if it had never been made. */
+  withdraw: (transactions: ReadonlySet<Id>) => Outcome;
   /** Next message to send. `null` if nothing waits or a result has to arrive first. */
   nextBatch: () => SentTransaction[] | null;
   /** Everything unconfirmed becomes conditional and is sent again. */
@@ -134,6 +136,16 @@ class LayeredBoard implements BoardClient {
       case 'results':
         this.#receiveResults(message, report);
         break;
+    }
+    return this.#finish(report);
+  }
+
+  withdraw(transactions: ReadonlySet<Id>): Outcome {
+    const report = newReport();
+    for (const [id, { queued }] of this.#waiting) {
+      if (!transactions.has(id)) continue;
+      this.#waiting.delete(id);
+      touch(report, queued.transaction);
     }
     return this.#finish(report);
   }

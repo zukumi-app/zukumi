@@ -2,21 +2,22 @@ const kibibyte = 1024;
 const minute = 60 * 1000;
 const day = 24 * 60 * minute;
 
+/**
+ * Work for all texts of a transaction together, in look-ups of single items. A text needs about ten per
+ * item. Conflicts cost up to 300 ns each, so this stays below 50 ms.
+ */
+const textSteps = 60 * 1_000;
+
 /** Limits both sides know. The security documentation explains them. */
 export const limits = {
   objectsPerBoard: 20_000,
-  objectsBeforeWarning: 10_000,
   operationsPerTransaction: 5_000,
   transactionsPerMessage: 500,
   messageBytes: kibibyte * kibibyte,
   textUpdateBytes: 64 * kibibyte,
   textStateBytes: 256 * kibibyte,
   textUpdatesPerTransaction: 200,
-  /**
-   * Work for all texts of a transaction together, in look-ups of single items. A text needs about ten
-   * per item. Conflicts cost up to 300 ns each, so this stays below 50 ms.
-   */
-  textSteps: 60_000,
+  textSteps,
   /** Where the browser stops accepting input. */
   textCharactersWhileWriting: 10_000,
   /** What the server accepts at most, with room for merged changes. */
@@ -53,7 +54,7 @@ export const limits = {
   imageEdge: 4_096,
   /** Larger images are refused before the browser makes them smaller. */
   imagePixels: 50_000_000,
-  mediaBytesPerBoard: 500 * kibibyte * kibibyte,
+  mediaMegabytesPerBoard: 500,
   /** Objects one person's presence names, both as selection and while moving. */
   presenceObjects: 500,
   recentShapes: 5,

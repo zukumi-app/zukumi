@@ -8,7 +8,7 @@ import { boardDetailsOf, meOf, signedIn } from '~/session/test-support';
 import { usePageAccess } from './surroundings';
 
 vi.mock('~/notice/notices');
-vi.mock('~/session/session', async () => {
+vi.mock(import('~/session/session'), async () => {
   const { signedIn: currentMe } = await import('~/session/test-support');
   return { currentMe };
 });

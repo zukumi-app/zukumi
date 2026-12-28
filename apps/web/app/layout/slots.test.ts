@@ -67,8 +67,8 @@ it.each(combinations)('with %o should leave the free height to the row of the bo
 
   const grid = gridOf(plan);
 
-  const heights: string[] = grid['gridTemplateRows']?.match(/minmax\(0, 1fr\)|auto/g) ?? [];
-  const free = plan.rows[heights.indexOf('minmax(0, 1fr)')] ?? [];
+  const heights: string[] = grid['gridTemplateRows']?.match(/minmax\(.+, 1fr\)|auto/g) ?? [];
+  const free = plan.rows[heights.findIndex((height) => height !== 'auto')] ?? [];
   expect(heights).toHaveLength(plan.rows.length);
   expect(free.filter((area) => area !== null && area !== 'toolbar' && area !== 'panel')).toEqual(
     [],

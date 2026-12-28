@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import AppIcon from '~/look/AppIcon.vue';
 import { vTip } from '~/look/tip';
-import { showNotice } from '~/notice/notices';
 
 /** Adds something right where it stands on the canvas. Locked, it stays and says why. */
 const props = withDefaults(
@@ -17,7 +16,6 @@ const emit = defineEmits<{ add: [] }>();
 
 function press(): void {
   if (props.reason === undefined) emit('add');
-  else showNotice({ text: props.reason });
 }
 </script>
 

@@ -2,7 +2,12 @@ import { isFree } from '../keyboard/free-focus';
 import { untilLoaded } from '../loading/retry';
 import { EarlyWriting } from './early-writing';
 import type { WritingContext } from './writing-context';
-import type { WritingDeskOptions, WrittenSession, WritingBoard } from './writing-contract';
+import type {
+  OpenField,
+  WritingDeskOptions,
+  WrittenSession,
+  WritingBoard,
+} from './writing-contract';
 import type { WritingHandover } from './writing-handover';
 import type { WritingInvitation } from './writing-invitation';
 import type { WritingStarts } from './writing-starts';
@@ -45,11 +50,15 @@ export function preparation(
     else void surroundings.earlyKeys.replay();
 
     const [{ WritingDesk }, { openTextField }, { WritingHandover: Handover }] = await loadField();
+    const openIn =
+      (element: HTMLElement): OpenField =>
+      (options) =>
+        openTextField({ ...options, parent: element });
+    context.openIn = openIn;
     context.writing = new WritingDesk({
       engine,
       session,
-      parent,
-      openField: openTextField,
+      openField: openIn(parent),
       ...answersOf(context),
     });
     handover = new Handover(context, parts.starts);
@@ -92,7 +101,7 @@ function answersOf({
   surroundings,
   object,
   format,
-}: WritingContext): Omit<WritingDeskOptions, 'engine' | 'session' | 'parent' | 'openField'> {
+}: WritingContext): Omit<WritingDeskOptions, 'engine' | 'session' | 'openField'> {
   return {
     labelFor: (target) => surroundings.nameOf(target),
     isFixed: (target) => surroundings.isFixed(target),

@@ -4,9 +4,9 @@ import type { TextCommand, TextLook } from './text-commands';
 import type { WritingDocument } from './writing-document';
 import type { WritingKey } from './writing-keys';
 
-export interface TextFieldOptions<Place = HTMLElement> {
+export interface TextFieldOptions {
   /** Element that lies exactly over the canvas. */
-  readonly parent: Place;
+  readonly parent: HTMLElement;
   readonly document: WritingDocument;
   readonly writing: WritingSession;
   /** Says to screen readers what is being written. */

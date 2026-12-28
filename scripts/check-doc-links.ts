@@ -1,4 +1,4 @@
-import { existsSync, globSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, globSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { report } from './report.ts';
 
@@ -46,12 +46,11 @@ function withoutCode(markdown: string): string {
 }
 
 if (import.meta.main) {
+  const documentation = new Set(globSync('{*,docs/**/*,.github/**/*,apps/web/i18n/*}.md'));
   const documents: Documents = {
     read: (path) => {
-      if (!existsSync(path)) return null;
-      return path.endsWith('.md') && statSync(path).isFile()
-        ? readFileSync(path, 'utf8')
-        : undefined;
+      if (documentation.has(path)) return readFileSync(path, 'utf8');
+      return existsSync(path) ? undefined : null;
     },
   };
   const files = globSync(['*.md', 'docs/**/*.md']);

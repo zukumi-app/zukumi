@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Id } from '@zukumi/model';
 import { sql } from 'kysely';
 import type { Database } from '../database/database.ts';
+import { ProblemException } from '../http/problem.ts';
 import { DATABASE } from '../tokens.ts';
 import { Inject } from '../inject.ts';
 
@@ -10,6 +11,11 @@ export const mebibyte = 1024 * 1024;
 export interface Storage {
   readonly usedBytes: number;
   readonly limitBytes: number;
+}
+
+/** Somebody can delete a board for good while a picture for it is on its way. */
+function boardGone(): ProblemException {
+  return new ProblemException('not_found');
 }
 
 /** How much space pictures take, and how much the administration allows. */
@@ -32,7 +38,7 @@ export class StorageUsage {
         'organization.board_megabytes as limit',
       ])
       .where('board.id', '=', board)
-      .executeTakeFirstOrThrow();
+      .executeTakeFirstOrThrow(boardGone);
     return { usedBytes: used, limitBytes: limit * mebibyte };
   }
 
@@ -65,7 +71,7 @@ export class StorageUsage {
       .selectFrom('board')
       .select('organization_id as organization')
       .where('id', '=', board)
-      .executeTakeFirstOrThrow();
+      .executeTakeFirstOrThrow(boardGone);
     return this.ofOrganization(organization, database);
   }
 }

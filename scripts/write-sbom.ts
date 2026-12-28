@@ -15,7 +15,7 @@ function isSbom(value: unknown): value is Sbom {
   return isRecord(value) && listOf(isRecord)(value['components']);
 }
 
-const address = /<?[^\s<>()]+@[^\s<>()]+>?/g;
+const address = /.@./;
 
 /**
  * Leaves out the mail addresses of the people behind a package, but not their names. They are public in
@@ -27,7 +27,13 @@ export function withoutAddresses<T extends Sbom>(sbom: T): T {
 
 function withoutAddress({ authors = [], ...rest }: Component): Component {
   const names = authors
-    .map(({ name }) => name.replaceAll(address, '').replaceAll(/\s+/g, ' ').trim())
+    .map(({ name }) => {
+      const words = name.split(/\s+|(?=<)/);
+      return words
+        .filter((word) => !address.test(word))
+        .join(' ')
+        .trim();
+    })
     .filter((name) => name !== '');
   return names.length === 0 ? rest : { ...rest, authors: names.map((name) => ({ name })) };
 }

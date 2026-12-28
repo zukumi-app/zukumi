@@ -4,6 +4,7 @@ import type { BoardObject, DocumentView, Id } from '@zukumi/model';
 import type { BoardAction, CommandContext } from '~/commands/command';
 import AppIcon from '~/look/AppIcon.vue';
 import SidePanel from '~/look/SidePanel.vue';
+import type { Refusals } from '~/votes/own-votes';
 import type { WritingHost } from '~/writing/writing-desk';
 import { titleOf } from './about';
 import { outlineOf, stopAfter, stopFor, stopsOf } from './outline';
@@ -23,6 +24,7 @@ const {
   isFixed,
   counts,
   canGetVotes,
+  refusals,
   votesLeft,
 } = defineProps<{
   view: DocumentView;
@@ -39,6 +41,7 @@ const {
   /** Votes people may see. */
   counts: ReadonlyMap<Id, number>;
   canGetVotes: (object: Id) => boolean;
+  refusals: (object: Id) => Refusals;
   /** `null` unless the person takes part in an open vote. */
   votesLeft: number | null;
 }>();
@@ -346,7 +349,7 @@ defineExpose({
             :is-single="selected.length === 1"
             :may-write="selected.length === 1 && mayWriteIn(frame)"
             :votes="null"
-            :votes-left="0"
+            :refusals="refusals(frame.id)"
             @write="writeIn(frame.id)"
             @act="emit('act', $event)"
           />
@@ -376,7 +379,7 @@ defineExpose({
               :is-single="selected.length === 1"
               :may-write="selected.length === 1 && mayWriteIn(object)"
               :votes="canGetVotes(object.id) ? (counts.get(object.id) ?? 0) : null"
-              :votes-left="votesLeft ?? 0"
+              :refusals="refusals(object.id)"
               @write="writeIn(object.id)"
               @act="emit('act', $event)"
               @vote="emit('vote', object.id, $event)"

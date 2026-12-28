@@ -6,7 +6,6 @@ import {
   forgetCalls,
   forgetPage,
   now,
-  refuse,
   beginAnew,
   openWithEngine,
   open,
@@ -211,19 +210,13 @@ it.each(['note', 'card', 'shape'] as const)(
   },
 );
 
-it('OBJ-09 AK7: with assigning turned off should explain a figure dropped on a note and change nothing', () => {
+it('OBJ-09 AK7: with assigning turned off should not take notes and cards for a target', () => {
   now.assigning = 'off';
-  const note = boardObject('note');
-  const { figures, engine } = overCanvas(note);
-  engine.dropTargetAt.mockReturnValue({ object: note.id, at: { x: 0, y: 0 } });
+  const { figures, engine } = overCanvas(boardObject('note'));
+
   figures.drag('mira', pointerAt(0, 0));
-  const marked = engine.markTarget.mock.lastCall;
 
-  listeners.get('pointerup')?.(pointerAt(0, 0));
-
-  expect(marked).toEqual([null]);
-  expect(refuse).toHaveBeenCalledOnce();
-  expect(perform).not.toHaveBeenCalled();
+  expect(engine.dropTargetAt.mock.lastCall?.[1]).toEqual(['frame']);
 });
 
 it('OBJ-09 AK7: with assigning turned off should still put a figure on free space', () => {
@@ -235,7 +228,6 @@ it('OBJ-09 AK7: with assigning turned off should still put a figure on free spac
   listeners.get('pointerup')?.(pointerAt(0, 0));
 
   expect(perform.mock.lastCall?.[0]).toMatchObject([{ op: 'create', props: { person } }]);
-  expect(refuse).not.toHaveBeenCalled();
 });
 
 it('OBJ-09 AK7: with assigning turned off should let a name be pulled off onto free space', () => {

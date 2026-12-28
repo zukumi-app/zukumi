@@ -259,14 +259,6 @@ export class BoardAccess {
     });
     this.bus.tellBoard(board, { type: 'access' });
   }
-
-  /** For tidying up after somebody. Asks for no right, so nothing on the board itself may change. */
-  async tidy(board: Id, work: (transaction: Database) => Promise<void>): Promise<void> {
-    await this.database.transaction().execute(async (transaction) => {
-      await lockBoard(transaction, board);
-      await work(transaction);
-    });
-  }
 }
 
 function keyOf(board: Id, person: Id): string {

@@ -136,6 +136,30 @@ it('ZUS-05: with a text given up on leaving should remove that of somebody else 
   expect(browser.copies()).toEqual(['mira garden texts text']);
 });
 
+it('ZUS-05: with a text that cannot be removed should keep its mark for the next attempt', async () => {
+  await database.texts.put({ at: fresh }, [jonas, 'garden', 'text']);
+  browser.copy([jonas, 'garden', 'texts', 'text'], { removed: 'text' });
+  const failure = new Error('The disk is full');
+  const remove = database.texts.delete.bind(database.texts);
+  const transaction = database.transaction.bind(database);
+  // No spies, because they would hide a failure that nobody listens to.
+  database.texts.delete = () => Promise.reject(failure);
+  database.transaction = (names) => ({
+    ...transaction(names),
+    done: names === 'texts' ? Promise.reject(failure) : Promise.resolve(),
+  });
+
+  await expect(expire()).rejects.toBe(failure);
+  const kept = browser.copies();
+  database.texts.delete = remove;
+  database.transaction = transaction;
+  await expire();
+
+  expect(kept).toEqual(['jonas garden texts text']);
+  expect(database.keys).toEqual([]);
+  expect(browser.copies()).toEqual([]);
+});
+
 it('ZUS-05: with a database that fails should pass the failure on, close it and give the lock back', async () => {
   await database.queue.put(change(old), [jonas, 'garden', 'tab', 0]);
   const failure = new Error('The disk is full');

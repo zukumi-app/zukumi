@@ -264,3 +264,10 @@ function afterWaiting(): Promise<null> {
     }, LONGEST_WAIT);
   });
 }
+
+/** An export without what only the class itself knows. */
+export type OpenedExport = Pick<BoardExport, keyof BoardExport>;
+
+export function openBoardExport(source: ExportSource): Promise<OpenedExport> {
+  return BoardExport.open(source);
+}

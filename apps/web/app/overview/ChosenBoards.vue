@@ -194,6 +194,7 @@ async function endPicking(): Promise<void> {
         <li
           v-for="board in chosen.boards"
           :key="board.id"
+          :data-board="board.id"
           class="item"
           @dragstart="emit('drag', $event, board)"
           @dragend="emit('dragend')"

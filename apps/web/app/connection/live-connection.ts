@@ -52,6 +52,8 @@ export interface LiveConnectionOptions {
 
 /** The server says something at least every four seconds. */
 const longestSilence = 10_000;
+/** The server can go on sending signs of life although it never gets to the board. */
+const longestArrival = 30_000;
 /** Only a connection that lasted counts as a success. */
 const provenAfter = 5_000;
 const finalReasons: readonly ByeReason[] = [
@@ -74,6 +76,7 @@ export class LiveConnection {
   #liveSince: number | null = null;
   #retry: ReturnType<typeof setTimeout> | undefined;
   #silence: ReturnType<typeof setTimeout> | undefined;
+  #arrival: ReturnType<typeof setTimeout> | undefined;
 
   constructor(options: LiveConnectionOptions) {
     this.#options = options;
@@ -107,6 +110,14 @@ export class LiveConnection {
     });
     this.#socket = socket;
     this.#listen();
+    this.#arrival = setTimeout(() => {
+      this.#lose();
+    }, longestArrival);
+  }
+
+  /** Like connecting, but whoever has stopped the connection also decides when it goes on. */
+  reconnect(): void {
+    if (!this.#isStopped) this.connect();
   }
 
   send(message: Exclude<ClientMessage, { type: 'hello' }>): void {
@@ -115,6 +126,7 @@ export class LiveConnection {
 
   /** Gives up this connection and tries again after a pause. */
   startOver(): void {
+    this.#isStopped = false;
     this.#lose();
   }
 
@@ -157,6 +169,7 @@ export class LiveConnection {
       return;
     }
     if (parsed.type === 'catch_up') {
+      clearTimeout(this.#arrival);
       this.#liveSince = Date.now();
       this.#setState({ type: 'live' });
     }
@@ -195,6 +208,7 @@ export class LiveConnection {
 
   #drop(): void {
     clearTimeout(this.#silence);
+    clearTimeout(this.#arrival);
     this.#liveSince = null;
     const socket = this.#socket;
     this.#socket = null;

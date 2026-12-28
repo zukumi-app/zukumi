@@ -1,8 +1,12 @@
 import type { Place } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { usePlaceText } from './use-place-text';
+import { signedIn, somebody } from '../session/test-support';
 
-vi.mock('~/session/session', () => ({ currentMe: { value: { person: { id: 'mira' } } } }));
+vi.mock(import('~/session/session'), async () => {
+  const { signedIn: currentMe } = await import('~/session/test-support');
+  return { currentMe };
+});
 
 const person = (id: string, name: string) => ({ id, name, color: 'ocean', label: null }) as const;
 const own: Place = { type: 'personal', owner: person('mira', 'Mira') };
@@ -12,6 +16,7 @@ const inTeam: Place = { type: 'team', team, project: null };
 const inProject: Place = { type: 'team', team, project: { id: 'spring', name: 'Spring' } };
 
 beforeEach(() => {
+  signedIn.value = somebody('mira');
   vi.stubGlobal(
     'useText',
     () =>

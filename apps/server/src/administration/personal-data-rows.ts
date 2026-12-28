@@ -1,19 +1,12 @@
-import { type Id, isGuest, plainText, type RichText } from '@zukumi/model';
+import { type Id, isGuest, plainText } from '@zukumi/model';
 import type { Database, Tables } from '../database/database.ts';
 import type { SettingsSeal } from '../identity/settings-seal.ts';
 import { sql, type Expression, type ExpressionBuilder, type SqlBool } from 'kysely';
 import type { RecordedValue } from '../audit/audit-event.ts';
+import { objectsNaming } from './named-objects.ts';
 
 /** Boards of a query that the person may look at right now. */
 export type VisibleBoards = (board: ExpressionBuilder<Tables, 'board'>) => Expression<SqlBool>;
-
-/** From the snapshots, so what has happened in the last minutes can be missing. */
-export const storedObjects = sql`(
-  select board_id, jsonb_array_elements(objects) as object, false as is_deleted
-  from board_snapshot
-  union all
-  select board_id, object, true from deleted_object
-)`;
 
 /**
  * Without the names of projects that are closed to the person. Whoever leads the team may read there
@@ -63,18 +56,18 @@ export async function notesBy(
   person: Id,
   isVisible: VisibleBoards,
 ): Promise<object[]> {
-  const { rows } = await sql<{ board: Id; id: Id; isDeleted: boolean; content: RichText }>`
-    select board_id as board, object ->> 'id' as id, is_deleted as "isDeleted",
-      object #> '{texts,text,content}' as content
-    from ${storedObjects} as stored
-    where object #>> '{props,author}' = ${person}
-  `.execute(database);
-  const byBoard = Map.groupBy(rows, ({ board }) => board);
+  const written = await objectsNaming(database, person, ['author']);
+  const byBoard = Map.groupBy(written, ({ board }) => board);
   if (byBoard.size === 0) return [];
   const open = await openAmong(database, [...byBoard.keys()], isVisible);
   return [...byBoard].flatMap(([board, notes]): object[] =>
     open.has(board)
-      ? notes.map(({ content, ...note }) => ({ ...note, text: plainText(content) }))
+      ? notes.map(({ object: { id, texts }, isDeleted }) => ({
+          board,
+          id,
+          isDeleted,
+          text: texts['text'] === undefined ? '' : plainText(texts['text'].content),
+        }))
       : [{ board, notes: notes.length }],
   );
 }

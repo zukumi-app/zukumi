@@ -5,7 +5,7 @@ import { setRolePassword } from './database/application-role.ts';
 import { connect } from './database/database.ts';
 import { migrations } from './database/migrations.ts';
 import { migrate } from './database/migrator.ts';
-import { createDemoAreas, createDemoContent } from './demo/demo-content.ts';
+import { createDemoAreas, createDemoContent, createTestPeople } from './demo/demo-content.ts';
 import { createDemoLinks } from './demo/demo-links.ts';
 import { createLogger, describeError } from './log.ts';
 import { indexMissing } from './search/index-boards.ts';
@@ -22,6 +22,7 @@ try {
     hasDemoContent,
     hasDemoLinks,
     hasDemoAreas,
+    hasTestPeople,
     auditMonths,
     webFilesDirectory,
   } = readSetupConfiguration(process.env);
@@ -43,6 +44,7 @@ try {
         boards: await createDemoAreas(database, createClock()),
       });
     }
+    if (hasTestPeople) await createTestPeople(database, createClock());
     if (hasDemoLinks) await createDemoLinks(database, createClock());
     await database.updateTable('organization').set({ audit_months: auditMonths }).execute();
     logger.log('search index completed', { ...(await indexMissing(database, createClock())) });

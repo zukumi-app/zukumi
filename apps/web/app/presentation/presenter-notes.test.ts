@@ -1,7 +1,13 @@
 import type { Id } from '@zukumi/model';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, shallowRef, type EffectScope } from 'vue';
+import { signedIn, somebody } from '../session/test-support';
 import { usePresenterNote } from './presenter-notes';
+
+vi.mock(import('../session/session'), async () => {
+  const { signedIn: currentMe } = await import('~/session/test-support');
+  return { currentMe };
+});
 
 const frame = shallowRef<Id | null>('a');
 const load = vi.fn<(frame: Id) => Promise<string>>();
@@ -15,6 +21,7 @@ beforeEach(() => {
   page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
   vi.stubGlobal('document', page);
   frame.value = 'a';
+  signedIn.value = somebody('mira');
   load.mockReset().mockImplementation((id) => Promise.resolve(`Notes for ${id}`));
   save.mockReset().mockResolvedValue();
   failed.mockReset();
@@ -83,4 +90,33 @@ it('WRK-11 AK2: with the page hidden while writing should save at once', async (
   page.dispatchEvent(new Event('visibilitychange'));
 
   expect(save).toHaveBeenCalledExactlyOnceWith('a', 'Say hello');
+});
+
+it.each([
+  ['somebody else', somebody('jonas')],
+  ['nobody', null],
+])('ZUG-03 AK1: with %s signed in after a failure should not save again', async (_who, next) => {
+  save.mockRejectedValue(new Error('offline'));
+  const { write } = await open();
+  write('Say hello');
+  await vi.advanceTimersByTimeAsync(800);
+  signedIn.value = next;
+
+  scope.stop();
+  await vi.advanceTimersByTimeAsync(60_000);
+
+  expect(save).toHaveBeenCalledOnce();
+  expect(failed).toHaveBeenCalledOnce();
+});
+
+it('WRK-11 AK2: with the panel closed after a failure should still save for the same person', async () => {
+  save.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'));
+  const { write } = await open();
+  write('Say hello');
+  await vi.advanceTimersByTimeAsync(800);
+
+  scope.stop();
+  await vi.advanceTimersByTimeAsync(5_000);
+
+  expect(save).toHaveBeenCalledTimes(3);
 });

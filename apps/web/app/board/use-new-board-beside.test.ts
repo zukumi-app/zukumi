@@ -1,19 +1,38 @@
 import type { Place, Team } from '@zukumi/model/service';
 import { shallowRef } from 'vue';
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { showNotice } from '../notice/notices';
+import type { useNewBoard } from '../overview/use-new-board';
+import { teamOf } from '../session/test-support';
+import type { refreshTeams } from '../teams/use-teams';
 import { useNewBoardBeside } from './use-new-board-beside';
 
-const mocked = vi.hoisted(() => {
-  const teams: { value: Pick<Team, 'id' | 'role'>[] } = { value: [] };
-  return { create: vi.fn(), refreshTeams: vi.fn(), showNotice: vi.fn(), teams };
-});
-vi.mock('~/overview/use-new-board', () => ({ useNewBoard: () => ({ create: mocked.create }) }));
-vi.mock(import('~/notice/notices'), () => ({ showNotice: mocked.showNotice }));
-vi.mock('~/teams/use-standing', () => ({
-  useStanding: () => (team: Pick<Team, 'role'>) => ({ mayWork: team.role !== 'guest' }),
+const mocked = vi.hoisted(() => ({
+  create: vi.fn<ReturnType<typeof useNewBoard>['create']>(),
+  refreshTeams: vi.fn<typeof refreshTeams>(),
+  showNotice: vi.fn<typeof showNotice>(),
 }));
-vi.mock('~/teams/use-teams', () => ({
-  knownTeams: mocked.teams,
+const teams = await vi.hoisted(async () => {
+  const { shallowRef: refTo } = await import('vue');
+  return refTo<readonly Team[]>([]);
+});
+vi.mock(import('~/overview/use-new-board'), async () => {
+  const { shallowRef: refTo } = await import('vue');
+  return { useNewBoard: () => ({ isCreating: refTo(false), create: mocked.create }) };
+});
+vi.mock(import('~/notice/notices'), () => ({ showNotice: mocked.showNotice }));
+vi.mock(import('~/teams/use-standing'), () => ({
+  useStanding:
+    () =>
+    ({ role }) => ({
+      mayWork: role !== 'guest',
+      mayManage: false,
+      mayDecide: false,
+      seesInside: true,
+    }),
+}));
+vi.mock(import('~/teams/use-teams'), () => ({
+  knownTeams: teams,
   refreshTeams: mocked.refreshTeams,
 }));
 
@@ -25,7 +44,7 @@ const inTeam = {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocked.teams.value = [];
+  teams.value = [];
   mocked.refreshTeams.mockResolvedValue(undefined);
   vi.stubGlobal('shallowRef', shallowRef);
   vi.stubGlobal('useProblemText', () => () => 'problem');
@@ -35,7 +54,7 @@ beforeEach(() => {
 });
 
 it('BRD-02 AK2: with a board of the own team open should create the new one in its project', async () => {
-  mocked.teams.value = [{ id: 'club', role: 'member' }];
+  teams.value = [teamOf()];
 
   await useNewBoardBeside()(inTeam);
 
@@ -48,9 +67,9 @@ it('BRD-02 AK2: with a board of the own team open should create the new one in i
 
 it.each([
   ['somebody who is no member', []],
-  ['a guest of the team', [{ id: 'club', role: 'guest' as const }]],
-])('BRD-02 AK2: with %s should create a personal board', async (_case, teams) => {
-  mocked.teams.value = teams;
+  ['a guest of the team', [teamOf({ role: 'guest' })]],
+])('BRD-02 AK2: with %s should create a personal board', async (_case, known) => {
+  teams.value = known;
 
   await useNewBoardBeside()(inTeam);
 

@@ -8,6 +8,7 @@ import {
   type EditorState,
   type Transaction,
 } from 'prosemirror-state';
+import type { EditorView } from 'prosemirror-view';
 import * as Y from 'yjs';
 import { contentOf, docFrom, editorMark, editorSchema, plainContent } from './editor-schema';
 import {
@@ -27,27 +28,53 @@ export function isFromShared(transaction: Transaction): boolean {
   return transaction.getMeta(fromShared) === true;
 }
 
-/** What the page knows about the element of an editor. `Part` is a node of the page. */
-export interface EditorPage<Part> {
-  contains: (other: Part | null) => boolean;
-  readonly ownerDocument: {
-    readonly activeElement: unknown;
-    getSelection: () => {
-      readonly anchorNode: Part | null;
-      readonly anchorOffset: number;
-      readonly focusNode: Part | null;
-      readonly focusOffset: number;
-    } | null;
-  };
+interface ShownCaret {
+  readonly anchor: number;
+  readonly head: number;
 }
 
 /** The part of an editor that is needed to know where its caret is. */
-export interface CaretEditor<Part> {
+export interface CaretEditor {
   readonly composing: boolean;
   readonly state: EditorState;
-  readonly dom: EditorPage<Part>;
-  dispatch: (transaction: Transaction) => void;
-  posAtDOM: (node: Part, offset: number) => number;
+  readonly hasFocus: boolean;
+  /** Where the page shows the caret, `null` if that is outside of the editor. */
+  readonly shown: () => ShownCaret | null;
+  readonly dispatch: (transaction: Transaction) => void;
+}
+
+/** An editor of the page, always as it is right now. */
+export function caretEditorOf(view: EditorView): CaretEditor {
+  const { ownerDocument: page } = view.dom;
+  return {
+    get composing() {
+      return view.composing;
+    },
+    get state() {
+      return view.state;
+    },
+    get hasFocus() {
+      return page.activeElement === view.dom;
+    },
+    shown: () => {
+      const { anchorNode, anchorOffset, focusNode, focusOffset } = page.getSelection() ?? {};
+      if (!isIn(view, anchorNode) || !isIn(view, focusNode)) return null;
+      return {
+        anchor: view.posAtDOM(anchorNode, anchorOffset ?? 0),
+        head: view.posAtDOM(focusNode, focusOffset ?? 0),
+      };
+    },
+    dispatch: (transaction) => {
+      view.dispatch(transaction);
+    },
+  };
+}
+
+function isIn(
+  { dom }: EditorView,
+  node: globalThis.Node | null | undefined,
+): node is globalThis.Node {
+  return node !== null && node !== undefined && dom.contains(node);
 }
 
 interface Following {
@@ -61,7 +88,7 @@ export function sharedTextPlugin(fragment: Y.XmlFragment): Plugin<Replaced | nul
     key: fromShared,
     state: { init: () => null, apply: replacedBy },
     view(view) {
-      const { update, destroy } = followShared(fragment, view);
+      const { update, destroy } = followShared(fragment, caretEditorOf(view));
       return {
         update: (_view, before) => {
           update(before);
@@ -73,7 +100,7 @@ export function sharedTextPlugin(fragment: Y.XmlFragment): Plugin<Replaced | nul
 }
 
 /** What the plugin does once an editor is there. */
-export function followShared<Part>(fragment: Y.XmlFragment, view: CaretEditor<Part>): Following {
+export function followShared(fragment: Y.XmlFragment, view: CaretEditor): Following {
   let isShowing = false;
   let anchors: (Y.RelativePosition | null)[] = [];
 
@@ -112,20 +139,14 @@ export function followShared<Part>(fragment: Y.XmlFragment, view: CaretEditor<Pa
 }
 
 /** The browser reports a moved caret a little later, so the page itself knows best where it is. */
-export function selectionIn<Part>(view: CaretEditor<Part>): [anchor: number, head: number] {
+export function selectionIn(view: CaretEditor): [anchor: number, head: number] {
   const { anchor, head } = view.state.selection;
-  const { activeElement } = view.dom.ownerDocument;
-  const shownSelection = view.dom.ownerDocument.getSelection();
-  if (activeElement !== view.dom || view.composing || shownSelection === null)
-    return [anchor, head];
-  const { anchorNode, anchorOffset, focusNode, focusOffset } = shownSelection;
-  const isInside = view.dom.contains(anchorNode) && view.dom.contains(focusNode);
-  if (!isInside || anchorNode === null || focusNode === null) return [anchor, head];
-  return [view.posAtDOM(anchorNode, anchorOffset), view.posAtDOM(focusNode, focusOffset)];
+  const place = view.hasFocus && !view.composing ? view.shown() : null;
+  return place === null ? [anchor, head] : [place.anchor, place.head];
 }
 
 function shown(
-  { state }: Pick<CaretEditor<unknown>, 'state'>,
+  { state }: Pick<CaretEditor, 'state'>,
   fragment: Y.XmlFragment,
   anchors: readonly (Y.RelativePosition | null)[],
   undone: number | null,

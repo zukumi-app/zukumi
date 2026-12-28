@@ -216,9 +216,15 @@ if (needsServer) {
     await clickObject(host, 'Note, Straw: Soup');
     await host.keyboard.press('+');
 
+    const plus = buttons(host).getByRole('button', { name: 'Give a vote' });
+    await expect(plus).toHaveAttribute('aria-disabled', 'true');
+    await expect(plus).toHaveAccessibleDescription('You cannot give this note any more votes.');
+
     await host.keyboard.press('+');
 
-    await expect(host.getByText('You cannot give this note any more votes.')).toBeVisible();
+    await expect(announced(host, 'You cannot give this note any more votes.')).toHaveCount(1);
+    await plus.click({ force: true });
+    await expect(host.getByRole('tooltip')).toHaveText('You cannot give this note any more votes.');
     await expect(voteBar(host).getByText('2 of 3 votes left')).toBeVisible();
   });
 }

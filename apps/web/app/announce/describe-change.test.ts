@@ -4,10 +4,18 @@ import {
   creationLike,
   type DocumentView,
   type Operation,
+  type TableProps,
 } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { boardObject, withTexts } from '../board/test-support';
 import { describeChange, shortText } from './describe-change';
+
+/** As the server gives them. Others do not count as entries. */
+const ids = {
+  first: '00000000-0000-4000-8000-000000000001',
+  later: '00000000-0000-4000-8000-000000000002',
+  only: '00000000-0000-4000-8000-000000000003',
+};
 
 const near = boardObject('note', { x: 220 }, { id: 'near', text: 'Close the till' });
 const far = boardObject('note', { x: 900 }, { id: 'far', text: 'Label the shelves' });
@@ -90,37 +98,41 @@ it.each([
   expect(shortText(object)).toBe(name);
 });
 
+const onlyRow: Pick<TableProps, `rows/${string}`> = {
+  [`rows/${ids.only}`]: { rank: 'V', height: 48 },
+};
+const twoColumns: Pick<TableProps, `columns/${string}`> = {
+  [`columns/${ids.later}`]: { rank: 'W', width: 90 },
+  [`columns/${ids.first}`]: { rank: 'V', width: 90 },
+};
+
 it.each([
   [
     'swimlanes',
     withTexts(
       boardObject('lanes', {
-        'lanes/later': { rank: 'W', size: 200 },
-        'lanes/first': { rank: 'V', size: 200 },
+        [`lanes/${ids.later}`]: { rank: 'W', size: 200 },
+        [`lanes/${ids.first}`]: { rank: 'V', size: 200 },
       }),
-      { 'title/later': 'Garden', 'title/first': 'House' },
+      { [`title/${ids.later}`]: 'Garden', [`title/${ids.first}`]: 'House' },
     ),
   ],
   [
     'a kanban board',
     withTexts(
       boardObject('kanban', {
-        'columns/later': { rank: 'W', width: 264 },
-        'columns/first': { rank: 'V', width: 264 },
+        [`columns/${ids.later}`]: { rank: 'W', width: 264 },
+        [`columns/${ids.first}`]: { rank: 'V', width: 264 },
       }),
-      { [columnTitleField('later')]: 'Garden', [columnTitleField('first')]: 'House' },
+      { [columnTitleField(ids.later)]: 'Garden', [columnTitleField(ids.first)]: 'House' },
     ),
   ],
   [
     'a table',
-    withTexts(
-      boardObject('table', {
-        'rows/only': { rank: 'V', height: 48 },
-        'columns/later': { rank: 'W', width: 90 },
-        'columns/first': { rank: 'V', width: 90 },
-      }),
-      { [cellField('only', 'later')]: 'Garden', [cellField('only', 'first')]: 'House' },
-    ),
+    withTexts(boardObject('table', { ...onlyRow, ...twoColumns }), {
+      [cellField(ids.only, ids.later)]: 'Garden',
+      [cellField(ids.only, ids.first)]: 'House',
+    }),
   ],
 ])(
   'BAR-01 AK1: with %s without a title should name it by the first text in it',
@@ -130,9 +142,13 @@ it.each([
 );
 
 it('OBJ-13 AK1, BAR-01 AK1: with swimlanes that have a title should name them by that', () => {
-  const lanes = boardObject('lanes', { 'lanes/only': { rank: 'V', size: 200 } }, { text: 'Move' });
+  const lanes = boardObject(
+    'lanes',
+    { [`lanes/${ids.only}`]: { rank: 'V', size: 200 } },
+    { text: 'Move' },
+  );
 
-  expect(shortText(withTexts(lanes, { 'title/only': 'House' }))).toBe('Move');
+  expect(shortText(withTexts(lanes, { [`title/${ids.only}`]: 'House' }))).toBe('Move');
 });
 
 it.each([

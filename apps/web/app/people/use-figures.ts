@@ -114,7 +114,7 @@ function waysToDrag(
   return {
     drag: (person, event) => {
       held.letGo();
-      const kinds = personTargets.filter((kind) => kind === 'frame' || ground.mayName());
+      const kinds = personTargets.filter((kind) => kind === 'frame' || ground.mayAssign());
       carrying.begin(event, kinds, (target, at, view) =>
         target !== undefined && isAssignable(target)
           ? onAssignable(ground, person, target, inHand(person, at, view))
@@ -138,7 +138,6 @@ function onAssignable(
   hand: BoardObject | null,
 ): Outcome {
   const shown = hand === null ? [] : [hand];
-  if (!ground.mayAssign()) return { operations: [], objects: [], shown, isRefused: true };
   const objects = ground.meantBy(target);
   return {
     operations: assignTo(person, objects),

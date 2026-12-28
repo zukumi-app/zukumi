@@ -19,15 +19,17 @@ export function moveFrame(frames: readonly Frame[], from: number, to: number): O
   });
 }
 
-/** Everything a frame holds, also within frames in it. */
+/** What a frame holds, also within frames in it, but not more than wanted. */
 export function contentOf(
   frame: Id,
   byHolder: ReadonlyMap<Id | null, readonly BoardObject[]>,
+  most: number,
 ): BoardObject[] {
   const found: BoardObject[] = [];
   const waiting = [frame];
   for (const holder of waiting) {
     for (const object of byHolder.get(holder) ?? []) {
+      if (found.length === most) return found;
       found.push(object);
       waiting.push(object.id);
     }

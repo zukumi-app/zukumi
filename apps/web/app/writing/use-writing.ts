@@ -21,6 +21,7 @@ export function useWriting(surroundings: WritingSurroundings): Writing {
     candidate: candidateIn(surroundings),
     desk: null,
     writing: null,
+    openIn: null,
     early: null,
     begun: [],
     handed: [],

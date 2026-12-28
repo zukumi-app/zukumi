@@ -78,7 +78,7 @@ it.each([
       }),
   ],
   ['a reaction', () => react(board, note, 'heart')],
-  ['a vote', () => giveVotes(board, id, note, 1)],
+  ['a vote', () => giveVotes(board, id, note, { votes: 1, before: 0 })],
   ['a report', () => sendReport(board, { object: note })],
   ['contents to hide', () => hide(board, { type: 'frame', id: note })],
   ['a frame as a template', () => saveTemplate(template, id)],
