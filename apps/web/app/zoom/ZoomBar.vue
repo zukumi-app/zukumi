@@ -240,10 +240,15 @@ const items = computed<DropdownMenuItem[][]>(() => [
   flex-direction: column;
 }
 
-/* A low window has no room for a column above the toolbar. */
+/* A low window has no room for a column above the toolbar and needs what there is for the panels. */
 @media (height < 400px) {
   .upright {
     flex-direction: row;
+  }
+
+  .view.upright {
+    --bar-padding: 6px;
+    --tool-height: 36px;
   }
 }
 

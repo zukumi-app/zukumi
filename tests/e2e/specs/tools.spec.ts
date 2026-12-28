@@ -46,14 +46,16 @@ async function propsOf(page: Page, board: string, wanted: string): Promise<objec
 if (needsServer) {
   for (const { tool, created } of [
     { tool: 'Text', created: 'Text: Dropped' },
-    { tool: 'Shape', created: /^(Rectangle|Ellipse|Diamond): Dropped$/ },
+    { tool: 'Shape', created: 'Rectangle: Dropped' },
   ]) {
     test(`ZFL-10 AK1: with the tool ${tool} dragged onto the board should take text there at once`, async ({
       signIn,
       baseURL,
     }) => {
       const mira = await signIn('mira');
-      const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Dragged'));
+      const page = await mira.newPage();
+      await ownPreferences(page, { toolDefaults: { shape: { ...shape, variant: 'rectangle' } } });
+      await showBoard(page, await createBoard(mira, baseURL, 'Dragged'));
       await writeNotes(page, 'One');
 
       await dragOut(page, tool);

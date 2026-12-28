@@ -59,6 +59,11 @@ As of 28 December 2026. What is planned is in the [roadmap](roadmap.md). Found s
 - If the network changes while a board is loading again after a long break, it can show an older state until the next change. Nothing is lost.
 - If the servers lose touch with each other during a vote, a second tab of the same person can show old votes, and voting there can lower the number given in the first. Vote in one tab only.
 - If an account is blocked at the very moment somebody signs in with it, that session works again if the account is unblocked within twelve hours.
+- If a text has grown beyond 10,000 characters because several people wrote at once, writing over a marked character only deletes it. Undo brings it back.
+- If you move on from a note while the board is still loading and an input method has not finished a character, in very rare cases the text of that note is lost.
+- If you reload a board twice in quick succession right after writing in it while it was loading, the text can be there twice.
+- If you write in several notes with Tab while the board is still loading and then reload it, all of the text ends up in the first note.
+- If you delete a frame or a note for good, your presenter notes and reactions for it stay in the database until the board is deleted. Nobody else sees them.
 - Permissions do not compare the organisation of a person and a board. This matters only with several organisations, which Zukumi does not support.
 - The visual tests of the sheet with all kinds of objects are unreliable on a busy machine, and no script runs them yet.
 - Screenshots from a test browser without a graphics card can lack a strip of the board. The cause is a bug in Chromium.
