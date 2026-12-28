@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import type { BoardAction, Id } from '@zukumi/model';
 import type {
-  BoardAction,
   BoardReactions,
-  Id,
   ReactionEmoji,
   NoteReactions,
   ReactingPeople,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { sql, type RawBuilder } from 'kysely';
 import { BoardAccess } from '../access/board-access.ts';
 import { Bus } from '../bus/bus.ts';
@@ -18,17 +17,41 @@ import { ProblemException } from '../http/problem.ts';
 import { knownPeople } from '../identity/people.ts';
 import { refuseWhileIncognito } from '../rounds/round-store.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
+import { needsOf } from '../needs.ts';
+
+interface ReactionsNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly documents: Documents;
+  readonly bus: Bus;
+}
+export const reactionsNeeds = needsOf<ReactionsNeeds>('Reactions', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  documents: Documents,
+  bus: Bus,
+});
 
 /** Reactions to notes. They are no part of the document, so copies of a note start without any. */
 @Injectable()
 export class Reactions {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly documents: Documents;
+  private readonly bus: Bus;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(Bus) private readonly bus: Bus,
-  ) {}
+    @reactionsNeeds.injected { database, clock, access, documents, bus }: ReactionsNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.documents = documents;
+    this.bus = bus;
+  }
 
   async list(board: Id, person: Id): Promise<BoardReactions> {
     await this.access.require(board, person, 'view');

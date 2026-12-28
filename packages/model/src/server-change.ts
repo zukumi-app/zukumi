@@ -1,13 +1,16 @@
-import { type Id } from './base.ts';
+import type { Id } from './base.ts';
 import { withChangedProps } from './object-changes.ts';
+import type { ObjectKind } from './kinds/index.ts';
 import { detachedReferences } from './references.ts';
 import { ObjectDraft } from './object-map.ts';
-import { boardObjectSchema, type BoardObject, type BoardState } from './objects.ts';
+import { boardObjectSchema, type BoardObject, type BoardState, type ObjectOf } from './objects.ts';
 import { objectIdOf, type Entry, type EntryOperation } from './operations.ts';
 import { lastChangeOf } from './writes.ts';
 
 /** An object without the numbers it gets when it is saved. */
-export type NewObject = Omit<BoardObject, 'createdSeq' | 'changedSeqs'>;
+export type NewObject = {
+  [K in ObjectKind]: Omit<ObjectOf<K>, 'createdSeq' | 'changedSeqs'>;
+}[ObjectKind];
 
 /** What the server itself changes. Neither rights nor limits hold it up. */
 export type ServerOperation =
@@ -44,7 +47,7 @@ export function applyServerChange(
   const apply = (operation: ServerOperation): EntryOperation => {
     switch (operation.op) {
       case 'put': {
-        const object = { ...operation.object, createdSeq: seq, changedSeqs: {} } as BoardObject;
+        const object = { ...operation.object, createdSeq: seq, changedSeqs: {} };
         objects.set(object.id, object);
         return { op: 'create', object };
       }

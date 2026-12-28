@@ -7,13 +7,15 @@ import type {
   DrawItem,
   LaidOutText,
   Matrix,
-  PathCommand,
   RibbonItem,
 } from '../kinds/draw-item.ts';
 import { form, type InstanceList } from './instances.ts';
+import { toneOnPaper } from './marker-look.ts';
 import type { Palette } from './palette.ts';
 import { type MeshPiece, pathMesh } from './path-mesh.ts';
+import { jointOf, NOWHERE, visiblePoints } from './ribbon-points.ts';
 import { pictureKey, type PictureItem } from './pictures.ts';
+import { type SimpleOutline, simpleOutline } from './simple-outline.ts';
 import type { TextTile } from './text-atlas.ts';
 
 /** Something that belongs to working on the board, not to its content. */
@@ -58,21 +60,6 @@ const BAR_OPACITY = 0.4;
 const BASELINE = 0.76;
 const AREA_OPACITY = 0.12;
 const HANDLE_RADIUS = 2;
-const NOWHERE: Point = { x: 0, y: 0 };
-const SAME_PLACE = 1e-6;
-/** Corners in their order, as shares of width and height. */
-const RECTANGLE: readonly Point[] = [
-  { x: 0, y: 0 },
-  { x: 1, y: 0 },
-  { x: 1, y: 1 },
-  { x: 0, y: 1 },
-];
-const DIAMOND: readonly Point[] = [
-  { x: 0.5, y: 0 },
-  { x: 1, y: 0.5 },
-  { x: 0.5, y: 1 },
-  { x: 0, y: 0.5 },
-];
 
 /** Returns whether curves were cut into pieces, which then only suit this tolerance. */
 export function encodeGroup(group: DrawGroup, list: InstanceList, context: EncodeContext): boolean {
@@ -125,24 +112,25 @@ function encodePaper(
   );
 }
 
+type PathItem = Extract<DrawItem, { type: 'path' }>;
+
+interface PathLook {
+  readonly opacity: number;
+  readonly fill: number;
+  readonly line: number;
+}
+
 /** Returns whether the path was cut into pieces along its curves. */
 function encodePath(
-  { path, fill, stroke, opacity = 1 }: Extract<DrawItem, { type: 'path' }>,
+  item: PathItem,
   group: DrawGroup,
   list: InstanceList,
-  context: EncodeContext,
+  { palette, origin, tolerance }: EncodeContext,
 ): boolean {
-  const { palette, origin, tolerance } = context;
-  const look = {
-    opacity: group.opacity * opacity,
-    fill: fill === null ? 0 : palette.packed(fill),
-    line: stroke === null ? 0 : palette.packed(stroke.color),
-  };
+  const { path, stroke } = item;
+  const look = pathLookOf(item, group, palette);
   const known = simpleOutline(path);
-  // The shader measures dashes along straight sides, so at round corners they would be bent.
-  const hasBentDashes =
-    known !== null && known.radius > 0 && (stroke?.style ?? 'solid') !== 'solid';
-  if (known !== null && !hasBentDashes) {
+  if (known !== null && !hasBentDashes(known, stroke)) {
     const style = strokeStyles[stroke?.style ?? 'solid'];
     list.add(
       {
@@ -155,18 +143,43 @@ function encodePath(
     );
     return false;
   }
-  for (const piece of pathMesh(path, { isFilled: fill !== null, stroke, tolerance })) {
-    encodePiece(piece, group.matrix, look, list, origin);
+  const target = { matrix: group.matrix, origin, look, list };
+  for (const piece of pathMesh(path, { isFilled: item.fill !== null, stroke, tolerance })) {
+    encodePiece(piece, target);
   }
   return path.some(([kind]) => kind === 'C' || kind === 'Q');
 }
 
+function pathLookOf(
+  { fill, stroke, opacity = 1 }: PathItem,
+  group: DrawGroup,
+  palette: Palette,
+): PathLook {
+  return {
+    opacity: group.opacity * opacity,
+    fill: fill === null ? 0 : palette.packed(fill),
+    line: stroke === null ? 0 : palette.packed(stroke.color),
+  };
+}
+
+/** The shader measures dashes along straight sides, so at round corners they would be bent. */
+function hasBentDashes({ radius }: SimpleOutline, stroke: PathItem['stroke']): boolean {
+  return radius > 0 && stroke !== null && stroke.style !== 'solid';
+}
+
 function encodePiece(
   { form: name, numbers, width, period, phase }: MeshPiece,
-  matrix: Matrix,
-  look: { readonly opacity: number; readonly fill: number; readonly line: number },
-  list: InstanceList,
-  origin: Point,
+  {
+    matrix,
+    origin,
+    look,
+    list,
+  }: {
+    readonly matrix: Matrix;
+    readonly origin: Point;
+    readonly look: PathLook;
+    readonly list: InstanceList;
+  },
 ): void {
   const [ax, ay, bx, by, cx, cy, dx, dy] = numbers;
   const place = (x: number, y: number): Point => {
@@ -223,11 +236,6 @@ function encodePicture(
   list.beginRun('plain');
 }
 
-/** Points in a row that one piece of a ribbon can stand for. More would take long to check. */
-const MOST_LEFT_OUT = 24;
-/** Cosine of the sharpest turn at which two pieces still meet in a line. Sharper ones are round. */
-const SHARPEST_JOINT = 0.5;
-
 function encodeRibbon(
   item: RibbonItem,
   { matrix, opacity }: DrawGroup,
@@ -235,6 +243,7 @@ function encodeRibbon(
   { palette, origin, tolerance }: EncodeContext,
 ): void {
   const fill = palette.packed(item.color);
+  const line = palette.packed(toneOnPaper(item.color));
   const points = visiblePoints(item.points, tolerance);
   const places = points.map(({ x, y, half }) => {
     const at = transformed(matrix, { x, y });
@@ -261,77 +270,12 @@ function encodeRibbon(
         texture: [from.x, from.y, to.x, to.y],
         opacity,
         fill,
+        line,
       },
       NOWHERE,
     );
   });
   list.beginRun('plain');
-}
-
-interface RibbonPoint extends Point {
-  readonly half: number;
-}
-
-/** The ends, and as few points between them as the tolerance allows, in place and in width. */
-function visiblePoints(numbers: Float32Array, tolerance: number): RibbonPoint[] {
-  const points = Array.from({ length: numbers.length / 3 }, (_, index): RibbonPoint => ({
-    x: numbers[3 * index] ?? 0,
-    y: numbers[3 * index + 1] ?? 0,
-    half: numbers[3 * index + 2] ?? 0,
-  }));
-  const kept = points.slice(0, 1);
-  let start = 0;
-  for (let end = 2; end < points.length; end += 1) {
-    const isLong = end - start > MOST_LEFT_OUT;
-    if (!isLong && isAlmostStraight(points, start, end, tolerance)) continue;
-    start = end - 1;
-    kept.push(...points.slice(start, end));
-  }
-  return points.length > 1 ? [...kept, ...points.slice(-1)] : kept;
-}
-
-/** Whether everything between two points lies as close to the straight way as nobody can see. */
-function isAlmostStraight(
-  points: readonly RibbonPoint[],
-  start: number,
-  end: number,
-  tolerance: number,
-): boolean {
-  const [from, to] = [points[start], points[end]];
-  if (from === undefined || to === undefined) return false;
-  const [x, y] = [to.x - from.x, to.y - from.y];
-  const squared = x * x + y * y;
-  for (let index = start + 1; index < end; index += 1) {
-    const point = points[index];
-    if (point === undefined) continue;
-    const along = (point.x - from.x) * x + (point.y - from.y) * y;
-    const share = squared === 0 ? 0 : Math.min(1, Math.max(0, along / squared));
-    const distance = Math.hypot(from.x + x * share - point.x, from.y + y * share - point.y);
-    const wider = Math.abs(from.half + (to.half - from.half) * share - point.half);
-    if (distance > tolerance || wider > tolerance) return false;
-  }
-  return true;
-}
-
-/** Direction of the ribbon where two pieces meet, zero for round ends. */
-function jointOf(before: Point | undefined, at: RibbonPoint, after: Point | undefined): Point {
-  if (before === undefined || after === undefined) return NOWHERE;
-  const [incoming, outgoing] = [directionOf(before, at), directionOf(at, after)];
-  const cosine = incoming.x * outgoing.x + incoming.y * outgoing.y;
-  if (cosine < SHARPEST_JOINT) return NOWHERE;
-  // On the inner side the pieces are shorter. A cut beyond them would leave gaps in the edge.
-  const missing = at.half * Math.sqrt((1 - cosine) / (1 + cosine));
-  if (missing > Math.min(distanceOf(before, at), distanceOf(at, after))) return NOWHERE;
-  return directionOf(NOWHERE, { x: incoming.x + outgoing.x, y: incoming.y + outgoing.y });
-}
-
-function distanceOf(from: Point, to: Point): number {
-  return Math.hypot(to.x - from.x, to.y - from.y);
-}
-
-function directionOf(from: Point, to: Point): Point {
-  const length = distanceOf(from, to);
-  return length === 0 ? NOWHERE : { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
 }
 
 /** Bars and letters are both there. The zoom decides on the graphics card which of them shows. */
@@ -431,36 +375,4 @@ export function encodeMark(mark: Mark, list: InstanceList, context: EncodeContex
     case 'drawing':
       encodeGroup(mark.group, list, context);
   }
-}
-
-interface SimpleOutline {
-  readonly form: 1 | 2 | 3;
-  readonly rect: Rect;
-  /** Of the corners of a rectangle. */
-  readonly radius: number;
-}
-
-/** What the shader can draw in one piece, with smooth edges at every zoom. Null for all else. */
-function simpleOutline(path: readonly PathCommand[]): SimpleOutline | null {
-  const kinds = path.map(([kind]) => kind).join('');
-  const ends = path.flatMap((command) =>
-    command[0] === 'Z' ? [] : [{ x: Number(command.at(-2)), y: Number(command.at(-1)) }],
-  );
-  const [xs, ys] = [ends.map(({ x }) => x), ends.map(({ y }) => y)];
-  const [x, y] = [Math.min(...xs), Math.min(...ys)];
-  const rect = { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
-  const [first] = ends;
-  if (first === undefined) return null;
-  if (kinds === 'MCCCCZ') return { form: form.ellipse, rect, radius: 0 };
-  if (kinds === 'MLCLCLCLCZ') return { form: form.rectangle, rect, radius: first.x - x };
-  if (kinds !== 'MLLLZ') return null;
-  const isAt = (share: number, from: number, length: number, value: number): boolean =>
-    Math.abs(from + share * length - value) < SAME_PLACE;
-  const matches = (corners: readonly Point[]): boolean =>
-    corners.every((corner, index) => {
-      const end = ends[index] ?? first;
-      return isAt(corner.x, x, rect.width, end.x) && isAt(corner.y, y, rect.height, end.y);
-    });
-  if (matches(RECTANGLE)) return { form: form.rectangle, rect, radius: 0 };
-  return matches(DIAMOND) ? { form: form.diamond, rect, radius: 0 } : null;
 }

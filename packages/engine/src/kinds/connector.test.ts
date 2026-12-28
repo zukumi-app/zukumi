@@ -24,12 +24,12 @@ const upright: PathCommand[] = [
 
 function connector(props: Partial<ConnectorProps> = {}, text = ''): ObjectOf<'connector'> {
   // The kind is known here, which the common helper cannot say.
-  return testObject('c', 'connector', { endTip: 'none', ...props }, text) as ObjectOf<'connector'>;
+  return testObject('c', 'connector', { endTip: 'none', ...props }, text);
 }
 
 function draw(object: ObjectOf<'connector'>, way: PathCommand[], label = ''): DrawItem[] {
   const paragraphs = richText(label).content.map(({ content }) => content?.[0]?.text ?? '');
-  const place = connectorView.textBox(object, 'text', way, nothingLaidOut);
+  const place = connectorView.textBox(object, 'text', way, { sizeOf: nothingLaidOut });
   const laidOut: LaidOutText = {
     paragraphs,
     boxWidth: place.width,
@@ -133,69 +133,67 @@ describe('tips', () => {
   });
 });
 
-describe('label', () => {
-  it('OBJ-04 AK5: with a label should interrupt the line below it', () => {
-    const items = draw(connector({}, 'Idee'), level, 'Idee');
+it('OBJ-04 AK5: with a label should interrupt the line below it', () => {
+  const items = draw(connector({}, 'Idee'), level, 'Idee');
 
-    // Four letters of 8 units and a gap of 4 on both sides, around the middle at 150.
-    const ends = pathsOf(items).map(({ path }) => path.map(([, x]) => Math.round(Number(x))));
-    expect(ends).toEqual([
-      [0, 129],
-      [171, 300],
-    ]);
-    expect(items.at(-1)).toMatchObject({ type: 'text', x: 50, y: -105 });
+  // Four letters of 8 units and a gap of 4 on both sides, around the middle at 150.
+  const ends = pathsOf(items).map(({ path }) => path.map(([, x]) => Math.round(Number(x))));
+  expect(ends).toEqual([
+    [0, 129],
+    [171, 300],
+  ]);
+  expect(items.at(-1)).toMatchObject({ type: 'text', x: 50, y: -105 });
+});
+
+it('OBJ-04 AK5: with an upright way should interrupt it for the height of the label', () => {
+  const ends = pathsOf(draw(connector({}, 'Idee'), upright, 'Idee')).map(({ path }) =>
+    path.map(([, , y]) => y),
+  );
+
+  expect(ends).toEqual([
+    [0, 135],
+    [165, 300],
+  ]);
+});
+
+it('OBJ-04 AK5: with a label being written should already interrupt the line for it', () => {
+  const written = { width: 32, height: 22 };
+  const items = connectorView.draw(connector(), {
+    way: level,
+    text: () => null,
+    expanded: false,
+    sizeOf: () => written,
+    height: 0,
   });
 
-  it('OBJ-04 AK5: with an upright way should interrupt it for the height of the label', () => {
-    const ends = pathsOf(draw(connector({}, 'Idee'), upright, 'Idee')).map(({ path }) =>
-      path.map(([, , y]) => y),
-    );
+  const ends = pathsOf(items).map(({ path }) => path.map(([, x]) => Math.round(Number(x))));
+  expect(ends).toEqual([
+    [0, 129],
+    [171, 300],
+  ]);
+});
 
-    expect(ends).toEqual([
-      [0, 135],
-      [165, 300],
-    ]);
+it('OBJ-04 AK5: with nothing written yet should leave the line whole', () => {
+  const items = connectorView.draw(connector(), {
+    way: level,
+    text: () => null,
+    expanded: false,
+    sizeOf: () => ({ width: 1, height: 22 }),
+    height: 0,
   });
 
-  it('OBJ-04 AK5: with a label being written should already interrupt the line for it', () => {
-    const written = { width: 32, height: 22 };
-    const items = connectorView.draw(connector(), {
-      way: level,
-      text: () => null,
-      expanded: false,
-      sizeOf: () => written,
-      height: 0,
-    });
+  expect(pathsOf(items).map(({ path }) => path)).toEqual([level]);
+});
 
-    const ends = pathsOf(items).map(({ path }) => path.map(([, x]) => Math.round(Number(x))));
-    expect(ends).toEqual([
-      [0, 129],
-      [171, 300],
-    ]);
-  });
+it('OBJ-04 AK5: with a label longer than the way should show the label only', () => {
+  const short: PathCommand[] = [
+    ['M', 0, 0],
+    ['L', 20, 0],
+  ];
 
-  it('OBJ-04 AK5: with nothing written yet should leave the line whole', () => {
-    const items = connectorView.draw(connector(), {
-      way: level,
-      text: () => null,
-      expanded: false,
-      sizeOf: () => ({ width: 1, height: 22 }),
-      height: 0,
-    });
+  const items = draw(connector({}, 'Eine lange Notiz'), short, 'Eine lange Notiz');
 
-    expect(pathsOf(items).map(({ path }) => path)).toEqual([level]);
-  });
-
-  it('OBJ-04 AK5: with a label longer than the way should show the label only', () => {
-    const short: PathCommand[] = [
-      ['M', 0, 0],
-      ['L', 20, 0],
-    ];
-
-    const items = draw(connector({}, 'Eine lange Notiz'), short, 'Eine lange Notiz');
-
-    expect(items.map(({ type }) => type)).toEqual(['text']);
-  });
+  expect(items.map(({ type }) => type)).toEqual(['text']);
 });
 
 describe('hits', () => {
@@ -220,17 +218,17 @@ describe('several labels', () => {
 
   /** A line 300 long with "Idee" in the middle and "dann" at another place, and how it is drawn. */
   function drawWith(place: CaptionPlace, props: Partial<ConnectorProps> = {}, x = 300, y = 0) {
-    const [start, end] = [
-      { x: 0, y: 0 },
-      { x, y },
-    ].map((at) => ({ object: null, anchor: null, ...at }));
-    const ends = { route: 'straight', start, end } as Partial<ConnectorProps>;
+    const ends: Partial<ConnectorProps> = {
+      route: 'straight',
+      start: { object: null, anchor: null, x: 0, y: 0 },
+      end: { object: null, anchor: null, x, y },
+    };
     const object = connector({ ...ends, ...props, [`captions/${first}`]: place }, 'Idee');
     const text = { ...emptyTextField('c'), content: richText('dann') };
     const written = { ...object, texts: { ...object.texts, [field]: text } };
     const scene = new Scene(() => undefined);
     scene.setTextTools({ measure: testMeasure, splitWord: () => [] });
-    return { items: scene.drawingOf(written).items as DrawItem[], written };
+    return { items: [...scene.drawingOf(written).items], written };
   }
 
   it('OBJ-04 AK19: with two labels on the line should interrupt it for both', () => {

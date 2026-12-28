@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { searchResultsSchema, type Id, type Transaction } from '@zukumi/model';
+import type { Id, Transaction } from '@zukumi/model';
+import { searchResultsSchema } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { Documents } from '../src/document/documents.ts';
 import { newNote, newText, richText, transaction } from './support/changes.ts';

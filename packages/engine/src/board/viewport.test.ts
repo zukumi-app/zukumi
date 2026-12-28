@@ -59,6 +59,21 @@ describe('zoom', () => {
     expect(states).toEqual([false, false, true]);
   });
 
+  it('ZFL-03 AK1: with the zoom settling within a frame should finish the frame as it began', () => {
+    const viewport = setUp();
+    vi.advanceTimersByTime(1000);
+    viewport.camera.view = { ...viewport.camera.view, zoom: 1.5 };
+    viewport.watchZoom();
+    vi.advanceTimersByTime(49);
+    viewport.watchZoom();
+
+    vi.advanceTimersByTime(10);
+    const isSettledAtTheEnd = viewport.isZoomSettled;
+    viewport.watchZoom();
+
+    expect([isSettledAtTheEnd, viewport.isZoomSettled]).toEqual([false, true]);
+  });
+
   it('ZFL-03 AK1: with the zoom at rest should lay the board on whole device pixels', () => {
     const viewport = setUp({ width: 1001, pixelRatio: 1.25 });
     const resting = viewport.pixels.origin.x;

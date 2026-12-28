@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { dealEvenly, plainText, type Id, type ObjectOf, type PersonRef } from '@zukumi/model';
+import { dealEvenly, plainText, type Id, type ObjectOf } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { usePersonName } from '~/people/use-person-name';
 import ArrangePanel from './ArrangePanel.vue';
 import type { Note, TitledColumn } from './column-plan';
@@ -37,7 +38,7 @@ const targets = computed(() =>
 );
 const chosen = computed(() => targets.value.filter(({ id }) => !left.value.has(id)));
 const dealt = computed(() => {
-  void attempt.value;
+  toValue(attempt);
   return dealEvenly(
     notes.map(({ id }) => id),
     chosen.value.map(({ id }) => id),
@@ -46,7 +47,7 @@ const dealt = computed(() => {
 });
 
 function titleOf({ texts }: Frame): string {
-  const title = texts.text === undefined ? '' : plainText(texts.text.content).trim();
+  const title = texts['text'] === undefined ? '' : plainText(texts['text'].content).trim();
   return title === '' ? text('notes.deal.untitled') : title;
 }
 

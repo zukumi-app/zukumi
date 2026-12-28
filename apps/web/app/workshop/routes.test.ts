@@ -47,7 +47,7 @@ it.each([
   ['the workshop finished', () => finishWorkshop(board), 'POST', '/finish', null],
 ] as const)(
   'WRK-01, WRK-02, WRK-03: with %s should ask for that and give the new state',
-  async (_case, act, method, rest, body) => {
+  async (...[, act, method, rest, body]) => {
     const asked = answerRequests(state);
 
     const answer = await act();
@@ -65,7 +65,7 @@ it('WRK-02 AK3: with an agenda saved should name the version it is based on, so 
   expect(asked()).toMatchObject([
     { method: 'PUT', path: `${path}/agenda`, body: { steps: [step] } },
   ]);
-  expect(asked()[0]?.headers['if-match']).toBe('"7"');
+  expect(new Headers(asked()[0]?.headers).get('if-match')).toBe('"7"');
 });
 
 it.each([

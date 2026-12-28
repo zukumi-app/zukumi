@@ -1,4 +1,5 @@
-import type { Id, InsertedTemplate, Language } from '@zukumi/model';
+import type { Id, Language } from '@zukumi/model';
+import type { InsertedTemplate } from '@zukumi/model/service';
 import { createBoard } from '../api/routes';
 import { insertTemplate } from './routes';
 import { idOf, type OfferedTemplate } from './template-list';

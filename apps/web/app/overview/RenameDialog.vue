@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { limits, type BoardSummary } from '@zukumi/model';
+import { limits } from '@zukumi/model';
+import type { BoardSummary } from '@zukumi/model/service';
 import DialogFrame from '~/look/DialogFrame.vue';
 
 /** Changes the name without opening the board. */

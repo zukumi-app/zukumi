@@ -1,7 +1,7 @@
 import type { BoardObject, DocumentView, Id } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
-import { copiesOf } from './copies';
+import { copiesInTurns, copiesOf, type Copies, type CopyOptions } from './copies';
 
 const id = (number: number): Id => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
 
@@ -10,9 +10,9 @@ function viewOf(...objects: BoardObject[]): DocumentView {
   return { size: byId.size, get: (key) => byId.get(key), ids: () => byId.keys() };
 }
 
-function options(view: DocumentView, by = { x: 0, y: 0 }) {
+function options(view: DocumentView, by = { x: 0, y: 0 }): CopyOptions {
   let next = 100;
-  const newId = () => {
+  const newId = (): Id => {
     next += 1;
     return id(next);
   };
@@ -69,7 +69,7 @@ it('OBJ-05 AK1: with a copy placed in a frame should belong to it', () => {
 });
 
 it('Q-05: with many objects copied should go through the board no more often than with one', () => {
-  const objects = Array.from({ length: 20 }, (_, index) =>
+  const objects = Array.from(Array(20).keys(), (index) =>
     boardObject('shape', { x: index * 200 }, { id: id(1000 + index) }),
   );
   const timesFor = (copied: readonly BoardObject[]): number => {
@@ -84,6 +84,24 @@ it('Q-05: with many objects copied should go through the board no more often tha
   };
 
   expect(timesFor(objects)).toBe(timesFor(objects.slice(0, 1)));
+});
+
+/** Every update names a random session of its own. What it writes is in the texts as well. */
+function withoutSessions({ operations, ...copies }: Copies): Copies {
+  const update = '';
+  return {
+    ...copies,
+    operations: operations.map((each) => (each.op === 'text' ? { ...each, update } : each)),
+  };
+}
+
+it('Q-05: with copies made in turns should have the same as at once', async () => {
+  const objects = [from, to, connector];
+  const view = viewOf(...objects);
+
+  const copies = await copiesInTurns(objects, options(view));
+
+  expect(withoutSessions(copies)).toEqual(withoutSessions(copiesOf(objects, options(view))));
 });
 
 it('with a frame copied should select the frame and not its content', () => {

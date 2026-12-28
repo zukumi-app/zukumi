@@ -1,13 +1,7 @@
-import type {
-  AgendaStep,
-  Id,
-  Point,
-  TimeChange,
-  WorkshopPatch,
-  WorkshopState,
-} from '@zukumi/model';
-import { readonly, shallowRef, type Ref } from 'vue';
-import { failureCode } from '../api/request';
+import type { Id, Point } from '@zukumi/model';
+import type { AgendaStep, TimeChange, WorkshopPatch, WorkshopState } from '@zukumi/model/service';
+import { shallowRef, type Ref } from 'vue';
+import { failureCode, type FailureCode } from '../api/request';
 import * as routes from './routes';
 import { ServerClock } from './server-clock';
 
@@ -16,22 +10,33 @@ export interface Workshop {
   /** `null` until loaded, and for good if the server offers none. */
   readonly state: Readonly<Ref<WorkshopState | null>>;
   readonly clock: ServerClock;
-  load(): Promise<void>;
+  load: () => Promise<void>;
   /** The clock of this device may have been set since the last connection. */
-  connected(serverTime: string): void;
+  connected: (serverTime: string) => void;
   /** Takes a state the server has sent, unless a newer one is known. */
-  receive(state: WorkshopState): void;
-  change(patch: WorkshopPatch): Promise<void>;
-  startTimer(durationMs: number): Promise<void>;
-  removeTimer(): Promise<void>;
-  changeTime(change: TimeChange): Promise<void>;
-  saveAgenda(steps: readonly AgendaStep[], version: number): Promise<void>;
-  startNextStep(from: Id | null): Promise<void>;
-  chooseModerator(person: Id): Promise<void>;
+  receive: (state: WorkshopState) => void;
+  change: (patch: WorkshopPatch) => Promise<void>;
+  startTimer: (durationMs: number) => Promise<void>;
+  removeTimer: () => Promise<void>;
+  changeTime: (change: TimeChange) => Promise<void>;
+  saveAgenda: (steps: readonly AgendaStep[], version: number) => Promise<void>;
+  startNextStep: (from: Id | null) => Promise<void>;
+  chooseModerator: (person: Id) => Promise<void>;
   /** Asks the moderator to hand the moderation on. */
-  requestModeration(): Promise<void>;
-  finish(): Promise<void>;
+  requestModeration: () => Promise<void>;
+  finish: () => Promise<void>;
 }
+
+/** Failures that show that the state of the workshop has changed meanwhile. */
+const outrun: ReadonlySet<FailureCode> = new Set<FailureCode>([
+  'nothing_running',
+  'somebody_presents',
+  'step_changed',
+  'version_mismatch',
+  'vote_over',
+  'vote_running',
+  'forbidden',
+]);
 
 /** Knows the middle of what the person sees, `null` until there is a first picture. */
 export function useWorkshop(board: Id, center: () => Point | null): Workshop {
@@ -56,24 +61,13 @@ export function useWorkshop(board: Id, center: () => Point | null): Workshop {
       receive(await answer);
     } catch (error) {
       // Somebody else was faster, so the person should see what is going on now.
-      if (
-        [
-          'nothing_running',
-          'somebody_presents',
-          'step_changed',
-          'vote_over',
-          'vote_running',
-          'forbidden',
-        ].includes(failureCode(error))
-      ) {
-        await load();
-      }
+      if (outrun.has(failureCode(error))) await load();
       throw error;
     }
   }
 
   return {
-    state: readonly(current) as Readonly<Ref<WorkshopState | null>>,
+    state: current,
     clock,
     load,
     connected: (serverTime) => {

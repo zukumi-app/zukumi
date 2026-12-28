@@ -1,10 +1,12 @@
-import { completePreferences } from '@zukumi/model';
+import { completePreferences } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
-import { changeObjects, ofKind } from '../selection/properties';
+import { ofKind } from '../selection/properties';
+import { changeObjects } from '../selection/changing-properties';
 import { rememberChoice } from '../toolbar/remember-choice';
 import { templatesFrom } from '../toolbar/templates';
-import { connectorBar, lineIcon, swappedTips } from './connector-bar';
+import { connectorBar, swappedTips } from './connector-bar';
+import { lineIcon } from './line-icon';
 
 const look = {
   startTip: 'dot',

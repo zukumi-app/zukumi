@@ -1,6 +1,14 @@
 import type { Id } from '@zukumi/model';
 import { sql, type Expression, type RawBuilder, type SqlBool } from 'kysely';
 
+/** A reason opens a board for editing at most. */
+function hasGivenReason(person: Id | RawBuilder<Id>, now: Date): RawBuilder<unknown> {
+  return sql`exists (
+    select from admin_visit
+    where board_id = board.id and account_id = ${person} and until > ${now}
+  )`;
+}
+
 /**
  * The rule for the right to a board as a condition for lists, for boards in the query. A test compares
  * it with the rule itself. Boards for which the administration owes a reason are left out.
@@ -20,14 +28,7 @@ export function hasRight(
   const teamRole = sql`(
     select role from team_member where team_id = board.team_id and account_id = ${person}
   )`;
-  // A reason opens a board for editing at most.
-  const isVisiting =
-    needed === 'full'
-      ? sql`false`
-      : sql`exists (
-          select from admin_visit
-          where board_id = board.id and account_id = ${person} and until > ${now}
-        )`;
+  const isVisiting = needed === 'full' ? sql`false` : hasGivenReason(person, now);
   const isAdministration = sql`(board.team_id is not null and ${role} in ('owner', 'admin'))`;
   const needsNoReason = sql`(
     ${teamRole} is not null or coalesce(${entry} <> 'none', false) or ${isVisiting}

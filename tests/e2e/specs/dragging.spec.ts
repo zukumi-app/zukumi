@@ -10,14 +10,15 @@ import {
 } from '../board-page.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { messageIn } from '../answers.ts';
 
 /** Counts the changes a page sends to be saved. Has to begin before the board opens. */
 function savedChanges(page: Page): { count: () => number } {
   let count = 0;
   page.on('websocket', (socket) => {
     socket.on('framesent', ({ payload }) => {
-      const message = JSON.parse(payload.toString()) as { type: string; transactions?: unknown[] };
-      if (message.type === 'transactions') count += message.transactions?.length ?? 0;
+      const { type, transactions } = messageIn(payload);
+      if (type === 'transactions' && Array.isArray(transactions)) count += transactions.length;
     });
   });
   return { count: () => count };

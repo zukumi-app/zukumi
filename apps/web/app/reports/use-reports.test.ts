@@ -1,4 +1,5 @@
-import type { BoardObject, Id, Thread } from '@zukumi/model';
+import type { BoardObject, Id } from '@zukumi/model';
+import type { Thread } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { nextTick, shallowRef } from 'vue';
 import { ApiError } from '../api/request';

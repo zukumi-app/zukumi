@@ -90,14 +90,14 @@ it('Q-40: with a script the build tool has added should go on without it', async
 
 it('Q-40: with a module run inside another script should count it as a script of its own', () => {
   const around = 'wrapped(() => { ';
-  const source = `${around}${code} });`;
+  const wrapped = `${around}${code} });`;
   const range = (startOffset: number, endOffset: number, count: number) => ({
     ranges: [{ startOffset, endOffset, count }],
   });
   const [start, end] = [around.length + secondFunction, around.length + code.length];
 
-  const [script, ...others] = cutModules([{ code, map: '' }], source, [
-    range(0, source.length, 1),
+  const [script, ...others] = cutModules([{ code, map: '' }], wrapped, [
+    range(0, wrapped.length, 1),
     range(start, end, 3),
   ]);
 

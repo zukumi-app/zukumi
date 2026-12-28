@@ -69,10 +69,10 @@ const toolSize = { small: 'size-1.5', medium: 'size-2', large: 'size-3' } as con
   background-image: linear-gradient(
     to bottom,
     transparent 40%,
-    var(--sr-color-shadow-near) 85%,
+    var(--zk-color-shadow-near) 85%,
     transparent
   );
   border-end-end-radius: 40% 8%;
-  box-shadow: 3px 5px 6px -1px var(--sr-color-shadow-far);
+  box-shadow: 3px 5px 6px -1px var(--zk-color-shadow-far);
 }
 </style>

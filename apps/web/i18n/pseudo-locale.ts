@@ -2,6 +2,15 @@ export interface MessageTree {
   readonly [key: string]: string | MessageTree;
 }
 
+export function isMessageTree(value: unknown): value is MessageTree {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((entry) => typeof entry === 'string' || isMessageTree(entry))
+  );
+}
+
 /** Private-use language tag of the artificial language. It is never offered to people. */
 export const pseudoLocale = 'qps';
 

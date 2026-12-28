@@ -3,8 +3,7 @@
   "compilerOptions": {
     "types": ["node"],
     "experimentalDecorators": true,
-    "emitDecoratorMetadata": true,
-    "erasableSyntaxOnly": false
+    "emitDecoratorMetadata": true
   },
   "include": ["src", "test", "leak", "measure", "rolldown.config.ts"]
 }

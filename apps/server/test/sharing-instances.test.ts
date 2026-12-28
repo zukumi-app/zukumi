@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { boardSharingSchema, meSchema, type Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { boardSharingSchema, meSchema } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, expect, inject, it, vi } from 'vitest';
 import { connect, type Database } from '../src/database/database.ts';
@@ -51,13 +52,13 @@ function tabAt(url: string, client: Client): Client {
 }
 
 const withAndWithoutBus = [
-  ['the bus', async () => undefined],
+  ['the bus', () => Promise.resolve()],
   ['no bus', () => bus.cut()],
 ] as const;
 
 it.each(withAndWithoutBus)(
   'ZUG-06 AK7: with %s should close both tabs of a removed guest within two seconds',
-  async (_case, prepare) => {
+  async (...[, prepare]) => {
     const { token } = await createLink(aylin, board);
     const guest = await joinedGuest(first.url, token);
     const { person } = await guest.get('/api/me', meSchema);
@@ -78,7 +79,7 @@ it.each(withAndWithoutBus)(
 
 it.each(withAndWithoutBus)(
   'ZUG-04 AK3: with %s should close the board for everybody from a revoked link within two seconds',
-  async (_case, prepare) => {
+  async (...[, prepare]) => {
     const { link, token } = await createLink(aylin, board);
     const guest = await joinedGuest(second.url, token);
     await acceptLink(jonas, token);
@@ -140,7 +141,7 @@ it.each([
   ['behind', false],
 ])(
   'ZUG-04 AK3: with a change that gets its turn %s the revocation should save it: %s',
-  async (_case, isFirst) => {
+  async (...[, isFirst]) => {
     const { link, token } = await createLink(aylin, board, 'edit');
     const guest = await joinedGuest(second.url, token);
     const connection = await LiveConnection.join(guest, board);
@@ -296,7 +297,7 @@ it('with guests joining on both instances at once should admit exactly 200 withi
   await database.destroy();
 
   const answers = await Promise.all(
-    Array.from({ length: 30 }, (_, index) =>
+    Array.from(Array(30).keys(), (index) =>
       join(new Client(index % 2 === 0 ? first.url : second.url), token),
     ),
   );
@@ -311,7 +312,7 @@ it('ZUG-05 AK1: with unknown addresses tried on both instances at once should an
   const onSecond = tabAt(second.url, aylin);
 
   const answers = await Promise.all(
-    Array.from({ length: 40 }, (_, index) =>
+    Array.from(Array(40).keys(), (index) =>
       (index % 2 === 0 ? aylin : onSecond).request('POST', `/api/boards/${board}/invitations`, {
         body: { email: `nobody.${String(index)}@example.org`, right: 'view' },
       }),

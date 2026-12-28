@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import type { AuthorDisplay, Id } from '@zukumi/model';
-import { shortText } from '~/announce/describe-change';
+import type { Id } from '@zukumi/model';
+import type { AuthorDisplay } from '@zukumi/model/service';
+import { shortTextOr } from '~/announce/describe-change';
 import { loadBoardPeople } from '~/api/routes';
 import { useAuthors } from '~/authors/use-authors';
-import { bodyText } from '~/comments/threads';
+import { bodyText } from '~/comments/thread-list';
+import LoadProblem from '~/look/LoadProblem.vue';
 import SidePanel from '~/look/SidePanel.vue';
 import { showNotice } from '~/notice/notices';
 import { usePersonName } from '~/people/use-person-name';
@@ -58,7 +60,7 @@ watch(
 
 function wordsOf(report: OpenReport): string {
   return report.type === 'object'
-    ? shortText(report.object) || text(`kind.${report.object.kind}`)
+    ? shortTextOr(report.object, text(`kind.${report.object.kind}`))
     : bodyText(report.comment.body, nameOf);
 }
 
@@ -93,20 +95,13 @@ watch(
       <p class="px-4 pb-3 text-small text-ink-soft">{{ text('reports.hint') }}</p>
     </template>
     <div ref="content" tabindex="-1" class="outline-none">
-      <div
+      <LoadProblem
         v-if="reports.problem.value"
-        role="alert"
-        class="flex flex-col items-start gap-3 px-2 py-4"
-      >
-        <p>{{ problemText(reports.problem.value) }}</p>
-        <UButton
-          color="neutral"
-          variant="outline"
-          :label="text('common.retry')"
-          @click="reports.load"
-        />
-      </div>
-      <p v-else-if="reports.open.value === null" role="status" class="late px-2 py-4">
+        class="px-2 py-4"
+        :reason="problemText(reports.problem.value)"
+        @retry="reports.load"
+      />
+      <p v-else-if="reports.open.value === null" role="status" class="late px-2 py-4 text-ink-soft">
         {{ text('reports.loading') }}
       </p>
       <p v-else-if="entries.length === 0" role="status" class="px-2 py-4 text-ink-soft">

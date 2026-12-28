@@ -1,15 +1,11 @@
-import { kinds, outerRect, type BoardObject, type DocumentView } from '@zukumi/model';
+import { kinds, outerRect, type BoardObject, type DocumentView, without } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { boardObject, viewOf } from '../board/test-support';
 import type { Frame } from '../frames/frame-order';
 import { creationIn, moveInto, type BoardPlaces } from './into-frame';
 
 const frameOf = (props: Partial<Frame['props']> = {}): Frame =>
-  boardObject(
-    'frame',
-    { x: 1000, y: 0, width: 600, height: 400, ...props },
-    { id: 'frame' },
-  ) as Frame;
+  boardObject('frame', { x: 1000, y: 0, width: 600, height: 400, ...props }, { id: 'frame' });
 const noteAt = (id: string, x: number, y: number, parent: string | null = null): BoardObject =>
   boardObject('note', { x, y, parent }, { id });
 
@@ -65,7 +61,7 @@ it('BAR-02 AK1: with a locked frame without room should leave the frame as it is
 });
 
 it('BAR-02 AK1: with a new note in a frame should be held by it', () => {
-  const { author: _author, ...props } = kinds.note.defaults();
+  const props = without(kinds.note.defaults(), 'author');
   const frame = frameOf();
 
   const operations = creationIn(frame, { kind: 'note', props }, 'new', placesOn(viewOf(frame)));
@@ -80,7 +76,7 @@ it('BAR-02 AK1: with a new note in a frame should be held by it', () => {
 });
 
 it('BAR-02 AK1: with a new note in a frame smaller than it should grow the frame around it', () => {
-  const { author: _author, ...props } = kinds.note.defaults();
+  const props = without(kinds.note.defaults(), 'author');
   const frame = frameOf({ width: 220, height: 140 });
 
   const operations = creationIn(frame, { kind: 'note', props }, 'new', placesOn(viewOf(frame)));
@@ -104,11 +100,11 @@ it('WRK-04 AK2: with an own hidden note in the frame should move and create as i
     ...creationIn(frame, template, 'new', places),
   ];
 
-  const without = changesOn(placesOn(viewOf(frame, moved)));
+  const withoutHidden = changesOn(placesOn(viewOf(frame, moved)));
   const hidden = changesOn(placesOn(viewOf(frame, secret, moved), secret));
   const counted = changesOn(placesOn(viewOf(frame, secret, moved)));
 
-  expect(hidden).toEqual(without);
+  expect(hidden).toEqual(withoutHidden);
   expect(counted).not.toEqual(without);
 });
 

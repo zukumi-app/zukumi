@@ -1,11 +1,16 @@
 import type { Id } from '@zukumi/model';
 import { shallowRef } from 'vue';
+import { createTurns } from './turns';
 
 export interface Choices<Value> {
   /** What the person has chosen for somebody or something, until the server has answered. */
-  waiting(key: Id): Value | undefined;
+  waiting: (key: Id) => Value | undefined;
   /** Answers whether it has been saved. */
-  choose(key: Id, value: Value): Promise<boolean>;
+  choose: (key: Id, value: Value) => Promise<boolean>;
+  /** Whether anything is still on its way. */
+  readonly isWaiting: () => boolean;
+  /** Resolves once everything chosen so far has been answered. */
+  readonly settled: () => Promise<void>;
 }
 
 /**
@@ -18,16 +23,20 @@ export function useChoices<Value>(
   failed: (error: unknown) => void,
 ): Choices<Value> {
   const open = shallowRef<ReadonlyMap<Id, { readonly value: Value }>>(new Map());
-  let last: Promise<unknown> = Promise.resolve();
+  const turns = createTurns();
 
+  /** All in one row, because one choice can decide whether the next is allowed. */
   async function send(key: Id, value: Value): Promise<boolean> {
+    let isSaved = false;
     try {
-      await save(key, value);
-      return true;
+      await turns.take('choices', async () => {
+        await save(key, value);
+        isSaved = true;
+      });
     } catch (error) {
       failed(error);
-      return false;
     }
+    return isSaved;
   }
 
   return {
@@ -35,14 +44,14 @@ export function useChoices<Value>(
     choose: async (key, value) => {
       const choice = { value };
       open.value = new Map([...open.value, [key, choice]]);
-      const turn = last.then(() => send(key, value));
-      last = turn;
-      const isSaved = await turn;
+      const isSaved = await send(key, value);
       // Meanwhile the person may have chosen something else.
       if (open.value.get(key) === choice) {
         open.value = new Map([...open.value].filter(([each]) => each !== key));
       }
       return isSaved;
     },
+    isWaiting: () => open.value.size > 0,
+    settled: turns.settled,
   };
 }

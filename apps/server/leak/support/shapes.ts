@@ -1,4 +1,5 @@
 import { decodeStateVector, encodeStateVectorFromUpdate } from 'yjs';
+import { z } from 'zod';
 import type { Heard } from './traces.ts';
 
 /**
@@ -6,6 +7,7 @@ import type { Heard } from './traces.ts';
  * hidden text and not compared.
  */
 const log = 'log';
+const headersSchema = z.array(z.tuple([z.string(), z.string()]));
 
 /**
  * Numbers of people, notes and database connections in regular reports. Which changes a report sums up
@@ -82,14 +84,22 @@ function partsOf(text: string): unknown[] {
   if (start === -1) return [text];
   const [before, json] = [text.slice(0, start), text.slice(start)];
   try {
-    const content = JSON.parse(json) as { state?: unknown };
-    const { state, ...rest } = content;
-    const parts = isWorkshop(state) ? [rest, state] : [content];
-    return [before, ...parts, { padding: json.length - JSON.stringify(content).length }];
+    const content: unknown = JSON.parse(json);
+    return [
+      before,
+      ...withWorkshopApart(content),
+      { padding: json.length - JSON.stringify(content).length },
+    ];
   } catch {
     // Whatever this is, it is compared as a whole.
     return [text];
   }
+}
+
+function withWorkshopApart(content: unknown): unknown[] {
+  if (typeof content !== 'object' || content === null || !('state' in content)) return [content];
+  const { state, ...rest } = content;
+  return isWorkshop(state) ? [rest, state] : [content];
 }
 
 /** Changes answer with the same state everybody is sent, but quick ones are sent together. */
@@ -110,7 +120,7 @@ function metricsIn(text: string): object {
 
 /** How well an answer can be compressed depends on random ids, so its real size takes the place. */
 function comparable(headers: string, body: string): object {
-  const byName = Object.fromEntries(JSON.parse(headers) as [string, string][]);
+  const byName = Object.fromEntries(headersSchema.parse(JSON.parse(headers)));
   return Object.hasOwn(byName, 'content-encoding')
     ? { ...byName, 'content-length': `${String(body.length)} before compression` }
     : byName;

@@ -12,6 +12,9 @@ export function labelKeyOf(name: CommandName, { offered, showsPointers }: Comman
   if (name === 'hide_from_others') {
     return offered.has('show_to_others') ? 'selection.show' : 'selection.hide';
   }
-  if (name === 'pointers') return showsPointers ? 'board.pointers.hide' : 'board.pointers.show';
-  return `commands.${name}`;
+  return name === 'pointers' ? pointersKey(showsPointers) : `commands.${name}`;
+}
+
+function pointersKey(areShown: boolean): TextKey {
+  return areShown ? 'board.pointers.hide' : 'board.pointers.show';
 }

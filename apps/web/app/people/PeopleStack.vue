@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { Id, PersonRef } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { vTip } from '~/look/tip';
 import { DragOut } from '~/toolbar/drag-out';
-import { areFiguresOffered } from './offered';
 import PersonFigure from './PersonFigure.vue';
 import { figuresInHeader, ownFirst } from './present';
 import { usePersonName } from './use-person-name';
@@ -50,9 +50,8 @@ function open(): void {
     <span
       v-for="{ id, color } in shown"
       :key="id"
-      class="relative -ms-1.5 flex flex-col items-center first:ms-0"
-      :class="{ 'touch-none select-none': areFiguresOffered }"
-      v-bind="areFiguresOffered ? dragOut.listenersFor(id) : {}"
+      class="relative -ms-1.5 flex touch-none flex-col items-center select-none first:ms-0"
+      v-bind="dragOut.listenersFor(id)"
     >
       <PersonFigure :id="id" :color="color" class="pointer-events-none h-9" />
       <span

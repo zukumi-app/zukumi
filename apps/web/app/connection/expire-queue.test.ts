@@ -1,12 +1,12 @@
 import type { Id } from '@zukumi/model';
-import { openDB } from 'idb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { lockName } from './browser-queue';
 import { expireQueue } from './expire-queue';
 import { Expiry } from './expiry';
 import { MemoryDatabase, stubBrowserStorage } from './test-support';
 
-vi.mock(import('idb'));
+const openDB = vi.hoisted(() => vi.fn<() => Promise<unknown>>());
+vi.mock('idb', () => ({ openDB }));
 
 const day = 24 * 60 * 60 * 1000;
 const now = Date.UTC(2026, 11, 25);
@@ -18,7 +18,7 @@ let browser: ReturnType<typeof stubBrowserStorage>;
 
 beforeEach(() => {
   database = new MemoryDatabase();
-  vi.mocked(openDB).mockResolvedValue(database as never);
+  openDB.mockResolvedValue(database);
   browser = stubBrowserStorage();
 });
 

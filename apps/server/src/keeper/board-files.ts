@@ -10,7 +10,11 @@ const putAside = '.gone';
 
 /** The pictures of the boards. Every board has a directory of its own, named after its id. */
 export class BoardFiles {
-  constructor(private readonly directory: string) {}
+  private readonly directory: string;
+
+  constructor(directory: string) {
+    this.directory = directory;
+  }
 
   /** Fails if the directory is missing or read-only. */
   async check(): Promise<void> {

@@ -135,7 +135,7 @@ if (needsServer) {
       const aylin = await signIn('aylin');
       const board = await createBoard(mira, baseURL, 'Accessible');
       await writeNotes(await openBoardPage(mira, board), 'One');
-      await giveRight(mira, baseURL, board, await idOf(aylin), 'view');
+      await giveRight(mira, { baseURL, board, person: await idOf(aylin), right: 'view' });
       const page = await aylin.newPage();
 
       await page.goto(`/boards/${board}`);

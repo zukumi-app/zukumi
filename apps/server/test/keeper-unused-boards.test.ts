@@ -56,7 +56,7 @@ it('VWC-05 AK1: with a board unused for 24 months should tell the owner and leav
   const result = await runRetentionIfDue(keeper, new Date());
 
   expect(result?.failures).toEqual([]);
-  expect(result?.counts.unused_boards).toBe(0);
+  expect(result?.counts['unused_boards']).toBe(0);
   expect(await stateOfBoard()).toEqual({ isTrashed: false, isTold: true });
   expect(await notices()).toEqual([
     { person_id: accountOf('mira'), kind: 'board_unused', board_id: demoBoard, actor_id: null },
@@ -175,7 +175,7 @@ it('VWC-05 AK1: with somebody opening the board during the run should keep it', 
     return { running: run };
   });
 
-  expect((await running)?.counts.unused_boards).toBe(0);
+  expect((await running)?.counts['unused_boards']).toBe(0);
   expect((await stateOfBoard()).isTrashed).toBe(false);
 });
 

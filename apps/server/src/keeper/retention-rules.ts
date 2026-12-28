@@ -9,7 +9,7 @@ export interface RetentionRule {
   /** Appears in the record of the run. */
   readonly name: string;
   /** Deletes at most the given number of rows and returns how many it were. */
-  deleteSome(database: Database, now: Date, atMost: number): Promise<number>;
+  deleteSome: (database: Database, now: Date, atMost: number) => Promise<number>;
 }
 
 /** Periods of the privacy concept. Small portions, so that nobody waits long for a lock. */
@@ -18,7 +18,7 @@ export const retentionRules: readonly RetentionRule[] = [
     name: 'boards',
     // Only gives the order, which survives an interruption. Holds the lock of the boards, so that
     // nobody can bring one back at the same moment.
-    deleteSome: async (database, now, atMost) => {
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
       const { numAffectedRows } = await sql`
         insert into deletion_order (id, kind, target, board_id, ordered_at)
         select gen_random_uuid(), 'board', due.id, due.id, ${now}::timestamptz
@@ -43,7 +43,7 @@ export const retentionRules: readonly RetentionRule[] = [
   {
     name: 'sessions',
     // Finds them by their end, because the keeper cannot read what identifies a session.
-    deleteSome: async (database, now, atMost) => {
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
       const { numDeletedRows } = await database
         .deleteFrom('session')
         .where('expires_at', 'in', (query) =>
@@ -62,7 +62,7 @@ export const retentionRules: readonly RetentionRule[] = [
     name: 'share_links',
     // Guests, their sessions and the uses of a link disappear with it. Only the id of a guest stays, so
     // that notes still tell that a guest has written them.
-    deleteSome: async (database, now, atMost) => {
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
       const { numAffectedRows } = await sql`
         with old as (
           select id from share_link
@@ -81,7 +81,7 @@ export const retentionRules: readonly RetentionRule[] = [
   {
     name: 'guest_sessions',
     // The link may still be valid, but nobody has used the session for too long.
-    deleteSome: async (database, now, atMost) => {
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
       const { numAffectedRows } = await sql`
         delete from session where guest_id in (
           select session.guest_id from session join guest on guest.id = session.guest_id
@@ -95,7 +95,7 @@ export const retentionRules: readonly RetentionRule[] = [
   {
     name: 'entries',
     // The snapshot has to contain them, otherwise the board would lose changes.
-    deleteSome: async (database, now, atMost) => {
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
       const { numAffectedRows } = await sql`
         delete from board_entry using (
           select board_id, entry.seq
@@ -113,7 +113,7 @@ export const retentionRules: readonly RetentionRule[] = [
     name: 'versions',
     // Those with a name stay. The administration can shorten the period of the others. What people have
     // asked for is counted apart, so that it never drives out what the server has made by itself.
-    deleteSome: async (database, now, atMost) => {
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
       const { numAffectedRows } = await sql`
         delete from board_version where id in (
           select id from (
@@ -140,7 +140,7 @@ export const retentionRules: readonly RetentionRule[] = [
   },
   {
     name: 'visits',
-    deleteSome: async (database, now, atMost) => {
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
       const { numAffectedRows } = await sql`
         delete from board_visit where (account_id, board_id) in (
           select account_id, board_id from board_visit
@@ -154,7 +154,7 @@ export const retentionRules: readonly RetentionRule[] = [
   {
     name: 'comments',
     // As long as deleted objects. Until then, whoever has deleted a comment can bring it back.
-    deleteSome: async (database, now, atMost) => {
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
       const { numAffectedRows } = await sql`
         delete from comment where id in (
           select comment.id
@@ -175,7 +175,7 @@ export const retentionRules: readonly RetentionRule[] = [
   {
     name: 'comment_threads',
     // Of which every comment is gone.
-    deleteSome: async (database, _now, atMost) => {
+    deleteSome: async (database: Database, _now: Date, atMost: number): Promise<number> => {
       const { numAffectedRows } = await sql`
         delete from comment_thread where id in (
           select id from comment_thread as thread
@@ -188,7 +188,7 @@ export const retentionRules: readonly RetentionRule[] = [
   },
   {
     name: 'notifications',
-    deleteSome: async (database, now, atMost) => {
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
       const { numAffectedRows } = await sql`
         delete from notification where id in (
           select id from notification
@@ -202,7 +202,7 @@ export const retentionRules: readonly RetentionRule[] = [
   {
     name: 'audit_events',
     // The database checks the same periods again with its own clock.
-    deleteSome: async (database, now, atMost) => {
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
       const { numAffectedRows } = await sql`
         delete from audit_event where id in (
           select id from audit_event
@@ -224,7 +224,7 @@ export const retentionRules: readonly RetentionRule[] = [
   { name: 'withheld_texts', deleteSome: deleteOldTexts('withheld_text') },
   {
     name: 'access_requests',
-    deleteSome: async (database, now, atMost) => {
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
       const { numAffectedRows } = await sql`
         delete from access_request where id in (
           select id from access_request
@@ -237,7 +237,7 @@ export const retentionRules: readonly RetentionRule[] = [
   },
   {
     name: 'invitation_counts',
-    deleteSome: async (database, now, atMost) => {
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
       const { numAffectedRows } = await sql`
         delete from invitation_count where account_id in (
           select account_id from invitation_count
@@ -253,7 +253,7 @@ export const retentionRules: readonly RetentionRule[] = [
   {
     name: 'admin_visits',
     // The audit log keeps who has looked at the board and why.
-    deleteSome: async (database, now, atMost) => {
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
       const { numAffectedRows } = await sql`
         delete from admin_visit where (board_id, account_id) in (
           select board_id, account_id from admin_visit
@@ -269,7 +269,7 @@ export const retentionRules: readonly RetentionRule[] = [
   {
     name: 'creation_keys',
     // Recognises a repeated request. Nothing else needs to know when a board was created.
-    deleteSome: async (database, now, atMost) => {
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
       const { numAffectedRows: ofBoards } = await sql`
         update board set creation_key = null, creation_key_at = null where id in (
           select id from board

@@ -1,4 +1,6 @@
-import { completePreferences, type BoardObject, type Id, type Operation } from '@zukumi/model';
+import type { Intent } from '@zukumi/engine';
+import type { BoardObject, Id, Operation } from '@zukumi/model';
+import { completePreferences } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { computed } from 'vue';
 import type { Desk } from '../board/desk';
@@ -8,7 +10,7 @@ import { templatesFrom } from '../toolbar/templates';
 import { useConnecting } from './use-connecting';
 
 const templates = templatesFrom(completePreferences().toolDefaults);
-const write = vi.fn();
+const write = vi.fn<() => void>();
 
 let objects: Map<Id, BoardObject>;
 let engine: FakeEngine;
@@ -39,7 +41,7 @@ function open(all: BoardObject[], { mayEdit = true, others = 0 } = {}) {
     get: (id: Id) => objects.get(id),
     ids: () => objects.keys(),
   };
-  const desk = { engine, session: { view }, perform } as unknown as Desk;
+  const desk = { engine, session: { view }, perform };
   return useConnecting({
     desk: () => desk,
     selected: computed(() => all.slice(0, all.length - others)),
@@ -54,7 +56,7 @@ const created = (): Operation[] =>
   perform.mock.calls.flatMap(([operations]) => operations.filter(({ op }) => op === 'create'));
 
 /** A connector from the object that somebody has let go over empty canvas. */
-function openEnd(from: BoardObject) {
+function openEnd(from: BoardObject): Extract<Intent, { type: 'offer_target' }> {
   const end = { anchor: null, y: 60 };
   const connector = {
     op: 'create',
@@ -69,7 +71,7 @@ function openEnd(from: BoardObject) {
       end: { ...end, object: null, x: 400 },
     },
   } as const;
-  return { type: 'offer_target', from: from.id, connector, at: { x: 0, y: 0 } } as never;
+  return { type: 'offer_target', from: from.id, connector, at: { x: 0, y: 0 } };
 }
 
 it('OBJ-04 AK6: with two objects selected should connect them at once', () => {
@@ -153,9 +155,8 @@ it('OBJ-04 AK4: with a note chosen should create and connect it in one step and 
   const [note, connector] = created();
   expect(note).toMatchObject({ kind: 'note', props: { x: 400 } });
   expect(connector).toMatchObject({ kind: 'connector', props: { end: { object: note?.object } } });
-  expect(write).toHaveBeenCalledWith(
-    expect.objectContaining({ object: expect.objectContaining({ id: note?.object }) as object }),
-  );
+  const written: unknown = expect.objectContaining({ id: note?.object });
+  expect(write).toHaveBeenCalledWith(expect.objectContaining({ object: written }));
 });
 
 it('OBJ-04 AK4: with the offer left should keep the connector with a free end', () => {

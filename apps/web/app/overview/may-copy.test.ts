@@ -2,7 +2,7 @@ import type { PersonRole } from '@zukumi/model';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { mayCopy } from './may-copy';
 
-const me = vi.hoisted(() => ({ value: { role: 'member' as PersonRole } }));
+const me = vi.hoisted((): { value: { role: PersonRole } } => ({ value: { role: 'member' } }));
 vi.mock('~/session/session', () => ({ currentMe: me }));
 
 const board = { isVisit: false, right: 'view', exportRight: 'view' } as const;

@@ -1,5 +1,7 @@
-import { languages, type PlaceChoice } from '@zukumi/model';
+import { languages } from '@zukumi/model';
+import type { PlaceChoice } from '@zukumi/model/service';
 import { createBoard } from '~/api/routes';
+import { sayWhile } from '~/notice/in-background';
 import { showNotice } from '~/notice/notices';
 
 /** Creates a board where the person is right now and opens it. */
@@ -22,10 +24,16 @@ export function useNewBoard(): {
       isCreating.value = true;
       try {
         const language = languages.find((offered) => offered === locale.value) ?? 'en';
-        const board = { name: text('board.untitled'), language, ...(place && { place }) };
-        const { id } = await createBoard(board, key);
-        key = crypto.randomUUID();
-        await navigateTo(`/boards/${id}`);
+        const board = {
+          name: text('board.untitled'),
+          language,
+          ...(place !== undefined && { place }),
+        };
+        await sayWhile(text('overview.creating'), async () => {
+          const { id } = await createBoard(board, key);
+          key = crypto.randomUUID();
+          await navigateTo(`/boards/${id}`);
+        });
       } catch (error) {
         showNotice({ text: problemText(error) });
       } finally {

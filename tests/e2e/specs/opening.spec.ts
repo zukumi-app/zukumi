@@ -1,5 +1,12 @@
 import { expect, type BrowserContext } from '@playwright/test';
-import { objectOn, openBoardPage, statusLine, writeNotes, writingField } from '../board-page.ts';
+import {
+  findInOverview,
+  objectOn,
+  openBoardPage,
+  statusLine,
+  writeNotes,
+  writingField,
+} from '../board-page.ts';
 import { expectAccessible } from '../fixtures.ts';
 import { createBoard, test } from '../real-server.ts';
 
@@ -33,18 +40,21 @@ test('BRD-03 AK1: with a note written should still have it after loading again',
   await expect(objectOn(page, 'Note, Straw: Hello')).toBeVisible();
 });
 
-test.describe('missing files', () => {
-  test.use({
-    expected: [
-      [
-        // What the framework writes to the console when a page cannot load.
-        /NUXT_E1005/,
-        // The page starts again by itself, and Firefox names the typeface whose loading that ends.
-        /downloadable font: download failed.*status=2152398850/,
-      ],
-      { scope: 'test' },
+/** What a browser says about files that are missing on purpose. */
+const missing: { readonly expected: [RegExp[], { scope: 'test' }] } = {
+  expected: [
+    [
+      // What the framework writes to the console when a page cannot load.
+      /NUXT_E1005/,
+      // The page starts again by itself, and Firefox names the typeface whose loading that ends.
+      /downloadable font: download failed.*status=2152398850/,
     ],
-  });
+    { scope: 'test' },
+  ],
+};
+
+test.describe('missing files', () => {
+  test.use(missing);
 
   test('ZFL-15, Q-08: with the board impossible to load should say so and open it on trying again', async ({
     signIn,
@@ -75,6 +85,7 @@ test.describe('missing files', () => {
     const page = await mira.newPage();
     await page.goto('/');
 
+    await findInOverview(page, 'Behind a link');
     await page.getByRole('link', { name: 'Behind a link' }).first().click();
 
     // The page starts again once by itself, in case there is a newer version.
@@ -85,6 +96,10 @@ test.describe('missing files', () => {
     await again.click();
     await expect(writingField(page)).toBeFocused();
   });
+});
+
+test.describe('missing files', () => {
+  test.use(missing);
 
   test('ZFL-15, Q-08: with the word breaks impossible to load should keep the board and offer to try again', async ({
     signIn,

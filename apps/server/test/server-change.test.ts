@@ -17,7 +17,7 @@ import { accountOf, startServer, type TestServer } from './support/server.ts';
 
 const holdMs = 600;
 /** Asked for every transaction on both instances. */
-let rule: TransactionRule = () => null;
+const guard: { rule: TransactionRule } = { rule: () => null };
 let server: TestServer;
 let other: TestServer;
 let aylin: Client;
@@ -27,9 +27,9 @@ beforeAll(async () => {
   other = await startServer({ databaseUrl: server.databaseUrl });
   aylin = await server.signIn('aylin');
   for (const { app } of [server, other]) {
-    app
-      .get(Documents)
-      .guardWith({ load: async () => ({ rulesFor: () => [rule], isUnnamed: false }) });
+    app.get(Documents).guardWith({
+      load: () => Promise.resolve({ rulesFor: () => [guard.rule], isUnnamed: false }),
+    });
   }
 });
 
@@ -46,11 +46,11 @@ function read(board: Id, instance = server): Promise<BoardDocument> {
   return instance.app.get(Documents).open(board);
 }
 
-function note(id: Id = randomUUID(), x = 0): NewObject {
+function note(id: Id = randomUUID(), x = 0, parent: Id | null = null): NewObject {
   return {
     id,
     kind: 'note',
-    props: { ...kinds.note.defaults(), x, y: 0, order: 'V00000' },
+    props: { ...kinds.note.defaults(), x, y: 0, order: 'V00000', parent },
     texts: { text: emptyTextField(id) },
   };
 }
@@ -68,7 +68,7 @@ it('with a change by the server should save it for all instances and answer the 
   const object = note();
   const copy = await copyOf(board);
 
-  const result = await copy.change(async () => put(object));
+  const result = await copy.change(() => Promise.resolve(put(object)));
 
   const [here, there] = await Promise.all([read(board), read(board, other)]);
   expect(result).toBe(object.id);
@@ -80,7 +80,7 @@ it('with a decision against any change should save nothing', async () => {
   const board = await aylin.createBoard();
   const copy = await copyOf(board);
 
-  const result = await copy.change(async () => ({ operations: [], result: 'nothing' }));
+  const result = await copy.change(() => Promise.resolve({ operations: [], result: 'nothing' }));
 
   expect(result).toBe('nothing');
   expect((await read(board)).seq).toBe(0);
@@ -90,7 +90,7 @@ it('with a change of another instance just before should decide on the latest st
   const board = await aylin.createBoard();
   const [here, there] = await Promise.all([copyOf(board), copyOf(board, other)]);
   const change = (copy: BoardCopy) => (): Promise<number> =>
-    copy.change(async ({ objects }) => ({ ...put(note()), result: objects.size }));
+    copy.change(({ objects }) => Promise.resolve({ ...put(note()), result: objects.size }));
 
   const sizes = await queueBehindLock(server.database, board, [change(there), change(here)]);
 
@@ -100,12 +100,12 @@ it('with a change of another instance just before should decide on the latest st
 it('with a decision that fails should save nothing and go on with the next change', async () => {
   const board = await aylin.createBoard();
   const copy = await copyOf(board);
-  const failing = copy.change(async (_state, transaction) => {
-    await transaction.updateTable('board').set({ name: 'Half' }).where('id', '=', board).execute();
+  const failing = copy.change(async (...[, changes]) => {
+    await changes.updateTable('board').set({ name: 'Half' }).where('id', '=', board).execute();
     throw new Error('stopped halfway');
   });
 
-  const next = copy.change(async () => put(note()));
+  const next = copy.change(() => Promise.resolve(put(note())));
 
   await expect(failing).rejects.toThrow('stopped halfway');
   await next;
@@ -121,11 +121,10 @@ it('with an object the server deletes should keep it for bringing it back', asyn
   const board = await aylin.createBoard();
   const object = note();
   const copy = await copyOf(board);
-  await copy.change(async () => put(object));
-  await copy.change(async () => ({
-    operations: [{ op: 'delete', object: object.id }],
-    result: null,
-  }));
+  await copy.change(() => Promise.resolve(put(object)));
+  await copy.change(() =>
+    Promise.resolve({ operations: [{ op: 'delete', object: object.id }], result: null }),
+  );
 
   const results = await copy.submit(accountOf('aylin'), [
     transaction({ op: 'restore', object: object.id }),
@@ -138,26 +137,26 @@ it('with an object the server deletes should keep it for bringing it back', asyn
 it('with a rule of a guard should reject what it forbids', async () => {
   const board = await aylin.createBoard();
   const copy = await copyOf(board);
-  rule = ({ before }) => (before === undefined ? 'locked_by_round' : null);
+  guard.rule = ({ before }) => (before === undefined ? 'locked_by_round' : null);
 
   const results = await copy.submit(accountOf('aylin'), [transaction(newNote(randomUUID()))]);
 
-  rule = () => null;
+  guard.rule = () => null;
   expect(results).toMatchObject([{ status: 'rejected', reason: 'locked_by_round' }]);
   expect((await read(board)).seq).toBe(0);
 });
 
 it.each([
-  ['on the instance that saved it', async () => server],
-  ['on another instance', async () => other],
+  ['on the instance that saved it', () => Promise.resolve(server)],
+  ['on another instance', () => Promise.resolve(other)],
   ['on an instance that has just started', () => startServer({ databaseUrl: server.databaseUrl })],
 ])(
   'WRK-06 AK3: with a board loaded %s before a change is shown should wait for it',
-  async (_case, find) => {
+  async (...[, find]) => {
     const instance = await find();
     const board = await aylin.createBoard();
     const shownAt = new Date(Date.now() + holdMs);
-    await (await copyOf(board)).change(async () => put(note(), shownAt));
+    await (await copyOf(board)).change(() => Promise.resolve(put(note(), shownAt)));
 
     const { objects } = await read(board, instance);
 
@@ -171,7 +170,7 @@ it.each([
 it('WRK-06 AK3: with a card asked for before a change is shown should wait for it', async () => {
   const board = await aylin.createBoard();
   const shownAt = new Date(Date.now() + holdMs);
-  await (await copyOf(board)).change(async () => put(note(), shownAt));
+  await (await copyOf(board)).change(() => Promise.resolve(put(note(), shownAt)));
 
   // The other instance does not have the board in memory.
   const { objects } = await other.app.get(Documents).preview(board);
@@ -184,7 +183,7 @@ it('WRK-06 AK3: with a return before a change is shown should answer when everyb
   const board = await aylin.createBoard();
   const { epoch } = await read(board, other);
   const shownAt = new Date(Date.now() + holdMs);
-  await (await copyOf(board)).change(async () => put(note(), shownAt));
+  await (await copyOf(board)).change(() => Promise.resolve(put(note(), shownAt)));
 
   const answer = await (
     await copyOf(board, other)
@@ -198,7 +197,7 @@ it('WRK-06 AK3: with the last person leaving before a change is shown should sto
   const board = await aylin.createBoard();
   const { copy, leave } = await server.app.get(Documents).follow(board, () => undefined);
   const shownAt = new Date(Date.now() + holdMs);
-  await copy.change(async () => put(note(), shownAt));
+  await copy.change(() => Promise.resolve(put(note(), shownAt)));
 
   leave();
   await copy.saveSnapshot();
@@ -218,7 +217,7 @@ it('WRK-06 AK3: with an object held back should let nobody change it, on no inst
   const board = await aylin.createBoard();
   const object = note();
   const copies = await Promise.all([copyOf(board), copyOf(board, other)]);
-  await copies[0].change(async () => put(object, new Date(Date.now() + 5_000)));
+  await copies[0].change(() => Promise.resolve(put(object, new Date(Date.now() + 5_000))));
 
   const results = await Promise.all(
     copies.map((copy) =>
@@ -242,9 +241,8 @@ it('WRK-06 AK3: with a frame deleted around an object held back should reject th
   await copy.submit(accountOf('aylin'), [
     transaction({ op: 'create', object: frame, kind: 'frame', props }),
   ]);
-  const inside = note();
-  const object = { ...inside, props: { ...inside.props, parent: frame } } as NewObject;
-  await copy.change(async () => put(object, new Date(Date.now() + 5_000)));
+  const object = note(randomUUID(), 0, frame);
+  await copy.change(() => Promise.resolve(put(object, new Date(Date.now() + 5_000))));
 
   const results = await copy.submit(accountOf('aylin'), [
     transaction({ op: 'delete', object: frame }),
@@ -257,9 +255,9 @@ it('with known ids should tell which of them still exist without waiting', async
   const board = await aylin.createBoard();
   const [kept, gone] = [note(), note()];
   const documents = other.app.get(Documents);
-  await documents.change(board, async () => put(kept));
+  await documents.change(board, () => Promise.resolve(put(kept)));
   const shownAt = new Date(Date.now() + 5_000);
-  await documents.change(board, async () => put(note(), shownAt));
+  await documents.change(board, () => Promise.resolve(put(note(), shownAt)));
 
   const existing = await documents.existing(board, [kept.id, gone.id]);
 

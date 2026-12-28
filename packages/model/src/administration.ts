@@ -4,7 +4,8 @@ import { pageSchema, personRefSchema } from './http.ts';
 import { limits } from './limits.ts';
 import { rightSchema, roleSchema } from './rights.ts';
 import { linkRightSchema } from './sharing.ts';
-import { accessReasonSchema } from './workspace.ts';
+import { teamSchema } from './workspace.ts';
+import { accessReasonSchema } from './workspace-management.ts';
 
 // Settings of the organization
 
@@ -247,6 +248,8 @@ const auditedNameSchema = z.object({
   /** For a link, that of its board. `null` for a personal board the reader has no access to. */
   name: z.string().nullable(),
   isPersonalBoard: z.boolean(),
+  /** What a team looks like now. */
+  team: teamSchema.omit({ role: true }).exactOptional(),
 });
 export type AuditedName = z.infer<typeof auditedNameSchema>;
 

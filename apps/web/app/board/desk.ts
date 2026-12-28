@@ -1,19 +1,17 @@
 import {
   can,
   type BoardObject,
-  type BoardView,
   type DocumentView,
   type Id,
   type Operation,
   type OwnText,
   type Point,
   type Rect,
-  type TextChange,
-  type ThreadAnchor,
-  type VisitedView,
 } from '@zukumi/model';
+import type { BoardView, ThreadAnchor, VisitedView } from '@zukumi/model/service';
 import type { Engine, EngineState, Intent, OthersPointers } from '@zukumi/engine';
-import type { BoardSession, SessionEvents, SessionState } from '../connection/board-session';
+import type { BoardSession } from '../connection/board-session';
+import type { Gesture, SessionEvents, SessionState } from '../connection/session-contract';
 import { followSaving, savingChanged } from '../connection/saved-objects';
 import { textChanges } from '../connection/text-changes';
 import { withNewRanks } from '../frames/frame-order';
@@ -21,6 +19,7 @@ import { viewOfRect, visibleRect, type CanvasSize } from '../rounds/visible-rect
 import { overlaps } from '../selection/bar-place';
 import { isSimilarCanvas, lyingIn } from './opening';
 import { showReadably } from './readable';
+import { tellListener } from './tell-listener';
 
 type CommitIntent = Extract<Intent, { type: 'commit' }>;
 type WriteIntent = Extract<Intent, { type: 'write' }>;
@@ -44,58 +43,58 @@ export interface DeskListener extends Pick<
   | 'storageFailed'
   | 'othersChanged'
 > {
-  engineChanged(state: EngineState): void;
-  sessionChanged(state: SessionState): void;
+  engineChanged: (state: EngineState) => void;
+  sessionChanged: (state: SessionState) => void;
   /** The person has changed something with a gesture or a command. */
-  committed(operations: readonly Operation[]): void;
+  committed: (operations: readonly Operation[]) => void;
   /** Own objects that undo leaves alone, because someone else has worked on them. */
-  kept(objects: readonly Id[]): void;
+  kept: (objects: readonly Id[]) => void;
   /** The board looks different, by whomever. */
-  changed(ids: ReadonlySet<Id>): void;
+  changed: (ids: ReadonlySet<Id>) => void;
   /** All that was typed in one go is taken back or repeated. */
-  revertText(phase: Id, direction: 'undo' | 'redo'): void;
-  write(intent: WriteIntent): void;
-  stopWriting(): void;
+  revertText: (phase: Id, direction: 'undo' | 'redo') => void;
+  write: (intent: WriteIntent) => void;
+  stopWriting: () => void;
   /** The object of a link is not on the board. */
-  linkBroken(): void;
-  menu(intent: MenuIntent): void;
+  linkBroken: () => void;
+  menu: (intent: MenuIntent) => void;
   /** A connector ends where nothing is. */
-  offerTarget(intent: OfferIntent): void;
+  offerTarget: (intent: OfferIntent) => void;
   /** Somebody wants room where nothing can move. */
-  nothingBeyond(axis: 'x' | 'y'): void;
+  nothingBeyond: (axis: 'x' | 'y') => void;
   /** The person wants to comment on something. */
-  comment(anchor: ThreadAnchor): void;
-  pin(pin: Id): void;
+  comment: (anchor: ThreadAnchor) => void;
+  pin: (pin: Id) => void;
   /** Without consent nothing happens until somebody deletes the objects after all. */
-  mayDelete(objects: readonly BoardObject[]): boolean;
+  mayDelete: (objects: readonly BoardObject[]) => boolean;
   /** An item of a check list is done, or open again. */
-  check(intent: CheckIntent): void;
+  check: (intent: CheckIntent) => void;
   /** The person has pressed the name of whoever takes care of an object, or pulls it off. */
-  chooseAssignee(intent: Extract<Intent, { type: 'choose_assignee' }>): void;
-  takeAssignee(intent: Extract<Intent, { type: 'take_assignee' }>): void;
+  chooseAssignee: (intent: Extract<Intent, { type: 'choose_assignee' }>) => void;
+  takeAssignee: (intent: Extract<Intent, { type: 'take_assignee' }>) => void;
   /** The page has asked for objects, and the person means this one. */
-  pick(object: Id): void;
+  pick: (object: Id) => void;
   /** Copies were laid down, this far from the objects. */
-  duplicate(objects: readonly Id[], by: Point): void;
+  duplicate: (objects: readonly Id[], by: Point) => void;
 }
 
 type Person = SessionState['people'][number];
 
 export interface DeskOptions {
-  createEngine(handlers: {
+  createEngine: (handlers: {
     onIntent: (intent: Intent) => void;
     onState: (state: EngineState) => void;
-  }): Engine;
-  openSession(events: SessionEvents): Promise<BoardSession>;
+  }) => Engine;
+  openSession: (events: SessionEvents) => Promise<BoardSession>;
   /** The name next to the pointer of somebody else. */
-  nameOf(person: Person): string;
+  nameOf: (person: Person) => string;
   /** The object the address points at. */
   readonly linked: Id | null;
   /** Where the person was last time. */
   readonly lastView: VisitedView | null;
   /** How large the canvas is now. */
-  canvasSize(): CanvasSize;
-  saveView(view: BoardView): void;
+  canvasSize: () => CanvasSize;
+  saveView: (view: BoardView) => void;
   readonly listener: DeskListener;
 }
 
@@ -241,24 +240,33 @@ export class Desk {
     operations: readonly Operation[],
     select?: readonly Id[],
     texts: readonly OwnText[] = [],
-    onlyIf: readonly Id[] = [],
-    contents: readonly TextChange[] = [],
+  ): void {
+    this.#carryOut(operations, select, { texts, onlyIf: [], contents: [] });
+  }
+
+  #carryOut(
+    operations: readonly Operation[],
+    select: readonly Id[] | undefined,
+    around: Required<Pick<Gesture, 'texts' | 'onlyIf' | 'contents'>>,
   ): void {
     if (operations.length === 0) return;
-    const { view } = this.#session ?? {};
+    const view = this.#session?.view;
     const selected = this.engineState?.selection ?? [];
     this.#session?.perform({
       operations: withNewRanks(operations, () =>
-        [...(view?.ids() ?? [])].flatMap((id) => view?.get(id) ?? []),
+        view === undefined ? [] : [...view.ids()].flatMap((id) => view.get(id) ?? []),
       ),
-      texts,
       selectBefore: selected,
       selectAfter: select ?? selected,
-      onlyIf,
-      contents,
+      ...around,
     });
     if (select !== undefined) this.engine.select(select);
     this.#options.listener.committed(operations);
+  }
+
+  /** For a change that takes a moment before it can be made. */
+  async prepare(work: Promise<void>): Promise<void> {
+    await (this.#session?.prepare(work) ?? work);
   }
 
   /** Deletes objects after the person has been asked. */
@@ -292,15 +300,16 @@ export class Desk {
   #commit({ operations, select, onlyIf, texts = [] }: CommitIntent): void {
     const session = this.#session;
     if (session === null || texts.length === 0) {
-      this.perform(operations, select, [], onlyIf);
+      this.#carryOut(operations, select, { texts: [], onlyIf: onlyIf ?? [], contents: [] });
       return;
     }
     // Once somebody can write, the tools are there, and the change still shows with the next picture.
-    void session.textTools().then((tools) => {
+    const work = session.textTools().then((tools) => {
       const written = textChanges(texts, session.view, tools);
       const all = [...operations, ...written.operations];
-      this.perform(all, select, texts, onlyIf, written.contents);
+      this.#carryOut(all, select, { texts, onlyIf: onlyIf ?? [], contents: written.contents });
     });
+    void this.prepare(work);
   }
 
   /** Only the engine knows at every moment what is selected, so its own operations are looked at. */
@@ -313,60 +322,19 @@ export class Desk {
   }
 
   #follow(intent: Intent): void {
-    const { listener } = this.#options;
-    switch (intent.type) {
-      case 'commit':
-        if (this.#isHeldBack(intent.operations)) break;
-        this.#commit(intent);
-        break;
-      case 'presence':
-        this.#session?.showPresence({
-          pointer: this.#pointers.showOwn ? intent.pointer : null,
-          ...(this.#pointers.showOwn && intent.isPointing && { laser: true }),
-          moving: intent.moving,
-        });
-        break;
-      case 'write':
-        listener.write(intent);
-        break;
-      case 'stop_writing':
-        listener.stopWriting();
-        break;
-      case 'menu':
-        listener.menu(intent);
-        break;
-      case 'offer_target':
-        listener.offerTarget(intent);
-        break;
-      case 'nothing_beyond':
-        listener.nothingBeyond(intent.axis);
-        break;
-      case 'comment':
-        listener.comment(
-          intent.object === null
-            ? { type: 'point', at: intent.at }
-            : { type: 'object', object: intent.object },
-        );
-        break;
-      case 'pin':
-        listener.pin(intent.pin);
-        break;
-      case 'check':
-        listener.check(intent);
-        break;
-      case 'choose_assignee':
-        listener.chooseAssignee(intent);
-        break;
-      case 'take_assignee':
-        listener.takeAssignee(intent);
-        break;
-      case 'pick':
-        listener.pick(intent.object);
-        break;
-      case 'duplicate':
-        listener.duplicate(intent.objects, intent.by);
-        break;
-    }
+    if (intent.type === 'commit') {
+      if (!this.#isHeldBack(intent.operations)) this.#commit(intent);
+    } else if (intent.type === 'presence') this.#showOwn(intent);
+    else tellListener(this.#options.listener, intent);
+  }
+
+  #showOwn({ pointer, isPointing, moving }: Extract<Intent, { type: 'presence' }>): void {
+    const { showOwn } = this.#pointers;
+    this.#session?.showPresence({
+      pointer: showOwn ? pointer : null,
+      ...(showOwn && isPointing && { laser: true }),
+      moving,
+    });
   }
 
   /** Selects what the step was about and brings it into view. */

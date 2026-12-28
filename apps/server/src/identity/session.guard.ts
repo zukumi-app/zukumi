@@ -2,7 +2,6 @@ import {
   createParamDecorator,
   type CanActivate,
   type ExecutionContext,
-  Inject,
   Injectable,
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
@@ -12,17 +11,31 @@ import { RequestLimits } from '../http/request-limits.ts';
 import { isOpenToLinkGuests } from './link-guest-routes.ts';
 import { SessionCookie } from './session-cookie.ts';
 import { Sessions, type Session } from './sessions.ts';
+import type { RateLimiter } from '../http/rate-limiter.ts';
+import { Inject } from '../inject.ts';
 
 const sessionOfRequest = new WeakMap<FastifyRequest, Session>();
+
+interface PersonLimits {
+  readonly perPerson: Pick<RateLimiter, 'take'>;
+}
 
 /** Lets only people with a session through and counts their requests. */
 @Injectable()
 export class SessionGuard implements CanActivate {
+  private readonly cookie: Pick<SessionCookie, 'read'>;
+  private readonly sessions: Pick<Sessions, 'resolve'>;
+  private readonly limits: PersonLimits;
+
   constructor(
-    @Inject(SessionCookie) private readonly cookie: SessionCookie,
-    @Inject(Sessions) private readonly sessions: Sessions,
-    @Inject(RequestLimits) private readonly limits: RequestLimits,
-  ) {}
+    @Inject(SessionCookie) cookie: Pick<SessionCookie, 'read'>,
+    @Inject(Sessions) sessions: Pick<Sessions, 'resolve'>,
+    @Inject(RequestLimits) limits: PersonLimits,
+  ) {
+    this.cookie = cookie;
+    this.sessions = sessions;
+    this.limits = limits;
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<FastifyRequest>();
@@ -45,7 +58,7 @@ export class SessionGuard implements CanActivate {
 
 /** Somebody else has signed in since the tab was loaded. What it changes would count as theirs. */
 export function isFromTabOfAnother(
-  { method, headers }: FastifyRequest,
+  { method, headers }: Pick<FastifyRequest, 'method' | 'headers'>,
   { person }: Session,
 ): boolean {
   const sender = headers['x-zukumi-person'];

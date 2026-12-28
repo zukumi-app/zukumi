@@ -1,15 +1,24 @@
 import { expect, it } from 'vitest';
 import { applyEntry, type AppliedTransaction } from './apply.ts';
-import { type Id } from './base.ts';
+import type { Id } from './base.ts';
 import { columnsOf, rowsOf, type TableProps } from './kinds/table.ts';
 import { limits } from './limits.ts';
 import { textOf, withProps, withText } from './object-changes.ts';
-import { type BoardObject } from './objects.ts';
-import { type Operation } from './operations.ts';
+import type { BoardObject } from './objects.ts';
+import type { Operation } from './operations.ts';
 import { emptyTextField, plainText, type TextField } from './rich-text.ts';
 import { acceptedBy, applyTo } from './test-support/applying.ts';
-import { boardState, noteObject, objectOf, richText, testId } from './test-support/factories.ts';
+import {
+  boardState,
+  createOperationOf,
+  noteObject,
+  objectOf,
+  richText,
+  testId,
+  createKindOf,
+} from './test-support/factories.ts';
 import { textUpdateFrom } from './text/index.ts';
+import { keysOf } from './typed-object.ts';
 
 const table = testId(1);
 const [first, second, column, unknown] = [testId(11), testId(12), testId(21), testId(99)];
@@ -22,6 +31,11 @@ function tableObject(entries: Record<string, unknown> = {}): BoardObject {
     [`columns/${column}`]: { rank: 'V00000', width: 160 },
     ...entries,
   });
+}
+
+function tablePropsOf(object: BoardObject | undefined): TableProps {
+  if (object?.kind !== 'table') throw new Error('The object is not a table');
+  return object.props;
 }
 
 function set(props: Record<string, unknown>): Operation {
@@ -53,7 +67,7 @@ it('OBJ-08 AK1: with two people who each add a row should keep both in the order
     acceptedBy([once], [set({ [`rows/${second}`]: { ...row, rank: 'V00001' } })]),
   );
 
-  expect(rowsOf(twice.props as TableProps).map(({ id }) => id)).toEqual([first, second, unknown]);
+  expect(rowsOf(tablePropsOf(twice)).map(({ id }) => id)).toEqual([first, second, unknown]);
 });
 
 /** Every way two people can drag at the same time, whoever comes first. */
@@ -64,7 +78,7 @@ const drags = {
   'the last one between the others': { [`columns/${unknown}`]: { rank: 'V00000V', width: 160 } },
   'the width of the first one': { [`columns/${column}`]: { rank: 'V00000', width: 300 } },
 };
-const names = Object.keys(drags) as (keyof typeof drags)[];
+const names = keysOf(drags);
 
 it.each(names.flatMap((one) => names.map((other) => [one, other] as const)))(
   'OBJ-08 AK5, OBJ-10 AK5: with "%s" and "%s" dragged at the same time should keep every column once',
@@ -73,15 +87,15 @@ it.each(names.flatMap((one) => names.map((other) => [one, other] as const)))(
       [`columns/${second}`]: { rank: 'V00001', width: 160 },
       [`columns/${unknown}`]: { rank: 'V00002', width: 160 },
     });
-    const first = acceptedBy([object], [set(drags[one])]);
+    const dragged = acceptedBy([object], [set(drags[one])]);
 
-    const { state, entry } = acceptedBy([objectAfter(first)], [set(drags[other])]);
+    const { state, entry } = acceptedBy([objectAfter(dragged)], [set(drags[other])]);
 
-    const props = state.objects.get(table)?.props as TableProps;
+    const props = tablePropsOf(state.objects.get(table));
     const ids = columnsOf(props).map(({ id }) => id);
     expect(ids.toSorted()).toEqual([second, column, unknown].toSorted());
     // Everybody else sees the same table.
-    const followed = applyEntry(boardState([objectAfter(first)]), entry).objects.get(table);
+    const followed = applyEntry(boardState([objectAfter(dragged)]), entry).objects.get(table);
     expect(followed?.props).toEqual(props);
   },
 );
@@ -172,13 +186,16 @@ it.each([
   ['an entry without a valid id', { 'rows/first': row }],
   ['an entry that lacks its rank', { [`rows/${second}`]: { height: 48 } }],
   ['a part of an entry', { [`rows/${first}/height`]: 90 }],
-])('with %s should reject the transaction', (_, props) => {
+])('with %s should reject the transaction', (_case, props) => {
   expect(applyTo([tableObject()], [set(props)]).result).toMatchObject({ reason: 'invalid' });
 });
 
 function manyRows(count: number, value: unknown = row): Record<string, unknown> {
   return Object.fromEntries(
-    Array.from({ length: count }, (_, index) => [`rows/${testId(1_000 + index)}`, value]),
+    Array.from(Array.from({ length: count }).keys(), (index) => [
+      `rows/${testId(1_000 + index)}`,
+      value,
+    ]),
   );
 }
 
@@ -192,7 +209,7 @@ it('OBJ-08: with more rows than a table may have should reject the transaction',
 
 it('OBJ-08: with a new table of more rows than allowed should reject the transaction', () => {
   const { props } = tableObject(manyRows(100));
-  const creation = { op: 'create', object: table, kind: 'table', props } as Operation;
+  const creation = createOperationOf(table, 'table', props);
 
   expect(applyTo([], [creation]).result).toMatchObject({ reason: 'limit_reached', object: table });
 });
@@ -235,11 +252,10 @@ it('OBJ-10 AK2: with two people moving the same card should leave one card in th
 });
 
 it('OBJ-06 AK4: with a line someone else has erased already should not leave pieces of it', () => {
-  const piece = { ...objectOf('stroke', second).props, x: 5 };
-  const operations = [
+  const operations: Operation[] = [
     { op: 'delete', object: first },
-    { op: 'create', object: second, kind: 'stroke', props: piece },
-  ] as Operation[];
+    createKindOf(second, 'stroke', { x: 5 }),
+  ];
 
   const { state, entry, result } = acceptedBy([noteObject(table)], operations, { onlyIf: [first] });
 
@@ -270,10 +286,7 @@ it('with a missing object the transaction builds on should report everything it 
 });
 
 it('OBJ-06 AK4: with a line that is still there should replace it by its pieces', () => {
-  const operations = [
-    { op: 'delete', object: first },
-    { op: 'create', object: second, kind: 'stroke', props: objectOf('stroke', second).props },
-  ] as Operation[];
+  const operations: Operation[] = [{ op: 'delete', object: first }, createKindOf(second, 'stroke')];
 
   const { state } = acceptedBy([objectOf('stroke', first)], operations, { onlyIf: [first] });
 
@@ -291,9 +304,9 @@ it('OBJ-06: with other points for a line that is there should reject the transac
 it.each([
   ['on this board', new Set([unknown]), 'accepted'],
   ['nobody has stored for this board', new Set<Id>(), 'rejected'],
-])('B16: with an image %s should answer that it is %s', (_, media, status) => {
+])('B16: with an image %s should answer that it is %s', (_case, media, status) => {
   const props = { ...objectOf('image', table).props, media: unknown };
-  const operation = { op: 'create', object: table, kind: 'image', props } as Operation;
+  const operation = createOperationOf(table, 'image', props);
 
   expect(applyTo([], [operation], { media }).result.status).toBe(status);
 });
@@ -303,7 +316,7 @@ it.each([
   ['without access', new Set<Id>(), 'rejected'],
 ])(
   'OBJ-09: with a person %s made responsible should answer that it is %s',
-  (_, accounts, status) => {
+  (_case, accounts, status) => {
     const results = (['card', 'note', 'shape'] as const).map(
       (kind) =>
         applyTo([objectOf(kind, table)], [set({ assignee: unknown })], { accounts }).result.status,
@@ -319,5 +332,38 @@ it('with a text only another kind has should keep it when the object is converte
 
   const { state } = acceptedBy([card], [{ op: 'convert', object: table, kind: 'note' }]);
 
-  expect(state.objects.get(table)?.texts.description).toEqual(description);
+  expect(state.objects.get(table)?.texts['description']).toEqual(description);
+});
+
+it('HIS-01: with the height of a row changed should not bring back a text it once had', () => {
+  const removedTexts = new Map([
+    [`${table}/${cell}`, textOf(writtenTable(), cell) ?? emptyTextField(table)],
+  ]);
+
+  const { state } = acceptedBy(
+    [tableObject()],
+    [set({ [`rows/${first}`]: { ...row, height: 96 } })],
+    {
+      removedTexts,
+    },
+  );
+
+  expect(state.objects.get(table)?.texts).toEqual(tableObject().texts);
+});
+
+it('OBJ-06 AK4: with a line moved by somebody before a part of it is erased should leave out the pieces', () => {
+  const [line, piece] = [testId(0x81), testId(0x82)];
+  const moved = { ...objectOf('stroke', line), changedSeqs: { x: 9 } };
+  const operations: Operation[] = [
+    { op: 'delete', object: line, ifUnchangedSince: 5 },
+    createKindOf(piece, 'stroke'),
+  ];
+
+  const { state, result } = acceptedBy([moved], operations, { onlyIf: [line] });
+
+  expect([...state.objects.keys()]).toEqual([line]);
+  expect(result.overruled).toMatchObject([
+    { object: line, cause: 'changed' },
+    { object: piece, cause: 'changed' },
+  ]);
 });

@@ -12,7 +12,7 @@ function open() {
 it('OBJ-09 AK5: with objects asked for should only say which one was clicked, also with a double click', () => {
   const board = open();
 
-  for (const type of ['pointerdown', 'pointerup', 'pointerdown', 'pointerup']) {
+  for (const type of ['pointerdown', 'pointerup', 'pointerdown', 'pointerup'] as const) {
     board.send(type, 800, 200);
   }
 

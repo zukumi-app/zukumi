@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { HeldKey } from './held-key';
 
-const hold = vi.fn();
+const hold = vi.fn<() => void>();
 let key: HeldKey;
 
 beforeEach(() => {

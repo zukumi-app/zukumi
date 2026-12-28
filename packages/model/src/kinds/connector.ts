@@ -78,8 +78,8 @@ const added = {
 
 export type ConnectorProps = z.infer<typeof schema> &
   Record<`captions/${string}`, CaptionPlace | null>;
-const complete = withEntries(schema, collections) as z.ZodType<ConnectorProps>;
-const stored = withStoredEntries(schema, collections) as z.ZodType<ConnectorProps>;
+const complete: z.ZodType<ConnectorProps> = withEntries(schema, collections);
+const stored: z.ZodType<ConnectorProps> = withStoredEntries(schema, collections);
 export type ConnectorEnd = ConnectorProps['start'];
 
 /** Choices the connector tool remembers. */
@@ -153,7 +153,7 @@ function endReference(property: 'start' | 'end'): ReferenceDefinition {
     targetOf: objectOf,
     accepts: ({ abilities }) => abilities.connectable,
     redirected: (end, target) => (isRecord(end) ? { ...end, object: target } : end),
-    detached: (_, { x, y }): ConnectorEnd => ({
+    detached: (_value, { x, y }): ConnectorEnd => ({
       object: null,
       anchor: null,
       x: toCoordinate(x),
@@ -163,5 +163,5 @@ function endReference(property: 'start' | 'end'): ReferenceDefinition {
 }
 
 function objectOf(end: unknown): Id | null {
-  return isRecord(end) && typeof end.object === 'string' ? end.object : null;
+  return isRecord(end) && typeof end['object'] === 'string' ? end['object'] : null;
 }

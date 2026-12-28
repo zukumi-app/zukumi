@@ -3,7 +3,7 @@ import {
   unreadSchema,
   type NotificationPage,
   type NotificationsRead,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { request } from '../api/request';
 
 const root = '/api/me/notifications';

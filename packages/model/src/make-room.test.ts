@@ -1,7 +1,7 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it, vi } from 'vitest';
-import { type Id, type Rect } from './base.ts';
-import { type DocumentView } from './client/index.ts';
+import type { Id, Rect } from './base.ts';
+import type { DocumentView } from './client/index.ts';
 import { outerRect } from './geometry/object-geometry.ts';
 import { kinds } from './kinds/index.ts';
 import {
@@ -12,13 +12,19 @@ import {
   type RoomPlan,
 } from './make-room.ts';
 import { withProps } from './object-changes.ts';
-import { type BoardObject } from './objects.ts';
+import type { BoardObject } from './objects.ts';
 import { applyTo } from './test-support/applying.ts';
 import { noteObject, objectOf, shapeObject, testId } from './test-support/factories.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
 
-const [first, second, third, holder, group] = [1, 2, 3, 4, 5].map(testId) as [Id, Id, Id, Id, Id];
+const [first, second, third, holder, group] = [
+  testId(1),
+  testId(2),
+  testId(3),
+  testId(4),
+  testId(5),
+];
 
 /** A shape of 100 by 100. */
 function box(id: Id, x: number, y = 0, props: Record<string, unknown> = {}): BoardObject {
@@ -349,8 +355,8 @@ function collisions(objects: readonly BoardObject[]): string[] {
 const anyLine = fc.integer({ min: -50, max: 1_300 });
 const anyAxis = fc.constantFrom<'x' | 'y'>('x', 'y');
 
-it('ZFL-14 AK2: with a gap opened and closed again should have everything back in place', () => {
-  fc.assert(
+it('ZFL-14 AK2: with a gap opened and closed again should have everything back in place', async () => {
+  await fc.assert(
     fc.property(
       anyBoard,
       anyLine,
@@ -368,8 +374,8 @@ it('ZFL-14 AK2: with a gap opened and closed again should have everything back i
   );
 });
 
-it('ZFL-14 AK2: with any gap closed as far as possible should never let objects overlap', () => {
-  fc.assert(
+it('ZFL-14 AK2: with any gap closed as far as possible should never let objects overlap', async () => {
+  await fc.assert(
     fc.property(
       anyBoard,
       anyLine,
@@ -387,8 +393,8 @@ it('ZFL-14 AK2: with any gap closed as far as possible should never let objects 
   );
 });
 
-it('ZFL-14 AK1: with any room made or closed should keep content within its frame', () => {
-  fc.assert(
+it('ZFL-14 AK1: with any room made or closed should keep content within its frame', async () => {
+  await fc.assert(
     fc.property(
       anyBoard,
       anyLine,

@@ -7,13 +7,12 @@ import { useGrid } from './use-grid';
 
 function openGrid() {
   const objects = shallowRef<BoardObject[]>(Array.from({ length: 5 }, () => boardObject('shape')));
-  const engine = new FakeEngine({ onIntent: vi.fn(), onState: vi.fn() });
+  const engine = new FakeEngine({ onIntent: vi.fn<() => void>(), onState: vi.fn<() => void>() });
   const preview = vi.fn<Desk['preview']>();
   const operations: Operation[] = [{ op: 'set', object: 'a', props: { x: 1 } }];
   engine.arrangeAsGrid.mockImplementation(() => ({ objects: objects.value, operations }));
-  const perform = vi.fn();
-  // Only these are used.
-  const desk = { engine, perform, preview } as unknown as Desk;
+  const perform = vi.fn<Desk['perform']>();
+  const desk = { engine, perform, preview };
   const grid = useGrid({ desk: () => desk, movable: computed(() => objects.value) });
   return { grid, preview, perform, objects, operations };
 }

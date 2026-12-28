@@ -1,15 +1,25 @@
 import { expect, it } from 'vitest';
-import { isAllowedChange, newObject } from '../object-changes.ts';
-import { boardObjectSchema, completeObject, objectSize, type BoardObject } from '../objects.ts';
-import { type CreateOperation } from '../operations.ts';
+import { exampleObject } from '../example-object.ts';
+import { newObject } from '../object-changes.ts';
+import { isAllowedChange } from '../known-names.ts';
+import {
+  boardObjectSchema,
+  completeObject,
+  objectSize,
+  propsOf,
+  type BoardObject,
+} from '../objects.ts';
+import type { SentOperation } from '../operations.ts';
 import {
   alice,
   createNote,
+  createOperationOf,
   noteObject,
   noteProps,
   objectOf,
   testId,
 } from '../test-support/factories.ts';
+import { entriesOf } from './definition.ts';
 import { kinds, objectKinds } from './index.ts';
 import { changeNoteFormat, type NoteProps } from './note.ts';
 import { shapeStartSize } from './shape.ts';
@@ -20,6 +30,22 @@ const base = { x: 0, y: 0, order: 'V00000' };
 
 function centreOf(props: NoteProps): number {
   return props.x + kinds.note.size(props).width / 2;
+}
+
+/** A browser can send any name, also one that every object has. */
+function operationOfKind(kind: string): Extract<SentOperation, { op: 'create' }> {
+  return { ...createNote(id), kind };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/** Only for the text of an object. */
+function parsedObject(json: string): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(json);
+  if (!isRecord(parsed)) throw new Error('This is not an object');
+  return parsed;
 }
 
 it.each(['normal', 'wide'] as const)(
@@ -54,7 +80,7 @@ it('NOT-02 AK3: with a width should not create a note', () => {
   const operation = createNote(id);
 
   const object = newObject(
-    { ...operation, props: { ...operation.props, width: 300 } } as CreateOperation,
+    createOperationOf(id, operation.kind, { ...operation.props, width: 300 }),
     alice,
     1,
   );
@@ -84,8 +110,8 @@ it.each([
   ['a missing value', { x: undefined }],
   ['a position that is not finite', { x: Number.POSITIVE_INFINITY }],
   ['a position far outside', { x: 1e12 }],
-  ['the prototype', JSON.parse('{"__proto__":{"x":1}}') as Record<string, unknown>],
-])('with %s should not allow the change of a note', (_, props) => {
+  ['the prototype', parsedObject('{"__proto__":{"x":1}}')],
+])('with %s should not allow the change of a note', (_case, props) => {
   expect(isAllowedChange(noteObject(id), props)).toBe(false);
 });
 
@@ -104,7 +130,7 @@ it('NOT-08 AK1: with a label should allow it on a note up to 40 characters', () 
 });
 
 it('with an unknown kind should not create an object', () => {
-  const operation = { ...createNote(id), kind: 'constructor' } as unknown as CreateOperation;
+  const operation = operationOfKind('constructor');
 
   expect(newObject(operation, alice, 1)).toBeNull();
 });
@@ -139,7 +165,7 @@ it('with another variant should allow the change of a shape', () => {
     1,
   );
 
-  expect(shape && isAllowedChange(shape, { variant: 'diamond' })).toBe(true);
+  expect(shape !== null && isAllowedChange(shape, { variant: 'diamond' })).toBe(true);
   expect(shape?.props).not.toHaveProperty('author');
 });
 
@@ -157,8 +183,8 @@ it.each<
     { kind: 'text', props: { ...base, ...kinds.text.defaults() } },
     { width: 576, height: 'content' },
   ],
-])('with a %s should return its size', (_, object, size) => {
-  expect(objectSize(object as BoardObject)).toEqual(size);
+])('with a %s should return its size', (_case, object, size) => {
+  expect(objectSize(object)).toEqual(size);
 });
 
 const addedLater = [
@@ -176,21 +202,21 @@ const addedLater = [
 it('with a shape from before some properties existed should read it with their defaults', () => {
   const complete = objectOf('shape', id);
   const props = Object.fromEntries(
-    Object.entries(complete.props).filter(([name]) => !addedLater.includes(name)),
+    Object.entries(propsOf(complete)).filter(([name]) => !addedLater.includes(name)),
   );
 
   expect(boardObjectSchema.parse({ ...complete, props })).toEqual(complete);
-  expect(completeObject({ ...complete, props } as BoardObject)).toEqual(complete);
+  expect(completeObject({ ...complete, props })).toEqual(complete);
 });
 
 it('OBJ-14 AK12: with a shape that kept the person of the note it has been should name them again', () => {
   const { props, ...shape } = objectOf('shape', id);
   const older = Object.fromEntries(
-    Object.entries(props).filter(([name]) => !addedLater.includes(name)),
+    Object.entries(propsOf({ props })).filter(([name]) => !addedLater.includes(name)),
   );
   const retained = { assignee: alice, format: 'wide' };
 
-  const complete = completeObject({ ...shape, props: older, retained } as unknown as BoardObject);
+  const complete = completeObject({ ...shape, props: older, retained });
 
   expect(complete.props).toMatchObject({ assignee: alice, textColor: 'ink' });
   expect(complete.retained).toEqual({ format: 'wide' });
@@ -234,11 +260,11 @@ it('with properties of a newer version should keep them when reading', () => {
 });
 
 it.each([
-  ['nine groups in each other', { groups: Array.from({ length: 9 }, (_, index) => testId(index)) }],
+  ['nine groups in each other', { groups: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(testId) }],
   ['the same group twice', { groups: [testId(1), testId(1)] }],
   ['a full turn', { rotation: 360 }],
   ['a turn to the left', { rotation: -1 }],
-])('with %s should not allow the change', (_, props) => {
+])('with %s should not allow the change', (_case, props) => {
   expect(isAllowedChange(objectOf('shape', id), props)).toBe(false);
 });
 
@@ -256,4 +282,16 @@ it('OBJ-12 AK2: with an address no browser understands should refuse the card, b
   expect(created).toBeNull();
   expect(isAllowedChange(objectOf('link_card', id), { url })).toBe(false);
   expect(boardObjectSchema.safeParse(saved).success).toBe(true);
+});
+
+it('with something a newer version keeps below an entry should read the board without it', () => {
+  const table = exampleObject('table', testId(1));
+  const newer = { ...table, props: { ...table.props, 'columns/x/y': { future: true } } };
+
+  const read = boardObjectSchema.parse(newer);
+
+  expect(read.props).toHaveProperty(['columns/x/y'], { future: true });
+  expect(read.kind === 'table' && entriesOf(read.props, 'columns')).toEqual(
+    entriesOf(table.props, 'columns'),
+  );
 });

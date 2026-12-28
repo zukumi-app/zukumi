@@ -1,4 +1,5 @@
-import type { CommentBody, Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { CommentBody } from '@zukumi/model/service';
 
 interface Mention {
   readonly start: number;

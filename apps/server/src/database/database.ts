@@ -65,8 +65,8 @@ export function createPool(databaseUrl: string): Pool {
     idle_in_transaction_session_timeout: 15_000,
     types: {
       // Numbers of entries stay far below the limit of exact integers.
-      getTypeParser: (type, format) =>
-        type === types.builtins.INT8 ? Number : (types.getTypeParser(type, format) as unknown),
+      getTypeParser: (type, format): unknown =>
+        type === types.builtins.INT8 ? Number : types.getTypeParser(type, format),
     },
   });
 }

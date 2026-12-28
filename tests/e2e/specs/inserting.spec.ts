@@ -169,6 +169,52 @@ test('ZFL-11 AK1: with a template searched for in the list should put it on the 
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('BAR-05 AK1: with nothing found to insert should say so in a place that screen readers already know', async ({
+  signIn,
+  baseURL,
+}) => {
+  const mira = await signIn('mira');
+  const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Nothing'));
+  await writeNotes(page, 'One');
+  await page.getByRole('button', { name: 'Insert more' }).click();
+  const list = page.getByRole('group', { name: 'Insert more' });
+  await list.getByRole('status').evaluate((place) => {
+    place.dataset['known'] = '';
+  });
+
+  await list.getByRole('searchbox', { name: 'Search' }).fill('zeppelin');
+
+  await expect(list.locator('[data-known]')).toHaveText('Nothing found for “zeppelin”.');
+});
+
+test('ZFL-11 AK1: with a template on its way from a slow server should say so and offer no other meanwhile', async ({
+  signIn,
+  baseURL,
+}) => {
+  const mira = await signIn('mira');
+  const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Slow'));
+  await writeNotes(page, 'One');
+  const { promise: isAllowed, resolve: allow } = Promise.withResolvers<undefined>();
+  await page.route('**/api/boards/*/templates/*', async (route) => {
+    await isAllowed;
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Insert more' }).click();
+  const list = page.getByRole('group', { name: 'Insert more' });
+  const chosen = list.getByRole('button', { name: 'Quarterly plan' });
+
+  await chosen.click();
+
+  await expect(list.getByRole('status')).toHaveText('Inserting “Quarterly plan” …');
+  await expect(chosen).toHaveAttribute('aria-busy', 'true');
+  await expect(list.getByRole('button', { name: 'Prepare a decision' })).toBeDisabled();
+  await expect(list.getByRole('button', { name: 'Table' })).toBeEnabled();
+  await expectAccessible(page);
+  allow(undefined);
+  await expect(list).toHaveCount(0);
+  await expect(page.getByText('Quarterly plan is on the board.')).toBeVisible();
+});
+
 test('ZFL-11 AK1, PER-11 AK1: with a block searched for among the commands should insert it', async ({
   signIn,
   baseURL,

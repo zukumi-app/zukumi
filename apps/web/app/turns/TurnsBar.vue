@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import type { Id, WorkshopPatch, WorkshopState } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { WorkshopPatch, WorkshopState } from '@zukumi/model/service';
 import { announce } from '~/announce/announcer';
 import { shuffled } from '~/notes/shuffled';
 import StripBar from '~/look/StripBar.vue';
+import StripButton from '~/look/StripButton.vue';
 import { usePersonName } from '~/people/use-person-name';
 import { useAttempt } from '~/workshop/use-attempt';
 import type { Workshop } from '~/workshop/use-workshop';
@@ -48,54 +50,25 @@ function change(next: WorkshopPatch['turns']): void {
         {{ text('turns.position', { number: turn.number, count: turn.count }) }}
       </p>
     </div>
-    <div v-if="mayControl" class="flex flex-wrap items-center justify-center gap-x-4">
+    <div v-if="mayControl" class="flex flex-wrap items-center justify-center gap-1">
       <template v-if="turn.next">
-        <button
-          type="button"
-          class="action"
-          :disabled="isBusy"
-          @click="change(nextTurn(turns) ?? undefined)"
-        >
+        <StripButton :disabled="isBusy" @click="change(nextTurn(turns) ?? undefined)">
           {{ text('turns.forth') }}
-        </button>
-        <button
-          type="button"
-          class="action"
-          :disabled="isBusy"
-          @click="change(skipTurn(turns) ?? undefined)"
-        >
+        </StripButton>
+        <StripButton :disabled="isBusy" @click="change(skipTurn(turns) ?? undefined)">
           {{ text('turns.skip') }}
-        </button>
-        <button
+        </StripButton>
+        <StripButton
           v-if="shuffleRest(turns, shuffled)"
-          type="button"
-          class="action"
           :disabled="isBusy"
           @click="change(shuffleRest(turns, shuffled) ?? undefined)"
         >
           {{ text('turns.shuffle') }}
-        </button>
+        </StripButton>
       </template>
-      <button type="button" class="action" :disabled="isBusy" @click="change(null)">
+      <StripButton :disabled="isBusy" @click="change(null)">
         {{ text('turns.end') }}
-      </button>
+      </StripButton>
     </div>
   </StripBar>
 </template>
-
-<style scoped>
-.action {
-  border-radius: var(--sr-rounded-sm);
-  font-size: var(--sr-typography-label-font-size);
-  font-weight: var(--sr-typography-label-font-weight);
-  min-block-size: 36px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-@media (pointer: coarse) {
-  .action {
-    min-block-size: 44px;
-  }
-}
-</style>

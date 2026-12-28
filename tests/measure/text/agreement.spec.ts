@@ -21,7 +21,7 @@ for (const zoom of [0.3, 1, 2.5]) {
         description: JSON.stringify({ ...geometry, ...pixels, case: textCase.name, zoom }),
       });
       expect(geometry.fieldLines).toEqual(geometry.engineLines);
-      if (textCase.lines) expect(geometry.fieldLines).toEqual(textCase.lines);
+      if (textCase.lines !== undefined) expect(geometry.fieldLines).toEqual(textCase.lines);
       expect(geometry.farthestEdge).toBeLessThanOrEqual(LARGEST_OFFSET);
       expect(pixels.farthestX).toBeLessThanOrEqual(largestOffset);
       expect(pixels.farthestY).toBeLessThanOrEqual(largestOffset);

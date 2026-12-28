@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import { commands } from '../commands';
 import type { BoardAction } from '../commands/command';
 import { matchesChord, type KeyInput } from '../commands/key-chord';
-import { actionFor as find, holdsRoom, isViewKey, shownKeys, type KeySituation } from './shortcuts';
+import { actionFor as find, holdsRoom, isViewKey, type KeySituation } from './shortcuts';
+import { shownKeys } from './shown-shortcuts';
 
 const canvas: KeySituation = {
   isMac: false,
@@ -216,27 +217,26 @@ it('ZFL-12 AK2: with AltGr and a digit should type instead of moving the view', 
 const mod = (isMac: boolean) => (isMac ? { metaKey: true } : ctrl);
 const alt = { altKey: true };
 
-/** What the keys of the list produce. Only the layouts differ, the action has to be the same. */
-function keysOf(layout: 'de' | 'en', isMac: boolean): [string, KeyInput][] {
-  const isGerman = layout === 'de';
-  const altOne = isMac ? '¡' : '1';
-  const altTwo = isMac ? (isGerman ? '“' : '™') : '2';
+const toolKeys: [string, KeyInput][] = [
+  ['select', press('v', { code: 'KeyV' })],
+  ['hand', press('h', { code: 'KeyH' })],
+  ['note', press('n', { code: 'KeyN' })],
+  ['comment', press('c', { code: 'KeyC' })],
+  ['text', press('t', { code: 'KeyT' })],
+  ['shape', press('s', { code: 'KeyS' })],
+  ['connector', press('l', { code: 'KeyL' })],
+  ['laser', press('L', { ...shift, code: 'KeyL' })],
+  ['pen', press('p', { code: 'KeyP' })],
+  ['marker', press('P', { ...shift, code: 'KeyP' })],
+  ['eraser', press('e', { code: 'KeyE' })],
+  ['frame', press('f', { code: 'KeyF' })],
+  ['map', press('m', { code: 'KeyM' })],
+  ['rectangle', press('r', { code: 'KeyR' })],
+  ['ellipse', press('o', { code: 'KeyO' })],
+];
+
+function editingKeys(isGerman: boolean, isMac: boolean): [string, KeyInput][] {
   return [
-    ['select', press('v', { code: 'KeyV' })],
-    ['hand', press('h', { code: 'KeyH' })],
-    ['note', press('n', { code: 'KeyN' })],
-    ['comment', press('c', { code: 'KeyC' })],
-    ['text', press('t', { code: 'KeyT' })],
-    ['shape', press('s', { code: 'KeyS' })],
-    ['connector', press('l', { code: 'KeyL' })],
-    ['laser', press('L', { ...shift, code: 'KeyL' })],
-    ['pen', press('p', { code: 'KeyP' })],
-    ['marker', press('P', { ...shift, code: 'KeyP' })],
-    ['eraser', press('e', { code: 'KeyE' })],
-    ['frame', press('f', { code: 'KeyF' })],
-    ['map', press('m', { code: 'KeyM' })],
-    ['rectangle', press('r', { code: 'KeyR' })],
-    ['ellipse', press('o', { code: 'KeyO' })],
     ['undo', press('z', { ...mod(isMac), code: isGerman ? 'KeyY' : 'KeyZ' })],
     ['redo', press('Z', { ...mod(isMac), ...shift, code: isGerman ? 'KeyY' : 'KeyZ' })],
     ['select_all', press('a', { ...mod(isMac), code: 'KeyA' })],
@@ -257,6 +257,14 @@ function keysOf(layout: 'de' | 'en', isMac: boolean): [string, KeyInput][] {
     ['delete', press('Backspace', { code: 'Backspace' })],
     ['open', press('Enter', { code: 'Enter' })],
     ['open', press('F2', { code: 'F2' })],
+  ];
+}
+
+function viewKeys(isGerman: boolean, isMac: boolean): [string, KeyInput][] {
+  const altOne = isMac ? '¡' : '1';
+  const altTwoOnMac = isGerman ? '“' : '™';
+  const altTwo = isMac ? altTwoOnMac : '2';
+  return [
     [
       'zoom_in',
       isGerman
@@ -280,6 +288,12 @@ function keysOf(layout: 'de' | 'en', isMac: boolean): [string, KeyInput][] {
     ['export', press('s', { ...mod(isMac), code: 'KeyS' })],
     ['print', press('p', { ...mod(isMac), code: 'KeyP' })],
   ];
+}
+
+/** What the keys of the list produce. Only the layouts differ, the action has to be the same. */
+function keysOf(layout: 'de' | 'en', isMac: boolean): [string, KeyInput][] {
+  const isGerman = layout === 'de';
+  return [...toolKeys, ...editingKeys(isGerman, isMac), ...viewKeys(isGerman, isMac)];
 }
 
 const systems = [

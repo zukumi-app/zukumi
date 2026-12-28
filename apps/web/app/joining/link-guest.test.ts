@@ -1,19 +1,21 @@
-import type { Me } from '@zukumi/model';
 import { beforeEach, expect, it, vi } from 'vitest';
 import * as routes from '../api/routes';
 import { forgetSession, startSession } from '../session/session';
 import { wayBackToBoard } from './link-guest';
+import { meOf, preferencesOf } from '../session/test-support';
 
 vi.mock('../api/routes');
 
 const targets = {
-  setLanguage: async () => undefined,
+  setLanguage: () => Promise.resolve(),
   setColorScheme: () => undefined,
   notKept: () => undefined,
 };
 
 async function signInWith(board: string | null): Promise<void> {
-  vi.mocked(routes.loadMe).mockResolvedValue({ board, preferences: { language: 'en' } } as Me);
+  vi.mocked(routes.loadMe).mockResolvedValue(
+    meOf({ board, preferences: preferencesOf({ language: 'en' }) }),
+  );
   await startSession(targets);
 }
 

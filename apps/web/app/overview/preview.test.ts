@@ -1,22 +1,11 @@
-import { emptyTextField, encodeStroke, kinds, type BoardObject } from '@zukumi/model';
+import { encodeStroke, type BoardObject, type PropsByKind, type AnyObjectOf } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
 import { previewItems, previewView } from './preview';
 
 function note(x: number, y: number, text = ''): BoardObject {
   const id = `${String(x)}/${String(y)}`;
-  const content = {
-    type: 'doc',
-    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
-  };
-  return {
-    id,
-    kind: 'note',
-    props: { ...kinds.note.defaults(), x, y, order: 'a' },
-    texts: { text: { ...emptyTextField(id), content } },
-    createdSeq: 1,
-    changedSeqs: {},
-  } as BoardObject;
+  return boardObject('note', { x, y, order: 'a' }, { id, text });
 }
 
 it('BRD-01 AK2: with a note should show its paper and one bar per line of text', () => {
@@ -51,13 +40,12 @@ it('with distant notes should show all of them', () => {
   expect(view).toEqual({ x: -1040, y: -40, width: 2280, height: 1080 });
 });
 
-function textObject(kind: 'text' | 'shape', props: object, text: string): BoardObject {
-  const base = note(0, 0, text);
-  return {
-    ...base,
-    kind,
-    props: { ...kinds[kind].defaults(), x: 0, y: 0, order: 'a', ...props },
-  } as BoardObject;
+function textObject<K extends 'text' | 'shape'>(
+  kind: K,
+  props: Partial<PropsByKind[K]>,
+  text: string,
+): AnyObjectOf<K> {
+  return boardObject(kind, props, { text });
 }
 
 it('BRD-01 AK2: with a text should be as high as its lines need', () => {
@@ -119,7 +107,7 @@ it.each([
       points: encodeStroke(points, corner),
     });
 
-    const [item] = previewItems([{ ...drawn, texts: {} } as BoardObject]);
+    const [item] = previewItems([{ ...drawn, texts: {} }]);
 
     expect(item).toMatchObject({ line: 'M100 50L140 80', stroke, fill: 'none' });
   },

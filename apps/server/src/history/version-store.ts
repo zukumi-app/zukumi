@@ -8,8 +8,8 @@ import {
   type BoardState,
   type Id,
   type Seq,
-  type VersionKind,
 } from '@zukumi/model';
+import type { VersionKind } from '@zukumi/model/service';
 import type { Database } from '../database/database.ts';
 
 export interface StoredVersion {

@@ -1,7 +1,7 @@
 /// <reference lib="esnext.typedarrays" />
 import * as Y from 'yjs';
-import { type OpenText, type TextMerger, type TextRefusal } from '../apply.ts';
-import { type Base64 } from '../base.ts';
+import type { OpenText, TextMerger, TextRefusal } from '../apply.ts';
+import type { Base64 } from '../base.ts';
 import { limits } from '../limits.ts';
 import { plainText, type TextField } from '../rich-text.ts';
 import {
@@ -14,11 +14,13 @@ import {
   textFragment,
   withState,
 } from './document.ts';
-import { countedDoc, Effort, Siblings } from './effort.ts';
+import { countedDoc } from './counted-doc.ts';
+import { Effort } from './effort.ts';
 import { isKnownAttribute, isKnownFormat } from './format.ts';
+import { Siblings } from './siblings.ts';
 
 export const yjsTextMerger: TextMerger = {
-  begin() {
+  begin(): ReturnType<TextMerger['begin']> {
     const effort = new Effort();
     return { open: (field) => new CheckedText(field, effort) };
   },

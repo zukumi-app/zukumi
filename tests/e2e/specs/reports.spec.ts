@@ -11,6 +11,8 @@ import {
 import { expectAccessible, overflow } from '../fixtures.ts';
 import { createBoard, giveRight, idOf, test, type DemoKey } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { answerOf, objectsIn } from '../answers.ts';
+import { isRecord } from '../../../scripts/json.ts';
 
 const menuButton = (page: Page) =>
   page.getByRole('banner').getByRole('button', { name: /^Workshop/ });
@@ -79,7 +81,7 @@ if (needsServer) {
   ) {
     const [mira, emil] = await Promise.all([signIn('mira'), signIn('emil')]);
     const board = await createBoard(mira, baseURL, 'Tool wall');
-    await giveRight(mira, baseURL, board, await idOf(emil), 'view');
+    await giveRight(mira, { baseURL, board, person: await idOf(emil), right: 'view' });
     const host = await openBoardPage(mira, board);
     await writeNotes(host, 'Rude words');
     // Whoever may only view has no tools, so the page is ready as soon as the note is there.
@@ -259,7 +261,8 @@ if (needsServer) {
     // As after a round without names, which takes much longer to get.
     await page.route(`**/api/boards/${board}/document`, async (route) => {
       const response = await route.fetch();
-      const { objects, ...stand } = (await response.json()) as { objects: { props: object }[] };
+      const stand = await answerOf(response, isRecord);
+      const objects = await objectsIn(response);
       const unsigned = objects.map((object) => ({
         ...object,
         props: { ...object.props, author: null },

@@ -1,7 +1,7 @@
-import { type InkColor, type PaperColor } from './colors.ts';
-import { type ObjectKind } from './kinds/index.ts';
-import { type ShapeProps } from './kinds/shape.ts';
-import { isAllowedChange } from './object-changes.ts';
+import type { InkColor, PaperColor } from './colors.ts';
+import type { ObjectKind } from './kinds/index.ts';
+import type { ShapeProps } from './kinds/shape.ts';
+import { isAllowedChange } from './known-names.ts';
 import { propsOf, type BoardObject } from './objects.ts';
 
 /** Look of an object that others can take over. Neither text nor measures belong to it. */

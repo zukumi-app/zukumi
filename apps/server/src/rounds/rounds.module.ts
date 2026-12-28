@@ -9,7 +9,7 @@ import { WorkshopModule } from '../workshop/workshop.module.ts';
 import { HiddenNotes } from './hidden-notes.ts';
 import { LateNotes } from './late-notes.ts';
 import { LiveRounds } from './live-rounds.ts';
-import { Reveals } from './reveals.ts';
+import { Reveals, revealsNeeds } from './reveals.ts';
 import { RoundGuard } from './round-guard.ts';
 import { RoundSteeringModule } from './round-steering.module.ts';
 import { RoundsController } from './rounds.controller.ts';
@@ -26,6 +26,6 @@ import { RoundsController } from './rounds.controller.ts';
     WorkshopModule,
   ],
   controllers: [RoundsController],
-  providers: [HiddenNotes, LateNotes, LiveRounds, Reveals, RoundGuard],
+  providers: [revealsNeeds, HiddenNotes, LateNotes, LiveRounds, Reveals, RoundGuard],
 })
 export class RoundsModule {}

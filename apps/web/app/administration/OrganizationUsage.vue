@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { fillLevel, type OrganizationUsage } from '@zukumi/model';
+import { fillLevel, type OrganizationUsage } from '@zukumi/model/service';
 import { loadOrganizationUsage } from './routes';
 
 /** How much of the room for images the whole organisation uses. */
@@ -12,8 +12,11 @@ const level = computed(() => (usage.value === null ? 'free' : fillLevel(usage.va
 const share = computed(() => {
   if (usage.value === null) return '';
   const { used, limit } = usage.value.megabytes;
-  const { format } = new Intl.NumberFormat(formats.value, { maximumFractionDigits: 0 });
-  return text('administration.usage.share', { used: format(used), limit: format(limit) });
+  const numbers = new Intl.NumberFormat(formats.value, { maximumFractionDigits: 0 });
+  return text('administration.usage.share', {
+    used: numbers.format(used),
+    limit: numbers.format(limit),
+  });
 });
 
 async function load(): Promise<void> {

@@ -1,4 +1,4 @@
-import type { BoardObject, DocumentView } from '@zukumi/model';
+import type { DocumentView } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { computed, shallowRef } from 'vue';
 import { boardObject, viewOf } from '../board/test-support';
@@ -62,7 +62,7 @@ it('ZFL-09 AK2: with the protected object taken out should let the frame go', ()
   shown.value = viewOf(outer, inner, {
     ...note,
     props: { ...note.props, parent: null },
-  } as BoardObject);
+  });
 
   expect([before, isAnchored(outer)]).toEqual([true, false]);
 });
@@ -101,7 +101,7 @@ it('Q-02: with every object asked about should go through the board once', () =>
     },
   });
 
-  frames.forEach(isAnchored);
+  for (const frame of frames) isAnchored(frame);
 
   expect(rounds).toBe(1);
 });

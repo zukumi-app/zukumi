@@ -2,13 +2,13 @@ import type { Id } from '@zukumi/model';
 
 /** Undo steps that survive a reload of the page. */
 export interface HistoryStore {
-  read(): string | undefined;
+  read: () => string | undefined;
   /** Asks for the steps a little later, with the number of operations there is room for. */
-  write(serialize: (most: number) => string): void;
+  write: (serialize: (most: number) => string) => void;
   /** The same at once, for when what is stored so far must not stay a moment longer. */
-  writeNow(serialize: (most: number) => string): void;
+  writeNow: (serialize: (most: number) => string) => void;
   /** Stores what still waits. */
-  close(): void;
+  close: () => void;
 }
 
 /** Storing takes long after large changes, so whatever happens meanwhile is stored together. */

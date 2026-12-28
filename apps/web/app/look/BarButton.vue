@@ -3,15 +3,19 @@ import type { KeyCap } from '~/look/key-cap';
 import { vTip } from './tip';
 import { useTooltipSide } from './tooltip-side';
 
-defineOptions({ inheritAttrs: false });
-
 /** Button of a floating bar. The name appears as a tooltip together with its shortcut. */
-const {
-  label,
-  keys = [],
-  pressed = undefined,
-  disabled = false,
-} = defineProps<{ label: string; keys?: KeyCap[]; pressed?: boolean; disabled?: boolean }>();
+withDefaults(
+  defineProps<{
+    label: string;
+    keys?: KeyCap[];
+    pressed?: boolean | undefined;
+    disabled?: boolean;
+  }>(),
+  { keys: () => [], pressed: undefined },
+);
+
+defineOptions({ inheritAttrs: false });
+defineSlots<{ default?: () => unknown }>();
 
 const side = useTooltipSide();
 </script>
@@ -33,14 +37,14 @@ const side = useTooltipSide();
 <style scoped>
 /* A bar with sizes of its own hands them down. */
 .bar-button {
-  block-size: var(--bar-control, var(--sr-component-icon-button-size));
-  min-inline-size: var(--bar-control, var(--sr-component-icon-button-size));
+  block-size: var(--bar-control, var(--zk-component-icon-button-size));
+  min-inline-size: var(--bar-control, var(--zk-component-icon-button-size));
 }
 
 @media (pointer: coarse) {
   .bar-button {
-    block-size: 44px;
-    min-inline-size: 44px;
+    block-size: max(44px, var(--bar-control, 0px));
+    min-inline-size: max(44px, var(--bar-control, 0px));
   }
 }
 </style>

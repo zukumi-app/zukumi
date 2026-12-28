@@ -1,14 +1,5 @@
-import type {
-  AuthorDisplay,
-  BoardView,
-  ExportRight,
-  Id,
-  Language,
-  ModerationMode,
-  Right,
-  Seq,
-  VisitedView,
-} from '@zukumi/model';
+import type { ExportRight, Id, Language, Right, Seq } from '@zukumi/model';
+import type { AuthorDisplay, BoardView, ModerationMode, VisitedView } from '@zukumi/model/service';
 import type { ColumnType, Generated } from 'kysely';
 
 export interface WorkspaceTables {

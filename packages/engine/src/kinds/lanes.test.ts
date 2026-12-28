@@ -1,4 +1,4 @@
-import { emptyTextField, type BoardObject, type LanesProps } from '@zukumi/model';
+import { emptyTextField, type BoardObject, type LanesProps, type TextField } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import { Scene } from '../scene/scene.ts';
 import { richText, TestDocument, testMeasure, testObject } from '../test-support.ts';
@@ -15,12 +15,11 @@ function lanes(props: Partial<LanesProps> = {}, texts: Texts = {}): BoardObject 
     'lanes/three': { rank: 'V00003', size: 200 },
     ...props,
   });
-  const fields = Object.entries(texts).map(([field, text]) => [
+  const fields = Object.entries(texts).map(([field, text]): [string, TextField] => [
     field,
     { ...emptyTextField('l'), content: richText(text) },
   ]);
-  const all = { ...object.texts, ...(Object.fromEntries(fields) as BoardObject['texts']) };
-  return { ...object, texts: all };
+  return { ...object, texts: { ...object.texts, ...Object.fromEntries(fields) } };
 }
 
 function sceneOf(...objects: BoardObject[]) {

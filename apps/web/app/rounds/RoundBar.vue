@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Id } from '@zukumi/model';
+import StripButton from '~/look/StripButton.vue';
 import { noteTotals } from './note-totals';
 import type { RoundMoment } from './round-moment';
 import type { RoundProgress } from './use-board-round';
@@ -49,7 +50,7 @@ const promises = computed(() => {
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+  <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
     <!-- Screen readers hear every phase once, not every second. -->
     <p v-if="status" aria-live="off" class="text-title tabular-nums">{{ status }}</p>
     <!-- Takes its room before the first report, so that no button moves away under the pointer. -->
@@ -59,33 +60,25 @@ const promises = computed(() => {
     <p v-if="isWriting" class="text-small tabular-nums" :class="{ invisible: !progress }">
       {{ text('rounds.notes', { count: noteCount }) }}
     </p>
-    <button
-      type="button"
-      class="control"
-      :aria-expanded="isOpen"
-      :aria-controls="details"
-      @click="isOpen = !isOpen"
-    >
-      {{ text('rounds.details') }}
-    </button>
-    <button
-      v-if="mayControl && moment.phase === 'countdown'"
-      type="button"
-      class="control"
-      :disabled="isBusy"
-      @click="emit('continue')"
-    >
-      {{ text('rounds.goOn') }}
-    </button>
-    <button
-      v-if="mayWrite && moment.phase === 'running'"
-      type="button"
-      class="control"
-      :disabled="isBusy"
-      @click="emit('done', !isDone)"
-    >
-      {{ text(isDone ? 'rounds.notDone' : 'rounds.done') }}
-    </button>
+    <div class="flex flex-wrap items-center justify-center gap-1">
+      <StripButton :aria-expanded="isOpen" :aria-controls="details" @click="isOpen = !isOpen">
+        {{ text('rounds.details') }}
+      </StripButton>
+      <StripButton
+        v-if="mayControl && moment.phase === 'countdown'"
+        :disabled="isBusy"
+        @click="emit('continue')"
+      >
+        {{ text('rounds.goOn') }}
+      </StripButton>
+      <StripButton
+        v-if="mayWrite && moment.phase === 'running'"
+        :disabled="isBusy"
+        @click="emit('done', !isDone)"
+      >
+        {{ text(isDone ? 'rounds.notDone' : 'rounds.done') }}
+      </StripButton>
+    </div>
     <div v-show="isOpen" :id="details" class="w-full text-small">
       <p v-for="promise in promises" :key="promise">{{ promise }}</p>
       <!-- A part of the board has a frame around it, the whole board has nothing to see. -->
@@ -102,25 +95,3 @@ const promises = computed(() => {
     </div>
   </div>
 </template>
-
-<style scoped>
-.control {
-  border-radius: var(--sr-rounded-sm);
-  font-size: var(--sr-typography-label-font-size);
-  font-weight: var(--sr-typography-label-font-weight);
-  min-block-size: 36px;
-  padding-inline: 10px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.control:disabled {
-  text-decoration: none;
-}
-
-@media (pointer: coarse) {
-  .control {
-    min-block-size: 44px;
-  }
-}
-</style>

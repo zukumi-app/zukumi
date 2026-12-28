@@ -1,4 +1,5 @@
-import type { Id, OwnVotes, VoteRules } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { OwnVotes, VoteRules } from '@zukumi/model/service';
 
 export type Refusal = 'none_left' | 'object_full' | 'none_given';
 

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { AgendaStep, Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { AgendaStep } from '@zukumi/model/service';
 
 type Activity = AgendaStep['activity'];
 

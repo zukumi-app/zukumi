@@ -1,7 +1,7 @@
 import { standaloneCopies } from './copies.ts';
 import { objectRect } from './geometry/object-geometry.ts';
 import { layerOrder } from './layers.ts';
-import { type BoardObject, type BoardState } from './objects.ts';
+import type { BoardObject, BoardState } from './objects.ts';
 
 /** Half of a common screen at 100 %. The preview shows two by two of these cells. */
 const cell = { width: 800, height: 500 } as const;

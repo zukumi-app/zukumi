@@ -1,15 +1,10 @@
 import { sides, type PathCommand, type Point, type Rect, type Side } from '@zukumi/model';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import { contains, grow, intersects, rectBetween } from '../geometry.ts';
-import {
-  bendPoint,
-  bendTowards,
-  distanceToRoute,
-  routeConnector,
-  touches,
-  type RouteInput,
-} from './route.ts';
+import { bendPoint, bendTowards, distanceToRoute, routeConnector, touches } from './route.ts';
+import type { RouteInput } from './route-input.ts';
+import { range } from '../range.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -79,7 +74,8 @@ const objects = fc
 const crowdedBoard = fc
   .record({ objects, startSide: fc.constantFrom(...sides), endSide: fc.constantFrom(...sides) })
   .map(({ objects: rects, startSide, endSide }) => {
-    const [first, last] = [rects[0], rects[24]] as [Rect, Rect];
+    const [first, last] = [rects[0], rects[24]];
+    if (first === undefined || last === undefined) throw new Error('There are 25 objects');
     const obstacles = rects.slice(1, 24);
     const ends = { start: middleOf(first, startSide), end: middleOf(last, endSide) };
     return { targets: [first, last], input: input({ ...ends, startSide, endSide, obstacles }) };
@@ -111,283 +107,279 @@ describe('straight and curved', () => {
   });
 });
 
-describe('right angles', () => {
-  it('OBJ-04 AK1: with ends at the same height should be a straight line', () => {
-    const path = routeConnector(input({ end: { x: 300, y: 0 } }));
+it('OBJ-04 AK1: with ends at the same height should be a straight line', () => {
+  const path = routeConnector(input({ end: { x: 300, y: 0 } }));
 
-    expect(path).toEqual([
-      ['M', 0, 0],
-      ['L', 300, 0],
-    ]);
-  });
-
-  it('OBJ-04 AK1: with ends at different heights should bend halfway, with round corners', () => {
-    expect(stops(routeConnector(input()))).toEqual([
-      { x: 0, y: 0 },
-      { x: 140, y: 0 },
-      { x: 150, y: 10 },
-      { x: 150, y: 190 },
-      { x: 160, y: 200 },
-      { x: 300, y: 200 },
-    ]);
-  });
-
-  it('OBJ-04 AK1: with the ends swapped should bend at the same place', () => {
-    const swapped = { start: { x: 300, y: 200 }, startSide: 'left', end: { x: 0, y: 0 } } as const;
-
-    const path = routeConnector(input({ ...swapped, endSide: 'right' }));
-
-    expect(stops(path)).toEqual(stops(routeConnector(input())).reverse());
-  });
-
-  it('OBJ-04 AK1: with sides facing away from each other should still use these sides', () => {
-    const path = routeConnector(
-      input({ startSide: 'left', end: { x: 300, y: 0 }, endSide: 'right' }),
-    );
-
-    const xs = stops(path).map(({ x }) => x);
-    expect([Math.min(...xs), Math.max(...xs)]).toEqual([-18, 318]);
-  });
-
-  it('OBJ-04 AK1: with an object in between should keep a distance of 18', () => {
-    const obstacle = { x: 120, y: -50, width: 60, height: 80 };
-
-    const path = routeConnector(input({ end: { x: 300, y: 0 }, obstacles: [obstacle] }));
-
-    const lowerCorners = [
-      { x: 120, y: 30 },
-      { x: 180, y: 30 },
-    ];
-    expect(crossed(path, [obstacle])).toEqual([]);
-    expect(lowerCorners.map((corner) => distanceToRoute(path, corner))).toEqual([18, 18]);
-  });
-
-  it('OBJ-04 AK1: with an object just beside the direct way should make room for it', () => {
-    const beside = { x: 100, y: -105, width: 100, height: 100 };
-
-    const path = routeConnector(input({ end: { x: 300, y: 0 }, obstacles: [beside] }));
-
-    expect(Math.max(...stops(path).map(({ y }) => y))).toBe(13);
-  });
-
-  it('OBJ-04 AK1: with a narrow gap between objects should run through its middle', () => {
-    const above = { x: 100, y: -200, width: 100, height: 190 };
-    const below = { x: 100, y: 10, width: 100, height: 190 };
-
-    const path = routeConnector(input({ end: { x: 300, y: 0 }, obstacles: [above, below] }));
-
-    expect(path).toHaveLength(2);
-  });
-
-  it('OBJ-04 AK1: with touching objects should not run along their seam', () => {
-    const above = { x: 100, y: -200, width: 100, height: 200 };
-    const below = { x: 100, y: 0, width: 100, height: 200 };
-
-    const path = routeConnector(input({ end: { x: 300, y: 0 }, obstacles: [above, below] }));
-
-    expect(Math.max(...stops(path).map(({ y }) => Math.abs(y)))).toBeGreaterThan(200);
-  });
-
-  it('OBJ-04 AK1: with any crowded board should cross no obstacle', () => {
-    fc.assert(
-      fc.property(crowdedBoard, ({ input: crowded }) => {
-        expect(crossed(routeConnector(crowded), crowded.obstacles)).toEqual([]);
-      }),
-      { seed, numRuns: 200 },
-    );
-  });
-
-  it('OBJ-04 AK1: with the connected objects among the obstacles should go around them', () => {
-    fc.assert(
-      fc.property(crowdedBoard, ({ targets, input: crowded }) => {
-        const obstacles = [...crowded.obstacles.slice(0, 22), ...targets];
-        const path = routeConnector({ ...crowded, obstacles });
-        expect(crossed(path, obstacles)).toEqual([]);
-      }),
-      { seed, numRuns: 200 },
-    );
-  });
-
-  it('OBJ-04 AK3: with the objects at both ends on a crowded board should cross nothing and end where it should', () => {
-    fc.assert(
-      fc.property(crowdedBoard, ({ targets: [startRect, endRect], input: crowded }) => {
-        const path = routeConnector({
-          ...crowded,
-          startRect: startRect ?? null,
-          endRect: endRect ?? null,
-        });
-        const points = stops(path);
-        const lines = pieces(path).filter((_, index) => path[index + 1]?.[0] === 'L');
-        expect(crossed(path, crowded.obstacles)).toEqual([]);
-        expect([points[0], points.at(-1)]).toEqual([crowded.start, crowded.end]);
-        expect(lines.every(({ width, height }) => width < 1e-9 || height < 1e-9)).toBe(true);
-      }),
-      { seed, numRuns: 400 },
-    );
-  });
-
-  it('OBJ-04 AK1: with any crowded board should connect both ends with level pieces only', () => {
-    fc.assert(
-      fc.property(crowdedBoard, ({ input: crowded }) => {
-        const path = routeConnector(crowded);
-        const points = stops(path);
-        const lines = pieces(path).filter((_, index) => path[index + 1]?.[0] === 'L');
-        expect([points[0], points.at(-1)]).toEqual([crowded.start, crowded.end]);
-        expect(lines.every(({ width, height }) => width === 0 || height === 0)).toBe(true);
-      }),
-      { seed },
-    );
-  });
-
-  it('OBJ-04 AK3: with the same objects in another order should give the same way', () => {
-    fc.assert(
-      fc.property(crowdedBoard, ({ input: crowded }) => {
-        const reversed = { ...crowded, obstacles: crowded.obstacles.toReversed() };
-        expect(routeConnector(reversed)).toEqual(routeConnector(crowded));
-      }),
-      { seed },
-    );
-  });
-
-  it('OBJ-04 AK1: with more objects than it considers should avoid those on the way', () => {
-    const aside = Array.from({ length: 40 }, (_, index) => ({
-      x: index * 7,
-      y: -80,
-      width: 5,
-      height: 5,
-    }));
-    const between = { x: 120, y: -30, width: 60, height: 60 };
-
-    const path = routeConnector(input({ end: { x: 300, y: 0 }, obstacles: [...aside, between] }));
-
-    expect(crossed(path, [between])).toEqual([]);
-  });
-
-  it('with a free end should arrive from any direction with the fewest bends', () => {
-    const path = routeConnector(input({ endSide: null }));
-
-    expect(path.filter(([type]) => type === 'C')).toHaveLength(1);
-  });
-
-  it('with an enclosed end should still connect both ends', () => {
-    const walls = [
-      { x: 200, y: 100, width: 200, height: 20 },
-      { x: 200, y: 280, width: 200, height: 20 },
-      { x: 200, y: 100, width: 20, height: 200 },
-      { x: 380, y: 100, width: 20, height: 200 },
-    ];
-
-    const points = stops(routeConnector(input({ obstacles: walls })));
-
-    expect([points[0], points.at(-1)]).toEqual([
-      { x: 0, y: 0 },
-      { x: 300, y: 200 },
-    ]);
-  });
-
-  it('with an object that covers one end should take the way as if it were not there', () => {
-    const cover = { x: 270, y: 150, width: 60, height: 100 };
-
-    const path = routeConnector(input({ obstacles: [cover] }));
-
-    expect(path).toEqual(routeConnector(input()));
-  });
-
-  it('with an object that covers one end should still avoid the others', () => {
-    const cover = { x: 270, y: 150, width: 60, height: 100 };
-    const between = { x: 120, y: 60, width: 60, height: 80 };
-
-    const path = routeConnector(input({ obstacles: [cover, between] }));
-
-    expect(crossed(path, [cover, between])).toEqual([cover]);
-  });
-
-  it('with both ends at the same point should not fail', () => {
-    const free = { startSide: null, endSide: null };
-
-    const path = routeConnector(input({ ...free, end: { x: 0, y: 0 } }));
-
-    expect(stops(path)).toEqual([
-      { x: 0, y: 0 },
-      { x: 0, y: 0 },
-    ]);
-  });
+  expect(path).toEqual([
+    ['M', 0, 0],
+    ['L', 300, 0],
+  ]);
 });
 
-describe('bending', () => {
-  it('OBJ-04 AK1: with a bend should move the middle piece and keep both ends', () => {
-    expect(stops(routeConnector(input({ bend: 40 })))).toEqual([
-      { x: 0, y: 0 },
-      { x: 180, y: 0 },
-      { x: 190, y: 10 },
-      { x: 190, y: 190 },
-      { x: 200, y: 200 },
-      { x: 300, y: 200 },
-    ]);
-  });
+it('OBJ-04 AK1: with ends at different heights should bend halfway, with round corners', () => {
+  expect(stops(routeConnector(input()))).toEqual([
+    { x: 0, y: 0 },
+    { x: 140, y: 0 },
+    { x: 150, y: 10 },
+    { x: 150, y: 190 },
+    { x: 160, y: 200 },
+    { x: 300, y: 200 },
+  ]);
+});
 
-  it('OBJ-04 AK1: with a connector that is one straight piece should leave both objects as before', () => {
-    const level = input({ end: { x: 300, y: 0 }, bend: 50 });
+it('OBJ-04 AK1: with the ends swapped should bend at the same place', () => {
+  const swapped = { start: { x: 300, y: 200 }, startSide: 'left', end: { x: 0, y: 0 } } as const;
 
-    const path = routeConnector(level);
+  const path = routeConnector(input({ ...swapped, endSide: 'right' }));
 
-    // Both ends keep their direction for a short way, and the piece between them moves down.
-    expect(stops(path).slice(0, 2)).toEqual([
-      { x: 0, y: 0 },
-      { x: 9, y: 0 },
-    ]);
-    expect(bendPoint(level)).toEqual({ x: 150, y: 50 });
-    expect(distanceToRoute(path, { x: 150, y: 50 })).toBe(0);
-  });
+  expect(stops(path)).toEqual(stops(routeConnector(input())).reverse());
+});
 
-  it('OBJ-04 AK1: with a straight route should ignore the bend', () => {
-    const straight = input({ route: 'straight' });
-
-    expect(routeConnector({ ...straight, bend: 80 })).toEqual(routeConnector(straight));
-    expect(bendTowards(straight, { x: 10, y: 90 })).toBe(0);
-  });
-
-  it('OBJ-04 AK1: with a curve should move its middle exactly by the bend', () => {
-    const curved = input({ route: 'curved', end: { x: 300, y: 0 } });
-
-    expect(bendPoint(curved)).toEqual({ x: 150, y: 0 });
-    expect(bendPoint({ ...curved, bend: 60 })).toEqual({ x: 150, y: 60 });
-  });
-
-  it.each(['curved', 'elbow'] as const)(
-    'OBJ-04 AK1: with a %s route that is bent already should count from the way without a bend',
-    (route) => {
-      const point = { x: 170, y: 260 };
-
-      expect(bendTowards(input({ route, bend: 90 }), point)).toBe(
-        bendTowards(input({ route }), point),
-      );
-    },
+it('OBJ-04 AK1: with sides facing away from each other should still use these sides', () => {
+  const path = routeConnector(
+    input({ startSide: 'left', end: { x: 300, y: 0 }, endSide: 'right' }),
   );
 
-  it('OBJ-04 AK1: with any point should bend the middle until it is level with it', () => {
-    const route = fc.constantFrom<RouteInput['route'][]>('curved', 'elbow');
-    const coordinate = fc.integer({ min: -900, max: 900 });
-    const place = fc.record({ x: coordinate, y: coordinate });
-    fc.assert(
-      fc.property(crowdedBoard, route, place, ({ input: crowded }, chosen, point) => {
-        const unbent = { ...crowded, route: chosen };
-        const bend = bendTowards(unbent, point);
-        const result = { ...unbent, bend };
-        const handle = bendPoint(result);
+  const xs = stops(path).map(({ x }) => x);
+  expect([Math.min(...xs), Math.max(...xs)]).toEqual([-18, 318]);
+});
 
-        // The handle lies on the drawn line, and dragging it nowhere changes nothing.
-        expect(distanceToRoute(routeConnector(result), handle)).toBeLessThan(0.25);
-        expect(bendTowards(unbent, handle)).toBeCloseTo(bend, 6);
-        const [first, last] = [
-          stops(routeConnector(result)).at(0),
-          stops(routeConnector(result)).at(-1),
-        ];
-        expect([first, last]).toEqual([crowded.start, crowded.end]);
-      }),
-      { seed, numRuns: 300 },
+it('OBJ-04 AK1: with an object in between should keep a distance of 18', () => {
+  const obstacle = { x: 120, y: -50, width: 60, height: 80 };
+
+  const path = routeConnector(input({ end: { x: 300, y: 0 }, obstacles: [obstacle] }));
+
+  const lowerCorners = [
+    { x: 120, y: 30 },
+    { x: 180, y: 30 },
+  ];
+  expect(crossed(path, [obstacle])).toEqual([]);
+  expect(lowerCorners.map((corner) => distanceToRoute(path, corner))).toEqual([18, 18]);
+});
+
+it('OBJ-04 AK1: with an object just beside the direct way should make room for it', () => {
+  const beside = { x: 100, y: -105, width: 100, height: 100 };
+
+  const path = routeConnector(input({ end: { x: 300, y: 0 }, obstacles: [beside] }));
+
+  expect(Math.max(...stops(path).map(({ y }) => y))).toBe(13);
+});
+
+it('OBJ-04 AK1: with a narrow gap between objects should run through its middle', () => {
+  const above = { x: 100, y: -200, width: 100, height: 190 };
+  const below = { x: 100, y: 10, width: 100, height: 190 };
+
+  const path = routeConnector(input({ end: { x: 300, y: 0 }, obstacles: [above, below] }));
+
+  expect(path).toHaveLength(2);
+});
+
+it('OBJ-04 AK1: with touching objects should not run along their seam', () => {
+  const above = { x: 100, y: -200, width: 100, height: 200 };
+  const below = { x: 100, y: 0, width: 100, height: 200 };
+
+  const path = routeConnector(input({ end: { x: 300, y: 0 }, obstacles: [above, below] }));
+
+  expect(Math.max(...stops(path).map(({ y }) => Math.abs(y)))).toBeGreaterThan(200);
+});
+
+it('OBJ-04 AK1: with any crowded board should cross no obstacle', async () => {
+  await fc.assert(
+    fc.property(crowdedBoard, ({ input: crowded }) => {
+      expect(crossed(routeConnector(crowded), crowded.obstacles)).toEqual([]);
+    }),
+    { seed, numRuns: 200 },
+  );
+});
+
+it('OBJ-04 AK1: with the connected objects among the obstacles should go around them', async () => {
+  await fc.assert(
+    fc.property(crowdedBoard, ({ targets, input: crowded }) => {
+      const obstacles = [...crowded.obstacles.slice(0, 22), ...targets];
+      const path = routeConnector({ ...crowded, obstacles });
+      expect(crossed(path, obstacles)).toEqual([]);
+    }),
+    { seed, numRuns: 200 },
+  );
+});
+
+it('OBJ-04 AK3: with the objects at both ends on a crowded board should cross nothing and end where it should', async () => {
+  await fc.assert(
+    fc.property(crowdedBoard, ({ targets: [startRect, endRect], input: crowded }) => {
+      const path = routeConnector({
+        ...crowded,
+        startRect: startRect ?? null,
+        endRect: endRect ?? null,
+      });
+      const points = stops(path);
+      const lines = pieces(path).filter((...[, index]) => path[index + 1]?.[0] === 'L');
+      expect(crossed(path, crowded.obstacles)).toEqual([]);
+      expect([points[0], points.at(-1)]).toEqual([crowded.start, crowded.end]);
+      expect(lines.every(({ width, height }) => width < 1e-9 || height < 1e-9)).toBe(true);
+    }),
+    { seed, numRuns: 400 },
+  );
+});
+
+it('OBJ-04 AK1: with any crowded board should connect both ends with level pieces only', async () => {
+  await fc.assert(
+    fc.property(crowdedBoard, ({ input: crowded }) => {
+      const path = routeConnector(crowded);
+      const points = stops(path);
+      const lines = pieces(path).filter((...[, index]) => path[index + 1]?.[0] === 'L');
+      expect([points[0], points.at(-1)]).toEqual([crowded.start, crowded.end]);
+      expect(lines.every(({ width, height }) => width === 0 || height === 0)).toBe(true);
+    }),
+    { seed },
+  );
+});
+
+it('OBJ-04 AK3: with the same objects in another order should give the same way', async () => {
+  await fc.assert(
+    fc.property(crowdedBoard, ({ input: crowded }) => {
+      const reversed = { ...crowded, obstacles: crowded.obstacles.toReversed() };
+      expect(routeConnector(reversed)).toEqual(routeConnector(crowded));
+    }),
+    { seed },
+  );
+});
+
+it('OBJ-04 AK1: with more objects than it considers should avoid those on the way', () => {
+  const aside = range(40).map((index) => ({
+    x: index * 7,
+    y: -80,
+    width: 5,
+    height: 5,
+  }));
+  const between = { x: 120, y: -30, width: 60, height: 60 };
+
+  const path = routeConnector(input({ end: { x: 300, y: 0 }, obstacles: [...aside, between] }));
+
+  expect(crossed(path, [between])).toEqual([]);
+});
+
+it('with a free end should arrive from any direction with the fewest bends', () => {
+  const path = routeConnector(input({ endSide: null }));
+
+  expect(path.filter(([type]) => type === 'C')).toHaveLength(1);
+});
+
+it('with an enclosed end should still connect both ends', () => {
+  const walls = [
+    { x: 200, y: 100, width: 200, height: 20 },
+    { x: 200, y: 280, width: 200, height: 20 },
+    { x: 200, y: 100, width: 20, height: 200 },
+    { x: 380, y: 100, width: 20, height: 200 },
+  ];
+
+  const points = stops(routeConnector(input({ obstacles: walls })));
+
+  expect([points[0], points.at(-1)]).toEqual([
+    { x: 0, y: 0 },
+    { x: 300, y: 200 },
+  ]);
+});
+
+it('with an object that covers one end should take the way as if it were not there', () => {
+  const cover = { x: 270, y: 150, width: 60, height: 100 };
+
+  const path = routeConnector(input({ obstacles: [cover] }));
+
+  expect(path).toEqual(routeConnector(input()));
+});
+
+it('with an object that covers one end should still avoid the others', () => {
+  const cover = { x: 270, y: 150, width: 60, height: 100 };
+  const between = { x: 120, y: 60, width: 60, height: 80 };
+
+  const path = routeConnector(input({ obstacles: [cover, between] }));
+
+  expect(crossed(path, [cover, between])).toEqual([cover]);
+});
+
+it('with both ends at the same point should not fail', () => {
+  const free = { startSide: null, endSide: null };
+
+  const path = routeConnector(input({ ...free, end: { x: 0, y: 0 } }));
+
+  expect(stops(path)).toEqual([
+    { x: 0, y: 0 },
+    { x: 0, y: 0 },
+  ]);
+});
+
+it('OBJ-04 AK1: with a bend should move the middle piece and keep both ends', () => {
+  expect(stops(routeConnector(input({ bend: 40 })))).toEqual([
+    { x: 0, y: 0 },
+    { x: 180, y: 0 },
+    { x: 190, y: 10 },
+    { x: 190, y: 190 },
+    { x: 200, y: 200 },
+    { x: 300, y: 200 },
+  ]);
+});
+
+it('OBJ-04 AK1: with a connector that is one straight piece should leave both objects as before', () => {
+  const level = input({ end: { x: 300, y: 0 }, bend: 50 });
+
+  const path = routeConnector(level);
+
+  // Both ends keep their direction for a short way, and the piece between them moves down.
+  expect(stops(path).slice(0, 2)).toEqual([
+    { x: 0, y: 0 },
+    { x: 9, y: 0 },
+  ]);
+  expect(bendPoint(level)).toEqual({ x: 150, y: 50 });
+  expect(distanceToRoute(path, { x: 150, y: 50 })).toBe(0);
+});
+
+it('OBJ-04 AK1: with a straight route should ignore the bend', () => {
+  const straight = input({ route: 'straight' });
+
+  expect(routeConnector({ ...straight, bend: 80 })).toEqual(routeConnector(straight));
+  expect(bendTowards(straight, { x: 10, y: 90 })).toBe(0);
+});
+
+it('OBJ-04 AK1: with a curve should move its middle exactly by the bend', () => {
+  const curved = input({ route: 'curved', end: { x: 300, y: 0 } });
+
+  expect(bendPoint(curved)).toEqual({ x: 150, y: 0 });
+  expect(bendPoint({ ...curved, bend: 60 })).toEqual({ x: 150, y: 60 });
+});
+
+it.each(['curved', 'elbow'] as const)(
+  'OBJ-04 AK1: with a %s route that is bent already should count from the way without a bend',
+  (route) => {
+    const point = { x: 170, y: 260 };
+
+    expect(bendTowards(input({ route, bend: 90 }), point)).toBe(
+      bendTowards(input({ route }), point),
     );
-  });
+  },
+);
+
+it('OBJ-04 AK1: with any point should bend the middle until it is level with it', async () => {
+  const route = fc.constantFrom<RouteInput['route'][]>('curved', 'elbow');
+  const coordinate = fc.integer({ min: -900, max: 900 });
+  const place = fc.record({ x: coordinate, y: coordinate });
+  await fc.assert(
+    fc.property(crowdedBoard, route, place, ({ input: crowded }, chosen, point) => {
+      const unbent = { ...crowded, route: chosen };
+      const bend = bendTowards(unbent, point);
+      const result = { ...unbent, bend };
+      const handle = bendPoint(result);
+
+      // The handle lies on the drawn line, and dragging it nowhere changes nothing.
+      expect(distanceToRoute(routeConnector(result), handle)).toBeLessThan(0.25);
+      expect(bendTowards(unbent, handle)).toBeCloseTo(bend, 6);
+      const [first, last] = [
+        stops(routeConnector(result)).at(0),
+        stops(routeConnector(result)).at(-1),
+      ];
+      expect([first, last]).toEqual([crowded.start, crowded.end]);
+    }),
+    { seed, numRuns: 300 },
+  );
 });
 
 describe('selecting with a rectangle', () => {
@@ -407,15 +399,15 @@ describe('selecting with a rectangle', () => {
     expect(touches(corner, { x: -10, y: -10, width: 400, height: 400 })).toBe(true);
   });
 
-  it('ZFL-04 AK1: with any rectangle should touch the line exactly if a place of it lies within', () => {
+  it('ZFL-04 AK1: with any rectangle should touch the line exactly if a place of it lies within', async () => {
     const coordinate = fc.integer({ min: -400, max: 400 });
     const size = fc.integer({ min: 1, max: 300 });
     const place = fc.record({ x: coordinate, y: coordinate });
-    fc.assert(
-      fc.property(place, place, place, size, size, (start, end, at, width, height) => {
+    const area = fc.record({ x: coordinate, y: coordinate, width: size, height: size });
+    await fc.assert(
+      fc.property(place, place, area, (start, end, rect) => {
         const path = routeConnector(input({ start, end, route: 'straight' }));
-        const rect = { ...at, width, height };
-        const places = Array.from({ length: 2_001 }, (_, index) => ({
+        const places = range(2_001).map((index) => ({
           x: start.x + ((end.x - start.x) * index) / 2_000,
           y: start.y + ((end.y - start.y) * index) / 2_000,
         }));

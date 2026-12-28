@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/request';
-import { attemptPause, withPatience } from './passing';
+import { attemptPause } from './passing';
+import { withPatience } from './patience';
 
 const busy = new ApiError('rate_limited');
 let stop: AbortController;

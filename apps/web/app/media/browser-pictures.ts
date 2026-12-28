@@ -23,17 +23,76 @@ interface Database extends DBSchema {
  */
 export async function openBrowserPictures(person: Id, board: Id): Promise<PictureStorage> {
   const database = await openDatabase();
+  const locks = pictureLocks();
+
+  return {
+    async load(found): Promise<void> {
+      const waiting = await database.getAll('pictures', partOf(person, board));
+      const inOrder = waiting.toSorted((a, b) => a.addedAt - b.addedAt);
+      await Promise.all(
+        inOrder.map(async ({ media }) => {
+          await locks.claim(media);
+          // The other tab may have finished it in the meantime.
+          const stored = await database.get('pictures', [person, board, media]);
+          if (stored === undefined) {
+            locks.release(media);
+            return;
+          }
+          const { bytes, type, ...picture } = stored;
+          found({ ...picture, blob: new Blob([bytes], { type }) });
+        }),
+      );
+    },
+
+    async save({ blob, ...picture }): Promise<void> {
+      await locks.claim(picture.media);
+      const stored = { ...picture, bytes: await blob.arrayBuffer(), type: blob.type };
+      await database.put('pictures', stored, [person, board, picture.media]);
+    },
+
+    async remember(media, refused): Promise<void> {
+      const change = database.transaction('pictures', 'readwrite');
+      const key: PictureKey = [person, board, media];
+      const stored = await change.store.get(key);
+      if (stored !== undefined) await change.store.put({ ...stored, refused }, key);
+      await change.done;
+    },
+
+    async has(media): Promise<boolean> {
+      return (await database.count('pictures', [person, board, media])) > 0;
+    },
+
+    async remove(media): Promise<void> {
+      await database.delete('pictures', [person, board, media]);
+      locks.release(media);
+    },
+
+    close(): void {
+      locks.close();
+      database.close();
+    },
+  };
+}
+
+interface PictureLocks {
+  /** Settles once the lock is there. Never does so if the storage is closed before. */
+  claim: (media: Id) => Promise<void>;
+  release: (media: Id) => void;
+  /** Gives up what is held and no longer waits for the rest. */
+  close: () => void;
+}
+
+function pictureLocks(): PictureLocks {
   const closing = new AbortController();
   const held = new Map<Id, () => void>();
 
-  /** Settles once the lock is there. Never does so if the storage is closed before. */
   function claim(media: Id): Promise<void> {
     return new Promise((resolve, reject) => {
       navigator.locks
         .request(`zukumi-picture/${media}`, { signal: closing.signal }, () => {
           resolve();
-          return new Promise<void>((release) => {
-            held.set(media, release);
+          return new Promise<void>((letGo) => {
+            held.set(media, letGo);
           });
         })
         .catch((error: unknown) => {
@@ -49,51 +108,11 @@ export async function openBrowserPictures(person: Id, board: Id): Promise<Pictur
   }
 
   return {
-    async load(found) {
-      const waiting = await database.getAll('pictures', partOf(person, board));
-      const inOrder = waiting.toSorted((a, b) => a.addedAt - b.addedAt);
-      await Promise.all(
-        inOrder.map(async ({ media }) => {
-          await claim(media);
-          // The other tab may have finished it in the meantime.
-          const stored = await database.get('pictures', [person, board, media]);
-          if (stored === undefined) {
-            release(media);
-            return;
-          }
-          const { bytes, type, ...picture } = stored;
-          found({ ...picture, blob: new Blob([bytes], { type }) });
-        }),
-      );
-    },
-
-    async save({ blob, ...picture }) {
-      await claim(picture.media);
-      const stored = { ...picture, bytes: await blob.arrayBuffer(), type: blob.type };
-      await database.put('pictures', stored, [person, board, picture.media]);
-    },
-
-    async remember(media, refused) {
-      const change = database.transaction('pictures', 'readwrite');
-      const key: PictureKey = [person, board, media];
-      const stored = await change.store.get(key);
-      if (stored !== undefined) await change.store.put({ ...stored, refused }, key);
-      await change.done;
-    },
-
-    async has(media) {
-      return (await database.count('pictures', [person, board, media])) > 0;
-    },
-
-    async remove(media) {
-      await database.delete('pictures', [person, board, media]);
-      release(media);
-    },
-
-    close() {
+    claim,
+    release,
+    close: () => {
       closing.abort();
       for (const media of held.keys()) release(media);
-      database.close();
     },
   };
 }
@@ -130,7 +149,7 @@ export function expirePictures(expiry: Expiry): Promise<void> {
 /** Some browsers refuse with an exception instead of a rejected promise. */
 async function openDatabase(): Promise<IDBPDatabase<Database>> {
   return openDB<Database>('zukumi-pictures', 1, {
-    upgrade(database) {
+    upgrade(database): void {
       database.createObjectStore('pictures');
     },
   });

@@ -1,6 +1,6 @@
 import type { EngineLabels } from '@zukumi/engine';
-import { labelNamesOf, type BoardObject, type Id } from '@zukumi/model';
-import { shortText } from '../announce/describe-change';
+import { labelNamesOf, type BoardObject, type Id, type ObjectOf } from '@zukumi/model';
+import { shortText, shortTextOr } from '../announce/describe-change';
 import { holdOf } from '../selection/fixed';
 
 type Translate = (
@@ -47,65 +47,8 @@ const nothingMore: Describing = {
 };
 
 /** Names of the objects for screen readers. Colours are named, not only shown. */
-export function engineLabels(
-  text: Translate,
-  { personName, shortName, authorOf, notesOf }: Describing = nothingMore,
-): EngineLabels {
-  function nameOf(object: BoardObject): string {
-    const isUndescribed = object.kind === 'image' && object.props.alternative === '';
-    const content =
-      shortText(object) || text(isUndescribed ? 'picture.noWords' : 'board.describe.empty');
-    switch (object.kind) {
-      case 'note': {
-        const color = text(`color.${object.props.color}`);
-        const labels = labelNamesOf(object);
-        const described =
-          labels.length === 0
-            ? text('board.describe.note', { color, text: content })
-            : text('board.describe.labelled', {
-                color,
-                text: content,
-                labels: labels.join(', '),
-              });
-        const name = authorOf(object);
-        return name === null ? described : text('board.describe.by', { object: described, name });
-      }
-      case 'text':
-        return text('board.describe.text', { text: content });
-      case 'shape': {
-        const variant = text(`variant.${object.props.variant}`);
-        return text('board.describe.shape', { variant, text: content });
-      }
-      case 'connector':
-        return text('board.describe.connector', { text: content });
-      case 'frame':
-        return text('board.describe.frame', { text: content });
-      case 'hidden_sheet':
-        return text('kind.hidden_sheet');
-      case 'stack': {
-        const notes = notesOf(object.id);
-        const [top] = notes;
-        const words = top === undefined ? '' : shortText(top);
-        return text('board.describe.stack', {
-          count: notes.length,
-          text: words || text('board.describe.empty'),
-        });
-      }
-      case 'person_figure': {
-        const name = personName(object.props.person);
-        return name === null
-          ? text('board.describe.unnamedFigure')
-          : text('board.describe.figure', { name });
-      }
-      // Nobody expects words of them.
-      case 'stroke':
-      case 'pad':
-        return text(`kind.${object.kind}`);
-      default:
-        return text('board.describe.other', { kind: text(`kind.${object.kind}`), text: content });
-    }
-  }
-
+export function engineLabels(text: Translate, describing: Describing = nothingMore): EngineLabels {
+  const { personName, shortName } = describing;
   return {
     personName: shortName,
     fullName: personName,
@@ -115,7 +58,7 @@ export function engineLabels(
       const { props } = object;
       const assignee = 'assignee' in props && props.assignee !== null ? props.assignee : null;
       const person = assignee === null ? null : personName(assignee);
-      const own = nameOf(object);
+      const own = nameOf(object, text, describing);
       const name =
         person === null ? own : text('board.describe.assigned', { object: own, name: person });
       // Nothing but what it is, because its state could tell something about the round.
@@ -123,4 +66,64 @@ export function engineLabels(
       return hold === null ? name : text(`board.describe.${hold}`, { object: name });
     },
   };
+}
+
+function nameOf(object: BoardObject, text: Translate, describing: Describing): string {
+  const { kind } = object;
+  if (kind === 'stack') return stackName(describing.notesOf(object.id), text);
+  if (kind === 'person_figure') return figureName(describing.personName(object.props.person), text);
+  // Nobody expects words of them.
+  if (kind === 'hidden_sheet' || kind === 'stroke' || kind === 'pad') return text(`kind.${kind}`);
+  return withWords(object, text, describing);
+}
+
+/** For objects somebody can write in, or say in words what they show. */
+function withWords(object: BoardObject, text: Translate, { authorOf }: Describing): string {
+  const { kind } = object;
+  const isUndescribed = kind === 'image' && object.props.alternative === '';
+  const content = shortTextOr(
+    object,
+    text(isUndescribed ? 'picture.noWords' : 'board.describe.empty'),
+  );
+  if (kind === 'note') return noteName(object, content, authorOf(object), text);
+  if (kind === 'shape') {
+    const variant = text(`variant.${object.props.variant}`);
+    return text('board.describe.shape', { variant, text: content });
+  }
+  if (kind === 'text' || kind === 'connector' || kind === 'frame') {
+    return text(`board.describe.${kind}`, { text: content });
+  }
+  return text('board.describe.other', { kind: text(`kind.${kind}`), text: content });
+}
+
+function noteName(
+  note: ObjectOf<'note'>,
+  content: string,
+  author: string | null,
+  text: Translate,
+): string {
+  const color = text(`color.${note.props.color}`);
+  const labels = labelNamesOf(note);
+  const described =
+    labels.length === 0
+      ? text('board.describe.note', { color, text: content })
+      : text('board.describe.labelled', { color, text: content, labels: labels.join(', ') });
+  return author === null
+    ? described
+    : text('board.describe.by', { object: described, name: author });
+}
+
+function stackName(notes: readonly BoardObject[], text: Translate): string {
+  const [top] = notes;
+  const words = top === undefined ? '' : shortText(top);
+  return text('board.describe.stack', {
+    count: notes.length,
+    text: words === '' ? text('board.describe.empty') : words,
+  });
+}
+
+function figureName(name: string | null, text: Translate): string {
+  return name === null
+    ? text('board.describe.unnamedFigure')
+    : text('board.describe.figure', { name });
 }

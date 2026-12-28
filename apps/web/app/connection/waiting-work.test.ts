@@ -1,24 +1,24 @@
-import { openDB } from 'idb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { countPictures, expirePictures, forgetPictures } from '../media/browser-pictures';
 import {
   countHiddenNotes,
   expireHiddenNotes,
   forgetHiddenNotes,
-} from '../rounds/browser-hidden-notes';
+} from '../rounds/expiring-hidden-notes';
 import { countWaiting, expireKeptWork, forgetPerson } from './kept-work';
 import { MemoryDatabase, stubBrowserStorage } from './test-support';
 
-vi.mock(import('idb'));
+const openDB = vi.hoisted(() => vi.fn<() => Promise<unknown>>());
+vi.mock('idb', () => ({ openDB }));
 vi.mock('../media/browser-pictures');
-vi.mock('../rounds/browser-hidden-notes');
+vi.mock('../rounds/expiring-hidden-notes');
 
 let database: MemoryDatabase;
 let browser: ReturnType<typeof stubBrowserStorage>;
 
 beforeEach(() => {
   database = new MemoryDatabase();
-  vi.mocked(openDB).mockResolvedValue(database as never);
+  openDB.mockResolvedValue(database);
   browser = stubBrowserStorage();
   vi.mocked(countPictures).mockResolvedValue(0);
   vi.mocked(countHiddenNotes).mockResolvedValue(0);

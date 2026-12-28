@@ -1,11 +1,12 @@
-import { type Id, type Point } from './base.ts';
+import type { Id, Point } from './base.ts';
 import { toCoordinate } from './kinds/definition.ts';
 import { card } from './kinds/card.ts';
-import { hasProperty, kindDefinition, type ObjectKind } from './kinds/index.ts';
+import { hasProperty, type ObjectKind, type PropsByKind } from './kinds/index.ts';
 import { note, noteSizeNear } from './kinds/note.ts';
 import { withConversion } from './object-changes.ts';
-import { objectSize, type BoardObject, type ObjectOf } from './objects.ts';
+import { objectSize, withSentProps, type BoardObject, type ObjectOf } from './objects.ts';
 import { isSameValue } from './values.ts';
+import { usualProps } from './usual-props.ts';
 
 /** Kinds that can become each other. */
 export const convertible = ['note', 'shape', 'card'] as const satisfies readonly ObjectKind[];
@@ -42,14 +43,14 @@ export function convertObject(
     ),
   );
   // The properties of the other kind, complete because of its defaults.
-  const usual = { kind, props: { ...kindDefinition(kind).defaults(), ...known } } as Convertible;
+  const usual = convertibleOf(kind, object, known);
   const counterparts = counterpartsOf(usual, before);
   const taken = counterpartsOf(object, kind).filter((values, index) => {
     const isRetained = Object.keys(values).every((name) => Object.hasOwn(retained, name));
     return !isRetained || !hasValues(object.props, counterparts[index] ?? {});
   });
   const props = { ...usual.props, ...Object.fromEntries(taken.flatMap(Object.entries<unknown>)) };
-  const converted = { kind, props } as Convertible;
+  const converted = convertibleOf(kind, object, props);
   return withConversion(object, {
     kind,
     props: { ...converted.props, ...centredPlace(object, converted) },
@@ -57,6 +58,14 @@ export function convertObject(
       Object.entries({ ...retained, ...object.props }).filter(([name]) => !hasProperty(kind, name)),
     ),
   });
+}
+
+function convertibleOf<K extends ConvertibleKind>(
+  kind: K,
+  { props: { x, y, order } }: Pick<BoardObject, 'props'>,
+  props: object,
+): { [Each in K]: { kind: Each; props: PropsByKind[Each] } }[K] {
+  return withSentProps({ kind, props: usualProps(kind, { x, y, order }) }, props);
 }
 
 /** What the other kind takes over under other names: size and colour. Each part only counts whole. */

@@ -37,7 +37,7 @@ const entries = computed(() => {
   return all.map(({ id, size, name }, index) => ({
     id,
     size,
-    name: name || text('lanes.unnamed', { number: index + 1 }),
+    name: name === '' ? text('lanes.unnamed', { number: index + 1 }) : name,
     maySize: isPossible(resizeLane(lanes, id, size + 1, view)),
     mayGoBack: isPossible(moveLane(lanes, id, -1, view)),
     mayGoForth: isPossible(moveLane(lanes, id, 1, view)),

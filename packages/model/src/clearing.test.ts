@@ -1,29 +1,27 @@
 import { expect, it } from 'vitest';
-import { type Id } from './base.ts';
-import { clearContents, tiedToFixed } from './clearing.ts';
+import type { Id } from './base.ts';
+import { clearContents, tiedToFixed, type Clearing } from './clearing.ts';
 import { withProps } from './object-changes.ts';
-import { type BoardObject } from './objects.ts';
+import type { BoardObject } from './objects.ts';
 import { acceptedBy } from './test-support/applying.ts';
 import { alice, noteObject, objectOf, richText, testId } from './test-support/factories.ts';
 import { contentUpdate, newTextField } from './text/index.ts';
 import { plainText } from './rich-text.ts';
 
-const [note, card, table, label, row, column, secondRow] = [1, 2, 3, 4, 5, 6, 7].map(testId) as [
-  Id,
-  Id,
-  Id,
-  Id,
-  Id,
-  Id,
-  Id,
-];
+const note = testId(1);
+const card = testId(2);
+const table = testId(3);
+const label = testId(4);
+const row = testId(5);
+const column = testId(6);
+const secondRow = testId(7);
 
 function written(object: BoardObject, field = 'text'): BoardObject {
   const text = newTextField(object.id, richText('Kasse'));
   return { ...object, texts: { ...object.texts, [field]: text } };
 }
 
-function clear(objects: readonly BoardObject[], reacted: readonly Id[] = []) {
+function clear(objects: readonly BoardObject[], reacted: readonly Id[] = []): Clearing {
   const byId = new Map(objects.map((object) => [object.id, object]));
   const tied = tiedToFixed({ size: byId.size, get: (id) => byId.get(id), ids: () => byId.keys() });
   const hasReactions = (id: Id): boolean => reacted.includes(id);

@@ -1,3 +1,4 @@
+import type { Id } from '@zukumi/model';
 import {
   boardDatesSchema,
   boardDetailsSchema,
@@ -14,12 +15,13 @@ import {
   type BoardCreate,
   type BoardDates,
   type BoardDetails,
+  type BoardFilter,
+  type BoardOrder,
   type BoardPatch,
   type BoardSummary,
   type DemoPerson,
   type DemoSignIn,
   type FoundBoard,
-  type Id,
   type Me,
   type ObjectInfo,
   type Page,
@@ -28,7 +30,7 @@ import {
   type Preferences,
   type PreferencesPatch,
   type VisitedView,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { ApiError, command, request, requestFile } from './request';
 
 export async function loadDemoPersons(): Promise<DemoPerson[]> {
@@ -63,14 +65,22 @@ export function loadPersons(): Promise<PersonRef[]> {
   return collect((cursor) => request(personPageSchema, withCursor('/api/accounts', cursor)));
 }
 
-/** All boards of the person, or those of one team. */
+export interface WantedBoards {
+  readonly team?: Id;
+  readonly project?: Id;
+  readonly show?: BoardFilter;
+  readonly sort: BoardOrder;
+  /** Part of the name, empty for all names. */
+  readonly text?: string;
+}
+
+/** One page of the boards the person may see. */
 export function loadBoards(
-  onPage?: (boards: BoardSummary[]) => void,
-  team: Id | null = null,
-): Promise<BoardSummary[]> {
-  const path =
-    team === null ? '/api/boards' : `/api/boards?${new URLSearchParams({ team }).toString()}`;
-  return collect((cursor) => request(boardPageSchema, withCursor(path, cursor)), onPage);
+  { text = '', ...wanted }: WantedBoards,
+  cursor: string | null,
+): Promise<Page<BoardSummary>> {
+  const query = new URLSearchParams({ ...wanted, ...(text !== '' && { text }) }).toString();
+  return request(boardPageSchema, withCursor(`/api/boards?${query}`, cursor));
 }
 
 /** The key makes sure that a repeated request does not create a second board. */

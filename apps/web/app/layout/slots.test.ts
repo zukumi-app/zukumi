@@ -67,7 +67,7 @@ it.each(combinations)('with %o should leave the free height to the row of the bo
 
   const grid = gridOf(plan);
 
-  const heights: string[] = grid.gridTemplateRows?.match(/minmax\(0, 1fr\)|auto/g) ?? [];
+  const heights: string[] = grid['gridTemplateRows']?.match(/minmax\(0, 1fr\)|auto/g) ?? [];
   const free = plan.rows[heights.indexOf('minmax(0, 1fr)')] ?? [];
   expect(heights).toHaveLength(plan.rows.length);
   expect(free.filter((area) => area !== null && area !== 'toolbar' && area !== 'panel')).toEqual(
@@ -102,14 +102,14 @@ it.each(combinations.filter(({ side }) => side === 'bottom'))(
 it('PER-02 AK2: with a wide window should arrange toolbar and view apart from what is above', () => {
   const plan = slotsFor({ width: 1280, side: 'bottom', handedness: 'right' });
 
-  expect(gridOf(plan).gridTemplateAreas).toMatch(/"base base base"$/);
-  expect(baseOf(plan).gridTemplateAreas).toBe('". toolbar zoom"');
+  expect(gridOf(plan)['gridTemplateAreas']).toMatch(/"base base base"$/);
+  expect(baseOf(plan)['gridTemplateAreas']).toBe('". toolbar zoom"');
 });
 
 it('with the toolbar at the side should have no row apart', () => {
   const plan = slotsFor({ width: 1280, side: 'left', handedness: 'right' });
 
-  expect(gridOf(plan).gridTemplateAreas).not.toContain('base');
+  expect(gridOf(plan)['gridTemplateAreas']).not.toContain('base');
   expect(baseOf(plan)).toEqual({});
 });
 

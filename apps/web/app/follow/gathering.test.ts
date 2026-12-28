@@ -1,4 +1,5 @@
-import type { BoardView, PersonRef, PresentPerson, WorkshopState } from '@zukumi/model';
+import type { PresentPerson } from '@zukumi/model';
+import type { BoardView, PersonRef, WorkshopState } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, shallowRef, type EffectScope } from 'vue';
 import { runningRound, workshopState } from '../workshop/test-support';
@@ -168,8 +169,18 @@ it('ZUS-03 AK3: with the moderator known only after the workshop should still st
 });
 
 it.each([
-  ['an own input meanwhile', (gathering: ReturnType<typeof open>) => gathering.stop()],
-  ['more than two seconds passed', () => vi.advanceTimersByTime(2_001)],
+  [
+    'an own input meanwhile',
+    (gathering: ReturnType<typeof open>) => {
+      gathering.stop();
+    },
+  ],
+  [
+    'more than two seconds passed',
+    () => {
+      vi.advanceTimersByTime(2_001);
+    },
+  ],
 ])('ZUS-03 AK3, ZFL-01 AK4: with %s should leave the view alone', (_case, happen) => {
   people.value = [];
   const gathering = open();

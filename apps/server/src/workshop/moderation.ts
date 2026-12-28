@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { can, isGuest, mayControl, mayModerate, type Id, type Right } from '@zukumi/model';
 import { BoardAccess } from '../access/board-access.ts';
 import { Bus } from '../bus/bus.ts';
@@ -17,6 +17,7 @@ import {
   workshopOf,
   type StoredWorkshop,
 } from './workshop-store.ts';
+import { Inject } from '../inject.ts';
 
 /** Without a sign of life for this long, others may take over. */
 const awayAfterMs = 2 * 60 * 1000;
@@ -36,12 +37,22 @@ type Write<T> = (moderated: Moderated) => Promise<T>;
 /** Decides who may steer a workshop. Every change by whoever moderates goes through here. */
 @Injectable()
 export class Moderation {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly bus: Bus;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Bus) private readonly bus: Bus,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(CLOCK) clock: Clock,
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(Bus) bus: Bus,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.bus = bus;
+  }
 
   /** For whoever has control right now. With nobody moderating, the person becomes the moderator. */
   async control<T>(board: Id, session: Session, write: Write<T>): Promise<T> {
@@ -157,14 +168,18 @@ export class Moderation {
 
   async isAllowed(
     board: Id,
-    { id, right, isGuest }: { readonly id: Id; readonly right: Right; readonly isGuest: boolean },
+    {
+      id,
+      right,
+      isGuest: visits,
+    }: { readonly id: Id; readonly right: Right; readonly isGuest: boolean },
     database: Database = this.database,
   ): Promise<boolean> {
     const { mode } = await settingsOf(database, board);
     const named = await facilitatorsOf(database, board);
     const rights = await this.access.rightsOf(board, [id], database);
     const isVisit = rights.get(id)?.isVisit ?? false;
-    return mayModerate({ right, isGuest, isNamed: named.includes(id), mode, isVisit });
+    return mayModerate({ right, isGuest: visits, isNamed: named.includes(id), mode, isVisit });
   }
 }
 

@@ -43,7 +43,8 @@ export async function keepWebFiles(
   const added = [...current].filter((name) => !kept.has(name));
   for (const name of added) await copyCompletely(join(source, name), join(target, name));
 
-  const previous = (await readList(directory)).filter((name) => kept.has(name));
+  // Without a readable list nobody knows which files were in use, so all of them stay for now.
+  const previous = (await readList(directory))?.filter((name) => kept.has(name)) ?? [...kept];
   for (const name of previous) if (!current.has(name)) await utimes(join(target, name), now, now);
 
   let removed = 0;
@@ -54,7 +55,9 @@ export async function keepWebFiles(
     await rm(join(target, name));
     removed += 1;
   }
-  await writeFile(join(directory, listName), JSON.stringify([...current]));
+  const list = join(directory, listName);
+  await writeFile(`${list}.part`, JSON.stringify([...current]));
+  await rename(`${list}.part`, list);
   return { added: added.length, removed };
 }
 
@@ -79,11 +82,13 @@ async function copyCompletely(from: string, to: string): Promise<void> {
   await rename(unfinished, to);
 }
 
-async function readList(directory: string): Promise<string[]> {
+/** `null` if it is damaged, for example because an update was interrupted. */
+async function readList(directory: string): Promise<string[] | null> {
   try {
     return listSchema.parse(JSON.parse(await readFile(join(directory, listName), 'utf8')));
   } catch (error) {
     if (isMissing(error)) return [];
+    if (error instanceof SyntaxError || error instanceof z.ZodError) return null;
     throw error;
   }
 }

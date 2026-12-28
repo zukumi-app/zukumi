@@ -1,4 +1,4 @@
-import type { Side } from '@zukumi/model';
+import { keysOf, type Side } from '@zukumi/model';
 import type { ObjectAction } from '../selection/object-action';
 import type { BoardAction, CommandDefinition } from './command';
 import { printingKey, savingKey, type KeyChord } from './key-chord';
@@ -143,10 +143,10 @@ const definitions = {
   grid: change('grid', [], { icon: 'grid', menu: 'arrange' }),
   stack: change('stack', [], { icon: 'stack', menu: 'arrange' }),
   frame_selection: change('frame_selection', [], { icon: 'frame', menu: 'arrange' }),
-  group: change('group', [{ key: 'g', mod: true }], { icon: 'group', menu: 'arrange' }),
+  group: change('group', [{ key: 'g', mod: true }], { icon: 'group', menu: 'group' }),
   ungroup: change('ungroup', [{ key: 'g', mod: true, shift: true }], {
     icon: 'ungroup',
-    menu: 'arrange',
+    menu: 'group',
   }),
   to_front: change('to_front', [{ key: 'ArrowUp', mod: true, shift: true }], layer),
   to_back: change('to_back', [{ key: 'ArrowDown', mod: true, shift: true }], layer),
@@ -261,6 +261,7 @@ export interface Command extends CommandDefinition {
 }
 
 export const commandOf: Readonly<Record<CommandName, CommandDefinition>> = definitions;
-export const commands: readonly Command[] = (Object.keys(definitions) as CommandName[]).map(
-  (name) => ({ name, ...commandOf[name] }),
-);
+export const commands: readonly Command[] = keysOf(definitions).map((name) => ({
+  name,
+  ...commandOf[name],
+}));

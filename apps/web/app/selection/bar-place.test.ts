@@ -1,13 +1,7 @@
 import type { Rect } from '@zukumi/model';
 import { expect, it, vi } from 'vitest';
-import {
-  isWithin,
-  placeBar,
-  placeBarAtLine,
-  roomForBar,
-  widthForBar,
-  withPlatesBelow,
-} from './bar-place';
+import { isWithin, roomForBar } from './bar-place';
+import { placeBar, placeBarAtLine, widthForBar, withPlatesBelow } from './bar-placing';
 
 const canvas = { width: 1000, height: 700 };
 const bar = { width: 300, height: 48 };
@@ -24,7 +18,7 @@ it.each([
     { x: 400, y: 12 },
   ],
 ])('with %s should choose the matching place', (_case, selection, place) => {
-  expect(placeBar(selection, bar, canvas, [toolbar])).toMatchObject(place);
+  expect(placeBar(selection, bar, { canvas, obstacles: [toolbar] })).toMatchObject(place);
 });
 
 const intersects = (a: Rect, b: Rect) =>
@@ -36,7 +30,7 @@ it.each([
   ['begins above and ends over the toolbar', { x: 100, y: -300, width: 800, height: 850 }],
   ['is as narrow as the bar', { x: 350, y: 40, width: 300, height: 500 }],
 ])('with a selection that %s should leave title, handles and toolbar free', (_case, selection) => {
-  const { x, y, side } = placeBar(selection, bar, canvas, [toolbar]);
+  const { x, y, side } = placeBar(selection, bar, { canvas, obstacles: [toolbar] });
 
   const placed = { x, y, ...bar };
   const title = { ...selection, height: 48 };
@@ -53,7 +47,7 @@ it.each([
 ] as const)('with room on both sides and the bar %s should put it there', (_case, before, side) => {
   const selection = { x: 400, y: 300, width: 200, height: 100 };
 
-  expect(placeBar(selection, bar, canvas, [toolbar], null, { before }).side).toBe(side);
+  expect(placeBar(selection, bar, { canvas, obstacles: [toolbar] }, { before }).side).toBe(side);
 });
 
 const wide = { width: 744, height: 48 };
@@ -93,7 +87,10 @@ it.each([
 ])(
   'PER-02 AK2: with panel and map open and the toolbar %s should stand aside right above the note',
   (_case, note, obstacles, expected) => {
-    expect(placeBar(note, wide, window, obstacles)).toEqual({ ...expected, side: 'above' });
+    expect(placeBar(note, wide, { canvas: window, obstacles })).toEqual({
+      ...expected,
+      side: 'above',
+    });
   },
 );
 
@@ -102,7 +99,10 @@ it('PER-02 AK2: with nothing free but the selection itself should never stand be
   const top = { x: 100, y: 12, width: 800, height: 60 };
   const strip = { x: 100, y: 240, width: 800, height: 160 };
 
-  const { x, y } = placeBar(note, bar, { width: 1000, height: 400 }, [top, strip]);
+  const { x, y } = placeBar(note, bar, {
+    canvas: { width: 1000, height: 400 },
+    obstacles: [top, strip],
+  });
 
   const placed = { x, y, ...bar };
   expect([top, strip].filter((area) => intersects(area, placed))).toEqual([]);
@@ -111,7 +111,10 @@ it('PER-02 AK2: with nothing free but the selection itself should never stand be
 it('PER-02 AK2: with a selection that fills the canvas should move aside from a panel of full height', () => {
   const selection = { x: -50, y: -50, width: 1400, height: 900 };
 
-  const place = placeBar(selection, wide, window, [{ ...panel, y: 0, height: 664 }]);
+  const place = placeBar(selection, wide, {
+    canvas: window,
+    obstacles: [{ ...panel, y: 0, height: 664 }],
+  });
 
   expect(place).toEqual({ x: 164, y: 12, side: 'over' });
 });
@@ -120,7 +123,7 @@ it('with only places away from the selection should stay at it', () => {
   const note = { x: 1060, y: 196, width: 200, height: 200 };
   const wall = { x: 700, y: 0, width: 580, height: 664 };
 
-  const { x } = placeBar(note, bar, window, [wall]);
+  const { x } = placeBar(note, bar, { canvas: window, obstacles: [wall] });
 
   expect(x).toBe(968);
 });
@@ -128,7 +131,7 @@ it('with only places away from the selection should stay at it', () => {
 it('with buttons below the selection should leave them free as well', () => {
   const selection = { x: 100, y: 48, width: 800, height: 400 };
 
-  const { y } = placeBar(selection, bar, canvas, [toolbar], null, { reach: 92 });
+  const { y } = placeBar(selection, bar, { canvas, obstacles: [toolbar] }, { reach: 92 });
 
   // Between the title and the lower edge, not on the buttons that follow.
   expect(y).toBeGreaterThanOrEqual(96);
@@ -138,13 +141,17 @@ it('with buttons below the selection should leave them free as well', () => {
 it('with no room left below should go above again', () => {
   const selection = { x: 400, y: 300, width: 200, height: 260 };
 
-  expect(placeBar(selection, bar, canvas, [toolbar], null, { before: 'below' }).side).toBe('above');
+  expect(placeBar(selection, bar, { canvas, obstacles: [toolbar] }, { before: 'below' }).side).toBe(
+    'above',
+  );
 });
 
 it('with an object that just has room for its bar should put it above', () => {
   const selection = { x: 400, y: roomForBar, width: 200, height: 400 };
 
-  expect(placeBar(selection, { ...bar, height: 56 }, canvas, [toolbar]).side).toBe('above');
+  expect(placeBar(selection, { ...bar, height: 56 }, { canvas, obstacles: [toolbar] }).side).toBe(
+    'above',
+  );
 });
 
 it.each([
@@ -161,7 +168,9 @@ it.each([
 ])('NOT-08 AK2, WRK-07 AK4: with %s', (_case, reach, y) => {
   const selection = { x: 400, y: 20, width: 200, height: 200 };
 
-  expect(placeBar(withPlatesBelow(selection, reach), bar, canvas, [toolbar])).toMatchObject({
+  expect(
+    placeBar(withPlatesBelow(selection, reach), bar, { canvas, obstacles: [toolbar] }),
+  ).toMatchObject({
     x: 350,
     y,
   });
@@ -207,19 +216,24 @@ it.each([
     { x: 688, y: 240 },
   ],
 ])('OBJ-04 AK5: with a line and %s', (_case, line, place) => {
-  expect(placeBarAtLine({ ...line, isUpright: false }, bar, canvas, [toolbar])).toEqual(place);
+  expect(
+    placeBarAtLine({ ...line, isUpright: false }, bar, { canvas, obstacles: [toolbar] }),
+  ).toEqual(place);
 });
 
 it('OBJ-04 AK5: with a line from top to bottom should stand beside it', () => {
   const line = { middle: point(400, 300), ends: [], isUpright: true };
 
-  expect(placeBarAtLine(line, bar, canvas, [toolbar])).toEqual({ x: 412, y: 276 });
+  expect(placeBarAtLine(line, bar, { canvas, obstacles: [toolbar] })).toEqual({ x: 412, y: 276 });
 });
 
 it('ZUS-02 AK2: with the name of somebody else above the selection should leave it free', () => {
   const name = { x: 400, y: 274, width: 90, height: 20 };
 
-  const { y } = placeBar({ x: 400, y: 300, width: 200, height: 200 }, bar, canvas, [toolbar]);
+  const { y } = placeBar({ x: 400, y: 300, width: 200, height: 200 }, bar, {
+    canvas,
+    obstacles: [toolbar],
+  });
 
   expect(y + bar.height).toBeLessThan(name.y);
 });
@@ -227,7 +241,11 @@ it('ZUS-02 AK2: with the name of somebody else above the selection should leave 
 it('OBJ-04 AK5: with a line clicked where the bar would stand should put it on the other side', () => {
   const line = { middle: point(500, 300), ends: [], isUpright: false };
 
-  const place = placeBarAtLine(line, bar, canvas, [toolbar], { x: 500, y: 270 });
+  const place = placeBarAtLine(line, bar, {
+    canvas,
+    obstacles: [toolbar],
+    clicked: { x: 500, y: 270 },
+  });
 
   expect(place).toEqual({ x: 350, y: 312 });
 });
@@ -235,7 +253,9 @@ it('OBJ-04 AK5: with a line clicked where the bar would stand should put it on t
 it('with a selection that fills the canvas clicked at its upper edge should stand below the pointer', () => {
   const selection = { x: -50, y: -50, width: 1200, height: 900 };
 
-  expect(placeBar(selection, bar, canvas, [toolbar], { x: 500, y: 30 })).toMatchObject({
+  expect(
+    placeBar(selection, bar, { canvas, obstacles: [toolbar], clicked: { x: 500, y: 30 } }),
+  ).toMatchObject({
     x: 400,
     y: 42,
   });
@@ -255,8 +275,8 @@ it.each([
 
   const covered = clicks.filter((click) =>
     [
-      placeBar(selection, bar, canvas, [toolbar], click),
-      placeBarAtLine(line, bar, canvas, [toolbar], click),
+      placeBar(selection, bar, { canvas, obstacles: [toolbar], clicked: click }),
+      placeBarAtLine(line, bar, { canvas, obstacles: [toolbar], clicked: click }),
     ].some((place) => isWithin({ ...place, ...bar }, { ...click, width: 1, height: 1 })),
   );
 
@@ -276,7 +296,11 @@ it.each([
     const note = { x: 60, y: 0, width: 200, height: 200 };
     const small = { width: 320, height: 200 };
 
-    const place = placeBar(note, { width: 296, height: 48 }, small, [view, tools], clicked);
+    const place = placeBar(
+      note,
+      { width: 296, height: 48 },
+      { canvas: small, obstacles: [view, tools], clicked },
+    );
 
     expect(place).toEqual({ x: 12, y: 64, side: 'over' });
   },
@@ -288,12 +312,12 @@ it('BAR-06 AK3: with 400 % zoom and somebody writing should not stand on the tex
     { x: 12, y: 128, width: 296, height: 60 },
   ];
   const note = { x: 60, y: 0, width: 200, height: 200 };
-  const [bar, small] = [
+  const [narrow, small] = [
     { width: 288, height: 48 },
     { width: 320, height: 200 },
   ];
 
-  const place = placeBar(note, bar, small, obstacles, null, { isWriting: true });
+  const place = placeBar(note, narrow, { canvas: small, obstacles }, { isWriting: true });
 
   expect(place).toEqual({ x: 16, y: 12, side: 'over' });
 });
@@ -321,13 +345,26 @@ it.each([
 ])(
   'PER-02 AK2: with a phone held sideways and the toolbar %s should stand beside it',
   (_case, upright, x) => {
-    const bar = { width: widthForBar(sideways, [upright]), height: 56 };
+    const fitting = { width: widthForBar(sideways, [upright]), height: 56 };
 
-    const place = placeBar({ x: 300, y: 254, width: 200, height: 200 }, bar, sideways, [upright]);
+    const place = placeBar({ x: 300, y: 254, width: 200, height: 200 }, fitting, {
+      canvas: sideways,
+      obstacles: [upright],
+    });
 
     expect(place).toEqual({ x, y: 162, side: 'above' });
   },
 );
+
+it('KI-261226-194324: with a text beside the toolbar should stand above both, not at the upper edge', () => {
+  const text = { x: 36, y: 705, width: 74, height: 38 };
+  const tools = { x: 161, y: 680, width: 723, height: 72 };
+  const size = { width: 1180, height: 764 };
+
+  const place = placeBar(text, { width: 288, height: 48 }, { canvas: size, obstacles: [tools] });
+
+  expect(place).toEqual({ x: 12, y: 620, side: 'above' });
+});
 
 /** Three notes in a row and one below, almost as high as the canvas. */
 const board = { width: 1280, height: 744 };
@@ -340,7 +377,12 @@ const long = { width: 696, height: 48 };
 it('PER-02 AK2: with several objects as high as the canvas should stand between them', () => {
   const parts = [...row, lone];
 
-  const { x, y } = placeBar(four, long, board, [tools], null, { parts: () => parts });
+  const { x, y } = placeBar(
+    four,
+    long,
+    { canvas: board, obstacles: [tools] },
+    { parts: () => parts },
+  );
 
   expect(parts.filter((part) => intersects(part, { x, y, ...long }))).toEqual([]);
 });
@@ -352,7 +394,7 @@ it('PER-02 AK2: with no gap between several objects should cover as little of th
     { x: 146, y: 400, width: 808, height: 208 },
   ];
 
-  const { y } = placeBar(four, long, board, [tools], null, { parts: () => wall });
+  const { y } = placeBar(four, long, { canvas: board, obstacles: [tools] }, { parts: () => wall });
 
   // Only the narrow one lies there.
   expect(y).toBeGreaterThanOrEqual(248);
@@ -366,18 +408,23 @@ it.each([
 ])(
   'with a single object of $height px from $y px on should stand where it always does',
   (object) => {
-    const usual = placeBar(object, bar, canvas, [toolbar]);
+    const usual = placeBar(object, bar, { canvas, obstacles: [toolbar] });
 
-    expect(placeBar(object, bar, canvas, [toolbar], null, { parts: () => [object] })).toEqual(
-      usual,
-    );
+    expect(
+      placeBar(object, bar, { canvas, obstacles: [toolbar] }, { parts: () => [object] }),
+    ).toEqual(usual);
   },
 );
 
 it('with room beside the selection should not ask for its parts', () => {
   const parts = vi.fn(() => []);
 
-  placeBar({ x: 400, y: 300, width: 200, height: 200 }, bar, canvas, [toolbar], null, { parts });
+  placeBar(
+    { x: 400, y: 300, width: 200, height: 200 },
+    bar,
+    { canvas, obstacles: [toolbar] },
+    { parts },
+  );
 
   expect(parts).not.toHaveBeenCalled();
 });

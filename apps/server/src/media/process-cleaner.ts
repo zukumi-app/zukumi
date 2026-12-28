@@ -37,14 +37,18 @@ export class ProcessCleaner implements ImageCleaner {
   private running = 0;
   private readonly waiting: (() => void)[] = [];
 
-  constructor(private readonly timeLimitMs = 20_000) {}
+  private readonly timeLimitMs: number;
 
-  async clean(bytes: Uint8Array): Promise<CleaningResult> {
+  constructor(timeLimitMs = 20_000) {
+    this.timeLimitMs = timeLimitMs;
+  }
+
+  async clean(bytes: Uint8Array, squareSide?: number): Promise<CleaningResult> {
     // What the browser claims about the type does not count.
     if (!isPicture(bytes)) return { ok: false, code: 'unsupported_media_type' };
     await this.enter();
     try {
-      return readAnswer(await this.process(bytes));
+      return readAnswer(await this.process(bytes, squareSide));
     } catch (error) {
       this.logger.error('picture not processed', describeError(error));
       throw new ProblemException('unavailable');
@@ -53,11 +57,12 @@ export class ProcessCleaner implements ImageCleaner {
     }
   }
 
-  private process(bytes: Uint8Array): Promise<Buffer> {
+  private process(bytes: Uint8Array, squareSide?: number): Promise<Buffer> {
+    const sizes = [limits.imageEdge, ...(squareSide === undefined ? [] : [squareSide])];
     return new Promise((resolve, reject) => {
       const child = execFile(
         process.execPath,
-        [script, String(limits.imageEdge)],
+        [script, ...sizes.map(String)],
         {
           encoding: 'buffer',
           cwd: '/',
@@ -82,7 +87,9 @@ export class ProcessCleaner implements ImageCleaner {
       this.running += 1;
       return;
     }
-    await new Promise<void>((resolve) => this.waiting.push(resolve));
+    await new Promise<void>((resolve) => {
+      this.waiting.push(resolve);
+    });
   }
 
   /** Hands the place over to the next one, if there is one. */

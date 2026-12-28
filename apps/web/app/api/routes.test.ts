@@ -1,3 +1,4 @@
+import { without } from '@zukumi/model';
 import { afterEach, expect, it, vi } from 'vitest';
 import { giveAccess } from '../access/routes';
 import { ApiError, requestFile } from './request';
@@ -79,12 +80,7 @@ it('ZUG-10 AK5: with a reason needed should find the name, but not load the boar
 });
 
 it('ZUS-06 AK1: with an older server that knows neither favourites nor the settings for assigning and recording should still open the board', async () => {
-  const {
-    isFavorite: _isFavorite,
-    allowsAssigning: _allowsAssigning,
-    recordsChanges: _recordsChanges,
-    ...older
-  } = details;
+  const older = without(details, 'isFavorite', 'allowsAssigning', 'recordsChanges');
   answer(Response.json(older));
 
   // There, people can always be assigned, and nobody is recorded.

@@ -6,8 +6,9 @@ const { isBusy } = defineProps<{ isBusy: boolean }>();
 const emit = defineEmits<{ start: [durationMs: number] }>();
 const text = useText();
 
-const minutes = shallowRef(5);
-const seconds = shallowRef(0);
+/** An empty field gives back a text. */
+const minutes = shallowRef<number | string>(5);
+const seconds = shallowRef<number | string>(0);
 const isRefused = shallowRef(false);
 const problem = useId();
 

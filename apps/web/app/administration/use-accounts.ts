@@ -1,4 +1,5 @@
-import { foldText, type AccountRow, type Role } from '@zukumi/model';
+import { foldText, type Role } from '@zukumi/model';
+import type { AccountRow } from '@zukumi/model/service';
 import { shallowRef, type ShallowRef } from 'vue';
 import { failureCode } from '../api/request';
 import * as routes from './routes';
@@ -11,51 +12,20 @@ export type AccountList =
 /** All changes report a failure to the caller. */
 export interface AccountsState {
   readonly list: Readonly<ShallowRef<AccountList>>;
-  load(): Promise<void>;
-  changeRole(account: AccountRow, role: Role): Promise<void>;
-  block(account: AccountRow): Promise<void>;
-  unblock(account: AccountRow): Promise<void>;
+  readonly load: () => Promise<void>;
+  readonly changeRole: (account: AccountRow, role: Role) => Promise<void>;
+  readonly block: (account: AccountRow) => Promise<void>;
+  readonly unblock: (account: AccountRow) => Promise<void>;
   /** Refused if others use another number of the boards by now. */
-  orderDeletion(account: AccountRow, boardsUsedByOthers: number): Promise<void>;
-  cancelDeletion(account: AccountRow): Promise<void>;
+  readonly orderDeletion: (account: AccountRow, boardsUsedByOthers: number) => Promise<void>;
+  readonly cancelDeletion: (account: AccountRow) => Promise<void>;
 }
 
-export function useAccounts(): AccountsState {
-  const list = shallowRef<AccountList>({ state: 'loading' });
+type Change = (account: AccountRow, send: () => Promise<Partial<AccountRow>>) => Promise<void>;
 
-  function show(accounts: readonly AccountRow[]): void {
-    list.value = { state: 'ready', accounts };
-  }
-
-  async function read(onPage?: typeof show): Promise<void> {
-    try {
-      show(await routes.loadAccounts(onPage));
-    } catch (error) {
-      list.value = { state: 'failed', error };
-    }
-  }
-
-  async function change(
-    account: AccountRow,
-    send: () => Promise<Partial<AccountRow>>,
-  ): Promise<void> {
-    try {
-      const changed = { ...account, ...(await send()) };
-      if (list.value.state !== 'ready') return;
-      show(list.value.accounts.map((row) => (row.person.id === account.person.id ? changed : row)));
-    } catch (error) {
-      // Somebody else was faster, so the list is out of date.
-      if (['not_found', 'invalid_request'].includes(failureCode(error))) await read();
-      throw error;
-    }
-  }
-
+/** What the server is asked for, and what the row shows afterwards. */
+function changesOf(change: Change): Omit<AccountsState, 'list' | 'load'> {
   return {
-    list,
-    load: async () => {
-      list.value = { state: 'loading' };
-      await read(show);
-    },
     changeRole: (account, role) =>
       change(account, async () => {
         await routes.changeRole(account.person.id, role);
@@ -83,6 +53,51 @@ export function useAccounts(): AccountsState {
         await routes.cancelDeletion(account.person.id);
         return { state: 'blocked', deletionAt: null };
       }),
+  };
+}
+
+export function useAccounts(): AccountsState {
+  const list = shallowRef<AccountList>({ state: 'loading' });
+
+  function show(accounts: readonly AccountRow[]): void {
+    list.value = { state: 'ready', accounts };
+  }
+
+  async function read(onPage?: typeof show): Promise<void> {
+    try {
+      show(await routes.loadAccounts(onPage));
+    } catch (error) {
+      list.value = { state: 'failed', error };
+    }
+  }
+
+  async function change(
+    account: AccountRow,
+    send: () => Promise<Partial<AccountRow>>,
+  ): Promise<void> {
+    try {
+      const changed = await send();
+      if (list.value.state !== 'ready') return;
+      // Another change of the same account may have been saved meanwhile.
+      show(
+        list.value.accounts.map((row) =>
+          row.person.id === account.person.id ? { ...row, ...changed } : row,
+        ),
+      );
+    } catch (error) {
+      // Somebody else was faster, so the list is out of date.
+      if (['not_found', 'invalid_request'].includes(failureCode(error))) await read();
+      throw error;
+    }
+  }
+
+  return {
+    list,
+    load: async () => {
+      list.value = { state: 'loading' };
+      await read(show);
+    },
+    ...changesOf(change),
   };
 }
 

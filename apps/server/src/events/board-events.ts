@@ -1,20 +1,16 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { can, idSchema, isGuest, limits, type BoardAction, type Id } from '@zukumi/model';
 import {
   boardHappeningSchema,
-  can,
-  idSchema,
-  isGuest,
-  limits,
-  type BoardAction,
   type BoardEvent,
   type BoardHappening,
-  type Id,
   type Page,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { BoardAccess } from '../access/board-access.ts';
 import type { Clock } from '../clock.ts';
+import { isBehind } from '../database/behind.ts';
 import type { Database } from '../database/database.ts';
 import { decodeCursor, toPage } from '../http/cursor.ts';
 import { ProblemException } from '../http/problem.ts';
@@ -22,6 +18,7 @@ import { knownPeople } from '../identity/people.ts';
 import type { Session } from '../identity/sessions.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import type { StoredHappening } from './tables.ts';
+import { Inject } from '../inject.ts';
 
 const positionSchema = z.object({
   at: z.iso.datetime().transform((time) => new Date(time)),
@@ -49,11 +46,19 @@ const neededActions: Readonly<Record<BoardHappening['kind'], BoardAction>> = {
 /** What has happened to a board as a whole, apart from its contents. */
 @Injectable()
 export class BoardEvents {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(CLOCK) clock: Clock,
+    @Inject(BoardAccess) access: BoardAccess,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+  }
 
   /**
    * Newest first. Guests do not get the list. What the reader may not know is left out by the query, so
@@ -77,17 +82,7 @@ export class BoardEvents {
       .$if(withheld.length > 0, (query) =>
         query.where(sql<string>`happening ->> 'kind'`, 'not in', withheld),
       )
-      .$if(after !== null, (query) =>
-        query.where((builder) =>
-          builder.or([
-            builder('happened_at', '<', after?.at ?? new Date(0)),
-            builder.and([
-              builder('happened_at', '=', after?.at ?? new Date(0)),
-              builder('id', '>', after?.id ?? ''),
-            ]),
-          ]),
-        ),
-      )
+      .where(isBehind(after, 'happened_at', 'id'))
       .orderBy('happened_at', 'desc')
       .orderBy('id')
       .limit(limits.itemsPerPage + 1)

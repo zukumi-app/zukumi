@@ -1,27 +1,31 @@
-import { completePreferences, type BoardObject, type Id } from '@zukumi/model';
+import type { BoardObject, Id } from '@zukumi/model';
+import { completePreferences } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { loadEngineParts } from '../board/engine-parts';
 import { boardObject } from '../board/test-support';
 import { roomForBar } from '../selection/bar-place';
 import { templatesFrom } from '../toolbar/templates';
-import { useInserting, type InsertingBoard } from './use-inserting';
+import type { InsertingBoard } from './adder';
+import { useInserting } from './use-inserting';
 
 vi.mock(import('../board/engine-parts'));
 
 const templates = templatesFrom(completePreferences().toolDefaults);
-const chooseTool = vi.fn();
-const choosePictures = vi.fn();
-const chooseTemplate = vi.fn();
-const write = vi.fn();
-const arrived = vi.fn();
+const chooseTool = vi.fn<() => void>();
+const choosePictures = vi.fn<() => void>();
+const chooseTemplate = vi.fn<() => void>();
+const write = vi.fn<(object: BoardObject) => void>();
+const arrived = vi.fn<() => void>();
 const keepTyped = vi.fn<Parameters<typeof useInserting>[0]['keepTyped']>();
-const measureRoom = vi.fn();
-const explainPad = vi.fn();
+const measureRoom = vi.fn<() => void>();
+const explainPad = vi.fn<() => void>();
 const freePlace = vi.fn<InsertingBoard['engine']['freePlace']>();
-const focus = vi.fn();
-const include = vi.fn();
+const focus = vi.fn<() => void>();
+const include = vi.fn<() => void>();
 const perform = vi.fn<InsertingBoard['perform']>();
 const preview = vi.fn<InsertingBoard['preview']>();
+const prepare = vi.fn<InsertingBoard['prepare']>();
+const askAgain = vi.fn<Parameters<typeof useInserting>[0]['askAgain']>();
 
 let objects: Map<Id, BoardObject>;
 
@@ -30,6 +34,8 @@ beforeEach(() => {
   objects = new Map();
   keepTyped.mockReturnValue({ arrived });
   freePlace.mockReturnValue({ x: 1000, y: 0 });
+  prepare.mockImplementation((work) => work);
+  askAgain.mockResolvedValue();
   perform.mockImplementation((operations) => {
     for (const operation of operations) {
       if (operation.op !== 'create') continue;
@@ -40,12 +46,12 @@ beforeEach(() => {
 });
 
 function open() {
-  const board = {
+  const board: InsertingBoard = {
     engine: {
       freePlace,
       sizeOf: () => ({ width: 240, height: 110 }),
       focus,
-      camera: { view: { center: { x: 0, y: 0 }, zoom: 1 }, include, jumpTo: vi.fn() },
+      camera: { view: { center: { x: 0, y: 0 }, zoom: 1 }, include, jumpTo: vi.fn<() => void>() },
     },
     session: {
       view: {
@@ -58,7 +64,8 @@ function open() {
     },
     preview,
     perform,
-  } as unknown as InsertingBoard;
+    prepare,
+  };
   return useInserting({
     board: () => board,
     templates: () => templates,
@@ -70,6 +77,7 @@ function open() {
     keepTyped,
     measureRoom,
     explainPad,
+    askAgain,
   });
 }
 
@@ -122,6 +130,35 @@ it.each(['card', 'kanban', 'lanes', 'mindmap_node', 'pad', 'table'] as const)(
     expect(wasThereBefore).toBe(false);
   },
 );
+
+it('ZUS-05 AK4: with text pasted before everything for it is there should count as on its way from the start', async () => {
+  const parts = Promise.withResolvers<undefined>();
+  vi.mocked(loadEngineParts).mockReturnValue(parts.promise);
+  const isThere = vi.fn();
+
+  open().paste('Bring a ladder', { x: 500, y: 300 });
+
+  expect(prepare).toHaveBeenCalledOnce();
+  void prepare.mock.calls[0]?.[0].then(isThere);
+  await vi.dynamicImportSettled();
+  expect(isThere).not.toHaveBeenCalled();
+  parts.resolve(undefined);
+  await vi.waitFor(() => {
+    expect(isThere).toHaveBeenCalledOnce();
+  });
+  expect(perform).toHaveBeenCalledOnce();
+});
+
+it('ZUS-05 AK4: with a part missing at first should ask and insert the object afterwards', async () => {
+  vi.mocked(loadEngineParts).mockRejectedValueOnce(new Error('missing'));
+
+  open().insert('card');
+
+  await vi.waitFor(() => {
+    expect(perform).toHaveBeenCalledOnce();
+  });
+  expect(askAgain).toHaveBeenCalledExactlyOnceWith(false);
+});
 
 it('with an object that needs no more choice should put it on free space and in view', async () => {
   open().insert('card');
@@ -224,7 +261,7 @@ it('OBJ-10 AK1: with a kanban board inserted should keep what is typed until its
   });
 
   expect(arrived).toHaveBeenCalledOnce();
-  expect(keepTyped).toHaveBeenCalledWith((write.mock.lastCall?.[0] as BoardObject).id);
+  expect(keepTyped).toHaveBeenCalledWith(write.mock.lastCall?.[0].id);
 });
 
 it('OBJ-11, ZFL-11 AK3: with a mind map inserted should leave room for the topics to come', async () => {

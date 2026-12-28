@@ -1,34 +1,33 @@
 import { randomUUID } from 'node:crypto';
 import {
+  boardDocumentSchema,
+  idSchema,
   PROTOCOL_VERSION,
   type Id,
   type Operation,
   type Point,
   type Presence,
   type RichText,
-  type Stand,
 } from '@zukumi/model';
 import { WebSocket, type RawData } from 'ws';
+import { z } from 'zod';
 import { transaction } from '../../test/support/changes.ts';
 import type { Client } from '../../test/support/client.ts';
 import { asText } from './observer.ts';
+import { HiddenNote } from './hidden-note.ts';
 
-interface Result {
-  readonly id: Id;
-  readonly version: number;
-  readonly status: string;
-}
+const messageSchema = z.object({ type: z.string() });
+const resultSchema = z.object({ id: idSchema, version: z.number(), status: z.string() });
+const hiddenResultsSchema = z.object({ results: z.array(resultSchema) });
+const resultsSchema = z.object({
+  results: z.array(z.object({ transaction: idSchema, status: z.string() })),
+});
+type Result = z.infer<typeof resultSchema>;
 
 const patienceMs = 10_000;
 
-/** Every line becomes a paragraph. */
-function paragraphs(text: string): RichText {
-  return {
-    type: 'doc',
-    content: text
-      .split('\n')
-      .map((line) => ({ type: 'paragraph', content: [{ type: 'text', text: line }] })),
-  };
+function typeOf(message: unknown): string {
+  return messageSchema.parse(message).type;
 }
 
 /** Writes hidden notes and waits for every answer. */
@@ -36,22 +35,24 @@ export class Writer {
   private versions = 0;
   private readonly answers = new Map<string, (result: Result) => void>();
 
-  private constructor(
-    private readonly socket: WebSocket,
-    private readonly round: Id,
-  ) {
+  private readonly socket: WebSocket;
+  private readonly round: Id;
+
+  private constructor(socket: WebSocket, round: Id) {
+    this.socket = socket;
+    this.round = round;
+
     socket.on('message', (data: RawData) => {
-      const message = JSON.parse(asText(data)) as { type: string; results?: Result[] };
-      if (message.type !== 'hidden_results') return;
-      for (const result of message.results ?? []) {
+      const message: unknown = JSON.parse(asText(data));
+      if (typeOf(message) !== 'hidden_results') return;
+      for (const result of hiddenResultsSchema.parse(message).results) {
         this.answers.get(`${result.id}/${String(result.version)}`)?.(result);
       }
     });
   }
 
   static async join(client: Client, board: Id, round: Id): Promise<Writer> {
-    const { body } = await client.request('GET', `/api/boards/${board}/document`);
-    const { epoch, seq } = body as Stand;
+    const { epoch, seq } = await client.get(`/api/boards/${board}/document`, boardDocumentSchema);
     const { url, cookie } = client;
     const address = `${url.replace(/^http/, 'ws')}/api/boards/${board}/live`;
     const socket = new WebSocket(address, { headers: { cookie, origin: new URL(url).origin } });
@@ -61,7 +62,7 @@ export class Writer {
     });
     const greeted = new Promise<void>((resolve) => {
       socket.on('message', (data: RawData) => {
-        if ((JSON.parse(asText(data)) as { type: string }).type === 'catch_up') resolve();
+        if (typeOf(JSON.parse(asText(data))) === 'catch_up') resolve();
       });
     });
     const hello = { type: 'hello', protocol: PROTOCOL_VERSION, stand: { epoch, seq } };
@@ -78,9 +79,9 @@ export class Writer {
         reject(new Error('The change was not answered in time'));
       }, patienceMs).unref();
       this.socket.on('message', (data: RawData) => {
-        const { results = [] } = JSON.parse(asText(data)) as {
-          results?: { transaction?: Id; status: string }[];
-        };
+        const message: unknown = JSON.parse(asText(data));
+        if (typeOf(message) !== 'results') return;
+        const { results } = resultsSchema.parse(message);
         const result = results.find((each) => each.transaction === change.id);
         if (result === undefined) return;
         clearTimeout(giveUp);
@@ -135,29 +136,5 @@ export class Writer {
 
   close(): void {
     this.socket.terminate();
-  }
-}
-
-export class HiddenNote {
-  constructor(
-    private readonly writer: Writer,
-    readonly id: Id,
-    private place: Point,
-  ) {}
-
-  private text: string | null = null;
-
-  async write(text: string): Promise<void> {
-    this.text = text;
-    await this.writer.send(this.id, this.place, paragraphs(text));
-  }
-
-  async move(place: Point): Promise<void> {
-    this.place = place;
-    await this.writer.send(this.id, place, paragraphs(this.text ?? ''));
-  }
-
-  async delete(): Promise<void> {
-    await this.writer.send(this.id, this.place, null);
   }
 }

@@ -1,10 +1,33 @@
 import type { InkColor, PathCommand } from '@zukumi/model';
 import { pathData, roundedPath } from '../kinds/paths.ts';
+import type { Pencil } from '../render/pencil.ts';
 import { hasRightToLeft } from './characters.ts';
 import type { PlacedPart, TextLayout, TextLine } from './layout.ts';
 import type { ListMarker } from './lists.ts';
 import { BOARD_FONT, prepareContext, type TextMeasure } from './measure.ts';
 import type { Face, StyledRun } from './styled.ts';
+
+/** What drawing a text needs of a canvas. */
+export type TextPencil = Pick<
+  Pencil,
+  | 'direction'
+  | 'fillRect'
+  | 'fillStyle'
+  | 'fillText'
+  | 'font'
+  | 'fontKerning'
+  | 'lineCap'
+  | 'lineJoin'
+  | 'lineWidth'
+  | 'restore'
+  | 'save'
+  | 'scale'
+  | 'stroke'
+  | 'strokeStyle'
+  | 'textBaseline'
+  | 'textRendering'
+  | 'translate'
+>;
 
 export interface TextSurface {
   readonly boxWidth: number;
@@ -50,7 +73,7 @@ export const checkPaths = {
  * the pixel grid.
  */
 export function drawText(
-  context: CanvasRenderingContext2D,
+  context: TextPencil,
   texts: readonly string[],
   layout: TextLayout,
   { boxWidth, pixelRatio, measure, inkOf, hasLetters }: TextSurface,
@@ -103,7 +126,7 @@ interface MarkerPlace {
 }
 
 function drawMarker(
-  context: CanvasRenderingContext2D,
+  context: TextPencil,
   { direction }: TextLine,
   { type, text, x, width, checked }: ListMarker,
   { y, boxWidth, fontSize, fontScale }: MarkerPlace,

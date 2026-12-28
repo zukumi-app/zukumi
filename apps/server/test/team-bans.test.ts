@@ -1,16 +1,16 @@
 import { randomUUID } from 'node:crypto';
+import { idSchema, type Id } from '@zukumi/model';
 import {
   boardDetailsSchema,
   boardPageSchema,
   boardPeopleSchema,
   foundBoardSchema,
-  idSchema,
   meSchema,
   peopleOnBoardSchema,
-  type Id,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { z } from 'zod';
 import { Documents } from '../src/document/documents.ts';
 import { frame } from './support/board-requests.ts';
 import { newNote, transaction } from './support/changes.ts';
@@ -52,8 +52,8 @@ afterEach(async () => {
 async function ask(client: Client, method: string, path: string, body?: unknown): Promise<Id> {
   const answer = await client.request(method, path, { body });
   if (answer.status >= 300) throw new Error(`${method} ${path}: ${String(answer.status)}`);
-  const id = idSchema.safeParse((answer.body as { id?: unknown } | undefined)?.id);
-  return id.success ? id.data : '';
+  const made = z.object({ id: idSchema }).safeParse(answer.body);
+  return made.success ? made.data.id : '';
 }
 
 function memberPath(person: Person): string {
@@ -102,7 +102,7 @@ it.each([
   ['an owner of the organization', 'mira', null, 204],
 ] as const)(
   'ZUG-08 AK3: with %s should decide whether they may delete a project',
-  async (_case, person, role, expected) => {
+  async (...[, person, role, expected]) => {
     const project = await createProject();
     if (role !== null) await ask(aylin, 'PUT', memberPath(person), { role });
     const client = await server.signIn(person);
@@ -244,7 +244,7 @@ it.each([
   ['delete the board', 'POST', '/trash', undefined],
 ] as const)(
   'ZUG-10 AK5: with a reason for an hour should not let the administration %s',
-  async (_case, method, path, body) => {
+  async (...[, method, path, body]) => {
     const board = await createBoard();
     await ask(aylin, 'PUT', `/api/boards/${board}/access/${accountOf('emil')}`, { right: 'edit' });
     await ask(mira, 'POST', `/api/boards/${board}/reason`, { reason: 'security' });

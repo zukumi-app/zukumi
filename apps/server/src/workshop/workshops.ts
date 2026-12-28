@@ -1,19 +1,15 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { can, isGuest, type Id, type Point } from '@zukumi/model';
 import {
-  can,
   changeTime,
-  endingIn,
-  isGuest,
   type AgendaStep,
   type FacilitatorsChange,
-  type Id,
   type NextStep,
   type PersonRef,
-  type Point,
   type TimeChange,
   type WorkshopPatch,
   type WorkshopState,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
 import { Bus } from '../bus/bus.ts';
 import type { Clock } from '../clock.ts';
@@ -32,8 +28,18 @@ import {
 import { Rounds, type StartRound } from '../rounds/rounds.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { changeVoteTime, latestVoteOf, startVote, Votes } from '../votes/votes.ts';
-import type { Turns } from './tables.ts';
-import { awayFrom, Moderation } from './moderation.ts';
+import { Moderation } from './moderation.ts';
+import {
+  columnsOf,
+  columnsOfPatch,
+  jsonOf,
+  moderatorOf,
+  nextChange,
+  presentationOf,
+  timerFor,
+  timerOf,
+  turnsOf,
+} from './workshop-look.ts';
 import {
   changeWorkshop,
   countWorkshopChange,
@@ -47,11 +53,7 @@ import {
   workshopOf,
   type StoredWorkshop,
 } from './workshop-store.ts';
-
-type Timer = NonNullable<WorkshopState['timer']>;
-
-/** Nobody has to remember to take the right to edit back. */
-const longestOpeningMs = 24 * 60 * 60 * 1000;
+import { needsOf } from '../needs.ts';
 
 /** Behind the last step. */
 const noStep = {
@@ -71,19 +73,52 @@ export interface WorkshopLook {
   readonly changesAt: number | null;
 }
 
+interface WorkshopsNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly bus: Bus;
+  readonly documents: Documents;
+  readonly moderation: Moderation;
+  readonly votes: Votes;
+  readonly rounds: Rounds;
+}
+export const workshopsNeeds = needsOf<WorkshopsNeeds>('Workshops', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  bus: Bus,
+  documents: Documents,
+  moderation: Moderation,
+  votes: Votes,
+  rounds: Rounds,
+});
+
 /** The workshop of a board: moderator, brief, timer, agenda, turns and presentation. */
 @Injectable()
 export class Workshops {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly bus: Bus;
+  private readonly documents: Documents;
+  private readonly moderation: Moderation;
+  private readonly votes: Votes;
+  private readonly rounds: Rounds;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Bus) private readonly bus: Bus,
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(Moderation) private readonly moderation: Moderation,
-    @Inject(Votes) private readonly votes: Votes,
-    @Inject(Rounds) private readonly rounds: Rounds,
-  ) {}
+    @workshopsNeeds.injected
+    { database, clock, access, bus, documents, moderation, votes, rounds }: WorkshopsNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.bus = bus;
+    this.documents = documents;
+    this.moderation = moderation;
+    this.votes = votes;
+    this.rounds = rounds;
+  }
 
   async stateOf(board: Id): Promise<WorkshopState> {
     const { state } = await this.lookAt(board);
@@ -96,18 +131,13 @@ export class Workshops {
     const { version, mode, workshop, moderator, steps, named, people, round, vote } = known;
     const [voteInfo] = await this.votes.describe(board, vote === null ? [] : [vote]);
     const now = this.clock.now();
-    const refsOf = (ids: readonly Id[]) => ids.flatMap((id) => people.get(id)?.ref ?? []);
-    const { brief, tools, current_step: current, open_until: openUntil } = workshop;
-    const { presentation, turns, moderator_seen_at: seenAt } = workshop;
-    const [moderating] = refsOf(moderator === null ? [] : [moderator.id]);
-    const [presenter] = refsOf(presentation === null ? [] : [presentation.presenter]);
+    const refsOf = (ids: readonly Id[]): PersonRef[] =>
+      ids.flatMap((id) => people.get(id)?.ref ?? []);
+    const { brief, tools, turns, current_step: current, open_until: openUntil } = workshop;
     const state = {
       version,
       serverTime: now.toISOString(),
-      moderator:
-        moderator === null || moderating === undefined
-          ? null
-          : { person: moderating, isAway: moderator.isAway },
+      moderator: moderatorOf(moderator, refsOf),
       facilitators: { mode, named },
       isOpenForEditing: openUntil !== null && openUntil > now,
       brief,
@@ -115,21 +145,12 @@ export class Workshops {
       timer: timerOf(workshop),
       agenda: { current, steps },
       round,
-      incognito: known.incognito && describeIncognito(known.incognito),
+      incognito: known.incognito === null ? null : describeIncognito(known.incognito),
       vote: voteInfo ?? null,
-      presentation:
-        presentation === null || presenter === undefined
-          ? null
-          : { presenter, frame: presentation.frame },
+      presentation: presentationOf(workshop.presentation, refsOf),
       turns: turns === null ? null : turnsOf(turns, refsOf),
     };
-    const coming = [
-      seenAt === null ? 0 : awayFrom(seenAt),
-      openUntil?.getTime() ?? 0,
-      Date.parse(round?.shownAt ?? now.toISOString()),
-      Date.parse(state.incognito?.endsAt ?? now.toISOString()),
-    ].filter((moment) => moment > now.getTime());
-    return { state, changesAt: coming.length === 0 ? null : Math.min(...coming) };
+    return { state, changesAt: nextChange(state, workshop, now.getTime()) };
   }
 
   /** Asks the moderator for the control. Without the bus nobody would learn about it. */
@@ -140,10 +161,10 @@ export class Workshops {
   }
 
   async change(board: Id, session: Session, patch: WorkshopPatch): Promise<void> {
-    const { brief, tools, turns, presentation, isOpenForEditing } = patch;
+    const { turns, presentation, isOpenForEditing } = patch;
     await this.moderation.control(board, session, async (moderated) => {
       const { transaction, now, right, workshop } = moderated;
-      if (turns) {
+      if (turns !== undefined && turns !== null) {
         await this.requireOnBoard(transaction, board, turns.people, workshop.turns?.people);
       }
       if (presentation !== undefined && presentation?.takesOver !== true) {
@@ -153,19 +174,7 @@ export class Workshops {
         if (!can(right, 'manage_access')) throw new ProblemException('forbidden');
         await countAccessChange(transaction, board);
       }
-      await changeWorkshop(transaction, board, {
-        ...(brief !== undefined && { brief }),
-        ...(tools !== undefined && { tools: jsonOf(tools) }),
-        ...(turns !== undefined && { turns: jsonOf(turns) }),
-        ...(presentation !== undefined && {
-          presentation: jsonOf(
-            presentation && { frame: presentation.frame, presenter: session.person.id },
-          ),
-        }),
-        ...(isOpenForEditing !== undefined && {
-          open_until: isOpenForEditing ? new Date(now.getTime() + longestOpeningMs) : null,
-        }),
-      });
+      await changeWorkshop(transaction, board, columnsOfPatch(patch, session.person.id, now));
     });
     if (isOpenForEditing !== undefined) this.bus.tellBoard(board, { type: 'access' });
   }
@@ -381,18 +390,6 @@ async function refuseWhileOthersPresent(
   throw new ProblemException('somebody_presents');
 }
 
-/** People who no longer exist are left out, and it stays the turn of the same person. */
-function turnsOf(
-  { people, position }: Turns,
-  refsOf: (ids: readonly Id[]) => PersonRef[],
-): WorkshopState['turns'] {
-  const known = refsOf(people);
-  const before = refsOf(people.slice(0, position)).length;
-  return known.length === 0
-    ? null
-    : { people: known, position: Math.min(before, known.length - 1) };
-}
-
 /** The step with the given id and the one behind it. */
 function stepsAround(
   steps: readonly AgendaStep[],
@@ -425,36 +422,6 @@ async function startActivity(
       if (durationMs === null) return;
       await changeWorkshop(transaction, board, columnsOf(timerFor(durationMs, start.at)));
   }
-}
-
-function timerFor(durationMs: number, now: Date): Timer {
-  return { durationMs, ...endingIn(durationMs, now.getTime()) };
-}
-
-function timerOf(workshop: StoredWorkshop): Timer | null {
-  const { timer_duration_ms: durationMs, timer_ends_at: endsAt } = workshop;
-  if (durationMs === null) return null;
-  return {
-    durationMs,
-    endsAt: endsAt?.toISOString() ?? null,
-    remainingMs: workshop.timer_remaining_ms,
-  };
-}
-
-function columnsOf({
-  durationMs,
-  endsAt,
-  remainingMs,
-}: Timer): Pick<StoredWorkshop, keyof typeof withoutTimer> {
-  return {
-    timer_duration_ms: durationMs,
-    timer_ends_at: endsAt === null ? null : new Date(endsAt),
-    timer_remaining_ms: remainingMs,
-  };
-}
-
-function jsonOf(value: object | null): string | null {
-  return value === null ? null : JSON.stringify(value);
 }
 
 /** Everybody connected checks the own right again. */

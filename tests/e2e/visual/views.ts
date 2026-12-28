@@ -38,12 +38,7 @@ export const views = {
   'overview-empty': { prepare: (api) => api.boards() },
   'overview-few': { prepare: (api) => api.boards(...few) },
   'overview-200': {
-    prepare: (api) =>
-      api.on('GET /api/boards', ({ url }) => ({
-        body: url.searchParams.has('cursor')
-          ? { items: many.slice(100), next: null }
-          : { items: many.slice(0, 100), next: 'second' },
-      })),
+    prepare: (api) => api.boards(...many),
   },
   'person-menu': {
     prepare: (api) => api.boards(...few),

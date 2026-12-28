@@ -1,5 +1,5 @@
-import { type Id } from './base.ts';
-import { type TextField } from './rich-text.ts';
+import type { Id } from './base.ts';
+import type { TextField } from './rich-text.ts';
 
 type ByField = Map<string, TextField>;
 
@@ -30,7 +30,8 @@ export class RemovedTexts {
 
   /** The latest text of every field that belongs to one of the entries, for example of all cells of a row. */
   of(object: Id, entries: readonly Id[]): ByField {
-    const byEntry = (this.#byEntry ??= this.#sorted());
+    this.#byEntry ??= this.#sorted();
+    const byEntry = this.#byEntry;
     return new Map(entries.flatMap((entry) => [...(byEntry.get(`${object}/${entry}`) ?? [])]));
   }
 

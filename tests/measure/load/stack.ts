@@ -29,8 +29,9 @@ function compose(...parameters: string[]): string {
 /** Builds and starts the real stack with two instances, and removes it with all its data. */
 export default function setup(): () => void {
   compose('up', '--build', '--wait', '--quiet-pull', '--quiet-build');
-  process.env.MEASURED_DATABASE = `postgres://zukumi@${compose('port', 'postgres', '5432')}/zukumi`;
-  process.env.MEASURED_IMAGE = docker(
+  process.env['MEASURED_DATABASE'] =
+    `postgres://zukumi@${compose('port', 'postgres', '5432')}/zukumi`;
+  process.env['MEASURED_IMAGE'] = docker(
     'image',
     'inspect',
     '--format',

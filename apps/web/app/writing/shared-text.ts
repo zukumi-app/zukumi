@@ -45,8 +45,8 @@ export function writeContent(
   const { doc } = fragment;
   if (doc === null) return;
   const [before, after] = [textOf(fragment), plainText(content)];
-  const { at, removed, inserted } =
-    (replaced && changeWithin(before, after, replaced)) ?? changeBetween(before, after, caret);
+  const within = replaced === null ? null : changeWithin(before, after, replaced);
+  const { at, removed, inserted } = within ?? changeBetween(before, after, caret);
   const runs = runsOf(content);
   remove(fragment, at, removed);
   let index = at;
@@ -68,6 +68,18 @@ function changeWithin(before: string, after: string, replaced: Replaced): TextCh
   return isWhole && start + inserted + end === after ? { at, removed, inserted } : null;
 }
 
+function equalAtStart(before: string, after: string, most: number): number {
+  let start = 0;
+  while (start < most && before[start] === after[start]) start += 1;
+  return start;
+}
+
+function equalAtEnd(before: string, after: string, most: number): number {
+  let end = 0;
+  while (end < most && before.at(-1 - end) === after.at(-1 - end)) end += 1;
+  return end;
+}
+
 /**
  * What has changed. Among equal characters the end of the change, where the caret stands after
  * typing, decides which one is new.
@@ -75,14 +87,15 @@ function changeWithin(before: string, after: string, replaced: Replaced): TextCh
 export function changeBetween(before: string, after: string, caret = before.length): TextChange {
   const shorter = Math.min(before.length, after.length);
   const latest = Math.min(shorter, caret - Math.max(0, after.length - before.length));
-  let start = 0;
-  while (start < latest && before[start] === after[start]) start += 1;
-  let end = 0;
-  while (end < shorter - start && before.at(-1 - end) === after.at(-1 - end)) end += 1;
+  const equalStart = equalAtStart(before, after, latest);
+  const equalEnd = equalAtEnd(before, after, shorter - equalStart);
   // Halves of an emoji mean nothing on their own.
-  if (isHighSurrogate(before, start - 1) || isHighSurrogate(after, start - 1)) start -= 1;
-  if (end > 0 && isHighSurrogate(before, before.length - end - 1)) end -= 1;
-  else if (end > 0 && isHighSurrogate(after, after.length - end - 1)) end -= 1;
+  const splits = (index: number, other: number): boolean =>
+    isHighSurrogate(before, index) || isHighSurrogate(after, other);
+  const start = splits(equalStart - 1, equalStart - 1) ? equalStart - 1 : equalStart;
+  const isEndSplit =
+    equalEnd > 0 && splits(before.length - equalEnd - 1, after.length - equalEnd - 1);
+  const end = isEndSplit ? equalEnd - 1 : equalEnd;
   return {
     at: start,
     removed: before.length - start - end,
@@ -175,9 +188,8 @@ function setLook(fragment: Y.XmlFragment, { at, length, changed }: LookChange): 
   }
 }
 
-function setAttributes(paragraph: Y.XmlElement, changed: ChangedLook): void {
-  // The types of Yjs only expect strings, unless the element says otherwise.
-  const element = paragraph as unknown as Y.XmlElement<Record<string, string | number | boolean>>;
+function setAttributes(element: unknown, changed: ChangedLook): void {
+  if (!(element instanceof Y.XmlElement)) return;
   for (const [name, value] of Object.entries(changed)) {
     if (value === null) element.removeAttribute(name);
     else element.setAttribute(name, value);
@@ -222,9 +234,16 @@ function textsOf(paragraph: Y.XmlElement): Y.XmlText[] {
 
 function contentOf(paragraph: Y.XmlElement): string {
   return textsOf(paragraph)
-    .flatMap((text) => text.toDelta() as { insert: string }[])
-    .map(({ insert: characters }) => characters)
+    .flatMap((text) => {
+      const parts: unknown = text.toDelta();
+      return Array.isArray(parts) ? parts.map(charactersIn) : [];
+    })
     .join('');
+}
+
+function charactersIn(part: unknown): string {
+  if (typeof part !== 'object' || part === null || !('insert' in part)) return '';
+  return typeof part.insert === 'string' ? part.insert : '';
 }
 
 function isHighSurrogate(text: string, index: number): boolean {

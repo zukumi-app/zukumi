@@ -1,144 +1,5 @@
 import { sheetLook } from './paper-look.ts';
-import { SMALLEST_READABLE } from './text-atlas.ts';
-
-/** Names and order match the fields of an instance, numbers match its forms. */
-export const boardVertexShader = `#version 300 es
-precision highp float;
-
-layout(location = 0) in vec4 a_rect;
-layout(location = 1) in vec4 a_form;
-layout(location = 2) in vec4 a_texture;
-layout(location = 3) in float a_page;
-layout(location = 4) in float a_opacity;
-layout(location = 5) in float a_turn;
-layout(location = 6) in vec4 a_fill;
-layout(location = 7) in vec4 a_line;
-
-uniform vec2 u_canvas;
-uniform vec2 u_offset;
-uniform float u_scale;
-uniform float u_pixelRatio;
-uniform float u_lift;
-uniform float u_raised;
-uniform vec3 u_paperShadow;
-
-out vec2 v_point;
-flat out vec2 v_half;
-flat out vec4 v_form;
-out vec3 v_texture;
-flat out vec4 v_fill;
-flat out vec4 v_line;
-flat out vec2 v_down;
-// Directions of the lines at which a piece of a ribbon ends, zero for a round end.
-flat out vec4 v_cuts;
-
-const float SMALLEST_READABLE = ${float(SMALLEST_READABLE)};
-const float FAR_SHADOW = ${float(sheetLook.farShadow)};
-
-// Corners of a triangle, a rim or a line. The point in return runs along and to the left of the edge.
-vec2 pieceCorner(int form, vec2 corner, float width, out vec2 local, out float edge) {
-  vec2 a = a_rect.xy * u_scale + u_offset;
-  vec2 b = a_rect.zw * u_scale + u_offset;
-  bool isEnd = corner.x > 0.5;
-  local = vec2(0.0);
-  edge = 0.0;
-  if (form == 8) return corner.y > 0.5 ? a_texture.xy * u_scale + u_offset : (isEnd ? b : a);
-
-  edge = length(b - a);
-  vec2 along = (b - a) / edge;
-  vec2 left = vec2(along.y, -along.x);
-  float reach = 0.5 * (width == 0.0 ? 0.0 : max(width, 1.0)) + 1.0;
-  vec2 at = isEnd ? b : a;
-  vec2 other = isEnd ? a_texture.zw : a_texture.xy;
-  vec2 position;
-  if (form == 9) {
-    vec2 inside = other * u_scale + u_offset;
-    vec2 outwards = at - inside;
-    position = corner.y > 0.5 ? inside : at + outwards * reach / dot(outwards, left);
-  } else {
-    float side = corner.y > 0.5 ? -1.0 : 1.0;
-    vec2 roundEnd = side * left + (isEnd ? along : -along);
-    position = at + (other == vec2(0.0) ? roundEnd : side * other) * reach;
-  }
-  local = vec2(dot(position - a, along), dot(position - a, left));
-  return position;
-}
-
-// Room for a piece of a ribbon with its round ends. A single dot has no direction of its own.
-vec2 ribbonCorner(vec2 corner, float reach, out vec2 local, out float edge, out vec4 cuts) {
-  vec2 a = a_rect.xy * u_scale + u_offset;
-  vec2 way = a_rect.zw * u_scale + u_offset - a;
-  edge = length(way);
-  vec2 along = edge == 0.0 ? vec2(1.0, 0.0) : way / edge;
-  vec2 left = vec2(along.y, -along.x);
-  cuts = vec4(
-    dot(a_texture.xy, along), dot(a_texture.xy, left),
-    dot(a_texture.zw, along), dot(a_texture.zw, left)
-  );
-  local = vec2(corner.x > 0.5 ? edge + reach : -reach, corner.y > 0.5 ? -reach : reach);
-  return a + along * local.x + left * local.y;
-}
-
-void main() {
-  vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-  vec2 halfSize = 0.5 * a_rect.zw * u_scale;
-  vec2 center = a_rect.xy * u_scale + u_offset + halfSize;
-  float zoom = u_scale / u_pixelRatio;
-  int form = int(a_form.x);
-
-  vec4 values = a_form;
-  float margin = 1.0;
-  bool isVisible = true;
-  if (form == 0) {
-    values.y *= u_scale;
-    margin = u_pixelRatio * min(1.0, zoom) * mix(5.0, 3.0 * FAR_SHADOW + 20.0, u_lift) + 1.0;
-    margin += u_raised * (u_paperShadow.x + 1.5 * u_paperShadow.y) * values.y;
-  } else if (form <= 3) {
-    values.y *= u_scale;
-    values.w *= u_scale;
-    margin += 0.5 * values.y;
-  } else if (form == 4) {
-    margin = 0.0;
-    isVisible = values.y * zoom >= SMALLEST_READABLE;
-  } else if (form == 5) {
-    isVisible = values.y * zoom < SMALLEST_READABLE || values.z == 0.0;
-  } else if (form == 12) {
-    values.y = a_opacity;
-  } else if (form <= 7) {
-    values.yz *= u_pixelRatio;
-    margin += values.y + values.z;
-  } else {
-    values.yz *= u_scale;
-    values.w = a_page;
-  }
-
-  v_cuts = vec4(0.0);
-  vec2 turn = vec2(cos(a_turn), sin(a_turn));
-  vec2 local;
-  vec2 position;
-  if (form >= 8 && form <= 11) {
-    float edge;
-    if (form == 11) position = ribbonCorner(corner, max(values.y, values.z) + 1.5, local, edge, v_cuts);
-    else position = pieceCorner(form, corner, values.y, local, edge);
-    halfSize = vec2(edge, 0.0);
-  } else {
-    local = (2.0 * corner - 1.0) * (halfSize + margin);
-    position = center + vec2(turn.x * local.x - turn.y * local.y, turn.y * local.x + turn.x * local.y);
-  }
-  gl_Position = isVisible
-    ? vec4(position / u_canvas * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0)
-    : vec4(2.0, 2.0, 2.0, 1.0);
-  v_point = local;
-  v_half = halfSize;
-  v_form = values;
-  // The margin around a picture shows nothing of it.
-  vec2 share = form == 12 ? 0.5 + 0.5 * local / halfSize : corner;
-  v_texture = vec3(a_texture.xy + share * a_texture.zw, a_page);
-  v_fill = vec4(a_fill.rgb, 1.0) * a_fill.a * a_opacity;
-  v_line = vec4(a_line.rgb, 1.0) * a_line.a * a_opacity;
-  v_down = turn.yx;
-}
-`;
+import { float } from './shader-number.ts';
 
 export const boardFragmentShader = `#version 300 es
 precision highp float;
@@ -163,9 +24,9 @@ uniform float u_lift;
 uniform vec4 u_shadowNear;
 uniform vec4 u_shadowFar;
 uniform vec4 u_paperEdge;
-// For markers: 1 while they darken, 2 while they shine. 0 for everything else.
-uniform int u_part;
-uniform float u_strength;
+// 1 while markers darken, 2 while they shine, 3 while only the ground below them counts. Otherwise 0.
+uniform highp int u_part;
+uniform float u_shine;
 uniform float u_raised;
 // Darkest, lightest and bend.
 uniform vec3 u_paperLight;
@@ -296,22 +157,41 @@ float grain() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
 }
 
+// In a hand the sheet is flat, but not while it only shows all of its text. On a small one nobody
+// would see the difference.
+bool isRaised() {
+  return u_raised > 0.5 && u_lift < 0.5 && 2.0 * v_half.x >= SMALLEST_RAISED * u_pixelRatio;
+}
+
+vec2 placeOnSheet() {
+  return clamp((v_point + v_half) / (2.0 * v_half), 0.0, 1.0);
+}
+
+float sheetCoverage(float radius) {
+  vec2 place = placeOnSheet();
+  float rise = isRaised()
+    ? u_paperRise * 2.0 * v_half.y * standOff(place.x) * pow(place.y, u_paperLight.z)
+    : 0.0;
+  return coverage(boxDistance(v_point + vec2(0.0, rise), v_half, radius));
+}
+
 vec4 raisedPaper(float radius, float unit) {
-  vec2 place = clamp((v_point + v_half) / (2.0 * v_half), 0.0, 1.0);
-  float rise = u_paperRise * 2.0 * v_half.y * standOff(place.x) * pow(place.y, u_paperLight.z);
-  float body = coverage(boxDistance(v_point + vec2(0.0, rise), v_half, radius));
+  vec2 place = placeOnSheet();
+  float body = sheetCoverage(radius);
   float edge = coverage(v_point.y + v_half.y - PAPER_EDGE * v_form.y);
   vec3 lit = v_fill.rgb * paperLight(place) + grain() / 255.0 * v_fill.a;
   vec4 sheet = vec4(clamp(lit, 0.0, v_fill.a), v_fill.a);
   return over(over(u_paperEdge * edge * v_fill.a, sheet) * body, raisedShadow(place, radius, unit) * v_fill.a);
 }
 
+float sheetRadius() {
+  return min(PAPER_RADIUS * v_form.y, v_half.x);
+}
+
 vec4 paper() {
   float unit = u_pixelRatio * min(1.0, u_scale / u_pixelRatio);
-  float radius = min(PAPER_RADIUS * v_form.y, v_half.x);
-  // In the hand the sheet is flat. On a small one nobody would see the difference.
-  bool isLarge = 2.0 * v_half.x >= SMALLEST_RAISED * u_pixelRatio;
-  if (u_raised > 0.5 && u_lift == 0.0 && isLarge) return raisedPaper(radius, unit);
+  float radius = sheetRadius();
+  if (isRaised()) return raisedPaper(radius, unit);
   // So close to the sheet the round corners show in its shadow.
   float close = boxDistance(v_point - v_down * mix(1.0, 3.0, u_lift) * unit, v_half, radius);
   vec4 color = u_shadowNear * (0.5 - 0.5 * bell(vec4(close * 0.7071 / (mix(1.0, 2.5, u_lift) * unit))).x);
@@ -319,7 +199,7 @@ vec4 paper() {
     color = over(u_shadowFar * boxShadow(v_point - v_down * 20.0 * unit, v_half, 30.0 * unit) * u_lift, color);
     color = over(u_shadowFar * boxShadow(v_point - v_down * 8.0 * unit, v_half, 9.0 * unit) * u_lift, color);
   }
-  float body = coverage(boxDistance(v_point, v_half, radius));
+  float body = sheetCoverage(radius);
   float edge = coverage(v_point.y + v_half.y - PAPER_EDGE * v_form.y);
   return over(over(u_paperEdge * edge * v_fill.a, v_fill) * body, color * v_fill.a);
 }
@@ -383,8 +263,8 @@ vec4 ribbon() {
   float covered = coverage(distance) * min(2.0 * reach, 1.0);
   if (u_part == 0) return v_fill * covered;
   return u_part == 1
-    ? vec4(mix(vec3(1.0), v_fill.rgb, covered * u_strength), 1.0)
-    : vec4(v_fill.rgb * covered * u_strength, 1.0);
+    ? vec4(mix(vec3(1.0), v_line.rgb, covered), 1.0)
+    : vec4(v_fill.rgb * covered * u_shine, 1.0);
 }
 
 // Until the picture has arrived its place is a plain area.
@@ -393,9 +273,18 @@ vec4 picture() {
   return color * coverage(boxDistance(v_point, v_half, 0.0));
 }
 
+bool isGround(int form) {
+  if (form == 0) return sheetCoverage(sheetRadius()) > 0.5;
+  if (form <= 3) return shape(form).a > 0.5 * v_fill.a;
+  return form == 12 || pathPiece(form).a > 0.5 * v_fill.a;
+}
+
 void main() {
   int form = int(v_form.x);
-  if (form == 0) o_color = paper();
+  if (u_part == 3) {
+    if (!isGround(form)) discard;
+    o_color = vec4(0.0);
+  } else if (form == 0) o_color = paper();
   else if (form <= 3) o_color = shape(form);
   else if (form == 4) o_color = texture(u_text, v_texture);
   else if (form == 5) o_color = v_fill * coverage(boxDistance(v_point, v_half, min(v_half.x, v_half.y)));
@@ -406,42 +295,3 @@ void main() {
   else o_color = pathPiece(form);
 }
 `;
-
-export const gridVertexShader = `#version 300 es
-layout(location = 0) in vec2 a_corner;
-
-void main() {
-  gl_Position = vec4(a_corner, 0.0, 1.0);
-}
-`;
-
-/** Dots that thin out when zooming out, so that their density stays calm. */
-export const gridFragmentShader = `#version 300 es
-precision highp float;
-
-uniform float u_height;
-uniform vec2 u_offset;
-uniform float u_spacing;
-uniform float u_pixelRatio;
-uniform float u_finerDots;
-uniform vec4 u_dot;
-uniform vec4 u_ground;
-
-out vec4 o_color;
-
-float dots(vec2 point, float spacing) {
-  vec2 nearest = (fract(point / spacing + 0.5) - 0.5) * spacing;
-  return clamp(0.5 - (length(nearest) - 1.1 * u_pixelRatio), 0.0, 1.0);
-}
-
-void main() {
-  vec2 point = vec2(gl_FragCoord.x, u_height - gl_FragCoord.y) - u_offset;
-  float dot = max(dots(point, 2.0 * u_spacing), dots(point, u_spacing) * u_finerDots);
-  o_color = mix(u_ground, u_dot, dot);
-}
-`;
-
-/** The shading language tells whole numbers and others apart by the point. */
-function float(value: number): string {
-  return Number.isInteger(value) ? value.toFixed(1) : String(value);
-}

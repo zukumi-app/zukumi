@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import type { Id } from '@zukumi/model';
 import {
   workshopStateSchema,
   type HiddenNoteDraft,
   type HiddenResult,
-  type Id,
   type RoundInfo,
   type RoundSettings,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { richText } from './changes.ts';
 import type { Client } from './client.ts';
 import type { LiveConnection } from './live.ts';

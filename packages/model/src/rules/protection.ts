@@ -1,7 +1,7 @@
-import { type BoardObject, type BoardState } from '../objects.ts';
+import type { BoardObject, BoardState } from '../objects.ts';
 import { can, type Right } from '../rights.ts';
-import { type ServerOperation } from '../server-change.ts';
-import { type TransactionRule } from './rule.ts';
+import type { ServerOperation } from '../server-change.ts';
+import type { TransactionRule } from './rule.ts';
 
 /** Protected objects stay as they are, except for people who may also protect and release them. */
 export function protectionRule(right: Right): TransactionRule {

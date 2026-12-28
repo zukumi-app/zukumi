@@ -1,4 +1,4 @@
-import type { CommentBody, PersonRef, Thread } from '@zukumi/model';
+import type { CommentBody, PersonRef, Thread } from '@zukumi/model/service';
 import { afterEach, expect, it, vi } from 'vitest';
 import { answerRequests } from '../workshop/test-support';
 import {
@@ -72,7 +72,7 @@ it.each([
   ],
 ] as const)(
   'ZUS-07 AK1, AK3: with %s should send it and give the whole thread as it is now',
-  async (_case, act, method, rest, sent) => {
+  async (...[, act, method, rest, sent]) => {
     const asked = answerRequests(thread);
 
     const answer = await act();
@@ -121,7 +121,7 @@ it('with an answer that is no thread should refuse it instead of showing it', as
 
 it('ZUS-07 AK5: with a hidden round running should pass on why the server refuses a comment', async () => {
   const problem = { type: 'about:blank', status: 409, code: 'round_running', requestId: comment };
-  vi.stubGlobal('fetch', async () => Response.json(problem, { status: 409 }));
+  vi.stubGlobal('fetch', () => Promise.resolve(Response.json(problem, { status: 409 })));
 
   await expect(startThread(board, { id, comment, anchor, body })).rejects.toMatchObject({
     code: 'round_running',

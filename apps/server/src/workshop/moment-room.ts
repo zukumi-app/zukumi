@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { can, type ClientMessage, type Id } from '@zukumi/model';
+import type { ReactionEmoji } from '@zukumi/model/service';
 import type { BoardHint } from '../bus/hints.ts';
 import type { Clock } from '../clock.ts';
 import type { Connection } from '../live/connection.ts';
@@ -16,56 +17,31 @@ export class MomentRoom implements RoomExtension {
   private readonly instance = randomUUID();
   private readonly reactedAt = new Map<Id, number>();
 
-  constructor(
-    private readonly room: ExtendedRoom,
-    private readonly clock: Clock,
-    private readonly moderation: Moderation,
-  ) {}
+  private readonly room: ExtendedRoom;
+  private readonly clock: Clock;
+  private readonly moderation: Moderation;
+
+  constructor(room: ExtendedRoom, clock: Clock, moderation: Moderation) {
+    this.room = room;
+    this.clock = clock;
+    this.moderation = moderation;
+  }
 
   async receive(connection: Connection, message: ClientMessage): Promise<void> {
-    switch (message.type) {
-      case 'hand': {
-        const raisedAt = message.isRaised ? this.clock.now().toISOString() : null;
-        this.room.changeHand(connection.id, raisedAt);
-        break;
-      }
-      case 'lower_hand':
-        // The browser offers it only to whoever has control, so a refusal needs no answer.
-        if (!can(connection.right, 'edit_objects')) return;
-        if (!(await this.moderation.hasControl(this.room.board, connection.account))) return;
-        this.room.changeHand(message.connection, null);
-        this.room.publish({ type: 'lower_hand', connection: message.connection });
-        break;
-      case 'reaction': {
-        const now = this.clock.now().getTime();
-        if (now - (this.reactedAt.get(connection.id) ?? 0) < reactionPauseMs) return;
-        this.reactedAt.set(connection.id, now);
-        const { emoji } = message;
-        const from = this.room.isQuiet() ? null : connection.id;
-        this.room.broadcast({ type: 'reaction', connection: from, emoji });
-        this.room.publish({ type: 'reaction', instance: this.instance, connection: from, emoji });
-        break;
-      }
-      default:
-        break;
+    if (message.type === 'hand') {
+      const raisedAt = message.isRaised ? this.clock.now().toISOString() : null;
+      this.room.changeHand(connection.id, raisedAt);
     }
+    if (message.type === 'lower_hand') await this.lowerHand(connection, message.connection);
+    if (message.type === 'reaction') this.react(connection, message.emoji);
   }
 
   hint(hint: BoardHint): void {
-    switch (hint.type) {
-      case 'lower_hand':
-        this.room.changeHand(hint.connection, null);
-        break;
-      case 'reaction': {
-        const { instance, emoji } = hint;
-        if (instance === this.instance) return;
-        // The quiet may begin here a moment earlier than there.
-        const connection = this.room.isQuiet() ? null : hint.connection;
-        this.room.broadcast({ type: 'reaction', connection, emoji });
-        break;
-      }
-      default:
-        break;
+    if (hint.type === 'lower_hand') this.room.changeHand(hint.connection, null);
+    if (hint.type === 'reaction' && hint.instance !== this.instance) {
+      // The quiet may begin here a moment earlier than there.
+      const connection = this.room.isQuiet() ? null : hint.connection;
+      this.room.broadcast({ type: 'reaction', connection, emoji: hint.emoji });
     }
   }
 
@@ -87,5 +63,22 @@ export class MomentRoom implements RoomExtension {
 
   close(): void {
     this.reactedAt.clear();
+  }
+
+  private async lowerHand(by: Connection, connection: Id): Promise<void> {
+    // The browser offers it only to whoever has control, so a refusal needs no answer.
+    if (!can(by.right, 'edit_objects')) return;
+    if (!(await this.moderation.hasControl(this.room.board, by.account))) return;
+    this.room.changeHand(connection, null);
+    this.room.publish({ type: 'lower_hand', connection });
+  }
+
+  private react({ id }: Connection, emoji: ReactionEmoji): void {
+    const now = this.clock.now().getTime();
+    if (now - (this.reactedAt.get(id) ?? 0) < reactionPauseMs) return;
+    this.reactedAt.set(id, now);
+    const from = this.room.isQuiet() ? null : id;
+    this.room.broadcast({ type: 'reaction', connection: from, emoji });
+    this.room.publish({ type: 'reaction', instance: this.instance, connection: from, emoji });
   }
 }

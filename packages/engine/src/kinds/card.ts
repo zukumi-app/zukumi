@@ -1,5 +1,5 @@
 import { tokens } from '@zukumi/design';
-import { labelsOf, type ObjectOf, type Rect } from '@zukumi/model';
+import { labelsOf, type ObjectOf, type Point, type Rect } from '@zukumi/model';
 import { contains, grow } from '../geometry.ts';
 import { fixedSize } from '../text/index.ts';
 import type { DrawItem } from './draw-item.ts';
@@ -28,6 +28,8 @@ interface CardLayout {
   readonly title: number;
   /** Null without a description. */
   readonly description: number | null;
+  /** Where a description begins, or would begin. */
+  readonly nextText: number;
   /** Top of the line with the check mark, the day and the person. */
   readonly footer: number;
   readonly height: number;
@@ -57,18 +59,24 @@ export function cardLayoutOf({ props }: Card, sizeOf: SizeOf): CardLayout {
   const title = labels.size === 0 ? PADDING : y + lineHeight + GAP;
   const afterTitle = title + sizeOf('text').height;
   const written = sizeOf('description');
-  const description = written.width === 0 ? null : afterTitle + SMALL_GAP;
+  const nextText = afterTitle + SMALL_GAP;
+  const description = written.width === 0 ? null : nextText;
   const afterTexts = description === null ? afterTitle : description + written.height;
   const hasFooter = props.done || props.due !== null || props.assignee !== null;
   const footerHeight = hasFooter ? GAP + CHECK : 0;
   const height = Math.max(LEAST_HEIGHT, afterTexts + footerHeight + PADDING);
-  return { labels, title, description, footer: height - PADDING - CHECK, height };
+  return { labels, title, description, nextText, footer: height - PADDING - CHECK, height };
 }
 
 /** How wide a card has to be for texts of this width, 0 without any. */
 export function widthForCard(...texts: readonly number[]): number {
   const widest = Math.max(...texts);
   return widest === 0 ? 0 : widest + 2 * PADDING;
+}
+
+function cornerOfLabel(label: Rect | undefined): Point {
+  const { x, y } = label ?? { x: PADDING, y: PADDING };
+  return { x: x + LABEL_ROOM.x, y: y + LABEL_ROOM.y };
 }
 
 export const cardView: KindView<'card'> = {
@@ -83,7 +91,7 @@ export const cardView: KindView<'card'> = {
     };
   },
 
-  textBox(card, field, _way, sizeOf) {
+  textBox(card, field, ...[, { sizeOf }]) {
     const { props } = card;
     const layout = cardLayoutOf(card, sizeOf);
     const inner = { x: PADDING, width: Math.max(1, props.width - 2 * PADDING) };
@@ -102,7 +110,7 @@ export const cardView: KindView<'card'> = {
         return {
           ...usual,
           ...inner,
-          y: layout.description ?? layout.title + sizeOf('text').height + SMALL_GAP,
+          y: layout.nextText,
           attempts: fixedSize(TEXT_SIZE),
           color: 'note-meta',
         };
@@ -118,16 +126,13 @@ export const cardView: KindView<'card'> = {
           y: layout.footer,
           align: 'end',
         };
-      default: {
-        const rect = layout.labels.get(field.slice(labelField('').length));
+      default:
         return {
           ...small,
-          x: (rect?.x ?? PADDING) + LABEL_ROOM.x,
-          y: (rect?.y ?? PADDING) + LABEL_ROOM.y,
+          ...cornerOfLabel(layout.labels.get(field.slice(labelField('').length))),
           width: Math.max(1, inner.width - 2 * LABEL_ROOM.x),
           color: 'note-ink',
         };
-      }
     }
   },
 
@@ -163,7 +168,7 @@ export const cardView: KindView<'card'> = {
       ...fields.flatMap((field): DrawItem[] => {
         const text = context.text(field);
         if (text === null || text.layout.width === 0) return [];
-        const { x, y, color } = cardView.textBox(card, field, context.way, context.sizeOf);
+        const { x, y, color } = cardView.textBox(card, field, context.way, context);
         const isInFooter = field === 'due' || field === 'assignee';
         const shown = isInFooter ? fittingLines(text, CHECK + SMALL_GAP) : text;
         return [{ type: 'text', text: shown, color, x, y, scale: 1 }];

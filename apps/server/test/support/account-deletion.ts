@@ -1,4 +1,5 @@
-import { accountDeletion, belongingsSchema, type DeletionOrder, type Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { accountDeletion, belongingsSchema, type DeletionOrder } from '@zukumi/model/service';
 import type { Answer, Client } from './client.ts';
 
 const isOfferedByDefault = accountDeletion.isOffered;

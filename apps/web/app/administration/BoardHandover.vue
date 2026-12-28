@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import type { AccountRow, Belongings, Handover, Id, PersonRef } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { AccountRow, Belongings, Handover, PersonRef } from '@zukumi/model/service';
+import LoadProblem from '~/look/LoadProblem.vue';
 import { usePersonName } from '~/people/use-person-name';
 import { handOver } from './routes';
 import { useAdministrationProblem } from './use-administration-problem';
@@ -87,16 +89,12 @@ async function give(item: Belonging): Promise<void> {
 <template>
   <section class="flex flex-col gap-2">
     <h3 ref="title" tabindex="-1" class="text-label">{{ text('administration.boards.title') }}</h3>
-    <div v-if="hasFailed" role="alert" class="flex items-center gap-3">
-      <p class="flex-1">{{ text('administration.boards.failed') }}</p>
-      <UButton
-        color="neutral"
-        variant="outline"
-        :label="text('common.retry')"
-        @click="emit('load')"
-      />
-    </div>
-    <p v-else-if="belongings === null" role="status" class="late text-small">
+    <LoadProblem
+      v-if="hasFailed"
+      :reason="text('administration.boards.failed')"
+      @retry="emit('load')"
+    />
+    <p v-else-if="belongings === null" role="status" class="late text-small text-ink-soft">
       {{ text('administration.boards.loading') }}
     </p>
     <template v-else>
@@ -127,7 +125,7 @@ async function give(item: Belonging): Promise<void> {
             >
               <UFormField :label="text('administration.boards.newOwner')" class="min-w-48 flex-1">
                 <USelect
-                  :model-value="chosen[item.id]"
+                  v-bind="chosen[item.id] === undefined ? {} : { modelValue: chosen[item.id] }"
                   :items="optionsOf(item)"
                   :placeholder="text('administration.boards.choose')"
                   class="w-full"
@@ -148,7 +146,7 @@ async function give(item: Belonging): Promise<void> {
       </template>
     </template>
     <p v-if="problem" role="alert">{{ problemText(problem) }}</p>
-    <p role="status" class="empty:hidden">
+    <p role="status" class="empty:sr-only">
       {{ newOwner ? text('administration.boards.handedOver', { name: personName(newOwner) }) : '' }}
     </p>
   </section>

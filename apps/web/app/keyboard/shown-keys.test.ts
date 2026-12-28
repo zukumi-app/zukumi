@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { announcedKeys, shownKeys, systemKey } from './shortcuts';
+import { announcedKeys, shownKeys, systemKey } from './shown-shortcuts';
 
 it.each([
   ['Mod', '⌘', 'Control'],

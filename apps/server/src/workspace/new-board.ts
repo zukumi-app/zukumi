@@ -1,9 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import type { BoardCreate, Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { BoardCreate } from '@zukumi/model/service';
 import type { Database } from '../database/database.ts';
 import type { Session } from '../identity/sessions.ts';
 import { setName } from '../search/board-texts.ts';
 import { giveFullAccess, holdTeamOf, placeColumnsFor } from './place-columns.ts';
+
+interface NewBoard {
+  readonly key: Id;
+  readonly board: BoardCreate;
+  /** Any new one if nothing is said. */
+  readonly id?: Id;
+}
 
 /**
  * The same key creates one board only, so that a request can be repeated safely. Returns `null` if
@@ -12,10 +20,9 @@ import { giveFullAccess, holdTeamOf, placeColumnsFor } from './place-columns.ts'
 export async function insertBoard(
   database: Database,
   { person, organization }: Pick<Session, 'person' | 'organization'>,
-  key: Id,
-  { name, language, place }: BoardCreate,
-  id: Id = randomUUID(),
+  { key, board, id = randomUUID() }: NewBoard,
 ): Promise<Id | null> {
+  const { name, language, place } = board;
   await holdTeamOf(database, place);
   const columns = await placeColumnsFor(database, person.id, place);
   const created = await database

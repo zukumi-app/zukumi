@@ -7,7 +7,7 @@ import FormatChoice from '~/selection/FormatChoice.vue';
 import SizeChoice from '~/selection/SizeChoice.vue';
 import TextSizeChoice from '~/selection/TextSizeChoice.vue';
 import { inkToken } from '~/selection/colors';
-import { noteScaleOf, sizeStepOf } from '~/selection/properties';
+import { noteScaleOf, sizeStepOf } from '~/selection/changing-properties';
 import type { ToolDefaults } from './templates';
 
 /** Colour and form of the next object. They stay until the person chooses others. */

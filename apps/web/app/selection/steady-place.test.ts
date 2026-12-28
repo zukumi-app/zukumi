@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { effectScope, shallowRef, type EffectScope } from 'vue';
+import { effectScope, shallowRef, toValue, type EffectScope } from 'vue';
 import type { BarPlace } from './bar-place';
 import { useSteadyPlace } from './steady-place';
 
@@ -14,7 +14,7 @@ function setUp() {
     shallowRef({ width: 300, height: 48 }),
     shallowRef(above),
   ];
-  const find = vi.fn((_before: BarPlace['side'] | null) => ({ ...wanted.value }));
+  const find = vi.fn<(before: BarPlace['side'] | null) => BarPlace>(() => ({ ...wanted.value }));
   const place = scope.run(() =>
     useSteadyPlace(
       () => object.value,
@@ -52,7 +52,7 @@ it('with a pointer pressed should stand still until it is let go', () => {
 
 it('with another object chosen by the press should go there at once', () => {
   const { object, wanted, place } = setUp();
-  void place.value;
+  toValue(place);
   page.dispatchEvent(new Event('pointerdown'));
 
   object.value = 'b';
@@ -73,12 +73,12 @@ it('with new bounds that change nothing should keep the same value', () => {
 
 it('with the same object should say on which side the bar stands', () => {
   const { object, wanted, find, place } = setUp();
-  void place.value;
+  toValue(place);
   wanted.value = { x: 10, y: 30, side: 'above' };
-  void place.value;
+  toValue(place);
   object.value = 'b';
 
-  void place.value;
+  toValue(place);
 
   expect(find.mock.calls.map(([before]) => before)).toEqual([null, 'above', null]);
 });

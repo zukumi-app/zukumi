@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 // Declares what the page offers to scripts.
 import type {} from '../../../packages/engine/dev/main.ts';
+import type { EngineState } from '../../../packages/engine/src/index.ts';
 
 export interface Spot {
   x: number;
@@ -37,7 +38,8 @@ export function quiet(page: Page): Promise<void> {
   );
 }
 
-export const state = (page: Page) => page.evaluate(() => window.playground.state());
+export const state = (page: Page): Promise<EngineState | null> =>
+  page.evaluate(() => window.playground.state());
 
 /** Middle of an object on the page. */
 export function middleOf(page: Page, index: number): Promise<Spot> {
@@ -61,7 +63,7 @@ export function propsOf(page: Page, index: number): Promise<Spot> {
   }, index);
 }
 
-export const sizeOfDocument = (page: Page) =>
+export const sizeOfDocument = (page: Page): Promise<number> =>
   page.evaluate(() => window.playground.document().size);
 
 export async function drag(page: Page, from: Spot, to: Spot): Promise<void> {

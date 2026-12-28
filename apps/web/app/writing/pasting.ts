@@ -17,20 +17,25 @@ export function pasted(state: EditorState, { plain, formatted }: Pasted): Transa
   // Some programs send along formatting that holds nothing but a picture.
   const shown = formatted?.content.some(({ content = [] }) => content.length > 0) === true;
   if (plain === '' && !shown) return null;
-  const content = shown ? formatted : plainContent(plain.replaceAll('\t', ' '));
   const { tr, selection, storedMarks } = state;
+  if (shown) return inserted(state, tr, formatted);
   const { $from, from } = selection;
+  const marks = storedMarks ?? $from.marks();
+  inserted(state, tr, plainContent(plain.replaceAll('\t', ' ')));
+  // Characters without a look of their own go on like the text around them.
+  for (const mark of marks) tr.addMark(from, tr.selection.from, mark);
+  return tr;
+}
+
+function inserted({ selection }: EditorState, tr: Transaction, content: RichText): Transaction {
+  const { $from } = selection;
   const around = listOf($from.parent);
   const isLineEmpty = $from.parent.content.size === 0;
-  const marks = storedMarks ?? $from.marks();
-
   tr.replaceSelection(new Slice(docFrom(content).content, 1, 1));
-
-  // Characters without a look of their own go on like the text around them.
-  if (!shown) for (const mark of marks) tr.addMark(from, tr.selection.from, mark);
+  const goingOn = around === null ? null : withoutTick(around);
   let at = $from.before();
   for (const [index, { attrs }] of content.content.entries()) {
-    const list = attrs ?? (around === null ? null : withoutTick(around));
+    const list = attrs ?? goingOn;
     // Text pasted into a line leaves the line what it is.
     if (index > 0 || (isLineEmpty && around === null)) setList(tr, at, list);
     at += tr.doc.nodeAt(at)?.nodeSize ?? 0;
@@ -64,6 +69,6 @@ export const clipboardSerializer = new DOMSerializer(
   },
   {
     ...DOMSerializer.marksFromSchema(editorSchema),
-    link: ({ attrs }) => ['a', { href: String(attrs.href) }, 0],
+    link: ({ attrs }) => ['a', { href: String(attrs['href']) }, 0],
   },
 );

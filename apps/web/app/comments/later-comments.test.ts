@@ -1,15 +1,16 @@
+import { runIn } from '~/board/test-support';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, shallowRef, type EffectScope, type Ref } from 'vue';
-import type { SessionState } from '../connection/board-session';
-import { useBoardComments } from './board-comments';
+import type { CommentPorts } from './board-comments';
 import { useLaterComments } from './later-comments';
 
-vi.mock(import('./board-comments'), () => ({ useBoardComments: vi.fn() }));
+const useBoardComments = vi.hoisted(() => vi.fn());
+vi.mock(import('./board-comments'), () => ({ useBoardComments }));
 vi.mock(import('../loading/use-ask-again'), () => ({ useAskAgain: () => () => Promise.resolve() }));
 
 const begin = vi.fn();
 let scope: EffectScope;
-let session: Ref<SessionState | null>;
+let session: Ref<CommentPorts['session']['value']>;
 let later: ReturnType<typeof useLaterComments>;
 
 beforeEach(() => {
@@ -18,12 +19,17 @@ beforeEach(() => {
       run();
     },
   }));
-  vi.mocked(useBoardComments).mockReturnValue({ begin } as never);
+  useBoardComments.mockReturnValue({ begin });
   session = shallowRef(null);
   scope = effectScope();
-  later = scope.run(() =>
-    useLaterComments('board', session, shallowRef('edit'), shallowRef(null), shallowRef(false)),
-  ) as typeof later;
+  later = runIn(scope, () =>
+    useLaterComments('board', {
+      session,
+      right: shallowRef('edit'),
+      handle: shallowRef(null),
+      isIncognito: shallowRef(false),
+    }),
+  );
 });
 
 afterEach(() => {
@@ -33,7 +39,7 @@ afterEach(() => {
 });
 
 async function openBoard(): Promise<void> {
-  session.value = {} as SessionState;
+  session.value = { connection: { type: 'live' }, people: [] };
   await vi.dynamicImportSettled();
   await nextTick();
 }
@@ -47,7 +53,9 @@ it('Q-08: with the board still opening should not load the comments yet', async 
 
 it('ZUS-07 AK1: with something done before the comments are there should do it afterwards, in order', async () => {
   const done: string[] = [];
-  later.whenThere(() => done.push('first'));
+  later.whenThere(() => {
+    done.push('first');
+  });
   later.whenThere((comments) => {
     comments.begin({ type: 'point', at: { x: 1, y: 2 } });
     done.push('second');
@@ -61,7 +69,7 @@ it('ZUS-07 AK1: with something done before the comments are there should do it a
 });
 
 it('with the page left meanwhile should not start them any more', async () => {
-  session.value = {} as SessionState;
+  session.value = { connection: { type: 'live' }, people: [] };
   await nextTick();
   scope.stop();
 

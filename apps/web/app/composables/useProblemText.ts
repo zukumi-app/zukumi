@@ -2,6 +2,8 @@ import { ApiError } from '../api/request';
 
 const known = [
   'offline',
+  'timed_out',
+  'board_closed',
   'unavailable',
   'rate_limited',
   'not_found',

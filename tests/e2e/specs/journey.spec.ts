@@ -1,7 +1,10 @@
 import { expect } from '@playwright/test';
+import { findInOverview } from '../board-page.ts';
 import { selectOption } from '../fixtures.ts';
 import { createBoard, idOf, openPage, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { answerOf } from '../answers.ts';
+import { isRecord } from '../../../scripts/json.ts';
 
 // Everything here runs against the real servers with the demo people.
 if (needsServer) {
@@ -40,7 +43,7 @@ if (needsServer) {
 
     await expect(page).toHaveURL(/\/boards\/[\da-f-]{36}$/);
     const id = page.url().split('/').at(-1) ?? '';
-    const board = (await (await aylin.request.get(`/api/boards/${id}`)).json()) as object;
+    const board = await answerOf(await aylin.request.get(`/api/boards/${id}`), isRecord);
     expect(board).toMatchObject({ name: 'Untitled board', right: 'full' });
   });
 
@@ -52,7 +55,11 @@ if (needsServer) {
     const name = `Tool wall ${crypto.randomUUID().slice(0, 8)}`;
     await createBoard(mira, baseURL, name);
     const page = await openPage(mira, '/');
-    await page.getByRole('button', { name: `Share ${name}` }).click();
+    await findInOverview(page, name);
+    await page
+      .getByRole('button', { name: `Share ${name}` })
+      .first()
+      .click();
     await page.getByLabel('Add a person').click();
     await page.getByRole('option', { name: 'Aylin Torun' }).click();
 
@@ -60,7 +67,8 @@ if (needsServer) {
     await expect(page.getByText('You and 1 other person have access.')).toBeVisible();
 
     const overview = await openPage(await signIn('aylin'), '/');
-    const card = overview.getByRole('article').filter({ hasText: name });
+    await findInOverview(overview, name);
+    const card = overview.getByRole('listitem').filter({ hasText: name }).first();
     await expect(card).toContainText('Shared by Mira Sandhoff');
     await expect(card).toContainText('New for you');
   });

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Id, Rect } from '@zukumi/model';
-import { placeBar, widthForBar, type Size } from '~/selection/bar-place';
+import type { Size } from '~/selection/bar-place';
+import { placeBar, widthForBar } from '~/selection/bar-placing';
 import { useSteadyPlace } from '~/selection/steady-place';
 import { useRovingFocus } from '~/look/roving-focus';
 import type { TextCommand } from './text-commands';
@@ -19,7 +20,7 @@ const { object, format, bounds, canvas, obstacles, isOnPaper } = defineProps<{
 const emit = defineEmits<{ run: [command: TextCommand]; back: [] }>();
 const text = useText();
 const bar = useTemplateRef<HTMLElement>('bar');
-const tools = useTemplateRef<InstanceType<typeof TextTools>>('tools');
+const tools = useTemplateRef<{ ask: (wish: BarWish) => void }>('tools');
 const roving = useRovingFocus(bar);
 const size = shallowRef<Size>({ width: 0, height: 0 });
 
@@ -49,7 +50,7 @@ const place = useSteadyPlace(
   (before) => {
     const start = { ...bounds, width: Math.min(bounds.width, widthAtStart.value) };
     const situation = { before, isWriting: true };
-    return placeBar(format.marked ?? start, size.value, canvas, obstacles, null, situation);
+    return placeBar(format.marked ?? start, size.value, { canvas, obstacles }, situation);
   },
 );
 

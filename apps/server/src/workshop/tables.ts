@@ -1,4 +1,5 @@
-import type { AgendaStep, Id, ToolName } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { AgendaStep, ToolName } from '@zukumi/model/service';
 import type { ColumnType } from 'kysely';
 
 /** Written as JSON text, because the driver would turn arrays into arrays of the database. */

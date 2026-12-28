@@ -33,7 +33,7 @@ export function isRelevant(operation: EntryOperation): boolean {
 export function isAnonymous({ kind, props, retained }: BoardObject): boolean {
   const known: Readonly<Record<string, unknown>> =
     kind === 'note' ? { ...props } : (retained ?? {});
-  return known.author === null && known.imported !== true;
+  return known['author'] === null && known['imported'] !== true;
 }
 
 /** Those the operations are about, as they were before or as they have just been created. */
@@ -50,6 +50,15 @@ export function anonymousAmong(
 /** Whether it is a note, or was one, so that the setting for the names on notes applies to it. */
 export function hasAuthor({ kind, retained }: BoardObject): boolean {
   return kind === 'note' || Object.hasOwn(retained ?? {}, 'author');
+}
+
+function hasNoAuthor(object: BoardObject | undefined): boolean {
+  return object !== undefined && isAnonymous(object);
+}
+
+function openMark(actor: Id | null, isNew: boolean, before: Mark): Mark {
+  if (isNew && actor !== null) return { ...nothing, created: actor };
+  return { ...before, changed: actor, isForgotten: actor === null };
 }
 
 export function marksOf(
@@ -74,16 +83,11 @@ export function marksOf(
     const isNew = operation.op === 'create' && operation.object.createdSeq === seq;
     const id = objectIdOf(operation);
     const object = created.get(id) ?? objects.get(id);
-    if (
-      before.isSealed ||
-      (object !== undefined && isAnonymous(object) && !fromTemplate.has(id)) ||
-      (isNew && isIncognito)
-    ) {
-      return { ...nothing, isSealed: true };
-    }
-    if (isIncognito || actor === null) return { ...before, changed: null, isForgotten: true };
-    if (isNew) return { ...nothing, created: actor };
-    return { ...before, changed: actor, isForgotten: false };
+    const isNameless = hasNoAuthor(object) && !fromTemplate.has(id);
+    const isToSeal = isNameless || (isNew && isIncognito);
+    return before.isSealed || isToSeal
+      ? { ...nothing, isSealed: true }
+      : openMark(isIncognito ? null : actor, isNew, before);
   };
 
   for (const { seq, operations } of entries) {

@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import {
   boardDocumentSchema,
-  boardReportsSchema,
   PROTOCOL_VERSION,
   withheldListSchema,
   type Id,
   type Operation,
 } from '@zukumi/model';
+import { boardReportsSchema } from '@zukumi/model/service';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { newNote, newText, transaction } from './support/changes.ts';
 import type { Client } from './support/client.ts';

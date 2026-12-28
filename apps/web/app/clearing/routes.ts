@@ -1,4 +1,5 @@
-import { clearedReactionsSchema, type Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { clearedReactionsSchema } from '@zukumi/model/service';
 import { command, request } from '../api/request';
 
 const root = (board: Id) => `/api/boards/${board}/reactions/clear`;

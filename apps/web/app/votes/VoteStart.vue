@@ -1,22 +1,19 @@
 <script setup lang="ts">
-import { limits, type Id } from '@zukumi/model';
+import type { VoteArea } from './vote-area';
+import { limits } from '@zukumi/model';
 import { timerSuggestions } from '~/workshop/duration';
 import { useAttempt } from '~/workshop/use-attempt';
 import { endFrom, endRange, usualEnd } from './end-date';
 import type { Voting } from './use-voting';
 
-export interface VoteArea {
-  readonly id: Id;
-  readonly name: string;
-}
-
 const { voting, frames } = defineProps<{ voting: Voting; frames: readonly VoteArea[] }>();
 const emit = defineEmits<{ started: [] }>();
+/** Belongs to the menu, so that a click beside it does not take away what has been typed. */
+const question = defineModel<string>('question', { required: true });
 const text = useText();
 const { isBusy, attempt } = useAttempt();
 
 const wholeBoard = 'board';
-const question = shallowRef('');
 const perPerson = shallowRef(3);
 const perObject = shallowRef(1);
 const area = shallowRef<string>(wholeBoard);
@@ -61,7 +58,9 @@ async function start(): Promise<void> {
       endsAt,
     }),
   );
-  if (hasStarted) emit('started');
+  if (!hasStarted) return;
+  question.value = '';
+  emit('started');
 }
 </script>
 
@@ -92,14 +91,14 @@ async function start(): Promise<void> {
     <UFormField
       v-if="duration === 'date'"
       :label="text('vote.endsAt')"
-      :error="isEndWrong ? text('vote.endOutOfRange') : undefined"
+      v-bind="isEndWrong ? { error: text('vote.endOutOfRange') } : {}"
     >
       <UInput v-model="end" type="datetime-local" required v-bind="range" class="w-full" />
     </UFormField>
     <USwitch
       v-model="guestsMayVote"
       :label="text('vote.guests')"
-      :description="guestsMayVote ? text('vote.guestsHint') : undefined"
+      v-bind="guestsMayVote ? { description: text('vote.guestsHint') } : {}"
     />
     <div>
       <UButton

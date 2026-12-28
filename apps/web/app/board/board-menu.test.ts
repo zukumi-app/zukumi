@@ -1,8 +1,9 @@
-import type { BoardDetails, PersonRole } from '@zukumi/model';
+import type { PersonRole } from '@zukumi/model';
+import type { BoardDetails } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { boardMenu, type BoardMenuContext } from './board-menu';
 
-const me = vi.hoisted(() => ({ value: { role: 'member' as PersonRole } }));
+const me = vi.hoisted((): { value: { role: PersonRole } } => ({ value: { role: 'member' } }));
 vi.mock('~/session/session', () => ({ currentMe: me }));
 vi.mock('../session/session', () => ({ currentMe: me }));
 

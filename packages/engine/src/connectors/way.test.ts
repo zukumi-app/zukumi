@@ -1,5 +1,5 @@
 import { sides, type PathCommand } from '@zukumi/model';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { distanceToRoute, routeConnector } from './route.ts';
 import { courseOf } from './way.ts';
@@ -55,19 +55,18 @@ it('OBJ-04 AK5: with a route with bends should find the middle after half of the
   expect(middle.y).toBeCloseTo(100);
 });
 
-it('OBJ-04 AK5: with any place on any route should lie on the line that people hit', () => {
+it('OBJ-04 AK5: with any place on any route should lie on the line that people hit', async () => {
   const place = fc.record({
     x: fc.integer({ min: -900, max: 900 }),
     y: fc.integer({ min: -900, max: 900 }),
   });
-  fc.assert(
+  await fc.assert(
     fc.property(
       place,
       fc.constantFrom('straight', 'curved', 'elbow'),
-      fc.constantFrom(...sides, null),
-      fc.constantFrom(...sides, null),
+      fc.tuple(fc.constantFrom(...sides, null), fc.constantFrom(...sides, null)),
       fc.integer({ min: 0, max: 100 }),
-      (end, route, startSide, endSide, percent) => {
+      (end, route, [startSide, endSide], percent) => {
         const start = { x: 0, y: 0 };
         const way = routeConnector({ start, startSide, end, endSide, obstacles: [], route });
         const course = courseOf(way);
@@ -89,12 +88,12 @@ it('OBJ-04 AK5: with distances beyond the ends should stay on the way', () => {
   ]);
 });
 
-it('OBJ-04 AK5: with any part of any way should have the length asked for', () => {
+it('OBJ-04 AK5: with any part of any way should have the length asked for', async () => {
   const place = fc.record({
     x: fc.integer({ min: -500, max: 500 }),
     y: fc.integer({ min: 60, max: 500 }),
   });
-  fc.assert(
+  await fc.assert(
     fc.property(
       place,
       fc.constantFrom('straight', 'curved', 'elbow'),

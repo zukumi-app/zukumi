@@ -1,4 +1,5 @@
-import type { Preferences, PreferencesPatch, ShapeVariant } from '@zukumi/model';
+import type { ShapeVariant } from '@zukumi/model';
+import type { Preferences, PreferencesPatch } from '@zukumi/model/service';
 import { withRecent } from '../shapes/recent-shapes';
 
 type ToolDefaults = Preferences['toolDefaults'];

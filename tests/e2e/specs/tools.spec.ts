@@ -12,6 +12,7 @@ import {
 import { ownPreferences } from '../preferences.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { objectsIn } from '../answers.ts';
 
 /** Unlike the defaults of a new account. */
 const text = { fontSize: 40, color: 'brick' };
@@ -38,21 +39,23 @@ async function dragOut(page: Page, tool: string): Promise<void> {
 /** What the server has saved of all objects of a kind. */
 async function propsOf(page: Page, board: string, wanted: string): Promise<object[]> {
   const response = await page.request.get(`/api/boards/${board}/document`);
-  const { objects } = (await response.json()) as { objects: { kind: string; props: object }[] };
+  const objects = await objectsIn(response);
   return objects.filter(({ kind }) => kind === wanted).map(({ props }) => props);
 }
 
 if (needsServer) {
   for (const { tool, created } of [
     { tool: 'Text', created: 'Text: Dropped' },
-    { tool: 'Shape', created: /^(Rectangle|Ellipse|Diamond): Dropped$/ },
+    { tool: 'Shape', created: 'Rectangle: Dropped' },
   ]) {
     test(`ZFL-10 AK1: with the tool ${tool} dragged onto the board should take text there at once`, async ({
       signIn,
       baseURL,
     }) => {
       const mira = await signIn('mira');
-      const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Dragged'));
+      const page = await mira.newPage();
+      await ownPreferences(page, { toolDefaults: { shape: { ...shape, variant: 'rectangle' } } });
+      await showBoard(page, await createBoard(mira, baseURL, 'Dragged'));
       await writeNotes(page, 'One');
 
       await dragOut(page, tool);
@@ -123,9 +126,7 @@ if (needsServer) {
       await expect
         .poll(async () => {
           const response = await mira.request.get(`/api/boards/${board}/preview`);
-          const { objects } = (await response.json()) as {
-            objects: { kind: string; props: Record<string, unknown> }[];
-          };
+          const objects = await objectsIn(response);
           return objects.find(({ kind }) => kind === 'shape')?.props;
         })
         .toMatchObject(shape);

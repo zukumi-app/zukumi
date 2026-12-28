@@ -29,7 +29,7 @@ async function leave(): Promise<void> {
 
 <style scoped>
 .field:focus-within {
-  outline: 2px solid var(--sr-color-focus);
+  outline: 2px solid var(--zk-color-focus);
   outline-offset: -1px;
 }
 </style>

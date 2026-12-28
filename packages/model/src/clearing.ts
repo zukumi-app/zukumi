@@ -1,14 +1,14 @@
 import { isAssignable } from './assignable.ts';
-import { type Base64, type Id } from './base.ts';
-import { type DocumentView } from './client/index.ts';
-import { type TextChange } from './history.ts';
+import type { Base64, Id } from './base.ts';
+import type { DocumentView } from './client/index.ts';
+import type { TextChange } from './history.ts';
 import { labelsOf } from './kinds/card.ts';
 import { captionsOf } from './captions.ts';
 import { captionProperty } from './kinds/connector.ts';
 import { cellField, columnsOf, rowsOf } from './kinds/table.ts';
 import { withProps } from './object-changes.ts';
-import { type BoardObject } from './objects.ts';
-import { type Operation } from './operations.ts';
+import type { BoardObject } from './objects.ts';
+import type { Operation } from './operations.ts';
 import { emptyTextField, plainText, type RichText, type TextField } from './rich-text.ts';
 
 export interface Clearing {
@@ -53,39 +53,63 @@ export function clearContents(
     reactions: [],
   };
   for (const object of objects) {
-    const { id, props } = object;
-    const personal = { ...personalProps(object), ...furtherCaptions(object) };
-    const titles = titlesOf(object);
-    // The other texts go with their entries, and undo knows them from there.
-    const { texts: left } = withProps(object, personal);
-    const texts = Object.entries(left).filter(
-      ([field, { content }]) => plainText(content) !== '' && !titles.has(field),
-    );
-    const isReactedTo = object.kind === 'note' && hasReactions(id);
-    if (Object.keys(personal).length === 0 && texts.length === 0 && !isReactedTo) continue;
-    const isText = object.kind === 'text';
-    if (props.locked || props.protected || (isText && tied.has(id))) {
-      clearing.kept.push(id);
+    const contents = contentsOf(object, hasReactions);
+    if (contents === null) continue;
+    if (staysAsItIs(object, tied)) {
+      clearing.kept.push(object.id);
       continue;
     }
-    clearing.cleared.push(id);
-    if (isText) {
-      clearing.emptied.push(id);
-      continue;
-    }
-    if (isReactedTo) clearing.reactions.push(id);
-    if (Object.keys(personal).length > 0) {
-      clearing.operations.push({ op: 'set', object: id, props: personal });
-    }
-    for (const [field, text] of texts) {
-      const { content: before, generation } = text;
-      const { content: after } = emptyTextField(id);
-      const update = contentUpdate(text, after);
-      clearing.operations.push({ op: 'text', object: id, field, generation, update });
-      clearing.contents.push({ object: id, field, before, after });
-    }
+    clearing.cleared.push(object.id);
+    if (object.kind === 'text') clearing.emptied.push(object.id);
+    else clearObject(clearing, object.id, contents, contentUpdate);
   }
   return clearing;
+}
+
+interface Contents {
+  readonly personal: Record<string, null>;
+  readonly texts: [field: string, text: TextField][];
+  readonly isReactedTo: boolean;
+}
+
+/** What the object would lose, `null` if there is nothing. */
+function contentsOf(
+  object: BoardObject,
+  hasReactions: ClearingOptions['hasReactions'],
+): Contents | null {
+  const personal = { ...personalProps(object), ...furtherCaptions(object) };
+  const titles = titlesOf(object);
+  // The other texts go with their entries, and undo knows them from there.
+  const { texts: left } = withProps(object, personal);
+  const texts = Object.entries(left).filter(
+    ([field, { content }]) => plainText(content) !== '' && !titles.has(field),
+  );
+  const isReactedTo = object.kind === 'note' && hasReactions(object.id);
+  const isEmpty = Object.keys(personal).length === 0 && texts.length === 0 && !isReactedTo;
+  return isEmpty ? null : { personal, texts, isReactedTo };
+}
+
+function staysAsItIs({ id, kind, props }: BoardObject, tied: ReadonlySet<Id>): boolean {
+  return props.locked || props.protected || (kind === 'text' && tied.has(id));
+}
+
+function clearObject(
+  clearing: Clearing,
+  id: Id,
+  { personal, texts, isReactedTo }: Contents,
+  contentUpdate: ClearingOptions['contentUpdate'],
+): void {
+  if (isReactedTo) clearing.reactions.push(id);
+  if (Object.keys(personal).length > 0) {
+    clearing.operations.push({ op: 'set', object: id, props: personal });
+  }
+  for (const [field, text] of texts) {
+    const { content: before, generation } = text;
+    const { content: after } = emptyTextField(id);
+    const update = contentUpdate(text, after);
+    clearing.operations.push({ op: 'text', object: id, field, generation, update });
+    clearing.contents.push({ object: id, field, before, after });
+  }
 }
 
 /** Objects at the ends of connectors that are locked or protected. */
@@ -101,21 +125,15 @@ export function tiedToFixed(objects: DocumentView): Set<Id> {
   return tied;
 }
 
+const titledKinds: ReadonlySet<string> = new Set(['frame', 'kanban', 'lanes']);
+
 /** Names of the texts that say what belongs where. */
 function titlesOf({ kind, props, texts }: BoardObject): ReadonlySet<string> {
-  switch (kind) {
-    case 'frame':
-    case 'kanban':
-    case 'lanes':
-      return new Set(Object.keys(texts));
-    case 'table': {
-      const [header] = props.header ? rowsOf(props) : [];
-      if (header === undefined) return new Set();
-      return new Set(columnsOf(props).map((column) => cellField(header.id, column.id)));
-    }
-    default:
-      return new Set();
-  }
+  if (titledKinds.has(kind)) return new Set(Object.keys(texts));
+  if (kind !== 'table') return new Set();
+  const [header] = props.header ? rowsOf(props) : [];
+  if (header === undefined) return new Set();
+  return new Set(columnsOf(props).map((column) => cellField(header.id, column.id)));
 }
 
 /** Without its place, a text on a connector is gone. The first one always has a place. */

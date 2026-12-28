@@ -22,5 +22,5 @@ it('SPR-06 AK1: with a short word should make it twice as long', () => {
 it('SPR-06 AK1: with a long text should leave places where the added length can break', () => {
   const messages = pseudoLocalize({ hint: 'a'.repeat(50) });
 
-  expect(messages.hint).toMatch(/~{10} ~{10}$/);
+  expect(messages['hint']).toMatch(/~{10} ~{10}$/);
 });

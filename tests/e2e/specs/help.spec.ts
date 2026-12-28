@@ -85,6 +85,30 @@ test('PER-08 AK1: with the help open should explain rounds and list the shortcut
   expect([...origins]).toEqual([new URL(quietPage.url()).origin]);
 });
 
+test('with the licences wanted should show those of all packages, fonts and icons in the app', async ({
+  quietPage,
+  request,
+}) => {
+  await quietPage.goto('/help');
+
+  const link = quietPage.getByRole('link', { name: 'Licences of the fonts, icons and packages' });
+
+  await expect(link).toHaveAttribute('target', '_blank');
+  const answer = await request.get((await link.getAttribute('href')) ?? '');
+  expect(answer.headers()['content-type']).toBe('text/plain; charset=utf-8');
+  const text = await answer.text();
+  for (const part of [
+    'SIL OPEN FONT LICENSE',
+    'Lucide Icons',
+    '\nvue 3.',
+    '\nreka-ui ',
+    '\nyjs ',
+  ]) {
+    expect(text).toContain(part);
+  }
+  expect(text).toContain('The above copyright notice and this permission notice shall be included');
+});
+
 test('with nobody signed in should show the guides without the report', async ({
   quietPage,
   api,

@@ -1,4 +1,5 @@
-import type { BoardObject, Id, Seq, VersionKind } from '@zukumi/model';
+import type { BoardObject, Id, Seq } from '@zukumi/model';
+import type { VersionKind } from '@zukumi/model/service';
 import type { ColumnType } from 'kysely';
 
 export interface HistoryTables {

@@ -41,7 +41,7 @@ const TIP_SPREAD = 0.45;
 const DOT_RADIUS = 0.35;
 
 export const connectorView: KindView<'connector'> = {
-  textBox({ props }, field, way, sizeOf) {
+  textBox({ props }, field, way, { sizeOf }) {
     const { fontSize } = props;
     const width = CAPTION_WIDTH * Math.max(1, fontSize / USUAL_SIZE);
     const height = CAPTION_LINES * lineHeightOf(fontSize);
@@ -97,7 +97,7 @@ export const connectorView: KindView<'connector'> = {
       ...captions.flatMap(({ field }): DrawItem[] => {
         const text = context.text(field);
         if (text === null || text.layout.width === 0) return [];
-        const { x, y, turn = 0 } = connectorView.textBox(object, field, way, context.sizeOf);
+        const { x, y, turn = 0 } = connectorView.textBox(object, field, way, context);
         return [{ type: 'text', text, color: 'ink', x, y, scale: 1, turn }];
       }),
     ];

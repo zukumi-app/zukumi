@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { Id, ObjectInfo, ObjectStamp, Point } from '@zukumi/model';
+import type { Id, Point } from '@zukumi/model';
+import type { ObjectInfo, ObjectStamp } from '@zukumi/model/service';
 import { loadObjectInfo } from '~/api/routes';
 import { usePersonName } from '~/people/use-person-name';
 
@@ -56,7 +57,7 @@ const sentences = computed(() => {
 
 <template>
   <UPopover
-    :open="true"
+    open
     :content="{
       align: 'start',
       side: 'bottom',

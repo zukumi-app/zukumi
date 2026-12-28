@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
-import { type BoardObject } from './objects.ts';
-import { boardState, noteObject, testId } from './test-support/factories.ts';
-import { isVotable, voteRulesSchema, voteStartSchema } from './vote.ts';
+import type { BoardObject } from './objects.ts';
+import { boardState, noteObject, objectOf, testId } from './test-support/factories.ts';
+import { isVotable, voteRulesSchema } from './vote.ts';
+import { voteStartSchema } from './vote-choices.ts';
 
 const rules = { question: 'Which first?', perPerson: 3, perObject: 1, guestsMayVote: true };
 const frame = testId(0xf);
@@ -50,7 +51,7 @@ it.each([
 });
 
 it('WRK-07 AK7: with a shape should not take part', () => {
-  const shape = { ...noteObject(testId(1)), kind: 'shape' } as BoardObject;
+  const shape = objectOf('shape', testId(1));
 
   expect(isVotable(boardState([shape]).objects, testId(1), null)).toBe(false);
 });

@@ -6,7 +6,7 @@ import {
   type OwnText,
   type TextChange,
 } from '@zukumi/model';
-import type { TextTools } from './board-session';
+import type { TextTools } from './session-contract';
 
 /**
  * Turns what texts shall say into operations. New objects bring their texts back by themselves, of
@@ -20,7 +20,7 @@ export function textChanges(
   const contents: TextChange[] = [];
   const operations = texts.map(({ object: id, field, content }): Operation => {
     const object = view.get(id);
-    const text = (object && textOf(object, field)) ?? emptyTextField(id);
+    const text = (object === undefined ? undefined : textOf(object, field)) ?? emptyTextField(id);
     if (object !== undefined) {
       contents.push({ object: id, field, before: text.content, after: content });
     }

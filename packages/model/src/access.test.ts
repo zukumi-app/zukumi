@@ -1,11 +1,6 @@
 import { expect, it } from 'vitest';
-import {
-  accessOf,
-  type AccessInput,
-  type PersonRole,
-  type Right,
-  type TeamRole,
-} from './rights.ts';
+import type { AccessInput, PersonRole, Right, TeamRole } from './rights.ts';
+import { accessOf } from './access.ts';
 import { alice, bob } from './test-support/factories.ts';
 
 const entries = [null, 'none', 'view', 'comment', 'edit', 'full'] as const;
@@ -20,7 +15,11 @@ const team = (role: TeamRole | null, memberDefault: Right = 'edit'): AccessInput
   memberDefault,
 });
 
-function access(role: PersonRole, place: AccessInput['place'], input: Partial<AccessInput> = {}) {
+function access(
+  role: PersonRole,
+  place: AccessInput['place'],
+  input: Partial<AccessInput> = {},
+): ReturnType<typeof accessOf> {
   return accessOf({
     account: { id: bob, role },
     place,
@@ -86,7 +85,7 @@ const everyCombination = table.flatMap(([person, role, place, rows]) =>
 
 it.each(everyCombination)(
   'ZUG-10 AK1, ZUG-09 AK1: with %s, the entry %s and a link to %s should give %s',
-  (_person, entry, link, expected, role, place) => {
+  (...[, entry, link, expected, role, place]) => {
     expect(access(role, place, { entry, link }).right).toBe(expected);
   },
 );

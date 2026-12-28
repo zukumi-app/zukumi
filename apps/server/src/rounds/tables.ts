@@ -1,4 +1,5 @@
-import type { HiddenNoteDraft, Id, Point, Rect, RichText, RoundInfo } from '@zukumi/model';
+import type { Id, Point, Rect, RichText } from '@zukumi/model';
+import type { HiddenNoteDraft, RoundInfo } from '@zukumi/model/service';
 import type { ColumnType, Generated } from 'kysely';
 
 type Json<T> = ColumnType<T, string, string>;

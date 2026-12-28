@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import { languages, type Invitation, type Joined, type Language } from '@zukumi/model';
+import { languages, type Language } from '@zukumi/model';
+import type { Invitation, Joined } from '@zukumi/model/service';
 import { failureCode } from '~/api/request';
+import { partOfDay } from '~/format/time';
 import JoinForm from '~/joining/JoinForm.vue';
 import { forgetInvitation, keepInvitation, keptInvitation } from '~/joining/kept-invitation';
 import { acceptInvitation, joinAsGuest, openInvitation } from '~/joining/routes';
 import AppSign from '~/look/AppSign.vue';
+import AppMascot from '~/look/AppMascot.vue';
 import LanguageSelect from '~/session/LanguageSelect.vue';
 import { currentMe, forgetSession } from '~/session/session';
+
+defineOptions({ name: 'JoinPage' });
 
 definePageMeta({ isPublic: true, areas: ['joining'] });
 
@@ -20,13 +25,14 @@ const preferences = usePreferences();
 const invitation = shallowRef<Invitation | { readonly state: 'unknown' | 'left' } | null>(null);
 const problem = shallowRef<unknown>(null);
 const isBusy = shallowRef(false);
+const part = partOfDay(new Date().getHours());
 
 async function load(): Promise<void> {
   problem.value = null;
   invitation.value = null;
   const token = keptInvitation();
   if (token === null) {
-    invitation.value = { state: route.query.left === undefined ? 'unknown' : 'left' };
+    invitation.value = { state: route.query['left'] === undefined ? 'unknown' : 'left' };
     return;
   }
   try {
@@ -117,6 +123,7 @@ useHead({ title: () => text('join.title') });
 <template>
   <main class="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-6 px-6 py-10">
     <AppSign />
+    <AppMascot v-if="!problem || invitation" :pose="part" class="size-21" />
 
     <template v-if="invitation?.state === 'open'">
       <header class="flex flex-col gap-2">
@@ -156,6 +163,9 @@ useHead({ title: () => text('join.title') });
         <p>{{ text('join.accountNeeded') }}</p>
         <div><UButton :label="text('join.signIn')" @click="signIn" /></div>
       </template>
+      <p role="status">
+        <span v-if="isBusy" class="late">{{ text('join.joining') }}</span>
+      </p>
     </template>
 
     <header v-else-if="invitation?.state === 'ended'" class="flex flex-col gap-2">

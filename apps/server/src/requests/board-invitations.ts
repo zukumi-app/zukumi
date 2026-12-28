@@ -1,24 +1,37 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { includesRight, type AccessInvitation, type Id, type InvitedPerson } from '@zukumi/model';
+import { Injectable } from '@nestjs/common';
+import { includesRight, type Id } from '@zukumi/model';
+import type { AccessInvitation, InvitedPerson } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { AccessEntries } from '../access/access-entries.ts';
 import { requireAllowedAddress } from '../access/allowed-domains.ts';
-import { BoardAccess, type CurrentRight } from '../access/board-access.ts';
+import { BoardAccess } from '../access/board-access.ts';
+import type { CurrentRight } from '../access/current-right.ts';
 import type { Database } from '../database/database.ts';
 import { ProblemException } from '../http/problem.ts';
 import { accountRef } from '../identity/people.ts';
 import { Notifications } from '../notifications/notifications.ts';
 import { InvitationLimit } from './invitation-limit.ts';
+import { Inject } from '../inject.ts';
 
 /** Gives people of the organization access to a board and tells them about it. */
 @Injectable()
 export class BoardInvitations {
+  private readonly access: BoardAccess;
+  private readonly entries: AccessEntries;
+  private readonly notifications: Notifications;
+  private readonly limit: InvitationLimit;
+
   constructor(
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(AccessEntries) private readonly entries: AccessEntries,
-    @Inject(Notifications) private readonly notifications: Notifications,
-    @Inject(InvitationLimit) private readonly limit: InvitationLimit,
-  ) {}
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(AccessEntries) entries: AccessEntries,
+    @Inject(Notifications) notifications: Notifications,
+    @Inject(InvitationLimit) limit: InvitationLimit,
+  ) {
+    this.access = access;
+    this.entries = entries;
+    this.notifications = notifications;
+    this.limit = limit;
+  }
 
   /** Never lowers what the person may do already, and never lifts a ban. */
   invite(board: Id, actor: Id, invitation: AccessInvitation): Promise<InvitedPerson> {
@@ -36,7 +49,10 @@ export class BoardInvitations {
       if (isBanned(before) || includesRight(before.lasting, invitation.right)) {
         return { person, right: before.lasting };
       }
-      await this.entries.write(transaction, board, actor, account.id, invitation.right);
+      await this.entries.write(transaction, {
+        ...{ board, actor, account: account.id },
+        right: invitation.right,
+      });
       await this.notifications.add(transaction, [
         { person: account.id, kind: 'invited', board, actor },
       ]);

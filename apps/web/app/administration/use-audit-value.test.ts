@@ -1,4 +1,4 @@
-import type { AuditValue } from '@zukumi/model';
+import type { AuditValue } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useAuditValue } from './use-audit-value';
 

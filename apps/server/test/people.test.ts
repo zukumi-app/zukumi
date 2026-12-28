@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { boardPeopleSchema, kinds, type Id } from '@zukumi/model';
+import { kinds, type Id } from '@zukumi/model';
+import { boardPeopleSchema } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Documents } from '../src/document/documents.ts';
@@ -57,29 +58,31 @@ it('NOT-07 AK1: with somebody in charge and a figure who have lost access should
   const board = await aylin.createBoard();
   const card = { ...kinds.card.defaults(), x: 0, y: 0, order: 'V00000' };
   const figure = { ...kinds.person_figure.defaults(), x: 0, y: 0, order: 'V00001' };
-  await server.app.get(Documents).change(board, async () => ({
-    operations: [
-      {
-        op: 'put',
-        object: {
-          id: randomUUID(),
-          kind: 'card',
-          props: { ...card, assignee: accountOf('jonas') },
-          texts: {},
+  await server.app.get(Documents).change(board, () =>
+    Promise.resolve({
+      operations: [
+        {
+          op: 'put',
+          object: {
+            id: randomUUID(),
+            kind: 'card',
+            props: { ...card, assignee: accountOf('jonas') },
+            texts: {},
+          },
         },
-      },
-      {
-        op: 'put',
-        object: {
-          id: randomUUID(),
-          kind: 'person_figure',
-          props: { ...figure, person: accountOf('emil') },
-          texts: {},
+        {
+          op: 'put',
+          object: {
+            id: randomUUID(),
+            kind: 'person_figure',
+            props: { ...figure, person: accountOf('emil') },
+            texts: {},
+          },
         },
-      },
-    ],
-    result: null,
-  }));
+      ],
+      result: null,
+    }),
+  );
 
   const names = await namesFor(aylin, board);
 

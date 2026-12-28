@@ -1,7 +1,6 @@
-import type { BoardObject, DocumentView, ObjectOf, Operation } from '@zukumi/model';
-import { kinds } from '@zukumi/model';
+import { kinds, type DocumentView, type ObjectOf, type Operation } from '@zukumi/model';
 import { expect, it } from 'vitest';
-import { boardObject } from '../../board/test-support';
+import { boardObject, savedWith } from '../../board/test-support';
 import {
   addChild,
   addSibling,
@@ -20,7 +19,7 @@ const id = (number: number) => `00000000-0000-4000-8000-${String(number).padStar
 const added = id(99);
 
 function topic(number: number, props: Partial<Topic['props']> = {}): Topic {
-  return boardObject('mindmap_node', props, { id: id(number) }) as unknown as Topic;
+  return boardObject('mindmap_node', props, { id: id(number) });
 }
 const root = topic(1);
 const first = topic(2, { branch: root.id, rank: 'V00001', side: 'left', color: 'petrol' });
@@ -30,7 +29,7 @@ const leaf = topic(5, { branch: first.id, rank: 'V00001' });
 const all = [root, first, second, other, leaf];
 
 function viewOf(...topics: Topic[]): DocumentView {
-  const byId = new Map(topics.map((entry) => [entry.id, entry as unknown as BoardObject]));
+  const byId = new Map(topics.map((entry) => [entry.id, entry]));
   return { size: byId.size, get: (key) => byId.get(key), ids: () => byId.keys() };
 }
 const view = viewOf(...all);
@@ -42,7 +41,8 @@ function after(operations: readonly Operation[]): DocumentView {
     const { object } = operation;
     const props = 'props' in operation ? operation.props : {};
     const before = topics.get(object) ?? topic(99);
-    topics.set(object, { ...before, props: { ...before.props, ...props } } as Topic);
+    const saved = savedWith(before, { ...props });
+    if (saved.kind === 'mindmap_node') topics.set(object, saved);
   }
   return viewOf(...topics.values());
 }
@@ -71,7 +71,7 @@ it('OBJ-11 AK1: with Tab on a topic should add one below its others, in the same
   const [created] = addChild(first, added, view);
 
   expect(created).toMatchObject({ op: 'create', props: { branch: first.id, color: 'petrol' } });
-  expect(idsOf(first, after([created as Operation]))).toEqual([leaf.id, added]);
+  expect(idsOf(first, after(created === undefined ? [] : [created]))).toEqual([leaf.id, added]);
 });
 
 it('OBJ-11 AK2: with Tab on a collapsed topic should open it', () => {

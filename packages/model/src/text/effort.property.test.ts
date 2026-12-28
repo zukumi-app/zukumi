@@ -1,5 +1,6 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it, vi } from 'vitest';
+import type * as limitsModule from '../limits.ts';
 import { limits } from '../limits.ts';
 import { emptyTextField, type TextField } from '../rich-text.ts';
 import { crafted, firstCharacter, observed, type Place } from '../test-support/crafting.ts';
@@ -8,10 +9,9 @@ import { textUpdateFrom, yjsTextMerger } from './index.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
 // A tenth of the real limit, so that small texts reach it and many of them can be tried.
-vi.mock(import('../limits.ts'), async (original) => {
-  const { limits: real } = await original();
-  // The type names the exact number.
-  return { limits: { ...real, textSteps: 6_000 } } as unknown as { limits: typeof real };
+vi.mock('../limits.ts', async (original) => {
+  const { limits: real } = await original<typeof limitsModule>();
+  return { limits: { ...real, textSteps: 6_000 } };
 });
 
 const seed = 20_261_223;
@@ -40,32 +40,58 @@ const anyUpdate = fc.record({
   runs: fc.array(anyRun, { minLength: 1, maxLength: 5 }),
 });
 
-it('B19: with any claimed neighbours should never compare more items than allowed', () => {
+interface Neighbour {
+  from: string;
+  index: number;
+  step: number;
+}
+interface Run {
+  left: Neighbour;
+  right: Neighbour;
+  count: number;
+}
+interface ClaimingItem extends Run {
+  /** Position within its run. */
+  index: number;
+}
+
+function itemsOf(runs: readonly Run[]): ClaimingItem[] {
+  return runs.flatMap((run) =>
+    Array.from(Array.from({ length: run.count }).keys(), (index) => ({ ...run, index })),
+  );
+}
+
+/** Where the items claim to stand. */
+function placeAmong(items: readonly ClaimingItem[]): Place {
+  return ({ at, own }, position) => {
+    const item = items[position];
+    if (item === undefined) return { origin: null, rightOrigin: null };
+    const claimed = ({ from, index, step }: Neighbour): ReturnType<typeof at> | null => {
+      const target = Math.abs(index + item.index * step);
+      if (from === 'text') return at(target % size);
+      if (position === 0 || from === 'none') return null;
+      return own(from === 'last' ? position - 1 : target % position);
+    };
+    return { origin: claimed(item.left), rightOrigin: claimed(item.right) };
+  };
+}
+
+it('B19: with any claimed neighbours should never compare more items than allowed', async () => {
   const empty = emptyTextField(testId(1));
   const start = merged(empty, textUpdateFrom(richText('x'.repeat(size)), empty)) ?? empty;
   const first = firstCharacter(start);
   let refused = 0;
   let accepted = 0;
-  fc.assert(
+  await fc.assert(
     fc.property(fc.array(anyUpdate, { minLength: 1, maxLength: 6 }), (updates) => {
       let field = start;
       for (const { session, runs } of updates) {
-        const items = runs.flatMap((run) =>
-          Array.from({ length: run.count }, (_, index) => ({ ...run, index })),
-        );
-        const place: Place = ({ at, own }, position) => {
-          const { left, right, index = 0 } = items[position] ?? {};
-          const [origin = null, rightOrigin = null] = [left, right].map((neighbour) => {
-            const target = Math.abs((neighbour?.index ?? 0) + index * (neighbour?.step ?? 0));
-            if (neighbour?.from === 'text') return at(target % size);
-            if (position === 0 || neighbour === undefined || neighbour.from === 'none') return null;
-            return own(neighbour.from === 'last' ? position - 1 : target % position);
-          });
-          return { origin, rightOrigin };
-        };
+        const items = itemsOf(runs);
+        const place = placeAmong(items);
+        const current = field;
         const update = crafted(field, items.length, { start: first, session, place });
 
-        const { comparisons, outcome: next } = observed(() => merged(field, update));
+        const { comparisons, outcome: next } = observed(() => merged(current, update));
 
         expect(comparisons).toBeLessThanOrEqual(limits.textSteps);
         if (next === null) refused += 1;

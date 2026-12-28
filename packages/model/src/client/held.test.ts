@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { type Entry, type EntryOperation, type Operation } from '../operations.ts';
+import type { Entry, EntryOperation, Operation } from '../operations.ts';
 import { entry, epoch, noteObject, testId, transaction } from '../test-support/factories.ts';
 import { createBoardClient, type BoardClient } from './index.ts';
 

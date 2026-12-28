@@ -1,67 +1,31 @@
 import { expect, it } from 'vitest';
-import { type BoardClient } from './client/index.ts';
-import { type QueuedTransaction } from './client/queue.ts';
-import { createHistory, reverseOperations, type History, type HistoryStep } from './history.ts';
+import { z } from 'zod';
+import { createHistory, reverseOperations, type History } from './history.ts';
 import { limits } from './limits.ts';
-import { type BoardObject } from './objects.ts';
-import { type Operation, type Overruled } from './operations.ts';
-import { withText } from './object-changes.ts';
+import type { Operation, Overruled } from './operations.ts';
+import { createNote, noteObject, objectOf, testId, transaction } from './test-support/factories.ts';
 import {
-  createNote,
-  epoch,
-  noteObject,
-  richText,
-  testId,
-  transaction,
-} from './test-support/factories.ts';
+  id,
+  moved,
+  movedNote,
+  note,
+  other,
+  setX,
+  step,
+  view,
+} from './test-support/recorded-history.ts';
 
-const note = testId(1);
-const other = testId(2);
 const phase = testId(0x50);
-const id = testId(0x101);
 
-function view(
-  objects: readonly BoardObject[],
-  waiting: readonly Operation[] = [],
-): Pick<BoardClient, 'get' | 'pending'> {
-  const pending: QueuedTransaction[] = [
-    {
-      transaction: transaction(testId(0x300), ...waiting),
-      base: { epoch, seq: 0 },
-      createdAt: 0,
-      texts: [],
-      conditional: false,
-      own: {},
-    },
-  ];
-  return { pending, get: (wanted) => objects.find((object) => object.id === wanted) };
+const storedSchema = z.looseObject({
+  undo: z.array(z.looseObject({ undo: z.array(z.unknown()) })),
+  own: z.record(z.string(), z.number()),
+});
+
+/** What a history has stored. Reading JSON loses the type. */
+function storedIn(serialized: string): z.infer<typeof storedSchema> {
+  return storedSchema.parse(JSON.parse(serialized));
 }
-
-function step(overrides: Partial<HistoryStep> = {}): HistoryStep {
-  return { undo: [], redo: [], selectBefore: [], selectAfter: [], ...overrides };
-}
-
-function setX(x: number): { op: 'set'; object: string; props: { x: number } } {
-  return { op: 'set', object: note, props: { x } };
-}
-
-/** The person has moved the note from 0 to 1, saved with the number 11. */
-function movedNote(overruled: Overruled[] = []): History {
-  const history = createHistory();
-  history.record(
-    step({ undo: [setX(0)], redo: [setX(1)], selectBefore: [other], selectAfter: [note] }),
-  );
-  history.settle(transaction(id, setX(1)), {
-    transaction: id,
-    status: 'accepted',
-    seq: 11,
-    overruled,
-    previous: { [note]: 1 },
-  });
-  return history;
-}
-
-const moved = noteObject(note, { x: 1 }, { changedSeqs: { x: 11 } });
 
 it('WRK-05 AK3: with objects to forget should drop every step that names one of them', () => {
   const history = movedNote();
@@ -317,7 +281,7 @@ it('ZFL-13 AK4: with more steps than there is room for should store the newest o
   const moves = [other, testId(3)].map((object) => ({ op: 'delete' as const, object }));
   for (const move of moves) history.record(step({ undo: [move], redo: [move] }));
 
-  const stored = JSON.parse(history.serialize(4)) as { undo: HistoryStep[]; own: object };
+  const stored = storedIn(history.serialize(4));
 
   expect(stored.undo.map(({ undo }) => undo)).toEqual(moves.map((move) => [move]));
   expect(stored.own).toEqual({});
@@ -341,7 +305,7 @@ it('with text steps should store only the others', () => {
 });
 
 it('ZFL-13 AK2: with an origin the stored history cannot prove should keep the object', () => {
-  const stored = JSON.parse(createdNote().serialize()) as { own: Record<string, number> };
+  const stored = storedIn(createdNote().serialize());
   const own = Object.fromEntries(
     Object.entries(stored.own).filter(([key]) => !key.includes('/run:')),
   );
@@ -349,85 +313,6 @@ it('ZFL-13 AK2: with an origin the stored history cannot prove should keep the o
   const object = noteObject(note, {}, { createdSeq: 11 });
 
   expect(history.undo(view([object]))).toMatchObject({ operations: [], keptObjects: [note] });
-});
-
-/** The person has replaced a word in two notes at once. */
-function replacedWord(): History {
-  const history = createHistory();
-  const change = { field: 'text', before: richText('Till'), after: richText('Desk') };
-  history.record(
-    step({
-      contents: [
-        { object: note, ...change },
-        { object: other, ...change },
-      ],
-      selectBefore: [note],
-      selectAfter: [note, other],
-    }),
-  );
-  return history;
-}
-
-const withContent = (object: string, content: string): BoardObject =>
-  withText(noteObject(object), 'text', {
-    generation: object,
-    content: richText(content),
-    state: '',
-  });
-
-it('SVE-01 AK3: with a word replaced in several texts should bring all of them back in one step', () => {
-  const history = replacedWord();
-
-  const action = history.undo(view([withContent(note, 'Desk'), withContent(other, 'Desk')]));
-
-  expect(action).toEqual({
-    type: 'operations',
-    operations: [],
-    texts: [
-      { object: note, field: 'text', content: richText('Till') },
-      { object: other, field: 'text', content: richText('Till') },
-    ],
-    select: [note],
-    keptObjects: [],
-  });
-});
-
-it('SVE-01 AK3: with a replacement taken back should repeat it', () => {
-  const history = replacedWord();
-  history.undo(view([withContent(note, 'Desk'), withContent(other, 'Desk')]));
-
-  const action = history.redo(view([withContent(note, 'Till'), withContent(other, 'Till')]));
-
-  expect(action).toMatchObject({
-    texts: [{ content: richText('Desk') }, { content: richText('Desk') }],
-    select: [note, other],
-  });
-});
-
-it('SVE-01 AK3, ZFL-13 AK2: with a text changed since should leave it and say so', () => {
-  const history = replacedWord();
-
-  const action = history.undo(view([withContent(note, 'Desk 2'), withContent(other, 'Desk')]));
-
-  expect(action).toMatchObject({ texts: [{ object: other }], keptObjects: [note] });
-});
-
-it('with the object of a replaced text gone should have nothing to say about it', () => {
-  expect(replacedWord().undo(view([]))).toBeNull();
-});
-
-it('with a page loaded again should have forgotten replaced texts', () => {
-  const history = createHistory(replacedWord().serialize());
-
-  expect(history.undo(view([withContent(note, 'Desk')]))).toBeNull();
-});
-
-it('WRK-05 AK3: with an object to forget should drop the replacement that names it', () => {
-  const history = replacedWord();
-
-  history.forget(new Set([other]));
-
-  expect(history.undo(view([withContent(note, 'Desk')]))).toBeNull();
 });
 
 it.each(['{"steps":[]}', 'null', '', '{'])(
@@ -463,19 +348,6 @@ it('WRK-14 AK2: with only something beside the document in a step should still t
   expect(action).toMatchObject({ type: 'operations', operations: [], select: [note], aside });
 });
 
-it('WRK-14 AK2: with labels and texts in one step should not store half of it', () => {
-  const history = replacedWord();
-  const colored = (color: string) => [{ op: 'set' as const, object: note, props: { color } }];
-  const contents = [
-    { object: note, field: 'text', before: richText('Till'), after: richText('Desk') },
-  ];
-  history.record(step({ undo: colored('straw'), redo: colored('mint'), contents }));
-
-  const restored = createHistory(history.serialize());
-
-  expect(restored.undo(view([noteObject(note, { color: 'mint' })]))).toBeNull();
-});
-
 it('with a gesture should return the operations that reverse and repeat it', () => {
   const created = testId(3);
   const operations: Operation[] = [
@@ -506,4 +378,87 @@ it('with a restoration should reverse it by a deletion', () => {
     undo: [{ op: 'delete', object: note }],
     redo: [{ op: 'restore', object: note }],
   });
+});
+
+/** Somebody else has made the note, and the person has brought it back from the trash with number 20. */
+function broughtBack(): History {
+  const history = createHistory();
+  history.record(step(reverseOperations([{ op: 'restore', object: note }], view([]))));
+  history.settle(transaction(id, { op: 'restore', object: note }), {
+    transaction: id,
+    status: 'accepted',
+    seq: 20,
+    overruled: [],
+    previous: {},
+  });
+  return history;
+}
+
+it('with a note of somebody else brought back should delete it again with undo', () => {
+  const back = noteObject(note, {}, { changedSeqs: { x: 11 } });
+
+  expect(broughtBack().undo(view([back]))).toMatchObject({
+    operations: [{ op: 'delete', object: note, ifUnchangedSince: 20 }],
+  });
+});
+
+it('with a note brought back and changed by somebody since should keep it with undo', () => {
+  const changed = noteObject(note, {}, { changedSeqs: { x: 21 } });
+
+  expect(broughtBack().undo(view([changed]))).toMatchObject({
+    operations: [],
+    keptObjects: [note],
+  });
+});
+
+it('with a note in a stack made a shape should put it back into the stack with undo', () => {
+  const stack = objectOf('stack', other);
+  const stacked = noteObject(note, { parent: other });
+
+  const { undo, redo } = reverseOperations(
+    [{ op: 'convert', object: note, kind: 'shape' }],
+    view([stack, stacked]),
+  );
+
+  expect(undo.at(-1)).toMatchObject({ op: 'set', props: { parent: other } });
+  expect(redo.at(-1)).toMatchObject({ op: 'set', props: { parent: null } });
+});
+
+it('with thousands of waiting restorations should look at each of them only a few times', () => {
+  const history = createHistory();
+  const ids = Array.from({ length: 1_000 }, (_, index) => testId(0x1000 + index));
+  const restoring = ids.map((object): Operation => ({ op: 'restore', object }));
+  history.record(
+    step({
+      undo: ids.map((object) => ({ op: 'restore', object })),
+      redo: ids.map((object) => ({ op: 'delete', object })),
+    }),
+  );
+  history.settle(transaction(id, ...ids.map((object): Operation => ({ op: 'delete', object }))), {
+    transaction: id,
+    status: 'accepted',
+    seq: 11,
+    overruled: [],
+    previous: {},
+  });
+  history.undo(view([]));
+  let reads = 0;
+  const counted = restoring.map(
+    (operation): Operation =>
+      new Proxy(operation, {
+        get(target, name, receiver): unknown {
+          if (name === 'op') reads += 1;
+          return Reflect.get(target, name, receiver);
+        },
+      }),
+  );
+
+  history.redo(
+    view(
+      ids.map((object) => noteObject(object)),
+      counted,
+    ),
+  );
+
+  expect(reads).toBeLessThan(ids.length * 10);
 });

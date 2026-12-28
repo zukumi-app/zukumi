@@ -65,7 +65,7 @@ it('VWC-05 AK1: with ended sessions should delete them and keep the others', asy
 
   const result = await runRetentionIfDue(keeper, now);
 
-  expect(result?.counts.sessions).toBe(1);
+  expect(result?.counts['sessions']).toBe(1);
   expect(await countRows(owner, 'session')).toBe(1);
 });
 
@@ -74,7 +74,7 @@ it('VWC-05 AK1: with more rows than one portion should delete all of them', asyn
 
   const result = await runRetentionIfDue(keeper, new Date());
 
-  expect(result?.counts.sessions).toBe(2500);
+  expect(result?.counts['sessions']).toBe(2500);
   expect(await countRows(owner, 'session')).toBe(0);
 });
 
@@ -97,7 +97,7 @@ it('VWC-05 AK1: with entries just under seven days old should keep them', async 
 
   const result = await runRetentionIfDue(keeper, daysFromNow(6.99));
 
-  expect(result?.counts.entries).toBe(0);
+  expect(result?.counts['entries']).toBe(0);
   expect(await countRows(owner, 'board_entry')).toBe(before);
 });
 
@@ -107,7 +107,7 @@ it('VWC-05 AK1: with old entries that no snapshot contains should keep them', as
   const result = await runRetentionIfDue(keeper, daysFromNow(30));
 
   expect(before).toBeGreaterThan(0);
-  expect(result?.counts.entries).toBe(0);
+  expect(result?.counts['entries']).toBe(0);
   expect(await countRows(owner, 'board_entry')).toBe(before);
 });
 
@@ -192,7 +192,7 @@ it('VWC-05 AK2: with a text removed again during the run should keep the new one
     return { running: run };
   });
 
-  expect((await running)?.counts.removed_texts).toBe(0);
+  expect((await running)?.counts['removed_texts']).toBe(0);
   expect(await tablesWith(owner, 'New row')).toEqual(['removed_text']);
 });
 
@@ -225,7 +225,7 @@ it('VWC-05 AK1: with requests for access older than 14 days should delete only t
   const result = await runRetentionIfDue(keeper, new Date());
 
   expect(result?.failures).toEqual([]);
-  expect(result?.counts.access_requests).toBe(1);
+  expect(result?.counts['access_requests']).toBe(1);
   expect(await countRows(owner, 'access_request')).toBe(1);
 });
 
@@ -238,7 +238,7 @@ it('VWC-05 AK1: with counted invitations of more than an hour ago should delete 
 
   const result = await runRetentionIfDue(keeper, new Date());
 
-  expect(result?.counts.invitation_counts).toBe(1);
+  expect(result?.counts['invitation_counts']).toBe(1);
   const { rows } = await sql`select account_id as person from invitation_count`.execute(owner);
   expect(rows).toEqual([{ person: accountOf('jonas') }]);
 });
@@ -252,7 +252,7 @@ it('VWC-05 AK1: with visits of the administration that have ended should delete 
 
   const result = await runRetentionIfDue(keeper, new Date());
 
-  expect(result?.counts.admin_visits).toBe(1);
+  expect(result?.counts['admin_visits']).toBe(1);
   expect(await countRows(owner, 'admin_visit')).toBe(1);
 });
 
@@ -266,7 +266,7 @@ it('VWC-05 AK1: with old and young audit events should delete by kind and age', 
   const result = await runRetentionIfDue(keeper, new Date());
 
   const left = await owner.selectFrom('audit_event').select('action').execute();
-  expect(result?.counts.audit_events).toBe(3);
+  expect(result?.counts['audit_events']).toBe(3);
   expect(left.map(({ action }) => action).toSorted()).toEqual(['account.blocked', 'sign_in']);
 });
 
@@ -279,7 +279,7 @@ it('VWC-05 AK2: with a shorter period from whoever runs the installation should 
 
   const left = await owner.selectFrom('audit_event').select('action').execute();
   expect(result?.failures).toEqual([]);
-  expect(result?.counts.audit_events).toBe(1);
+  expect(result?.counts['audit_events']).toBe(1);
   expect(left).toEqual([{ action: 'account.unblocked' }]);
 });
 

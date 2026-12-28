@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { SessionState } from '../connection/board-session';
+import type { SessionState } from '../connection/session-contract';
 import { needsAttention } from './needs-attention';
 
 const calm: SessionState = {
@@ -23,6 +23,6 @@ it('ZUS-05 AK2: with everything saved should not ask for attention', () => {
 it.each(['keptTexts', 'overruled', 'undecided', 'lateNotes'] as const)(
   'ZUS-05 AK2: with something in %s should ask the person',
   (list) => {
-    expect(needsAttention({ ...calm, [list]: something } as SessionState)).toBe(true);
+    expect(needsAttention({ ...calm, [list]: something })).toBe(true);
   },
 );

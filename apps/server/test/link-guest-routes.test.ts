@@ -3,7 +3,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { problemSchema, type Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { problemSchema } from '@zukumi/model/service';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { isOpenToLinkGuests, linkGuestRoutes } from '../src/identity/link-guest-routes.ts';
@@ -39,6 +40,7 @@ async function registeredRoutes(): Promise<string[]> {
     busUrl: inject('busUrl'),
     publicOrigin: new URL('http://127.0.0.1'),
     requestsPerMinute: 300,
+    settingsKey: Buffer.alloc(32),
     mediaDirectory: directory,
     webRoot: pathToFileURL(`${directory}/`),
   });
@@ -99,14 +101,14 @@ it.each(routesFor('closed'))(
 
 it.each(openRequests)(
   'ZUG-10 AK2: with a guest asking for a board of others should answer %s as if there was none',
-  async (_name, route, request) => {
+  async (...[, route, request]) => {
     await club.signInAgain();
     const { place, parts } = await club.placeFor('none', request.prepare);
 
-    const answer = await send(guest, route, request, place, parts);
+    const answer = await send(guest, route, request, { place, parts });
 
     const nowhere = { ...place, board: randomUUID() };
-    expect(answer).toEqual(await send(guest, route, request, nowhere, parts));
+    expect(answer).toEqual(await send(guest, route, request, { place: nowhere, parts }));
     expect([answer.status, problemSchema.parse(JSON.parse(answer.body)).code]).toEqual([
       404,
       'not_found',

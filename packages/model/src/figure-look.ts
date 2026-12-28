@@ -1,4 +1,4 @@
-import { type Id } from './base.ts';
+import type { Id } from './base.ts';
 
 export const hats = ['brim', 'beret', 'knitted', 'paper', 'bun'] as const;
 export const coats = ['cape', 'coat', 'robe'] as const;

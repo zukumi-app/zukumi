@@ -1,9 +1,11 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import { personRefSchema, type Id, type PersonRef } from '@zukumi/model';
+import { Injectable, Logger } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
+import { personRefSchema, type PersonRef } from '@zukumi/model/service';
 import { z } from 'zod';
 import { parseJson } from '../json.ts';
 import { describeError } from '../log.ts';
 import { Bus } from './bus.ts';
+import { Inject } from '../inject.ts';
 
 const lifetimeSeconds = 10;
 const peopleSchema = z.array(personRefSchema);
@@ -13,7 +15,11 @@ const peopleSchema = z.array(personRefSchema);
 export class PresentPeople {
   private readonly logger = new Logger(PresentPeople.name);
 
-  constructor(@Inject(Bus) private readonly bus: Bus) {}
+  private readonly bus: Bus;
+
+  constructor(@Inject(Bus) bus: Bus) {
+    this.bus = bus;
+  }
 
   /** Each instance reports its own people and repeats that before the report expires. */
   report(board: Id, instance: Id, people: readonly PersonRef[]): void {

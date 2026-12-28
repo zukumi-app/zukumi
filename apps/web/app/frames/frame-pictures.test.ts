@@ -1,9 +1,8 @@
 import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
-import type { Frame } from './frame-order';
 import { FramePictures } from './frame-pictures';
 
-const frame = boardObject('frame', { x: 100, y: 50, width: 800, height: 450 }) as Frame;
+const frame = boardObject('frame', { x: 100, y: 50, width: 800, height: 450 });
 const note = boardObject('note', { parent: frame.id });
 
 it('OBJ-05 AK2: with a frame should show exactly its part of the board', () => {

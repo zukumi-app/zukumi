@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { engineLabels, type Describing } from './labels';
-import { boardObject } from './test-support';
+import { boardObject, savedWith } from './test-support';
 
 const translate = vi.fn((key: string, values: Record<string, string | number> = {}) =>
   [key, ...Object.values(values)].join(' '),
@@ -169,7 +169,7 @@ it('BAR-01 AK1: with a former version that knows no people should describe the o
 
   const names = [
     boardObject('person_figure', { person: 'mira' }),
-    boardObject('text', { assignee: 'mira' } as never, { text: 'Paint' }),
+    savedWith(boardObject('text', {}, { text: 'Paint' }), { assignee: 'mira' }),
     boardObject('stack'),
   ].map(describe);
 

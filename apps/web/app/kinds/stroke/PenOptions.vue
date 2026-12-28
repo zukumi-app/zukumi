@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { EraserMode } from './eraser-mode';
 import { inkColors, markerColors, markerWidths, penWidths } from '@zukumi/model';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
@@ -11,8 +12,6 @@ import type { ToolDefaults } from '~/toolbar/templates';
 
 type Stroke = ToolDefaults['stroke'];
 type Pen = Stroke['tool'];
-export type EraserMode = 'whole' | 'part';
-
 /** Pen, marker and eraser belong together, so one place in the toolbar is enough for them. */
 const { stroke, eraser, listenersFor } = defineProps<{
   stroke: Stroke;

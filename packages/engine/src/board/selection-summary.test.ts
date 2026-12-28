@@ -5,8 +5,9 @@ import { Hand } from './hand.ts';
 import { Selection } from './selection.ts';
 import { SelectionSummary } from './selection-summary.ts';
 import { setUp } from './test-support.ts';
+import { range } from '../range.ts';
 
-const notes = Array.from({ length: 40 }, (_, index) =>
+const notes = range(40).map((index) =>
   testObject(`n${String(index)}`, 'note', { x: 300 * index, y: 0 }),
 );
 const ids = notes.map(({ id }) => id);

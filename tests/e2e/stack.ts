@@ -5,7 +5,7 @@ const port = '7441';
 const repository = fileURLToPath(new URL('../..', import.meta.url));
 
 /** Set to test an instance that is already running. */
-const running = process.env.ZUKUMI_ADDRESS;
+const running = process.env['ZUKUMI_ADDRESS'];
 
 export const needsStack = running === undefined;
 /** Where people work: the local stack and the preview. Tests would leave their boards there. */
@@ -14,13 +14,13 @@ if (running !== undefined && forbiddenPorts.includes(new URL(running).port)) {
   throw new Error(`Tests never write to ${running}. Use a stack of their own on port ${port}.`);
 }
 /** Pages delivered without a server behind them can only be tested with invented answers. */
-export const needsServer = process.env.ZUKUMI_WITHOUT_SERVER === undefined;
+export const needsServer = process.env['ZUKUMI_WITHOUT_SERVER'] === undefined;
 /** Known links to the demo boards exist only on a stack for people, so a run has to say it uses one. */
-export const hasDemoLinks = process.env.ZUKUMI_ENV === 'local';
+export const hasDemoLinks = process.env['ZUKUMI_ENV'] === 'local';
 export const address = running ?? `http://127.0.0.1:${port}`;
 
 /** Names the stack behind an address of its own, for tests that stop parts of it. */
-export const project = process.env.ZUKUMI_PROJECT ?? 'zukumi-e2e';
+export const project = process.env['ZUKUMI_PROJECT'] ?? 'zukumi-e2e';
 
 /** Controls a stack of its own, so that tests never touch the data of the local one. */
 export function compose(...parameters: string[]): void {

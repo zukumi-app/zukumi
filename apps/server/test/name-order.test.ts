@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { type Id, without } from '@zukumi/model';
 import {
   boardPeopleSchema,
   compareNames,
   personPageSchema,
   projectsSchema,
-  type Id,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { connect, type Database } from '../src/database/database.ts';
@@ -13,7 +13,7 @@ import { migrations } from '../src/database/migrations.ts';
 import { migrate } from '../src/database/migrator.ts';
 import { inNameOrder } from '../src/database/name-order.ts';
 import { createDatabase } from './database.ts';
-import type { Client } from './support/client.ts';
+import { idIn, type Client } from './support/client.ts';
 import { accountOf, startServer, type TestServer } from './support/server.ts';
 
 const names = ['Zoe', 'Ödön', 'Łódź', 'Halle 10', 'Ärger', 'Halle 9', 'straße', 'Arbeit', 'O’Neil'];
@@ -65,8 +65,7 @@ async function addMembers(...added: string[]): Promise<Id[]> {
 
 it('SPR-05 AK2: with a used database that has all other migrations should be like a new one afterwards', async () => {
   const database = connect(await createDatabase());
-  const { '0012_name_order': _late, ...others } = migrations;
-  await migrate(database, others);
+  await migrate(database, without(migrations, '0012_name_order'));
   await sql`
     with home as (
       insert into organization (id, name, default_language)
@@ -93,10 +92,10 @@ it('SPR-05 AK2: with a used database that has all other migrations should be lik
 });
 
 it('SPR-05 AK2: with umlauts and numbers in names should order projects like the browser', async () => {
-  const { body } = await aylin.request('POST', '/api/teams', {
+  const made = await aylin.request('POST', '/api/teams', {
     body: { name: 'Garden club', color: 'ocean', sign: 'leaf' },
   });
-  const { id: team } = body as { id: Id };
+  const team = idIn(made);
   for (const name of names) {
     await aylin.request('POST', `/api/teams/${team}/projects`, { body: { name } });
   }
@@ -107,7 +106,7 @@ it('SPR-05 AK2: with umlauts and numbers in names should order projects like the
 });
 
 it('SPR-05 AK2: with more people than fit on a page should continue in the same order', async () => {
-  await addMembers(...Array.from({ length: 120 }, (_, index) => `Person ${String(index + 1)}`));
+  await addMembers(...Array.from(Array(120).keys(), (index) => `Person ${String(index + 1)}`));
   const first = await aylin.get('/api/accounts', personPageSchema);
 
   const second = await aylin.get(`/api/accounts?cursor=${first.next ?? ''}`, personPageSchema);

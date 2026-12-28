@@ -5,7 +5,6 @@ import {
   Get,
   Headers,
   HttpCode,
-  Inject,
   Param,
   Patch,
   Post,
@@ -14,10 +13,10 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { idSchema, type Id } from '@zukumi/model';
 import {
   domainsCheckSchema,
   handoverSchema,
-  idSchema,
   deletionOrderSchema,
   organizationPatchSchema,
   recordedActionSchema,
@@ -28,7 +27,6 @@ import {
   type Belongings,
   type DomainsCheck,
   type Handover,
-  type Id,
   type DeletionOrder,
   type OrderedDeletion,
   type Organization,
@@ -36,7 +34,7 @@ import {
   type Page,
   type RecordedAction,
   type RoleChange,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import type { FastifyReply } from 'fastify';
 import { cursorSchema } from '../http/cursor.ts';
 import { idPipe, SchemaPipe, versionTagPipe } from '../http/schema.pipe.ts';
@@ -46,17 +44,26 @@ import { AdministratorGuard } from './administrator.guard.ts';
 import { AuditReader } from './audit-reader.ts';
 import { ManagedAccounts } from './managed-accounts.ts';
 import { OrganizationSettingsStore } from './organization-settings.ts';
+import { Inject } from '../inject.ts';
 
 const cursorPipe = new SchemaPipe(cursorSchema);
 
 @Controller('api/organization')
 @UseGuards(SessionGuard, AdministratorGuard)
 export class OrganizationController {
+  private readonly settings: OrganizationSettingsStore;
+  private readonly accounts: ManagedAccounts;
+  private readonly audit: AuditReader;
+
   constructor(
-    @Inject(OrganizationSettingsStore) private readonly settings: OrganizationSettingsStore,
-    @Inject(ManagedAccounts) private readonly accounts: ManagedAccounts,
-    @Inject(AuditReader) private readonly audit: AuditReader,
-  ) {}
+    @Inject(OrganizationSettingsStore) settings: OrganizationSettingsStore,
+    @Inject(ManagedAccounts) accounts: ManagedAccounts,
+    @Inject(AuditReader) audit: AuditReader,
+  ) {
+    this.settings = settings;
+    this.accounts = accounts;
+    this.audit = audit;
+  }
 
   @Get()
   async show(

@@ -1,19 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { type Id, type Rect } from './base.ts';
-import { outerRect } from './geometry/object-geometry.ts';
+import type { Id } from './base.ts';
 import { lengths } from './kinds/definition.ts';
-import { kinds } from './kinds/index.ts';
 import { withProps } from './object-changes.ts';
-import { type BoardObject, type BoardState } from './objects.ts';
-import { emptyTextField } from './rich-text.ts';
-import {
-  frameFinder,
-  revealBeside,
-  revealOperations,
-  sheetOperations,
-  type RevealedNote,
-} from './reveal.ts';
-import { type RoundArea } from './rules/round.ts';
+import { frameFinder, revealBeside } from './reveal.ts';
 import { applyServerChange } from './server-change.ts';
 import {
   alice,
@@ -23,61 +12,20 @@ import {
   shapeObject,
   testId,
 } from './test-support/factories.ts';
-
-const look = { format: 'normal', scale: 1, color: 'mint' } as const;
-const area = { rect: { x: 0, y: 0, width: 1_000, height: 700 }, frame: null };
-const change = { transaction: testId(0x101) };
-const frame = testId(1);
-
-function revealed(number: number, overrides: Partial<RevealedNote> = {}): RevealedNote {
-  const id = testId(0x1000 + number);
-  return { id, place: { x: 0, y: 0 }, look, text: emptyTextField(id), author: alice, ...overrides };
-}
-
-function many(count: number): RevealedNote[] {
-  return Array.from({ length: count }, (_, index) => revealed(index));
-}
-
-function frameObject(rect: Rect, id = frame, parent: Id | null = null): BoardObject {
-  const props = { ...kinds.frame.defaults(), ...rect, order: 'V00000', parent };
-  const texts = { text: emptyTextField(id) };
-  return { id, kind: 'frame', props, texts, createdSeq: 1, changedSeqs: {} };
-}
-
-function sheetObject(id: Id, x: number, y: number): BoardObject {
-  const props = { ...kinds.hidden_sheet.defaults(), ...look, x, y, order: 'V00001' };
-  return { id, kind: 'hidden_sheet', props, texts: {}, createdSeq: 2, changedSeqs: {} };
-}
-
-function reveal(objects: BoardObject[], notes: RevealedNote[], where: RoundArea = area) {
-  const { operations, area: grown } = revealOperations(boardState(objects), where, notes);
-  return { state: applyServerChange(boardState(objects), operations, change).state, area: grown };
-}
-
-function heightOf({ rect }: RoundArea): number {
-  if (rect === null) throw new Error('The whole board has no height');
-  return rect.height;
-}
-
-function rectsOf({ objects }: BoardState, kind = 'note'): Rect[] {
-  return [...objects.values()]
-    .filter((object) => object.kind === kind)
-    .map((object) => outerRect(object, (id) => objects.get(id)));
-}
-
-function overlapping(rects: readonly Rect[]): number {
-  return rects.flatMap((a, index) =>
-    rects
-      .slice(index + 1)
-      .filter(
-        (b) =>
-          a.x < b.x + b.width &&
-          b.x < a.x + a.width &&
-          a.y < b.y + b.height &&
-          b.y < a.y + a.height,
-      ),
-  ).length;
-}
+import {
+  area,
+  frame,
+  frameObject,
+  heightOf,
+  look,
+  many,
+  overlapping,
+  rectsOf,
+  reveal,
+  revealed,
+  serverChange,
+  sheetObject,
+} from './test-support/revealing.ts';
 
 describe('revealing', () => {
   it('WRK-06: with a sheet, which nobody may move, should show a note everybody may move', () => {
@@ -131,7 +79,9 @@ describe('revealing', () => {
 
     expect(state.objects.size).toBe(0);
   });
+});
 
+describe('revealing', () => {
   it('WRK-04 AK11: with too little room should lengthen the frame and move what lies below', () => {
     const below = noteObject(testId(2), { x: 0, y: 800 });
     const where = { ...area, frame };
@@ -180,34 +130,39 @@ describe('revealing', () => {
       height: 800 + heightOf(grown) - 700,
     });
   });
+});
 
+describe('revealing', () => {
   it.each([
     ['with room left in its row', 800],
     ['that ends with its row', 750],
-  ])('WRK-04 AK11: with a frame %s should lengthen this row and move the next one', (_, size) => {
-    const [upper, lower] = [`lanes/${testId(0x91)}`, `lanes/${testId(0x92)}`];
-    const lanes = withProps(objectOf('lanes', testId(9), { x: -50, y: -50, length: 1_100 }), {
-      [upper]: { rank: 'V00000', size },
-      [lower]: { rank: 'V00001', size: 300 },
-    });
-    const next = noteObject(testId(20), { x: 0, y: size, parent: lanes.id });
-    const below = noteObject(testId(21), { x: 0, y: 2_000 });
-    const objects = [lanes, frameObject(area.rect, frame, lanes.id), next, below];
+  ])(
+    'WRK-04 AK11: with a frame %s should lengthen this row and move the next one',
+    (_case, size) => {
+      const [upper, lower] = [`lanes/${testId(0x91)}`, `lanes/${testId(0x92)}`];
+      const lanes = withProps(objectOf('lanes', testId(9), { x: -50, y: -50, length: 1_100 }), {
+        [upper]: { rank: 'V00000', size },
+        [lower]: { rank: 'V00001', size: 300 },
+      });
+      const next = noteObject(testId(20), { x: 0, y: size, parent: lanes.id });
+      const below = noteObject(testId(21), { x: 0, y: 2_000 });
+      const objects = [lanes, frameObject(area.rect, frame, lanes.id), next, below];
 
-    const { state, area: grown } = reveal(objects, many(40), { ...area, frame });
+      const { state, area: grown } = reveal(objects, many(40), { ...area, frame });
 
-    const by = heightOf(grown) - 700;
-    expect(by).toBeGreaterThan(0);
-    expect(state.objects.get(frame)?.props).toMatchObject({ height: 700 + by });
-    expect(state.objects.get(lanes.id)?.props).toMatchObject({
-      [upper]: { size: size + by },
-      [lower]: { size: 300 },
-    });
-    expect([next, below].map(({ id }) => state.objects.get(id)?.props.y)).toEqual([
-      size + by,
-      2_000 + by,
-    ]);
-  });
+      const by = heightOf(grown) - 700;
+      expect(by).toBeGreaterThan(0);
+      expect(state.objects.get(frame)?.props).toMatchObject({ height: 700 + by });
+      expect(state.objects.get(lanes.id)?.props).toMatchObject({
+        [upper]: { size: size + by },
+        [lower]: { size: 300 },
+      });
+      expect([next, below].map(({ id }) => state.objects.get(id)?.props.y)).toEqual([
+        size + by,
+        2_000 + by,
+      ]);
+    },
+  );
 
   it('WRK-04 AK11: with a frame in a column should lengthen all columns', () => {
     const lanes = withProps(
@@ -223,7 +178,9 @@ describe('revealing', () => {
       length: 800 + heightOf(grown) - 700,
     });
   });
+});
 
+describe('revealing', () => {
   it('WRK-04 AK11: with a frame in lanes within another frame should lengthen all three', () => {
     const lane = `lanes/${testId(0x91)}`;
     const outer = testId(8);
@@ -278,7 +235,9 @@ describe('revealing', () => {
       expect(heightOf(grown)).toBeGreaterThan(700);
     },
   );
+});
 
+describe('revealing', () => {
   it('WRK-04 AK11: with an area at the edge of the board should keep every note on it', () => {
     const corner = { x: 9_999_900, y: 9_999_900 };
     const rect = { ...corner, width: 1_000, height: 240 };
@@ -325,7 +284,9 @@ describe('revealing', () => {
     expect(overlapping(rects)).toBe(0);
     expect(rects.every(({ x, y }) => x >= 0 && x <= 1_000 && y >= 0 && y <= 700)).toBe(true);
   });
+});
 
+describe('revealing', () => {
   it('with notes in different frames should keep each in its own', () => {
     const [left, right] = [testId(7), testId(8)];
     const objects = [
@@ -361,92 +322,11 @@ describe('revealing', () => {
 
     const { operations } = revealBeside(state, area, many(30));
 
-    const after = applyServerChange(state, operations, change).state;
+    const after = applyServerChange(state, operations, serverChange).state;
     const notes = rectsOf(after).filter(({ x }) => x > 3_100);
     expect(notes).toHaveLength(30);
     expect(rectsOf(after, 'hidden_sheet')).toEqual([]);
     expect(overlapping(notes)).toBe(0);
-  });
-});
-
-describe('a sheet', () => {
-  const id = testId(0x50);
-
-  function put(objects: BoardObject[], place: { x: number; y: number }, where = area) {
-    const state = boardState(objects);
-    const planned = sheetOperations(state, where, { id, place, look });
-    return { ...planned, state: applyServerChange(state, planned.operations, change).state };
-  }
-
-  it('WRK-04 AK11: with a frame that is as high as it can be should still find a place', () => {
-    const full = { x: 0, y: 0, width: 1_000, height: lengths.max };
-    const cover = shapeObject(testId(2), { width: 1_000, height: lengths.max });
-    const state = boardState([frameObject(full), cover]);
-
-    const planned = sheetOperations(
-      state,
-      { frame, rect: full },
-      { id, place: { x: 10, y: 10 }, look },
-    );
-
-    const after = applyServerChange(state, planned.operations, change).state;
-    expect(heightOf(planned.area)).toBe(lengths.max);
-    expect(after.objects.get(id)?.props).toMatchObject({ y: lengths.max, parent: frame });
-  });
-
-  it('WRK-04 AK4: should carry nothing but place and look', () => {
-    const { state } = put([], { x: 40, y: 50 });
-
-    const sheet = state.objects.get(id);
-    expect(sheet?.texts).toEqual({});
-    expect(sheet?.props).toEqual({
-      ...{ x: 40, y: 50, order: expect.any(String) as string, parent: null },
-      ...{ groups: [], locked: true, protected: false, format: 'normal', scale: 1, color: 'mint' },
-    });
-  });
-
-  it('WRK-04 AK8: with a place outside of the area should lie at the nearest free one', () => {
-    const { place } = put([], { x: 9_000, y: 300 });
-
-    expect(place).toEqual({ x: 800, y: 300 });
-  });
-
-  it('WRK-04 AK8: with a taken place should lie next to it', () => {
-    const { state } = put([sheetObject(testId(0x51), 400, 300)], { x: 400, y: 300 });
-
-    expect(overlapping(rectsOf(state, 'hidden_sheet'))).toBe(0);
-  });
-
-  it('with its own place should not move away from itself', () => {
-    const { place } = put([sheetObject(id, 400, 300)], { x: 410, y: 300 });
-
-    expect(place).toEqual({ x: 410, y: 300 });
-  });
-
-  it('WRK-04 AK8: with a frame below the whole area should not take it for something in the way', () => {
-    const around = frameObject({ x: -50, y: -50, width: 1_100, height: 800 });
-
-    const { place } = put([around], { x: 400, y: 300 });
-
-    expect(place).toEqual({ x: 400, y: 300 });
-  });
-
-  it('WRK-04 AK11: with something across the lower edge of a full area should still lie below it', () => {
-    const small = { rect: { x: 0, y: 0, width: 220, height: 220 }, frame: null };
-    const across = shapeObject(testId(0x51), { x: -10, y: 0, width: 300, height: 900 });
-
-    const { place } = put([across], { x: 0, y: 0 }, small);
-
-    expect(place.y).toBe(220);
-  });
-
-  it('WRK-04 AK11: with a full area should get a new row', () => {
-    const small = { rect: { x: 0, y: 0, width: 220, height: 220 }, frame: null };
-
-    const { state, area: grown } = put([sheetObject(testId(0x51), 0, 0)], { x: 0, y: 0 }, small);
-
-    expect(heightOf(grown)).toBeGreaterThan(220);
-    expect(overlapping(rectsOf(state, 'hidden_sheet'))).toBe(0);
   });
 });
 
@@ -463,128 +343,4 @@ it('with a note reaching over the edge of an inner frame should belong to the ou
   const found = [10, 100].map((x) => frameOf({ place: { x, y: 10 }, look }));
 
   expect(found).toEqual([inner, frame]);
-});
-
-describe('on the whole board', () => {
-  const everywhere: RoundArea = { rect: null, frame: null, from: { x: 0, y: 0 } };
-  const far = { x: 40_000, y: -9_000 };
-
-  it('WRK-04 AK4: with a new note anywhere should lay its sheet where the person wants it', () => {
-    const request = { id: testId(5), place: far, look };
-
-    const { place, area: used } = sheetOperations(boardState([]), everywhere, request);
-
-    expect([place, used]).toEqual([far, everywhere]);
-  });
-
-  it('WRK-06 AK6: with something open in the way should lay the sheet right beside it', () => {
-    const open = noteObject(testId(2), far);
-    const request = { id: testId(5), place: far, look };
-
-    const { operations, place } = sheetOperations(boardState([open]), everywhere, request);
-
-    expect(operations).toHaveLength(1);
-    expect(
-      overlapping([{ ...place, width: 200, height: 200 }, ...rectsOf(boardState([open]))]),
-    ).toBe(0);
-    expect(Math.hypot(place.x - far.x, place.y - far.y)).toBeLessThan(400);
-  });
-
-  it('WRK-04 AK4: with everything around covered should lay the sheet where the person wants it', () => {
-    const covering = { x: -10_000, y: -10_000, width: 20_000, height: 20_000 };
-    const board = boardState([shapeObject(testId(2), covering)]);
-    const request = { id: testId(5), place: { x: 10, y: 20 }, look };
-
-    expect(sheetOperations(board, everywhere, request).place).toEqual({ x: 10, y: 20 });
-  });
-
-  it('WRK-06 AK6: with sheets should show every note where its sheet lies', () => {
-    const [here, there] = [revealed(1, { place: far }), revealed(2)];
-    const sheets = [sheetObject(here.id, far.x, far.y), sheetObject(there.id, 0, 0)];
-
-    const { state } = reveal(sheets, [here, there], everywhere);
-
-    expect(state.objects.get(here.id)).toMatchObject({ kind: 'note', props: far });
-    expect(state.objects.get(there.id)).toMatchObject({ kind: 'note', props: { x: 0, y: 0 } });
-  });
-
-  it('WRK-05 AK3, WRK-06 AK6: with only the number known should lay the notes in rows and move nothing open', () => {
-    const open = [0, 1, 2].map((index) =>
-      noteObject(testId(20 + index), { x: index * 300, y: 250 }),
-    );
-
-    const { state, area: used } = reveal(open, many(30), everywhere);
-
-    const rects = rectsOf(state);
-    expect(rects).toHaveLength(33);
-    expect(overlapping(rects)).toBe(0);
-    expect(open.map(({ id }) => state.objects.get(id)?.props)).toEqual(
-      open.map(({ props }) => props),
-    );
-    expect(used).toEqual(everywhere);
-  });
-
-  it('WRK-06 AK6: with only the number known should lay the notes in even rows and columns', () => {
-    const { state } = reveal([], many(12), everywhere);
-
-    const rects = rectsOf(state);
-    const [columns, rows] = [
-      [...new Set(rects.map(({ x }) => x))].toSorted((a, b) => a - b),
-      [...new Set(rects.map(({ y }) => y))].toSorted((a, b) => a - b),
-    ];
-    const steps = (places: readonly number[]): Set<number> =>
-      new Set(places.slice(1).map((place, index) => place - (places[index] ?? 0)));
-    expect(columns.length * rows.length).toBeLessThanOrEqual(16);
-    expect([columns.length, rows.length].every((count) => count > 1)).toBe(true);
-    expect([steps(columns).size, steps(rows).size]).toEqual([1, 1]);
-  });
-
-  it.each([1, 2, 8])(
-    'WRK-05 AK3: with %i notes and only their number known should not tell where somebody has written',
-    (count) => {
-      const [near, distant] = [{ x: 100, y: 100 }, far].map((place) => {
-        const notes = [revealed(0, { place }), ...many(count).slice(1)];
-        return rectsOf(reveal([], notes, everywhere).state);
-      });
-
-      expect(near).toHaveLength(count);
-      expect(distant).toEqual(near);
-    },
-  );
-
-  it('WRK-05 AK3: with a board that was empty should lay the notes around its middle', () => {
-    const { state } = reveal([], many(10), { ...everywhere, from: null });
-
-    const rects = rectsOf(state);
-    const [left, top] = [
-      Math.min(...rects.map(({ x }) => x)),
-      Math.min(...rects.map(({ y }) => y)),
-    ];
-    const right = Math.max(...rects.map(({ x, width }) => x + width));
-    const bottom = Math.max(...rects.map(({ y, height }) => y + height));
-    expect([left + right, top + bottom]).toEqual([0, 0]);
-  });
-
-  it('WRK-05 AK4: with notes in a frame should keep them there', () => {
-    const inner = frameObject({ x: 0, y: 0, width: 1_000, height: 700 });
-    const [inside, outside] = [
-      revealed(1, { place: { x: 100, y: 100 } }),
-      revealed(2, { place: { x: 5_000, y: 100 } }),
-    ];
-
-    const { state } = reveal([inner], [inside, outside], everywhere);
-
-    expect(state.objects.get(inside.id)?.props.parent).toBe(frame);
-    expect(state.objects.get(outside.id)?.props.parent).toBeNull();
-  });
-
-  it('with the last resort should lay the notes beside everything else', () => {
-    const open = noteObject(testId(2), { x: 9_000, y: 0 });
-
-    const { operations } = revealBeside(boardState([open]), everywhere, many(2));
-
-    const { state } = applyServerChange(boardState([open]), operations, change);
-    const places = [...state.objects.values()].filter(({ id }) => id !== open.id);
-    expect(places.every(({ props }) => props.x > 9_200)).toBe(true);
-  });
 });

@@ -21,14 +21,14 @@ export interface WaitingPicture {
 /** Keeps pictures until the server has them, also when the page is closed in between. */
 export interface PictureStorage {
   /** Reports every picture that no other tab takes care of, now or later. */
-  load(found: (picture: WaitingPicture) => void): Promise<void>;
-  save(picture: WaitingPicture): Promise<void>;
+  load: (found: (picture: WaitingPicture) => void) => Promise<void>;
+  save: (picture: WaitingPicture) => Promise<void>;
   /** Changes nothing about a picture that is no longer kept. */
-  remember(media: Id, refused: readonly PictureTarget[]): Promise<void>;
+  remember: (media: Id, refused: readonly PictureTarget[]) => Promise<void>;
   /** Whether the picture is still in this browser, no matter which tab takes care of it. */
-  has(media: Id): Promise<boolean>;
-  remove(media: Id): Promise<void>;
-  close(): void;
+  has: (media: Id) => Promise<boolean>;
+  remove: (media: Id) => Promise<void>;
+  close: () => void;
 }
 
 /** For browsers without storage. A reload loses what has not been sent. */

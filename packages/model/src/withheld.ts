@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { idSchema, type Id, type Point, type Rect, type Seq } from './base.ts';
 import { outerRect } from './geometry/object-geometry.ts';
 import { personRefSchema } from './http.ts';
-import { type ConnectorEnd } from './kinds/connector.ts';
+import type { ConnectorEnd } from './kinds/connector.ts';
 import { toCoordinate } from './kinds/definition.ts';
 import { kindDefinition } from './kinds/index.ts';
 import { withProps } from './object-changes.ts';
@@ -14,7 +14,7 @@ import {
   type ObjectOf,
 } from './objects.ts';
 import { detachedReferences, origin, referenceValue } from './references.ts';
-import { type ServerOperation } from './server-change.ts';
+import type { ServerOperation } from './server-change.ts';
 import { isSameValue } from './values.ts';
 import { isVeiled } from './veil.ts';
 
@@ -127,7 +127,7 @@ export function veiledSince({ objects }: BoardState): Seq {
   let since = 0;
   for (const object of objects.values()) {
     if (isVeiled(object)) {
-      since = Math.max(since, object.changedSeqs.isVeiled ?? object.createdSeq);
+      since = Math.max(since, object.changedSeqs['isVeiled'] ?? object.createdSeq);
     }
   }
   return since;

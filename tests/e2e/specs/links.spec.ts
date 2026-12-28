@@ -31,9 +31,6 @@ async function watchClipboard(page: Page, isAllowed = true): Promise<() => Promi
     navigator.clipboard.write = async ([item]) => {
       if (!mayCopy) throw new DOMException('denied', 'NotAllowedError');
       const text = await (await item?.getType('text/plain'))?.text();
-      const { keepCopied } = globalThis as unknown as {
-        keepCopied: (text?: string) => unknown;
-      };
       await keepCopied(text);
     };
   }, isAllowed);
@@ -76,8 +73,8 @@ test('ZUG-04 AK1: with one click on "Copy link" should create a link and copy it
   await expect(quietPage.getByText('Link copied.')).toBeVisible();
   await expect.poll(copied).toBe(`${baseURL ?? ''}/join#new-secret`);
   const created = api.requests.find(({ method }) => method === 'POST')?.body;
-  expect(created?.right).toBe('comment');
-  const days = (Date.parse(String(created?.expiresAt)) - Date.now()) / 86_400_000;
+  expect(created?.['right']).toBe('comment');
+  const days = (Date.parse(String(created?.['expiresAt'])) - Date.now()) / 86_400_000;
   expect(days).toBeCloseTo(7, 1);
 });
 
@@ -162,7 +159,7 @@ test('ZUG-04: with another right and time chosen should create the link with the
   await quietPage.getByRole('button', { name: 'Copy link' }).click();
 
   await expect(quietPage.getByText('Link copied.')).toBeVisible();
-  expect(api.requests.find(({ method }) => method === 'POST')?.body.right).toBe('edit');
+  expect(api.requests.find(({ method }) => method === 'POST')?.body['right']).toBe('edit');
 });
 
 test('ZUG-04: with tighter rules of the organisation should offer nothing beyond them', async ({

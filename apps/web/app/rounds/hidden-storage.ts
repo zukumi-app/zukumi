@@ -1,4 +1,5 @@
-import type { Id, RoundSettings, WaitingHiddenNote } from '@zukumi/model';
+import type { Id, WaitingHiddenNote } from '@zukumi/model';
+import type { RoundSettings } from '@zukumi/model/service';
 
 /** The latest own version of a hidden note that nobody has confirmed or decided about. */
 export interface StoredHiddenNote extends WaitingHiddenNote {
@@ -15,9 +16,9 @@ export interface HiddenChange {
 
 /** What a browser remembers of a person's hidden notes on a board until the server has them. */
 export interface HiddenStorage {
-  load(): Promise<StoredHiddenNote[]>;
-  save(change: HiddenChange): Promise<void>;
-  close(): void;
+  load: () => Promise<StoredHiddenNote[]>;
+  save: (change: HiddenChange) => Promise<void>;
+  close: () => void;
 }
 
 /** For browsers without storage. */

@@ -3,7 +3,7 @@ import { tooSmall } from '../board-page.ts';
 import { expectAccessible, overflow, selectOption, test } from '../fixtures.ts';
 import { board, organization, persons, preferences, problem, type MockApi } from '../mock-api.ts';
 
-const boardId = String(board(1).id);
+const boardId = String(board(1)['id']);
 const openInvitation = {
   state: 'open',
   boardName: 'Tool wall',
@@ -221,6 +221,26 @@ test('ZUG-06 AK6: with guests switched off should lead through the sign-in back 
 
   await expect(quietPage.getByText('You are signed in as Mira Sandhoff.')).toBeVisible();
   await expect(quietPage).toHaveURL(/\/join$/);
+});
+
+test('ZUG-06 AK1: with a server that takes long should say that the board opens', async ({
+  quietPage,
+  api,
+}) => {
+  invite(api);
+  await openLink(quietPage);
+  const { promise: isWanted, resolve: letCome } = Promise.withResolvers<undefined>();
+  await quietPage.route('**/api/guest', async (route) => {
+    await isWanted;
+    await route.fallback();
+  });
+  await quietPage.getByLabel('What is your name?').fill('Pia Lindgren');
+
+  await quietPage.keyboard.press('Enter');
+
+  await expect(quietPage.getByText('Opening the board …')).toBeVisible();
+  letCome(undefined);
+  await expect(quietPage).toHaveURL(new RegExp(`/boards/${boardId}$`));
 });
 
 test('with an account should join with one click', async ({ quietPage, api }) => {

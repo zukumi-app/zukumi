@@ -1,20 +1,23 @@
 import type { Id, Rect } from '@zukumi/model';
+import { boundsOf, grow } from '../geometry.ts';
 import type { DrawGroup, DrawItem } from '../kinds/draw-item.ts';
 import { inkWithin } from '../kinds/ink-name.ts';
 import { pathData, roundedPath } from '../kinds/paths.ts';
-import { markerLook } from '../render/marker-look.ts';
+import { markerShine, toneOnPaper } from '../render/marker-look.ts';
 import { createPalette, type Palette, parseColor, type Rgba } from '../render/palette.ts';
 import { sheetLook } from '../render/paper-look.ts';
+import type { CanvasMaker, FlatCanvas, Pencil } from '../render/pencil.ts';
 import { drawEmoji } from '../render/picture-canvas.ts';
 import { outlineOf } from '../strokes/outline.ts';
 import { drawText, type TextMeasure } from '../text/index.ts';
+import { Grounds, type Region, regionsOf } from './grounds.ts';
 import { dashesOf, lit, type Look } from './look.ts';
 import { raisedSheet, type SheetShadow } from './raised-sheet.ts';
 
 type Item<T extends DrawItem['type']> = Extract<DrawItem, { type: T }>;
 
 export interface CanvasTools {
-  readonly document: Document;
+  readonly document: CanvasMaker;
   readonly measure: TextMeasure;
   /** Every picture the drawing shows, null for one that cannot be loaded. */
   readonly images: ReadonlyMap<Id, ImageBitmap | null>;
@@ -24,17 +27,19 @@ export interface CanvasTools {
 export class CanvasPainter {
   readonly #palette: Palette;
   readonly #isRaised: boolean;
+  readonly #grounds: Grounds;
   readonly #tools: CanvasTools;
 
   constructor({ scheme, notePaper }: Look, tools: CanvasTools) {
     this.#palette = createPalette(scheme);
     this.#isRaised = notePaper === 'raised';
+    this.#grounds = new Grounds(this.#palette, this.#isRaised);
     this.#tools = tools;
   }
 
   /** The canvas shows this part of the board. */
   paint(
-    context: CanvasRenderingContext2D,
+    context: Pencil,
     groups: readonly DrawGroup[],
     { view, scale, background }: { view: Rect; scale: number; background: boolean },
   ): void {
@@ -47,12 +52,13 @@ export class CanvasPainter {
     for (const group of groups) {
       if (group.opacity === 1) this.#paintGroup(context, group, scale);
       else this.#paintTranslucent(context, group, scale);
+      this.#grounds.add(group);
     }
     context.restore();
   }
 
   /** Its parts must not shine through each other, so they come together on a canvas of their own. */
-  #paintTranslucent(context: CanvasRenderingContext2D, group: DrawGroup, scale: number): void {
+  #paintTranslucent(context: Pencil, group: DrawGroup, scale: number): void {
     const { a, e, f } = context.getTransform();
     const left = Math.floor(group.bounds.x * a + e) - 1;
     const top = Math.floor(group.bounds.y * a + f) - 1;
@@ -69,19 +75,14 @@ export class CanvasPainter {
     context.restore();
   }
 
-  #paintGroup(context: CanvasRenderingContext2D, group: DrawGroup, scale: number): void {
+  #paintGroup(context: Pencil, group: DrawGroup, scale: number): void {
     context.save();
     context.transform(...group.matrix);
     for (const item of group.items) this.#paintItem(context, item, group, scale);
     context.restore();
   }
 
-  #paintItem(
-    context: CanvasRenderingContext2D,
-    item: DrawItem,
-    group: DrawGroup,
-    scale: number,
-  ): void {
+  #paintItem(context: Pencil, item: DrawItem, group: DrawGroup, scale: number): void {
     switch (item.type) {
       case 'path':
         this.#paintPath(context, item);
@@ -91,7 +92,7 @@ export class CanvasPainter {
         else this.#paintPaper(context, item);
         break;
       case 'ribbon':
-        this.#paintRibbon(context, item);
+        this.#paintRibbon(context, item, group);
         break;
       case 'image':
         this.#paintImage(context, item);
@@ -105,10 +106,7 @@ export class CanvasPainter {
     }
   }
 
-  #paintPath(
-    context: CanvasRenderingContext2D,
-    { path, fill, stroke, opacity = 1 }: Item<'path'>,
-  ): void {
+  #paintPath(context: Pencil, { path, fill, stroke, opacity = 1 }: Item<'path'>): void {
     const shape = new Path2D(pathData(path));
     context.save();
     context.globalAlpha = opacity;
@@ -130,10 +128,7 @@ export class CanvasPainter {
     context.restore();
   }
 
-  #paintPaper(
-    context: CanvasRenderingContext2D,
-    { width, height, scale, color }: Item<'paper'>,
-  ): void {
+  #paintPaper(context: Pencil, { width, height, scale, color }: Item<'paper'>): void {
     const radius = sheetLook.radius * scale;
     const sheet = new Path2D(pathData(roundedPath({ x: 0, y: 0, width, height }, radius)));
     context.fillStyle = translucent(this.#palette.shadowNear);
@@ -143,11 +138,7 @@ export class CanvasPainter {
     this.#paintEdge(context, sheet, width, scale);
   }
 
-  #paintRaised(
-    context: CanvasRenderingContext2D,
-    item: Item<'paper'>,
-    { object, matrix }: DrawGroup,
-  ): void {
+  #paintRaised(context: Pencil, item: Item<'paper'>, { object, matrix }: DrawGroup): void {
     const { width, height, scale, color } = item;
     const { outline, light, shadow } = raisedSheet(object, matrix, item);
     const { x, y, ...size } = shadow.rect;
@@ -161,7 +152,7 @@ export class CanvasPainter {
     this.#paintEdge(context, sheet, width, scale);
   }
 
-  #paintEdge(context: CanvasRenderingContext2D, sheet: Path2D, width: number, scale: number): void {
+  #paintEdge(context: Pencil, sheet: Path2D, width: number, scale: number): void {
     context.save();
     context.clip(sheet);
     context.fillStyle = translucent(this.#palette.paperEdge);
@@ -184,35 +175,30 @@ export class CanvasPainter {
   }
 
   #paintRibbon(
-    context: CanvasRenderingContext2D,
+    context: Pencil,
     { points, color, isMarker }: Item<'ribbon'>,
+    group: DrawGroup,
   ): void {
-    const shape = new Path2D(pathData(outlineOf(points)));
-    const own = parseColor(this.#palette.css(color));
+    const path = outlineOf(points);
+    const shape = new Path2D(pathData(path));
+    const shine = markerShine[this.#palette.theme];
+    const area = boundsOf(path);
     context.save();
-    context.fillStyle = translucent(own);
-    if (isMarker) {
-      const { darkening, shine } = markerLook[this.#palette.theme];
-      context.globalCompositeOperation = 'darken';
-      context.globalAlpha = darkening;
-      context.fill(shape);
-      if (shine > 0) {
-        const [red, green, blue, alpha] = own;
-        context.globalCompositeOperation = 'lighten';
-        context.globalAlpha = 1;
-        context.fillStyle = translucent([red * shine, green * shine, blue * shine, alpha]);
-        context.fill(shape);
-      }
-    } else {
-      context.fill(shape);
+    context.fillStyle = this.#palette.css(isMarker ? toneOnPaper(color) : color);
+    if (isMarker) context.globalCompositeOperation = 'darken';
+    if (!isMarker || shine === 0 || area === null) context.fill(shape);
+    else {
+      const grounds = this.#grounds.below(group);
+      // Painted twice at the same place, both stay as they are.
+      for (const region of regionsOf(grounds, true)) fillWithin(context, shape, region, area);
+      context.globalCompositeOperation = 'lighten';
+      context.fillStyle = translucent(lit(parseColor(this.#palette.css(color)), shine));
+      for (const region of regionsOf(grounds, false)) fillWithin(context, shape, region, area);
     }
     context.restore();
   }
 
-  #paintImage(
-    context: CanvasRenderingContext2D,
-    { media, crop, width, height }: Item<'image'>,
-  ): void {
+  #paintImage(context: Pencil, { media, crop, width, height }: Item<'image'>): void {
     const image = this.#tools.images.get(media) ?? null;
     if (image === null) {
       context.fillStyle = this.#palette.css('line');
@@ -234,7 +220,7 @@ export class CanvasPainter {
   }
 
   #paintText(
-    context: CanvasRenderingContext2D,
+    context: Pencil,
     { text, color, x, y, scale, turn = 0 }: Item<'text'>,
     zoom: number,
   ): void {
@@ -248,7 +234,7 @@ export class CanvasPainter {
 
   /** The origin of the context is the top left corner of the text box. */
   paintLines(
-    context: CanvasRenderingContext2D,
+    context: Pencil,
     { text, color, pixelRatio }: Pick<Item<'text'>, 'text' | 'color'> & { pixelRatio: number },
   ): void {
     context.fillStyle = this.#palette.css(color);
@@ -262,10 +248,23 @@ export class CanvasPainter {
   }
 }
 
-export function contextOf(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+export function contextOf(canvas: FlatCanvas): Pencil {
   const context = canvas.getContext('2d');
   if (context === null) throw new Error('No canvas context for a picture.');
   return context;
+}
+
+function fillWithin(context: Pencil, shape: Path2D, { inside, outside }: Region, area: Rect): void {
+  const { x, y, width, height } = grow(area, 1);
+  context.save();
+  if (inside !== null) context.clip(new Path2D(pathData(inside)));
+  for (const path of outside) {
+    const others = new Path2D(pathData(path));
+    others.rect(x, y, width, height);
+    context.clip(others, 'evenodd');
+  }
+  context.fill(shape);
+  context.restore();
 }
 
 function translucent(color: Rgba): string {

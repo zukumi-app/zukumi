@@ -1,16 +1,10 @@
-import {
-  tableCells,
-  toCsv,
-  type BoardDetails,
-  type DocumentView,
-  type Id,
-  type ObjectOf,
-  type PeopleOnBoard,
-} from '@zukumi/model';
+import { tableCells, toCsv, type DocumentView, type Id, type ObjectOf } from '@zukumi/model';
+import type { BoardDetails, PeopleOnBoard } from '@zukumi/model/service';
 import { languages, sourceLanguage } from '~~/i18n/languages';
 import { saveFile } from '~/api/save-file';
-import { showNotice } from '~/notice/notices';
+import { dismissTopic, showNotice } from '~/notice/notices';
 import { usePersonName } from '~/people/use-person-name';
+import { rememberPerson } from '~/session/same-person';
 import { alternativeOf } from './alternative';
 import { BoardExport } from './board-export';
 import { fileNameOf, filesOf, type Format, type Look } from './choices';
@@ -29,28 +23,72 @@ export interface ExportedBoard {
   readonly loadPicture: (media: Id) => Promise<ImageBitmap>;
 }
 
-/** Files of the board as it is when the component appears, until it is gone. */
-export function useBoardExport({
-  board,
-  view,
-  votes,
-  nameOf,
-  loadPeople,
-  loadPicture,
-}: ExportedBoard) {
-  const text = useText();
-  const personName = usePersonName();
-  const { locale } = useI18n();
-  const region = useFormats();
-
+export interface BoardSaving {
   /** Null until fonts and code are there. */
-  const source = shallowRef<BoardExport | null>(null);
-  const hasFailed = shallowRef(false);
+  readonly source: Readonly<ShallowRef<BoardExport | null>>;
+  readonly hasFailed: ShallowRef<boolean>;
   /** The file that is being made. */
-  const working = shallowRef<Format | null>(null);
-  let isClosed = false;
+  readonly working: Readonly<ShallowRef<Format | null>>;
+  decimal: (value: number) => string;
+  fail: (error: unknown) => void;
+  /** Answers whether the browser has got everything. */
+  save: (
+    format: Format,
+    /** Those that are there, or how to draw them. */
+    wanted: Drawings | (() => Promise<Drawings>),
+    look: Look,
+    /** The only object in it, whose rows and columns then make up the file. */
+    table?: ObjectOf<'table'> | null,
+  ) => Promise<boolean>;
+}
+
+interface Wish {
+  readonly format: Format;
+  readonly wanted: Drawings | (() => Promise<Drawings>);
+  readonly look: Look;
+  readonly table: ObjectOf<'table'> | null;
+}
+
+/** What outlives the component as long as a file is being made. */
+class OpenExport {
+  readonly source = shallowRef<BoardExport | null>(null);
+  readonly working = shallowRef<Format | null>(null);
   /** Of people in charge of cards, also of those who have left. */
-  let names: ReadonlyMap<Id, string> = new Map();
+  names: ReadonlyMap<Id, string> = new Map();
+  #isClosed = false;
+
+  hasClosed(): boolean {
+    return this.#isClosed;
+  }
+
+  take(opened: BoardExport): void {
+    if (this.#isClosed) opened.close();
+    else this.source.value = opened;
+  }
+
+  /** Answers whether something is still being made. */
+  close(): boolean {
+    this.#isClosed = true;
+    if (this.working.value !== null) return true;
+    this.source.value?.close();
+    return false;
+  }
+
+  finish(opened: BoardExport): void {
+    this.working.value = null;
+    if (this.#isClosed) opened.close();
+  }
+}
+
+/** Files of the board as it is when the component appears. One that is being made outlives it. */
+export function useBoardExport(exported: ExportedBoard): BoardSaving {
+  const text = useText();
+  const region = useFormats();
+  const make = useMaking(exported);
+  const open = useOpening(exported, decimal);
+  const state = new OpenExport();
+  const { source, working } = state;
+  const hasFailed = shallowRef(false);
 
   function decimal(value: number): string {
     return new Intl.NumberFormat(region.value, { maximumFractionDigits: 1 }).format(value);
@@ -61,7 +99,44 @@ export function useBoardExport({
     hasFailed.value = true;
   }
 
-  async function open(): Promise<void> {
+  const save: BoardSaving['save'] = async (format, wanted, look, table = null) => {
+    const { value: opened } = source;
+    if (state.hasClosed() || working.value !== null || opened === null) return false;
+    const isSamePerson = rememberPerson();
+    working.value = format;
+    hasFailed.value = false;
+    // People have to see that something happens before the work begins.
+    await nextTick();
+    try {
+      return await make(state, opened, { format, wanted, look, table }, isSamePerson);
+    } catch (error) {
+      fail(error);
+      // The dialog that would say so is gone.
+      if (state.hasClosed()) showNotice({ text: text('exporting.failed'), topic: 'export' });
+      return false;
+    } finally {
+      state.finish(opened);
+    }
+  };
+
+  onMounted(() => {
+    open(state).catch(fail);
+  });
+  onBeforeUnmount(() => {
+    if (!state.close()) return;
+    showNotice({ text: text('exporting.working'), stays: true, topic: 'export' });
+  });
+
+  return { source, hasFailed, working, decimal, fail, save };
+}
+
+function useOpening(
+  { board, view, votes, nameOf, loadPicture }: ExportedBoard,
+  decimal: (value: number) => string,
+): (into: OpenExport) => Promise<void> {
+  const text = useText();
+  const { locale } = useI18n();
+  return async (into: OpenExport): Promise<void> => {
     const spoken = languages.find(({ code }) => code === locale.value)?.code ?? sourceLanguage;
     const results = [...votes].map(([object, count]) => {
       const alternative = { text: text('exporting.votes', { count }), language: spoken };
@@ -81,58 +156,50 @@ export function useBoardExport({
           objects,
           { get: (id) => view.get(id), votes },
           text,
-          (person) => names.get(person) ?? '',
+          (person) => into.names.get(person) ?? '',
         ),
       onError: reportError,
     });
-    if (isClosed) opened.close();
-    else source.value = opened;
-  }
+    into.take(opened);
+  };
+}
 
-  /** Answers whether the browser has got everything. */
-  async function save(
-    format: Format,
-    drawings: Drawings,
-    look: Look,
-    /** The only object in it, whose rows and columns then make up the file. */
-    table: ObjectOf<'table'> | null = null,
-  ): Promise<boolean> {
-    if (working.value !== null || source.value === null || drawings.length === 0) return false;
-    working.value = format;
-    hasFailed.value = false;
-    // People have to see that something happens before the work begins.
-    await nextTick();
-    try {
-      if (format === 'csv' && table === null) {
-        const { people } = await loadPeople();
-        names = new Map(people.map((person) => [person.id, personName(person)]));
-      }
-      for (const file of filesOf(format, drawings)) {
-        const content =
-          format === 'csv' && table !== null
-            ? new Blob([toCsv(tableCells(table))], { type: 'text/csv' })
-            : await source.value.create(format, file.drawings, look);
-        if (isClosed) return false;
-        saveFile(content, fileNameOf([board.name, file.title ?? ''].join(' '), format));
-      }
-      showNotice({ text: text('exporting.finished') });
-      return true;
-    } catch (error) {
-      // Closing takes the pictures away from a file that is still being made.
-      if (!isClosed) fail(error);
+/** Makes the files and hands them to the browser. Answers whether it has got everything. */
+function useMaking({
+  board,
+  loadPeople,
+}: ExportedBoard): (
+  state: OpenExport,
+  opened: BoardExport,
+  wish: Wish,
+  isSamePerson: () => boolean,
+) => Promise<boolean> {
+  const text = useText();
+  const personName = usePersonName();
+
+  return async (state, opened, { format, wanted, look, table }, isSamePerson) => {
+    const drawings = typeof wanted === 'function' ? await wanted() : wanted;
+    if (drawings.length === 0) {
+      dismissTopic('export');
       return false;
-    } finally {
-      working.value = null;
     }
-  }
-
-  onMounted(() => {
-    open().catch(fail);
-  });
-  onBeforeUnmount(() => {
-    isClosed = true;
-    source.value?.close();
-  });
-
-  return { source, hasFailed, working, decimal, fail, save };
+    if (format === 'csv' && table === null) {
+      const { people } = await loadPeople();
+      state.names = new Map(people.map((person) => [person.id, personName(person)]));
+    }
+    for (const file of filesOf(format, drawings)) {
+      const content =
+        format === 'csv' && table !== null
+          ? new Blob([toCsv(tableCells(table))], { type: 'text/csv' })
+          : await opened.create(format, file.drawings, look);
+      // Nothing of the board is left behind for whoever comes next.
+      if (!isSamePerson()) {
+        dismissTopic('export');
+        return false;
+      }
+      saveFile(content, fileNameOf([board.name, file.title ?? ''].join(' '), format));
+    }
+    showNotice({ text: text('exporting.finished'), topic: 'export' });
+    return true;
+  };
 }

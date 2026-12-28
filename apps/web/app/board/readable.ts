@@ -1,4 +1,5 @@
-import type { BoardObject, BoardView, Id, Rect } from '@zukumi/model';
+import type { BoardObject, Id, Rect } from '@zukumi/model';
+import type { BoardView } from '@zukumi/model/service';
 import { framesInOrder } from '../frames/frame-order';
 import type { CanvasSize } from '../rounds/visible-rect';
 
@@ -9,8 +10,8 @@ const margin = 48;
 
 interface Camera {
   readonly view: BoardView;
-  show(target: 'all' | readonly Id[]): void;
-  jumpTo(view: BoardView): void;
+  show: (target: 'all' | readonly Id[]) => void;
+  jumpTo: (view: BoardView) => void;
 }
 
 export interface Contents {

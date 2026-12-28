@@ -1,4 +1,4 @@
-import type { BoardView, Summons } from '@zukumi/model';
+import type { BoardView, Summons } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useCall, type CallPorts } from './use-call';
 

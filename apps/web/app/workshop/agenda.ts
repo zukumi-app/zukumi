@@ -1,5 +1,13 @@
-import type { AgendaStep, Id, RoundSettings, WorkshopState } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { AgendaStep, RoundSettings, WorkshopState } from '@zukumi/model/service';
 import { hidingFor } from '../rounds/start-choice';
+
+/** Steps that nobody else has seen yet. */
+export interface AgendaDraft {
+  readonly steps: readonly AgendaStep[];
+  /** What was saved when the person began. */
+  readonly basis: readonly AgendaStep[];
+}
 
 type Activity = AgendaStep['activity']['type'];
 

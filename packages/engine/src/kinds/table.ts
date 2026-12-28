@@ -75,7 +75,7 @@ export function widthForTexts(widths: readonly number[]): number {
 }
 
 export const tableView: KindView<'table'> = {
-  textBox({ props, ...object }, field, _way, sizeOf) {
+  textBox({ props, ...object }, field, ...[, { sizeOf }]) {
     const { rows, columns } = gridOf({ ...object, props }, sizeOf);
     const [, row, column] = field.split('/');
     const { start: x, size } = columns.find(({ id }) => id === column) ?? { start: 0, size: 0 };

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { Id, PersonRef } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import type { PeopleToChoose } from './assigning';
 import PersonRow from './PersonRow.vue';
 import { usePeopleSearch } from './use-people-search';

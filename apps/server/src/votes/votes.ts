@@ -1,19 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { idSchema, limits, type Id } from '@zukumi/model';
 import {
   changeTime,
   endingIn,
-  idSchema,
-  limits,
   restOf,
-  type Id,
   type Page,
   type TimeBox,
   type TimeChange,
   type VoteInfo,
   type VoteResult,
   type VoteStart,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { sql, type Selectable } from 'kysely';
 import { z } from 'zod';
 import { BoardAccess } from '../access/board-access.ts';
@@ -30,6 +28,7 @@ import { Moderation } from '../workshop/moderation.ts';
 import { changeWorkshop, countWorkshopChange, withoutTimer } from '../workshop/workshop-store.ts';
 import { isFrameHidden } from '../withheld/withheld-store.ts';
 import type { VoteTables } from './tables.ts';
+import { needsOf } from '../needs.ts';
 
 export type StoredVote = Selectable<VoteTables['vote']>;
 
@@ -44,16 +43,37 @@ const positionSchema = z.object({
   id: idSchema,
 });
 
+interface VotesNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly documents: Documents;
+  readonly moderation: Moderation;
+}
+export const votesNeeds = needsOf<VotesNeeds>('Votes', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  documents: Documents,
+  moderation: Moderation,
+});
+
 /** Votes of a board, from the start to the ranking. Who has voted for what never leaves this module. */
 @Injectable()
 export class Votes {
-  constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(Moderation) private readonly moderation: Moderation,
-  ) {}
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly documents: Documents;
+  private readonly moderation: Moderation;
+
+  constructor(@votesNeeds.injected { database, clock, access, documents, moderation }: VotesNeeds) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.documents = documents;
+    this.moderation = moderation;
+  }
 
   /** Newest first. */
   async list(board: Id, person: Id, cursor: string | undefined): Promise<Page<VoteInfo>> {
@@ -324,7 +344,7 @@ function infoOf(vote: StoredVote, objects: ReadonlySet<Id>): VoteInfo {
     frame: vote.frame_id,
     guestsMayVote: vote.guests_may_vote,
     ...timeOf(vote),
-    result: result && resultAbout(result, objects),
+    result: result === null ? null : resultAbout(result, objects),
   };
 }
 

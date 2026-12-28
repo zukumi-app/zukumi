@@ -7,7 +7,7 @@ type Connector = ObjectOf<'connector'>;
 
 const place = { at: 0.5, offset: 0 };
 const connector = (props: object = {}, text = ''): Connector =>
-  boardObject('connector', props, { text }) as unknown as Connector;
+  boardObject('connector', props, { text });
 
 it('OBJ-04 AK21: with nothing written on a connector should have no look to choose', () => {
   expect(captionLook([connector()])).toBeNull();
@@ -28,9 +28,12 @@ it.each([
   [mostCaptions - 1, true],
   [mostCaptions, false],
 ])('OBJ-04 AK18: with %i texts added should say whether there is room', (count, hasRoom) => {
-  const entries = Array.from({ length: count }, () => [`captions/${crypto.randomUUID()}`, place]);
+  const entries = Array.from({ length: count }, (): [string, typeof place] => [
+    `captions/${crypto.randomUUID()}`,
+    place,
+  ]);
 
-  expect(hasRoomForCaption(connector(Object.fromEntries(entries) as object))).toBe(hasRoom);
+  expect(hasRoomForCaption(connector(Object.fromEntries(entries)))).toBe(hasRoom);
 });
 
 it('OBJ-04 AK22: with texts added by their field should count as written', () => {
@@ -39,5 +42,5 @@ it('OBJ-04 AK22: with texts added by their field should count as written', () =>
     [`caption/${id}`]: 'Yes',
   });
 
-  expect(captionLook([written as unknown as Connector])).toMatchObject({ fontSize: 16 });
+  expect(captionLook([written])).toMatchObject({ fontSize: 16 });
 });

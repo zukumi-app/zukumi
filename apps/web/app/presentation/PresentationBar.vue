@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import AppIcon from '~/look/AppIcon.vue';
 import StripBar from '~/look/StripBar.vue';
+import StripButton from '~/look/StripButton.vue';
+import { vTip } from '~/look/tip';
 import { usePersonName } from '~/people/use-person-name';
 import type { Presentation } from './use-presentation';
 
@@ -46,23 +48,23 @@ onMounted(() => {
           {{ call.seconds }}
         </span>
       </p>
-      <div class="flex flex-wrap justify-center">
-        <button type="button" class="control" @click="presentation.join">
+      <div class="flex flex-wrap items-center justify-center gap-1">
+        <StripButton @click="presentation.join">
           {{ text('presentation.watch') }}
-        </button>
-        <button v-if="isAnnounced" type="button" class="control" @click="presentation.leave">
+        </StripButton>
+        <StripButton v-if="isAnnounced" @click="presentation.leave">
           {{ text('follow.stay') }}
-        </button>
+        </StripButton>
       </div>
     </template>
     <template v-else>
       <div class="flex min-w-0 items-center">
         <button
           v-if="isPresenting"
+          v-tip="{ text: text('presentation.previous') }"
           type="button"
-          class="control icon"
+          class="icon"
           :aria-label="text('presentation.previous')"
-          :title="text('presentation.previous')"
           :aria-disabled="number === 1"
           @click="presentation.turn(-1)"
         >
@@ -77,41 +79,41 @@ onMounted(() => {
         <button
           v-if="isPresenting"
           ref="forward"
+          v-tip="{ text: text('presentation.next') }"
           type="button"
-          class="control icon"
+          class="icon"
           :aria-label="text('presentation.next')"
-          :title="text('presentation.next')"
           :aria-disabled="number === count"
           @click="presentation.turn(1)"
         >
           <AppIcon name="chevron" class="-rotate-90" />
         </button>
       </div>
-      <div class="flex flex-wrap justify-center">
+      <div class="flex flex-wrap items-center justify-center gap-1">
         <button
           v-if="isPresenting && isLaserOn !== null"
+          v-tip="{ text: text('commands.laser') }"
           type="button"
-          class="control icon"
+          class="icon"
           :aria-label="text('commands.laser')"
-          :title="text('commands.laser')"
           :aria-pressed="isLaserOn"
           @click="emit('laser')"
         >
           <AppIcon name="laser" />
         </button>
-        <button type="button" class="control" @click="emit('full', !isFull)">
+        <StripButton @click="emit('full', !isFull)">
           {{ text(isFull ? 'presentation.leaveFull' : 'presentation.full') }}
-        </button>
+        </StripButton>
         <template v-if="!isFull">
-          <button v-if="isPresenting" type="button" class="control" @click="emit('notes')">
+          <StripButton v-if="isPresenting" @click="emit('notes')">
             {{ text('presentation.notes.title') }}
-          </button>
-          <button v-if="isPresenting" type="button" class="control" @click="presentation.end">
+          </StripButton>
+          <StripButton v-if="isPresenting" @click="presentation.end">
             {{ text('presentation.end') }}
-          </button>
-          <button v-else type="button" class="control" @click="presentation.leave">
+          </StripButton>
+          <StripButton v-else @click="presentation.leave">
             {{ text('presentation.leave') }}
-          </button>
+          </StripButton>
         </template>
       </div>
     </template>
@@ -119,26 +121,17 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.control {
-  border-radius: var(--sr-rounded-sm);
-  font-size: var(--sr-typography-label-font-size);
-  font-weight: var(--sr-typography-label-font-weight);
-  min-block-size: 36px;
-  padding-inline: 10px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
 .icon {
+  border-radius: var(--zk-rounded-sm);
   display: grid;
+  min-block-size: 36px;
   min-inline-size: 36px;
-  padding-inline: 0;
   place-items: center;
 }
 
 .icon[aria-pressed='true'] {
-  background: var(--sr-color-active);
-  color: var(--sr-color-on-active);
+  background: var(--zk-color-active);
+  color: var(--zk-color-on-active);
 }
 
 .icon[aria-disabled='true'] {
@@ -146,11 +139,8 @@ onMounted(() => {
 }
 
 @media (pointer: coarse) {
-  .control {
-    min-block-size: 44px;
-  }
-
   .icon {
+    min-block-size: 44px;
     min-inline-size: 44px;
   }
 }

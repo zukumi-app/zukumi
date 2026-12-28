@@ -1,11 +1,12 @@
 import type { Id, Rect } from '@zukumi/model';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { moved } from '../geometry.ts';
 import { align, distribute, type Alignment } from './align.ts';
 import { followingPlace } from './follow.ts';
 import { arrangeInGrid, gridShapes, shapeLike, shapeOfWidth, shapesWithin } from './grid.ts';
 import { boundsOf, unitsOf, type Member, type Move, type Unit } from './units.ts';
+import { range } from '../range.ts';
 
 const seed = 20_261_223;
 
@@ -115,8 +116,8 @@ describe('distribute', () => {
     expect(middle).toEqual(rect(225, 0, 50));
   });
 
-  it('ZFL-08 AK1: with any units should keep the outer ones and make the gaps equal', () => {
-    fc.assert(
+  it('ZFL-08 AK1: with any units should keep the outer ones and make the gaps equal', async () => {
+    await fc.assert(
       fc.property(anyUnits, (selected) => {
         const places = after(selected, distribute(selected, 'y')).sort(
           (a, b) => a.y + a.height / 2 - (b.y + b.height / 2),
@@ -141,82 +142,80 @@ describe('distribute', () => {
   });
 });
 
-describe('grid', () => {
-  it('ZFL-08 AK5: with five units should fill three columns in reading order', () => {
-    const selected = units(rect(700, 10), rect(0, 0), rect(300, 20), rect(50, 400), rect(320, 390));
+it('ZFL-08 AK5: with five units should fill three columns in reading order', () => {
+  const selected = units(rect(700, 10), rect(0, 0), rect(300, 20), rect(50, 400), rect(320, 390));
 
-    const places = after(selected, arrangeInGrid(selected, { columns: 3, gap: 20 }));
+  const places = after(selected, arrangeInGrid(selected, { columns: 3, gap: 20 }));
 
-    expect(places).toEqual([rect(240, 0), rect(0, 0), rect(120, 0), rect(0, 120), rect(120, 120)]);
-  });
+  expect(places).toEqual([rect(240, 0), rect(0, 0), rect(120, 0), rect(0, 120), rect(120, 120)]);
+});
 
-  it('ZFL-08 AK5: with different sizes should fit columns to the widest and rows to the highest', () => {
-    const selected = units(rect(0, 0, 50, 50), rect(100, 0, 200, 80), rect(400, 0, 60, 120));
+it('ZFL-08 AK5: with different sizes should fit columns to the widest and rows to the highest', () => {
+  const selected = units(rect(0, 0, 50, 50), rect(100, 0, 200, 80), rect(400, 0, 60, 120));
 
-    const places = after(selected, arrangeInGrid(selected, { columns: 2, gap: 20 }));
+  const places = after(selected, arrangeInGrid(selected, { columns: 2, gap: 20 }));
 
-    expect(places).toEqual([rect(0, 0, 50, 50), rect(80, 0, 200, 80), rect(0, 100, 60, 120)]);
-  });
+  expect(places).toEqual([rect(0, 0, 50, 50), rect(80, 0, 200, 80), rect(0, 100, 60, 120)]);
+});
 
-  it('ZFL-08 AK5: with any units should not let them overlap', () => {
-    fc.assert(
-      fc.property(anyUnits, fc.integer({ min: 1, max: 6 }), (selected, columns) => {
-        const places = after(selected, arrangeInGrid(selected, { columns, gap: 20 }));
-        const overlaps = places.flatMap((a, index) =>
-          places
-            .slice(index + 1)
-            .filter(
-              (b) =>
-                a.x < b.x + b.width &&
-                b.x < a.x + a.width &&
-                a.y < b.y + b.height &&
-                b.y < a.y + a.height,
-            ),
-        );
-        expect(overlaps).toEqual([]);
-      }),
-      { seed },
-    );
-  });
+it('ZFL-08 AK5: with any units should not let them overlap', async () => {
+  await fc.assert(
+    fc.property(anyUnits, fc.integer({ min: 1, max: 6 }), (selected, columns) => {
+      const places = after(selected, arrangeInGrid(selected, { columns, gap: 20 }));
+      const overlaps = places.flatMap((a, index) =>
+        places
+          .slice(index + 1)
+          .filter(
+            (b) =>
+              a.x < b.x + b.width &&
+              b.x < a.x + a.width &&
+              a.y < b.y + b.height &&
+              b.y < a.y + a.height,
+          ),
+      );
+      expect(overlaps).toEqual([]);
+    }),
+    { seed },
+  );
+});
 
-  it('ZFL-08 AK7: with room in the frame only further left should move the corner there', () => {
-    const selected = units(rect(150, 0), rect(150, 40), rect(150, 80));
-    const frame = rect(0, 0, 350, 400);
+it('ZFL-08 AK7: with room in the frame only further left should move the corner there', () => {
+  const selected = units(rect(150, 0), rect(150, 40), rect(150, 80));
+  const frame = rect(0, 0, 350, 400);
 
-    const places = after(selected, arrangeInGrid(selected, { columns: 3, gap: 20 }, frame));
+  const places = after(selected, arrangeInGrid(selected, { columns: 3, gap: 20 }, frame));
 
-    expect(places).toEqual([rect(10, 0), rect(130, 0), rect(250, 0)]);
-  });
+  expect(places).toEqual([rect(10, 0), rect(130, 0), rect(250, 0)]);
+});
 
-  it('ZFL-08 AK7: with any units in a frame should keep them in it if one of the shapes has room', () => {
-    fc.assert(
-      fc.property(anyUnits, (selected) => {
-        const present = boundsOf(selected);
-        const frame = { ...present, width: present.width + 200, height: present.height + 200 };
-        const [shape] = shapesWithin(gridShapes(selected, 20), frame);
-        fc.pre(shape !== undefined && shape.width <= frame.width && shape.height <= frame.height);
+it('ZFL-08 AK7: with any units in a frame should keep them in it if one of the shapes has room', async () => {
+  await fc.assert(
+    fc.property(anyUnits, (selected) => {
+      const present = boundsOf(selected);
+      const frame = { ...present, width: present.width + 200, height: present.height + 200 };
+      const [shape] = shapesWithin(gridShapes(selected, 20), frame);
+      fc.pre(shape !== undefined && shape.width <= frame.width && shape.height <= frame.height);
 
-        const moves = arrangeInGrid(selected, { columns: shape.columns, gap: 20 }, frame);
+      const moves = arrangeInGrid(selected, { columns: shape.columns, gap: 20 }, frame);
 
-        const bounds = boundsOf(
-          after(selected, moves).map((place, id) => ({ id: String(id), rect: place })),
-        );
-        expect(bounds.x).toBeGreaterThanOrEqual(frame.x);
-        expect(bounds.y).toBeGreaterThanOrEqual(frame.y);
-        expect(bounds.x + bounds.width).toBeLessThanOrEqual(frame.x + frame.width);
-        expect(bounds.y + bounds.height).toBeLessThanOrEqual(frame.y + frame.height);
-      }),
-      { seed },
-    );
-  });
+      const bounds = boundsOf(
+        after(selected, moves).map((place, id) => ({ id: String(id), rect: place })),
+      );
+      expect(bounds.x).toBeGreaterThanOrEqual(frame.x);
+      expect(bounds.y).toBeGreaterThanOrEqual(frame.y);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(frame.x + frame.width);
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual(frame.y + frame.height);
+    }),
+    { seed },
+  );
+});
 
-  it('with nothing selected should move nothing', () => {
-    expect(arrangeInGrid([], { columns: 1, gap: 20 })).toEqual([]);
-  });
+it('with nothing selected should move nothing', () => {
+  expect(arrangeInGrid([], { columns: 1, gap: 20 })).toEqual([]);
 });
 
 describe('number of columns', () => {
-  const six = units(...Array.from({ length: 6 }, (_, index) => rect(index * 130, index * 3)));
+  const six = units(...range(6).map((index) => rect(index * 130, index * 3)));
 
   it('ZFL-08 AK7: with units of different sizes should know how large every grid is', () => {
     const selected = units(rect(0, 0, 50, 50), rect(100, 0, 200, 80), rect(400, 0, 60, 120));
@@ -232,7 +231,7 @@ describe('number of columns', () => {
     ['a long row', rect(0, 0, 750, 115), 6],
     ['two rows', rect(0, 0, 400, 260), 3],
     ['a high column', rect(0, 0, 130, 800), 1],
-  ])('ZFL-08 AK7: with %s should keep the shape', (_, present, columns) => {
+  ])('ZFL-08 AK7: with %s should keep the shape', (...[, present, columns]) => {
     expect(shapeLike(gridShapes(six, 20), present).columns).toBe(columns);
   });
 

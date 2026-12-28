@@ -1,9 +1,11 @@
 import type { TextFrame, TextLine, WritingSession } from '@zukumi/engine';
 import { EditorState, type Transaction } from 'prosemirror-state';
-import type { Decoration, EditorView } from 'prosemirror-view';
+import type { Decoration } from 'prosemirror-view';
 import { expect, it, vi } from 'vitest';
 import { docFrom, plainContent } from './editor-schema';
-import { linePlugin, linesKey } from './line-plugin';
+import { linesFor, linesKey } from './line-plugin';
+import { attributesOf } from './test-support/decorations';
+import { frameOf } from './test-support';
 
 const words = 'Ladder is back, garden open';
 
@@ -23,7 +25,7 @@ const line = (start: number, next: number, inset: number): TextLine => {
 };
 
 const frame = (width: number, ...lines: TextLine[]): TextFrame =>
-  ({ width, fontSize: 20, lines }) as unknown as TextFrame;
+  frameOf({ width, fontSize: 20, lines });
 
 const wide = frame(268, line(0, 16, 40), line(16, 27, 70));
 const square = frame(168, line(0, 7, 55), line(7, 16, 45), line(16, 27, 25));
@@ -32,7 +34,9 @@ const square = frame(168, line(0, 7, 55), line(7, 16, 45), line(16, 27, 25));
 function open({ composing = false } = {}) {
   let current = wide;
   let tell: ((next: TextFrame) => void) | null = null;
-  const writing = {
+  const writing: WritingSession = {
+    start: () => undefined,
+    end: () => undefined,
     get frame() {
       return current;
     },
@@ -44,7 +48,7 @@ function open({ composing = false } = {}) {
       };
     },
   };
-  const plugin = linePlugin(writing as unknown as WritingSession, false);
+  const { plugin, follow } = linesFor(writing, false);
   const doc = docFrom(plainContent(words));
   const view = {
     composing,
@@ -53,10 +57,10 @@ function open({ composing = false } = {}) {
       view.state = view.state.apply(transaction);
     }),
   };
-  const running = plugin.spec.view?.(view as unknown as EditorView);
+  const running = follow(view);
   return {
     view,
-    close: () => running?.destroy?.(),
+    close: running.destroy,
     changeFrame: (next: TextFrame) => {
       current = next;
       tell?.(next);
@@ -64,10 +68,10 @@ function open({ composing = false } = {}) {
     /** Where each line begins, and how far from the side. */
     shownLines: () =>
       (linesKey.getState(view.state)?.decorations.find() ?? []).flatMap((found: Decoration) => {
-        const { attrs } = (found as unknown as { type: { attrs: Record<string, string> } }).type;
-        return attrs.class === undefined
+        const attrs = attributesOf(found);
+        return attrs['class'] === undefined
           ? []
-          : [[found.from - 1, Number.parseFloat(attrs.style?.split(':')[1] ?? '')]];
+          : [[found.from - 1, Number.parseFloat(attrs['style']?.split(':')[1] ?? '')]];
       }),
   };
 }

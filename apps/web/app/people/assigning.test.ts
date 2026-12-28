@@ -1,27 +1,22 @@
-import {
-  type BoardObject,
-  type Id,
-  type PersonRef,
-  isAssignable,
-  type Assignable,
-} from '@zukumi/model';
+import { type BoardObject, type Id, isAssignable, type Assignable } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { boardObject, viewOf } from '../board/test-support';
+import { assignedCounts } from './assigning';
 import {
-  assignedCounts,
   isInCharge,
   isMixed,
   moveAssignee,
   peopleToChoose,
   suggestedPeople,
-} from './assigning';
+} from './changing-assignee';
 
 const person = (id: string): PersonRef => ({ id, name: id, color: 'ocean', label: null });
-const [mira, tom, aylin, former] = ['mira', 'tom', 'aylin', 'former'].map(person) as [
-  PersonRef,
-  PersonRef,
-  PersonRef,
-  PersonRef,
+const [mira, tom, aylin, former] = [
+  person('mira'),
+  person('tom'),
+  person('aylin'),
+  person('former'),
 ];
 const onBoard = { people: [mira, tom, aylin, former], assignable: ['mira', 'tom', 'aylin'] };
 

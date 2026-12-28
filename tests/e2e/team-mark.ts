@@ -9,6 +9,6 @@ export async function expectMark(
 ): Promise<void> {
   const mark = place.locator('.mark');
   await expect(mark).toBeVisible();
-  await expect(mark).toHaveAttribute('style', new RegExp(`--sr-color-person-${color}\\b`));
+  await expect(mark).toHaveAttribute('style', new RegExp(`--zk-color-person-${color}\\b`));
   await expect(mark.locator('path')).toHaveAttribute('d', signPaths[sign]);
 }

@@ -22,7 +22,7 @@ const folds = {
     viewBox="4 0 40 54"
     aria-hidden="true"
     class="shrink-0"
-    :style="{ '--figure': `var(--sr-color-person-${color})` }"
+    :style="{ '--figure': `var(--zk-color-person-${color})` }"
   >
     <g class="stroke-transparent dark:stroke-ink" stroke-width="1">
       <path :d="outlines[look.coat]" class="fill-(--figure)" />

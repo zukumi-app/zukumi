@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Id } from '@zukumi/model';
 import type { Picture } from './picture';
+import { pictureQueue } from './picture-queue';
 import PreviewPicture from './PreviewPicture.vue';
 
 const { board } = defineProps<{ board: Id }>();
@@ -21,20 +22,27 @@ async function load(): Promise<void> {
   }
 }
 
-// Long lists load only what comes into view.
+// Long lists load only what comes into view, and what is out of it again loses its turn.
 let observer: IntersectionObserver | undefined;
+let leaveQueue: (() => void) | undefined;
 onMounted(() => {
   observer = new IntersectionObserver(
     (entries) => {
-      if (!entries.some(({ isIntersecting }) => isIntersecting)) return;
-      observer?.disconnect();
-      void load();
+      leaveQueue?.();
+      if (entries.at(-1)?.isIntersecting !== true) return;
+      leaveQueue = pictureQueue.add(() => {
+        observer?.disconnect();
+        void load();
+      });
     },
     { rootMargin: '300px' },
   );
   if (frame.value !== null) observer.observe(frame.value);
 });
-onBeforeUnmount(() => observer?.disconnect());
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  leaveQueue?.();
+});
 </script>
 
 <template>
@@ -48,7 +56,7 @@ onBeforeUnmount(() => observer?.disconnect());
 
 <style scoped>
 .preview {
-  background-image: radial-gradient(var(--sr-color-grid-dot) 1px, transparent 1px);
+  background-image: radial-gradient(var(--zk-color-grid-dot) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 </style>

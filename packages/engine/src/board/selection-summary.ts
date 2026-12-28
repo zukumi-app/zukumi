@@ -1,7 +1,8 @@
 import type { Id, Point, Rect } from '@zukumi/model';
 import { moved, union } from '../geometry.ts';
 import { factorsOf } from '../kinds/reshaping.ts';
-import type { Scene, SceneObject } from '../scene/scene.ts';
+import type { Scene } from '../scene/scene.ts';
+import type { SceneObject } from '../scene/scene-object.ts';
 import type { Scalable } from '../tools/tool.ts';
 import type { Unit } from '../arrange/units.ts';
 import { arrangeableOf, movableUnits } from './movable-units.ts';

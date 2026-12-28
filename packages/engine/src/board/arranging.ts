@@ -2,10 +2,11 @@ import {
   movedBy,
   newHolders,
   withContent,
+  withPlace,
   type BoardObject,
   type DocumentView,
   type Id,
-  type Operation,
+  type PlaceProps,
   type Point,
   type Rect,
 } from '@zukumi/model';
@@ -14,7 +15,12 @@ import type { Move, Unit } from '../arrange/units.ts';
 import { union } from '../geometry.ts';
 import type { ArrangedScene } from './movable-units.ts';
 
-type SetOperation = Extract<Operation, { op: 'set' }>;
+/** Another place for an object, and what holds it from then on if that changes. */
+export interface PlacingOperation {
+  readonly op: 'set';
+  readonly object: Id;
+  readonly props: PlaceProps & { readonly parent?: Id | null };
+}
 
 /** What a grid is made of. */
 export interface GridParts {
@@ -45,15 +51,15 @@ export function gridOperations(
   units: readonly Unit[],
   options: GridOptions,
   scene: ArrangedScene,
-): Operation[] {
+): PlacingOperation[] {
   const parts = gridParts(units, scene);
   return unitsMoved(arrangeInGrid(parts.units, options, parts.frame), scene);
 }
 
 /** Moves units with everything they hold, and settles which frame holds them afterwards. */
-export function unitsMoved(moves: readonly Move[], scene: ArrangedScene): Operation[] {
+export function unitsMoved(moves: readonly Move[], scene: ArrangedScene): PlacingOperation[] {
   const document = documentOf(scene);
-  const changes = new Map<Id, Record<string, unknown>>();
+  const changes = new Map<Id, PlacingOperation['props']>();
   for (const { ids, by } of moves) {
     for (const id of withContent(ids, document)) {
       const object = document.get(id);
@@ -64,28 +70,23 @@ export function unitsMoved(moves: readonly Move[], scene: ArrangedScene): Operat
   const moved = new Map(
     [...changes].flatMap(([id, props]) => {
       const object = document.get(id);
-      return object === undefined ? [] : [[id, withProps(object, props)] as const];
+      return object === undefined ? [] : [[id, withPlace(object, props)] as const];
     }),
   );
   for (const [id, parent] of newHolders(moved, document, (each) => scene.get(each)?.box.height)) {
     changes.set(id, { ...changes.get(id), parent });
   }
-  return [...changes].map(([object, props]): SetOperation => ({ op: 'set', object, props }));
+  return [...changes].map(([object, props]) => ({ op: 'set', object, props }));
 }
 
 /** Only the changed axis is written, so that a change of the other one by someone else remains. */
-function changedPlace(object: BoardObject, by: Point): Record<string, unknown> {
+function changedPlace(object: BoardObject, by: Point): PlaceProps {
   const { x, y, ...others } = movedBy(object, by);
   return {
     ...others,
     ...(x !== undefined && x !== object.props.x && { x }),
     ...(y !== undefined && y !== object.props.y && { y }),
   };
-}
-
-function withProps(object: BoardObject, props: Record<string, unknown>): BoardObject {
-  // The properties come from an object of the same kind, which the compiler cannot follow.
-  return { ...object, props: { ...object.props, ...props } } as BoardObject;
 }
 
 function documentOf(scene: ArrangedScene): DocumentView {

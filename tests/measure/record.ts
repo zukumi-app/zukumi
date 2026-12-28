@@ -18,7 +18,7 @@ export interface Measured {
 
 /** Adds the values to the file the caller names. Without one, only the report on the screen counts. */
 export function record(...values: readonly Measured[]): void {
-  const file = process.env.MEASURED_VALUES;
+  const file = process.env['MEASURED_VALUES'];
   if (file === undefined) return;
   appendFileSync(file, values.map((value) => `${JSON.stringify(value)}\n`).join(''));
 }

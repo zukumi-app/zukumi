@@ -1,4 +1,4 @@
-import { languages, plainText, type BoardObject, type ObjectKind } from '@zukumi/model';
+import { languages, pairsOf, plainText, type BoardObject, type ObjectKind } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import { demoPersons } from '../identity/demo-persons.ts';
 import { demoAreaBoards, type DemoArea } from './demo-areas.ts';
@@ -22,7 +22,7 @@ const textsOf = (objects: readonly BoardObject[]): string[] =>
 describe.each(languages)('in the language %s', (language) => {
   const boards = new Map(demoAreaBoards(language, accountOf).map((board) => [board.area, board]));
 
-  it.each(Object.entries(shown) as [DemoArea, readonly ObjectKind[]][])(
+  it.each(pairsOf(shown))(
     'BRD-07 AK1: with the board for the area "%s" should show its objects, filled with text',
     (area, kinds) => {
       const { name = '', objects = [] } = boards.get(area) ?? {};

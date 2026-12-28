@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { BoardSharing } from '@zukumi/model';
+import type { BoardSharing } from '@zukumi/model/service';
 import AppIcon from '~/look/AppIcon.vue';
 import PersonFigure from '~/people/PersonFigure.vue';
 import { usePersonName } from '~/people/use-person-name';
@@ -8,7 +8,7 @@ import type { SharingState } from './use-board-sharing';
 const { state, sharing } = defineProps<{ state: SharingState; sharing: BoardSharing }>();
 const text = useText();
 const personName = usePersonName();
-const { removed, isBusy } = state;
+const { removed, isCopying } = state;
 
 /** Only an open link lets the person come back. */
 const usedLink = computed(() =>
@@ -38,14 +38,14 @@ const usedLink = computed(() =>
           type="button"
           class="grid size-9 pointer-coarse:size-11 place-items-center rounded-sm hover:bg-hover"
           :aria-label="text('share.remove', { name: personName(entry.person) })"
-          :aria-disabled="isBusy"
+          :aria-disabled="state.isBusy(entry.person.id)"
           @click="state.remove(entry)"
         >
           <AppIcon name="close" />
         </button>
       </li>
     </ul>
-    <div role="status" class="empty:hidden">
+    <div role="status" class="empty:sr-only">
       <template v-if="removed">
         <p>{{ text('share.removed', { name: personName(removed.person) }) }}</p>
         <template v-if="usedLink">
@@ -55,7 +55,7 @@ const usedLink = computed(() =>
             variant="outline"
             class="mt-2"
             :label="text('links.replaceNow')"
-            :aria-disabled="isBusy"
+            :aria-disabled="isCopying || state.isBusy(usedLink.id)"
             @click="state.replace(usedLink.id)"
           />
         </template>

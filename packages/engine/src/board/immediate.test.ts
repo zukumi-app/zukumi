@@ -39,15 +39,15 @@ const drawn = (layers: readonly Layer[]) =>
 
 const note = (x: number, text = '') => testObject('a', 'note', { x }, text);
 
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('pictures after an input', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it('NOT-13 AK3: with a note dragged should show it raised at the pointer in the very next picture', () => {
     const { send, picture } = setUpPictures();
     send('pointerdown', 600, 400);
@@ -92,7 +92,9 @@ describe('pictures after an input', () => {
     expect(revealed).toMatchObject({ offset: { x: 0, y: 0 }, lift: 0 });
     expect(drawn(picture())).toEqual(next);
   });
+});
 
+describe('pictures after a change', () => {
   it('OBJ-14 AK10: with a shape made larger and coloured should be so in the very next picture', () => {
     const { change, picture } = setUpPictures();
     const look = (props: object) => testObject('s', 'shape', { x: 400, y: 300, ...props });

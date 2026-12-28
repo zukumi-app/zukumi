@@ -1,23 +1,25 @@
+import { Readable } from 'node:stream';
 import {
   Body,
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
-  Inject,
   Param,
   Patch,
   Post,
   Put,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
 import {
   projectChangeSchema,
   teamCreateSchema,
   teamMemberChangeSchema,
   teamPatchSchema,
-  type Id,
   type Project,
   type ProjectChange,
   type Team,
@@ -26,28 +28,65 @@ import {
   type TeamMemberChange,
   type TeamMembers as MemberList,
   type TeamPatch,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
+import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { idPipe, SchemaPipe } from '../http/schema.pipe.ts';
+import { ProblemException } from '../http/problem.ts';
+import { RequestLimits } from '../http/request-limits.ts';
+import { idPipe, idsPipe, SchemaPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
+import { Media } from '../media/media.ts';
+import { sendPicture } from '../media/send-picture.ts';
 import { Projects } from './projects.ts';
+import { TeamLogos } from './team-logos.ts';
 import { TeamMembers } from './team-members.ts';
 import { Teams } from './teams.ts';
+import { needsOf } from '../needs.ts';
 
 const flagSchema = z
   .enum(['true', 'false'])
   .default('false')
   .transform((value) => value === 'true');
 
+interface TeamsControllerNeeds {
+  readonly teams: Teams;
+  readonly members: TeamMembers;
+  readonly projects: Projects;
+  readonly logos: TeamLogos;
+  readonly media: Media;
+  readonly limits: RequestLimits;
+}
+export const teamsControllerNeeds = needsOf<TeamsControllerNeeds>('TeamsController', {
+  teams: Teams,
+  members: TeamMembers,
+  projects: Projects,
+  logos: TeamLogos,
+  media: Media,
+  limits: RequestLimits,
+});
+
 @Controller('api/teams')
 @UseGuards(SessionGuard)
 export class TeamsController {
+  private readonly teams: Teams;
+  private readonly members: TeamMembers;
+  private readonly projects: Projects;
+  private readonly logos: TeamLogos;
+  private readonly media: Media;
+  private readonly limits: RequestLimits;
+
   constructor(
-    @Inject(Teams) private readonly teams: Teams,
-    @Inject(TeamMembers) private readonly members: TeamMembers,
-    @Inject(Projects) private readonly projects: Projects,
-  ) {}
+    @teamsControllerNeeds.injected
+    { teams, members, projects, logos, media, limits }: TeamsControllerNeeds,
+  ) {
+    this.teams = teams;
+    this.members = members;
+    this.projects = projects;
+    this.logos = logos;
+    this.media = media;
+    this.limits = limits;
+  }
 
   @Get()
   async list(
@@ -83,6 +122,37 @@ export class TeamsController {
   @HttpCode(204)
   async delete(@CurrentSession() session: Session, @Param('team', idPipe) team: Id): Promise<void> {
     await this.teams.delete(session, team);
+  }
+
+  @Put(':team/logo')
+  putLogo(
+    @CurrentSession() session: Session,
+    @Param('team', idPipe) team: Id,
+    @Body() body: unknown,
+  ): Promise<Team> {
+    if (!(body instanceof Readable)) throw new ProblemException('unsupported_media_type');
+    if (!this.limits.imagesPerPerson.take(session.person.id)) {
+      throw new ProblemException('rate_limited');
+    }
+    return this.logos.put(session, team, body);
+  }
+
+  @Delete(':team/logo')
+  removeLogo(@CurrentSession() session: Session, @Param('team', idPipe) team: Id): Promise<Team> {
+    return this.logos.remove(session, team);
+  }
+
+  @Get(':team/logo/:logo')
+  async showLogo(
+    @CurrentSession() session: Session,
+    @Param(idsPipe('team', 'logo')) { team, logo }: Record<'team' | 'logo', Id>,
+    @Headers('if-none-match') knownTag: string | undefined,
+    @Res() reply: FastifyReply,
+  ): Promise<void> {
+    const found = await this.logos.find(session, team, logo);
+    // The browser may keep a logo but has to ask each time, because the right can be gone.
+    reply.header('cache-control', 'private, no-cache');
+    await sendPicture(reply, knownTag, found, () => this.media.read(logo, found.checksum));
   }
 
   @Get(':team/members')

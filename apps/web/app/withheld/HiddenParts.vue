@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { BoardObject, BoardView, DocumentView, Id, WithheldContents } from '@zukumi/model';
-import { shortText } from '~/announce/describe-change';
+import type { BoardObject, DocumentView, Id, WithheldContents } from '@zukumi/model';
+import type { BoardView } from '@zukumi/model/service';
+import { shortTextOr } from '~/announce/describe-change';
 import { announce } from '~/announce/announcer';
 import AppIcon from '~/look/AppIcon.vue';
 import DialogFrame from '~/look/DialogFrame.vue';
@@ -99,7 +100,7 @@ watch(veiled, (now, before) => {
 });
 
 function nameOf(object: BoardObject): string {
-  return shortText(object) || text(`kind.${object.kind}`);
+  return shortTextOr(object, text(`kind.${object.kind}`));
 }
 
 function signText(part: WithheldContents): string {

@@ -1,4 +1,10 @@
-import type { Mark as TextMark, Paragraph, ParagraphAttrs, RichText } from '@zukumi/model';
+import {
+  inkColors,
+  type Mark as TextMark,
+  type Paragraph,
+  type ParagraphAttrs,
+  type RichText,
+} from '@zukumi/model';
 import { Schema, type Mark, type Node } from 'prosemirror-model';
 
 export { plainContent } from './start-text';
@@ -27,22 +33,22 @@ export const editorSchema = new Schema({
     color: {
       attrs: { color: {} },
       toDOM: ({ attrs }) => {
-        const ink = String(attrs.color);
+        const ink = String(attrs['color']);
         return [
           'span',
-          { 'data-ink': ink, style: `color: var(--ink-${ink}, var(--sr-color-line-${ink}))` },
+          { 'data-ink': ink, style: `color: var(--ink-${ink}, var(--zk-color-line-${ink}))` },
           0,
         ];
       },
-      parseDOM: [{ tag: 'span[data-ink]', getAttrs: ({ dataset }) => ({ color: dataset.ink }) }],
+      parseDOM: [{ tag: 'span[data-ink]', getAttrs: ({ dataset }) => ({ color: dataset['ink'] }) }],
     },
     link: {
       attrs: { href: {} },
       // What someone writes behind a link does not belong to it.
       inclusive: false,
       // Without an address, so that a click only moves the caret.
-      toDOM: ({ attrs }) => ['a', { 'data-link': String(attrs.href) }, 0],
-      parseDOM: [{ tag: 'a[data-link]', getAttrs: ({ dataset }) => ({ href: dataset.link }) }],
+      toDOM: ({ attrs }) => ['a', { 'data-link': String(attrs['href']) }, 0],
+      parseDOM: [{ tag: 'a[data-link]', getAttrs: ({ dataset }) => ({ href: dataset['link'] }) }],
     },
   },
 });
@@ -65,19 +71,25 @@ function paragraphOf(node: Node): Paragraph {
   };
 }
 
+const lists = ['bullet', 'number', 'check'] as const satisfies readonly ParagraphAttrs['list'][];
+const plainMarks = ['bold', 'italic', 'underline', 'strike'] as const;
+
 /** `null` for a line that belongs to no list. */
 export function listOf({ attrs }: Node): ParagraphAttrs | null {
-  const { list, level, checked } = attrs as {
-    list: ParagraphAttrs['list'] | null;
-    level: number;
-    checked: boolean;
-  };
-  return list === null ? null : { list, level, ...(list === 'check' && { checked }) };
+  const list = lists.find((known) => known === attrs['list']);
+  if (list === undefined) return null;
+  const level = Number(attrs['level']);
+  return { list, level, ...(list === 'check' && { checked: attrs['checked'] === true }) };
 }
 
 function textMarkOf({ type, attrs }: Mark): TextMark {
+  const plain = plainMarks.find((name) => name === type.name);
+  if (plain !== undefined) return { type: plain };
+  if (type.name === 'link') return { type: 'link', attrs: { href: String(attrs['href']) } };
+  const color = inkColors.find((ink) => ink === attrs['color']);
   // The schema has exactly the marks of the stored text.
-  return { type: type.name, ...(Object.keys(attrs).length > 0 && { attrs }) } as TextMark;
+  if (color === undefined) throw new Error(`The editor has no such mark: ${type.name}`);
+  return { type: 'color', attrs: { color } };
 }
 
 export function docFrom({ content }: RichText): Node {

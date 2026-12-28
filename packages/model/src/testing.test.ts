@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { PROTOCOL_VERSION, type ServerMessage } from './protocol.ts';
+import { PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from './protocol.ts';
 import { createSimulation, type BoardSimulation, type SimulatedConnection } from './testing.ts';
 import {
   alice,
@@ -22,10 +22,24 @@ function simulation(): BoardSimulation {
 
 function received(connection: SimulatedConnection): ServerMessage[] {
   const messages: ServerMessage[] = [];
-  for (let next = connection.deliverToBrowser(); next; next = connection.deliverToBrowser()) {
+  for (
+    let next = connection.deliverToBrowser();
+    next !== null;
+    next = connection.deliverToBrowser()
+  ) {
     messages.push(next);
   }
   return messages;
+}
+
+/** A message no type describes, as only a broken or foreign browser sends it. */
+function unknownMessage(): ClientMessage {
+  const hello = {
+    type: 'hello' as const,
+    protocol: PROTOCOL_VERSION,
+    stand: { epoch: '', seq: 0 },
+  };
+  return Object.assign(hello, { type: 'open_text' });
 }
 
 function greet(
@@ -203,7 +217,7 @@ it('with an invalid message should say goodbye', () => {
   const board = simulation();
   const connection = board.connect(0, person());
 
-  connection.send({ type: 'open_text' } as never);
+  connection.send(unknownMessage());
   connection.deliverToServer();
 
   expect(received(connection)).toMatchObject([{ type: 'bye', reason: 'invalid_message' }]);
@@ -232,7 +246,9 @@ it('with a change of the server should tell everybody and answer nobody', () => 
   const board = simulation();
   const connection = board.connect(0, person());
   greet(board, connection);
-  const { createdSeq: _created, changedSeqs: _changed, ...object } = noteObject(note);
+  const { id, kind, props, texts } = noteObject(note);
+  if (kind !== 'note') throw new Error('It is a note');
+  const object = { id, kind, props, texts };
 
   const saved = board.change(0, [{ op: 'put', object }]);
 

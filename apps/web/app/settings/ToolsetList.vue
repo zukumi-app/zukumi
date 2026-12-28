@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { limits, type PreferencesPatch } from '@zukumi/model';
+import { limits } from '@zukumi/model';
+import type { PreferencesPatch } from '@zukumi/model/service';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
-import { isSameChoice, presetNames, presets, toolsFor } from '~/toolbar/chosen-tools';
+import { presetNames, presets, toolsFor } from '~/toolbar/chosen-tools';
+import { isSameChoice } from '~/toolbar/moving-tools';
 import type { SettingValues } from './setting-list';
 
 /** Chooses all tools at once. The present choice can be kept under a name. */
@@ -16,9 +18,9 @@ const current = computed<string[]>(() =>
   toolsFor(preferences.level, preferences.tools).map((tool) => tool.name),
 );
 /** Without a set of the given name. */
-const without = (name: string) =>
+const without = (unwanted: string) =>
   preferences.toolsets
-    .filter((set) => set.name !== name)
+    .filter((set) => set.name !== unwanted)
     .map((set) => ({ name: set.name, tools: [...set.tools] }));
 const isFull = computed(() => preferences.toolsets.length >= limits.ownToolsets);
 const isKnown = computed(() => preferences.toolsets.some((set) => set.name === name.value.trim()));

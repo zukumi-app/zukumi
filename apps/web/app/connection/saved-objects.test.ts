@@ -1,3 +1,4 @@
+import type { RoundSettings, ThreadCreate } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { startThread } from '../comments/routes';
 import { react } from '../notes/routes';
@@ -15,11 +16,13 @@ import {
   whenAllSaved,
   whenSaved,
 } from './saved-objects';
+import { ApiError } from '../api/request';
 
 const [board, note, id] = ['board', 'note', 'id'];
 let isSaved: boolean;
 let isThere: boolean;
 let connection: 'live' | 'waiting';
+const exampleBody: ThreadCreate['body'] = [{ type: 'text', text: 'Yes' }];
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -27,10 +30,10 @@ beforeEach(() => {
   followSaving({
     isUnsaved: (object: string) => object === note && !isSaved,
     view: { get: () => (isThere ? {} : undefined) },
-    get state() {
-      return { connection: { type: connection }, status: isSaved ? 'saved' : null };
+    get state(): { connection: { type: typeof connection }; status: 'saved' | 'saving' } {
+      return { connection: { type: connection }, status: isSaved ? 'saved' : 'saving' };
     },
-  } as never);
+  });
 });
 
 afterEach(() => {
@@ -47,7 +50,7 @@ async function outcomeOf(promise: Promise<unknown>): Promise<unknown> {
   const outcome = Promise.race([
     promise.then(
       () => 'sent',
-      (error: unknown) => (error as { code: string }).code,
+      (error: unknown) => (error instanceof ApiError ? error.code : error),
     ),
     pending,
   ]);
@@ -55,13 +58,24 @@ async function outcomeOf(promise: Promise<unknown>): Promise<unknown> {
   return outcome;
 }
 
-const round = { area: { type: 'frame', frame: note } } as never;
+const round: RoundSettings = {
+  center: { x: 0, y: 0 },
+  area: { type: 'frame', frame: note },
+  durationMs: null,
+  names: 'shown',
+  others: 'sheets',
+  look: null,
+};
 const template = { board, frame: note, name: 'Party', audience: { type: 'personal' } } as const;
 
 it.each([
   [
     'a comment',
-    () => startThread(board, { id, anchor: { type: 'object', object: note } } as never),
+    () =>
+      startThread(board, {
+        ...{ id, comment: id, body: exampleBody },
+        anchor: { type: 'object', object: note },
+      }),
   ],
   ['a reaction', () => react(board, note, 'heart')],
   ['a vote', () => giveVotes(board, id, note, 1)],
@@ -139,6 +153,14 @@ it('with a long wait should say so until the last request has gone', async () =>
   savingChanged();
 
   expect([soon, later, isHoldingBack.value]).toEqual([false, true, false]);
+});
+
+it('BRD-06 AK3: with the board closed before everything is saved should say so to whoever wanted all of it', async () => {
+  const waiting = whenAllSaved();
+
+  followSaving(null);
+
+  expect(await outcomeOf(waiting)).toBe('board_closed');
 });
 
 it('with the board closed should send nothing any more', async () => {

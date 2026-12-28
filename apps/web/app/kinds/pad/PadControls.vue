@@ -5,7 +5,7 @@ import BarButton from '~/look/BarButton.vue';
 import type { Pad } from '~/notes/pads';
 import BarPopover from '~/selection/BarPopover.vue';
 import FormatChoice from '~/selection/FormatChoice.vue';
-import { noteScaleOf, sizeStepOf } from '~/selection/properties';
+import { noteScaleOf, sizeStepOf } from '~/selection/changing-properties';
 import SizeChoice from '~/selection/SizeChoice.vue';
 
 /** What a pad gives away, how much of it, and to whom. Its colour is among those of all kinds. */

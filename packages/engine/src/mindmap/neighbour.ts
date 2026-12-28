@@ -1,7 +1,7 @@
 import type { Id, Point } from '@zukumi/model';
 import { centerOf } from '../geometry.ts';
 import type { SceneView } from '../scene/open-scene.ts';
-import type { SceneObject } from '../scene/scene.ts';
+import type { SceneObject } from '../scene/scene-object.ts';
 
 /**
  * The topic an arrow leads to: the one it belongs to, the nearest one that belongs to it, or its

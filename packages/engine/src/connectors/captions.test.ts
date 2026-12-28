@@ -30,7 +30,7 @@ describe('place of a text', () => {
     ['beside an upright line', upright, 6, { x: -46, y: 100 }],
   ])(
     'OBJ-04 AK19: with a text %s should keep the gap, however wide it is',
-    (_, course, offset, at) => {
+    (...[, course, offset, at]) => {
       expect(centerOf(captionBox(course, { at: 0.25, offset }, look))).toEqual(at);
     },
   );
@@ -44,7 +44,7 @@ describe('place of a text', () => {
     ['down to the left', [-300, 300], -45],
   ] as const)(
     'OBJ-04 AK21: with a line leading %s should turn the text without putting it upside down',
-    (_, end, rotation) => {
+    (...[, end, rotation]) => {
       const course = courseOf(line([0, 0], end));
 
       expect(captionBox(course, { at: 0.5, offset: 0 }, along).rotation).toBeCloseTo(rotation);

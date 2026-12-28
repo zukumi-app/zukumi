@@ -6,13 +6,13 @@ export const BOARD_FONT = tokens.typography.board;
 
 export interface TextMeasure {
   /** Exact width of a run. Line breaks depend on it, so it must not vary between devices. */
-  width(text: string, fontSize: number, face: Face): number;
+  width: (text: string, fontSize: number, face: Face) => number;
   /** Room the document gives the run on this device, up to one layout unit more. */
-  advance(text: string, fontSize: number, face: Face): number;
+  advance: (text: string, fontSize: number, face: Face) => number;
   /** Rounds down to a distance that the document keeps without rounding it again. */
-  snap(distance: number): number;
+  snap: (distance: number) => number;
   /** Distance from the top of a line to its baseline. */
-  baseline(fontSize: number, lineHeight: number): number;
+  baseline: (fontSize: number, lineHeight: number) => number;
   /**
    * Whether the document puts a baseline on a whole device pixel before the text is moved and
    * scaled. Otherwise it is rounded only where the text appears.
@@ -44,7 +44,10 @@ export function lineHeightOf(fontSize: number): number {
 
 /** The writing field uses the same settings, otherwise its widths differ. */
 export function prepareContext(
-  context: CanvasRenderingContext2D,
+  context: Pick<
+    CanvasRenderingContext2D,
+    'font' | 'fontKerning' | 'textBaseline' | 'textRendering'
+  >,
   fontSize: number,
   face: Face = 'regular',
 ): void {
@@ -58,14 +61,21 @@ export function prepareContext(
  * Waits for both files of the board font. Measuring before they are there yields the widths of
  * another font. Style sheets may arrive after the script, and only they declare the font.
  */
-export async function loadBoardFont(document: Document, face: Face = 'regular'): Promise<void> {
+/** The part of a document that knows its fonts. */
+interface FontDocument {
+  readonly readyState: DocumentReadyState;
+  readonly defaultView: EventTarget | null;
+  readonly fonts: { load: (font: string, text: string) => Promise<readonly unknown[]> };
+}
+
+export async function loadBoardFont(document: FontDocument, face: Face = 'regular'): Promise<void> {
   if (document.readyState !== 'complete') {
     await new Promise((resolve) => {
       document.defaultView?.addEventListener('load', resolve, { once: true });
     });
   }
-  const faces = await document.fonts.load(boardFont(16, face), 'a\u0105');
-  if (faces.length < 2) throw new Error('The board font is not declared.');
+  const found = await document.fonts.load(boardFont(16, face), 'a\u0105');
+  if (found.length < 2) throw new Error('The board font is not declared.');
 }
 
 const MOST_CACHED_WIDTHS = 20_000;

@@ -1,19 +1,29 @@
-import { Inject, Injectable } from '@nestjs/common';
-import type { Id, PresenterNote } from '@zukumi/model';
+import { Injectable } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
+import type { PresenterNote } from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
 import type { Database } from '../database/database.ts';
 import { Documents } from '../document/documents.ts';
 import { ProblemException } from '../http/problem.ts';
 import { DATABASE } from '../tokens.ts';
+import { Inject } from '../inject.ts';
 
 /** Notes for presenting. Everybody only ever gets their own. */
 @Injectable()
 export class PresenterNotes {
+  private readonly database: Database;
+  private readonly access: BoardAccess;
+  private readonly documents: Documents;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Documents) private readonly documents: Documents,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(Documents) documents: Documents,
+  ) {
+    this.database = database;
+    this.access = access;
+    this.documents = documents;
+  }
 
   async read(board: Id, person: Id, frame: Id): Promise<PresenterNote> {
     await this.access.require(board, person, 'view');

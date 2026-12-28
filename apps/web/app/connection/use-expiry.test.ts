@@ -2,18 +2,17 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, shallowRef, type EffectScope } from 'vue';
 import { findBoard } from '../api/routes';
 import { dismissNotices, notices } from '../notice/notices';
-import { currentMe } from '../session/session';
+import { signedIn, somebody, boardDetailsOf } from '../session/test-support';
 import { expireKeptWork } from './kept-work';
 import { useExpiry } from './use-expiry';
 
-vi.mock('../session/session', async () => {
-  const { shallowRef: ref } = await import('vue');
-  return { currentMe: ref(null) };
+vi.mock(import('../session/session'), async () => {
+  const { signedIn: currentMe } = await import('../session/test-support');
+  return { currentMe };
 });
 vi.mock('./kept-work');
 vi.mock('../api/routes');
 
-const signedIn = currentMe as unknown as { value: { person: { id: string } } | null };
 const navigateTo = vi.fn();
 const start = Date.UTC(2026, 11, 25);
 let scope: EffectScope;
@@ -32,8 +31,8 @@ beforeEach(() => {
     }),
   }));
   vi.mocked(expireKeptWork).mockResolvedValue([]);
-  vi.mocked(findBoard).mockResolvedValue({} as never);
-  signedIn.value = { person: { id: 'mira' } };
+  vi.mocked(findBoard).mockResolvedValue(boardDetailsOf());
+  signedIn.value = somebody('mira');
   scope = effectScope();
 });
 
@@ -102,7 +101,7 @@ it('ZUS-05: with a board out of reach should offer the next one', async () => {
 
 it('ZUG-03: with somebody else signed in meanwhile should not name the work of the former person', async () => {
   vi.mocked(expireKeptWork).mockImplementation(() => {
-    signedIn.value = { person: { id: 'aylin' } };
+    signedIn.value = somebody('aylin');
     return Promise.resolve(['old']);
   });
 

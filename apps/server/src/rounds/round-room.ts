@@ -26,7 +26,7 @@ export interface RoundRoomContext {
   readonly database: Database;
   readonly notes: HiddenNotes;
   /** Runs something nobody waits for. */
-  inBackground(task: () => Promise<void>): void;
+  inBackground: (task: () => Promise<void>) => void;
 }
 
 /** Keeps a board quiet until the mode is turned off, and gives everybody their own hidden notes. */
@@ -42,10 +42,13 @@ export class RoundRoom implements RoomExtension {
   private isClosed = false;
   private progress: { readonly message: Progress; readonly at: number } | null = null;
 
-  constructor(
-    private readonly room: ExtendedRoom,
-    private readonly context: RoundRoomContext,
-  ) {
+  private readonly room: ExtendedRoom;
+  private readonly context: RoundRoomContext;
+
+  constructor(room: ExtendedRoom, context: RoundRoomContext) {
+    this.room = room;
+    this.context = context;
+
     // Until it is known whether a round is running, nothing may leave the board.
     room.setQuiet(true);
     context.inBackground(() => this.refresh());

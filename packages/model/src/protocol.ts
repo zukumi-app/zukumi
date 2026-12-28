@@ -16,7 +16,8 @@ import {
 import { rightSchema } from './rights.ts';
 import { talkServerMessages } from './talk.ts';
 import { voteServerMessages } from './vote.ts';
-import { workshopClientMessages, workshopServerMessages } from './workshop.ts';
+import { workshopServerMessages } from './workshop.ts';
+import { workshopClientMessages } from './workshop-control.ts';
 
 export const PROTOCOL_VERSION = 5;
 

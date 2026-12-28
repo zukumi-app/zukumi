@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { loadBoardFont } from './measure.ts';
 
 /** Only loading is used. */
-function documentWith(count: number): Document {
+function documentWith(count: number): Parameters<typeof loadBoardFont>[0] {
   const load = () => Promise.resolve(Array.from({ length: count }, () => ({})));
-  return { readyState: 'complete', fonts: { load } } as unknown as Document;
+  return { readyState: 'complete', defaultView: null, fonts: { load } };
 }
 
 describe('board font', () => {

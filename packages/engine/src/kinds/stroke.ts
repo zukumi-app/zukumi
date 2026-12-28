@@ -6,7 +6,7 @@ import {
   type StrokeProps,
 } from '@zukumi/model';
 import { halfWidth } from '../strokes/drawing.ts';
-import { distanceToStroke } from '../strokes/erase.ts';
+import { distanceToStroke } from '../strokes/distance.ts';
 import { ribbonOf } from '../strokes/ribbon.ts';
 import type { ColorName } from './draw-item.ts';
 import { inkName } from './ink-name.ts';

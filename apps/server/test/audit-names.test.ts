@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { auditPageSchema, idSchema, type Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { auditPageSchema } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { AuditTarget, RecordedValue } from '../src/audit/audit-event.ts';
-import type { Client } from './support/client.ts';
+import { idIn, type Client } from './support/client.ts';
 import { acceptLink, createLink } from './support/guests.ts';
 import { accountOf, startServer, type TestServer } from './support/server.ts';
 
@@ -34,7 +35,7 @@ async function create(address: string, body: object): Promise<Id> {
     headers: { 'idempotency-key': randomUUID() },
     body,
   });
-  return idSchema.parse((answer.body as { id: unknown }).id);
+  return idIn(answer);
 }
 
 const createTeam = (name: string): Promise<Id> =>
@@ -77,8 +78,9 @@ it('VWC-01 AK2: with a team, its project, its board and a link in the log should
 
   const names = await namesFor(mira);
 
+  const look = { id: team, name: 'Leihwerk', color: 'ocean', sign: 'leaf' };
   expect(names).toEqual({
-    [team]: { name: 'Leihwerk', isPersonalBoard: false },
+    [team]: { name: 'Leihwerk', isPersonalBoard: false, team: look },
     [project]: { name: 'Umzug', isPersonalBoard: false },
     [board]: { name: 'Quarzgarten', isPersonalBoard: false },
     [link.id]: { name: 'Quarzgarten', isPersonalBoard: false },

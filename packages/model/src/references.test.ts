@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { type DocumentView } from './client/index.ts';
+import type { DocumentView } from './client/index.ts';
 import { standaloneCopies } from './copies.ts';
-import { type ConnectorEnd } from './kinds/connector.ts';
+import type { ConnectorEnd } from './kinds/connector.ts';
 import { withConversion } from './object-changes.ts';
-import { type BoardObject } from './objects.ts';
+import type { BoardObject } from './objects.ts';
 import { deleteOperations } from './references.ts';
 import { acceptedBy } from './test-support/applying.ts';
 import { noteObject, objectOf, shapeObject, testId } from './test-support/factories.ts';

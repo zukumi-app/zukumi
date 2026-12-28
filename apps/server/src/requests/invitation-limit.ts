@@ -1,10 +1,11 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { Id } from '@zukumi/model';
 import { sql } from 'kysely';
 import type { Clock } from '../clock.ts';
 import type { Database } from '../database/database.ts';
 import { ProblemException } from '../http/problem.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
+import { Inject } from '../inject.ts';
 
 const invitationsPerHour = 100;
 const notFoundPerHour = 20;
@@ -15,10 +16,13 @@ const notFoundPerHour = 20;
  */
 @Injectable()
 export class InvitationLimit {
-  constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-  ) {}
+  private readonly database: Database;
+  private readonly clock: Clock;
+
+  constructor(@Inject(DATABASE) database: Database, @Inject(CLOCK) clock: Clock) {
+    this.database = database;
+    this.clock = clock;
+  }
 
   /**
    * Every invitation counts as one that finds nobody until the opposite is certain. So many at the same

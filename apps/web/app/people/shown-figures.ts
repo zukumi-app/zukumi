@@ -1,5 +1,6 @@
 import type { Engine } from '@zukumi/engine';
-import { type DocumentView, type Id, type PersonRef, isAssignable } from '@zukumi/model';
+import { type DocumentView, type Id, isAssignable } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { figuresByPerson } from './figures-by-person';
 
 export type Shown = NonNullable<Parameters<Engine['update']>[0]['figures']>;
@@ -36,7 +37,7 @@ export function shownFigures(
   view: DocumentView,
   present: readonly PersonRef[],
   find: (account: Id) => PersonRef | null,
-  words: { name(person: PersonRef): string; readonly away: string },
+  words: { name: (person: PersonRef) => string; readonly away: string },
 ): Shown {
   const here = new Map(present.map((person) => [person.id, person]));
   const accounts = new Set([

@@ -1,16 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
-import { idSchema, limits, type Id, type Page, type TrashedBoard } from '@zukumi/model';
+import { Injectable } from '@nestjs/common';
+import { idSchema, limits, type Id } from '@zukumi/model';
+import type { Page, TrashedBoard } from '@zukumi/model/service';
 import { z } from 'zod';
 import { BoardAccess } from '../access/board-access.ts';
 import { AuditLog } from '../audit/audit-log.ts';
 import type { Clock } from '../clock.ts';
+import { isBehind } from '../database/behind.ts';
 import type { Database } from '../database/database.ts';
 import { recordEvent } from '../events/record-event.ts';
 import { decodeCursor, toPage } from '../http/cursor.ts';
 import { ProblemException } from '../http/problem.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { known, placesOf } from '../workspace/places.ts';
+import { Inject } from '../inject.ts';
 
 const dayMs = 24 * 60 * 60 * 1000;
 
@@ -22,16 +25,27 @@ const positionSchema = z.object({
 /** Boards nobody can open any more, until somebody brings them back or they are deleted for good. */
 @Injectable()
 export class Trash {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly auditLog: AuditLog;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(AuditLog) private readonly auditLog: AuditLog,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(CLOCK) clock: Clock,
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(AuditLog) auditLog: AuditLog,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.auditLog = auditLog;
+  }
 
   /** Last thrown away first. */
   async list(account: Id, cursor: string | undefined): Promise<Page<TrashedBoard>> {
     const after = decodeCursor(positionSchema, cursor);
+    const position = after === null ? null : { at: after.trashedAt, id: after.id };
     const rows = await this.database
       .selectFrom('board')
       .innerJoin('organization', 'organization.id', 'board.organization_id')
@@ -52,17 +66,7 @@ export class Trash {
           .as('isErasing'),
       ])
       .where((builder) => this.access.isRestorable(builder, account))
-      .$if(after !== null, (query) =>
-        query.where((builder) =>
-          builder.or([
-            builder('board.trashed_at', '<', after?.trashedAt ?? null),
-            builder.and([
-              builder('board.trashed_at', '=', after?.trashedAt ?? null),
-              builder('board.id', '>', after?.id ?? ''),
-            ]),
-          ]),
-        ),
-      )
+      .where(isBehind(position, 'board.trashed_at', 'board.id'))
       .orderBy('board.trashed_at', 'desc')
       .orderBy('board.id')
       .limit(limits.itemsPerPage + 1)
@@ -75,13 +79,13 @@ export class Trash {
     return toPage(
       rows,
       limits.itemsPerPage,
-      ({ id, name, trashDays, trashedAt, isErasing }) => ({
+      ({ id, name, trashDays, trashedAt, isErasing: erasing }) => ({
         id,
         name,
         place: known(places, id),
         trashedAt: trashedAt.toISOString(),
         deletionAt: new Date(trashedAt.getTime() + trashDays * dayMs).toISOString(),
-        isErasing,
+        isErasing: erasing,
       }),
       ({ id, trashedAt }) => ({ id, trashedAt }),
     );
@@ -100,14 +104,13 @@ export class Trash {
     await this.access.changeAccess(
       board,
       account,
-      'delete_board',
+      { action: 'delete_board', shelf: 'in_trash' },
       async (transaction) => {
         if (await isErasing(transaction, board)) throw new ProblemException('not_found');
         await setTrashed(transaction, board, null);
         const origin = { by: account, at: this.clock.now() };
         await recordEvent(transaction, board, { kind: 'taken_from_trash' }, origin);
       },
-      'in_trash',
     );
   }
 
@@ -116,7 +119,7 @@ export class Trash {
     await this.access.change(
       board,
       account,
-      'delete_board',
+      { action: 'delete_board', shelf: 'in_trash' },
       async (transaction) => {
         const stored = await transaction
           .selectFrom('board')
@@ -142,7 +145,6 @@ export class Trash {
           target: { type: 'board', id: board },
         });
       },
-      'in_trash',
     );
   }
 }

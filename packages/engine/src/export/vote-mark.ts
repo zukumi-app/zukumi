@@ -3,7 +3,7 @@ import type { BoardObject, Rect } from '@zukumi/model';
 import { insetOn } from '../board/badge-place.ts';
 import type { DrawGroup, DrawItem } from '../kinds/draw-item.ts';
 import { roundedPath } from '../kinds/paths.ts';
-import type { TextTools } from '../scene/scene.ts';
+import type { TextTools } from '../scene/scene-object.ts';
 import { fixedSize, layoutText, plainParagraph } from '../text/index.ts';
 
 const HEIGHT = 24;

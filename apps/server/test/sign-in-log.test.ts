@@ -1,3 +1,4 @@
+import { problemSchema } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { repeat } from './support/batches.ts';
@@ -110,7 +111,7 @@ it('VWC-01 AK1: with a blocked account should record whose it is and answer as f
   // Every request has an id of its own, whoever it is about.
   const [blocked, unknown] = answers.map(({ status, body }) => ({
     status,
-    body: { ...(body as object), requestId: null },
+    body: { ...problemSchema.parse(body), requestId: null },
   }));
   expect(blocked).toEqual(unknown);
   expect(await eventsInLog()).toEqual(

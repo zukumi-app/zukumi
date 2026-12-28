@@ -15,8 +15,9 @@ import {
 } from '../../../../packages/engine/src/text/index.ts';
 import type { StyledRun } from '../../../../packages/engine/src/text/styled.ts';
 import type { TextCase } from '../cases.ts';
-import { createField, inks, type WritingField } from './field.ts';
+import { createField, inkOf, type WritingField } from './field.ts';
 import { type Area, inkWithin, readInk, shiftBetween } from './ink.ts';
+import { createListBench, type ListBench } from './lists.ts';
 import { readableLines, seenLines } from './lines.ts';
 
 const boxes: Readonly<Record<TextCase['box'], TextBox>> = {
@@ -57,30 +58,32 @@ export interface TypingReport {
 }
 
 export interface Bench {
-  show(textCase: TextCase, zoom: number): Promise<Geometry>;
-  only(layer: 'field' | 'canvas'): void;
+  show: (textCase: TextCase, zoom: number) => Promise<Geometry>;
+  only: (layer: 'field' | 'canvas') => void;
   /** The part of the page that holds the whole text. */
-  stage(): { x: number; y: number; width: number; height: number };
-  comparePixels(field: string, canvas: string): Promise<PixelDifference>;
-  redrawShifted(x: number, y: number): void;
-  typingReport(): TypingReport;
-  fieldLines(): string[];
+  stage: () => { x: number; y: number; width: number; height: number };
+  comparePixels: (field: string, canvas: string) => Promise<PixelDifference>;
+  redrawShifted: (x: number, y: number) => void;
+  typingReport: () => TypingReport;
+  fieldLines: () => string[];
   /** Puts the text cursor there, as a click would. */
-  placeCursor(paragraph: number, offset: number): void;
-  cursor(): { paragraph: number; offset: number; left: number; top: number };
-  timeLayouts(texts: readonly string[]): number;
+  placeCursor: (paragraph: number, offset: number) => void;
+  cursor: () => { paragraph: number; offset: number; left: number; top: number };
+  timeLayouts: (texts: readonly string[]) => number;
 }
 
 declare global {
   interface Window {
     bench: Bench;
+    lists: ListBench;
   }
 }
 
 const host = document.querySelector<HTMLElement>('#host');
 const canvas = document.querySelector<HTMLCanvasElement>('#canvas');
-const context = canvas?.getContext('2d');
-if (host === null || canvas === null || !context) throw new Error('The page is incomplete.');
+const context = canvas?.getContext('2d') ?? null;
+if (host === null || canvas === null || context === null)
+  throw new Error('The page is incomplete.');
 
 await loadBoardFont(document);
 await document.fonts.load('italic 450 16px Figtree', 'a\u0105');
@@ -120,7 +123,7 @@ function stage(): { x: number; y: number; width: number; height: number } {
 
 function draw(shiftX = 0, shiftY = 0): void {
   const { field: writing, box, zoom } = current();
-  if (!canvas || !context) return;
+  if (canvas === null || context === null) return;
   const ratio = window.devicePixelRatio;
   const { width, height } = stage();
   canvas.width = width * ratio;
@@ -154,7 +157,7 @@ function draw(shiftX = 0, shiftY = 0): void {
     boxWidth: box.width,
     pixelRatio: ratio,
     measure,
-    inkOf: (color) => inks[color as keyof typeof inks],
+    inkOf,
     hasLetters: true,
   });
 }
@@ -245,6 +248,10 @@ function hyphenShown(root: HTMLElement, line: number, count: number): boolean {
   return end !== null && getComputedStyle(end, '::after').content.startsWith('"-');
 }
 
+const listHost = document.createElement('div');
+document.body.append(listHost);
+window.lists = createListBench(listHost);
+
 window.bench = {
   async show(textCase, zoom) {
     field?.view.destroy();
@@ -304,7 +311,7 @@ window.bench = {
     const lineHeight = ratio * zoom * layout.lineHeight;
     const reach = Math.min(4, Math.floor(lineHeight / 2));
     const shifts = (parts: readonly Area[], axis: 'x' | 'y'): number[] =>
-      parts.map((area) => shiftBetween(first, second, area, axis, reach));
+      parts.map((area) => shiftBetween(first, second, { area, axis, reach }));
     return {
       farthestX: farthest(shifts(areas.flatMap(windowsOf), 'x')) / ratio,
       farthestY: farthest(shifts(areas.map(grown), 'y')) / ratio,
@@ -328,10 +335,10 @@ window.bench = {
 function checkAfterTyping(): void {
   // Until an input method is done, the engine does not know the text yet.
   if (current().field.view.composing) return;
-  const { engineLines, fieldLines, farthestEdge } = geometry();
-  if (engineLines.join('\n') !== fieldLines.join('\n') || farthestEdge > 0.5) {
+  const { engineLines, fieldLines: written, farthestEdge } = geometry();
+  if (engineLines.join('\n') !== written.join('\n') || farthestEdge > 0.5) {
     mismatches.push(
-      `${engineLines.join(' / ')} <> ${fieldLines.join(' / ')} (${farthestEdge.toFixed(2)})`,
+      `${engineLines.join(' / ')} <> ${written.join(' / ')} (${farthestEdge.toFixed(2)})`,
     );
   }
 }

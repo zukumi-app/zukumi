@@ -4,6 +4,7 @@ import PanelHead from '~/look/PanelHead.vue';
 /** Frame around the choices for several notes. The board shows what would happen. */
 const { title, canApply } = defineProps<{ title: string; canApply: boolean }>();
 const emit = defineEmits<{ apply: []; close: [] }>();
+defineSlots<{ default?: () => unknown; actions?: () => unknown }>();
 const text = useText();
 
 /** Enter in the last field and the button must not apply twice. Taken back if applying has failed. */

@@ -2,7 +2,7 @@ import type { TextKey } from './useText';
 import { isMac } from '../keyboard/platform';
 import type { CommandName } from '../commands';
 import type { KeyCap } from '../look/key-cap';
-import { announcedKeys, shownKeys, systemKey } from '../keyboard/shortcuts';
+import { announcedKeys, shownKeys, systemKey } from '../keyboard/shown-shortcuts';
 import { ownKeys } from '../session/session';
 
 type KeyText = Extract<TextKey, `keys.${string}`>;

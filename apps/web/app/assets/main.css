@@ -4,19 +4,30 @@
 /* Removes the default palette, so that utilities only offer token colours. */
 @theme {
   --color-*: initial;
-  --font-sans: var(--sr-typography-body-font-family), sans-serif;
+  --font-sans: var(--zk-typography-body-font-family), sans-serif;
 }
 
 @import '@nuxt/ui';
 @import '@zukumi/design/tokens.css';
 @import '@zukumi/design/tailwind.css';
 
+/* Somebody with a pointer may want targets as large as for a finger. */
+@custom-variant pointer-coarse {
+  @media (pointer: coarse) {
+    @slot;
+  }
+
+  :root.larger-targets & {
+    @slot;
+  }
+}
+
 /* The component library uses its own names for sizes and colours. All of them lead to tokens. */
 @theme inline {
-  --text-xs: var(--sr-typography-tiny-font-size);
-  --text-sm: var(--sr-typography-small-font-size);
-  --text-base: var(--sr-typography-body-font-size);
-  --text-lg: var(--sr-typography-title-font-size);
+  --text-xs: var(--zk-typography-tiny-font-size);
+  --text-sm: var(--zk-typography-small-font-size);
+  --text-base: var(--zk-typography-body-font-size);
+  --text-lg: var(--zk-typography-title-font-size);
   --shadow-sm: var(--shadow-on);
   --shadow-lg: var(--shadow-above);
   --shadow-xl: var(--shadow-far-above);
@@ -24,54 +35,87 @@
 
 :root {
   /* Something that lies on a surface, and something above it. */
-  --shadow-on: 0 1px 2px var(--sr-color-shadow-near);
-  --shadow-above: var(--shadow-on), 0 10px 30px var(--sr-color-shadow-far);
-  --shadow-far-above: 0 20px 60px var(--sr-color-shadow-far);
+  --shadow-on: 0 1px 2px var(--zk-color-shadow-near);
+  --shadow-above: var(--shadow-on), 0 10px 30px var(--zk-color-shadow-far);
+  --shadow-far-above: 0 20px 60px var(--zk-color-shadow-far);
 
-  --ui-primary: var(--sr-color-fill);
-  --ui-secondary: var(--sr-color-ink-soft);
-  --ui-success: var(--sr-color-success);
-  --ui-info: var(--sr-color-focus);
-  --ui-warning: var(--sr-color-warning);
-  --ui-error: var(--sr-color-danger);
+  --ui-primary: var(--zk-color-fill);
+  --ui-secondary: var(--zk-color-ink-soft);
+  --ui-success: var(--zk-color-success);
+  --ui-info: var(--zk-color-focus);
+  --ui-warning: var(--zk-color-warning);
+  --ui-error: var(--zk-color-danger);
 
-  --ui-text-dimmed: var(--sr-color-ink-soft);
-  --ui-text-muted: var(--sr-color-ink-soft);
-  --ui-text-toned: var(--sr-color-ink);
-  --ui-text: var(--sr-color-ink);
-  --ui-text-highlighted: var(--sr-color-ink);
-  --ui-text-inverted: var(--sr-color-on-fill);
+  --ui-text-dimmed: var(--zk-color-ink-soft);
+  --ui-text-muted: var(--zk-color-ink-soft);
+  --ui-text-toned: var(--zk-color-ink);
+  --ui-text: var(--zk-color-ink);
+  --ui-text-highlighted: var(--zk-color-ink);
+  --ui-text-inverted: var(--zk-color-on-fill);
 
-  --ui-bg: var(--sr-color-raised);
-  --ui-bg-muted: var(--sr-color-sunken);
-  --ui-bg-elevated: var(--sr-color-hover);
-  --ui-bg-accented: var(--sr-color-hover);
-  --ui-bg-inverted: var(--sr-color-fill);
+  --ui-bg: var(--zk-color-raised);
+  --ui-bg-muted: var(--zk-color-sunken);
+  --ui-bg-elevated: var(--zk-color-hover);
+  --ui-bg-accented: var(--zk-color-hover);
+  --ui-bg-inverted: var(--zk-color-fill);
 
-  --ui-border: var(--sr-color-line);
-  --ui-border-muted: var(--sr-color-line);
-  --ui-border-accented: var(--sr-color-edge);
-  --ui-border-inverted: var(--sr-color-ink);
+  --ui-border: var(--zk-color-line);
+  --ui-border-muted: var(--zk-color-line);
+  --ui-border-accented: var(--zk-color-edge);
+  --ui-border-inverted: var(--zk-color-ink);
 }
 
 /* A shadow alone does not set one dark surface off from another. */
 .dark {
   --shadow-above:
-    var(--shadow-on), 0 10px 30px var(--sr-color-shadow-far), 0 0 0 1px var(--sr-color-line);
+    var(--shadow-on), 0 10px 30px var(--zk-color-shadow-far), 0 0 0 1px var(--zk-color-line);
+}
+
+/* Extras that a person switches on. What everybody needs applies without them. */
+:root.larger-text {
+  --zk-typography-display-font-size: 38px;
+  --zk-typography-title-font-size: 23px;
+  --zk-typography-body-font-size: 19px;
+  --zk-typography-label-font-size: 19px;
+  --zk-typography-small-font-size: 17px;
+  --zk-typography-tiny-font-size: 15px;
+}
+
+:root.stronger-contrast {
+  --zk-color-edge: var(--zk-color-ink);
+  --zk-color-ink-soft: var(--zk-color-ink);
+  --zk-color-line: var(--zk-color-frame-line);
+}
+
+.stronger-contrast :focus-visible {
+  outline-width: 4px;
+}
+
+/*
+ * Those with a role are small signs within a line that is large enough. What lies on the canvas keeps
+ * to the places of the objects.
+ */
+.larger-targets button:not([role], [data-area='canvas'] *) {
+  min-block-size: 44px;
+  min-inline-size: 44px;
 }
 
 @media (width < 820px) {
   :root {
-    --sr-typography-display-font-size: 26px;
+    --zk-typography-display-font-size: 26px;
+  }
+
+  :root.larger-text {
+    --zk-typography-display-font-size: 30px;
   }
 }
 
 body {
-  background: var(--sr-color-ground);
-  color: var(--sr-color-ink);
-  font-size: var(--sr-typography-body-font-size);
-  font-weight: var(--sr-typography-body-font-weight);
-  line-height: var(--sr-typography-body-line-height);
+  background: var(--zk-color-ground);
+  color: var(--zk-color-ink);
+  font-size: var(--zk-typography-body-font-size);
+  font-weight: var(--zk-typography-body-font-weight);
+  line-height: var(--zk-typography-body-line-height);
 }
 
 /* Browsers draw it in a colour of their own. */
@@ -81,9 +125,68 @@ body {
 
 /* Tools and panels lie above the board, never against its edge. */
 .floating {
-  border-radius: var(--sr-rounded-lg);
-  background: var(--sr-color-raised);
+  border-radius: var(--zk-rounded-lg);
+  background: var(--zk-color-raised);
   box-shadow: var(--shadow-above);
+}
+
+/* Toolbar and view share one size, chosen by the person. Every size keeps the same proportions. */
+.sized-bar {
+  --least: 24px;
+  --bar-padding: var(--zk-component-toolbar-padding);
+  --bar-gap: var(--zk-component-toolbar-gap);
+  --bar-icon: var(--zk-component-toolbar-icon);
+  --bar-tool: var(--zk-component-toolbar-tool);
+  --bar-control: var(--zk-component-toolbar-control);
+  --bar-handle: var(--zk-component-toolbar-handle);
+  --tool-height: var(--zk-component-tool-button-height);
+  --tool-width: var(--zk-component-tool-button-width);
+
+  padding: var(--bar-padding);
+  gap: var(--bar-gap);
+}
+
+.sized-bar.small {
+  --bar-padding: var(--zk-component-toolbar-small-padding);
+  --bar-gap: var(--zk-component-toolbar-small-gap);
+  --bar-icon: var(--zk-component-toolbar-small-icon);
+  --bar-tool: var(--zk-component-toolbar-small-tool);
+  --bar-control: var(--zk-component-toolbar-small-control);
+  --bar-handle: var(--zk-component-toolbar-small-handle);
+  --tool-height: var(--zk-component-tool-button-small-height);
+  --tool-width: var(--zk-component-tool-button-small-width);
+}
+
+.sized-bar.large {
+  --bar-padding: var(--zk-component-toolbar-large-padding);
+  --bar-gap: var(--zk-component-toolbar-large-gap);
+  --bar-icon: var(--zk-component-toolbar-large-icon);
+  --bar-tool: var(--zk-component-toolbar-large-tool);
+  --bar-control: var(--zk-component-toolbar-large-control);
+  --bar-handle: var(--zk-component-toolbar-large-handle);
+  --tool-height: var(--zk-component-tool-button-large-height);
+  --tool-width: var(--zk-component-tool-button-large-width);
+}
+
+.sized-bar.nameless {
+  --tool-height: var(--bar-tool);
+  --tool-width: var(--bar-tool);
+}
+
+.sized-bar svg {
+  block-size: var(--bar-icon);
+  inline-size: var(--bar-icon);
+}
+
+/* The line stays as strong as in every other icon. */
+.sized-bar path {
+  vector-effect: non-scaling-stroke;
+}
+
+@media (pointer: coarse) {
+  .sized-bar {
+    --least: 44px;
+  }
 }
 
 @media (forced-colors: active) {
@@ -123,7 +226,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--sr-color-focus);
+  outline: 2px solid var(--zk-color-focus);
   outline-offset: 2px;
 }
 
@@ -169,10 +272,10 @@ body {
 .writing-field {
   position: absolute;
   box-sizing: border-box;
-  font-family: var(--sr-typography-board-font-family);
+  font-family: var(--zk-typography-board-font-family);
   font-kerning: normal;
   font-synthesis: none;
-  font-weight: var(--sr-typography-board-font-weight);
+  font-weight: var(--zk-typography-board-font-weight);
   inset-block-start: 0;
   left: 0;
   letter-spacing: normal;
@@ -205,7 +308,7 @@ body {
 
 /* Lines below and through letters are drawn by the canvas, browsers place them differently. */
 .writing-field strong {
-  font-weight: var(--sr-typography-board-bold-weight);
+  font-weight: var(--zk-typography-board-bold-weight);
 }
 
 .writing-field em {
@@ -220,7 +323,7 @@ body {
 /* The canvas draws emoji in the look of the plain text, too. */
 .writing-field .picture {
   font-style: normal;
-  font-weight: var(--sr-typography-board-font-weight);
+  font-weight: var(--zk-typography-board-font-weight);
 }
 
 /* Only the canvas reacts to the pointer until the first character arrives. */
@@ -267,19 +370,19 @@ body {
 }
 
 /* Marker lines in drawings let through the text below them, like on the board. */
-.sr-marker {
+.zk-marker {
   mix-blend-mode: darken;
 }
 
-.sr-marker-shine {
+.zk-marker-shine {
   display: none;
 }
 
-.dark .sr-marker {
+.dark .zk-marker {
   fill-opacity: 0.7;
 }
 
-.dark .sr-marker-shine {
+.dark .zk-marker-shine {
   display: inline;
   filter: brightness(0.28);
   mix-blend-mode: lighten;

@@ -1,4 +1,5 @@
-import type { AgendaStep, Id, ModerationMode } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { AgendaStep, ModerationMode } from '@zukumi/model/service';
 import type { Selectable, Updateable } from 'kysely';
 import type { Database } from '../database/database.ts';
 import type { WorkshopTables } from './tables.ts';

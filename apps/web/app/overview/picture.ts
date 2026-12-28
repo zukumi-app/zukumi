@@ -1,5 +1,5 @@
 import type { BoardObject, Id, Rect } from '@zukumi/model';
-import { loadPreview } from '../api/board-content';
+import { loadPreview } from '../api/board-preview';
 import { outlineIn } from '../shapes/outline';
 import { previewItems, previewView, type PreviewItem } from './preview';
 

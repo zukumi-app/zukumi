@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { kinds, type Id, type Operation, type Preferences } from '@zukumi/model';
+import { kinds, type Id, type Operation } from '@zukumi/model';
+import { accessRequestsSchema, meSchema } from '@zukumi/model/service';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { Documents } from '../src/document/documents.ts';
 import { newNote, transaction } from './support/changes.ts';
@@ -113,8 +114,8 @@ const causes = {
     await aylin.request('DELETE', `/api/boards/${board}/access/${accountOf('jonas')}`);
     await jonas.request('POST', '/api/access-requests', { body: { board } });
     const path = `/api/boards/${board}/access-requests`;
-    const { body } = await aylin.request('GET', path);
-    const [request] = (body as { requests: { id: Id }[] }).requests;
+    const { requests } = await aylin.get(path, accessRequestsSchema);
+    const [request] = requests;
     await aylin.request('POST', `/api/access-requests/${request?.id ?? ''}/answer`, {
       body: { right: 'view' },
     });
@@ -125,8 +126,8 @@ it.each(Object.entries(causes))(
   'ZUS-08 AK3: with the kind "%s" switched off should tell nothing of it, and again once it is on',
   async (kind, cause) => {
     const choose = async (isOn: boolean) => {
-      const { body } = await jonas.request('GET', '/api/me');
-      const { notifications } = (body as { preferences: Preferences }).preferences;
+      const { preferences } = await jonas.get('/api/me', meSchema);
+      const { notifications } = preferences;
       await jonas.request('PATCH', '/api/me/preferences', {
         body: { notifications: { ...notifications, [kind]: isOn } },
       });

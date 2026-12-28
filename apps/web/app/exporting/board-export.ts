@@ -7,11 +7,12 @@ import type {
   Sheet,
 } from '@zukumi/engine/export';
 import type { BoardObject, DocumentView, Id, Language } from '@zukumi/model';
+import type * as engineModule from '@zukumi/engine/export';
 import type { Format, Look } from './choices';
 import { embeddedFonts } from './embedded-fonts';
 import { pictureAddress } from './picture-address';
 
-type Engine = typeof import('@zukumi/engine/export');
+type Engine = typeof engineModule;
 
 export interface ExportSource {
   /** Everything this person sees, and nothing else. */
@@ -19,17 +20,19 @@ export interface ExportSource {
   readonly name: string;
   /** Of the texts on the board. */
   readonly language: Language;
-  personName(account: Id): string | null;
+  personName: (account: Id) => string | null;
   /** Results of a vote that has ended. */
   readonly votes: ReadonlyMap<Id, VoteResult>;
   /** What people hear in place of an object without text. */
-  describe(object: BoardObject): { text: string; language: Language } | null;
-  loadPicture(media: Id): Promise<ImageBitmap>;
+  describe: (object: BoardObject) => { text: string; language: Language } | null;
+  loadPicture: (media: Id) => Promise<ImageBitmap>;
   /** The words on the board as a table, for objects in reading order. */
-  writeTable(objects: readonly BoardObject[]): string;
-  onError(error: unknown): void;
+  writeTable: (objects: readonly BoardObject[]) => string;
+  onError: (error: unknown) => void;
 }
 
+/** More objects take longer to draw than a page may stand still. */
+const fewObjects = 500;
 /** Without a connection a picture would never arrive. */
 const LONGEST_WAIT = 15_000;
 
@@ -41,7 +44,11 @@ export class BoardExport {
   readonly #tools: Omit<CanvasTools, 'images'>;
   readonly #probe: HTMLElement;
   readonly #images = new Map<Id, ImageBitmap | null>();
+  /** Missing pictures whose loading has come to an end, so that asking again can help. */
+  readonly #lost = new Set<Id>();
   readonly #drawings = new Map<string, Promise<Drawing | null>>();
+  #previews = 0;
+  #isClosed = false;
 
   private constructor(
     engine: Engine,
@@ -105,20 +112,40 @@ export class BoardExport {
       .length;
   }
 
-  preview(canvas: HTMLCanvasElement, drawing: Drawing, look: Look, room: number): void {
+  /** Fills the canvas at once, or with many objects when all of them are drawn. */
+  async preview(
+    canvas: HTMLCanvasElement,
+    drawing: Drawing,
+    look: Look,
+    room: number,
+  ): Promise<void> {
+    this.#previews += 1;
+    const number = this.#previews;
     const { width, height } = drawing.view;
     const scale = (room * devicePixelRatio) / Math.max(width, height);
-    this.#engine.drawOn(
-      canvas,
-      drawing,
-      {
-        ...look,
-        width: Math.max(1, Math.round(width * scale)),
-        height: Math.max(1, Math.round(height * scale)),
-        scale,
-      },
-      this.#canvasTools,
-    );
+    const options = {
+      ...look,
+      width: Math.max(1, Math.round(width * scale)),
+      height: Math.max(1, Math.round(height * scale)),
+      scale,
+    };
+    if (drawing.groups.length <= fewObjects) {
+      this.#engine.drawOn(canvas, drawing, options, this.#canvasTools);
+      return;
+    }
+    const hidden = document.createElement('canvas');
+    try {
+      await this.#engine.drawInTurns(hidden, drawing, options, this.#canvasTools);
+    } catch (error) {
+      // Closing takes the pictures away from a preview nobody looks at any more.
+      if (this.#isClosed) return;
+      throw error;
+    }
+    // The person may have chosen something else meanwhile.
+    if (this.#isClosed || number !== this.#previews) return;
+    canvas.width = options.width;
+    canvas.height = options.height;
+    canvas.getContext('2d')?.drawImage(hidden, 0, 0);
   }
 
   smallestText(drawings: readonly Drawing[]): number | null {
@@ -182,6 +209,7 @@ export class BoardExport {
   }
 
   close(): void {
+    this.#isClosed = true;
     this.#probe.remove();
     for (const image of this.#images.values()) image?.close();
     this.#images.clear();
@@ -212,18 +240,20 @@ export class BoardExport {
   }
 
   async #load(media: Id): Promise<void> {
-    if (this.#images.has(media)) return;
+    if (this.#images.has(media) && !this.#lost.delete(media)) return;
     const loading = this.#source.loadPicture(media);
     const image = await Promise.race([loading, afterWaiting()]).catch(() => null);
     this.#images.set(media, image);
-    // What arrives too late is of no use any more.
+    // What arrives too late is freed. The next drawing finds it nearby.
     if (image === null)
-      void loading.then(
-        (late) => {
-          late.close();
-        },
-        () => undefined,
-      );
+      void loading
+        .then(
+          (late) => {
+            late.close();
+          },
+          () => undefined,
+        )
+        .then(() => this.#lost.add(media));
   }
 }
 

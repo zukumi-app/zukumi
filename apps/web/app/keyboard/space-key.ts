@@ -2,10 +2,10 @@ const tapTime = 250;
 const modifiers = ['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock', 'Fn'];
 
 export interface SpaceHandlers {
-  hold(on: boolean): void;
-  tap(extend: boolean): void;
+  hold: (on: boolean) => void;
+  tap: (extend: boolean) => void;
   /** Writes a space in the field that is ready. */
-  write(): void;
+  write: () => void;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { completePreferences } from '@zukumi/model';
+import { completePreferences } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { rememberChoice } from './remember-choice';
 

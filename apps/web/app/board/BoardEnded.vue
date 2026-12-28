@@ -6,11 +6,7 @@ import { isLinkGuest } from '~/joining/link-guest';
 import { signInBeside } from '~/session/renew';
 
 /** Lies over a board that no longer gets news. What has not been saved stays on this device. */
-const {
-  reason,
-  owner,
-  isVisit = false,
-} = defineProps<{
+const { reason, owner, isVisit } = defineProps<{
   reason: FinalReason;
   owner: string;
   /** The administration was here for a reason, which counts for an hour. */

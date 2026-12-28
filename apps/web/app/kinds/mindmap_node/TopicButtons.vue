@@ -22,9 +22,9 @@ const size = usePlusSize();
 
 const buttons = computed(() => {
   const sides = growingSides(topic, view);
-  const covered = [...obstacles, ...topics.value];
+  const room = { size: size.value, canvas, obstacles: [...obstacles, ...topics.value] };
   return sides.flatMap((side) => {
-    const place = placeTopicButton(bounds, side, size.value, canvas, covered);
+    const place = placeTopicButton(bounds, side, room);
     const label = text(sides.length === 1 ? 'mindmap.child' : `mindmap.childOn.${side}`);
     return place === null ? [] : { side, label, ...place };
   });

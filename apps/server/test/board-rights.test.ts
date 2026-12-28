@@ -4,7 +4,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import * as model from '@zukumi/model';
+import * as contents from '@zukumi/model';
+import * as service from '@zukumi/model/service';
 import { afterAll, beforeAll, beforeEach, expect, inject, it } from 'vitest';
 import { z } from 'zod';
 import { createApp } from '../src/app.ts';
@@ -18,6 +19,8 @@ import {
 import type { Answer } from './support/client.ts';
 import { Club, isAllowed, withRights, type Standing } from './support/club.ts';
 import { accountOf, startServer, type TestServer } from './support/server.ts';
+
+const model = { ...contents, ...service };
 
 const minute = 60_000;
 const reasonRoute = 'POST /api/boards/:board/reason';
@@ -50,10 +53,14 @@ async function answerFor(
 ): Promise<{ answer: PlainAnswer; toMissing: () => Promise<PlainAnswer> }> {
   const { place, parts } = await club.placeFor(standing, request.prepare);
   const { owner, board, asker } = place;
-  if (request.inTrash) await owner.request('POST', `/api/boards/${board}/trash`);
+  if (request.inTrash === true) await owner.request('POST', `/api/boards/${board}/trash`);
   return {
-    answer: await send(asker, route, request, place, parts),
-    toMissing: () => send(asker, route, request, { ...place, board: randomUUID() }, parts),
+    answer: await send(asker, route, request, { place, parts }),
+    toMissing: () =>
+      send(asker, route, request, {
+        place: { ...place, board: randomUUID() },
+        parts,
+      }),
   };
 }
 
@@ -89,6 +96,7 @@ async function registeredRoutes(): Promise<string[]> {
     busUrl: inject('busUrl'),
     publicOrigin: new URL('http://127.0.0.1'),
     requestsPerMinute: 300,
+    settingsKey: Buffer.alloc(32),
     mediaDirectory: directory,
     webRoot: pathToFileURL(`${directory}/`),
   });
@@ -123,6 +131,14 @@ const namedInBody: Readonly<Record<string, (board: string) => Promise<Answer>>> 
       headers: { 'idempotency-key': randomUUID() },
       body: { board, frame: null, name: 'Plans', audience: { type: 'personal' } },
     }),
+  placeOfBoardsSchema: async (board) => {
+    const answer = await club.member.request('POST', '/api/boards/place/preview', {
+      body: { boards: [board], place: { type: 'personal' } },
+    });
+    // The answer repeats the ids from the request, which differ here.
+    const { previews } = model.placePreviewsSchema.parse(answer.body);
+    return { ...answer, body: previews.map(({ preview }) => preview) };
+  },
   // Only possible with a blocked account. The board belongs to somebody else.
   handoverSchema: async (board) => {
     const account = `/api/organization/accounts/${accountOf('jonas')}`;
@@ -203,7 +219,7 @@ it.each(everyRequest)(
 
     const { forVisit, beforeReason } = request;
     expect([outcomeOf(before.answer), outcomeOf(during.answer)]).toEqual([
-      beforeReason ? granted(request) : [403, 'reason_needed'],
+      beforeReason === true ? granted(request) : [403, 'reason_needed'],
       (forVisit ?? isAllowed('visit', request)) ? granted(request) : refused(request),
     ]);
   },

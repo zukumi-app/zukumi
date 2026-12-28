@@ -19,9 +19,6 @@ export interface Move {
   readonly by: Point;
 }
 
-/** Shorter moves only come from rounding. */
-const SHORTEST_MOVE = 0.001;
-
 /** `opened` counts the nested groups in which the person selects single objects. */
 export function unitsOf(selected: readonly Member[], opened = 0): Unit[] {
   const ids = new Set(selected.map(({ id }) => id));
@@ -42,14 +39,4 @@ export function boundsOf(placed: readonly Placed[]): Rect {
   const bounds = union(placed.map(({ rect }) => rect));
   if (bounds === null) throw new Error('Nothing has no bounds');
   return bounds;
-}
-
-/** Moves of units to new places. Those that stay are left out. */
-export function movesTo(places: Iterable<readonly [Unit, Partial<Point>]>): Move[] {
-  return [...places]
-    .map(([{ ids, rect }, { x = rect.x, y = rect.y }]) => ({
-      ids,
-      by: { x: x - rect.x, y: y - rect.y },
-    }))
-    .filter(({ by }) => Math.abs(by.x) >= SHORTEST_MOVE || Math.abs(by.y) >= SHORTEST_MOVE);
 }

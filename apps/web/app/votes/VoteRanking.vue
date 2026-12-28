@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import type { Id, VoteInfo } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { VoteInfo } from '@zukumi/model/service';
+import LoadProblem from '~/look/LoadProblem.vue';
 import { loadVotes } from './routes';
 
 /** The numbers of a closed vote. Who has voted for what is not known any more. */
@@ -30,7 +32,10 @@ void load();
 const items = computed(() =>
   (votes.value ?? []).map(({ id, question }) => ({ value: id, label: question })),
 );
-const vote = computed(() => votes.value?.find(({ id }) => id === chosen.value) ?? null);
+/** The newest one if the wanted one is not among the latest. */
+const vote = computed(
+  () => votes.value?.find(({ id }) => id === chosen.value) ?? votes.value?.[0] ?? null,
+);
 /** Equal numbers share a place. */
 const ranking = computed(() => {
   const ranked = vote.value?.result?.ranking ?? [];
@@ -43,15 +48,17 @@ const ranking = computed(() => {
 </script>
 
 <template>
-  <USlideover :open="true" :title="text('vote.ranking')" @update:open="emit('close')">
+  <USlideover open :title="text('vote.ranking')" @update:open="emit('close')">
     <template #body>
-      <div v-if="problem" role="alert" class="flex flex-col items-start gap-3">
-        <p>{{ problemText(problem) }}</p>
-        <UButton color="neutral" variant="outline" :label="text('common.retry')" @click="load" />
-      </div>
+      <LoadProblem v-if="problem" :reason="problemText(problem)" @retry="load" />
       <div v-else-if="vote" class="flex flex-col gap-4">
         <UFormField v-if="items.length > 1" :label="text('vote.chosen')">
-          <USelect v-model="chosen" :items="items" class="w-full" />
+          <USelect
+            :model-value="vote.id"
+            :items="items"
+            class="w-full"
+            @update:model-value="chosen = $event"
+          />
         </UFormField>
         <h2 v-else class="text-title break-words">{{ vote.question }}</h2>
         <p class="text-small text-ink-soft">
@@ -74,6 +81,9 @@ const ranking = computed(() => {
         </ol>
         <p v-else>{{ text('vote.none') }}</p>
       </div>
+      <p v-else role="status" class="late text-ink-soft">
+        {{ text(votes === null ? 'common.loading' : 'vote.none') }}
+      </p>
     </template>
   </USlideover>
 </template>

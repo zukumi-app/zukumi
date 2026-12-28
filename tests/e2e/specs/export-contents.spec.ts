@@ -145,27 +145,27 @@ function colorsIn(
   return page.evaluate(
     async ([content, all, room, units]) => {
       // The page may load no addresses with contents in them, so the file goes another way.
-      const picture =
+      const shown =
         content === null
           ? document.querySelector<HTMLImageElement>('.print-sheets img')
           : await createImageBitmap(
               new Blob([Uint8Array.from(atob(content), (c) => c.charCodeAt(0))]),
             );
-      if (picture === null) throw new Error('Nothing was printed');
-      const isPrinted = 'naturalWidth' in picture;
+      if (shown === null) throw new Error('Nothing was printed');
+      const isPrinted = 'naturalWidth' in shown;
       const [width, rows] = isPrinted
-        ? [picture.naturalWidth, picture.naturalHeight]
-        : [picture.width, picture.height];
+        ? [shown.naturalWidth, shown.naturalHeight]
+        : [shown.width, shown.height];
       const context = new OffscreenCanvas(width, rows).getContext('2d', {
         willReadFrequently: true,
       });
       if (context === null) throw new Error('No canvas to read the picture with');
-      context.drawImage(picture, 0, 0);
+      context.drawImage(shown, 0, 0);
       const scale = isPrinted ? rows / (units + 2 * room) : 1;
-      return all.map(([x, y]) => {
+      return all.map(([x, y]): [number, number, number] => {
         const [across, down] = [(x + room) * scale, (y + room) * scale];
         const [red = 0, green = 0, blue = 0] = context.getImageData(across, down, 1, 1).data;
-        return [red, green, blue] as [number, number, number];
+        return [red, green, blue];
       });
     },
     [file, places, margin, height] as const,
@@ -202,127 +202,133 @@ function streamsOf(pdf: Buffer): ReadonlyMap<string, Embedded> {
   );
 }
 
+/** How far each pixel of a picture lets things through, `null` for one that does not. */
+function maskIn(streams: ReadonlyMap<string, Embedded>, { entries }: Embedded): Buffer | null {
+  const number = /\/SMask (\d+) 0 R/.exec(entries)?.[1];
+  return number === undefined ? null : (streams.get(number)?.data ?? null);
+}
+
+function isColourful({ data }: Embedded): boolean {
+  for (let index = 0; index < data.length; index += 3) {
+    const [red = 0, green = 0, blue = 0] = data.subarray(index, index + 3);
+    if (Math.max(red, green, blue) - Math.min(red, green, blue) > 60) return true;
+  }
+  return false;
+}
+
+async function expectPhotos(page: Page, photos: readonly Embedded[]): Promise<void> {
+  const corner = 10 - margin;
+  const [opaque = [], translucentColors = []] = await Promise.all(
+    photos.map(({ data }) =>
+      colorsIn(page, data, [
+        [corner, corner],
+        [corner + 80, corner],
+      ]),
+    ),
+  );
+  // The second one is as light as the picture itself, only its mask lets something through.
+  for (const [found, wanted] of [
+    ...opaque.map((color) => [color, left] as const),
+    ...translucentColors.map((color) => [color, glassColor] as const),
+  ]) {
+    expect(difference(found, wanted), `${String(found)} instead of ${String(wanted)}`).toBeLessThan(
+      10,
+    );
+  }
+}
+
 if (needsServer) {
-  test.describe('what is on the board', () => {
-    test('SVE-05 AK1: with pictures, pen, marker and translucent things should draw them in the picture as on the board', async ({
-      signIn,
-      baseURL,
-    }) => {
-      const mira = await signIn('mira');
-      const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'All'));
-      const shown = await fill(page);
-      await (await inBoardMenu(page, 'Export …', { within: 'Export and files' })).click();
-      const dialog = page.getByRole('dialog', { name: 'Export board' });
-      await dialog.getByRole('radio', { name: 'Picture (PNG)' }).click();
-      await dialog.getByRole('combobox', { name: 'Size' }).click();
-      await page.getByRole('option', { name: /^1×/ }).click();
-      await dialog.getByRole('checkbox', { name: 'With background' }).setChecked(true);
-      await dialog.getByRole('checkbox', { name: '3D notes' }).setChecked(false);
-      const saving = page.waitForEvent('download');
+  test('SVE-05 AK1: with pictures, pen, marker and translucent things should draw them in the picture as on the board', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'All'));
+    const shown = await fill(page);
+    await (await inBoardMenu(page, 'Export …', { within: 'Export and files' })).click();
+    const dialog = page.getByRole('dialog', { name: 'Export board' });
+    await dialog.getByRole('radio', { name: 'Picture (PNG)' }).click();
+    await dialog.getByRole('combobox', { name: 'Size' }).click();
+    await page.getByRole('option', { name: /^1×/ }).click();
+    await dialog.getByRole('checkbox', { name: 'With background' }).setChecked(true);
+    await dialog.getByRole('checkbox', { name: '3D notes' }).setChecked(false);
+    const saving = page.waitForEvent('download');
 
-      await dialog.getByRole('button', { name: 'Download' }).click();
+    await dialog.getByRole('button', { name: 'Download' }).click();
 
-      const png = await readFile(await (await saving).path());
-      expectSame(shown, await colorsIn(page, png, Object.values(spots)));
-    });
+    const png = await readFile(await (await saving).path());
+    expectSame(shown, await colorsIn(page, png, Object.values(spots)));
+  });
 
-    test('SVE-09 AK1: with pictures, pen, marker and translucent things should print them as on the board', async ({
-      signIn,
-      baseURL,
-    }) => {
-      const mira = await signIn('mira');
-      await mira.addInitScript(() => {
-        globalThis.print = () => {
-          document.documentElement.dataset.printed = '';
-        };
-      });
-      const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'All'));
-      const shown = await fill(page);
-      await page.keyboard.press('ControlOrMeta+p');
-      const dialog = page.getByRole('dialog', { name: 'Print board' });
-      await dialog.getByRole('radio', { name: 'Whole board' }).click();
-      await dialog.getByRole('checkbox', { name: 'With background' }).setChecked(true);
-      await dialog.getByRole('checkbox', { name: '3D notes' }).setChecked(false);
-
-      await dialog.getByRole('button', { name: 'Print', exact: true }).click();
-
-      await expect(page.locator('html[data-printed]')).toHaveCount(1);
-      expectSame(shown, await colorsIn(page, 'printed', Object.values(spots)));
-    });
-
-    test('SVE-06 AK1: with pictures, emoji and letters the font does not have should show them in the document and keep the words', async ({
-      signIn,
-      baseURL,
-    }, testInfo) => {
-      const mira = await signIn('mira');
-      const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'All'));
-      await fill(page);
-      await (await inBoardMenu(page, 'Export …', { within: 'Export and files' })).click();
-      const dialog = page.getByRole('dialog', { name: 'Export board' });
-      await dialog.getByRole('radio', { name: 'Document (PDF)' }).click();
-      await dialog.getByRole('checkbox', { name: '3D notes' }).setChecked(false);
-      const saving = page.waitForEvent('download');
-
-      await dialog.getByRole('button', { name: 'Download' }).click();
-
-      const pdf = await readFile(await (await saving).path());
-      await testInfo.attach('document', { body: pdf, contentType: 'application/pdf' });
-      const streams = streamsOf(pdf);
-      const maskOf = ({ entries }: Embedded) => {
-        const number = /\/SMask (\d+) 0 R/.exec(entries)?.[1];
-        return number === undefined ? null : (streams.get(number)?.data ?? null);
+  test('SVE-09 AK1: with pictures, pen, marker and translucent things should print them as on the board', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    await mira.addInitScript(() => {
+      globalThis.print = () => {
+        document.documentElement.dataset['printed'] = '';
       };
-      const images = [...streams.values()].filter(
-        ({ entries }) => entries.includes('/Subtype /Image') && entries.includes('/DeviceRGB'),
-      );
-
-      const photos = images.filter(({ entries }) => entries.includes('/DCTDecode'));
-      expect(photos).toHaveLength(2);
-      const corner = 10 - margin;
-      const [opaque = [], translucentColors = []] = await Promise.all(
-        photos.map(({ data }) =>
-          colorsIn(page, data, [
-            [corner, corner],
-            [corner + 80, corner],
-          ]),
-        ),
-      );
-      // The second one is as light as the picture itself, only its mask lets something through.
-      for (const [found, wanted] of [
-        ...opaque.map((color) => [color, left] as const),
-        ...translucentColors.map((color) => [color, glassColor] as const),
-      ]) {
-        expect(
-          difference(found, wanted),
-          `${String(found)} instead of ${String(wanted)}`,
-        ).toBeLessThan(10);
-      }
-      expect(photos.map((photo) => maskOf(photo) === null)).toEqual([true, false]);
-      const [, translucent] = photos;
-      const mask = translucent && maskOf(translucent);
-      expect(new Set([...(mask ?? [])].map((value) => Math.abs(value - 128) < 3))).toEqual(
-        new Set([true]),
-      );
-
-      const drawn = images.filter((image) => !photos.includes(image));
-      const colourful = drawn.filter(({ data }) => {
-        for (let index = 0; index < data.length; index += 3) {
-          const [red = 0, green = 0, blue = 0] = data.subarray(index, index + 3);
-          if (Math.max(red, green, blue) - Math.min(red, green, blue) > 60) return true;
-        }
-        return false;
-      });
-      // The emoji in the note, the letters behind it, and the sticker.
-      expect(drawn).toHaveLength(3);
-      expect(drawn.map((image) => Math.max(...new Set(maskOf(image) ?? [0])))).toEqual([
-        255, 255, 255,
-      ]);
-      expect(colourful.length).toBeGreaterThanOrEqual(2);
-      const meanings = [...streams.values()].map(({ data }) => data.toString('latin1')).join('\n');
-      for (const character of ['🪚', '漢', '字']) {
-        const code = Buffer.from(character, 'utf16le').swap16().toString('hex').toUpperCase();
-        expect(meanings, `${character} can be found`).toContain(`<${code}>`);
-      }
     });
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'All'));
+    const shown = await fill(page);
+    await page.keyboard.press('ControlOrMeta+p');
+    const dialog = page.getByRole('dialog', { name: 'Print board' });
+    await dialog.getByRole('radio', { name: 'Whole board' }).click();
+    await dialog.getByRole('checkbox', { name: 'With background' }).setChecked(true);
+    await dialog.getByRole('checkbox', { name: '3D notes' }).setChecked(false);
+
+    await dialog.getByRole('button', { name: 'Print', exact: true }).click();
+
+    await expect(page.locator('html[data-printed]')).toHaveCount(1);
+    expectSame(shown, await colorsIn(page, 'printed', Object.values(spots)));
+  });
+
+  test('SVE-06 AK1: with pictures, emoji and letters the font does not have should show them in the document and keep the words', async ({
+    signIn,
+    baseURL,
+  }, testInfo) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'All'));
+    await fill(page);
+    await (await inBoardMenu(page, 'Export …', { within: 'Export and files' })).click();
+    const dialog = page.getByRole('dialog', { name: 'Export board' });
+    await dialog.getByRole('radio', { name: 'Document (PDF)' }).click();
+    await dialog.getByRole('checkbox', { name: '3D notes' }).setChecked(false);
+    const saving = page.waitForEvent('download');
+
+    await dialog.getByRole('button', { name: 'Download' }).click();
+
+    const pdf = await readFile(await (await saving).path());
+    await testInfo.attach('document', { body: pdf, contentType: 'application/pdf' });
+    const streams = streamsOf(pdf);
+    const maskOf = (image: Embedded) => maskIn(streams, image);
+    const images = [...streams.values()].filter(
+      ({ entries }) => entries.includes('/Subtype /Image') && entries.includes('/DeviceRGB'),
+    );
+
+    const photos = images.filter(({ entries }) => entries.includes('/DCTDecode'));
+    expect(photos).toHaveLength(2);
+    await expectPhotos(page, photos);
+    expect(photos.map((photo) => maskOf(photo) === null)).toEqual([true, false]);
+    const [, translucent] = photos;
+    const mask = translucent === undefined ? null : maskOf(translucent);
+    expect(new Set([...(mask ?? [])].map((value) => Math.abs(value - 128) < 3))).toEqual(
+      new Set([true]),
+    );
+
+    const drawn = images.filter((image) => !photos.includes(image));
+    const colourful = drawn.filter(isColourful);
+    // The emoji in the note, the letters behind it, and the sticker.
+    expect(drawn).toHaveLength(3);
+    expect(drawn.map((image) => Math.max(...new Set(maskOf(image) ?? [0])))).toEqual([
+      255, 255, 255,
+    ]);
+    expect(colourful.length).toBeGreaterThanOrEqual(2);
+    const meanings = [...streams.values()].map(({ data }) => data.toString('latin1')).join('\n');
+    for (const character of ['🪚', '漢', '字']) {
+      const code = Buffer.from(character, 'utf16le').swap16().toString('hex').toUpperCase();
+      expect(meanings, `${character} can be found`).toContain(`<${code}>`);
+    }
   });
 }

@@ -1,7 +1,11 @@
 import type { Page } from '@playwright/test';
+import { answerOf } from './answers.ts';
+import { isRecord, recordOf } from '../../scripts/json.ts';
 
 type Values = Record<string, unknown>;
 type Changes = Values & { toolDefaults?: Record<string, Values> };
+
+const hasTools = recordOf(isRecord);
 
 /**
  * Keeps the preferences of a page to itself. They belong to the account, which tests running at the
@@ -14,11 +18,12 @@ export async function ownPreferences(page: Page, start: Changes = {}): Promise<v
   let changed: Values = others;
   await page.route('**/api/me', async (route) => {
     const response = await route.fetch();
-    const { preferences, ...me } = (await response.json()) as Values & {
-      preferences: Values & { toolDefaults: Record<string, Values> };
-    };
+    const { preferences, ...me } = await answerOf(response, isRecord);
+    if (!isRecord(preferences) || !hasTools(preferences['toolDefaults'])) {
+      throw new Error('The person has no preferences');
+    }
     const toolDefaults = Object.fromEntries(
-      Object.entries(preferences.toolDefaults).map(([tool, usual]) => [
+      Object.entries(preferences['toolDefaults']).map(([tool, usual]) => [
         tool,
         { ...usual, ...chosen[tool] },
       ]),
@@ -27,7 +32,8 @@ export async function ownPreferences(page: Page, start: Changes = {}): Promise<v
     await route.fulfill({ response, json: { ...me, preferences: current } });
   });
   await page.route('**/api/me/preferences', async (route) => {
-    const change = route.request().postDataJSON() as Values;
+    const change: unknown = route.request().postDataJSON();
+    if (!isRecord(change)) throw new Error('This changes no preferences');
     changed = { ...changed, ...change };
     current = { ...current, ...change };
     await route.fulfill({ json: current });

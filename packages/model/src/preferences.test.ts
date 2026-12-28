@@ -7,6 +7,12 @@ import {
   type StoredPreferences,
 } from './preferences.ts';
 
+/** What another version has stored does not follow the types of this one. */
+function storedElsewhere(content: object): StoredPreferences {
+  const stored: StoredPreferences = {};
+  return Object.assign(stored, content);
+}
+
 it('with nothing stored should return valid defaults', () => {
   const preferences = completePreferences();
 
@@ -44,8 +50,16 @@ it('with preferences stored before a key existed should add only the missing one
   });
 });
 
+it('BRD-10 AK7: with an unknown view of the overview stored should show tiles', () => {
+  const stored = storedElsewhere({ overviewLayout: 'cloud' });
+
+  expect(completePreferences(stored).overviewLayout).toBe('tiles');
+  expect(completePreferences({ overviewLayout: 'list' }).overviewLayout).toBe('list');
+});
+
 it('WRK-03 AK3: with preferences stored before the timer had a sound should let it be heard', () => {
-  const { timerSound: _timerSound, ...stored } = completePreferences();
+  const known = Object.entries(completePreferences()).filter(([name]) => name !== 'timerSound');
+  const stored = storedElsewhere(Object.fromEntries(known));
 
   expect(completePreferences(stored).timerSound).toBe(true);
 });
@@ -87,12 +101,14 @@ it.each([
   ['an unknown colour of a tool', { toolDefaults: { note: { color: 'neon' } } }],
   ['a tool without choices', { toolDefaults: { shape: null } }],
   ['a setting that no longer exists', { darkMode: true }],
-])('PER-07 AK2: with %s stored should use the default instead', (_, stored) => {
-  expect(completePreferences(stored as StoredPreferences)).toEqual(completePreferences());
+])('PER-07 AK2: with %s stored should use the default instead', (_, content) => {
+  const stored = storedElsewhere(content);
+
+  expect(completePreferences(stored)).toEqual(completePreferences());
 });
 
 it('PER-07 AK2: with one invalid value stored should keep all others', () => {
-  const stored = { wheel: 'zoom', colorScheme: 'sepia' } as unknown as StoredPreferences;
+  const stored = storedElsewhere({ wheel: 'zoom', colorScheme: 'sepia' });
 
   expect(completePreferences(stored)).toEqual({ ...completePreferences(), wheel: 'zoom' });
 });
@@ -112,6 +128,10 @@ it('ZUS-06 AK1: with an answer that knows more settings and kinds should read wh
   // Kept, so that a change of another kind sends it back unharmed.
   expect(read.notifications).toEqual(answer.notifications);
   expect(read).not.toHaveProperty('theme');
+});
+
+it('ZUS-06 AK1: with a change of an older tab should add nothing it does not know', () => {
+  expect(preferencesPatchSchema.parse({ motion: 'reduced' })).toEqual({ motion: 'reduced' });
 });
 
 it('ZUS-06 AK1: with only some kinds of notifications changed should accept it', () => {

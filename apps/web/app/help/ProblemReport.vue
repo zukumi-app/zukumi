@@ -34,7 +34,7 @@ async function send(): Promise<void> {
 <template>
   <form class="flex flex-col gap-4" novalidate @submit.prevent="send">
     <p>{{ texts.intro }}</p>
-    <UFormField :label="texts.number" :error="isWrong ? texts.numberWrong : undefined">
+    <UFormField :label="texts.number" v-bind="isWrong ? { error: texts.numberWrong } : {}">
       <UInput v-model="number" autocomplete="off" class="w-full" />
     </UFormField>
     <dl class="flex flex-col gap-2 text-small">
@@ -48,7 +48,7 @@ async function send(): Promise<void> {
       </div>
     </dl>
     <p v-if="problem" role="alert">{{ problemText(problem) }}</p>
-    <p role="status" class="empty:hidden">{{ isSent ? texts.sent : '' }}</p>
+    <p role="status" class="empty:sr-only">{{ isSent ? texts.sent : '' }}</p>
     <div>
       <UButton
         type="submit"

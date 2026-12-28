@@ -1,4 +1,4 @@
-import type { BoardView } from '@zukumi/model';
+import type { BoardView } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
 import { useFollowing, type Followable } from './use-following';

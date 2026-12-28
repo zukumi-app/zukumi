@@ -15,7 +15,8 @@ export function useFigureRoom(
   function measure(): void {
     const element = row.value;
     if (element === null) return;
-    const gap = Number.parseFloat(getComputedStyle(element).columnGap) || 0;
+    const columnGap = Number.parseFloat(getComputedStyle(element).columnGap);
+    const gap = Number.isNaN(columnGap) ? 0 : columnGap;
     const parts = [...element.children]
       .filter((part) => isFixed(part))
       .map((part) => part.getBoundingClientRect().width)

@@ -1,4 +1,5 @@
-import type { Id, NotificationKind } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { NotificationKind } from '@zukumi/model/service';
 
 export interface NotificationTables {
   /** Says what has happened and where, never what somebody has written. */

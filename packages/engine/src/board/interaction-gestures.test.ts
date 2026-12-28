@@ -155,201 +155,197 @@ describe('creating with a tool', () => {
   });
 });
 
-describe('opening and resizing', () => {
-  it('with a double click should open the text where it was clicked', () => {
-    const { intents, send } = setUp();
+it('with a double click should open the text where it was clicked', () => {
+  const { intents, send } = setUp();
 
-    for (const type of ['pointerdown', 'pointerup', 'pointerdown', 'pointerup'])
-      send(type, 550, 350);
+  for (const type of ['pointerdown', 'pointerup', 'pointerdown', 'pointerup'] as const)
+    send(type, 550, 350);
 
-    expect(intents).toMatchObject([
-      { type: 'write', object: { id: 'a' }, caret: { x: 550, y: 350 } },
-    ]);
-  });
-
-  it('with someone writing and the board pressed should end the writing', () => {
-    const { intents, send, surroundings } = setUp();
-    Object.assign(surroundings, { writing: 'a' });
-
-    send('pointerdown', 100, 100);
-
-    expect(intents).toEqual([{ type: 'stop_writing' }]);
-  });
-
-  it('NOT-03 AK1: with a corner dragged should save the new scale once', () => {
-    const { selection, intents, send } = setUp();
-    selection.set(['a'], 'pointer');
-
-    send('pointerdown', 700, 500);
-    send('pointermove', 760, 560);
-    send('pointermove', 800, 600);
-    send('pointerup', 800, 600);
-
-    expect(intents).toMatchObject([
-      {
-        type: 'commit',
-        operations: [{ op: 'set', object: 'a', props: { scale: 1.5 } }],
-        select: ['a'],
-      },
-    ]);
-  });
-
-  it('with resizing cancelled should show the old size and save nothing', () => {
-    const { interaction, selection, scene, intents, send } = setUp();
-    selection.set(['a'], 'pointer');
-    send('pointerdown', 700, 500);
-    send('pointermove', 800, 600);
-    const during = scene.get('a')?.rect.width;
-
-    interaction.abort();
-
-    expect([during, scene.get('a')?.rect.width]).toEqual([300, 200]);
-    expect(intents).toEqual([]);
-  });
-
-  it.each([
-    { corner: 'lower right', x: 700, y: 500, cursor: 'nwse-resize' },
-    { corner: 'upper right', x: 700, y: 300, cursor: 'nesw-resize' },
-    { corner: 'upper left', x: 500, y: 300, cursor: 'nwse-resize' },
-  ] as const)('ZFL-06: with the pointer on the $corner should show $cursor', ({ x, y, cursor }) => {
-    const board = setUp();
-    board.selection.set(['a'], 'pointer');
-
-    board.send('pointermove', x, y);
-
-    expect(board.cursor()).toBe(cursor);
-  });
-
-  it('ZFL-06: with a shape turned by a quarter should turn the cursor as well', () => {
-    const shape = testObject('s', 'shape', {
-      x: -400,
-      y: -200,
-      width: 200,
-      height: 100,
-      rotation: 90,
-    });
-    const { selection, scene, send, cursor } = setUp(shape);
-    selection.set(['s'], 'pointer');
-    const rect = scene.get('s')?.rect ?? { x: 0, y: 0, width: 0, height: 0 };
-
-    // The lower right corner of the shape now lies at the lower left.
-    send('pointermove', 500 + rect.x, 300 + rect.y + rect.height);
-
-    expect(cursor()).toBe('nesw-resize');
-  });
+  expect(intents).toMatchObject([
+    { type: 'write', object: { id: 'a' }, caret: { x: 550, y: 350 } },
+  ]);
 });
 
-describe('what the browser reports besides', () => {
-  it('with the pointer taken away by the browser should put the object back', () => {
-    const { interaction, intents, send } = setUp();
-    send('pointerdown', 600, 400);
-    send('pointermove', 800, 500);
+it('with someone writing and the board pressed should end the writing', () => {
+  const { intents, send, surroundings } = setUp();
+  Object.assign(surroundings, { writing: 'a' });
 
-    send('pointercancel', 800, 500);
+  send('pointerdown', 100, 100);
 
-    expect(interaction.gesture).toBe('none');
-    expect(interaction.hoverPoint).toBeNull();
-    expect(intents).toEqual([]);
-  });
+  expect(intents).toEqual([{ type: 'stop_writing' }]);
+});
 
-  it('with the pointer gone from the canvas should forget what was below it', () => {
-    const { interaction, send } = setUp();
-    send('pointermove', 600, 400);
-    const before = interaction.hovered;
+it('NOT-03 AK1: with a corner dragged should save the new scale once', () => {
+  const { selection, intents, send } = setUp();
+  selection.set(['a'], 'pointer');
 
-    send('pointerleave', 1100, 400);
+  send('pointerdown', 700, 500);
+  send('pointermove', 760, 560);
+  send('pointermove', 800, 600);
+  send('pointerup', 800, 600);
 
-    expect([before, interaction.hovered]).toEqual(['a', null]);
-  });
-
-  it('NOT-07 AK1: with one object selected should also mean it without a pointer over it', () => {
-    const { interaction, selection, send } = setUp(testObject('b', 'note', { x: 300 }));
-    selection.set(['b'], 'pointer');
-    const alone = interaction.pointedAt;
-    send('pointermove', 600, 400);
-    const withPointer = interaction.pointedAt;
-
-    selection.set(['a', 'b'], 'pointer');
-
-    expect([alone, withPointer, interaction.pointedAt]).toEqual([['b'], ['a', 'b'], ['a']]);
-  });
-
-  it('with the object below the pointer deleted should forget it', () => {
-    const { interaction, scene, send } = setUp();
-    send('pointermove', 600, 400);
-    scene.load({ size: 0, get: () => undefined, ids: () => [] });
-
-    interaction.forgetMissing();
-
-    expect(interaction.hovered).toBeNull();
-  });
-
-  it('ZFL-01 AK3: with the wheel turned should move the view', () => {
-    const { viewport, sendToHost } = setUp();
-
-    const event = sendToHost('wheel', {
-      deltaX: 0,
-      deltaY: 50,
-      deltaMode: 0,
-      clientX: 0,
-      clientY: 0,
-    });
-
-    expect(viewport.camera.view.center).toEqual({ x: 0, y: 50 });
-    // Otherwise the page would scroll as well.
-    expect(event.defaultPrevented).toBe(true);
-  });
-
-  it('ZFL-01 AK3: with two fingers spread on a trackpad in Safari should zoom', () => {
-    const { viewport, sendToHost } = setUp();
-    const middle = { clientX: 500, clientY: 300 };
-    sendToHost('gesturestart', { scale: 1, ...middle });
-
-    sendToHost('gesturechange', { scale: 1.2, ...middle });
-    sendToHost('gesturechange', { scale: 1.32, ...middle });
-
-    expect(viewport.camera.view.zoom).toBeCloseTo(1.32, 9);
-  });
-
-  it.each([
+  expect(intents).toMatchObject([
     {
-      where: 'at the selection',
-      bounds: { x: 10, y: 20, width: 100, height: 50 },
-      at: { x: 10, y: 70 },
+      type: 'commit',
+      operations: [{ op: 'set', object: 'a', props: { scale: 1.5 } }],
+      select: ['a'],
     },
-    { where: 'in the middle without one', bounds: null, at: { x: 500, y: 300 } },
-  ])('BAR-04 AK1: with the menu asked for by key should open it $where', ({ bounds, at }) => {
-    const { intents, send, surroundings } = setUp();
-    Object.assign(surroundings, { selectionBounds: bounds });
+  ]);
+});
+
+it('with resizing cancelled should show the old size and save nothing', () => {
+  const { interaction, selection, scene, intents, send } = setUp();
+  selection.set(['a'], 'pointer');
+  send('pointerdown', 700, 500);
+  send('pointermove', 800, 600);
+  const during = scene.get('a')?.rect.width;
+
+  interaction.abort();
+
+  expect([during, scene.get('a')?.rect.width]).toEqual([300, 200]);
+  expect(intents).toEqual([]);
+});
+
+it.each([
+  { corner: 'lower right', x: 700, y: 500, cursor: 'nwse-resize' },
+  { corner: 'upper right', x: 700, y: 300, cursor: 'nesw-resize' },
+  { corner: 'upper left', x: 500, y: 300, cursor: 'nwse-resize' },
+] as const)('ZFL-06: with the pointer on the $corner should show $cursor', ({ x, y, cursor }) => {
+  const board = setUp();
+  board.selection.set(['a'], 'pointer');
+
+  board.send('pointermove', x, y);
+
+  expect(board.cursor()).toBe(cursor);
+});
+
+it('ZFL-06: with a shape turned by a quarter should turn the cursor as well', () => {
+  const shape = testObject('s', 'shape', {
+    x: -400,
+    y: -200,
+    width: 200,
+    height: 100,
+    rotation: 90,
+  });
+  const { selection, scene, send, cursor } = setUp(shape);
+  selection.set(['s'], 'pointer');
+  const rect = scene.get('s')?.rect ?? { x: 0, y: 0, width: 0, height: 0 };
+
+  // The lower right corner of the shape now lies at the lower left.
+  send('pointermove', 500 + rect.x, 300 + rect.y + rect.height);
+
+  expect(cursor()).toBe('nesw-resize');
+});
+
+it('with the pointer taken away by the browser should put the object back', () => {
+  const { interaction, intents, send } = setUp();
+  send('pointerdown', 600, 400);
+  send('pointermove', 800, 500);
+
+  send('pointercancel', 800, 500);
+
+  expect(interaction.gesture).toBe('none');
+  expect(interaction.hoverPoint).toBeNull();
+  expect(intents).toEqual([]);
+});
+
+it('with the pointer gone from the canvas should forget what was below it', () => {
+  const { interaction, send } = setUp();
+  send('pointermove', 600, 400);
+  const before = interaction.hovered;
+
+  send('pointerleave', 1100, 400);
+
+  expect([before, interaction.hovered]).toEqual(['a', null]);
+});
+
+it('NOT-07 AK1: with one object selected should also mean it without a pointer over it', () => {
+  const { interaction, selection, send } = setUp(testObject('b', 'note', { x: 300 }));
+  selection.set(['b'], 'pointer');
+  const alone = interaction.pointedAt;
+  send('pointermove', 600, 400);
+  const withPointer = interaction.pointedAt;
+
+  selection.set(['a', 'b'], 'pointer');
+
+  expect([alone, withPointer, interaction.pointedAt]).toEqual([['b'], ['a', 'b'], ['a']]);
+});
+
+it('with the object below the pointer deleted should forget it', () => {
+  const { interaction, scene, send } = setUp();
+  send('pointermove', 600, 400);
+  scene.load({ size: 0, get: () => undefined, ids: () => [] });
+
+  interaction.forgetMissing();
+
+  expect(interaction.hovered).toBeNull();
+});
+
+it('ZFL-01 AK3: with the wheel turned should move the view', () => {
+  const { viewport, sendToHost } = setUp();
+
+  const event = sendToHost('wheel', {
+    deltaX: 0,
+    deltaY: 50,
+    deltaMode: 0,
+    clientX: 0,
+    clientY: 0,
+  });
+
+  expect(viewport.camera.view.center).toEqual({ x: 0, y: 50 });
+  // Otherwise the page would scroll as well.
+  expect(event.defaultPrevented).toBe(true);
+});
+
+it('ZFL-01 AK3: with two fingers spread on a trackpad in Safari should zoom', () => {
+  const { viewport, sendToHost } = setUp();
+  const middle = { clientX: 500, clientY: 300 };
+  sendToHost('gesturestart', { scale: 1, ...middle });
+
+  sendToHost('gesturechange', { scale: 1.2, ...middle });
+  sendToHost('gesturechange', { scale: 1.32, ...middle });
+
+  expect(viewport.camera.view.zoom).toBeCloseTo(1.32, 9);
+});
+
+it.each([
+  {
+    where: 'at the selection',
+    bounds: { x: 10, y: 20, width: 100, height: 50 },
+    at: { x: 10, y: 70 },
+  },
+  { where: 'in the middle without one', bounds: null, at: { x: 500, y: 300 } },
+])('BAR-04 AK1: with the menu asked for by key should open it $where', ({ bounds, at }) => {
+  const { intents, send, surroundings } = setUp();
+  Object.assign(surroundings, { selectionBounds: bounds });
+
+  send('contextmenu', 0, 0);
+
+  expect(intents).toEqual([{ type: 'menu', at, objects: [] }]);
+});
+
+it.each([
+  ['nothing selected', [], ['b']],
+  ['another object selected', ['a'], ['a']],
+])(
+  'BAR-04 AK1: with the menu asked for by key and %s should refer to %s',
+  (...[, selected, objects]) => {
+    const { intents, send, selection } = setUp(testObject('b', 'note', { x: 300 }));
+    selection.set(selected, 'keyboard');
+    selection.follow('b');
 
     send('contextmenu', 0, 0);
 
-    expect(intents).toEqual([{ type: 'menu', at, objects: [] }]);
-  });
+    expect(intents).toMatchObject([{ type: 'menu', objects }]);
+  },
+);
 
-  it.each([
-    ['nothing selected', [], ['b']],
-    ['another object selected', ['a'], ['a']],
-  ])(
-    'BAR-04 AK1: with the menu asked for by key and %s should refer to %s',
-    (_, selected, objects) => {
-      const { intents, send, selection } = setUp(testObject('b', 'note', { x: 300 }));
-      selection.set(selected, 'keyboard');
-      selection.follow('b');
+it('with the menu asked for by a finger should wait for the resting finger instead', () => {
+  const { intents, send } = setUp();
 
-      send('contextmenu', 0, 0);
+  send('contextmenu', 600, 400, { pointerType: 'touch' });
 
-      expect(intents).toMatchObject([{ type: 'menu', objects }]);
-    },
-  );
-
-  it('with the menu asked for by a finger should wait for the resting finger instead', () => {
-    const { intents, send } = setUp();
-
-    send('contextmenu', 600, 400, { pointerType: 'touch' });
-
-    expect(intents).toEqual([]);
-  });
+  expect(intents).toEqual([]);
 });
 
 describe('at the edge of the canvas', () => {

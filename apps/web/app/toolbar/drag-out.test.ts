@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { DragOut } from './drag-out';
+import { DragOut, type DragOutEvent } from './drag-out';
 
 let page: EventTarget;
 
@@ -12,19 +12,18 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function pointer(clientX: number, clientY = 0, button = 0): PointerEvent {
+function pointer(clientX: number, clientY = 0, button = 0): DragOutEvent {
   const target = {
     ownerDocument: page,
     setPointerCapture: vi.fn(),
     releasePointerCapture: vi.fn(),
   };
-  // Only these properties matter here.
-  return { button, clientX, clientY, pointerId: 1, target } as unknown as PointerEvent;
+  return { button, clientX, clientY, pointerId: 1, target };
 }
 
 it('ZFL-10 AK1: with a press moved far enough should take the object out once', () => {
-  const begin = vi.fn();
-  const dragOut = new DragOut<string>(begin);
+  const begin = vi.fn<(item: string) => void>();
+  const dragOut = new DragOut<string, DragOutEvent>(begin);
   const { onPointerdown, onPointermove } = dragOut.listenersFor('star');
 
   onPointerdown(pointer(0));
@@ -38,8 +37,8 @@ it('ZFL-10 AK1: with a press moved far enough should take the object out once', 
 });
 
 it('with the pointer let go in place should stay a click', () => {
-  const begin = vi.fn();
-  const dragOut = new DragOut<string>(begin);
+  const begin = vi.fn<(item: string) => void>();
+  const dragOut = new DragOut<string, DragOutEvent>(begin);
   const { onPointerdown, onPointermove, onPointerup } = dragOut.listenersFor('star');
 
   onPointerdown(pointer(0));
@@ -51,8 +50,10 @@ it('with the pointer let go in place should stay a click', () => {
 });
 
 it('with another button than the main one should not drag', () => {
-  const begin = vi.fn();
-  const { onPointerdown, onPointermove } = new DragOut<string>(begin).listenersFor('star');
+  const begin = vi.fn<(item: string) => void>();
+  const { onPointerdown, onPointermove } = new DragOut<string, DragOutEvent>(begin).listenersFor(
+    'star',
+  );
 
   onPointerdown(pointer(0, 0, 2));
   onPointermove(pointer(20));
@@ -61,7 +62,7 @@ it('with another button than the main one should not drag', () => {
 });
 
 it('with a click after a drag should tell both apart', () => {
-  const dragOut = new DragOut<string>(vi.fn());
+  const dragOut = new DragOut<string, DragOutEvent>(vi.fn<() => void>());
   const { onPointerdown, onPointermove, onPointerup } = dragOut.listenersFor('star');
   onPointerdown(pointer(0));
   onPointermove(pointer(20));
@@ -75,7 +76,7 @@ it('with a click after a drag should tell both apart', () => {
 it.each(['pointerup', 'pointercancel'])(
   'ZFL-10 AK6: with the %s of a drag on the board should let the next key choose again',
   (end) => {
-    const dragOut = new DragOut<string>(vi.fn());
+    const dragOut = new DragOut<string, DragOutEvent>(vi.fn<() => void>());
     const { onPointerdown, onPointermove } = dragOut.listenersFor('star');
     onPointerdown(pointer(0));
     onPointermove(pointer(20));

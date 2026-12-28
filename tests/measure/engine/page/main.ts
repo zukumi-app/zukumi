@@ -1,3 +1,4 @@
+import type { CanvasTools } from '@zukumi/engine/export';
 import { LocalDocument, richText } from '../../../../packages/engine/dev/local-document.ts';
 import { templates } from '../../../../packages/engine/dev/templates.ts';
 import {
@@ -12,6 +13,7 @@ import {
   BoardDrawing,
   createTextTools,
   drawOn,
+  toSvg,
 } from '../../../../packages/engine/src/export/index.ts';
 import type { BoardObject } from './objects.ts';
 
@@ -23,14 +25,14 @@ export interface Distance {
 
 export interface WritingBench {
   /** Opens a text as a person would, at a view given by centre and zoom. */
-  write(
+  write: (
     object: BoardObject,
     view: { center: { x: number; y: number }; zoom: number },
-  ): Promise<void>;
+  ) => Promise<void>;
   /** Ends the writing, so that the canvas shows the text again. */
-  stop(): Promise<void>;
-  lines(): number;
-  compare(written: string, drawn: string): Promise<Distance>;
+  stop: () => Promise<void>;
+  lines: () => number;
+  compare: (written: string, drawn: string) => Promise<Distance>;
 }
 
 /** How far two pictures of the same place are apart, in steps from 0 to 255. */
@@ -42,8 +44,10 @@ export interface Difference {
 
 export interface ExportBench {
   /** Shows raised notes on the canvas and returns the same part of the board as an export. */
-  draw(objects: readonly BoardObject[], theme: 'light' | 'dark'): Promise<string>;
-  compare(shown: string, exported: string, area: Area): Promise<Difference>;
+  draw: (objects: readonly BoardObject[], theme: 'light' | 'dark') => Promise<string>;
+  /** Covers the page with the same as a vector picture, the way the browser shows the file. */
+  showSvg: (objects: readonly BoardObject[], theme: 'light' | 'dark') => Promise<void>;
+  compare: (shown: string, exported: string, area: Area) => Promise<Difference>;
 }
 
 declare global {
@@ -104,7 +108,7 @@ window.writingBench = {
     await document.fonts.ready;
     await drawn();
     const session = engine.beginWriting(object.id, 'text');
-    const content = object.texts.text?.content.content ?? [];
+    const content = object.texts['text']?.content.content ?? [];
     const paragraphs = content.map((paragraph) =>
       (paragraph.content ?? []).map(({ text }) => text).join(''),
     );
@@ -144,8 +148,9 @@ window.writingBench = {
         bottom: ratio * (top + zoom * (offsetTop + (row + 1) * lineHeight)),
       }));
     const farthest = (axis: 'x' | 'y'): number =>
-      Math.max(...areas.map((area) => Math.abs(shiftBetween(written, onCanvas, area, axis, 4)))) /
-      ratio;
+      Math.max(
+        ...areas.map((area) => Math.abs(shiftBetween(written, onCanvas, { area, axis, reach: 4 }))),
+      ) / ratio;
     return { x: farthest('x'), y: farthest('y') };
   },
 };
@@ -161,30 +166,55 @@ async function pixelsOf(png: string): Promise<ImageData> {
   return context.getImageData(0, 0, image.width, image.height);
 }
 
+/** Shows the objects on the canvas and prepares the same part of the board for an export. */
+async function show(objects: readonly BoardObject[], theme: 'light' | 'dark') {
+  const shown = new LocalDocument([...objects]);
+  const { clientWidth: width, clientHeight: height } = host ?? document.body;
+  engine.update({ theme, notePaper: 'raised' });
+  engine.setDocument(shown);
+  engine.camera.jumpTo({ center: { x: width / 2, y: height / 2 }, zoom: 1 });
+  await document.fonts.ready;
+  await drawn();
+  const text = await createTextTools(document.body, 'de', await loadHyphenate('de'));
+  const board = new BoardDrawing(shown, {
+    text,
+    language: 'de',
+    personName: () => null,
+    describe: () => null,
+    onError: reportError,
+  });
+  const whole = await board.draw({ type: 'board' });
+  if (whole === null) throw new Error('There is nothing to export.');
+  const drawing = { ...whole, view: { x: 0, y: 0, width, height } };
+  return { drawing, text, width, height, scale: window.devicePixelRatio };
+}
+
 window.exportBench = {
-  async draw(objects, theme) {
-    const shown = new LocalDocument([...objects]);
-    const { clientWidth: width, clientHeight: height } = host;
-    engine.update({ theme, notePaper: 'raised' });
-    engine.setDocument(shown);
-    engine.camera.jumpTo({ center: { x: width / 2, y: height / 2 }, zoom: 1 });
-    await document.fonts.ready;
-    await drawn();
-    const text = await createTextTools(document.body, 'de', await loadHyphenate('de'));
-    const board = new BoardDrawing(shown, {
-      text,
+  async showSvg(objects, theme) {
+    const { drawing, width, height } = await show(objects, theme);
+    const file = toSvg(drawing.groups, {
+      view: drawing.view,
+      title: null,
       language: 'de',
-      personName: () => null,
-      describe: () => null,
-      onError: reportError,
+      colors: theme,
+      notePaper: 'raised',
+      background: true,
+      pictureOf: () => null,
     });
-    const drawing = await board.draw({ type: 'board' });
-    if (drawing === null) throw new Error('There is nothing to export.');
+    const picture = new Image(width, height);
+    picture.style.cssText = 'position: fixed; inset: 0;';
+    picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(file)}`;
+    await picture.decode();
+    document.body.append(picture);
+  },
+
+  async draw(objects, theme) {
+    const { drawing, text, width, height, scale } = await show(objects, theme);
     const canvas = document.createElement('canvas');
-    const scale = window.devicePixelRatio;
+    const tools: CanvasTools = { document, measure: text.measure, images: new Map() };
     drawOn(
       canvas,
-      { ...drawing, view: { x: 0, y: 0, width, height } },
+      drawing,
       {
         scheme: theme,
         notePaper: 'raised',
@@ -193,7 +223,7 @@ window.exportBench = {
         height: Math.round(height * scale),
         scale,
       },
-      { document, measure: text.measure, images: new Map() },
+      tools,
     );
     return canvas.toDataURL('image/png').split(',')[1] ?? '';
   },

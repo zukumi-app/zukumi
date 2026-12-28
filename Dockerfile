@@ -8,8 +8,12 @@ RUN npm install --prefix /opt/pnpm --ignore-scripts --no-fund --no-audit \
   && node --eval ' \
     const known = fs.readFileSync("pnpm-lock.yaml", "utf8"); \
     const { "": _, ...packages } = require("/opt/pnpm/package-lock.json").packages; \
-    for (const [name, { integrity }] of Object.entries(packages)) \
-      if (!known.includes(`{integrity: ${integrity}}`)) throw new Error(`Unknown checksum: ${name}`);' \
+    for (const [path, { version, integrity }] of Object.entries(packages)) { \
+      const name = `${path.split("node_modules/").at(-1)}@${version}`; \
+      const key = name.startsWith("@") ? `\x27${name}\x27` : name; \
+      if (!known.includes(`\n  ${key}:\n    resolution: {integrity: ${integrity}}`)) \
+        throw new Error(`Unknown checksum: ${name}`); \
+    }' \
   && npm rebuild --prefix /opt/pnpm \
   && ln -s /opt/pnpm/node_modules/.bin/pnpm /usr/local/bin/pnpm
 
@@ -39,6 +43,7 @@ ENV NODE_ENV=production NODE_OPTIONS=--enable-source-maps HOST=0.0.0.0
 WORKDIR /app
 COPY --from=dependencies /app/node_modules node_modules
 COPY --from=dependencies /app/apps/server/node_modules apps/server/node_modules
+COPY --from=build /app/LICENSE /app/NOTICE /app/THIRD_PARTY_NOTICES.md ./
 COPY --from=build /app/apps/server/package.json apps/server/
 COPY --from=build /app/apps/server/dist apps/server/dist
 COPY --from=build /app/apps/server/content apps/server/content

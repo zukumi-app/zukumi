@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { type DocumentView } from './client/index.ts';
-import { type BoardObject } from './objects.ts';
+import type { DocumentView } from './client/index.ts';
+import type { BoardObject } from './objects.ts';
 import { acceptedBy, applyTo } from './test-support/applying.ts';
 import { noteObject, objectOf, testId } from './test-support/factories.ts';
 import { notesInStack } from './stacks.ts';

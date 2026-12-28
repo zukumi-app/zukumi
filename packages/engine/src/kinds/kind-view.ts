@@ -45,11 +45,11 @@ export interface Figure {
 export interface CaptionTools {
   readonly language: Language;
   /** Null as long as nobody knows them. */
-  figureOf?(person: Id): Figure | null;
+  figureOf?: (person: Id) => Figure | null;
   /** Short, for the foot of an object. Null while nobody knows it. */
-  personName(account: Id): string | null;
+  personName: (account: Id) => string | null;
   /** Who is to be named on a note, null for nobody. */
-  noteAuthor?(note: Id, account: Id): string | null;
+  noteAuthor?: (note: Id, account: Id) => string | null;
 }
 
 export interface CaptionContext extends CaptionTools {
@@ -68,6 +68,9 @@ export interface Placement {
   readonly titleScale?: number;
 }
 
+/** What the place of a text can depend on besides its object. */
+export type TextSurroundings = Pick<Placement, 'sizeOf' | 'titleScale'>;
+
 export interface DrawContext {
   /** Also of kinds whose height follows from their content. */
   readonly height: number;
@@ -76,7 +79,7 @@ export interface DrawContext {
   /** As in the placement. */
   readonly titleScale?: number;
   /** Null while the text is not laid out yet, or while a writing field shows it. */
-  text(field: string): LaidOutText | null;
+  text: (field: string) => LaidOutText | null;
   /** Show all of the text, even if the object has to grow for it. */
   readonly expanded: boolean;
   /** Colours of the notes in a stack, from the top one down. */
@@ -96,27 +99,31 @@ export interface HitPart {
  * connector are the ones of the board, because it has no place of its own.
  */
 export interface KindView<K extends ObjectKind> {
-  draw(object: ObjectOf<K>, context: DrawContext): DrawItem[];
+  draw: (object: ObjectOf<K>, context: DrawContext) => DrawItem[];
   /** Its width must not depend on other texts, only its place may. */
-  textBox(
+  textBox: (
     object: ObjectOf<K>,
     field: string,
     way: Way,
-    sizeOf: SizeOf,
-    titleScale?: number,
-  ): TextPlace;
-  hit(object: ObjectOf<K>, point: Point, tolerance: number, placement: Placement): HitPart | null;
-  opacity(object: ObjectOf<K>): number;
+    surroundings: TextSurroundings,
+  ) => TextPlace;
+  hit: (
+    object: ObjectOf<K>,
+    point: Point,
+    tolerance: number,
+    placement: Placement,
+  ) => HitPart | null;
+  opacity: (object: ObjectOf<K>) => number;
   /** Size of an object that grows with its texts. It never hides any of them. */
-  measure?(object: ObjectOf<K>, sizeOf: SizeOf): Size;
+  measure?: (object: ObjectOf<K>, sizeOf: SizeOf) => Size;
   /** Texts that follow from properties. They are laid out like fields with these names. */
-  captions?(object: ObjectOf<K>, context: CaptionContext): Readonly<Record<string, string>>;
+  captions?: (object: ObjectOf<K>, context: CaptionContext) => Readonly<Record<string, string>>;
   /** Room around the size of the object that belongs to it, for example half of a wide line. */
-  overhang?(object: ObjectOf<K>): number;
+  overhang?: (object: ObjectOf<K>) => number;
   /** Where the name of the person in charge stands, with the sign in front of it. */
-  assigneePlace?(object: ObjectOf<K>, name: LaidOutText, sizeOf: SizeOf): Rect;
+  assigneePlace?: (object: ObjectOf<K>, name: LaidOutText, sizeOf: SizeOf) => Rect;
   /** How much is free below words that always stand at the lower edge. */
-  roomBelowWords?(object: ObjectOf<K>): number;
+  roomBelowWords?: (object: ObjectOf<K>) => number;
   /** Around everything that is drawn, if that is more than the object itself. */
-  extent?(object: ObjectOf<K>, placement: Placement): Rect;
+  extent?: (object: ObjectOf<K>, placement: Placement) => Rect;
 }

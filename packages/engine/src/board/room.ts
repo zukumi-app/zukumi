@@ -13,9 +13,11 @@ import {
 import { roomAxisAt } from '../arrange/room-axis.ts';
 import { contains } from '../geometry.ts';
 import type { Mark } from '../render/encode.ts';
-import type { Scene, SceneObject } from '../scene/scene.ts';
+import type { Scene } from '../scene/scene.ts';
+import type { SceneObject } from '../scene/scene-object.ts';
 import type { Hand } from './hand.ts';
 import { frame, guideMark } from './marks.ts';
+import { withSentProps } from '../assembled.ts';
 
 type Axis = 'x' | 'y';
 
@@ -38,7 +40,7 @@ export function axisAt(point: Point, layers: readonly SceneObject[]): Axis {
 /** From one edge of the view to the other. */
 export function lineMark(axis: Axis, line: number, visible: Rect): Mark {
   const [start, length] = axis === 'x' ? [visible.y, visible.height] : [visible.x, visible.width];
-  return guideMark(axis, line, start, start + length, LINE);
+  return guideMark(axis, line, [start, start + length], LINE);
 }
 
 /** Room between objects while somebody makes or closes it. Nothing is saved before the end. */
@@ -137,8 +139,7 @@ export class Room {
     const shown = operations.flatMap((operation): BoardObject[] => {
       const object = objects.get(operation.object);
       if (object === undefined || operation.op !== 'set') return [];
-      // The changes were made for this very object, which the compiler cannot follow.
-      return [{ ...object, props: { ...object.props, ...operation.props } } as BoardObject];
+      return [withSentProps(object, operation.props)];
     });
     this.#scene.overrideAll(shown);
     this.#changed = shown.map(({ id }) => id);

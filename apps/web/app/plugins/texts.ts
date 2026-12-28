@@ -1,34 +1,27 @@
-import { LoadedAreas, type Table } from '~/texts/loaded-areas';
+import { LoadedAreas } from '~/texts/loaded-areas';
+import { TableLists, type TableList } from '~/texts/table-lists';
 
-// Each table is a file of its own.
-const tables = import.meta.glob<Table>(
-  [
-    '../../i18n/locales/*/*.json',
-    '!**/{common,overview}.json',
-    '!**/{exporting,figures,history,notifications,settings,stickers,templates,turns}.json',
-  ],
-  { import: 'default' },
-);
+const lists = import.meta.glob<TableList>('../../.data/locales/*/index.js', {
+  import: 'default',
+  // The build writes them into a hidden directory.
+  exhaustive: true,
+});
+const languageIn = (path: string): string => path.split('/').at(-2) ?? '';
 
-async function tableOf(language: string, area: string): Promise<Table | undefined> {
-  const path = `../../i18n/locales/${language}/${area}.json`;
-  const load = tables[path] ?? (await import('~/texts/rare-tables')).rareTables[path];
-  if (load !== undefined) return load();
-  const { pseudoTables } = await import('~/texts/pseudo-tables');
-  return pseudoTables[`../../.data/${language}/${area}.json`]?.();
-}
-
-export default defineNuxtPlugin((nuxtApp) => ({
-  provide: {
-    areas: new LoadedAreas({
-      fetch: async (language, area) => {
-        const table = await tableOf(language, area);
-        if (table === undefined) throw new Error(`There is no table ${language}/${area}`);
-        return table;
-      },
-      add: (language, table) => {
-        nuxtApp.$i18n.mergeLocaleMessage(language, table);
-      },
-    }),
-  },
-}));
+export default defineNuxtPlugin((nuxtApp) => {
+  const tables = new TableLists(
+    new Map(Object.entries(lists).map(([path, load]) => [languageIn(path), load])),
+  );
+  // The page still has to find out who is there.
+  tables.ahead(nuxtApp.$i18n.locale.value);
+  return {
+    provide: {
+      areas: new LoadedAreas({
+        fetch: (language, area) => tables.fetch(language, area),
+        add: (language, table) => {
+          nuxtApp.$i18n.mergeLocaleMessage(language, table);
+        },
+      }),
+    },
+  };
+});

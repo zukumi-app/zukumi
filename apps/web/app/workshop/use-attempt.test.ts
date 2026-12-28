@@ -20,7 +20,7 @@ const refuse = (code: 'step_changed' | 'forbidden') => () => Promise.reject(new 
 
 it('with a second click while the first still runs should do it only once', async () => {
   const { attempt, isBusy } = useAttempt();
-  const action = vi.fn(() => new Promise<void>(() => undefined));
+  const action = vi.fn(() => Promise.withResolvers<never>().promise);
   void attempt(action);
 
   const isDone = await attempt(action);

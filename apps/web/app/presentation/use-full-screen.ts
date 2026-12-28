@@ -25,7 +25,7 @@ export function useFullScreen(): {
   function exit(): void {
     if (!isOn.value) return;
     isOn.value = false;
-    if (document.fullscreenElement) void document.exitFullscreen();
+    if (document.fullscreenElement !== null) void document.exitFullscreen();
   }
 
   /** The browser takes the escape key for itself, so this is all the page hears of it. */

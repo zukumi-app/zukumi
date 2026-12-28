@@ -6,7 +6,7 @@ it('SVE-06: with the four faces of the board font should load outlines of their 
     (['regular', 'bold', 'italic', 'bold_italic'] as const).map(loadGlyphs),
   );
 
-  const outlines = faces.map((glyphs) => glyphs.a?.[1]);
+  const outlines = faces.map((glyphs) => glyphs['a']?.[1]);
   expect(outlines).not.toContain(undefined);
   expect(new Set(outlines).size).toBe(4);
 });

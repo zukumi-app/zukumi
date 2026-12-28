@@ -1,11 +1,12 @@
-import type { DocumentView, Id, Operation, TurnedRect } from '@zukumi/model';
+import type { DocumentView, Id, Operation, Point, TurnedRect } from '@zukumi/model';
 import type { Command } from '../contract.ts';
-import { clamp, union } from '../geometry.ts';
-import { canTurn, handlesOf, propsFor, reshapingOf } from '../kinds/reshaping.ts';
+import { clamp, union, rounded } from '../geometry.ts';
+import { canTurn, handlesOf, reshapingOf } from '../kinds/reshaping.ts';
+import { propsFor } from '../kinds/reshapes.ts';
 import type { SceneView } from '../scene/open-scene.ts';
-import type { SceneObject } from '../scene/scene.ts';
+import type { SceneObject } from '../scene/scene-object.ts';
 import { arrangeOperations } from './arrange-commands.ts';
-import { moveOperations, rounded } from './commands.ts';
+import { moveOperations } from './commands.ts';
 import { openLevels } from './grouping.ts';
 
 /** Commands that change the selected objects at once. */
@@ -41,31 +42,37 @@ export function editOperations(
   const entries = scene.layers.filter(
     ({ object }) => selected.has(object.id) && !scene.isFixed(object),
   );
-  switch (command.type) {
-    case 'resize':
-      return entries
-        .filter(({ object }) => handlesOf(object).length > 0)
-        .flatMap((entry) => setOperation(entry, propsFor(entry.object, resized(entry, command))));
-    case 'turn_to': {
-      const rotation = rounded(((command.rotation % 360) + 360) % 360) % 360;
-      return entries
-        .filter(({ object }) => canTurn(object))
-        .flatMap((entry) => setOperation(entry, { rotation }));
-    }
-    case 'move_to': {
-      const movable = entries.filter(({ object }) => !scene.isAnchored(object));
-      const bounds = union(movable.map(({ rect }) => rect));
-      if (bounds === null) return [];
-      const by = { x: rounded(command.x - bounds.x), y: rounded(command.y - bounds.y) };
-      if (by.x === 0 && by.y === 0) return [];
-      const ids = movable.map(({ object }) => object.id);
-      return moveOperations(document, ids, by);
-    }
-    case 'even_font_sizes':
-      return evenFontSizes(entries, scene);
-    default:
-      return arrangeOperations(command, selected, scene, openLevels(selected, scene));
+  if (command.type === 'resize') {
+    return entries
+      .filter(({ object }) => handlesOf(object).length > 0)
+      .flatMap((entry) => setOperation(entry, propsFor(entry.object, resized(entry, command))));
   }
+  if (command.type === 'turn_to') {
+    const rotation = rounded(((command.rotation % 360) + 360) % 360) % 360;
+    return entries
+      .filter(({ object }) => canTurn(object))
+      .flatMap((entry) => setOperation(entry, { rotation }));
+  }
+  if (command.type === 'move_to') {
+    const movable = entries.filter(({ object }) => !scene.isAnchored(object));
+    return movedTo(command, movable, document);
+  }
+  if (command.type === 'even_font_sizes') return evenFontSizes(entries, scene);
+  return arrangeOperations(command, selected, scene, openLevels(selected, scene));
+}
+
+/** Everything together, with its top left corner at this place. */
+function movedTo(
+  { x, y }: Point,
+  movable: readonly SceneObject[],
+  document: DocumentView,
+): Operation[] {
+  const bounds = union(movable.map(({ rect }) => rect));
+  if (bounds === null) return [];
+  const by = { x: rounded(x - bounds.x), y: rounded(y - bounds.y) };
+  if (by.x === 0 && by.y === 0) return [];
+  const ids = movable.map(({ object }) => object.id);
+  return moveOperations(document, ids, by);
 }
 
 /** The top left corner stays. A size out of range becomes the closest one that is allowed. */
@@ -85,7 +92,7 @@ function resized({ object, box }: SceneObject, { width, height }: Resize): Turne
 /** Only what differs is saved, so that other changes at the same time remain. */
 function setOperation(
   { object }: SceneObject,
-  props: Readonly<Record<string, number | string>>,
+  props: Readonly<Record<string, unknown>>,
 ): Operation[] {
   const known: Readonly<Record<string, unknown>> = { ...object.props };
   const changed = Object.entries(props)

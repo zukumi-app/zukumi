@@ -1,5 +1,4 @@
 import {
-  compareNames,
   inkColors,
   objectKinds,
   paperColors,
@@ -8,6 +7,7 @@ import {
   type SearchColor,
   type SearchFilter,
 } from '@zukumi/model';
+import { compareNames } from '@zukumi/model/service';
 import { inkToken } from '../selection/colors';
 
 const colorOrder: readonly SearchColor[] = [...paperColors, ...inkColors];

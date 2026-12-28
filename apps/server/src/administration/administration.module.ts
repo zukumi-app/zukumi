@@ -8,10 +8,10 @@ import { StorageUsage } from '../media/storage-usage.ts';
 import { AdministrativeChange } from './administrative-change.ts';
 import { AuditNames } from './audit-names.ts';
 import { AuditReader } from './audit-reader.ts';
-import { ManagedAccounts } from './managed-accounts.ts';
+import { ManagedAccounts, managedAccountsNeeds } from './managed-accounts.ts';
 import { OrganizationController } from './organization.controller.ts';
 import { OrganizationSettingsStore } from './organization-settings.ts';
-import { PersonalDataExport } from './personal-data-export.ts';
+import { PersonalDataExport, personalDataExportNeeds } from './personal-data-export.ts';
 import { PersonalDataController } from './personal-data.controller.ts';
 import { QuotasController } from './quotas.controller.ts';
 
@@ -19,6 +19,8 @@ import { QuotasController } from './quotas.controller.ts';
   imports: [AccessModule, AuditModule, BusModule, DocumentModule, IdentityModule],
   controllers: [OrganizationController, PersonalDataController, QuotasController],
   providers: [
+    personalDataExportNeeds,
+    managedAccountsNeeds,
     AdministrativeChange,
     AuditNames,
     AuditReader,

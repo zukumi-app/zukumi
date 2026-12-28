@@ -7,6 +7,7 @@ A version comes out when all of its points are done. There are no dates.
 | **0.1.0** | the whiteboard for your own machine, first release                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | **0.1.1** | speed and fixes only: moving, copying and undoing thousands of objects with much shorter pauses, and no choice lost when you click twice quickly in a workshop                                                                                                                                                                                                                                                                                                                                                                                       |
 | **0.1.2** | a new overview for many teams and boards, more signs for teams and your own team logos, grouping that is easier to find, the mascot on every page except the board, polish of the interface, a section for accessibility in the settings, licences of others shown in the application, no input lost when you click twice quickly anywhere, a hint while something takes time, a speed test of every important step in Chromium and Firefox, very strict rules for TypeScript and ESLint with all code adapted to them, packages on current versions |
+| **0.1.3** | fixes: nothing you write gets lost or doubled while a board loads, nothing of one person ends up with the next in the same browser, better behaviour when a part of the server fails; more speed on large boards                                                                                                                                                                                                                                                                                                                                     |
 | **0.2.0** | sign-in with SSO or with e-mail and password through a separate service, e-mails, deleting accounts, guest links whose expiry you choose and can change later, installation on a server, backups, a security review by a human expert, a guide for users                                                                                                                                                                                                                                                                                             |
 | **0.3.0** | less to see and shorter ways, after tests with people. Themes, plugins and an overview for whoever runs Zukumi are being discussed                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | **0.4.0** | requirements of EU law checked one by one, accessibility tested by people, load test, penetration test                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -24,16 +25,16 @@ A version comes out when all of its points are done. There are no dates.
 
 ## State of the tests
 
-In the last complete run on 27 December 2026, 2,811 of 2,822 browser tests and 1,731 of 1,736 drawing tests passed, and all others. Three of the failures were mistakes in the tests, now corrected. Two were about signing out from an overview with 1,457 boards on a busy machine. In ten of the other eleven, Firefox crashed before a page was open, and one ran out of time. We do not know why yet. Repeated on their own, all of them passed, but another test crashed once in the same way.
+In the last complete run on 28 December 2026 all unit, server and drawing tests passed, and 3,100 of 3,108 browser tests. One of the failures was a mistake of ours: with 400 % zoom, the list of comments had too little room. It is corrected. Two were pictures that did not show the new look of two bars yet. Four came from tests that ran at the same time with the same fictional people. One passed when it was repeated, and we do not know why it failed. One of 314 tests for leaks failed as well, because a random number in the log looked like part of the one it searches for.
 
-After that run, pictures of boards were taken out of the cache of the browser. All unit tests, the tests of the server and leaks it concerns and 598 browser tests were run again for this, not all of them.
+After that run, the height of one bar in low windows, two tests and the two pictures were changed. The tests this concerns were run again, not all of them.
 
 | Tests                         | Number |
 | ----------------------------- | ------ |
-| units                         | 9,695  |
-| server with a real PostgreSQL | 3,072  |
-| leaks of hidden notes         | 313    |
-| browser, Chromium and Firefox | 2,822  |
-| drawing                       | 1,736  |
+| units                         | 10,189 |
+| server with a real PostgreSQL | 3,173  |
+| leaks of hidden notes         | 314    |
+| browser, Chromium and Firefox | 3,108  |
+| drawing                       | 1,830  |
 
-Tests reach between 96 and 100 % of the lines in every part. `pnpm audit` knows no vulnerability in the packages used. One in `ws` that it does not list is described in [Privacy and security](privacy-and-security.md).
+Unit tests reach between 96 and 100 % of the lines in every part they are meant for. How much the browser tests reach of the page around the board has not been measured for this version. `pnpm audit` knows no vulnerability in the packages used.

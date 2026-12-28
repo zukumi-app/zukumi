@@ -1,6 +1,6 @@
 import '../zod-setup.ts';
 
-export { cloneOperations } from './clone.ts';
+export { cloneOperations, cloneSteps, type Clones } from './clone.ts';
 export {
   applyTextUpdate,
   basisOf,

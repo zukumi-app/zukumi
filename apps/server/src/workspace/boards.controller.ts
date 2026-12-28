@@ -5,7 +5,6 @@ import {
   Get,
   Headers,
   HttpCode,
-  Inject,
   Param,
   Patch,
   Post,
@@ -14,12 +13,16 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { foldText, idSchema, type Id } from '@zukumi/model';
 import {
   boardCreateSchema,
+  boardFilterSchema,
+  boardOrderSchema,
   boardPatchSchema,
   boardVisitSchema,
-  idSchema,
   placeChangeSchema,
+  placeOfBoardsSchema,
+  searchTextSchema,
   type BoardCreate,
   type BoardDates,
   type BoardDetails,
@@ -27,13 +30,15 @@ import {
   type BoardSummary,
   type BoardVisit,
   type FoundBoard,
-  type Id,
   type Page,
   type PeopleOnBoard,
   type PlaceChange,
+  type PlaceOfBoards,
   type PlacePreview,
-} from '@zukumi/model';
+  type PlacePreviews,
+} from '@zukumi/model/service';
 import type { FastifyReply } from 'fastify';
+import { z } from 'zod';
 import { cursorSchema } from '../http/cursor.ts';
 import { ProblemException } from '../http/problem.ts';
 import { idPipe, SchemaPipe, versionTagPipe } from '../http/schema.pipe.ts';
@@ -42,24 +47,44 @@ import type { Session } from '../identity/sessions.ts';
 import { BoardPeople } from './board-people.ts';
 import { BoardPlaces } from './board-places.ts';
 import { Boards } from './boards.ts';
+import { Inject } from '../inject.ts';
+
+const boardQuerySchema = z.object({
+  team: idSchema.optional(),
+  project: idSchema.optional(),
+  text: searchTextSchema.optional(),
+  show: boardFilterSchema.optional(),
+  sort: boardOrderSchema.optional(),
+  cursor: cursorSchema,
+});
+type BoardQuery = z.infer<typeof boardQuerySchema>;
 
 @Controller('api/boards')
 @UseGuards(SessionGuard)
 export class BoardsController {
+  private readonly boards: Boards;
+  private readonly people: BoardPeople;
+  private readonly places: BoardPlaces;
+
   constructor(
-    @Inject(Boards) private readonly boards: Boards,
-    @Inject(BoardPeople) private readonly people: BoardPeople,
-    @Inject(BoardPlaces) private readonly places: BoardPlaces,
-  ) {}
+    @Inject(Boards) boards: Boards,
+    @Inject(BoardPeople) people: BoardPeople,
+    @Inject(BoardPlaces) places: BoardPlaces,
+  ) {
+    this.boards = boards;
+    this.people = people;
+    this.places = places;
+  }
 
   @Get()
   list(
     @CurrentSession() { person }: Session,
-    @Query('team', new SchemaPipe(idSchema.optional())) team: Id | undefined,
-    @Query('project', new SchemaPipe(idSchema.optional())) project: Id | undefined,
-    @Query('cursor', new SchemaPipe(cursorSchema)) cursor: string | undefined,
+    @Query(new SchemaPipe(boardQuerySchema))
+    { team, project, text, show, sort, cursor }: BoardQuery,
   ): Promise<Page<BoardSummary>> {
-    return this.boards.list(person.id, { team, project }, cursor);
+    const contains =
+      text === undefined ? undefined : { folded: foldText(text).folded, isNameOnly: true };
+    return this.boards.list(person.id, { team, project, show, sort, contains }, cursor);
   }
 
   /** Guests work on boards of others and own none. */
@@ -110,12 +135,21 @@ export class BoardsController {
   async change(
     @CurrentSession() { person }: Session,
     @Param('board', idPipe) board: Id,
-    @Headers('if-match') tag: unknown,
     @Body(new SchemaPipe(boardPatchSchema)) patch: BoardPatch,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<BoardDetails> {
-    const version = versionTagPipe.transform(tag);
+    const version = versionTagPipe.transform(reply.request.headers['if-match']);
     return withVersionTag(reply, await this.boards.change(board, person.id, version, patch));
+  }
+
+  /** The same for several boards with one request. */
+  @Post('place/preview')
+  @HttpCode(200)
+  previewPlaces(
+    @CurrentSession() session: Session,
+    @Body(new SchemaPipe(placeOfBoardsSchema)) wanted: PlaceOfBoards,
+  ): Promise<PlacePreviews> {
+    return this.places.previewAll(session, wanted);
   }
 
   /** Who gets access and who loses it, without moving anything. */

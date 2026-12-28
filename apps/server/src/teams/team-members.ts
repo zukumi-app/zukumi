@@ -1,12 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
-import {
-  isGuest,
-  limits,
-  type Id,
-  type TeamLeaving,
-  type TeamMembers as MemberList,
-  type TeamRole,
-} from '@zukumi/model';
+import { Injectable } from '@nestjs/common';
+import { isGuest, limits, type Id, type TeamRole } from '@zukumi/model';
+import type { TeamLeaving, TeamMembers as MemberList } from '@zukumi/model/service';
 import { raiseAccessVersions } from '../access/access-versions.ts';
 import { requireAllowedDomain } from '../access/allowed-domains.ts';
 import { AuditLog } from '../audit/audit-log.ts';
@@ -19,15 +13,26 @@ import { accountRef } from '../identity/people.ts';
 import type { Session } from '../identity/sessions.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { TeamChange, type Standing } from './team-change.ts';
+import { Inject } from '../inject.ts';
 
 @Injectable()
 export class TeamMembers {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly changes: TeamChange;
+  private readonly audit: AuditLog;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(TeamChange) private readonly changes: TeamChange,
-    @Inject(AuditLog) private readonly audit: AuditLog,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(CLOCK) clock: Clock,
+    @Inject(TeamChange) changes: TeamChange,
+    @Inject(AuditLog) audit: AuditLog,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.changes = changes;
+    this.audit = audit;
+  }
 
   /** Guests of the organization only learn who works on their boards with them. */
   async list(session: Session, team: Id): Promise<MemberList> {
@@ -60,7 +65,7 @@ export class TeamMembers {
         .onConflict((conflict) => conflict.columns(['team_id', 'account_id']).doUpdateSet({ role }))
         .execute();
       await raiseAccessVersions(transaction, (board) => board('team_id', '=', team));
-      await this.record(transaction, session, team, account, before, role);
+      await this.record(transaction, session, { team, account, before, after: role });
     });
   }
 
@@ -116,7 +121,7 @@ export class TeamMembers {
           before: { person: account, rights },
         });
       }
-      await this.record(transaction, session, team, account, before, null);
+      await this.record(transaction, session, { team, account, before, after: null });
     });
   }
 
@@ -153,10 +158,17 @@ export class TeamMembers {
   private async record(
     transaction: DatabaseTransaction,
     { person }: Session,
-    team: Id,
-    account: Id,
-    before: TeamRole | null,
-    after: TeamRole | null,
+    {
+      team,
+      account,
+      before,
+      after,
+    }: {
+      readonly team: Id;
+      readonly account: Id;
+      readonly before: TeamRole | null;
+      readonly after: TeamRole | null;
+    },
   ): Promise<void> {
     await this.audit.record(transaction, {
       actor: person.id,

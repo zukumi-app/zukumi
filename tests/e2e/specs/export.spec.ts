@@ -1,14 +1,12 @@
 import { readFile } from 'node:fs/promises';
-import { expect, type Download, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
   chooseWithin,
   clickObject,
   drawFrame,
   inBoardMenu,
   leaveFirstNote,
-  objectOn,
   openBoardPage,
-  settledCenterOf,
   showBoard,
   writeNotes,
   writingField,
@@ -16,71 +14,7 @@ import {
 import { expectAccessible, overflow, selectOption } from '../fixtures.ts';
 import { createBoard, giveRight, idOf, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
-
-const dialogOf = (page: Page) => page.getByRole('dialog', { name: 'Export board' });
-const pickerOf = (page: Page) => page.getByRole('dialog', { name: 'Draw an area' });
-
-/** Waits for the preview, because only then there is something to save. */
-async function openExport(page: Page): Promise<void> {
-  await (await inBoardMenu(page, 'Export …', { within: 'Export and files' })).click();
-  await expect(dialogOf(page).getByRole('img', { name: 'Preview of the export' })).toBeVisible();
-}
-
-async function download(page: Page): Promise<{ file: Download; bytes: Buffer }> {
-  const saved = page.waitForEvent('download');
-  await dialogOf(page).getByRole('button', { name: 'Download' }).click();
-  const file = await saved;
-  return { file, bytes: await readFile(await file.path()) };
-}
-
-/** Leads from the dialog to the surface on which people draw. */
-async function openPicker(page: Page): Promise<void> {
-  await openExport(page);
-  await dialogOf(page).getByRole('radio', { name: 'Draw an area' }).click();
-  await dialogOf(page).getByRole('button', { name: 'Draw an area' }).click();
-  await expect(pickerOf(page)).toBeFocused();
-}
-
-/** Puts notes on the board from a file, so far apart that nobody could read them on one page. */
-async function insertNotes(page: Page, ...texts: string[]): Promise<void> {
-  const apart = 12_000;
-  const objects = texts.map((text, index) => ({
-    id: crypto.randomUUID(),
-    kind: 'note',
-    props: {
-      x: index * apart,
-      y: 0,
-      order: `V0000${String(index)}`,
-      format: 'normal',
-      scale: 1,
-      color: 'straw',
-    },
-    texts: {
-      text: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] },
-    },
-  }));
-  const file = {
-    format: 'zukumi-board',
-    version: 1,
-    name: 'Notes',
-    language: 'en',
-    objects,
-    images: {},
-  };
-  await (
-    await inBoardMenu(page, 'Save or insert a board file …', { within: 'Export and files' })
-  ).click();
-  await page.getByLabel('File from Zukumi').setInputFiles({
-    name: 'board.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(file)),
-  });
-  await page.getByRole('button', { name: `Insert ${String(texts.length)} objects` }).click();
-  await expect(page.getByRole('dialog', { name: 'Board as a file' })).toHaveCount(0);
-}
-
-/** Width and height as the header of the file has them. */
-const sizeOf = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
+import { dialogOf, openExport, download, insertNotes, sizeOf } from '../support/export.ts';
 
 if (needsServer) {
   test('SVE-05 AK1: with a board should save a picture in the chosen size', async ({
@@ -104,6 +38,34 @@ if (needsServer) {
     // Two notes of 200, 20 apart, with 24 around them.
     expect(sizeOf(bytes)).toEqual({ width: 468, height: 248 });
     await expect(dialogOf(page)).toHaveCount(0);
+  });
+
+  test('SVE-05 AK2: with a file that takes long should let the person go on and save it then', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Shed'));
+    await writeNotes(page, 'Bring the ladder');
+    const { promise: isWanted, resolve: letCome } = Promise.withResolvers<undefined>();
+    await page.route('**/people', async (route) => {
+      await isWanted;
+      await route.continue();
+    });
+    await page.keyboard.press('Escape');
+    await openExport(page);
+    await dialogOf(page).getByRole('radio', { name: 'Table (CSV)' }).click();
+    const saved = page.waitForEvent('download');
+
+    await dialogOf(page).getByRole('button', { name: 'Download' }).click();
+
+    await expect(dialogOf(page)).toHaveCount(0);
+    await expect(page.getByText('Creating the file')).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+a');
+    await expect(page.getByRole('toolbar', { name: 'Selected objects' })).toBeVisible();
+    letCome(undefined);
+    expect((await saved).suggestedFilename()).toBe('Shed.csv');
+    await expect(page.getByText('The file has been created.')).toBeVisible();
   });
 
   test('SVE-05 AK1: with a selected note should offer the selection and save only that', async ({
@@ -166,60 +128,6 @@ if (needsServer) {
     expect(await readFile(await (await saved).path(), 'utf8')).toContain('"Note","Holz und Leim"');
   });
 
-  test('SVE-05 AK4: with an area drawn should save exactly that part', async ({
-    signIn,
-    baseURL,
-  }) => {
-    const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Area'));
-    await writeNotes(page, 'Holz');
-    await openExport(page);
-    await dialogOf(page).getByRole('radio', { name: 'Picture (PNG)' }).click();
-    await dialogOf(page).getByRole('combobox', { name: 'Size' }).click();
-    await page.getByRole('option', { name: /^1×/ }).click();
-    await dialogOf(page).getByRole('radio', { name: 'Draw an area' }).click();
-    await dialogOf(page).getByRole('button', { name: 'Draw an area' }).click();
-    const surface = pickerOf(page);
-    await expect(surface).toBeFocused();
-    const { x, y } = await settledCenterOf(objectOn(page, 'Note, Straw: Holz'));
-    await page.mouse.move(x - 60, y - 40);
-    await page.mouse.down();
-    await page.mouse.move(x, y);
-    await page.mouse.move(x + 60, y + 40);
-    await page.mouse.up();
-    await expect(surface.getByText('120 by 80')).toBeVisible();
-    const saved = page.waitForEvent('download');
-
-    await page.keyboard.press('Enter');
-
-    const bytes = await readFile(await (await saved).path());
-    expect(sizeOf(bytes)).toEqual({ width: 120, height: 80 });
-    await expect(dialogOf(page)).toHaveCount(0);
-  });
-
-  test('SVE-05 AK4: with the keyboard only should draw, change and give up an area', async ({
-    signIn,
-    baseURL,
-  }) => {
-    const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'By key'));
-    await writeNotes(page, 'Holz');
-    await openExport(page);
-    await dialogOf(page).getByRole('radio', { name: 'Draw an area' }).click();
-    await dialogOf(page).getByRole('button', { name: 'Draw an area' }).press('Enter');
-    await expect(pickerOf(page)).toBeFocused();
-    await expectAccessible(page);
-    await page.keyboard.press('Enter');
-    const size = pickerOf(page).getByText(/^\d+ by \d+$/);
-    const before = await size.textContent();
-
-    await page.keyboard.press('Shift+ArrowRight');
-
-    await expect(size).not.toHaveText(before ?? '');
-    await page.keyboard.press('Escape');
-    await expect(dialogOf(page).getByRole('radio', { name: 'Draw an area' })).toBeChecked();
-  });
-
   test('SVE-05 AK5: with Ctrl or ⌘ and S pressed anywhere on the board should never save the page', async ({
     signIn,
     baseURL,
@@ -231,7 +139,8 @@ if (needsServer) {
     await page.evaluate(() => {
       globalThis.addEventListener('keydown', ({ key, defaultPrevented }) => {
         const { dataset } = document.documentElement;
-        if (key === 's') dataset.stopped = [dataset.stopped ?? [], defaultPrevented].flat().join();
+        if (key === 's')
+          dataset['stopped'] = [dataset['stopped'] ?? [], defaultPrevented].flat().join();
       });
     });
 
@@ -245,47 +154,6 @@ if (needsServer) {
     await expect(page.locator('html')).toHaveAttribute('data-stopped', 'true,true,true');
   });
 
-  test('SVE-05 AK4: with two taps and a handle pulled should draw an area without dragging it open', async ({
-    signIn,
-    baseURL,
-  }) => {
-    const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Taps'));
-    await writeNotes(page, 'Holz');
-    const { x, y } = await settledCenterOf(objectOn(page, 'Note, Straw: Holz'));
-    await openPicker(page);
-
-    await page.mouse.click(x - 60, y - 40);
-    await page.mouse.click(x + 60, y + 40);
-    await expect(pickerOf(page).getByText('120 by 80')).toBeVisible();
-    await page.mouse.move(x + 60, y);
-    await page.mouse.down();
-    await page.mouse.move(x + 80, y, { steps: 2 });
-    await page.mouse.move(x + 100, y, { steps: 2 });
-    await page.mouse.up();
-
-    await expect(pickerOf(page).getByText('160 by 80')).toBeVisible();
-  });
-
-  test('SVE-05 AK4: with an arrow key should move the area and keep its size', async ({
-    signIn,
-    baseURL,
-  }) => {
-    const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Move'));
-    await writeNotes(page, 'Holz');
-    await openPicker(page);
-    await page.keyboard.press('Enter');
-    const box = pickerOf(page).locator('.box');
-    const before = await box.boundingBox();
-
-    await page.keyboard.press('ArrowLeft');
-
-    await expect
-      .poll(async () => box.boundingBox())
-      .toEqual({ ...before, x: (before?.x ?? 0) - 10 });
-  });
-
   test('SVE-05 AK4: with two frames as drawings should save a file for each', async ({
     signIn,
     baseURL,
@@ -293,8 +161,8 @@ if (needsServer) {
     const mira = await signIn('mira');
     const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Frames'));
     await leaveFirstNote(page);
-    await drawFrame(page, 200, 200, 'Halle');
-    await drawFrame(page, 700, 200, 'Hof');
+    await drawFrame(page, { x: 200, y: 200, title: 'Halle' });
+    await drawFrame(page, { x: 700, y: 200, title: 'Hof' });
     await openExport(page);
     await dialogOf(page).getByRole('radio', { name: 'Drawing (SVG)' }).click();
     await dialogOf(page).getByRole('radio', { name: 'Frames' }).click();
@@ -314,7 +182,7 @@ if (needsServer) {
     const mira = await signIn('mira');
     const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Large'));
     await leaveFirstNote(page);
-    await drawFrame(page, 200, 200, 'Halle');
+    await drawFrame(page, { x: 200, y: 200, title: 'Halle' });
     await insertNotes(page, 'Holz', 'Leim');
     await openExport(page);
 
@@ -398,8 +266,8 @@ if (needsServer) {
     const mira = await signIn('mira');
     const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Frames'));
     await leaveFirstNote(page);
-    await drawFrame(page, 200, 200, 'Halle');
-    await drawFrame(page, 700, 200, 'Hof');
+    await drawFrame(page, { x: 200, y: 200, title: 'Halle' });
+    await drawFrame(page, { x: 700, y: 200, title: 'Hof' });
     await openExport(page);
     await expect(dialogOf(page).getByRole('checkbox', { name: 'All frames' })).toBeChecked();
     await dialogOf(page).getByRole('checkbox', { name: 'Halle' }).click();
@@ -410,154 +278,6 @@ if (needsServer) {
     expect(bytes.toString('latin1')).toContain('/Count 1');
   });
 
-  test('SVE-09 AK1: with Ctrl or ⌘ and P pressed should print the chosen part without the bars', async ({
-    signIn,
-    baseURL,
-  }) => {
-    const mira = await signIn('mira');
-    // The dialog of the system would stop the test, so the page only notes that it was asked for.
-    await mira.addInitScript(() => {
-      globalThis.print = () => {
-        document.documentElement.dataset.printed = '';
-      };
-    });
-    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Paper'));
-    await writeNotes(page, 'Holz', 'Leim');
-    await page.keyboard.press('ControlOrMeta+p');
-    const dialog = page.getByRole('dialog', { name: 'Print board' });
-    await dialog.getByRole('radio', { name: 'Whole board' }).click();
-    await expect(dialog.getByText('1 page.')).toBeVisible();
-
-    await dialog.getByRole('button', { name: 'Print', exact: true }).click();
-
-    await expect(page.locator('html[data-printed]')).toHaveCount(1);
-    await expect(dialog).toHaveCount(0);
-    await page.emulateMedia({ media: 'print' });
-    await expect(page.locator('.print-sheets img')).toBeVisible();
-    await expect(page.getByRole('banner')).toBeHidden();
-  });
-
-  test('SVE-09 AK1: with the menu of the browser should print a hint instead of the bars', async ({
-    signIn,
-    baseURL,
-  }) => {
-    const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Hint'));
-
-    await page.emulateMedia({ media: 'print' });
-
-    await expect(page.getByText('To print, open “More” on the board')).toBeVisible();
-    await expect(page.getByRole('banner')).toBeHidden();
-  });
-
-  test('SVE-07 AK1: with a note that looks like a formula should save a table that runs nothing', async ({
-    signIn,
-    baseURL,
-  }) => {
-    const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Table'));
-    await writeNotes(page, '=1+1', 'Holz');
-    await openExport(page);
-    await dialogOf(page).getByRole('radio', { name: 'Table (CSV)' }).click();
-
-    const { file, bytes } = await download(page);
-
-    expect(file.suggestedFilename()).toBe('Table.csv');
-    const lines = bytes.toString().split('\r\n');
-    expect(lines[0]).toBe(
-      '\uFEFF"Kind","Text","Description","Frame","Colour","Labels","Votes","Assigned to","Due","Done"',
-    );
-    expect(lines[1]).toContain(`"Note","'=1+1"`);
-    expect(lines[2]).toContain('"Note","Holz"');
-  });
-
-  test('SVE-07 AK1: with only a table selected should save its rows and columns, and run nothing', async ({
-    signIn,
-    baseURL,
-  }) => {
-    const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Table'));
-    await writeNotes(page, 'Holz');
-    await page.getByRole('button', { name: 'Insert more' }).click();
-    await page.getByRole('button', { name: 'Table', exact: true }).click();
-    for (const text of ['Name', 'Cost', 'Due', 'Paint', '=1+1']) {
-      await page.keyboard.type(text);
-      await page.keyboard.press('Tab');
-    }
-    await page.keyboard.press('Escape');
-    await openExport(page);
-    await dialogOf(page).getByRole('radio', { name: 'Table (CSV)' }).click();
-    await dialogOf(page).getByRole('radio', { name: 'Selection, 1 object' }).click();
-    await expect(dialogOf(page).getByText('rows and columns of the selected table')).toBeVisible();
-
-    const { bytes } = await download(page);
-
-    expect(bytes.toString().split('\r\n')).toEqual([
-      '\uFEFF"Name","Cost","Due"',
-      `"Paint","'=1+1",""`,
-      '"","",""',
-      '',
-    ]);
-  });
-
-  test('WRK-12 AK1: with a workshop to finish should show the result, keep it and end the workshop', async ({
-    signIn,
-    baseURL,
-  }) => {
-    const mira = await signIn('mira');
-    const board = await createBoard(mira, baseURL, 'Result');
-    const page = await openBoardPage(mira, board);
-    await writeNotes(page, 'Holz');
-    const started = await mira.request.put(`/api/boards/${board}/workshop/timer`, {
-      data: { durationMs: 300_000 },
-      headers: { origin: baseURL ?? '' },
-    });
-    expect(started.status()).toBe(200);
-    await page.getByRole('button', { name: 'Workshop', exact: true }).click();
-    await page.getByRole('button', { name: 'Finish workshop' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Finish workshop' });
-    const saved = page.waitForEvent('download');
-    await dialog.getByRole('button', { name: 'Document (PDF)' }).click();
-    expect((await saved).suggestedFilename()).toBe('Result.pdf');
-
-    await dialog.getByRole('button', { name: 'Finish workshop' }).click();
-
-    await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole('region', { name: 'Workshop' })).toHaveCount(0);
-    const versions = await mira.request.get(`/api/boards/${board}/versions`);
-    expect(await versions.json()).toMatchObject({
-      items: [{ kind: 'named', name: 'Workshop finished' }],
-    });
-  });
-
-  for (const [button, name] of [
-    ['Picture (PNG)', 'Result.png'],
-    ['Table (CSV)', 'Result.csv'],
-  ] as const) {
-    test(`WRK-12 AK1: with "${button}" chosen at the end of a workshop should save ${name}`, async ({
-      signIn,
-      baseURL,
-    }) => {
-      const mira = await signIn('mira');
-      const board = await createBoard(mira, baseURL, 'Result');
-      const page = await openBoardPage(mira, board);
-      await writeNotes(page, 'Holz');
-      const started = await mira.request.put(`/api/boards/${board}/workshop/timer`, {
-        data: { durationMs: 300_000 },
-        headers: { origin: baseURL ?? '' },
-      });
-      expect(started.status()).toBe(200);
-      await page.getByRole('button', { name: 'Workshop', exact: true }).click();
-      await page.getByRole('button', { name: 'Finish workshop' }).click();
-      const dialog = page.getByRole('dialog', { name: 'Finish workshop' });
-      const saved = page.waitForEvent('download');
-
-      await dialog.getByRole('button', { name: button }).click();
-
-      expect((await saved).suggestedFilename()).toBe(name);
-    });
-  }
-
   test('ZUG-11 AK2: with the export limited to editing should not offer it to a viewer', async ({
     signIn,
     baseURL,
@@ -567,7 +287,7 @@ if (needsServer) {
     const board = await createBoard(mira, baseURL, 'Limited');
     const page = await openBoardPage(mira, board);
     await writeNotes(page, 'Holz');
-    await giveRight(mira, baseURL, board, await idOf(emil), 'view');
+    await giveRight(mira, { baseURL, board, person: await idOf(emil), right: 'view' });
     await openExport(page);
     await expect(dialogOf(page)).toContainText('Everybody with access');
     await dialogOf(page).getByRole('button', { name: 'Board settings' }).click();

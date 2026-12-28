@@ -1,4 +1,4 @@
-import { notificationPageSchema } from '@zukumi/model';
+import { notificationPageSchema } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { accountOf } from '../test/support/server.ts';

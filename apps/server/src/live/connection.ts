@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { ByeReason, Id, Presence, PresentPerson, Right, ServerMessage } from '@zukumi/model';
-import type { WebSocket } from 'ws';
 import type { Session } from '../identity/sessions.ts';
 import { ByteBudget } from './byte-budget.ts';
 import { MessageBudget } from './message-budget.ts';
@@ -15,6 +14,20 @@ export const nothingShown: Presence = { pointer: null, selection: [], writing: n
 /** `waiting`: no `hello` yet. `live`: gets every new entry. `ended`: said goodbye. */
 type Phase = 'waiting' | 'greeting' | 'live' | 'ended';
 
+/** What a connection needs of a socket. */
+export interface ConnectionSocket {
+  readonly OPEN: number;
+  readonly readyState: number;
+  readonly bufferedAmount: number;
+  readonly on: (event: 'pong', listener: () => void) => unknown;
+  readonly send: (data: Buffer, options: { readonly binary: boolean }) => void;
+  readonly pause: () => void;
+  readonly resume: () => void;
+  readonly ping: () => void;
+  readonly close: (code: number) => void;
+  readonly terminate: () => void;
+}
+
 /** One browser tab on one board. */
 export class Connection {
   readonly id: Id = randomUUID();
@@ -28,12 +41,20 @@ export class Connection {
   private readonly aliveTimer: NodeJS.Timeout;
   private readonly released = Promise.withResolvers<undefined>();
 
+  private readonly socket: ConnectionSocket;
+  readonly session: Session;
+  right: Right;
+
   constructor(
-    private readonly socket: WebSocket,
-    readonly session: Session,
+    socket: ConnectionSocket,
+    session: Session,
     /** For showing only. Every change is checked against the database. */
-    public right: Right,
+    right: Right,
   ) {
+    this.socket = socket;
+    this.session = session;
+    this.right = right;
+
     this.aliveTimer = setInterval(() => {
       this.send({ type: 'alive' });
     }, silenceMs);

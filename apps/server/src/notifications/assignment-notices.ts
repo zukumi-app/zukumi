@@ -1,29 +1,33 @@
-import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
-import type { BoardState, Entry, Id, Seq } from '@zukumi/model';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
 import type { Database } from '../database/database.ts';
 import { Documents } from '../document/documents.ts';
-import type { EntryObserver } from '../document/entry-observer.ts';
+import type { EntryObserver, SavedEntries } from '../document/entry-observer.ts';
 import { newAssignments } from './new-assignments.ts';
 import { Notifications } from './notifications.ts';
+import { Inject } from '../inject.ts';
 
 /** Tells people that somebody has made them responsible for something, but not who it was. */
 @Injectable()
 export class AssignmentNotices implements EntryObserver, OnModuleInit {
+  private readonly documents: Documents;
+  private readonly notifications: Notifications;
+
   constructor(
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(Notifications) private readonly notifications: Notifications,
-  ) {}
+    @Inject(Documents) documents: Documents,
+    @Inject(Notifications) notifications: Notifications,
+  ) {
+    this.documents = documents;
+    this.notifications = notifications;
+  }
 
   onModuleInit(): void {
     this.documents.observeWith(this);
   }
 
   async saved(
-    board: Id,
-    entries: readonly Entry[],
-    before: BoardState,
+    { board, entries, before, actors }: SavedEntries,
     transaction: Database,
-    actors: ReadonlyMap<Seq, Id>,
   ): Promise<null> {
     const assignments = newAssignments(entries, before, actors);
     if (assignments.length === 0) return null;

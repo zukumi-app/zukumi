@@ -1,5 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { idSchema, limits, type Id, type Me, type Page, type PersonRef } from '@zukumi/model';
+import { Injectable } from '@nestjs/common';
+import { idSchema, limits, type Id } from '@zukumi/model';
+import type { Me, Page, PersonRef } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import type { Database } from '../database/database.ts';
@@ -7,6 +8,7 @@ import { inNameOrder } from '../database/name-order.ts';
 import { decodeCursor, toPage } from '../http/cursor.ts';
 import { DATABASE } from '../tokens.ts';
 import { accountRef } from './people.ts';
+import { Inject } from '../inject.ts';
 
 /** The database takes no control characters, and no name contains one. */
 const positionSchema = z.object({ name: z.string().regex(/^\P{Cc}*$/u), id: idSchema });
@@ -16,7 +18,11 @@ const byName = inNameOrder('account.display_name');
 
 @Injectable()
 export class Accounts {
-  constructor(@Inject(DATABASE) private readonly database: Database) {}
+  private readonly database: Database;
+
+  constructor(@Inject(DATABASE) database: Database) {
+    this.database = database;
+  }
 
   /** What everybody with an account may know about their organization. */
   organization(id: Id): Promise<NonNullable<Me['organization']>> {

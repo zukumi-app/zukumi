@@ -1,8 +1,9 @@
-import { limits, plainText, type BoardObject, type Id } from '@zukumi/model';
+import { exampleText } from '@zukumi/model/testing';
+import { limits, plainText, type Id } from '@zukumi/model';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, shallowRef, type EffectScope } from 'vue';
 import { ApiError } from '../api/request';
-import { boardObject, FakeEngine } from '../board/test-support';
+import { FakeEngine } from '../board/test-support';
 import type { BoardSession } from '../connection/board-session';
 import { newId, noteProps, openTab, pass, TestServer } from '../connection/test-support';
 import { textUpdateFrom } from '@zukumi/model/text';
@@ -16,7 +17,7 @@ let search: ReturnType<typeof useBoardSearch>;
 let replacing: ReturnType<typeof useReplacing>;
 const ids: Id[] = [];
 const locked = new Set<Id>();
-const done = vi.fn();
+const done = vi.fn<() => void>();
 const secure = vi.fn<() => Promise<void>>();
 
 beforeEach(async () => {
@@ -60,9 +61,6 @@ const doc = (text: string) => ({
 
 function write(text: string): Id {
   const object = newId();
-  const { texts } = boardObject('note', {}, { id: object }) as BoardObject & {
-    texts: { text: never };
-  };
   session.perform({
     operations: [
       { op: 'create', object, kind: 'note', props: noteProps() },
@@ -71,7 +69,7 @@ function write(text: string): Id {
         object,
         field: 'text',
         generation: object,
-        update: textUpdateFrom(doc(text), texts.text),
+        update: textUpdateFrom(doc(text), exampleText(object, '')),
       },
     ],
     texts: [{ object, field: 'text', content: doc(text) }],
@@ -90,11 +88,11 @@ async function find(text: string): Promise<void> {
 
 const contents = () =>
   ids.map((id) => {
-    const content = session.view.get(id)?.texts.text?.content;
+    const content = session.view.get(id)?.texts['text']?.content;
     return content === undefined ? null : plainText(content);
   });
 const savedContents = () =>
-  ids.map((id) => plainText(server.board.state.objects.get(id)?.texts.text?.content ?? doc('')));
+  ids.map((id) => plainText(server.board.state.objects.get(id)?.texts['text']?.content ?? doc('')));
 const inView = () => {
   const hit = search.hits.value[search.current.value];
   return hit === undefined ? null : [ids.indexOf(hit.object), hit.place?.start];

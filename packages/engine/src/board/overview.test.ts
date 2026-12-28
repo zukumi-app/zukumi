@@ -2,7 +2,8 @@ import type { Point, PresentPerson } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { createPalette } from '../render/palette.ts';
 import { Scene } from '../scene/scene.ts';
-import { TestDocument, testObject } from '../test-support.ts';
+import { quietPencil, TestDocument, testObject } from '../test-support.ts';
+import { TestMapCanvas } from '../minimap/test-support.ts';
 import { Overview } from './overview.ts';
 import { Viewport } from './viewport.ts';
 
@@ -21,35 +22,28 @@ const people = [other];
 /** Counts what is drawn on a map of 200 by 120 pixels, which shows a view of 800 by 600. */
 function setUp() {
   const drawn = { pictures: 0, objects: 0, people: 0 };
-  const ignored = () => undefined;
   const pencil = {
-    setTransform: ignored,
-    beginPath: ignored,
-    fill: ignored,
-    strokeRect: ignored,
-    clearRect: () => (drawn.pictures += 1),
-    fillRect: () => (drawn.objects += 1),
-    arc: () => (drawn.people += 1),
+    ...quietPencil,
+    strokeRect: () => undefined,
+    clearRect: () => {
+      drawn.pictures += 1;
+    },
+    fillRect: () => {
+      drawn.objects += 1;
+    },
+    arc: () => {
+      drawn.people += 1;
+    },
   };
-  const canvas = Object.assign(new EventTarget(), {
-    clientWidth: 200,
-    clientHeight: 120,
-    getContext: () => pencil,
-    setPointerCapture: ignored,
-  });
+  const canvas = new TestMapCanvas({ width: 200, height: 120 }, () => pencil);
   const scene = new Scene(() => undefined);
   scene.load(new TestDocument(testObject('a', 'note'), testObject('b', 'note', { x: 300 })));
   const viewport = new Viewport();
   viewport.resize(800, 600);
   const looks: Point[] = [];
-  const overview = new Overview(
-    // Only what the map needs from a canvas, as there is no document here.
-    canvas as unknown as HTMLCanvasElement,
-    scene,
-    viewport,
-    { people, palette },
-    (center) => looks.push(center),
-  );
+  const overview = new Overview(canvas, { scene, viewport }, { people, palette }, (center) => {
+    looks.push(center);
+  });
   return { canvas, drawn, looks, viewport, overview };
 }
 

@@ -6,15 +6,16 @@ Please [open an issue](https://github.com/zukumi-app/zukumi/issues) before a lar
 
 You need Node.js as given in `.nvmrc`, pnpm as given in `package.json`, and Docker for the server and browser tests. [AGENTS.md](AGENTS.md) shows the layout and the rules in full.
 
-| Command                                                 | When                                               |
-| ------------------------------------------------------- | -------------------------------------------------- |
-| `pnpm install`                                          | once, and after every update                       |
-| `pnpm typecheck`, `pnpm lint`, `pnpm vitest run <file>` | while you work                                     |
-| `pnpm check`                                            | before every pull request                          |
-| `pnpm test:server`                                      | after changes to `apps/server` or `packages/model` |
-| `pnpm test:leak`                                        | after changes to what the server sends to others   |
-| `pnpm test:e2e`                                         | after changes to what people see or do             |
-| `pnpm generate`                                         | after changes to the values in `docs/DESIGN.md`    |
+| Command                                                 | When                                                  |
+| ------------------------------------------------------- | ----------------------------------------------------- |
+| `pnpm install`                                          | once, and after every update                          |
+| `pnpm typecheck`, `pnpm lint`, `pnpm vitest run <file>` | while you work                                        |
+| `pnpm check`                                            | before every pull request                             |
+| `pnpm test:server`                                      | after changes to `apps/server` or `packages/model`    |
+| `pnpm test:leak`                                        | after changes to what the server sends to others      |
+| `pnpm test:e2e`                                         | after changes to what people see or do                |
+| `pnpm test:pace`                                        | before a release, on a machine that does nothing else |
+| `pnpm generate`                                         | after changes to the values in `docs/DESIGN.md`       |
 
 ## Before your first commit
 
@@ -29,7 +30,7 @@ Run `pnpm hooks` once. Git then refuses commits and pushes with secrets, private
 
 To try guests, open <http://127.0.0.1:7440/join#demo-en> in a private window. The link exists only with `ZUKUMI_ENV=local`.
 
-To run the built server without Docker, set `DATABASE_URL`, `VALKEY_URL`, `PUBLIC_ORIGIN` and `MEDIA_DIRECTORY`. Then run `pnpm build`, `ZUKUMI_ENV=local pnpm --filter @zukumi/server migrate` and `pnpm start:local`. The database role has to be allowed to create tables and roles.
+To run the built server without Docker, set `DATABASE_URL`, `VALKEY_URL`, `PUBLIC_ORIGIN`, `MEDIA_DIRECTORY` and `SETTINGS_KEY_FILE`, see [Settings](docs/operation.md#settings). Then run `pnpm build`, `ZUKUMI_ENV=local pnpm --filter @zukumi/server migrate` and `pnpm start:local`. The database role has to be allowed to create tables and roles.
 
 ## Code
 

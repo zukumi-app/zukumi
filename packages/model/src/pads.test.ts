@@ -1,24 +1,25 @@
 import { expect, it } from 'vitest';
-import { applyTransaction, type ServerContext } from './apply.ts';
-import { type Id } from './base.ts';
+import { applyTransaction, type AppliedTransaction, type ServerContext } from './apply.ts';
+import type { Id } from './base.ts';
 import { standaloneCopies } from './copies.ts';
-import { isAllowedChange } from './object-changes.ts';
-import { type BoardObject } from './objects.ts';
-import { type Operation } from './operations.ts';
+import { isAllowedChange } from './known-names.ts';
+import type { BoardObject } from './objects.ts';
+import type { Operation, SentOperation } from './operations.ts';
 import { countTaken } from './pads.ts';
 import {
   alice,
   bob,
   boardState,
   createNote,
+  createOperationOf,
   noteObject,
   objectOf,
   testId,
 } from './test-support/factories.ts';
 import { acceptedBy } from './test-support/applying.ts';
-import { transaction } from './test-support/factories.ts';
 import { yjsTextMerger } from './text/index.ts';
 import { limits } from './limits.ts';
+import { exampleObject } from './example-object.ts';
 
 const pad = testId(1);
 const [first, second, third] = [testId(11), testId(12), testId(13)];
@@ -36,29 +37,32 @@ function padWith(props: { limit?: number | null; assignee?: Id | null } = {}): B
   };
 }
 
-const taken = (id: Id, author: Id = alice): BoardObject => {
-  const note = noteObject(id, { pad });
-  return { ...note, props: { ...note.props, author } } as BoardObject;
-};
+const taken = (id: Id, author: Id = alice): BoardObject => ({
+  ...exampleObject('note', id, { pad, author }),
+});
 
 function apply(
   objects: readonly BoardObject[],
-  operations: Operation[],
+  operations: SentOperation[],
   overrides: Partial<ServerContext> = {},
-) {
-  return applyTransaction(boardState(objects), transaction(testId(0x100), ...operations), {
-    right: 'edit',
-    actor: alice,
-    text: yjsTextMerger,
-    deleted: new Map(),
-    chain: new Map(),
-    media: new Set(),
-    accounts: new Set([alice, bob]),
-    removedTexts: new Map(),
-    rules: [],
-    objectLimit: limits.objectsPerBoard,
-    ...overrides,
-  }).result;
+): AppliedTransaction['result'] {
+  return applyTransaction(
+    boardState(objects),
+    { id: testId(0x100), operations },
+    {
+      right: 'edit',
+      actor: alice,
+      text: yjsTextMerger,
+      deleted: new Map(),
+      chain: new Map(),
+      media: new Set(),
+      accounts: new Set([alice, bob]),
+      removedTexts: new Map(),
+      rules: [],
+      objectLimit: limits.objectsPerBoard,
+      ...overrides,
+    },
+  ).result;
 }
 
 const take = (id: Id) => createNote(id, { pad });
@@ -152,7 +156,7 @@ it('NOT-09 AK4: with the own pad should give a note', () => {
 
 it('with a pad for somebody without access should refuse the pad', () => {
   const { props } = padWith({ assignee: bob });
-  const create = { op: 'create', object: pad, kind: 'pad', props } as Operation;
+  const create = createOperationOf(pad, 'pad', props);
 
   expect(apply([], [create], { accounts: new Set([alice]) })).toMatchObject({ reason: 'invalid' });
 });
@@ -189,7 +193,7 @@ it('NOT-09 AK4: with no author stored should still refuse a note from a personal
 
 it('WRK-04 AK15: with no author stored should keep everything else about other objects', () => {
   const { id, kind, props } = objectOf('text', first);
-  const operation = { op: 'create', object: id, kind, props } as Operation;
+  const operation = createOperationOf(id, kind, props);
 
   const { state } = acceptedBy([], [operation], { isUnnamed: true });
 
@@ -215,4 +219,26 @@ it('NOT-09 AK3: with an author stored should keep which pad the note comes from'
   const { state } = acceptedBy([padWith()], [take(first)]);
 
   expect(state.objects.get(first)?.props).toMatchObject({ author: alice, pad });
+});
+
+it('NOT-09 AK3: with a note made a shape and another one taken should not turn the shape back', () => {
+  const objects = [padWith({ limit: 1 }), taken(first)];
+  const there: Operation = { op: 'convert', object: first, kind: 'shape' };
+  const back: Operation = { op: 'convert', object: first, kind: 'note' };
+
+  expect(apply(objects, [there, back])).toMatchObject({ status: 'accepted' });
+  expect(apply(objects, [there, take(second), back])).toMatchObject({
+    reason: 'limit_reached',
+    object: first,
+  });
+});
+
+it('NOT-09 AK3: with a round without names should not count the notes of the person when a shape turns back', () => {
+  const objects = [padWith({ limit: 1 }), taken(first)];
+  const there: Operation = { op: 'convert', object: first, kind: 'shape' };
+  const back: Operation = { op: 'convert', object: first, kind: 'note' };
+
+  const result = apply(objects, [there, take(second), back], { isUnnamed: true });
+
+  expect(result).toMatchObject({ status: 'accepted' });
 });

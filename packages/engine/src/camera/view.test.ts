@@ -1,4 +1,4 @@
-import { zoomLimits } from '@zukumi/model';
+import { zoomLimits } from '@zukumi/model/service';
 import { describe, expect, it } from 'vitest';
 import {
   coveredInsets,

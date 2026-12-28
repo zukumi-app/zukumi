@@ -1,9 +1,9 @@
 import { tokens } from '@zukumi/design';
-import { type Id, type Point, type Rect } from '../base.ts';
-import { type ConnectorEnd } from '../kinds/connector.ts';
+import type { Id, Point, Rect } from '../base.ts';
+import type { ConnectorEnd } from '../kinds/connector.ts';
 import { toCoordinate } from '../kinds/definition.ts';
 import { kindDefinition } from '../kinds/index.ts';
-import { objectSize, type BoardObject, type ObjectOf } from '../objects.ts';
+import { changedObject, objectSize, type BoardObject, type ObjectOf } from '../objects.ts';
 import { plainText } from '../rich-text.ts';
 import { connectionPoints, sides, type Side } from './shape-paths.ts';
 import { outerRectOf, placeOf, type TurnedRect } from './transform.ts';
@@ -67,8 +67,27 @@ export function connectorEnds(
   return others.reduce((best, pair) => (lengthOf(pair) < lengthOf(best) ? pair : best), first);
 }
 
+/** What gives an object its place: connectors have their ends, all others a corner. */
+export type PlaceProps = Readonly<{
+  x?: number;
+  y?: number;
+  start?: ConnectorEnd;
+  end?: ConnectorEnd;
+}>;
+
+/** The object at another place. */
+export function withPlace(object: BoardObject, { x, y, start, end }: PlaceProps): BoardObject {
+  if (object.kind === 'connector') {
+    return changedObject(object, {
+      ...(start !== undefined && { start }),
+      ...(end !== undefined && { end }),
+    });
+  }
+  return changedObject(object, { ...(x !== undefined && { x }), ...(y !== undefined && { y }) });
+}
+
 /** Properties to set so that the object lies elsewhere. Fixed ends of connectors stay. */
-export function movedBy(object: BoardObject, by: Point): Record<string, unknown> {
+export function movedBy(object: BoardObject, by: Point): PlaceProps {
   const moved = <P extends Point>(place: P): P => ({
     ...place,
     x: toCoordinate(place.x + by.x),
@@ -141,7 +160,8 @@ function boxOf(object: BoardObject, height: MeasuredHeight): Rect {
 
 /** As if no line had to be broken. */
 function estimatedHeight({ props, texts }: BoardObject): number {
-  const lines = texts.text === undefined ? 1 : plainText(texts.text.content).split('\n').length;
+  const lines =
+    texts['text'] === undefined ? 1 : plainText(texts['text'].content).split('\n').length;
   return 'fontSize' in props ? lines * Math.round(props.fontSize * lineHeight) : 0;
 }
 

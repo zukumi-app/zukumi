@@ -1,6 +1,7 @@
 import {
   applyStyle,
   inkColors,
+  pairsOf,
   paperColors,
   styleOf,
   type BoardObject,
@@ -25,13 +26,13 @@ export function sharedStyle(objects: readonly BoardObject[]): SharedStyle {
   const [first] = deciding;
   if (first === undefined) return {};
   const styles = objects.map(styleOf);
-  const parts = Object.entries(first).filter(([part]) =>
+  const parts = pairsOf(first).filter(([part]) =>
     deciding.every((style) => Object.hasOwn(style, part)),
   );
   return Object.fromEntries(
     parts.map(([part, value]) => {
       const isShared = styles.every(
-        (style) => !Object.hasOwn(style, part) || style[part as keyof Style] === value,
+        (style) => !Object.hasOwn(style, part) || style[part] === value,
       );
       return [part, isShared ? value : undefined];
     }),

@@ -1,6 +1,6 @@
 import type { Mark, Paragraph, ParagraphAttrs } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
-import { styledParagraphs } from './styled.ts';
+import { containsItalic, styledParagraphs } from './styled.ts';
 
 function paragraph(attrs: ParagraphAttrs | null, ...parts: [string, ...Mark[]][]): Paragraph {
   return {
@@ -51,6 +51,20 @@ describe('runs', () => {
     ]);
   });
 });
+
+it.each([
+  ['bold letters', { type: 'bold' }, false],
+  ['italic letters', { type: 'italic' }, true],
+] as const)(
+  'OBJ-01 AK3: with %s in a field should know whether some are italic',
+  (...[, mark, is]) => {
+    const field = (...marks: Mark[]) => ({
+      content: { type: 'doc' as const, content: [paragraph(null, ['Holz ', ...marks])] },
+    });
+
+    expect(containsItalic({ text: field(), 'caption/a': field(mark) })).toBe(is);
+  },
+);
 
 describe('numbered lists', () => {
   const numbersOf = (...lists: (readonly [ParagraphAttrs['list'], number] | null)[]) =>

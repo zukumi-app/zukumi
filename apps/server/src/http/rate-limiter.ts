@@ -12,11 +12,15 @@ export const windowSeconds = 60;
 export class RateLimiter {
   private readonly windows = new Map<string, Window>();
 
-  constructor(
-    private readonly limit: number,
-    private readonly clock: Clock,
-    private readonly seconds = windowSeconds,
-  ) {}
+  private readonly limit: number;
+  private readonly clock: Clock;
+  private readonly seconds: number;
+
+  constructor(limit: number, clock: Clock, seconds = windowSeconds) {
+    this.limit = limit;
+    this.clock = clock;
+    this.seconds = seconds;
+  }
 
   /** Number of keys in memory. */
   get size(): number {

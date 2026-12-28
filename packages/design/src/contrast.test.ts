@@ -28,11 +28,14 @@ function channels(hex: string): Rgb {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
 
+function linearShare(channel: number): number {
+  const share = channel / 255;
+  return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+}
+
 function linear(hex: string): Rgb {
-  return channels(hex).map((channel) => {
-    const share = channel / 255;
-    return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
-  }) as Rgb;
+  const [red, green, blue] = channels(hex);
+  return [linearShare(red), linearShare(green), linearShare(blue)];
 }
 
 /** Contrast ratio as defined by WCAG 2.2. */
@@ -97,6 +100,14 @@ describe.each(schemes)('in the %s scheme', (scheme) => {
   )('BAR-06 AK1: with %s on %s should reach 3:1', (role, surface) => {
     expect(contrast(colors[role], colors[surface])).toBeGreaterThanOrEqual(3);
   });
+
+  it.each(surfaces)(
+    'BAR-09 AK1: with stronger contrast on %s should reach 7:1 for text and edges',
+    (surface) => {
+      // Soft text and edges then have the colour of all other text.
+      expect(contrast(colors.ink, colors[surface])).toBeGreaterThanOrEqual(7);
+    },
+  );
 
   it.each(graphicPairs)('BAR-06 AK1: with %s on %s should reach 3:1', (graphic, background) => {
     expect(contrast(colors[graphic], colors[background])).toBeGreaterThanOrEqual(3);

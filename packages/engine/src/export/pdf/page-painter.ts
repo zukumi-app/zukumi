@@ -1,13 +1,14 @@
 import type { Rect } from '@zukumi/model';
-import { placedAt, transformed, type Matrix } from '../../geometry.ts';
+import { boundsOf, grow, placedAt, transformed, type Matrix } from '../../geometry.ts';
 import type { ColorName, DrawGroup, DrawItem, PathCommand } from '../../kinds/draw-item.ts';
 import { roundedPath } from '../../kinds/paths.ts';
-import { markerLook } from '../../render/marker-look.ts';
+import { markerShine, toneOnPaper } from '../../render/marker-look.ts';
 import { createPalette, type Palette, parseColor, type Rgba } from '../../render/palette.ts';
 import { sheetLook } from '../../render/paper-look.ts';
 import { outlineOf } from '../../strokes/outline.ts';
 import { checkPaths } from '../../text/draw.ts';
 import type { ListMarker } from '../../text/lists.ts';
+import { Grounds, type Region, regionsOf } from '../grounds.ts';
 import { baselineIn, dashesOf, lit, type Look } from '../look.ts';
 import { raisedSheet, type SheetShadow } from '../raised-sheet.ts';
 import { LinePainter, paintPicture, type TextTools } from './line-painter.ts';
@@ -19,8 +20,8 @@ type Item<T extends DrawItem['type']> = Extract<DrawItem, { type: T }>;
 /** What only a browser can draw. */
 export interface PictureTools extends TextTools {
   /** The visible part of a picture, null if it cannot be shown. */
-  drawImage(item: Item<'image'>): Promise<PdfPicture | null>;
-  drawEmoji(emoji: string): PdfPicture;
+  drawImage: (item: Item<'image'>) => Promise<PdfPicture | null>;
+  drawEmoji: (emoji: string) => PdfPicture;
 }
 
 export interface Link {
@@ -41,11 +42,13 @@ export class PagePainter {
   readonly #tools: PictureTools;
   readonly #lines: LinePainter;
   readonly #isRaised: boolean;
+  readonly #grounds: Grounds;
 
   constructor(resources: Resources, { scheme, notePaper }: Look, tools: PictureTools) {
     this.#resources = resources;
     this.#palette = createPalette(scheme);
     this.#isRaised = notePaper === 'raised';
+    this.#grounds = new Grounds(this.#palette, this.#isRaised);
     this.#tools = tools;
     this.#lines = new LinePainter(resources, tools, (color) => this.#fill(color));
   }
@@ -54,6 +57,7 @@ export class PagePainter {
     const { matrix, opacity, items } = group;
     const operators: string[] = [];
     for (const item of items) operators.push(...(await this.#paintItem(item, group)));
+    this.#grounds.add(group);
     const place = operator('cm', ...matrix);
     if (opacity === 1) return ['q', place, ...operators, 'Q'].join('\n');
     const whole = await this.#resources.addGroup(operators.join('\n'));
@@ -72,7 +76,7 @@ export class PagePainter {
       case 'paper':
         return this.#isRaised ? this.#paintRaised(item, group) : this.#paintPaper(item);
       case 'ribbon':
-        return this.#paintRibbon(item);
+        return this.#paintRibbon(item, group);
       case 'image':
         return this.#paintImage(item);
       case 'emoji': {
@@ -87,7 +91,8 @@ export class PagePainter {
   #paintPath({ path, fill, stroke, opacity = 1 }: Item<'path'>): string[] {
     const hasLine = stroke !== null && stroke.width > 0;
     if (fill === null && !hasLine) return [];
-    const finish = fill === null ? 'S' : hasLine ? 'B' : 'f';
+    const filled = hasLine ? 'B' : 'f';
+    const finish = fill === null ? 'S' : filled;
     const operators = [
       ...(fill === null ? [] : [this.#fill(fill)]),
       ...(hasLine ? [this.#colored('RG', stroke.color), ...lineLook(path, stroke)] : []),
@@ -148,23 +153,37 @@ export class PagePainter {
     ];
   }
 
-  #paintRibbon({ points, color, isMarker }: Item<'ribbon'>): string[] {
-    const outline = pathOperators(outlineOf(points));
-    if (!isMarker) return [this.#fill(color), ...outline, 'f'];
-    const { darkening, shine } = markerLook[this.#palette.theme];
-    const own = parseColor(this.#palette.css(color));
-    const layers = [
-      { state: this.#resources.state(darkening, 'Darken'), light: 1 },
-      ...(shine === 0 ? [] : [{ state: this.#resources.state(1, 'Lighten'), light: shine }]),
-    ];
-    return layers.flatMap(({ state, light }) => [
+  #paintRibbon({ points, color, isMarker }: Item<'ribbon'>, group: DrawGroup): string[] {
+    const path = outlineOf(points);
+    const drawn = [...pathOperators(path), 'f'];
+    if (!isMarker) return [this.#fill(color), ...drawn];
+    const darkened = [
       'q',
-      `/${state} gs`,
-      colorOperator('rg', own, light),
-      ...outline,
-      'f',
+      `/${this.#resources.state(1, 'Darken')} gs`,
+      this.#fill(toneOnPaper(color)),
+      ...drawn,
       'Q',
-    ]);
+    ];
+    const shine = markerShine[this.#palette.theme];
+    const area = boundsOf(path);
+    if (shine === 0 || area === null) return darkened;
+    const shining = [
+      'q',
+      `/${this.#resources.state(1, 'Lighten')} gs`,
+      colorOperator('rg', parseColor(this.#palette.css(color)), shine),
+      ...drawn,
+      'Q',
+    ];
+    const grounds = this.#grounds.below(group);
+    // Painted twice at the same place, both stay as they are.
+    return [true, false].flatMap((isBright) =>
+      regionsOf(grounds, isBright).flatMap((region) => [
+        'q',
+        ...clipTo(region, area),
+        ...(isBright ? darkened : shining),
+        'Q',
+      ]),
+    );
   }
 
   async #paintImage(item: Item<'image'>): Promise<string[]> {
@@ -203,7 +222,7 @@ export class PagePainter {
     { x, y, fontSize }: { x: number; y: number; fontSize: number },
   ): string[] {
     if (type !== 'check') {
-      return [this.#fill(color), ...this.#lines.writeAt(text, 'regular', x, y, fontSize)];
+      return [this.#fill(color), ...this.#lines.writeAt(text, 'regular', { x, y, fontSize })];
     }
     return [
       'q',
@@ -237,9 +256,9 @@ export class PagePainter {
 function shadowPicture({ columns, rows, strengths }: SheetShadow, color: Rgba): PdfPicture {
   const [red, green, blue, alpha] = color.map((part) => Math.round(part * 255));
   const bytes = new Uint8Array(3 * strengths.length);
-  strengths.forEach((_, index) => {
+  for (let index = 0; index < strengths.length; index += 1) {
     bytes.set([red ?? 0, green ?? 0, blue ?? 0], 3 * index);
-  });
+  }
   return {
     width: columns,
     height: rows,
@@ -279,6 +298,20 @@ export function linksOf({ matrix, items }: DrawGroup): Link[] {
   });
 }
 
+/** Lets everything after it appear only within a region. */
+function clipTo({ inside, outside }: Region, area: Rect): string[] {
+  const { x, y, width, height } = grow(area, 1);
+  return [
+    ...(inside === null ? [] : [...pathOperators(inside), 'W', 'n']),
+    ...outside.flatMap((path) => [
+      operator('re', x, y, width, height),
+      ...pathOperators(path),
+      'W*',
+      'n',
+    ]),
+  ];
+}
+
 function colorOperator(name: 'rg' | 'RG', [red, green, blue]: Rgba, light = 1): string {
   return operator(name, red * light, green * light, blue * light);
 }
@@ -299,7 +332,7 @@ function lineLook(
 
 export function pathOperators(path: readonly PathCommand[]): string[] {
   let [x, y] = [0, 0];
-  return path.map((command) => {
+  const operatorOf = (command: PathCommand): string => {
     switch (command[0]) {
       case 'M':
       case 'L': {
@@ -321,5 +354,6 @@ export function pathOperators(path: readonly PathCommand[]): string[] {
       case 'Z':
         return 'h';
     }
-  });
+  };
+  return path.map(operatorOf);
 }

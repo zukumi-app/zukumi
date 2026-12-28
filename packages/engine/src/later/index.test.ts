@@ -1,5 +1,5 @@
 import type { BoardObject } from '@zukumi/model';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { Scene } from '../scene/scene.ts';
 import { TestDocument, testMeasure, testObject } from '../test-support.ts';
 
@@ -66,77 +66,75 @@ beforeEach(async () => {
   engine = await engineWithoutParts();
 });
 
-describe('a scene whose code for some kinds is still loading', () => {
-  it.each(boards)('Q-08: with %s should show everything else', (_, objects) => {
-    const scene = new engine.Fresh(() => undefined);
-    scene.setTextTools(tools);
+it.each(boards)('Q-08: with %s should show everything else', (...[, objects]) => {
+  const scene = new engine.Fresh(() => undefined);
+  scene.setTextTools(tools);
 
-    scene.load(new TestDocument(note, testObject('shape', 'shape', { x: 900 }), ...objects));
+  scene.load(new TestDocument(note, testObject('shape', 'shape', { x: 900 }), ...objects));
 
-    const shown = placesIn(scene).map(([id]) => id);
-    expect(shown).toEqual(expect.arrayContaining(['note', 'shape']));
-    expect(shown).not.toContain(objects[0]?.id);
-  });
+  const shown = placesIn(scene).map(([id]) => id);
+  expect(shown).toEqual(expect.arrayContaining(['note', 'shape']));
+  expect(shown).not.toContain(objects[0]?.id);
+});
 
-  it.each(boards)('Q-08: with %s should look complete once it is there', async (_, objects) => {
-    const document = new TestDocument(note, ...objects);
-    const complete = new Scene(() => undefined);
-    complete.setTextTools(tools);
-    complete.load(document);
-    const scene = new engine.Fresh(() => undefined);
-    scene.setTextTools(tools);
-    scene.load(document);
+it.each(boards)('Q-08: with %s should look complete once it is there', async (...[, objects]) => {
+  const document = new TestDocument(note, ...objects);
+  const complete = new Scene(() => undefined);
+  complete.setTextTools(tools);
+  complete.load(document);
+  const scene = new engine.Fresh(() => undefined);
+  scene.setTextTools(tools);
+  scene.load(document);
 
-    await engine.loadLaterParts();
-    scene.refresh(scene.takeMissing());
+  await engine.loadLaterParts();
+  scene.refresh(scene.takeMissing());
 
-    expect(placesIn(scene)).toEqual(placesIn(complete));
-  });
+  expect(placesIn(scene)).toEqual(placesIn(complete));
+});
 
-  it('Q-08: with a note somebody takes care of should show it at once and ask for the figure', () => {
-    const onMissing = vi.fn();
-    const scene = new engine.Fresh(() => undefined, onMissing);
+it('Q-08: with a note somebody takes care of should show it at once and ask for the figure', () => {
+  const onMissing = vi.fn<(...given: unknown[]) => void>();
+  const scene = new engine.Fresh(() => undefined, onMissing);
 
-    scene.load(new TestDocument(testObject('note', 'note', { assignee: 'mira' })));
+  scene.load(new TestDocument(testObject('note', 'note', { assignee: 'mira' })));
 
-    expect(placesIn(scene).map(([id]) => id)).toEqual(['note']);
-    expect(onMissing).toHaveBeenCalledTimes(1);
-    expect([...scene.takeMissing()]).toEqual(['note']);
-  });
+  expect(placesIn(scene).map(([id]) => id)).toEqual(['note']);
+  expect(onMissing).toHaveBeenCalledTimes(1);
+  expect([...scene.takeMissing()]).toEqual(['note']);
+});
 
-  it('Q-08, OBJ-14 AK12: with a shape somebody takes care of should name them once it is there', async () => {
-    const scene = new engine.Fresh(() => undefined);
-    scene.setTextTools(tools);
-    scene.setCaptionTools({ language: 'en', personName: () => 'Mira' });
-    scene.load(new TestDocument(testObject('shape', 'shape', { assignee: 'mira' })));
-    for (const entry of scene.layers) scene.layOut(entry);
-    const before = scene.layers.map(({ texts }) => [...texts.keys()]);
+it('Q-08, OBJ-14 AK12: with a shape somebody takes care of should name them once it is there', async () => {
+  const scene = new engine.Fresh(() => undefined);
+  scene.setTextTools(tools);
+  scene.setCaptionTools({ language: 'en', personName: () => 'Mira' });
+  scene.load(new TestDocument(testObject('shape', 'shape', { assignee: 'mira' })));
+  for (const entry of scene.layers) scene.layOut(entry);
+  const before = scene.layers.map(({ texts }) => [...texts.keys()]);
 
-    await engine.loadLaterParts();
-    scene.refresh(scene.takeMissing());
+  await engine.loadLaterParts();
+  scene.refresh(scene.takeMissing());
 
-    for (const entry of scene.layers) scene.layOut(entry);
-    expect(before).toEqual([['text']]);
-    expect(scene.layers.map(({ texts }) => [...texts.keys()])).toEqual([['text', 'assignee']]);
-  });
+  for (const entry of scene.layers) scene.layOut(entry);
+  expect(before).toEqual([['text']]);
+  expect(scene.layers.map(({ texts }) => [...texts.keys()])).toEqual([['text', 'assignee']]);
+});
 
-  it('Q-08: with several such objects should ask for the code once', () => {
-    const onMissing = vi.fn();
-    const scene = new engine.Fresh(() => undefined, onMissing);
+it('Q-08: with several such objects should ask for the code once', () => {
+  const onMissing = vi.fn<(...given: unknown[]) => void>();
+  const scene = new engine.Fresh(() => undefined, onMissing);
 
-    scene.load(new TestDocument(...boards.flatMap(([, objects]) => objects)));
+  scene.load(new TestDocument(...boards.flatMap(([, objects]) => objects)));
 
-    expect(onMissing).toHaveBeenCalledTimes(1);
-  });
+  expect(onMissing).toHaveBeenCalledTimes(1);
+});
 
-  it('Q-08: with ordinary objects should not ask for it', () => {
-    const onMissing = vi.fn();
-    const scene = new engine.Fresh(() => undefined, onMissing);
+it('Q-08: with ordinary objects should not ask for it', () => {
+  const onMissing = vi.fn<(...given: unknown[]) => void>();
+  const scene = new engine.Fresh(() => undefined, onMissing);
 
-    scene.load(new TestDocument(note, testObject('shape', 'shape')));
+  scene.load(new TestDocument(note, testObject('shape', 'shape')));
 
-    expect(onMissing).not.toHaveBeenCalled();
-  });
+  expect(onMissing).not.toHaveBeenCalled();
 });
 
 it('Q-08: with an export should know every kind from the beginning', async () => {

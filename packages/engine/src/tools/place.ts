@@ -1,5 +1,5 @@
 import type { Point, Rect } from '@zukumi/model';
-import { rectBetween } from '../geometry.ts';
+import { rectBetween, type Size } from '../geometry.ts';
 import type { ObjectTemplate } from '../contract.ts';
 import { connecting } from './connect.ts';
 import type { Guide } from '../snapping/snap.ts';
@@ -12,7 +12,7 @@ import {
   type Gesture,
   handleTolerance,
   hasMoved,
-  LONG_PRESS,
+  isLongPress,
   placeNear,
   type PointerInput,
   type ToolContext,
@@ -30,8 +30,9 @@ export function place(template: ObjectTemplate): Begin {
       next(input, current) {
         if (input.type === 'abort') return finish();
         if (input.type === 'wait') {
-          const isLong = press.device !== 'mouse' && input.time - press.time >= LONG_PRESS;
-          return isLong ? finish({ type: 'menu', at: press.at }) : continueWith(this);
+          return isLongPress(press, input)
+            ? finish({ type: 'menu', at: press.at })
+            : continueWith(this);
         }
         if (input.pointer !== press.pointer) return continueWith(this);
         if (input.type === 'up') {
@@ -104,6 +105,12 @@ const SMALLEST_SIDE = 4;
 
 type Drawable = ObjectTemplate<'shape'> | ObjectTemplate<'frame'>;
 
+function inSize(template: Drawable, size: Size): Drawable {
+  return template.kind === 'shape'
+    ? { ...template, props: { ...template.props, ...size } }
+    : { ...template, props: { ...template.props, ...size } };
+}
+
 /** Spans the object between two corners. Shift makes it as wide as high. */
 function draw(press: PointerInput, start: Point, template: Drawable): Gesture {
   return {
@@ -119,8 +126,7 @@ function draw(press: PointerInput, start: Point, template: Drawable): Gesture {
       }
       const width = Math.max(SMALLEST_SIDE, area.width);
       const height = Math.max(SMALLEST_SIDE, area.height);
-      // Only the size differs, so it still is a template of the same kind.
-      const drawn = { ...template, props: { ...template.props, width, height } } as Drawable;
+      const drawn = inSize(template, { width, height });
       const corner = { x: area.x, y: area.y };
       return input.type === 'up'
         ? finish({ type: 'create', template: drawn, corner })

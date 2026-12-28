@@ -1,6 +1,8 @@
 /** Where and when a pointer went down on the page. */
 export type Press = Pick<PointerEvent, 'clientX' | 'clientY' | 'timeStamp'>;
 
+type PressEvent = Press & Pick<PointerEvent, 'pointerType'>;
+
 /** Like on the board itself. */
 const longestDoubleClick = 500;
 const reach = { mouse: 5, pen: 8, touch: 22 } as const;
@@ -17,7 +19,7 @@ export type ClickOrigin = 'own' | 'late' | 'second';
  * below the pointer. Without a last press on the board, no double click goes on.
  */
 export function clickOrigins(lastOnBoard: () => Press | null): {
-  press: (event: PointerEvent) => void;
+  press: (event: PressEvent) => void;
   originOf: (click: Pick<MouseEvent, 'detail'>) => ClickOrigin;
 } {
   let last: Press | null = null;
@@ -51,7 +53,10 @@ export function clickOrigins(lastOnBoard: () => Press | null): {
   };
 }
 
-function isRepeated(before: Press, { clientX, clientY, timeStamp, pointerType }: PointerEvent) {
+function isRepeated(
+  before: Press,
+  { clientX, clientY, timeStamp, pointerType }: PressEvent,
+): boolean {
   const distance = Math.hypot(clientX - before.clientX, clientY - before.clientY);
   const allowed =
     pointerType === 'touch' || pointerType === 'pen' ? reach[pointerType] : reach.mouse;

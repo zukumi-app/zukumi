@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { Id, PersonRef } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { showNotice } from '~/notice/notices';
 import { usePersonName } from '~/people/use-person-name';
 import type { Moderation } from './moderation';
@@ -21,7 +22,9 @@ const text = useText();
 const personName = usePersonName();
 const { isBusy, attempt } = useAttempt();
 
-const successor = shallowRef<Id>();
+const chosen = shallowRef<Id>();
+/** Whoever leaves meanwhile cannot take over any more. */
+const successor = computed(() => present.find(({ id }) => id === chosen.value));
 const items = computed(() =>
   present.map((person) => ({ value: person.id, label: personName(person) })),
 );
@@ -52,7 +55,7 @@ async function takeOver(): Promise<void> {
 
 /** The browser does not know what others may do, so the server may refuse. */
 function handOn(): void {
-  const person = present.find(({ id }) => id === successor.value);
+  const person = successor.value;
   if (person === undefined) return;
   const refusal = text('workshop.moderator.notAllowed', { name: personName(person) });
   void attempt(() => workshop.chooseModerator(person.id), { invalid_request: refusal });
@@ -69,10 +72,11 @@ function handOn(): void {
       <form class="flex items-end gap-2" @submit.prevent="handOn">
         <UFormField :label="text('workshop.moderator.successor')" class="min-w-0 flex-1">
           <USelect
-            v-model="successor"
+            v-bind="successor === undefined ? {} : { modelValue: successor.id }"
             :items="items"
             :disabled="items.length === 0"
             class="w-full"
+            @update:model-value="chosen = $event"
           />
         </UFormField>
         <UButton

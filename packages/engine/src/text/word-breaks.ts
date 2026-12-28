@@ -1,7 +1,5 @@
-// eslint-disable-next-line @typescript-eslint/triple-slash-reference -- packages that import the engine need these types too
-/// <reference path="./hyphen.d.ts" />
-import type { Language } from '@zukumi/model';
 import { graphemes } from './characters.ts';
+import { range } from '../range.ts';
 
 /** Splits a word into the parts between which a hyphen is allowed. */
 export type Hyphenate = (word: string) => string[];
@@ -29,14 +27,14 @@ const patterns: Readonly<Partial<Record<string, () => Promise<{ default: HyphenL
  * Loads the dictionary patterns of one language. They are large, so nothing loads them up front.
  * Without patterns words break only at hyphens they already have.
  */
-export async function loadHyphenate(language: Language): Promise<Hyphenate | null> {
+export async function loadHyphenate(language: string): Promise<Hyphenate | null> {
   const load = patterns[language];
   if (load === undefined) return null;
   const { hyphenateSync } = (await load()).default;
   return (word) => hyphenateSync(word, { hyphenChar: SOFT_HYPHEN }).split(SOFT_HYPHEN);
 }
 
-export function createWordSplitter(language: Language, hyphenate: Hyphenate | null): SplitWord {
+export function createWordSplitter(language: string, hyphenate: Hyphenate | null): SplitWord {
   if (hyphenate === null) return () => [];
   return (word) => {
     // Patterns only know composed letters, the text may contain decomposed ones.
@@ -101,7 +99,7 @@ function germanBreaks(parts: readonly string[]): BreakKind[] {
     );
   });
 
-  return syllables.slice(1).map((_, index) => {
+  return range(syllables.length - 1).map((index) => {
     const afterLinkingS =
       (lettersBefore[index + 1] ?? 0) >= SHORTEST_FIRST_WORD &&
       ENDS_WITH_LINKING_S.test(syllables[index] ?? '');

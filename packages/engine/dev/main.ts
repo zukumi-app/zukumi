@@ -14,10 +14,10 @@ import { sampleBoard } from './sample.ts';
 import { templates } from './templates.ts';
 
 /** Tries the engine without server and interface. Texts here are for developers only. */
-const board = find('#board');
-const bar = find('#bar');
-const output = find('#state');
-const writer = find('#writer') as HTMLTextAreaElement;
+const board = find('#board', HTMLElement);
+const bar = find('#bar', HTMLElement);
+const output = find('#state', HTMLElement);
+const writer = find('#writer', HTMLTextAreaElement);
 
 const parameters = new URLSearchParams(location.search);
 let current = new LocalDocument();
@@ -27,7 +27,7 @@ let written: { object: BoardObject; field: string; draft: boolean } | null = nul
 const labels: EngineLabels = {
   canvas: 'Board',
   describe: ({ kind, texts }) =>
-    `${kind}: ${(texts.text?.content.content ?? [])
+    `${kind}: ${(texts['text']?.content.content ?? [])
       .flatMap(({ content }) => (content ?? []).map(({ text }) => text))
       .join(' ')}`,
   total: (count) => `${String(count)} objects`,
@@ -55,22 +55,17 @@ const engine = createEngine({
 });
 
 function onIntent(intent: Intent): void {
-  switch (intent.type) {
-    case 'commit':
-      engine.invalidate(current.apply(intent.operations));
-      return;
-    case 'write':
-      written = intent;
-      if (intent.draft) engine.setDraft(intent.object);
-      writer.value = plain(intent.object, intent.field);
-      setTimeout(() => {
-        writer.focus();
-      });
-      return;
-    case 'stop_writing':
-      stopWriting();
-      return;
-    default:
+  if (intent.type === 'commit') {
+    engine.invalidate(current.apply(intent.operations));
+  } else if (intent.type === 'write') {
+    written = intent;
+    if (intent.draft) engine.setDraft(intent.object);
+    writer.value = plain(intent.object, intent.field);
+    setTimeout(() => {
+      writer.focus();
+    });
+  } else if (intent.type === 'stop_writing') {
+    stopWriting();
   }
 }
 
@@ -121,9 +116,9 @@ function load(count: number): void {
   engine.camera.show('all');
 }
 
-function find(selector: string): HTMLElement {
-  const element = document.querySelector<HTMLElement>(selector);
-  if (element === null) throw new Error('The page is incomplete.');
+function find<Kind extends HTMLElement>(selector: string, kind: new () => Kind): Kind {
+  const element = document.querySelector(selector);
+  if (!(element instanceof kind)) throw new Error('The page is incomplete.');
   return element;
 }
 

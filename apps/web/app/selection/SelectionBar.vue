@@ -19,21 +19,15 @@ import ArrangeChoice from '~/arrange/ArrangeChoice.vue';
 import type { BoardAction } from '~/commands/command';
 import ConnectorChoice from '~/connectors/ConnectorChoice.vue';
 import type { ToolChoice } from '~/toolbar/remember-choice';
-import { placeBar, placeBarAtLine, widthForBar, type LineRoom, type Size } from './bar-place';
+import type { LineRoom, Size } from './bar-place';
+import { placeBar, placeBarAtLine, widthForBar } from './bar-placing';
 import type { ObjectAction } from './object-action';
 import { clickOrigins, type Press } from './click-origin';
 import { inkToken } from './colors';
 import { holdOf, isFixed } from './fixed';
 import FormatChoice from './FormatChoice.vue';
-import {
-  changeObjects,
-  commonKind,
-  noteScaleOf,
-  ofKind,
-  sharedValue,
-  sizeStepOf,
-  type ChangeByKind,
-} from './properties';
+import { ofKind, sharedValue, type ChangeByKind } from './properties';
+import { changeObjects, commonKind, noteScaleOf, sizeStepOf } from './changing-properties';
 import { resumeWriting } from './resume-writing';
 import { useSteadyPlace } from './steady-place';
 import ShapeChoice from './ShapeChoice.vue';
@@ -89,19 +83,17 @@ const emit = defineEmits<{
   act: [action: BoardAction];
   /** The next character belongs to the selected object again. */
   resume: [];
-  /** Who takes care of the objects, in a menu at this place. */
-  assign: [at: Point];
   /** Everything else, in a menu at this place. */
   more: [at: Point];
 }>();
 
 defineSlots<{
   /** More about notes, if only notes are selected. */
-  notes?(props: { notes: ObjectOf<'note'>[]; side: 'top' | 'bottom' }): unknown;
+  notes?: (props: { notes: ObjectOf<'note'>[]; side: 'top' | 'bottom' }) => unknown;
   /** Where a single object lies, whatever its kind. */
-  place?(props: { object: BoardObject; side: 'top' | 'bottom' }): unknown;
+  place?: (props: { object: BoardObject; side: 'top' | 'bottom' }) => unknown;
   /** Controls only this kind of object has. */
-  default(props: { object: BoardObject; side: 'top' | 'bottom' }): unknown;
+  default: (props: { object: BoardObject; side: 'top' | 'bottom' }) => unknown;
 }>();
 
 const text = useText();
@@ -129,8 +121,8 @@ const place = useSteadyPlace(
   () => size.value,
   (before) =>
     line === null
-      ? placeBar(bounds, size.value, canvas, obstacles, clicked, { before, reach, parts })
-      : { ...placeBarAtLine(line, size.value, canvas, obstacles, clicked), side: 'over' },
+      ? placeBar(bounds, size.value, { canvas, obstacles, clicked }, { before, reach, parts })
+      : { ...placeBarAtLine(line, size.value, { canvas, obstacles, clicked }), side: 'over' },
 );
 defineExpose({ rect: computed(() => ({ ...place.value, ...size.value })) });
 const panelSide = computed(() => (place.value.y < (line?.middle.y ?? bounds.y) ? 'top' : 'bottom'));
@@ -143,6 +135,17 @@ const signKey = computed(() => {
   if (hold.value === 'veiled') return 'selection.veiled';
   return isAnchored ? 'selection.anchored' : 'selection.protected';
 });
+/** Joining comes first, a single group can only be taken apart. */
+const grouping = computed(() =>
+  (['group', 'ungroup'] as const).find((action) => offered.has(action)),
+);
+/** Where that takes the room, the lock is only in the object menu. */
+const hasLock = computed(
+  () =>
+    (offered.has('lock') || offered.has('unlock')) &&
+    !compact.value &&
+    (grouping.value === undefined || canvas.width >= 480),
+);
 const notes = computed(() => ofKind(free.value, 'note'));
 const texts = computed(() => ofKind(free.value, 'text'));
 const shapes = computed(() => ofKind(free.value, 'shape'));
@@ -199,14 +202,6 @@ function onFocusin(event: FocusEvent): void {
 function onChosen({ detail, target }: MouseEvent): void {
   const isChoice = target instanceof Element && target.closest('[aria-pressed]') !== null;
   if (detail > 0 && isChoice) emit('resume');
-}
-
-function askWhoTakesCare({ currentTarget }: MouseEvent): void {
-  const own = bar.value?.getBoundingClientRect();
-  if (own === undefined || !(currentTarget instanceof HTMLElement)) return;
-  const { x, y } = place.value;
-  const button = currentTarget.getBoundingClientRect();
-  emit('assign', { x: x + button.x - own.x, y: y + size.value.height });
 }
 
 function openMenu(): void {
@@ -306,23 +301,23 @@ function openMenu(): void {
       :object="free[0]"
       :side="panelSide"
     />
-    <BarButton
-      v-if="offered.has('assign')"
-      :label="text('assign.label')"
-      aria-haspopup="menu"
-      @click="askWhoTakesCare"
-    >
-      <span class="flex items-center gap-1.5 text-small whitespace-nowrap">
-        <AppIcon name="people" />
-        <span class="max-sm:hidden">{{ text('assign.label') }}</span>
-      </span>
-    </BarButton>
     <!-- Stays in place when a narrow page has to scroll the rest. -->
     <div
       v-if="!isReadOnly"
       ref="fixedPart"
       class="sticky -end-1.5 -me-1.5 flex shrink-0 gap-1 bg-raised pe-1.5"
     >
+      <BarButton
+        v-if="grouping"
+        :label="text(`commands.${grouping}`)"
+        :keys="keysOf(grouping)"
+        @click="emit('act', { type: grouping })"
+      >
+        <span class="flex items-center gap-1.5 text-small whitespace-nowrap">
+          <AppIcon :name="grouping" />
+          <span class="max-sm:hidden">{{ text(`commands.${grouping}`) }}</span>
+        </span>
+      </BarButton>
       <ArrangeChoice
         v-if="offered.has('align_left')"
         :offered="offered"
@@ -345,7 +340,7 @@ function openMenu(): void {
         <span :class="{ 'sr-only': compact }">{{ text(signKey) }}</span>
       </span>
       <BarButton
-        v-if="!compact && (offered.has('lock') || offered.has('unlock'))"
+        v-if="hasLock"
         :label="text(isLocked ? 'selection.unlock' : 'selection.lock')"
         :keys="keysOf('lock')"
         @click="emit('act', { type: 'lock' })"

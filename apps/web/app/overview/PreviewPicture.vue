@@ -5,7 +5,7 @@ import type { Picture } from './picture';
 const { picture } = defineProps<{ picture: Picture }>();
 
 function colorOf(token: string): string {
-  return token === 'none' ? 'none' : `var(--sr-color-${token})`;
+  return token === 'none' ? 'none' : `var(--zk-color-${token})`;
 }
 </script>
 

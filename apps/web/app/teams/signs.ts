@@ -1,4 +1,4 @@
-import type { TeamSign } from '@zukumi/model';
+import type { TeamSign } from '@zukumi/model/service';
 
 /** Own signs in the manner of the icons, on a grid of 20 by 20. */
 export const signPaths: Readonly<Record<TeamSign, string>> = {

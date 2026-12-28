@@ -85,6 +85,26 @@ test('OBJ-13 AK1: with an object that fills the view should leave its title free
   expect(overlap(placed, await areaOf(page.getByRole('toolbar', { name: 'Tools' })))).toBe(false);
 });
 
+test('PER-02 AK2: with a text beside the toolbar at the lower edge should stand close above it', async ({
+  signIn,
+  baseURL,
+}) => {
+  const mira = await signIn('mira');
+  const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Corner'));
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await leaveFirstNote(page);
+  await page.getByRole('button', { name: 'Text', exact: true }).click();
+  await page.mouse.click(40, 780);
+  await page.keyboard.type('Below');
+
+  const placed = await areaOf(page.getByRole('toolbar', { name: 'Text formatting' }));
+  const text = await areaOf(objectOn(page, /Below/));
+
+  expect(text.y - placed.y - placed.height).toBeGreaterThanOrEqual(0);
+  expect(text.y - placed.y - placed.height).toBeLessThan(120);
+  expect(overlap(placed, await areaOf(page.getByRole('toolbar', { name: 'Tools' })))).toBe(false);
+});
+
 test('PER-02 AK2: with several notes selected that fill the height should stand between them', async ({
   signIn,
   baseURL,

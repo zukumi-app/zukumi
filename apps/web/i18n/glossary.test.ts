@@ -1,17 +1,24 @@
 import { readFile } from 'node:fs/promises';
 import { beforeAll, expect, it } from 'vitest';
-import deAccount from './locales/de/account.json';
-import deBoard from './locales/de/board.json';
-import deBoardParts from './locales/de/boardParts.json';
-import deSettings from './locales/de/settings.json';
-import deSharing from './locales/de/sharing.json';
-import deWorkshop from './locales/de/workshop.json';
-import enAccount from './locales/en/account.json';
-import enBoard from './locales/en/board.json';
-import enBoardParts from './locales/en/boardParts.json';
-import enSettings from './locales/en/settings.json';
-import enSharing from './locales/en/sharing.json';
-import enWorkshop from './locales/en/workshop.json';
+import deTexts from './locales/de.json';
+import enTexts from './locales/en.json';
+
+const {
+  account: deAccount,
+  board: deBoard,
+  boardParts: deBoardParts,
+  settings: deSettings,
+  sharing: deSharing,
+  workshop: deWorkshop,
+} = deTexts;
+const {
+  account: enAccount,
+  board: enBoard,
+  boardParts: enBoardParts,
+  settings: enSettings,
+  sharing: enSharing,
+  workshop: enWorkshop,
+} = enTexts;
 
 /** Remarks in brackets say where a word belongs. */
 const wordsOf = (cell = '') =>

@@ -41,13 +41,13 @@ const buttons = computed(() => {
         : card.y + card.height - top + kanbanColumn.gap;
     return { id, middle: start + across / 2, next };
   });
-  return placeCardButtons(places, bounds, bounds.width / width, size, canvas, obstacles);
+  return placeCardButtons(places, bounds, bounds.width / width, { size, canvas, obstacles });
 });
 const names = computed(() => new Map(columnNames(kanban, text).map(({ id, name }) => [id, name])));
 
 function add(column: Id): void {
   const card = crypto.randomUUID();
-  emit('add', [addCard(kanban, column, card, view)], card, 'text');
+  emit('add', [addCard(kanban, column, card, { view })], card, 'text');
 }
 </script>
 

@@ -19,8 +19,11 @@ export function shuffled<T>(
 ): T[] {
   const result = [...items];
   for (let last = result.length - 1; last > 0; last -= 1) {
-    const chosen = chooseBelow(last + 1);
-    [result[last], result[chosen]] = [result[chosen] as T, result[last] as T];
+    swap(result, last, chooseBelow(last + 1));
   }
   return result;
+}
+
+function swap(items: unknown[], first: number, second: number): void {
+  [items[first], items[second]] = [items[second], items[first]];
 }

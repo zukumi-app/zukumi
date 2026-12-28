@@ -1,15 +1,10 @@
 <script setup lang="ts">
-import {
-  limits,
-  type BoardDetails,
-  type Id,
-  type Team,
-  type TemplateAudience,
-} from '@zukumi/model';
+import { limits, type Id } from '@zukumi/model';
+import type { BoardDetails, Team, TemplateAudience } from '@zukumi/model/service';
 import { mayAdminister } from '~/administration/access';
 import { failureCode } from '~/api/request';
 import DialogFrame from '~/look/DialogFrame.vue';
-import { showNotice } from '~/notice/notices';
+import { runInBackground } from '~/notice/in-background';
 import { currentMe } from '~/session/session';
 import { loadTeams } from '~/teams/routes';
 import { saveTemplate } from './routes';
@@ -30,7 +25,6 @@ const wholeBoard = 'board';
 const content = shallowRef(wholeBoard);
 const audience = shallowRef('personal');
 const teams = shallowRef<readonly Team[]>([]);
-const isBusy = shallowRef(false);
 const problem = shallowRef('');
 // Stays the same for every attempt, so that a repeated one finds the template of the first.
 const key = crypto.randomUUID();
@@ -57,18 +51,12 @@ const audiences = computed(() => [
 ]);
 
 function explain(error: unknown): string {
-  switch (failureCode(error)) {
-    case 'round_running':
-      return text('templates.save.paused');
-    case 'invalid_request':
-      return text('templates.save.empty');
-    case 'quota_exceeded':
-      return text('templates.save.noRoom');
-    case 'too_many_templates':
-      return text('templates.save.tooMany', { limit: limits.templatesPerAudience });
-    default:
-      return problemText(error);
-  }
+  const code = failureCode(error);
+  if (code === 'round_running') return text('templates.save.paused');
+  if (code === 'invalid_request') return text('templates.save.empty');
+  if (code === 'quota_exceeded') return text('templates.save.noRoom');
+  if (code !== 'too_many_templates') return problemText(error);
+  return text('templates.save.tooMany', { limit: limits.templatesPerAudience });
 }
 
 function chosenAudience(): TemplateAudience {
@@ -77,21 +65,20 @@ function chosenAudience(): TemplateAudience {
   return { type: 'team', team: value };
 }
 
-async function save(): Promise<void> {
+/** Nobody has to wait for it. The notice about a failure can start it again with the same choice. */
+function save(): void {
   const chosen = name.value.trim();
-  if (isBusy.value || chosen === '') return;
-  isBusy.value = true;
-  problem.value = '';
-  try {
-    const frame = content.value === wholeBoard ? null : content.value;
-    await saveTemplate({ board: board.id, frame, name: chosen, audience: chosenAudience() }, key);
-    showNotice({ text: text('templates.save.done', { name: chosen }) });
-    emit('close');
-  } catch (error) {
-    problem.value = explain(error);
-  } finally {
-    isBusy.value = false;
-  }
+  if (chosen === '') return;
+  const frame = content.value === wholeBoard ? null : content.value;
+  const template = { board: board.id, frame, name: chosen, audience: chosenAudience() };
+  void runInBackground({
+    working: text('templates.save.working', { name: chosen }),
+    work: () => saveTemplate(template, key),
+    done: () => ({ text: text('templates.save.done', { name: chosen }) }),
+    failed: explain,
+    retry: text('common.retry'),
+  });
+  emit('close');
 }
 
 /** Without the teams, somebody can still save the template for themselves. */
@@ -127,7 +114,7 @@ void offerTeams();
       <p class="text-small text-ink-soft">{{ text('templates.save.hint') }}</p>
       <p v-if="problem" role="alert">{{ problem }}</p>
       <div class="flex flex-wrap gap-2">
-        <UButton type="submit" :label="text('templates.save.submit')" :disabled="isBusy" />
+        <UButton type="submit" :label="text('templates.save.submit')" />
         <UButton
           color="neutral"
           variant="outline"

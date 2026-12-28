@@ -9,15 +9,15 @@ import {
 import { reconnectDelay } from './reconnect-delay';
 
 export interface Socket {
-  send(text: string): void;
-  close(): void;
+  send: (text: string) => void;
+  close: () => void;
 }
 
 export interface SocketEvents {
-  opened(): void;
-  received(text: string): void;
+  opened: () => void;
+  received: (text: string) => void;
   /** Called once, also after a failed attempt. */
-  closed(): void;
+  closed: () => void;
 }
 
 export type OpenSocket = (events: SocketEvents) => Socket;
@@ -38,16 +38,16 @@ export type ConnectionState =
 
 export interface LiveConnectionOptions {
   readonly openSocket: OpenSocket;
-  stand(): Stand;
+  stand: () => Stand;
   /** Throws if the message does not fit. The connection then starts over. */
-  receive(message: ServerMessage): void;
-  stateChanged(state: ConnectionState): void;
+  receive: (message: ServerMessage) => void;
+  stateChanged: (state: ConnectionState) => void;
   /**
    * Asks why the server refuses this browser. Returns the reason if waiting does not change it, and
    * `null` if another attempt can succeed.
    */
-  explainRefusal(): Promise<FinalReason | null>;
-  random(): number;
+  explainRefusal: () => Promise<FinalReason | null>;
+  random: () => number;
 }
 
 /** The server says something at least every four seconds. */
@@ -68,6 +68,8 @@ export class LiveConnection {
   readonly #options: LiveConnectionOptions;
   #socket: Socket | null = null;
   #attempt = 0;
+  /** Rises with every socket, so that a late answer about an earlier one can be told apart. */
+  #sockets = 0;
   #isStopped = false;
   #liveSince: number | null = null;
   #retry: ReturnType<typeof setTimeout> | undefined;
@@ -82,6 +84,7 @@ export class LiveConnection {
     if (this.#socket !== null) return;
     this.#isStopped = false;
     clearTimeout(this.#retry);
+    this.#sockets += 1;
     this.#setState({ type: 'connecting' });
     let hasOpened = false;
     const isCurrent = (): boolean => this.#socket === socket;
@@ -171,8 +174,9 @@ export class LiveConnection {
 
   async #refused(): Promise<void> {
     this.#lose();
+    const refused = this.#sockets;
     const reason = await this.#options.explainRefusal();
-    if (reason === null || this.#isStopped || this.state.type === 'live') return;
+    if (reason === null || this.#isStopped || this.#sockets !== refused) return;
     this.end(reason);
   }
 

@@ -1,4 +1,4 @@
-import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { can, type Id } from '@zukumi/model';
 import { BoardAccess } from '../access/board-access.ts';
 import { candidatesFor } from '../access/candidates.ts';
@@ -9,21 +9,60 @@ import { Deadlines, type DueTask } from '../deadlines/deadlines.ts';
 import { Notifications } from '../notifications/notifications.ts';
 import { DATABASE } from '../tokens.ts';
 import { Moderation } from '../workshop/moderation.ts';
+import { needsOf } from '../needs.ts';
+
+interface ReportNoticesNeeds {
+  readonly database: Database;
+  readonly access: BoardAccess;
+  readonly bus: Bus;
+  readonly deadlines: Deadlines;
+  readonly moderation: Moderation;
+  readonly notifications: Notifications;
+  readonly presentPeople: PresentPeople;
+}
+export const reportNoticesNeeds = needsOf<ReportNoticesNeeds>('ReportNotices', {
+  database: DATABASE,
+  access: BoardAccess,
+  bus: Bus,
+  deadlines: Deadlines,
+  moderation: Moderation,
+  notifications: Notifications,
+  presentPeople: PresentPeople,
+});
 
 /** Tells people who may moderate about reports once they may see them. */
 @Injectable()
 export class ReportNotices implements DueTask, OnModuleInit {
   readonly name = 'tell about reports';
 
+  private readonly database: Database;
+  private readonly access: BoardAccess;
+  private readonly bus: Bus;
+  private readonly deadlines: Deadlines;
+  private readonly moderation: Moderation;
+  private readonly notifications: Notifications;
+  private readonly presentPeople: PresentPeople;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Bus) private readonly bus: Bus,
-    @Inject(Deadlines) private readonly deadlines: Deadlines,
-    @Inject(Moderation) private readonly moderation: Moderation,
-    @Inject(Notifications) private readonly notifications: Notifications,
-    @Inject(PresentPeople) private readonly presentPeople: PresentPeople,
-  ) {}
+    @reportNoticesNeeds.injected
+    {
+      database,
+      access,
+      bus,
+      deadlines,
+      moderation,
+      notifications,
+      presentPeople,
+    }: ReportNoticesNeeds,
+  ) {
+    this.database = database;
+    this.access = access;
+    this.bus = bus;
+    this.deadlines = deadlines;
+    this.moderation = moderation;
+    this.notifications = notifications;
+    this.presentPeople = presentPeople;
+  }
 
   onModuleInit(): void {
     this.deadlines.add(this);

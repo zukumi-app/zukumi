@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { Notification, NotificationPage } from '@zukumi/model';
+import type { Notification, NotificationPage } from '@zukumi/model/service';
 import { ApiError } from '../api/request';
 import { answerRequest } from '../access/routes';
 import * as routes from './routes';
 import { unreadNotifications } from './unread';
-import { useNotifications } from './use-notifications';
+import { useNotifications, type Notifications } from './use-notifications';
 
 vi.mock('./routes');
 vi.mock('../access/routes');
@@ -84,6 +84,40 @@ it('with all marked as read should leave out what has arrived since', async () =
 
   expect(server.markAsRead).toHaveBeenCalledExactlyOnceWith({ until: newest });
   expect(items.value?.every(({ isRead }) => isRead)).toBe(true);
+});
+
+it.each([
+  ['one', ({ markAsRead }: Notifications) => markAsRead('a'), [true, false, true]],
+  ['all', ({ markAllAsRead }: Notifications) => markAllAsRead(), [true, true, true]],
+] as const)(
+  'ZUS-08 AK2: with %s marked as read should show it at once and take back only that if it fails',
+  async (_case, mark, expected) => {
+    const read = notification('c', { isRead: true });
+    server.loadNotifications.mockResolvedValue(page([notification('a'), notification('b'), read]));
+    const answer = Promise.withResolvers<number>();
+    server.markAsRead.mockReturnValue(answer.promise);
+    const notifications = useNotifications();
+    await notifications.loadMore();
+    const shown = () => notifications.items.value?.map(({ isRead }) => isRead);
+
+    const marking = mark(notifications);
+    const atOnce = shown();
+    answer.reject(new ApiError('offline'));
+
+    await expect(marking).rejects.toThrow('offline');
+    expect(atOnce).toEqual(expected);
+    expect(shown()).toEqual([false, false, true]);
+  },
+);
+
+it('ZUG-13 AK2: with a request answered should not wait until it counts as read', async () => {
+  const asked = notification('a', { kind: 'access_requested', request: 'request' });
+  server.loadNotifications.mockResolvedValue(page([asked]));
+  server.markAsRead.mockReturnValue(Promise.withResolvers<never>().promise);
+  const { loadMore, answer } = useNotifications();
+  await loadMore();
+
+  expect(await answer(asked, 'view')).toBe(true);
 });
 
 it.each([

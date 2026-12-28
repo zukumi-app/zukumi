@@ -2,6 +2,7 @@ import {
   movedBy,
   newHolders,
   withContent,
+  withPlace,
   type BoardObject,
   type DocumentView,
   type Id,
@@ -53,8 +54,7 @@ export function moveWithContent(
     const props = object === undefined ? {} : movedBy(object, by);
     if (object === undefined || Object.keys(props).length === 0) continue;
     changes.set(id, props);
-    // The properties come from an object of the same kind, which the compiler cannot follow.
-    moved.set(id, { ...object, props: { ...object.props, ...props } } as BoardObject);
+    moved.set(id, withPlace(object, props));
   }
   for (const [id, parent] of newHolders(moved, view, height)) {
     changes.set(id, { ...changes.get(id), parent });

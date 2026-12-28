@@ -1,4 +1,5 @@
-import { presenterNoteSchema, type Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { presenterNoteSchema } from '@zukumi/model/service';
 import { onScopeDispose, readonly, shallowRef, watch, type Ref } from 'vue';
 import { command, request } from '../api/request';
 
@@ -14,10 +15,10 @@ export function saveNote(board: Id, frame: Id, text: string): Promise<void> {
 }
 
 export interface NotePorts {
-  load(frame: Id): Promise<string>;
-  save(frame: Id, text: string): Promise<void>;
+  load: (frame: Id) => Promise<string>;
+  save: (frame: Id, text: string) => Promise<void>;
   /** Called for the first of several failures in a row. */
-  failed(error: unknown): void;
+  failed: (error: unknown) => void;
 }
 
 const pauseMs = 800;
@@ -34,36 +35,21 @@ export function usePresenterNote(
   saveNow: () => Promise<void>;
 } {
   const text = shallowRef<string | null>(null);
-  const unsaved = new Map<Id, string>();
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let hasFailed = false;
-
-  function tell(error: unknown): void {
+  const tell = (error: unknown): void => {
     if (!hasFailed) failed(error);
     hasFailed = true;
-  }
-
-  async function saveNow(): Promise<void> {
-    clearTimeout(timer);
-    for (const [place, written] of [...unsaved]) {
-      try {
-        await save(place, written);
-        hasFailed = false;
-        if (unsaved.get(place) === written) unsaved.delete(place);
-      } catch (error) {
-        tell(error);
-        clearTimeout(timer);
-        timer = setTimeout(() => void saveNow(), retryMs);
-        return;
-      }
-    }
-  }
+  };
+  const unsaved = useUnsaved(async (place, written) => {
+    await save(place, written);
+    hasFailed = false;
+  }, tell);
 
   watch(
     frame,
     async (place) => {
-      if (unsaved.size > 0) void saveNow();
-      text.value = place === null ? null : (unsaved.get(place) ?? null);
+      if (unsaved.isWaiting()) void unsaved.saveNow();
+      text.value = place === null ? null : unsaved.get(place);
       if (place === null || text.value !== null) return;
       try {
         const loaded = await load(place);
@@ -74,6 +60,49 @@ export function usePresenterNote(
     },
     { immediate: true },
   );
+
+  return {
+    text: readonly(text),
+    write: (written) => {
+      if (frame.value === null) return;
+      text.value = written;
+      unsaved.keep(frame.value, written);
+    },
+    saveNow: unsaved.saveNow,
+  };
+}
+
+/** Keeps what has been written until it is saved: after a pause, or when the page is hidden. */
+function useUnsaved(
+  save: NotePorts['save'],
+  tell: (error: unknown) => void,
+): {
+  isWaiting: () => boolean;
+  get: (place: Id) => string | null;
+  keep: (place: Id, written: string) => void;
+  saveNow: () => Promise<void>;
+} {
+  const unsaved = new Map<Id, string>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function saveIn(milliseconds: number): void {
+    clearTimeout(timer);
+    timer = setTimeout(() => void saveNow(), milliseconds);
+  }
+
+  async function saveNow(): Promise<void> {
+    clearTimeout(timer);
+    for (const [place, written] of [...unsaved]) {
+      try {
+        await save(place, written);
+        if (unsaved.get(place) === written) unsaved.delete(place);
+      } catch (error) {
+        tell(error);
+        saveIn(retryMs);
+        return;
+      }
+    }
+  }
 
   /** Whoever closes or reloads the page also hides it. */
   function onVisibilityChange(): void {
@@ -86,13 +115,11 @@ export function usePresenterNote(
     void saveNow();
   });
   return {
-    text: readonly(text),
-    write: (written) => {
-      if (frame.value === null) return;
-      text.value = written;
-      unsaved.set(frame.value, written);
-      clearTimeout(timer);
-      timer = setTimeout(() => void saveNow(), pauseMs);
+    isWaiting: () => unsaved.size > 0,
+    get: (place) => unsaved.get(place) ?? null,
+    keep: (place, written) => {
+      unsaved.set(place, written);
+      saveIn(pauseMs);
     },
     saveNow,
   };

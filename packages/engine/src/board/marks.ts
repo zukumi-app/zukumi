@@ -17,7 +17,7 @@ import type { SizeOf, Way } from '../kinds/kind-view.ts';
 import { later } from '../later/index.ts';
 import { canTurn, handlesOf, placeOfHandle } from '../kinds/reshaping.ts';
 import type { Mark } from '../render/encode.ts';
-import type { SceneObject } from '../scene/scene.ts';
+import type { SceneObject } from '../scene/scene-object.ts';
 import type { Guide } from '../snapping/snap.ts';
 import {
   isLineGrip,
@@ -77,54 +77,16 @@ export interface Marked {
 }
 
 /** Frames and handles around objects at rest. What comes later covers what lies below it. */
-export function marksOf({
-  selection,
-  focus,
-  target,
-  dock,
-  resizable,
-  middle,
-  chosenEnd,
-  chosenCaption,
-  scalable,
-  connectionPoints,
-  people,
-  theme,
-  zoom,
-  entryOf,
-  sizesOf,
-}: Marked): Mark[] {
+export function marksOf(marked: Marked): Mark[] {
+  const { selection, focus, target, dock, scalable, connectionPoints, zoom } = marked;
   const own = new Set(selection.map(({ object }) => object.id));
   const others = selection.filter(({ object }) => object.id !== focus?.object.id);
-  const foreign = people.flatMap(({ color, presence }) =>
-    [...new Set([...presence.selection, ...(presence.writing === null ? [] : [presence.writing])])]
-      .filter((id) => !own.has(id))
-      .flatMap((id) => entryOf(id) ?? [])
-      .map((entry) => ({
-        ...frame(entry, `person-${color}`, SELECTION_GAP),
-        // Some of these colours are too dark for a dark board on their own.
-        between: theme === 'dark' ? ('ink' as const) : ('canvas' as const),
-      })),
-  );
   return [
     ...(target === null ? [] : [{ ...frame(target, 'selection', 0), width: TARGET_LINE }]),
-    ...foreign,
+    ...foreignMarks(marked, own),
     ...others.flatMap(selectionMarks),
     ...(focus === null ? [] : focusMarks(focus, own.has(focus.object.id))),
-    ...(resizable === null || chosenCaption === null
-      ? []
-      : captionsAt(resizable, sizesOf(resizable))
-          .filter(({ field }) => field === chosenCaption)
-          .map(captionFrame)),
-    ...(resizable === null
-      ? []
-      : gripsOf(resizable, { zoom, sizeOf: sizesOf(resizable) }, middle).map(({ grip, at }) => {
-          if (grip === chosenEnd) return { ...dockMark(at), size: CHOSEN_GRIP_SIZE };
-          const { object, box } = resizable;
-          const mark =
-            isLined(object) && isLineGrip(grip) ? orderMark(object, grip, at, zoom) : null;
-          return mark ?? gripMark(grip, at, box.rotation);
-        })),
+    ...(marked.resizable === null ? [] : resizableMarks(marked.resizable, marked)),
     ...(scalable === null
       ? []
       : [
@@ -133,6 +95,36 @@ export function marksOf({
         ]),
     ...connectionPoints.map(({ at }): Mark => ({ ...dockMark(at), size: CONNECTION_POINT_SIZE })),
     ...(dock === null ? [] : [dockMark(dock)]),
+  ];
+}
+
+/** Around what other people have selected or are writing in. */
+function foreignMarks({ people, theme, entryOf }: Marked, own: ReadonlySet<Id>): Mark[] {
+  // Some of the colours of people are too dark for a dark board on their own.
+  const between = theme === 'dark' ? 'ink' : 'canvas';
+  return people.flatMap(({ color, presence }) =>
+    [...new Set([...presence.selection, ...(presence.writing === null ? [] : [presence.writing])])]
+      .filter((id) => !own.has(id))
+      .flatMap((id) => entryOf(id) ?? [])
+      .map((entry) => ({ ...frame(entry, `person-${color}`, SELECTION_GAP), between })),
+  );
+}
+
+/** Around the chosen text of a connector, and wherever the object can be taken. */
+function resizableMarks(
+  entry: SceneObject,
+  { middle, chosenEnd, chosenCaption, zoom, sizesOf }: Marked,
+): Mark[] {
+  const { object, box } = entry;
+  const sizeOf = sizesOf(entry);
+  const captions = chosenCaption === null ? [] : captionsAt(entry, sizeOf);
+  return [
+    ...captions.filter(({ field }) => field === chosenCaption).map(captionFrame),
+    ...gripsOf(entry, { zoom, sizeOf }, middle).map(({ grip, at }) => {
+      if (grip === chosenEnd) return { ...dockMark(at), size: CHOSEN_GRIP_SIZE };
+      const mark = isLined(object) && isLineGrip(grip) ? orderMark(object, grip, at, zoom) : null;
+      return mark ?? gripMark(grip, at, box.rotation);
+    }),
   ];
 }
 
@@ -196,12 +188,12 @@ export function guideMarks(guides: readonly Guide[], zoom: number): Mark[] {
   const stop = GUIDE_STOP / zoom;
   return guides.flatMap(({ type, axis, at, from, to }) => {
     // A line runs across its axis, a distance along it.
-    if (type === 'line') return guideMark(axis, at, from, to);
+    if (type === 'line') return guideMark(axis, at, [from, to]);
     const across = axis === 'x' ? 'y' : 'x';
     return [
-      guideMark(across, at, from, to),
-      guideMark(axis, from, at - stop, at + stop),
-      guideMark(axis, to, at - stop, at + stop),
+      guideMark(across, at, [from, to]),
+      guideMark(axis, from, [at - stop, at + stop]),
+      guideMark(axis, to, [at - stop, at + stop]),
     ];
   });
 }
@@ -210,8 +202,7 @@ export function guideMarks(guides: readonly Guide[], zoom: number): Mark[] {
 export function guideMark(
   axis: 'x' | 'y',
   at: number,
-  from: number,
-  to: number,
+  [from, to]: readonly [from: number, to: number],
   width = GUIDE_WIDTH,
 ): Mark {
   const rect =
@@ -272,7 +263,7 @@ function endsOf({ way }: SceneObject): PlaceOnWay[] {
 }
 
 /** Where a part of a way ends. */
-function placeOf(command: Way[number] | undefined): Point {
+export function placeOf(command: Way[number] | undefined): Point {
   const [x, y] = command?.slice(-2) ?? [];
   return { x: Number(x ?? 0), y: Number(y ?? 0) };
 }

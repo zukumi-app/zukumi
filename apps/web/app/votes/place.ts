@@ -1,5 +1,6 @@
 import type { Point, Rect } from '@zukumi/model';
-import { closeTo, leastCovered, type Size } from '~/selection/bar-place';
+import type { Size } from '~/selection/bar-place';
+import { closeTo, leastCovered } from '~/selection/bar-placing';
 
 const gap = 12;
 /** Leaves room for connection points and handles around the object. */
@@ -13,6 +14,12 @@ export function withButtonsBelow(object: Rect): Rect {
   return { ...object, height: object.height + distance + buttonsHeight };
 }
 
+/** What the buttons must not cover, and the bar of the object, which they may if nothing else helps. */
+interface Bars {
+  readonly obstacles: readonly Rect[];
+  readonly ownBar?: Rect | null;
+}
+
 /**
  * Below the object, or within its lower edge if there is no room. The upper side has its own bar.
  * Where bars leave neither free, the buttons stand right above or below one of them, as near to
@@ -23,8 +30,7 @@ export function placeBelow(
   object: Rect,
   buttons: Size,
   canvas: Size,
-  obstacles: readonly Rect[],
-  ownBar: Rect | null = null,
+  { obstacles, ownBar = null }: Bars,
 ): Point {
   const lesser = ownBar === null ? [] : [ownBar];
   const last = canvas.width - buttons.width - gap;

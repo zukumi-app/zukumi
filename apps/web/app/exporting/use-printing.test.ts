@@ -1,4 +1,4 @@
-import type { Drawing, Sheet } from '@zukumi/engine/export';
+import type { Drawing, Sheet, Paper } from '@zukumi/engine/export';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { computed, nextTick, shallowRef } from 'vue';
 import type { BoardExport } from './board-export';
@@ -13,14 +13,23 @@ const printed = vi.mocked(printSheets);
 const drawSheet = vi.fn<BoardExport['drawSheet']>();
 const reported = vi.fn();
 
+const view = { x: 0, y: 0, width: 1, height: 1 };
+const drawing: Drawing = { title: null, view, groups: [], reading: [], order: [] };
+const widths = { a4: 210, a3: 297, letter: 216 };
+/** The place on the board says which one it is. */
+const sheetOf = (paper: Paper, index: number): Sheet => ({
+  drawing,
+  view: { ...view, x: index },
+  paper: { width: widths[paper], height: 1 },
+  picture: { width: 1, height: 1 },
+});
+
 /** Every drawing needs so many sheets once it is spread out. */
 function open(count: number) {
-  const sheetsOf: BoardExport['sheetsOf'] = (drawings, paper, isSpread) =>
-    drawings.flatMap(() =>
-      Array.from({ length: isSpread ? count : 1 }, (_, index) => ({ paper, index }) as never),
-    );
-  const source = shallowRef<BoardExport | null>({ sheetsOf, drawSheet } as unknown as BoardExport);
-  const drawings = shallowRef<readonly Drawing[] | null>([{} as Drawing]);
+  const sheetsOf: BoardExport['sheetsOf'] = (all, paper, isSpread) =>
+    all.flatMap(() => Array.from({ length: isSpread ? count : 1 }, (_, i) => sheetOf(paper, i)));
+  const source = shallowRef<Parameters<typeof usePrinting>[0]['value']>({ sheetsOf, drawSheet });
+  const drawings = shallowRef<readonly Drawing[] | null>([drawing]);
   return { source, drawings, ...usePrinting(source, drawings, { paper: 'a4', isSpread: true }) };
 }
 
@@ -46,11 +55,9 @@ it('SVE-09 AK2: with a board on three sheets should hand all of them to the prin
 
   const hasOpened = await print(look);
 
-  const sheets = printed.mock.lastCall?.[0].map(
-    ({ sheet }) => sheet as unknown as { index: number },
-  );
+  const sheets = printed.mock.lastCall?.[0].map(({ sheet }) => sheet);
   expect(hasOpened).toBe(true);
-  expect(sheets?.map(({ index }) => index)).toEqual([0, 1, 2]);
+  expect(sheets?.map((sheet) => sheet.view.x)).toEqual([0, 1, 2]);
   expect(isPreparing.value).toBe(false);
 });
 
@@ -62,7 +69,7 @@ it('SVE-09 AK3: with another paper chosen should lay the sheets out again', () =
   isSpread.value = false;
 
   expect(before).toBe(3);
-  expect(sheets.value).toEqual([{ paper: 'a3', index: 0 } as unknown as Sheet]);
+  expect(sheets.value).toEqual([sheetOf('a3', 0)]);
 });
 
 it.each([
@@ -89,14 +96,14 @@ it('SVE-09 AK1: with fonts or drawings still on their way should have nothing to
 });
 
 it('SVE-09 AK1: with sheets being prepared should not begin a second time', async () => {
-  const drawing = Promise.withResolvers<Blob>();
-  drawSheet.mockReturnValueOnce(drawing.promise);
+  const drawn = Promise.withResolvers<Blob>();
+  drawSheet.mockReturnValueOnce(drawn.promise);
   const { print } = open(1);
   const first = print(look);
 
   await expect(print(look)).resolves.toBe(false);
 
-  drawing.resolve(new Blob());
+  drawn.resolve(new Blob());
   await expect(first).resolves.toBe(true);
   expect(printed).toHaveBeenCalledOnce();
 });

@@ -1,6 +1,7 @@
-import type { OwnTemplate, Template } from '@zukumi/model';
+import type { OwnTemplate } from '@zukumi/model/service';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as routes from './routes';
+import { templateOf } from '../session/test-support';
 
 const board = '3f0c2f5e-8a53-4b0e-9d6f-0d5a4c1f7b11';
 const id = '8d3f6a44-6f0e-4a53-9f3b-0c5a7d1e2b90';
@@ -67,7 +68,7 @@ it('BRD-06 AK3: with a template deleted should name exactly this one', async () 
 });
 
 it.each([
-  ['built in', { key: 'ideas' } as Template, 'templates/ideas'],
+  ['built in', templateOf({ key: 'ideas' }), 'templates/ideas'],
   ['saved from a board', own('Plans'), `own-templates/${id}`],
 ])('BRD-06 AK2: with a template %s should put it on the board', async (_case, template, path) => {
   const fetched = answer(Response.json(inserted));

@@ -118,7 +118,7 @@ const opacityItems = computed(() => {
       <AppIcon
         name="text"
         class="border-b-3"
-        :style="{ borderColor: style.ink && `var(--sr-color-${textToken(style.ink)})` }"
+        :style="{ borderColor: style.ink && `var(--zk-color-${textToken(style.ink)})` }"
       />
     </template>
     <ColorSwatches

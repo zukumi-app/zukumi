@@ -15,7 +15,7 @@ function transactions(count: number): Transaction[] {
   return Array.from({ length: count }, () => ({ id: randomUUID(), operations: [] }));
 }
 
-function accepted({ id }: Transaction): TransactionResult {
+function accepted({ id }: Pick<Transaction, 'id'>): TransactionResult {
   return { transaction: id, status: 'accepted', seq: 1, overruled: [], previous: {} };
 }
 

@@ -1,4 +1,5 @@
 /** What is needed only once somebody inserts something. */
+export { addContent } from './adding-content';
 export { newContent } from '../kinds/new-content';
 export { ListInsertion } from './list-insertion';
 export { newTexts } from './new-texts';

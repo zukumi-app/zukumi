@@ -2,7 +2,7 @@ import { kinds, type BoardObject } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { OpenScene } from '../scene/open-scene.ts';
 import { freePlaceNear, takenPlaces } from '../scene/placement.ts';
-import { testObject } from '../test-support.ts';
+import { testObject, valueIn } from '../test-support.ts';
 import { setUp } from './test-support.ts';
 
 /** Its corner is at (200, 300) on the canvas. */
@@ -112,7 +112,7 @@ it('NOT-09 AK1, WRK-04 AK8: with an own hidden note in the way should lay the ne
   board.interaction.run({ type: 'take_note' });
 
   const [note] = created(board);
-  const { x = 0, y = 0 } = (note?.props ?? {}) as { x?: number; y?: number };
+  const [x, y] = [Number(valueIn(note?.props, 'x')), Number(valueIn(note?.props, 'y'))];
   const covers = Math.abs(x + 100) < 200 && Math.abs(y + 210) < 200;
   expect(covers).toBe(false);
 });
@@ -146,9 +146,11 @@ it('with a board that may only be read should give nothing', () => {
 });
 
 it('with a pad should be a little higher than its notes, so that people see its thickness', () => {
-  const { props } = pad();
+  const { props } = testObject('pad', 'pad', { x: -300, y: 0 });
+  const { format, scale } = props;
 
-  const [own, note] = [kinds.pad.size(props as never), kinds.note.size(props as never)];
+  const own = kinds.pad.size(props);
+  const note = kinds.note.size({ ...testObject('n', 'note').props, format, scale });
 
   expect(own.width).toBe(note.width);
   expect(own.height).toBe(Number(note.height) + 8);

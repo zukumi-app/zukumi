@@ -17,10 +17,13 @@ export class Browser {
   private live: LiveConnection | null = null;
   private handled = 0;
 
-  private constructor(
-    private readonly client: Client,
-    private readonly board: Id,
-  ) {}
+  private readonly client: Client;
+  private readonly board: Id;
+
+  private constructor(client: Client, board: Id) {
+    this.client = client;
+    this.board = board;
+  }
 
   static async open(client: Client, board: Id): Promise<Browser> {
     const browser = new Browser(client, board);
@@ -80,18 +83,12 @@ export class Browser {
     if (live !== this.live) return;
     for (const message of live.messages.slice(this.handled)) {
       this.handled += 1;
-      switch (message.type) {
-        case 'catch_up':
-        case 'entries':
-        case 'results':
-          for (const { transaction, result } of this.model.receive(message).settled) {
-            this.results.set(transaction.id, result);
-          }
-          this.sendWaiting();
-          break;
-        default:
-          break;
+      const { type } = message;
+      if (type !== 'catch_up' && type !== 'entries' && type !== 'results') continue;
+      for (const { transaction, result } of this.model.receive(message).settled) {
+        this.results.set(transaction.id, result);
       }
+      this.sendWaiting();
     }
   }
 

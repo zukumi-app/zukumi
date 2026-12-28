@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { forgetMemory } from '../session/tab-memory';
-import { loadPreview } from './board-content';
+import { loadPreview } from './board-preview';
 
 afterEach(() => {
   vi.unstubAllGlobals();

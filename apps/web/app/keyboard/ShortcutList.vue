@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { pairsOf } from '@zukumi/model';
 import { commands, type CommandName } from '~/commands';
 import { commandGroups } from '~/commands/command';
-import { capsOf, isTyped } from '~/commands/key-chord';
+import { isTyped } from '~/commands/key-chord';
+import { capsOf } from '~/commands/shown-chord';
 import { keysFor } from '~/commands/own-keys';
 import KeyCaps from '~/look/KeyCaps.vue';
 import { ownKeys } from '~/session/session';
-import { lookKeys, type LookKeyName } from '~/writing/writing-keys';
+import { lookKeys } from '~/writing/written-keys';
 
 const { singleKeys, without = [] } = defineProps<{
   singleKeys: boolean;
@@ -24,7 +26,7 @@ const groups = computed(() =>
   })),
 );
 /** Fixed, because they only apply while writing. */
-const textKeys = Object.entries(lookKeys) as [LookKeyName, readonly string[]][];
+const textKeys = pairsOf(lookKeys);
 const { capOf } = useKeyNames();
 const arrows = ['←', '↑', '→', '↓'].map((value) => ({ value }));
 const roomKey = 'R';

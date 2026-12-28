@@ -15,6 +15,7 @@ import { HeldChanges } from './held-changes.ts';
 const object = randomUUID();
 const shownAt = '2026-01-01T12:00:00.000Z';
 const before = new Date('2026-01-01T11:59:59.000Z');
+const anyText: unknown = expect.any(String);
 
 function heldChanges(): HeldChanges {
   const entry: Entry = {
@@ -89,6 +90,6 @@ it('WRK-06 AK3: with a new object that needs the layer of a held one should save
 
   const operations = 'entry' in applied ? applied.entry.operations : [];
   expect(operations.filter((each) => 'object' in each && each.object === object)).toEqual([
-    { op: 'arrange', object, order: expect.any(String) as string },
+    { op: 'arrange', object, order: anyText },
   ]);
 });

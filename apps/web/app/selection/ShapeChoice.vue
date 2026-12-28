@@ -5,10 +5,13 @@ import ShapePicker from '~/shapes/ShapePicker.vue';
 import BarPopover from './BarPopover.vue';
 
 /** Turns shapes into another one. Text, size and connectors stay. */
-const { chosen = undefined, side } = defineProps<{
-  chosen?: ShapeVariant | undefined;
-  side: 'top' | 'bottom';
-}>();
+withDefaults(
+  defineProps<{
+    chosen?: ShapeVariant | undefined;
+    side: 'top' | 'bottom';
+  }>(),
+  { chosen: undefined },
+);
 const emit = defineEmits<{ choose: [variant: ShapeVariant] }>();
 const text = useText();
 </script>

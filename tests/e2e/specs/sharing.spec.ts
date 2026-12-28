@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { expectAccessible, test } from '../fixtures.ts';
+import { expectAccessible, selectOption, test } from '../fixtures.ts';
 import { board, persons, problem, type MockApi } from '../mock-api.ts';
 
 type Person = Record<'id' | 'name' | 'color', string> & { readonly label: null };
@@ -25,15 +25,15 @@ async function openDialog(
     }))
     .on('PUT /api/boards/*/access/*', ({ url, body }) => {
       const person = Object.values(persons).find(({ id }) => id === idIn(url));
-      if (person !== undefined) entries.set(person.id, entry(person, String(body.right)));
+      if (person !== undefined) entries.set(person.id, entry(person, String(body['right'])));
       return { status: 204 };
     })
     .on('POST /api/boards/*/invitations', ({ body }) => {
       const person = Object.values(persons).find(
-        ({ id, name }) => id === body.person || addressOf(name) === body.email,
+        ({ id, name }) => id === body['person'] || addressOf(name) === body['email'],
       );
       if (person === undefined) return problem(400, 'unknown_person');
-      const right = entries.get(person.id)?.right ?? String(body.right);
+      const right = entries.get(person.id)?.right ?? String(body['right']);
       entries.set(person.id, entry(person, right));
       return { body: { person, right } };
     })
@@ -63,6 +63,32 @@ test('ZUG-09 AK2: with a person chosen should say what they will see before givi
   expect(request?.body).toEqual({ person: persons.aylin.id, right: 'edit' });
 });
 
+test('ZUG-09 AK2: with an invitation that takes long should name the person, send it once and need no list for it', async ({
+  quietPage,
+  api,
+}) => {
+  await openDialog(quietPage, api);
+  const { promise: isWanted, resolve: letCome } = Promise.withResolvers<undefined>();
+  await quietPage.route('**/api/boards/*/invitations', async (route) => {
+    await isWanted;
+    await route.fallback();
+  });
+  await quietPage.getByLabel('Add a person').click();
+  await quietPage.getByRole('option', { name: 'Aylin Torun' }).click();
+  const give = quietPage.getByRole('button', { name: 'Give access' });
+
+  await give.click();
+
+  await expect(quietPage.getByText('Inviting Aylin Torun …')).toBeVisible();
+  await give.click({ force: true });
+  await quietPage.route('**/api/boards/*/access', () => Promise.withResolvers<never>().promise);
+  letCome(undefined);
+  await expect(quietPage.getByRole('list', { name: 'People with access' })).toContainText(
+    'Aylin Torun',
+  );
+  expect(api.requests.filter(({ path }) => path.endsWith('/invitations'))).toHaveLength(1);
+});
+
 test('BAR-04 AK3: with access given should move the focus to the next choice', async ({
   quietPage,
   api,
@@ -90,6 +116,50 @@ test('ZUG-12 AK3: with a right changed should offer to undo it', async ({ quietP
   expect(sent).toEqual([{ right: 'edit' }, { right: 'comment' }]);
 });
 
+test('ZUG-12 AK3: with one of two changes refused should take back only that one', async ({
+  quietPage,
+  api,
+}) => {
+  await openDialog(quietPage, api, entry(persons.jonas, 'comment'), entry(persons.aylin, 'view'));
+  const { promise: isWanted, resolve: letFail } = Promise.withResolvers<undefined>();
+  await quietPage.route(`**/access/${persons.jonas.id}`, async (route) => {
+    await isWanted;
+    await route.fulfill({ status: 403, json: problem(403, 'forbidden').body });
+  });
+  await selectOption(quietPage, 'Access for Jonas Perlich', 'Can edit');
+  await selectOption(quietPage, 'Access for Aylin Torun', 'Can comment');
+
+  letFail(undefined);
+
+  const rightOf = (name: string) => quietPage.getByRole('combobox', { name: `Access for ${name}` });
+  await expect(rightOf('Jonas Perlich')).toHaveText('Can comment');
+  await expect(rightOf('Aylin Torun')).toHaveText('Can comment');
+  await expect
+    .poll(() => api.requests.filter(({ method }) => method === 'PUT').map(({ body }) => body))
+    .toEqual([{ right: 'comment' }]);
+});
+
+test('ZUG-12 AK3: with access still being taken away when the dialog closes should say so, and why if it is refused', async ({
+  quietPage,
+  api,
+}) => {
+  await openDialog(quietPage, api, entry(persons.jonas, 'edit'));
+  const { promise: isWanted, resolve: letFail } = Promise.withResolvers<undefined>();
+  await quietPage.route(`**/access/${persons.jonas.id}`, async (route) => {
+    await isWanted;
+    await route.fulfill({ status: 403, json: problem(403, 'forbidden').body });
+  });
+  await quietPage.getByRole('button', { name: 'Remove Jonas Perlich' }).click();
+  await quietPage.keyboard.press('Escape');
+  await expect(quietPage.getByRole('dialog')).toHaveCount(0);
+  await expect(quietPage.getByText('Saving …')).toBeVisible();
+
+  letFail(undefined);
+
+  await expect(quietPage.getByText('You do not have permission to do this.')).toBeVisible();
+  await expect(quietPage.getByText('Saving …')).toHaveCount(0);
+});
+
 test('BAR-05 AK1: with a right taken away should say so in a place that screen readers already know', async ({
   quietPage,
   api,
@@ -97,7 +167,7 @@ test('BAR-05 AK1: with a right taken away should say so in a place that screen r
   await openDialog(quietPage, api, entry(persons.jonas, 'comment'));
   const dialog = quietPage.getByRole('dialog');
   const known = await dialog.getByRole('status').evaluateAll((places) => {
-    for (const place of places) place.dataset.known = '';
+    for (const place of places) place.dataset['known'] = '';
     return places.length;
   });
 

@@ -1,4 +1,5 @@
-import type { Id, RecordedAction } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { RecordedAction } from '@zukumi/model/service';
 import type { ColumnType } from 'kysely';
 import type { AuditTarget, RecordedValue } from './audit-event.ts';
 

@@ -97,7 +97,8 @@ export const columnsWithoutPictures: Readonly<Record<string, readonly string[]>>
   session: ['account_id', 'guest_id'],
   share_link: ['access_right', 'board_id', 'created_by', 'id'],
   share_link_use: ['account_id', 'link_id'],
-  team: ['color', 'id', 'name', 'organization_id', 'sign'],
+  team: ['color', 'icon', 'id', 'name', 'organization_id', 'sign'],
+  team_logo: ['id', 'team_id', 'type'],
   team_member: ['account_id', 'role', 'team_id'],
   template: [
     'created_by',

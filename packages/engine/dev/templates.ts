@@ -1,7 +1,10 @@
 import { kinds } from '@zukumi/model';
 import type { ObjectTemplate, ToolKind } from '../src/index.ts';
 
-const { author: _author, ...note } = kinds.note.defaults();
+const { rotation, format, scale, color, fontSizeLimit, assignee, rank, pad } =
+  kinds.note.defaults();
+/** The server names the author. */
+const note = { rotation, format, scale, color, fontSizeLimit, assignee, rank, pad };
 
 /** What the tools create on the pages for developers. */
 export const templates = {

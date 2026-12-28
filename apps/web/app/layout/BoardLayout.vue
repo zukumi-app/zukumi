@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Preferences } from '@zukumi/model';
+import type { Preferences } from '@zukumi/model/service';
 import { useCoveredHeight } from '~/look/use-covered-height';
 import { baseOf, gridOf, sideAt, slotsFor, type ToolbarSide } from './slots';
 
@@ -18,12 +18,12 @@ const emit = defineEmits<{
   scrolled: [];
 }>();
 defineSlots<{
-  toolbar(props: { side: ToolbarSide; canMove: boolean; grab: () => void }): unknown;
-  strip(): unknown;
-  hints(): unknown;
-  invitation(): unknown;
-  zoom(props: { isColumn: boolean; side: 'left' | 'right' }): unknown;
-  panel(): unknown;
+  toolbar: (props: { side: ToolbarSide; canMove: boolean; grab: () => void }) => unknown;
+  strip: () => unknown;
+  hints: () => unknown;
+  invitation: () => unknown;
+  zoom: (props: { isColumn: boolean; side: 'left' | 'right' }) => unknown;
+  panel: () => unknown;
 }>();
 
 const covered = useCoveredHeight();
@@ -174,8 +174,8 @@ onBeforeUnmount(release);
   .places {
     overflow: hidden auto;
     inset: 0;
-    padding: var(--sr-spacing-3);
-    scroll-padding: var(--sr-spacing-3);
+    padding: var(--zk-spacing-3);
+    scroll-padding: var(--zk-spacing-3);
     scrollbar-width: none;
   }
 }
@@ -192,7 +192,7 @@ onBeforeUnmount(release);
 }
 
 .panel-width {
-  inline-size: calc(var(--sr-component-panel-width) + 12px);
+  inline-size: calc(var(--zk-component-panel-width) + 12px);
 }
 
 /* Each target is as deep as the area that accepts the toolbar. */

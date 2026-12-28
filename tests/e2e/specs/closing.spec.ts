@@ -3,6 +3,7 @@ import { drawFrame, giveCardToJonas, objectOn, openBoardPage, writeNotes } from 
 import { expectAccessible } from '../fixtures.ts';
 import { createAssigningBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { objectsIn, textIn } from '../answers.ts';
 
 /** Lets the person vote for the only note of the board and ends the vote. */
 async function voteForNote(
@@ -12,9 +13,7 @@ async function voteForNote(
 ): Promise<void> {
   const headers = { origin: baseURL ?? '' };
   const root = `/api/boards/${board}`;
-  const { objects } = (await (await context.request.get(`${root}/document`)).json()) as {
-    objects: { id: string; kind: string }[];
-  };
+  const objects = await objectsIn(await context.request.get(`${root}/document`));
   const note = objects.find(({ kind }) => kind === 'note')?.id ?? '';
   const started = await context.request.post(`${root}/votes`, {
     data: {
@@ -23,7 +22,7 @@ async function voteForNote(
     },
     headers,
   });
-  const { id } = (await started.json()) as { id: string };
+  const id = await textIn(started, 'id');
   const vote = `${root}/votes/${id}`;
   const given = await context.request.put(`${vote}/choices/${note}`, {
     data: { votes: 1 },
@@ -42,7 +41,7 @@ if (needsServer) {
     const board = await createAssigningBoard(mira, baseURL, 'Summary', jonas);
     const page = await openBoardPage(mira, board);
     await writeNotes(page, 'Paint');
-    await drawFrame(page, 200, 420, 'Ideas');
+    await drawFrame(page, { x: 200, y: 420, title: 'Ideas' });
     const other = await openBoardPage(jonas, board);
     await giveCardToJonas(page);
     await expect(objectOn(other, /Buy seeds.*Jonas/)).toHaveCount(1);

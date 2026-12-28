@@ -1,5 +1,7 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { test as base } from './coverage.ts';
+import { isRecord, isText } from '../../scripts/json.ts';
+import { answerOf, numberIn, textIn } from './answers.ts';
 
 export type DemoKey = 'mira' | 'jonas' | 'aylin' | 'lotte' | 'emil';
 
@@ -77,14 +79,21 @@ export const test = base.extend<RealServerFixtures>({
         headers: { origin: baseURL ?? '' },
       });
       expect(response.status()).toBe(200);
+      // The people are the same in all tests, so nobody could say who sees the hint for new ones. An
+      // older server does not know it.
+      await context.request.patch('/api/me/preferences', {
+        data: { settingsHintShown: true },
+        headers: { origin: baseURL ?? '' },
+      });
       return context;
     });
   },
 });
 
 export async function idOf(context: BrowserContext): Promise<string> {
-  const me = (await (await context.request.get('/api/me')).json()) as { person: { id: string } };
-  return me.person.id;
+  const { person } = await answerOf(await context.request.get('/api/me'), isRecord);
+  if (!isRecord(person) || !isText(person['id'])) throw new Error('Nobody is signed in');
+  return person['id'];
 }
 
 /** Creates a board and gives other people the right to edit it. */
@@ -100,8 +109,9 @@ export async function createBoard(
     headers,
   });
   expect(response.status()).toBe(201);
-  const { id } = (await response.json()) as { id: string };
-  for (const editor of editors) await giveRight(owner, baseURL, id, await idOf(editor), 'edit');
+  const id = await textIn(response, 'id');
+  for (const editor of editors)
+    await giveRight(owner, { baseURL, board: id, person: await idOf(editor), right: 'edit' });
   return id;
 }
 
@@ -114,7 +124,7 @@ export async function createAssigningBoard(
 ): Promise<string> {
   const board = await createBoard(owner, baseURL, name, ...editors);
   const details = await owner.request.get(`/api/boards/${board}`);
-  const { version } = (await details.json()) as { version: number };
+  const version = await numberIn(details, 'version');
   const response = await owner.request.patch(`/api/boards/${board}`, {
     data: { allowsAssigning: true },
     headers: { origin: baseURL ?? '', 'if-match': `"${String(version)}"` },
@@ -125,10 +135,17 @@ export async function createAssigningBoard(
 
 export async function giveRight(
   owner: BrowserContext,
-  baseURL: string | undefined,
-  board: string,
-  person: string,
-  right: 'view' | 'comment' | 'edit',
+  {
+    baseURL,
+    board,
+    person,
+    right,
+  }: {
+    readonly baseURL: string | undefined;
+    readonly board: string;
+    readonly person: string;
+    readonly right: 'view' | 'comment' | 'edit';
+  },
 ): Promise<void> {
   const response = await owner.request.put(`/api/boards/${board}/access/${person}`, {
     data: { right },

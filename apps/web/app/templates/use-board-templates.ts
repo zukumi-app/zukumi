@@ -6,13 +6,13 @@ import type { OfferedTemplate } from './template-list';
 
 interface TemplateBoard {
   readonly session: Pick<BoardSession, 'expect' | 'takeOver'> | null;
-  showReadably(objects: readonly Id[]): void;
+  showReadably: (objects: readonly Id[]) => void;
 }
 
 export interface TemplateSurroundings {
   readonly board: Id;
-  desk(): TemplateBoard | null;
-  inserted(template: OfferedTemplate, hasAgenda: boolean): void;
+  desk: () => TemplateBoard | null;
+  inserted: (template: OfferedTemplate, hasAgenda: boolean) => void;
 }
 
 /** Puts templates next to what is on the board. The server decides which parts are protected. */

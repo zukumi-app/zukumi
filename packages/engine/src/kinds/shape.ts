@@ -56,7 +56,7 @@ export const shapeView: KindView<'shape'> = {
     return name === null ? {} : { [ASSIGNEE]: name };
   },
 
-  textBox(shape, field, _way, sizeOf) {
+  textBox(shape, field, ...[, { sizeOf }]) {
     const { props } = shape;
     if (field === ASSIGNEE) return later().assigneeBox(shape, heightOf(props, sizeOf), sizeOf);
     const { variant, width, height, align, verticalAlign, fontSize } = props;
@@ -84,7 +84,7 @@ export const shapeView: KindView<'shape'> = {
     const { props } = object;
     const text = context.text('text');
     const name = context.text(ASSIGNEE);
-    const { x, y } = shapeView.textBox(object, 'text', context.way, context.sizeOf);
+    const { x, y } = shapeView.textBox(object, 'text', context.way, context);
     return [
       {
         type: 'path',
@@ -102,7 +102,7 @@ export const shapeView: KindView<'shape'> = {
     ];
   },
 
-  assigneePlace: (shape, _name, sizeOf) =>
+  assigneePlace: (shape, ...[, sizeOf]) =>
     later().assigneeRow(shape, heightOf(shape.props, sizeOf), sizeOf),
 
   hit(shape, point, tolerance, { height, sizeOf }): HitPart | null {
@@ -115,7 +115,8 @@ export const shapeView: KindView<'shape'> = {
     if (distance > 0) return null;
     // What lies within an empty shape stays reachable.
     const isEmpty =
-      props.fill === 'none' && (texts.text === undefined || plainText(texts.text.content) === '');
+      props.fill === 'none' &&
+      (texts['text'] === undefined || plainText(texts['text'].content) === '');
     return isEmpty ? null : { type: 'body' };
   },
 

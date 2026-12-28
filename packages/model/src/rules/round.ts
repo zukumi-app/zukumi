@@ -1,9 +1,9 @@
-import { type Id, type Point, type Rect } from '../base.ts';
+import type { Id, Point, Rect } from '../base.ts';
 import { outerRect, type Lookup } from '../geometry/object-geometry.ts';
-import { type BoardObject } from '../objects.ts';
+import type { BoardObject } from '../objects.ts';
 import { isBlank } from '../rich-text.ts';
 import { kindProperty, restoration, textProperty } from '../writes.ts';
-import { type ObjectEffect, type TransactionRule } from './rule.ts';
+import type { ObjectEffect, TransactionRule } from './rule.ts';
 
 interface PartOfBoard {
   readonly rect: Rect;
@@ -74,7 +74,7 @@ function becomesNote(effect: ObjectEffect): boolean {
 
 function fillsNote(effect: ObjectEffect): boolean {
   const { before, after } = effect;
-  const text = before?.texts.text?.content;
+  const text = before?.texts['text']?.content;
   return after?.kind === 'note' && isWrittenIn(effect) && (text === undefined || isBlank(text));
 }
 

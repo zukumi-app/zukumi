@@ -1,8 +1,12 @@
-import type { BoardDetails, Id, Rect, VisitedView } from '@zukumi/model';
+import type { Id, Rect } from '@zukumi/model';
+import type { BoardDetails, VisitedView } from '@zukumi/model/service';
 import type { CanvasSize } from '../rounds/visible-rect';
 
 /** Where the board opens: at the last visit, else at the start view. `null` shows everything. */
-export function openingOf({ view, startView }: BoardDetails): VisitedView | null {
+export function openingOf({
+  view,
+  startView,
+}: Pick<BoardDetails, 'view' | 'startView'>): VisitedView | null {
   return view ?? startView;
 }
 

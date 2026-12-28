@@ -1,14 +1,12 @@
 <script setup lang="ts">
-import { limits, type BoardDetails, type BoardSummary } from '@zukumi/model';
-import { copyBoard } from '~/api/routes';
-import { whenAllSaved } from '~/connection/saved-objects';
+import { limits } from '@zukumi/model';
+import type { BoardCopy, BoardSummary } from '@zukumi/model/service';
 import DialogFrame from '~/look/DialogFrame.vue';
 
 const { board } = defineProps<{ board: Pick<BoardSummary, 'id' | 'name'> }>();
-const emit = defineEmits<{ close: []; created: [copy: BoardDetails] }>();
+const emit = defineEmits<{ close: []; copy: [choice: BoardCopy] }>();
 
 const text = useText();
-const problemText = useProblemText();
 
 /** Half of a character may stay at the end after shortening. */
 const name = shallowRef(
@@ -17,26 +15,10 @@ const name = shallowRef(
     .replace(/\p{Cs}$/u, ''),
 );
 const withVoteResults = shallowRef(false);
-const isBusy = shallowRef(false);
-const problem = shallowRef<unknown>(null);
-// Stays the same for every attempt, so that a repeated one finds the copy of the first.
-const key = crypto.randomUUID();
 
-async function create(): Promise<void> {
+function create(): void {
   const chosen = name.value.trim();
-  if (isBusy.value || chosen === '') return;
-  isBusy.value = true;
-  problem.value = null;
-  try {
-    // The board may be open, and the server copies only what it has.
-    await whenAllSaved();
-    const choice = { name: chosen, withVoteResults: withVoteResults.value };
-    emit('created', await copyBoard(board.id, choice, key));
-  } catch (error) {
-    problem.value = error;
-  } finally {
-    isBusy.value = false;
-  }
+  if (chosen !== '') emit('copy', { name: chosen, withVoteResults: withVoteResults.value });
 }
 </script>
 
@@ -54,7 +36,6 @@ async function create(): Promise<void> {
       </UFormField>
       <USwitch v-model="withVoteResults" :label="text('boards.copy.votes')" />
       <p class="text-small text-ink-soft">{{ text('boards.copy.hint') }}</p>
-      <p v-if="problem" role="alert">{{ problemText(problem) }}</p>
       <div class="flex flex-wrap gap-2">
         <UButton type="submit" :label="text('boards.copy.create')" />
         <UButton

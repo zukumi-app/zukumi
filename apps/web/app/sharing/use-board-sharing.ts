@@ -1,6 +1,8 @@
-import type { BoardSharing, CreatedLink, Id, ShareLinkCreate } from '@zukumi/model';
-import { computed, readonly, shallowRef, type ComputedRef, type Ref } from 'vue';
+import type { Id } from '@zukumi/model';
+import type { BoardSharing, CreatedLink, ShareLink, ShareLinkCreate } from '@zukumi/model/service';
+import { computed, readonly, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import { failureCode } from '../api/request';
+import { useLocks } from '../api/use-locks';
 import { copyWhenReady } from './clipboard';
 import { linkAddress } from './links';
 import { knownToken, rememberLink } from './made-links';
@@ -20,81 +22,118 @@ export interface SharingState {
   readonly fresh: Readonly<Ref<FreshLink | null>>;
   readonly removed: Readonly<Ref<LinkPerson | null>>;
   readonly problem: Readonly<Ref<unknown>>;
-  readonly isBusy: ComputedRef<boolean>;
-  load(): Promise<void>;
+  /** The browser copies one address at a time. */
+  readonly isCopying: ComputedRef<boolean>;
+  /** Whether something is happening to this link or this person. */
+  isBusy: (id: Id) => boolean;
+  load: () => Promise<void>;
   /** These answer whether it worked. The first one copies a link again that does the same. */
-  create(choice: ShareLinkCreate): Promise<boolean>;
-  replace(link: Id): Promise<boolean>;
-  revoke(link: Id): Promise<boolean>;
-  remove(guest: LinkPerson): Promise<boolean>;
+  create: (choice: ShareLinkCreate) => Promise<boolean>;
+  replace: (link: Id) => Promise<boolean>;
+  revoke: (link: Id) => Promise<boolean>;
+  remove: (guest: LinkPerson) => Promise<boolean>;
 }
+
+const copying = 'copying';
 
 export function useBoardSharing(board: Id): SharingState {
   const sharing = shallowRef<BoardSharing | null>(null);
   const fresh = shallowRef<FreshLink | null>(null);
   const removed = shallowRef<LinkPerson | null>(null);
   const problem = shallowRef<unknown>(null);
-  const running = shallowRef(false);
+  const { isLocked, lock } = useLocks();
+  const load = loadingInto(board, sharing, problem);
 
-  async function load(): Promise<void> {
-    try {
-      sharing.value = await routes.loadSharing(board);
-    } catch (error) {
-      if (failureCode(error) !== 'not_found') problem.value = error;
-    }
-  }
-
-  /** Starts within the click, which copying depends on. */
-  async function attempt(action: () => Promise<void>): Promise<boolean> {
-    if (running.value) return false;
-    running.value = true;
+  /** Starts within the click, which copying depends on. Nothing waits for the list. */
+  async function attempt(keys: readonly string[], action: () => Promise<void>): Promise<boolean> {
+    const letGo = lock(...keys);
+    if (letGo === null) return false;
     problem.value = null;
     fresh.value = null;
     removed.value = null;
     try {
       await action();
-      await load();
-      return true;
     } catch (error) {
       problem.value = error;
       return false;
     } finally {
-      running.value = false;
+      letGo();
     }
-  }
-
-  async function made(created: Promise<CreatedLink>): Promise<string> {
-    const answer = await created;
-    rememberLink(answer);
-    return answer.token;
-  }
-
-  /** Reads the list first, because somebody else may have revoked the link. */
-  async function sameOrNew(choice: ShareLinkCreate): Promise<string> {
-    const current = await routes.loadSharing(board);
-    return knownToken(current, choice) ?? made(routes.createLink(board, choice));
-  }
-
-  async function copy(token: Promise<string>): Promise<void> {
-    const address = token.then((secret) => linkAddress(globalThis.location.origin, secret));
-    const copied = copyWhenReady(address);
-    fresh.value = { address: await address, isCopied: await copied };
+    await load();
+    return true;
   }
 
   return {
-    sharing: readonly(sharing) as Readonly<Ref<BoardSharing | null>>,
+    sharing: computed(() => sharing.value),
     fresh: readonly(fresh),
     removed: readonly(removed),
     problem: readonly(problem),
-    isBusy: computed(() => running.value),
+    isCopying: computed(() => isLocked(copying)),
+    isBusy: (id) => isLocked(id),
     load,
-    create: (choice) => attempt(() => copy(sameOrNew(choice))),
-    replace: (link) => attempt(() => copy(made(routes.replaceLink(board, link)))),
-    revoke: (link) => attempt(() => routes.revokeLink(board, link)),
+    create: (choice) => attempt([copying], () => copy(fresh, sameOrNew(board, choice))),
+    replace: (link) =>
+      attempt([copying, link], async () => {
+        await copy(fresh, made(routes.replaceLink(board, link)));
+        mark(sharing, link, 'replaced');
+      }),
+    revoke: (link) =>
+      attempt([link], async () => {
+        await routes.revokeLink(board, link);
+        mark(sharing, link, 'revoked');
+      }),
     remove: (guest) =>
-      attempt(async () => {
+      attempt([guest.person.id], async () => {
         await routes.removeGuest(board, guest.person.id);
         removed.value = guest;
       }),
   };
+}
+
+async function made(created: Promise<CreatedLink>): Promise<string> {
+  const answer = await created;
+  rememberLink(answer);
+  return answer.token;
+}
+
+/** Reads the list first, because somebody else may have revoked the link. */
+async function sameOrNew(board: Id, choice: ShareLinkCreate): Promise<string> {
+  const current = await routes.loadSharing(board);
+  return knownToken(current, choice) ?? made(routes.createLink(board, choice));
+}
+
+/** Until the list has been loaded again, so that nobody uses a link once more that is gone. */
+function mark(sharing: ShallowRef<BoardSharing | null>, link: Id, state: ShareLink['state']): void {
+  const { value } = sharing;
+  if (value === null) return;
+  const links = value.links.map((each) => (each.id === link ? { ...each, state } : each));
+  sharing.value = { ...value, links };
+}
+
+function loadingInto(
+  board: Id,
+  sharing: ShallowRef<BoardSharing | null>,
+  problem: ShallowRef<unknown>,
+): () => Promise<void> {
+  let loads = 0;
+
+  /** Of several answers only the one to the last question counts. */
+  async function load(): Promise<void> {
+    loads += 1;
+    const own = loads;
+    try {
+      const loaded = await routes.loadSharing(board);
+      if (own === loads) sharing.value = loaded;
+    } catch (error) {
+      if (own === loads && failureCode(error) !== 'not_found') problem.value = error;
+    }
+  }
+
+  return load;
+}
+
+async function copy(fresh: ShallowRef<FreshLink | null>, token: Promise<string>): Promise<void> {
+  const address = token.then((secret) => linkAddress(globalThis.location.origin, secret));
+  const copied = copyWhenReady(address);
+  fresh.value = { address: await address, isCopied: await copied };
 }

@@ -1,4 +1,4 @@
-import { fillLevel, type BoardUsage, type Usage } from '@zukumi/model';
+import { fillLevel, type BoardUsage, type Usage } from '@zukumi/model/service';
 
 const kinds = ['objects', 'megabytes', 'organization'] as const;
 

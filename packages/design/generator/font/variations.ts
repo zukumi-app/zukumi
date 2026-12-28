@@ -33,7 +33,7 @@ export function weightPosition(weight: number, fvar: Uint8Array, avar?: Uint8Arr
   const position =
     weight < usual
       ? (weight - usual) / (usual - lightest)
-      : (weight - usual) / (heaviest - usual || 1);
+      : (weight - usual) / (heaviest === usual ? 1 : heaviest - usual);
   return avar === undefined ? position : adjusted(position, new ByteReader(avar, 8));
 }
 
@@ -73,7 +73,7 @@ export class Variations {
     this.#sharedPeaks = shared.list(sharedCount, () => shared.fraction());
     this.#starts = reader.list(
       glyphs + 1,
-      () => start + (flags & HAS_LONG_OFFSETS ? reader.uint32() : reader.uint16() * 2),
+      () => start + ((flags & HAS_LONG_OFFSETS) !== 0 ? reader.uint32() : reader.uint16() * 2),
     );
   }
 
@@ -92,19 +92,19 @@ export class Variations {
     const headers = this.#reader.at(start);
     const count = headers.uint16();
     const data = headers.at(start + headers.uint16());
-    const sharedPoints = count & HAS_SHARED_POINTS ? readPoints(data) : null;
+    const sharedPoints = (count & HAS_SHARED_POINTS) !== 0 ? readPoints(data) : null;
     return headers.list(count & INDEX, () => {
       const length = headers.uint16();
       const tuple = headers.uint16();
       const peak =
-        tuple & HAS_OWN_PEAK ? headers.fraction() : (this.#sharedPeaks[tuple & INDEX] ?? 0);
+        (tuple & HAS_OWN_PEAK) !== 0 ? headers.fraction() : (this.#sharedPeaks[tuple & INDEX] ?? 0);
       const region =
-        tuple & HAS_REGION
+        (tuple & HAS_REGION) !== 0
           ? { from: headers.fraction(), to: headers.fraction() }
           : { from: Math.min(peak, 0), to: Math.max(peak, 0) };
       const own = data.at(data.position);
       data.position += length;
-      const listed = (tuple & HAS_OWN_POINTS ? readPoints(own) : sharedPoints) ?? null;
+      const listed = ((tuple & HAS_OWN_POINTS) !== 0 ? readPoints(own) : sharedPoints) ?? null;
       const numbers = listed ?? Array.from({ length: points }, (_, index) => index);
       const xs = readShifts(own, numbers.length);
       const ys = readShifts(own, numbers.length);
@@ -137,7 +137,7 @@ function readPoints(reader: ByteReader): number[] | null {
   while (points.length < count) {
     const control = reader.uint8();
     for (let rest = control & 0x7f; rest >= 0; rest -= 1) {
-      point += control & 0x80 ? reader.uint16() : reader.uint8();
+      point += (control & 0x80) !== 0 ? reader.uint16() : reader.uint8();
       points.push(point);
     }
   }
@@ -149,8 +149,8 @@ function readShifts(reader: ByteReader, count: number): number[] {
   while (shifts.length < count) {
     const control = reader.uint8();
     for (let rest = control & 0x3f; rest >= 0; rest -= 1) {
-      if (control & 0x80) shifts.push(0);
-      else shifts.push(control & 0x40 ? reader.int16() : reader.int8());
+      if ((control & 0x80) !== 0) shifts.push(0);
+      else shifts.push((control & 0x40) !== 0 ? reader.int16() : reader.int8());
     }
   }
   return shifts;

@@ -1,8 +1,11 @@
 import { stickerNames } from '@zukumi/model';
 import { expect, it } from 'vitest';
-import german from '../../../i18n/locales/de/stickers.json';
-import english from '../../../i18n/locales/en/stickers.json';
+import deTexts from '../../../i18n/locales/de.json';
+import enTexts from '../../../i18n/locales/en.json';
 import { findStickers, nameIn } from './sticker-names';
+
+const { stickers: german } = deTexts;
+const { stickers: english } = enTexts;
 
 const both = [german.sticker, english.sticker];
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { emojiOf, stickerNames, type StickerName } from '@zukumi/model';
+import { emojiOf, stickerNames, type StickerName, recordOf } from '@zukumi/model';
 import { sourceLanguage } from '~~/i18n/languages';
 import { useFocusFirst } from '~/look/focus-first';
 import { useRovingFocus } from '~/look/roving-focus';
@@ -35,8 +35,7 @@ void $areas
 const found = computed(() => findStickers(search.value, [own.value, ...english.value]));
 
 function tableOf(translate: (key: `sticker.${StickerName}`) => string): StickerTexts {
-  const texts = stickerNames.map((name) => [name, translate(`sticker.${name}`)] as const);
-  return Object.fromEntries(texts) as StickerTexts;
+  return recordOf(stickerNames, (name) => translate(`sticker.${name}`));
 }
 
 function chooseFirst(): void {
@@ -81,7 +80,7 @@ function chooseFirst(): void {
         {{ emojiOf(sticker) }}
       </button>
     </div>
-    <p class="px-2 text-small text-ink-soft empty:hidden" role="status">
+    <p class="px-2 text-small text-ink-soft empty:sr-only" role="status">
       {{ found.length === 0 ? text('insert.nothing', { search }) : '' }}
     </p>
   </div>
@@ -92,8 +91,8 @@ function chooseFirst(): void {
 .stickers {
   --row: 52px;
   background:
-    linear-gradient(transparent, var(--sr-color-raised) 70%) 0 100% / 100% 24px no-repeat local,
-    linear-gradient(to top, var(--sr-color-shadow-near), transparent) 0 100% / 100% 12px no-repeat
+    linear-gradient(transparent, var(--zk-color-raised) 70%) 0 100% / 100% 24px no-repeat local,
+    linear-gradient(to top, var(--zk-color-shadow-near), transparent) 0 100% / 100% 12px no-repeat
       scroll;
   max-block-size: calc(round(down, 40dvh, var(--row)) + 4px);
   scroll-padding: 4px;

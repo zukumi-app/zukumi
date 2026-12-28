@@ -2,14 +2,14 @@ import type { Point } from '@zukumi/model';
 import { tokens } from '@zukumi/design';
 import type { Palette } from '../render/palette.ts';
 import type { Guide } from '../snapping/snap.ts';
-import { createElement } from './elements.ts';
+import type { Sign, SignElement } from './sign.ts';
 
 /** The length of equal distances, in board units, next to the lines that show them. */
 export class GuideLabels {
-  readonly #layer: HTMLElement;
-  #labels: HTMLElement[] = [];
+  readonly #layer: Sign;
+  #labels: readonly SignElement[] = [];
 
-  constructor(layer: HTMLElement) {
+  constructor(layer: Sign) {
     this.#layer = layer;
   }
 
@@ -20,12 +20,11 @@ export class GuideLabels {
     this.#labels = gaps.map(({ axis, at, from, to }) => {
       const middle = (from + to) / 2;
       const { x, y } = toScreen(axis === 'x' ? { x: middle, y: at } : { x: at, y: middle });
-      const label = createElement(this.#layer.ownerDocument, plateStyle(palette));
+      const label = this.#layer.add(plateStyle(palette)).element;
       label.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) ${SHIFT[axis]}`;
       label.textContent = String(Math.round(to - from));
       return label;
     });
-    this.#layer.append(...this.#labels);
   }
 }
 

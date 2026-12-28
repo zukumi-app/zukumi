@@ -22,7 +22,9 @@ async function nextPicture(page: Page): Promise<void> {
   await page.evaluate(
     () =>
       new Promise((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(resolve));
+        requestAnimationFrame(() => {
+          requestAnimationFrame(resolve);
+        });
       }),
   );
 }
@@ -115,7 +117,7 @@ if (needsServer) {
   }) => {
     const [mira, emil] = [await signIn('mira'), await signIn('emil')];
     const board = await createBoard(mira, baseURL, 'Keys');
-    await giveRight(mira, baseURL, board, await idOf(emil), 'view');
+    await giveRight(mira, { baseURL, board, person: await idOf(emil), right: 'view' });
     await writeNotes(await openBoardPage(mira, board), 'One');
     const page = await emil.newPage();
     // Without the right to edit there are no tools.

@@ -1,74 +1,53 @@
-import { Inject, Injectable } from '@nestjs/common';
-import {
-  accessOf,
-  can,
-  effectiveRight,
-  type AccessInput,
-  type AccessSource,
-  type BoardAction,
-  type Id,
-  type LinkRight,
-  type PersonRole,
-  type Right,
-  type TeamRole,
-} from '@zukumi/model';
-import {
-  sql,
-  type Expression,
-  type ExpressionBuilder,
-  type RawBuilder,
-  type SqlBool,
-} from 'kysely';
+import { Injectable } from '@nestjs/common';
+import { can, type BoardAction, type Id, type Right } from '@zukumi/model';
+import type { Expression, ExpressionBuilder, QueryCreator, RawBuilder, SqlBool } from 'kysely';
 import { Bus } from '../bus/bus.ts';
 import type { Clock } from '../clock.ts';
 import type { Database, DatabaseTransaction, Tables } from '../database/database.ts';
 import { ProblemException } from '../http/problem.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
-import { earliest } from './earliest.ts';
-import { linkRank, linkRight } from './link-right.ts';
+import { isAdmitting } from './admitting-links.ts';
+import { candidatesOn, type Candidate } from './candidates.ts';
+import { currentRightOf, noAccess, type CurrentRight } from './current-right.ts';
 import { hasRight } from './may-read.ts';
+import { withMoves, type PlannedMove } from './planned-moves.ts';
+import { rightRows, type Shelf, type WantedRights } from './right-rows.ts';
+import { Inject } from '../inject.ts';
 
-export interface CurrentRight {
-  /** What the person may do with the contents right now. */
-  readonly right: Right;
-  /** The same without links, an open workshop and a reason, which end by themselves. */
-  readonly lasting: Right;
-  /** The lasting right if there were no entry at the board. */
-  readonly withoutEntry: Right;
-  /** Why the person has a right. */
-  readonly source: AccessSource;
-  /** The administration may edit after giving a reason. Until then the right is `none`. */
-  readonly needsReason: boolean;
-  /** The administration only has the right for a short time, because it has given a reason. */
-  readonly isVisit: boolean;
-  /** When the right changes by itself, because what it comes from ends. */
-  readonly until: Date | null;
-  /** The link the right comes from. `null` if the person has it anyway. */
-  readonly link: Id | null;
+/** A change of a board that is not in use, or that needs another lock before the one of the board. */
+export interface AskedChange {
+  readonly action: BoardAction;
+  /** Whether the board is in use, as almost always, or in the trash. */
+  readonly shelf?: Shelf;
+  readonly lockFirst?: (transaction: Database) => Promise<void>;
 }
 
-export const noAccess: CurrentRight = {
-  right: 'none',
-  lasting: 'none',
-  withoutEntry: 'none',
-  source: 'none',
-  needsReason: false,
-  isVisit: false,
-  until: null,
-  link: null,
-};
+const asChange = (asked: BoardAction | AskedChange): AskedChange =>
+  typeof asked === 'string' ? { action: asked } : asked;
 
-/** In the trash, a board gives nobody any right but that to bring it back or to delete it. */
-type Shelf = 'in_use' | 'in_trash';
+interface Asked {
+  readonly board: Id;
+  readonly account: Id;
+  readonly action: BoardAction;
+  readonly shelf: Shelf;
+}
 
 /** The only place that decides who may do what on a board. */
 @Injectable()
 export class BoardAccess {
+  private readonly database: Database;
+  private readonly bus: Bus;
+  private readonly clock: Clock;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(Bus) private readonly bus: Bus,
-    @Inject(CLOCK) private readonly clock: Clock,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(Bus) bus: Bus,
+    @Inject(CLOCK) clock: Clock,
+  ) {
+    this.database = database;
+    this.bus = bus;
+    this.clock = clock;
+  }
 
   /**
    * Right of each account and guest. Inside the transaction of a change it cannot be withdrawn
@@ -80,101 +59,64 @@ export class BoardAccess {
     database: Database = this.database,
     shelf: Shelf = 'in_use',
   ): Promise<Map<Id, CurrentRight>> {
-    const rights = await this.read([board], persons, database, shelf);
+    const rights = await this.read(database, { boards: [board], persons, shelf });
     return new Map(persons.map((person) => [person, rights.get(keyOf(board, person)) ?? noAccess]));
   }
 
   /** Right of one person on each board of a list. */
-  async rightsOn(boards: readonly Id[], person: Id): Promise<Map<Id, CurrentRight>> {
-    const rights = await this.read(boards, [person], this.database, 'in_use');
+  async rightsOn(
+    boards: readonly Id[],
+    person: Id,
+    database: Database = this.database,
+  ): Promise<Map<Id, CurrentRight>> {
+    const rights = await this.read(database, { boards, persons: [person], shelf: 'in_use' });
     return new Map(boards.map((board) => [board, rights.get(keyOf(board, person)) ?? noAccess]));
   }
 
-  private async read(
+  /** Tells the right of each of these pairs, all read at once. */
+  async rightsOfPairs(
+    pairs: readonly Candidate[],
+  ): Promise<(board: Id, person: Id) => CurrentRight> {
+    const boards = [...new Set(pairs.map(({ board }) => board))];
+    const persons = [...new Set(pairs.map(({ person }) => person))];
+    const rights = await this.read(this.database, {
+      boards,
+      persons,
+      shelf: 'in_use',
+      only: pairs,
+    });
+    return (board, person) => rights.get(keyOf(board, person)) ?? noAccess;
+  }
+
+  /** Everybody who may open the board, for each board of a list. With moves, after them. */
+  async readersOf(
     boards: readonly Id[],
-    persons: readonly Id[],
-    database: Database,
-    shelf: Shelf,
+    moves: readonly PlannedMove[] = [],
+  ): Promise<Map<Id, Set<Id>>> {
+    const readers = new Map<Id, Set<Id>>(boards.map((board) => [board, new Set()]));
+    if (boards.length === 0) return readers;
+    const source = moves.length === 0 ? this.database : withMoves(this.database, moves);
+    const candidates = await candidatesOn(source, boards);
+    const persons = [...new Set(candidates.map(({ person }) => person))];
+    const rights = await this.read(source, {
+      boards,
+      persons,
+      shelf: 'in_use',
+      only: candidates,
+    });
+    for (const { board, person } of candidates) {
+      const right = rights.get(keyOf(board, person))?.right ?? 'none';
+      if (right !== 'none') readers.get(board)?.add(person);
+    }
+    return readers;
+  }
+
+  private async read(
+    database: QueryCreator<Tables>,
+    wanted: WantedRights,
   ): Promise<Map<string, CurrentRight>> {
-    const rights = new Map<string, CurrentRight>();
-    if (boards.length === 0 || persons.length === 0) return rights;
-    const now = this.clock.now();
-    const rows = await database
-      .with('person', (query) =>
-        query
-          .selectFrom('account')
-          .select(['id', sql<PersonRole>`role`.as('role')])
-          .where('id', 'in', persons)
-          .where('blocked_at', 'is', null)
-          .unionAll(
-            query
-              .selectFrom('guest')
-              .select(['id', sql<PersonRole>`'link_guest'`.as('role')])
-              .where('id', 'in', persons),
-          ),
-      )
-      .selectFrom('board')
-      .innerJoin('organization', 'organization.id', 'board.organization_id')
-      .innerJoin('person', (join) => join.onTrue())
-      .leftJoin('board_access as entry', (join) =>
-        join.onRef('entry.board_id', '=', 'board.id').onRef('entry.account_id', '=', 'person.id'),
-      )
-      .leftJoin('project_access as project_entry', (join) =>
-        join
-          .onRef('project_entry.project_id', '=', 'board.project_id')
-          .onRef('project_entry.account_id', '=', 'person.id'),
-      )
-      .leftJoin('team_member as member', (join) =>
-        join
-          .onRef('member.team_id', '=', 'board.team_id')
-          .onRef('member.account_id', '=', 'person.id'),
-      )
-      .leftJoin('admin_visit as reason', (join) =>
-        join
-          .onRef('reason.board_id', '=', 'board.id')
-          .onRef('reason.account_id', '=', 'person.id')
-          .on('reason.until', '>', now),
-      )
-      .leftJoinLateral(
-        (query) =>
-          query
-            .selectFrom('share_link')
-            .select([
-              'share_link.id',
-              linkRight('share_link.access_right', 'organization.highest_link_right').as('right'),
-              'share_link.expires_at',
-            ])
-            .whereRef('share_link.board_id', '=', 'board.id')
-            .where((builder) => this.isAdmitting(builder, builder.ref('person.id')))
-            .orderBy(linkRank('share_link.access_right', 'organization.highest_link_right'))
-            .orderBy('share_link.expires_at', 'desc')
-            .limit(1)
-            .as('link'),
-        (join) => join.onTrue(),
-      )
-      .leftJoin('workshop', (join) =>
-        join.onRef('workshop.board_id', '=', 'board.id').on('workshop.open_until', '>', now),
-      )
-      .select([
-        'board.id as board',
-        'person.id',
-        'person.role',
-        'board.owner_id as owner',
-        'board.member_default as memberDefault',
-        'member.role as teamRole',
-        'entry.access_right as entry',
-        'project_entry.access_right as projectEntry',
-        'reason.until as reasonEndsAt',
-        'link.id as linkId',
-        'link.right as linkRight',
-        'link.expires_at as linkEndsAt',
-        'workshop.open_until as openUntil',
-      ])
-      .where('board.id', 'in', boards)
-      .where('board.trashed_at', shelf === 'in_use' ? 'is' : 'is not', null)
-      .execute();
-    for (const row of rows) rights.set(keyOf(row.board, row.id), currentRightOf(row));
-    return rights;
+    const rows = await rightRows(database, wanted, this.clock.now());
+    return new Map(rows.map((row) => [keyOf(row.board, row.id), currentRightOf(row)]));
   }
 
   async rightOf(
@@ -183,7 +125,7 @@ export class BoardAccess {
     database: Database = this.database,
     shelf: Shelf = 'in_use',
   ): Promise<CurrentRight> {
-    const rights = await this.read([board], [person], database, shelf);
+    const rights = await this.read(database, { boards: [board], persons: [person], shelf });
     return rights.get(keyOf(board, person)) ?? noAccess;
   }
 
@@ -197,10 +139,8 @@ export class BoardAccess {
     account: Id,
     action: BoardAction,
     database: Database = this.database,
-    shelf: Shelf = 'in_use',
   ): Promise<Right> {
-    const { right } = await this.allowed(board, account, action, database, shelf);
-    return right;
+    return (await this.allowed({ board, account, action, shelf: 'in_use' }, database)).right;
   }
 
   /**
@@ -213,7 +153,8 @@ export class BoardAccess {
     action: BoardAction,
     database: Database = this.database,
   ): Promise<Right> {
-    const { isVisit, right } = await this.allowed(board, account, action, database, 'in_use');
+    const asked = { board, account, action, shelf: 'in_use' } as const;
+    const { isVisit, right } = await this.allowed(asked, database);
     if (isVisit) throw new ProblemException('forbidden');
     return right;
   }
@@ -223,15 +164,13 @@ export class BoardAccess {
    * short time only, so that nothing of it may stay.
    */
   async isVisiting(board: Id, account: Id, database: Database): Promise<boolean> {
-    return (await this.allowed(board, account, 'view', database, 'in_use')).isVisit;
+    const asked = { board, account, action: 'view', shelf: 'in_use' } as const;
+    return (await this.allowed(asked, database)).isVisit;
   }
 
   private async allowed(
-    board: Id,
-    account: Id,
-    action: BoardAction,
+    { board, account, action, shelf }: Asked,
     database: Database,
-    shelf: Shelf,
   ): Promise<CurrentRight> {
     const current = await this.rightOf(board, account, database, shelf);
     if (current.needsReason) throw new ProblemException('reason_needed');
@@ -248,16 +187,17 @@ export class BoardAccess {
   async change<T>(
     board: Id,
     account: Id,
-    action: BoardAction,
+    asked: BoardAction | AskedChange,
     write: (transaction: DatabaseTransaction, right: Right) => Promise<T>,
-    shelf: Shelf = 'in_use',
-    lockFirst?: (transaction: Database) => Promise<void>,
   ): Promise<T> {
-    await this.require(board, account, action, this.database, shelf);
+    const { action, shelf = 'in_use', lockFirst } = asChange(asked);
+    const needed = { board, account, action, shelf };
+    await this.allowed(needed, this.database);
     return this.database.transaction().execute(async (transaction) => {
       await lockFirst?.(transaction);
       await lockBoard(transaction, board);
-      return write(transaction, await this.require(board, account, action, transaction, shelf));
+      const { right } = await this.allowed(needed, transaction);
+      return write(transaction, right);
     });
   }
 
@@ -273,7 +213,11 @@ export class BoardAccess {
         .selectFrom('share_link')
         .select('share_link.board_id')
         .where((link) =>
-          this.isAdmitting(link, typeof account === 'string' ? link.val(account) : account),
+          isAdmitting(
+            link,
+            typeof account === 'string' ? link.val(account) : account,
+            this.clock.now(),
+          ),
         ),
     );
     return builder.and([
@@ -294,17 +238,14 @@ export class BoardAccess {
   async changeAccess<T>(
     board: Id,
     actor: Id,
-    action: BoardAction,
+    asked: BoardAction | AskedChange,
     write: (transaction: DatabaseTransaction, right: Right) => Promise<T>,
-    shelf: Shelf = 'in_use',
-    lockFirst?: (transaction: Database) => Promise<void>,
   ): Promise<T> {
-    const writeAndCount = async (transaction: DatabaseTransaction, right: Right): Promise<T> => {
+    const result = await this.change(board, actor, asked, async (transaction, right) => {
       const written = await write(transaction, right);
       await countUp(transaction, board);
       return written;
-    };
-    const result = await this.change(board, actor, action, writeAndCount, shelf, lockFirst);
+    });
     this.bus.tellBoard(board, { type: 'access' });
     return result;
   }
@@ -326,94 +267,10 @@ export class BoardAccess {
       await work(transaction);
     });
   }
-
-  /** Condition for links that give the person access right now. */
-  private isAdmitting(
-    builder: ExpressionBuilder<Tables, 'share_link'>,
-    person: Expression<Id>,
-  ): Expression<SqlBool> {
-    return builder.and([
-      builder('share_link.revoked_at', 'is', null),
-      builder('share_link.expires_at', '>', this.clock.now()),
-      builder.or([
-        builder(
-          'share_link.id',
-          'in',
-          builder
-            .selectFrom('share_link_use')
-            .select('share_link_use.link_id')
-            .where('share_link_use.account_id', '=', person),
-        ),
-        builder(
-          'share_link.id',
-          'in',
-          builder
-            .selectFrom('guest')
-            .innerJoin('share_link as own', 'own.id', 'guest.link_id')
-            .innerJoin('board as place', 'place.id', 'own.board_id')
-            .innerJoin('organization', 'organization.id', 'place.organization_id')
-            .select('guest.link_id')
-            .where('guest.id', '=', person)
-            .where('guest.removed_at', 'is', null)
-            .where('organization.allows_guests', '=', true),
-        ),
-      ]),
-    ]);
-  }
 }
 
 function keyOf(board: Id, person: Id): string {
   return `${board} ${person}`;
-}
-
-interface RightRow {
-  readonly id: Id;
-  readonly role: PersonRole;
-  readonly owner: Id | null;
-  readonly memberDefault: Right | null;
-  readonly teamRole: TeamRole | null;
-  readonly entry: Right | null;
-  readonly projectEntry: Right | null;
-  readonly reasonEndsAt: Date | null;
-  readonly linkId: Id | null;
-  readonly linkRight: LinkRight | null;
-  readonly linkEndsAt: Date | null;
-  readonly openUntil: Date | null;
-}
-
-function currentRightOf(row: RightRow): CurrentRight {
-  const { id, role, entry, projectEntry, linkRight, openUntil, reasonEndsAt } = row;
-  const input: AccessInput = {
-    account: { id, role },
-    place: placeOf(row),
-    entry,
-    projectEntry,
-    link: linkRight,
-    isWorkshopOpen: openUntil !== null,
-    hasReason: reasonEndsAt !== null,
-  };
-  const { right, source, needsReason } = accessOf(input);
-  const lasting = { ...input, link: null, isWorkshopOpen: false, hasReason: false };
-  const needsLink = right !== effectiveRight({ ...input, link: null });
-  const isVisit = !needsReason && accessOf({ ...input, hasReason: false }).needsReason;
-  return {
-    right,
-    lasting: effectiveRight(lasting),
-    withoutEntry: effectiveRight({ ...lasting, entry: null }),
-    source,
-    needsReason,
-    isVisit,
-    // Link and workshop may give the same right, so the one that ends first may change nothing.
-    until: earliest([row.linkEndsAt, openUntil, isVisit ? reasonEndsAt : null]),
-    link: needsLink ? row.linkId : null,
-  };
-}
-
-/** The database makes sure that a board has either an owner or a team with a default. */
-function placeOf({ owner, memberDefault, teamRole }: RightRow): AccessInput['place'] {
-  return owner === null
-    ? { type: 'team', role: teamRole, memberDefault: memberDefault ?? 'none' }
-    : { type: 'personal', owner };
 }
 
 /** Nobody can change the board or the rights at it any more until the transaction ends. */

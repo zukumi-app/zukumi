@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { settingKeys, settings, type SettingKey } from '@zukumi/model';
+import { settingKeys, settings, type SettingKey } from '@zukumi/model/service';
 import { commands } from '~/commands';
 import { isAvailable, isIdle, type BoardAction, type CommandContext } from '~/commands/command';
 import { labelKeyOf } from '~/commands/label';
-import type { TextKey } from '~/composables/useText';
 import type { KeyCap } from '~/look/key-cap';
 import KeyCaps from '~/look/KeyCaps.vue';
 import { showNotice } from '~/notice/notices';
 import { currentMe } from '~/session/session';
 import { openMySpace } from '~/settings/my-space';
 import { presetNames, presets } from '~/toolbar/chosen-tools';
-import { buildingBlocks, searchedTools, type BuildingBlock } from '~/insert/building-blocks';
+import { buildingBlocks, type BuildingBlock } from '~/insert/building-blocks';
+import { searchedTools } from '~/insert/searched-tools';
 import { useBlockTexts } from '~/insert/use-block-texts';
 import { findItems, type PaletteItem } from './find-items';
 import { recentItems, rememberItem } from './recent-items';
@@ -33,6 +33,7 @@ const emit = defineEmits<{
 }>();
 
 const text = useText();
+const textFor = useComposedText();
 const problemText = useProblemText();
 const { keysOf } = useKeyNames();
 const preferences = usePreferences();
@@ -139,7 +140,7 @@ function settingItem(key: SettingKey): Item {
     const next = values.find((value) => value !== current);
     return {
       ...item,
-      value: text(`settings.${key}.options.${String(current)}` as TextKey),
+      value: textFor(optionKey(key, current)),
       run: () => {
         if (values.length === 2) change(key, next);
         else open(label);
@@ -153,6 +154,10 @@ function settingItem(key: SettingKey): Item {
       open(label);
     },
   };
+}
+
+function optionKey(key: SettingKey, value: unknown): string {
+  return `settings.${key}.options.${String(value)}`;
 }
 
 function open(label: string): void {
@@ -194,7 +199,7 @@ function keepFocus(event: Event): void {
 
 <template>
   <UModal
-    :open="true"
+    open
     :title="text('palette.title')"
     :content="{ onCloseAutoFocus: keepFocus }"
     :ui="{

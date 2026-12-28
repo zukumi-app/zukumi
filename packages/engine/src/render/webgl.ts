@@ -1,17 +1,18 @@
 import type { Point } from '@zukumi/model';
 import { gridOf } from './grid.ts';
+import { gridFragmentShader, gridVertexShader } from './grid-shaders.ts';
 import { INSTANCE_BYTES, instanceFields, type Run } from './instances.ts';
-import { markerLook, type MarkerLook } from './marker-look.ts';
+import { markerShine } from './marker-look.ts';
+import type { CardCanvas, GraphicsCard, WatchedCanvas } from './webgl-card.ts';
 import type { Palette, Rgba } from './palette.ts';
 import { paperLook } from './paper-look.ts';
-import {
-  boardFragmentShader,
-  boardVertexShader,
-  gridFragmentShader,
-  gridVertexShader,
-} from './shaders.ts';
+import { boardFragmentShader } from './shaders.ts';
+import { boardVertexShader } from './vertex-shader.ts';
 import type { Paper, Pass, PictureSource, Surface } from './surface.ts';
 import { PAGE_SIDE, type PixelView } from './text-atlas.ts';
+
+/** Finds the place of a uniform. */
+type Uniforms = (name: string) => WebGLUniformLocation | null;
 
 interface Rectangles {
   readonly buffer: WebGLBuffer;
@@ -33,14 +34,14 @@ const PICTURE_UNIT = 1;
 const COVERING = new Float32Array([-1, -1, 3, -1, -1, 3]);
 
 /** Null if the browser has no graphics card to offer. */
-export function createSurface(canvas: HTMLCanvasElement, pages: number): Surface | null {
+export function createSurface(canvas: CardCanvas, pages: number): Surface | null {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false });
   return gl === null ? null : new WebGlSurface(gl, pages);
 }
 
 /** Tells when the graphics card has forgotten a canvas, and when it can be used again. */
 export function watchCanvas(
-  canvas: HTMLCanvasElement,
+  canvas: WatchedCanvas,
   { onLost, onRestored }: { onLost: () => void; onRestored: () => void },
 ): void {
   canvas.addEventListener('webglcontextlost', (event) => {
@@ -52,7 +53,7 @@ export function watchCanvas(
 }
 
 class WebGlSurface implements Surface {
-  readonly #gl: WebGL2RenderingContext;
+  readonly #gl: GraphicsCard;
   readonly #board: Program;
   readonly #grid: Program;
   readonly #covering: Covering;
@@ -62,10 +63,10 @@ class WebGlSurface implements Surface {
   /** Bound while there is no picture, because the shader always wants one. */
   readonly #noPicture: WebGLTexture;
 
-  constructor(gl: WebGL2RenderingContext, pages: number) {
+  constructor(gl: GraphicsCard, pages: number) {
     this.#gl = gl;
-    this.#board = new Program(gl, boardVertexShader, boardFragmentShader);
-    this.#grid = new Program(gl, gridVertexShader, gridFragmentShader);
+    this.#board = createProgram(gl, boardVertexShader, boardFragmentShader);
+    this.#grid = createProgram(gl, gridVertexShader, gridFragmentShader);
     this.#covering = createCovering(gl);
     this.#text = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.#text);
@@ -116,7 +117,7 @@ class WebGlSurface implements Surface {
   putText(
     page: number,
     spot: Point,
-    source: HTMLCanvasElement,
+    source: PictureSource,
     { width, height }: { width: number; height: number },
   ): void {
     const gl = this.#gl;
@@ -214,31 +215,71 @@ class WebGlSurface implements Surface {
       shadow.shadowStrength,
     );
     gl.uniform1f(board('u_paperRise'), rise);
-    for (const { key, offset, lift } of passes) {
+    const shine = markerShine[palette.theme];
+    gl.uniform1f(board('u_shine'), shine);
+    // Only markers that shine have to know what lies below them.
+    const lastMarked =
+      shine === 0
+        ? -1
+        : passes.findLastIndex(({ key }) =>
+            (this.#rectangles.get(key)?.runs ?? []).some(({ look }) => look === 'marker'),
+          );
+    if (lastMarked !== -1) {
+      gl.clearDepth(0);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+    }
+    passes.forEach(({ key, offset, lift }, index) => {
       const rectangles = this.#rectangles.get(key);
-      if (rectangles === undefined) continue;
+      if (rectangles === undefined) return;
       gl.uniform2f(board('u_offset'), offset.x, offset.y);
       gl.uniform1f(board('u_lift'), lift);
       gl.bindVertexArray(rectangles.fields);
       gl.bindBuffer(gl.ARRAY_BUFFER, rectangles.buffer);
-      let first = 0;
-      for (const { look, count } of rectangles.runs) {
-        if (count === 0) continue;
-        this.#pointFieldsTo(first);
-        first += count;
-        if (look === 'plain') {
-          gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-        } else if (typeof look === 'object') {
-          const picture = this.#pictures.get(look.picture);
-          this.#bindPicture(picture ?? this.#noPicture);
-          gl.uniform1i(board('u_hasPicture'), picture === undefined ? 0 : 1);
-          gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-        } else {
-          this.#drawMarkers(count, markerLook[palette.theme], board);
-        }
-      }
-    }
+      this.#drawRuns(rectangles.runs, index <= lastMarked, board);
+    });
     gl.bindVertexArray(null);
+  }
+
+  #drawRuns(runs: readonly Run[], knowsGround: boolean, board: Uniforms): void {
+    const gl = this.#gl;
+    let first = 0;
+    // Everything before is known as ground.
+    let known = 0;
+    for (const { look, count } of runs) {
+      if (count === 0) continue;
+      if (look === 'marker' && knowsGround) {
+        this.#drawGround(known, first, board);
+        known = first + count;
+      }
+      this.#pointFieldsTo(first);
+      first += count;
+      if (look === 'marker') {
+        this.#drawMarkers(count, knowsGround, board);
+        continue;
+      }
+      if (look !== 'plain') {
+        const picture = this.#pictures.get(look.picture);
+        this.#bindPicture(picture ?? this.#noPicture);
+        gl.uniform1i(board('u_hasPicture'), picture === undefined ? 0 : 1);
+      }
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    }
+    if (knowsGround) this.#drawGround(known, first, board);
+  }
+
+  /** Changes nothing that can be seen. The depth remembers for each pixel whether it is bright. */
+  #drawGround(from: number, to: number, board: Uniforms): void {
+    if (from === to) return;
+    const gl = this.#gl;
+    this.#pointFieldsTo(from);
+    gl.colorMask(false, false, false, false);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.ALWAYS);
+    gl.uniform1i(board('u_part'), 3);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, to - from);
+    gl.uniform1i(board('u_part'), 0);
+    gl.disable(gl.DEPTH_TEST);
+    gl.colorMask(true, true, true, true);
   }
 
   /** Only what is done meanwhile concerns the picture. Everything else is meant for the texts. */
@@ -252,27 +293,28 @@ class WebGlSurface implements Surface {
 
   /**
    * Keeps the darker value of each channel, so dark letters stay as they are and nothing is marked
-   * twice. On a dark board the marker also has to shine, there it keeps the lighter one as well.
+   * twice. Dark ground keeps the lighter one instead, so light letters stay as they are there.
    */
-  #drawMarkers(
-    count: number,
-    { darkening, shine }: MarkerLook,
-    uniform: (name: string) => WebGLUniformLocation | null,
-  ): void {
+  #drawMarkers(count: number, knowsGround: boolean, board: Uniforms): void {
     const gl = this.#gl;
-    const parts = [
-      { part: 1, equation: gl.MIN, strength: darkening },
-      { part: 2, equation: gl.MAX, strength: shine },
-    ];
-    for (const { part, equation, strength } of parts) {
-      if (strength === 0) continue;
-      gl.blendEquation(equation);
-      gl.uniform1i(uniform('u_part'), part);
-      gl.uniform1f(uniform('u_strength'), strength);
+    const draw = (part: number): void => {
+      gl.uniform1i(board('u_part'), part);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-    }
+    };
+    gl.blendEquation(gl.MIN);
+    if (knowsGround) {
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(false);
+      gl.depthFunc(gl.LEQUAL);
+      draw(1);
+      gl.blendEquation(gl.MAX);
+      gl.depthFunc(gl.GEQUAL);
+      draw(2);
+      gl.depthMask(true);
+      gl.disable(gl.DEPTH_TEST);
+    } else draw(1);
     gl.blendEquation(gl.FUNC_ADD);
-    gl.uniform1i(uniform('u_part'), 0);
+    gl.uniform1i(board('u_part'), 0);
   }
 
   #create(key: string): Rectangles {
@@ -281,10 +323,10 @@ class WebGlSurface implements Surface {
     const fields = gl.createVertexArray();
     gl.bindVertexArray(fields);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    instanceFields.forEach((_, location) => {
+    for (const location of instanceFields.keys()) {
       gl.enableVertexAttribArray(location);
       gl.vertexAttribDivisor(location, 1);
-    });
+    }
     gl.bindVertexArray(null);
     const rectangles = { buffer, fields, bytes: 0, runs: [] };
     this.#rectangles.set(key, rectangles);
@@ -311,7 +353,7 @@ class WebGlSurface implements Surface {
 }
 
 /** Without an attribute of their own, some browsers have to imitate one for the corners. */
-function createCovering(gl: WebGL2RenderingContext): Covering {
+function createCovering(gl: GraphicsCard): Covering {
   const [buffer, fields] = [gl.createBuffer(), gl.createVertexArray()];
   gl.bindVertexArray(fields);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -323,7 +365,7 @@ function createCovering(gl: WebGL2RenderingContext): Covering {
 }
 
 /** The card does this at once. Otherwise the browser fills all pages while the first picture waits. */
-function clearPages(gl: WebGL2RenderingContext, texture: WebGLTexture, pages: number): void {
+function clearPages(gl: GraphicsCard, texture: WebGLTexture, pages: number): void {
   const target = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, target);
   for (let page = 0; page < pages; page += 1) {
@@ -338,48 +380,47 @@ function premultiplied([red, green, blue, alpha]: Rgba): Rgba {
   return [red * alpha, green * alpha, blue * alpha, alpha];
 }
 
-class Program {
-  readonly #gl: WebGL2RenderingContext;
-  readonly #program: WebGLProgram;
-  readonly #locations = new Map<string, WebGLUniformLocation | null>();
-
-  constructor(gl: WebGL2RenderingContext, vertexSource: string, fragmentSource: string) {
-    this.#gl = gl;
-    this.#program = gl.createProgram();
-    for (const [type, source] of [
-      [gl.VERTEX_SHADER, vertexSource],
-      [gl.FRAGMENT_SHADER, fragmentSource],
-    ] as const) {
-      const shader = gl.createShader(type);
-      // Without a shader the context is lost, which is handled where the context is watched.
-      if (shader === null) continue;
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      gl.attachShader(this.#program, shader);
-      gl.deleteShader(shader);
-    }
-    gl.linkProgram(this.#program);
-    const isLinked = gl.getProgramParameter(this.#program, gl.LINK_STATUS) === true;
-    if (!isLinked && !gl.isContextLost()) {
-      throw new Error(
-        `The shaders do not fit together: ${gl.getProgramInfoLog(this.#program) ?? ''}`,
-      );
-    }
-  }
-
-  destroy(): void {
-    this.#gl.deleteProgram(this.#program);
-  }
-
+/** A pair of shaders on the graphics card. */
+interface Program {
+  readonly destroy: () => void;
   /** Selects the program. The result finds the place of a uniform. */
-  use(): (name: string) => WebGLUniformLocation | null {
-    this.#gl.useProgram(this.#program);
-    return (name) => {
-      const known = this.#locations.get(name);
-      if (known !== undefined) return known;
-      const location = this.#gl.getUniformLocation(this.#program, name);
-      this.#locations.set(name, location);
-      return location;
-    };
+  readonly use: () => Uniforms;
+}
+
+function createProgram(gl: GraphicsCard, vertexSource: string, fragmentSource: string): Program {
+  const program = gl.createProgram();
+  const locations = new Map<string, WebGLUniformLocation | null>();
+  attachShader(gl, program, gl.VERTEX_SHADER, vertexSource);
+  attachShader(gl, program, gl.FRAGMENT_SHADER, fragmentSource);
+  gl.linkProgram(program);
+  const isLinked = gl.getProgramParameter(program, gl.LINK_STATUS) === true;
+  if (!isLinked && !gl.isContextLost()) {
+    throw new Error(`The shaders do not fit together: ${gl.getProgramInfoLog(program) ?? ''}`);
   }
+  const locationOf = (name: string): WebGLUniformLocation | null => {
+    const known = locations.get(name);
+    if (known !== undefined) return known;
+    const location = gl.getUniformLocation(program, name);
+    locations.set(name, location);
+    return location;
+  };
+  return {
+    destroy: () => {
+      gl.deleteProgram(program);
+    },
+    use: () => {
+      gl.useProgram(program);
+      return locationOf;
+    },
+  };
+}
+
+function attachShader(gl: GraphicsCard, program: WebGLProgram, type: number, source: string): void {
+  const shader = gl.createShader(type);
+  // Without a shader the context is lost, which is handled where the context is watched.
+  if (shader === null) return;
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  gl.attachShader(program, shader);
+  gl.deleteShader(shader);
 }

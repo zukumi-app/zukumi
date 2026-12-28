@@ -4,36 +4,42 @@ import {
   Delete,
   Get,
   HttpCode,
-  Inject,
   Param,
   Patch,
   Post,
   Put,
   UseGuards,
 } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
 import {
   accessChangeSchema,
   memberDefaultChangeSchema,
   reasonGivenSchema,
   type AccessChange,
   type AccessList,
-  type Id,
   type MemberDefaultChange,
   type ReasonGiven,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { idPipe, SchemaPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { AccessEntries } from './access-entries.ts';
 import { BoardAccess } from './board-access.ts';
+import { Inject } from '../inject.ts';
 
 @Controller('api/boards/:board')
 @UseGuards(SessionGuard)
 export class AccessController {
+  private readonly access: BoardAccess;
+  private readonly entries: AccessEntries;
+
   constructor(
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(AccessEntries) private readonly entries: AccessEntries,
-  ) {}
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(AccessEntries) entries: AccessEntries,
+  ) {
+    this.access = access;
+    this.entries = entries;
+  }
 
   /** The administration may see who is responsible, before and after giving a reason. */
   @Get('access')

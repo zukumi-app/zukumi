@@ -36,13 +36,7 @@ const content = computed(() => ({
 </script>
 
 <template>
-  <UDropdownMenu
-    :open="true"
-    :modal="false"
-    :items="items"
-    :content="content"
-    @update:open="emit('close')"
-  >
+  <UDropdownMenu open :modal="false" :items="items" :content="content" @update:open="emit('close')">
     <span class="hidden" aria-hidden="true" />
     <template v-for="(_, name) in slots" #[name]><slot :name="name" /></template>
   </UDropdownMenu>

@@ -24,7 +24,10 @@ export type RefusalReason =
 export class OrderRefused extends Error {
   override readonly name = 'OrderRefused';
 
-  constructor(readonly code: RefusalReason) {
+  readonly code: RefusalReason;
+
+  constructor(code: RefusalReason) {
     super(`The order was refused: ${code}`);
+    this.code = code;
   }
 }

@@ -35,7 +35,9 @@ it('with a confirmed subscription should lose no hint from then on', async () =>
 
   bus.onBoardHint(
     board,
-    (each) => received.push(each),
+    (each) => {
+      received.push(each);
+    },
     () => {
       otherBus.tellBoard(board, hint);
     },
@@ -47,8 +49,14 @@ it('with a confirmed subscription should lose no hint from then on', async () =>
 
 it('Q-12: with the bus back after an outage should confirm again and deliver hints', async () => {
   const received: BoardHint[] = [];
-  const confirmed = vi.fn();
-  bus.onBoardHint(board, (each) => received.push(each), confirmed);
+  const confirmed = vi.fn<() => void>();
+  bus.onBoardHint(
+    board,
+    (each) => {
+      received.push(each);
+    },
+    confirmed,
+  );
   await vi.waitUntil(() => confirmed.mock.calls.length === 1, patience);
   await link.cut();
   await vi.waitUntil(() => !bus.isUp, patience);

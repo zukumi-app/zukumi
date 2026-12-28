@@ -1,4 +1,4 @@
-import type { Page } from '@zukumi/model';
+import type { Page } from '@zukumi/model/service';
 import { computed, readonly, shallowRef, type ComputedRef, type Ref } from 'vue';
 
 export interface Pages<Item> {
@@ -7,10 +7,10 @@ export interface Pages<Item> {
   readonly hasMore: ComputedRef<boolean>;
   readonly problem: Readonly<Ref<unknown>>;
   /** Begins again, for example after something new has come in. */
-  reload(): Promise<void>;
-  loadMore(): Promise<void>;
+  reload: () => Promise<void>;
+  loadMore: () => Promise<void>;
   /** Changes what is shown without asking the server. */
-  change(update: (items: readonly Item[]) => readonly Item[]): void;
+  change: (update: (items: readonly Item[]) => readonly Item[]) => void;
 }
 
 /** A list that arrives page by page. The key tells whether an entry is shown already. */
@@ -35,7 +35,7 @@ export function usePages<Item>(
   }
 
   return {
-    items: readonly(items) as Pages<Item>['items'],
+    items: computed(() => items.value),
     hasMore: computed(() => next.value !== null),
     problem: readonly(problem),
     reload: () => add(null, []),

@@ -1,12 +1,15 @@
-import type { Level, Preferences, ToolName } from '@zukumi/model';
+import { keysOf } from '@zukumi/model';
+import type { Level, Preferences, ToolName } from '@zukumi/model/service';
 import { commands, type Command, type CommandName } from '../commands';
 import type { BoardAction } from '../commands/command';
 import { isWithin } from '../settings/level';
 
 type ToolAction = Extract<BoardAction, { type: 'tool' }>;
+
 export type ToolCommand = Command & { readonly action: ToolAction };
 
 const isTool = (command: Command): command is ToolCommand => command.action.type === 'tool';
+
 export const toolCommands = commands.filter(isTool);
 
 /** The tools of the level, or those a person has chosen. The way back to selecting always stays. */
@@ -37,15 +40,5 @@ export const presets: Readonly<Record<PresetName, readonly CommandName[]>> = {
   facilitate: ['select', 'hand', 'note', 'frame', 'shape'],
   present: ['select', 'hand', 'text', 'laser'],
 };
-export const presetNames = Object.keys(presets) as readonly PresetName[];
 
-export const isSameChoice = (first: readonly string[], second: readonly string[]) =>
-  first.join() === second.join();
-
-/** Moves a tool by one place. */
-export function moved(tools: readonly string[], name: string, by: 1 | -1): string[] {
-  const index = tools.indexOf(name);
-  const target = index + by;
-  if (index < 0 || target < 0 || target >= tools.length) return [...tools];
-  return tools.toSpliced(index, 1).toSpliced(target, 0, name);
-}
+export const presetNames: readonly PresetName[] = keysOf(presets);

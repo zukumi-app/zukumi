@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import * as Y from 'yjs';
-import { type Base64, type Id } from '../base.ts';
+import type { Base64, Id } from '../base.ts';
 import { emptyTextField, plainText, type RichText, type TextField } from '../rich-text.ts';
 import {
   alice,
@@ -51,7 +51,9 @@ function writing(): { field: TextField; clock: number; next: Base64; later: Base
   const doc = openTextDoc(emptyTextField(note));
   doc.clientID = session;
   const updates: Base64[] = [];
-  doc.on('update', (update: Uint8Array) => updates.push(update.toBase64()));
+  doc.on('update', (update: Uint8Array) => {
+    updates.push(update.toBase64());
+  });
   insertText(textFragment(doc), 'one');
   const clock = Y.getState(doc.store, session);
   insertText(textFragment(doc), ' two', { offset: 3 });
@@ -140,7 +142,8 @@ function twoPeople(): { writer: Tab; other: Tab; exchange: () => void; field: ()
   exchange();
   write(writer, 'one', 0);
   exchange();
-  const field = (): TextField => board.state.objects.get(note)?.texts.text ?? emptyTextField(note);
+  const field = (): TextField =>
+    board.state.objects.get(note)?.texts['text'] ?? emptyTextField(note);
   return { writer, other, exchange, field };
 }
 
@@ -152,7 +155,7 @@ function write(tab: Tab, text: string, offset: number): void {
 
 function send(tab: Tab, update: Base64): void {
   tab.submit([{ op: 'text', object: note, field: 'text', generation: note, update }]);
-  while (tab.connection?.deliverToServer());
+  while (tab.connection?.deliverToServer() === true);
 }
 
 function keptBy(tab: Tab): string[] {
@@ -185,7 +188,7 @@ it('ZUS-05: with the whole text replaced by someone else should give the own tex
 it('ZUS-04 AK3: with an answer lost on the way should take the repeated text for the same one', () => {
   const { writer, exchange, field } = twoPeople();
   write(writer, ' two', 3);
-  while (writer.connection?.deliverToServer());
+  while (writer.connection?.deliverToServer() === true);
   writer.loseConnection();
 
   writer.connect(1);

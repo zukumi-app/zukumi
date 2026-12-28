@@ -50,6 +50,7 @@ services:
       VALKEY_URL: redis://valkey:6379
       VALKEY_PASSWORD_FILE: /valkey-credentials/password
       MEDIA_DIRECTORY: /media-data
+      SETTINGS_KEY_FILE: /application-credentials/settings-key
       WEB_FILES_DIRECTORY: /web-files
     volumes:
       - application-credentials:/application-credentials:ro
@@ -133,10 +134,11 @@ services:
     # logs the error code instead, so connections only log from the level "log" upwards.
     command:
       - |
-        for directory in /credentials /application-credentials /keeper-credentials; do
-          if [ ! -s "$$directory/password" ]; then
-            od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$$directory/password.new"
-            mv "$$directory/password.new" "$$directory/password"
+        for secret in /credentials/password /application-credentials/password \
+          /application-credentials/settings-key /keeper-credentials/password; do
+          if [ ! -s "$$secret" ]; then
+            od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$$secret.new"
+            mv "$$secret.new" "$$secret"
           fi
         done
         exec gosu postgres docker-entrypoint.sh postgres \

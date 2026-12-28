@@ -4,6 +4,7 @@ import {
   objectSize,
   plainText,
   type BoardObject,
+  type Id,
   type Point,
   type Rect,
   type ShapeVariant,
@@ -31,70 +32,79 @@ const lineHeight = 1.3;
 /** Average width of a letter in relation to its height. */
 const letterWidth = 0.52;
 
+type KindOf<Kind extends BoardObject['kind']> = Extract<BoardObject, { readonly kind: Kind }>;
+
 export function previewItems(objects: readonly BoardObject[]): PreviewItem[] {
   const byId = new Map(objects.map((object) => [object.id, object]));
-  return objects.map((object) => {
-    const text = plainText(object.texts.text?.content ?? { type: 'doc', content: [] });
-    switch (object.kind) {
-      case 'note': {
-        const rect = rectOf(object, 0);
-        const size = 24 * object.props.scale;
-        return {
-          ...base(object, rect),
-          fill: `note-${object.props.color}`,
-          ink: 'note-meta',
-          bars: barsFor(text, inset(rect, 24 * object.props.scale), size, true),
-        };
-      }
-      case 'shape': {
-        const rect = rectOf(object, 0);
-        const { variant, fill, stroke } = object.props;
-        return {
-          ...base(object, rect),
-          variant,
-          fill: fill === 'none' ? 'none' : `note-${fill}`,
-          ink: fill === 'none' ? 'ink-soft' : 'note-meta',
-          stroke: stroke === 'none' ? 'none' : inkToken(stroke),
-          bars: barsFor(text, inset(rect, rect.width * 0.16), 18, true),
-        };
-      }
-      case 'text': {
-        const { width, fontSize } = object.props;
-        const lines = lineCount(text, width, fontSize);
-        const rect = rectOf(object, lines * fontSize * lineHeight);
-        return { ...base(object, rect), bars: barsFor(text, rect, fontSize, false) };
-      }
-      case 'connector': {
-        const { start, end } = connectorEnds(object, (id) => byId.get(id));
-        return {
-          ...base(object, rectBetween(start, end)),
-          stroke: inkToken(object.props.color),
-          line: `M${pathPoint(start)}L${pathPoint(end)}`,
-        };
-      }
-      case 'stroke': {
-        const { tool, color, points } = object.props;
-        const { x, y } = object.props;
-        const places = decodeStroke(points).map((point) => pathPoint(point, { x, y }));
-        return {
-          ...base(object, rectOf(object, 0)),
-          stroke: tool === 'marker' ? `marker-${color}` : inkToken(color),
-          line: `M${places.join('L')}`,
-        };
-      }
-      case 'frame': {
-        const { fill } = object.props;
-        return {
-          ...base(object, rectOf(object, 0)),
-          fill: fill === 'none' ? 'none' : `note-${fill}`,
-          stroke: 'frame-line',
-        };
-      }
-      // Everything else is an area whose content is too small to recognise.
-      default:
-        return { ...base(object, rectOf(object, 0)), fill: 'surface', stroke: 'frame-line' };
-    }
-  });
+  return objects.map((object) => itemOf(object, byId));
+}
+
+function itemOf(object: BoardObject, byId: ReadonlyMap<Id, BoardObject>): PreviewItem {
+  if (object.kind === 'note') return noteItem(object);
+  if (object.kind === 'shape') return shapeItem(object);
+  if (object.kind === 'text') return textItem(object);
+  if (object.kind === 'connector') return connectorItem(object, byId);
+  if (object.kind === 'stroke') return strokeItem(object);
+  // Everything else is an area whose content is too small to recognise.
+  const fill = object.kind === 'frame' ? paperToken(object.props.fill) : 'surface';
+  return { ...base(object, rectOf(object, 0)), fill, stroke: 'frame-line' };
+}
+
+function noteItem(object: KindOf<'note'>): PreviewItem {
+  const rect = rectOf(object, 0);
+  const size = 24 * object.props.scale;
+  return {
+    ...base(object, rect),
+    fill: `note-${object.props.color}`,
+    ink: 'note-meta',
+    bars: barsFor(textOf(object), inset(rect, size), size, true),
+  };
+}
+
+function shapeItem(object: KindOf<'shape'>): PreviewItem {
+  const rect = rectOf(object, 0);
+  const { variant, fill, stroke } = object.props;
+  return {
+    ...base(object, rect),
+    variant,
+    fill: paperToken(fill),
+    ink: fill === 'none' ? 'ink-soft' : 'note-meta',
+    stroke: stroke === 'none' ? 'none' : inkToken(stroke),
+    bars: barsFor(textOf(object), inset(rect, rect.width * 0.16), 18, true),
+  };
+}
+
+function textItem(object: KindOf<'text'>): PreviewItem {
+  const { width, fontSize } = object.props;
+  const text = textOf(object);
+  const rect = rectOf(object, lineCount(text, width, fontSize) * fontSize * lineHeight);
+  return { ...base(object, rect), bars: barsFor(text, rect, fontSize, false) };
+}
+
+function connectorItem(
+  object: KindOf<'connector'>,
+  byId: ReadonlyMap<Id, BoardObject>,
+): PreviewItem {
+  const { start, end } = connectorEnds(object, (id) => byId.get(id));
+  return {
+    ...base(object, rectBetween(start, end)),
+    stroke: inkToken(object.props.color),
+    line: `M${pathPoint(start)}L${pathPoint(end)}`,
+  };
+}
+
+function strokeItem(object: KindOf<'stroke'>): PreviewItem {
+  const { tool, color, points, x, y } = object.props;
+  const places = decodeStroke(points).map((point) => pathPoint(point, { x, y }));
+  return {
+    ...base(object, rectOf(object, 0)),
+    stroke: tool === 'marker' ? `marker-${color}` : inkToken(color),
+    line: `M${places.join('L')}`,
+  };
+}
+
+function textOf({ texts }: BoardObject): string {
+  return plainText(texts['text']?.content ?? { type: 'doc', content: [] });
 }
 
 /** The shown part: all items with a margin, never closer than a usual screen. */
@@ -149,6 +159,10 @@ function rectOf(object: BoardObject, contentHeight: number): Rect {
 
 function inset({ x, y, width, height }: Rect, by: number): Rect {
   return { x: x + by, y: y + by, width: width - 2 * by, height: height - 2 * by };
+}
+
+function paperToken(fill: string): string {
+  return fill === 'none' ? 'none' : `note-${fill}`;
 }
 
 function inkToken(color: string): string {

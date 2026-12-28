@@ -1,3 +1,4 @@
+import type { Id } from '@zukumi/model';
 import {
   boardCommentsSchema,
   boardPeopleSchema,
@@ -5,11 +6,10 @@ import {
   type BoardComments,
   type CommentBody,
   type CommentCreate,
-  type Id,
   type PersonRef,
   type Thread,
   type ThreadCreate,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { command, request, type RequestOptions } from '../api/request';
 import { whenSaved } from '../connection/saved-objects';
 
@@ -48,15 +48,16 @@ export function editComment(
 }
 
 export function removeComment(board: Id, thread: Id, comment: Id): Promise<void> {
-  return command(`${root(board)}/${thread}/${comment}`, { method: 'DELETE' });
+  return command(`${root(board)}/${thread}/${comment}`, { method: 'DELETE', outlivesPage: true });
 }
 
 export function restoreComment(board: Id, thread: Id, comment: Id): Promise<Thread> {
-  return send(board, `/${thread}/${comment}/restore`, { method: 'POST' });
+  return send(board, `/${thread}/${comment}/restore`, { method: 'POST', outlivesPage: true });
 }
 
 export function resolveThread(board: Id, thread: Id, isResolved: boolean): Promise<Thread> {
-  return send(board, `/${thread}/resolved`, { method: 'PUT', body: { isResolved } });
+  const body = { isResolved };
+  return send(board, `/${thread}/resolved`, { method: 'PUT', body, outlivesPage: true });
 }
 
 /** Up to the time of the last comment the person has seen. */

@@ -101,6 +101,7 @@ function turn(step: 1 | -1): void {
       <a
         :href="`/boards/${board}?notes`"
         target="_blank"
+        rel="noopener noreferrer"
         class="self-start text-small underline underline-offset-4"
       >
         {{ text('presentation.notes.window') }}

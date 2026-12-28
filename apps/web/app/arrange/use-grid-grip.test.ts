@@ -1,7 +1,6 @@
 import type { EngineState } from '@zukumi/engine';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nextTick, shallowRef } from 'vue';
-import type { Desk } from '../board/desk';
 import { FakeEngine } from '../board/test-support';
 import { useGridGrip } from './use-grid-grip';
 
@@ -11,8 +10,7 @@ let engine: FakeEngine;
 let gesture: ReturnType<typeof shallowRef<EngineState['gesture']>>;
 let grip: ReturnType<typeof useGridGrip>;
 
-// Only these properties matter here.
-const pointer = (clientX: number): PointerEvent => ({ clientX }) as unknown as PointerEvent;
+const pointer = (clientX: number) => ({ clientX });
 const send = (type: string, values: object = {}): void => {
   page.dispatchEvent(Object.assign(new Event(type), values));
 };
@@ -22,11 +20,10 @@ beforeEach(() => {
   page = new EventTarget();
   vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
   vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page));
-  engine = new FakeEngine({ onIntent: vi.fn(), onState: vi.fn() });
+  engine = new FakeEngine({ onIntent: vi.fn<() => void>(), onState: vi.fn<() => void>() });
   engine.formGrid.mockReturnValue(session);
   gesture = shallowRef<EngineState['gesture']>('none');
-  // Only the engine is used.
-  const desk = { engine } as unknown as Desk;
+  const desk = { engine };
   grip = useGridGrip({ desk: () => desk, gesture: () => gesture.value ?? 'none' });
 });
 

@@ -28,7 +28,7 @@ export interface TitledGroup {
 type Frame = ObjectOf<'frame'>;
 interface Surroundings {
   readonly view: DocumentView;
-  newId(): Id;
+  newId: () => Id;
 }
 type Place = Point & { readonly parent: Id | null };
 

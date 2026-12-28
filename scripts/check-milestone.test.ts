@@ -1,15 +1,15 @@
 import { expect, it } from 'vitest';
-import { describeResults, runSteps, type Result } from './check-milestone.ts';
+import { describeResults, runSteps, steps, type Result } from './check-milestone.ts';
 
 function resultWith(changes: Partial<Result>): Result {
   return { name: 'check', end: 0, seconds: 1, ...changes };
 }
 
 it('with a failed step should still run the following ones', () => {
-  const steps = ['a', 'b', 'c'].map((name) => ({ name, command: [name] }));
+  const named = ['a', 'b', 'c'].map((name) => ({ name, command: [name] }));
 
   const results = runSteps(
-    steps,
+    named,
     ([name]) => (name === 'a' ? 2 : 0),
     () => 0,
   );
@@ -48,4 +48,10 @@ it('with failures should show every exit code and count what failed', () => {
 
 it('with only passed steps should say so', () => {
   expect(describeResults([resultWith({})])).toContain('All steps passed');
+});
+
+it('with a milestone should measure the pace after all other tests', () => {
+  const tests = steps.map(({ name }) => name).filter((name) => name.startsWith('test:'));
+
+  expect(tests.at(-1)).toBe('test:pace');
 });

@@ -1,143 +1,83 @@
-import type { BoardView, Id, PersonRef, WorkshopPatch, WorkshopState } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { BoardView, PersonRef, WorkshopPatch, WorkshopState } from '@zukumi/model/service';
 import { computed, shallowRef, watch, type Ref } from 'vue';
 import type { BoardHandle } from '../follow/gathering';
 import { slideAfter, type Slide } from './slides';
-import { useInvitation } from './use-invitation';
+import { useInvitation, type InvitationState } from './use-invitation';
 
 export interface PresentationPorts {
   readonly state: Readonly<Ref<WorkshopState | null>>;
   /** Asked for only while somebody presents or wants to. */
   readonly slides: Readonly<Ref<readonly Slide[]>>;
   readonly mayControl: Readonly<Ref<boolean>>;
-  own(): Id | null;
-  board(): Pick<BoardHandle, 'view' | 'show' | 'isBusy'> | null;
-  change(patch: WorkshopPatch): Promise<void>;
-  failed(error: unknown): void;
+  own: () => Id | null;
+  board: () => Pick<BoardHandle, 'view' | 'show' | 'isBusy'> | null;
+  change: (patch: WorkshopPatch) => Promise<void>;
+  failed: (error: unknown) => void;
   /** The person looks at the slides from now on. */
-  joined(): void;
+  joined: () => void;
   /** The slides are over for somebody who looked at them. */
-  ended(): void;
+  ended: () => void;
   /** Somebody else turns the pages for the people who look at the slides. */
-  handedOver(presenter: PersonRef): void;
+  handedOver: (presenter: PersonRef) => void;
+}
+
+export interface Presentation {
+  /** The frame this person should see now. */
+  readonly slide: Readonly<Ref<Id | null>>;
+  /** The slide everybody is at, also for somebody who does not look. */
+  readonly frame: Readonly<Ref<Id | null>>;
+  readonly presenter: Readonly<Ref<PersonRef | null>>;
+  /** Counts from one, `null` once the frame is gone. */
+  readonly number: Readonly<Ref<number | null>>;
+  readonly count: Readonly<Ref<number>>;
+  readonly title: Readonly<Ref<string | null>>;
+  readonly call: Readonly<Ref<InvitationState | null>>;
+  readonly isWatching: Readonly<Ref<boolean>>;
+  readonly isPresenting: Readonly<Ref<boolean>>;
+  readonly isStartedHere: Readonly<Ref<boolean>>;
+  join: () => void;
+  leave: () => void;
+  /** The person has moved the view. Whoever presents may do that. */
+  strayed: () => void;
+  /** Begins with the first slide, or takes over where somebody else is. */
+  start: () => Promise<void>;
+  turn: (step: 1 | -1) => Promise<void>;
+  end: () => Promise<void>;
 }
 
 /** Shows the slides to everybody who wants to see them, and lets one person turn the pages. */
-export function usePresentation(ports: PresentationPorts) {
-  const { state, slides, mayControl, own, board } = ports;
+export function usePresentation(ports: PresentationPorts): Presentation {
+  const { state, slides, mayControl, own } = ports;
   const running = computed(() => state.value?.presentation ?? null);
-  const isWatching = shallowRef(false);
   const isStartedHere = shallowRef(false);
-  /** What the person saw before the first slide. */
-  let before: BoardView | null = null;
-
-  /** Turned to here, while the server does not know yet. */
-  const wanted = shallowRef<Id | null>(null);
-  let isSending = false;
+  const { wanted, present } = useTurning(ports);
   const frame = computed(() =>
     running.value === null ? null : (wanted.value ?? running.value.frame),
   );
-  const index = computed(() =>
-    frame.value === null ? -1 : slides.value.findIndex(({ id }) => id === frame.value),
-  );
-  let lastPlace = 0;
-  watch(index, (place) => {
-    if (place !== -1) lastPlace = place;
-  });
-
-  const invitation = useInvitation({ isBusy: () => board()?.isBusy() ?? false, join });
-
-  function join(): void {
-    if (isWatching.value || running.value === null) return;
-    invitation.settle();
-    before = board()?.view() ?? null;
-    isWatching.value = true;
-    ports.joined();
-  }
-
-  function leave(): void {
-    invitation.settle();
-    isWatching.value = false;
-  }
-
-  const isPresenting = computed(
-    () => mayControl.value && running.value !== null && running.value.presenter.id === own(),
-  );
-
-  function begin(presenter: PersonRef, hasJustArrived: boolean): void {
-    if (hasJustArrived || presenter.id === own()) join();
-    else invitation.invite(presenter);
-  }
-
-  function finish(): void {
-    const hasWatched = isWatching.value;
-    leave();
+  const { index, lastPlace } = usePlace(frame, slides);
+  const { isWatching, join, leave, call } = useWatching(ports, () => {
     wanted.value = null;
     isStartedHere.value = false;
-    if (!hasWatched) return;
-    // Nobody is moved in the middle of a sentence.
-    if (before !== null && board()?.isBusy() === false) board()?.show(before);
-    ports.ended();
-  }
-
-  watch(
-    state,
-    (current, previous) => {
-      const presentation = current?.presentation ?? null;
-      const last = previous?.presentation ?? null;
-      if (presentation !== null && last === null) begin(presentation.presenter, !previous);
-      else if (presentation === null && last !== null) finish();
-      else if (presentation !== null && presentation.presenter.id !== last?.presenter.id) {
-        if (isWatching.value && presentation.presenter.id !== own()) {
-          ports.handedOver(presentation.presenter);
-        }
-      }
-    },
-    { flush: 'sync', immediate: true },
-  );
-
-  /** Fast steps do not wait for each other, only the last one counts. */
-  async function present(slide: Id, takesOver = false): Promise<void> {
-    wanted.value = slide;
-    if (isSending) return;
-    isSending = true;
-    let sent: Id | null = null;
-    try {
-      while (wanted.value !== null && wanted.value !== sent) {
-        const isFirst = sent === null;
-        sent = wanted.value;
-        await ports.change({
-          presentation: { frame: sent, ...(isFirst && takesOver && { takesOver: true }) },
-        });
-      }
-    } catch (error) {
-      ports.failed(error);
-    } finally {
-      isSending = false;
-      wanted.value = null;
-    }
-  }
+  });
+  const isPresenting = computed(() => mayControl.value && running.value?.presenter.id === own());
 
   return {
-    /** The frame this person should see now. */
     slide: computed(() => (isWatching.value ? frame.value : null)),
-    /** The slide everybody is at, also for somebody who does not look. */
     frame,
     presenter: computed(() => running.value?.presenter ?? null),
-    /** Counts from one, `null` once the frame is gone. */
     number: computed(() => (index.value === -1 ? null : index.value + 1)),
     count: computed(() => (running.value === null ? 0 : slides.value.length)),
     title: computed(() => slides.value[index.value]?.name ?? null),
-    call: invitation.state,
+    call,
     isWatching,
     isPresenting,
     isStartedHere,
     join,
     leave,
-    /** The person has moved the view. Whoever presents may do that. */
     strayed: () => {
       if (!isPresenting.value) leave();
     },
-    /** Begins with the first slide, or takes over where somebody else is. */
     start: async () => {
       const place = index.value === -1 ? slides.value[0]?.id : frame.value;
       if (place === undefined || place === null) return;
@@ -146,19 +86,130 @@ export function usePresentation(ports: PresentationPorts) {
       // Somebody who takes over may not have looked so far.
       if (isPresenting.value) join();
     },
-    turn: async (step: 1 | -1) => {
+    turn: async (step) => {
       if (!isPresenting.value) return;
-      const next = slideAfter(slides.value, frame.value, step, lastPlace);
+      const next = slideAfter(slides.value, frame.value, step, lastPlace());
       if (next !== undefined) await present(next.id);
     },
     end: async () => {
       wanted.value = null;
+      await ports.change({ presentation: null }).catch(ports.failed);
+    },
+  };
+}
+
+/** Where the frame is among the slides, and where it was if it is gone. */
+function usePlace(
+  frame: Readonly<Ref<Id | null>>,
+  slides: PresentationPorts['slides'],
+): { readonly index: Readonly<Ref<number>>; lastPlace: () => number } {
+  const index = computed(() =>
+    frame.value === null ? -1 : slides.value.findIndex(({ id }) => id === frame.value),
+  );
+  let last = 0;
+  watch(index, (place) => {
+    if (place !== -1) last = place;
+  });
+  return { index, lastPlace: () => last };
+}
+
+function useTurning({ change, failed }: Pick<PresentationPorts, 'change' | 'failed'>): {
+  /** Turned to here, while the server does not know yet. */
+  readonly wanted: Ref<Id | null>;
+  present: (slide: Id, takesOver?: boolean) => Promise<void>;
+} {
+  const wanted = shallowRef<Id | null>(null);
+  let isSending = false;
+
+  async function sendAll(takesOver: boolean): Promise<void> {
+    let sent: Id | null = null;
+    while (wanted.value !== null && wanted.value !== sent) {
+      const isTakingOver = takesOver && sent === null;
+      sent = wanted.value;
+      await change({
+        presentation: { frame: sent, ...(isTakingOver && { takesOver: true }) },
+      });
+    }
+  }
+
+  return {
+    wanted,
+    /** Fast steps do not wait for each other, only the last one counts. */
+    present: async (slide, takesOver = false) => {
+      wanted.value = slide;
+      if (isSending) return;
+      isSending = true;
       try {
-        await ports.change({ presentation: null });
+        await sendAll(takesOver);
       } catch (error) {
-        ports.failed(error);
+        failed(error);
+      } finally {
+        isSending = false;
+        wanted.value = null;
       }
     },
   };
 }
-export type Presentation = ReturnType<typeof usePresentation>;
+
+type Running = NonNullable<WorkshopState['presentation']>;
+
+/** Whether this person looks at the slides, and what they saw before. */
+function useWatching(
+  { state, own, board, joined, ended, handedOver }: PresentationPorts,
+  /** Nobody presents any more. */
+  over: () => void,
+): Pick<Presentation, 'isWatching' | 'join' | 'leave' | 'call'> {
+  const isWatching = shallowRef(false);
+  /** What the person saw before the first slide. */
+  let before: BoardView | null = null;
+  const invitation = useInvitation({ isBusy: () => board()?.isBusy() ?? false, join });
+
+  function join(): void {
+    if (isWatching.value || (state.value?.presentation ?? null) === null) return;
+    invitation.settle();
+    before = board()?.view() ?? null;
+    isWatching.value = true;
+    joined();
+  }
+
+  function leave(): void {
+    invitation.settle();
+    isWatching.value = false;
+  }
+
+  function finish(): void {
+    const hasWatched = isWatching.value;
+    leave();
+    over();
+    if (!hasWatched) return;
+    // Nobody is moved in the middle of a sentence.
+    if (before !== null && board()?.isBusy() === false) board()?.show(before);
+    ended();
+  }
+
+  function goOn({ presenter }: Running, last: Running): void {
+    if (presenter.id === last.presenter.id || presenter.id === own()) return;
+    if (isWatching.value) handedOver(presenter);
+  }
+
+  watch(
+    state,
+    (current, previous) => {
+      const now = current?.presentation ?? null;
+      const last = previous?.presentation ?? null;
+      if (now === null) {
+        if (last !== null) finish();
+      } else if (last !== null) goOn(now, last);
+      // Whoever has just arrived or presents looks at once.
+      else if (isFirst(previous) || now.presenter.id === own()) join();
+      else invitation.invite(now.presenter);
+    },
+    { flush: 'sync', immediate: true },
+  );
+
+  return { isWatching, join, leave, call: invitation.state };
+}
+
+function isFirst(previous: WorkshopState | null | undefined): boolean {
+  return previous === null || previous === undefined;
+}

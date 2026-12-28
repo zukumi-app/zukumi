@@ -2,10 +2,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { BrowserContext, Page } from '@playwright/test';
 import { bundleWithMap, type BundledModule } from './bundle.ts';
-import { countingTest } from './coverage.ts';
+import { countingTest, type CountingTest } from './coverage.ts';
 import { checksumOf, modulesUrl } from './module-coverage.ts';
 
-const counts = process.env.ZUKUMI_COVERAGE;
+const counts = process.env['ZUKUMI_COVERAGE'];
 /** Named by their checksum, so that no other state can take their place. */
 const builds = fileURLToPath(new URL('../../node_modules/.coverage/modules', import.meta.url));
 
@@ -40,7 +40,9 @@ async function keepBuild({ code, map }: BundledModule): Promise<void> {
 }
 
 /** Several modules offer their exports together. */
-export function testWithModule(...paths: string[]) {
+export function testWithModule(
+  ...paths: string[]
+): CountingTest<ModuleFixtures, { readonly script: string }> {
   const base = countingTest(counts === undefined ? undefined : `${counts}/modules`);
   return base.extend<ModuleFixtures, { readonly script: string }>({
     modules: [

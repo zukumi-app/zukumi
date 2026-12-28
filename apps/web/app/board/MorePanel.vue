@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui';
-import type { BoardDetails, PersonRef, Right } from '@zukumi/model';
+import type { Right } from '@zukumi/model';
+import type { BoardDetails, PersonRef } from '@zukumi/model/service';
 import type { CommandName } from '~/commands';
 import type { TextKey } from '~/composables/useText';
 import { useFirstItem } from '~/look/first-item';
@@ -50,7 +51,8 @@ const grid = useSwitch({
 const isFull = document.fullscreenElement !== null;
 const isAtLeast = (width: number) => matchMedia(`(width >= ${String(width)}px)`).matches;
 /** Where the header hides its buttons. */
-const header = isAtLeast(768) ? 'wide' : isAtLeast(640) ? 'medium' : 'narrow';
+const narrower = isAtLeast(640) ? 'medium' : 'narrow';
+const header = isAtLeast(768) ? 'wide' : narrower;
 
 const titles = {
   board: 'board.menu.board',
@@ -197,7 +199,7 @@ const content = computed(() => ({
 
 <template>
   <UDropdownMenu
-    :open="true"
+    open
     :modal="false"
     :items="items"
     :ui="{ item: 'hover:before:bg-elevated/50' }"

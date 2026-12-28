@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /** Shows on a button which colour is chosen. */
-const { token, isLine = false } = defineProps<{
+const { token, isLine } = defineProps<{
   /** Name of the colour token, `null` for no colour, `undefined` for several. */
   token: string | null | undefined;
   isLine?: boolean;
 }>();
 
 const color = computed(() =>
-  token === null || token === undefined ? undefined : `var(--sr-color-${token})`,
+  token === null || token === undefined ? undefined : `var(--zk-color-${token})`,
 );
 </script>
 
@@ -22,8 +22,8 @@ const color = computed(() =>
 
 <style scoped>
 .mark {
-  border: 1px solid var(--sr-color-edge);
-  border-radius: var(--sr-rounded-note);
+  border: 1px solid var(--zk-color-edge);
+  border-radius: var(--zk-rounded-note);
   background-color: var(--mark, transparent);
   block-size: 20px;
   /* Here the colour is the content. */
@@ -32,7 +32,7 @@ const color = computed(() =>
 }
 
 .mark.line {
-  border: 4px solid var(--mark, var(--sr-color-edge));
+  border: 4px solid var(--mark, var(--zk-color-edge));
   background-color: transparent;
 }
 
@@ -41,11 +41,11 @@ const color = computed(() =>
 }
 
 .mark.none {
-  border: 1px solid var(--sr-color-edge);
+  border: 1px solid var(--zk-color-edge);
   background-image: linear-gradient(
     to top right,
     transparent 47%,
-    var(--sr-color-danger) 47% 53%,
+    var(--zk-color-danger) 47% 53%,
     transparent 53%
   );
 }

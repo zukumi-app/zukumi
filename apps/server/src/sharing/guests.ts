@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { isGuest, type Id } from '@zukumi/model';
 import { BoardAccess } from '../access/board-access.ts';
 import { AuditLog } from '../audit/audit-log.ts';
@@ -7,15 +7,26 @@ import { ProblemException } from '../http/problem.ts';
 import type { Session } from '../identity/sessions.ts';
 import { CLOCK } from '../tokens.ts';
 import { Moderation } from '../workshop/moderation.ts';
+import { Inject } from '../inject.ts';
 
 @Injectable()
 export class Guests {
+  private readonly access: BoardAccess;
+  private readonly moderation: Moderation;
+  private readonly clock: Clock;
+  private readonly auditLog: AuditLog;
+
   constructor(
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Moderation) private readonly moderation: Moderation,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(AuditLog) private readonly auditLog: AuditLog,
-  ) {}
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(Moderation) moderation: Moderation,
+    @Inject(CLOCK) clock: Clock,
+    @Inject(AuditLog) auditLog: AuditLog,
+  ) {
+    this.access = access;
+    this.moderation = moderation;
+    this.clock = clock;
+    this.auditLog = auditLog;
+  }
 
   /**
    * Ends the access of one guest at once, for everybody who may moderate. What the guest has written

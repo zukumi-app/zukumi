@@ -17,7 +17,7 @@
 
 The limits are the most a service may take. The most we measured was 1.5 GB per `server`, with 100 people and 10,000 notes on one board.
 
-Containers have a read-only file system and no extra privileges. Only `postgres` and `valkey` may switch users, because they start as root and continue as an ordinary user. Passwords are created at random on the first start and exist only in the volumes of the stack.
+Containers have a read-only file system and no extra privileges. Only `postgres` and `valkey` may switch users, because they start as root and continue as an ordinary user. Passwords and the key for the settings are created at random on the first start and exist only in the volumes of the stack.
 
 **Do not change the address `127.0.0.1` of the port in `docker-compose.yml`.** Signing in needs no password, so everybody who reaches the port could read and change all boards. The server cannot notice such a change.
 
@@ -42,10 +42,13 @@ Boards are in the volume `zukumi_postgres-data`, pictures in `zukumi_media-data`
 docker compose stop entry server keeper
 docker compose exec -T postgres pg_dump --username=zukumi --dbname=zukumi > boards.sql
 docker compose cp server:/media-data - > pictures.tar
+docker compose cp server:/application-credentials/settings-key settings-key
 docker compose start server keeper entry
 ```
 
-The files contain everything on your boards, so keep them safe. **Restoring from them has not been rehearsed yet.** For a single board, the board file in the export is the easier way.
+Coming from 0.1.1 or earlier, there is no `settings-key` yet. Ignore the error of that line.
+
+The files contain everything on your boards, so keep them safe. `settings-key` decrypts what people have chosen under “Accessibility”, so keep it apart from `boards.sql`. Without it, only these choices are lost. **Restoring from them has not been rehearsed yet.** For a single board, the board file in the export is the easier way.
 
 ## Settings
 
@@ -58,6 +61,7 @@ The server takes its settings from the environment. If one is missing or wrong, 
 | `DATABASE_URL`, `VALKEY_URL`                     | addresses of PostgreSQL and Valkey                                                                                                                                                          |
 | `DATABASE_PASSWORD_FILE`, `VALKEY_PASSWORD_FILE` | files with the passwords, optional                                                                                                                                                          |
 | `MEDIA_DIRECTORY`                                | directory for pictures, the same for all servers                                                                                                                                            |
+| `SETTINGS_KEY_FILE`                              | file with 64 random hexadecimal digits, the same for all servers. It encrypts the settings under “Accessibility”, for example `openssl rand -hex 32 > settings-key`                         |
 | `AUDIT_MONTHS`                                   | months the audit log is kept, 1 to 12, default 12. Only `setup` and `settle` read it, at each start                                                                                         |
 | `WEB_FILES_DIRECTORY`                            | files of earlier versions of the web app, so that open tabs keep working, optional                                                                                                          |
 

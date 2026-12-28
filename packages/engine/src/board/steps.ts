@@ -1,9 +1,11 @@
 import {
   kinds,
+  keysOf,
   orderBetween,
   planRoom,
   roomDistance,
   roomOperations,
+  without,
   type BoardObject,
   type ConnectorEnd,
   type DocumentView,
@@ -16,12 +18,13 @@ import {
   type RoomPlan,
 } from '@zukumi/model';
 import { GAP } from '../arrange/follow.ts';
+import { templateLike } from '../assembled.ts';
 import type { ObjectTemplate } from '../contract.ts';
-import { centerOf, type Size } from '../geometry.ts';
+import { centerOf, rounded, type Size } from '../geometry.ts';
 import type { SceneView } from '../scene/open-scene.ts';
-import type { SceneObject } from '../scene/scene.ts';
+import type { SceneObject } from '../scene/scene-object.ts';
 import { captionsSplit, type Cut } from './captions.ts';
-import { createObject, rounded, startSizeOf, topOrder } from './commands.ts';
+import { createObject, startSizeOf, topOrder } from './commands.ts';
 import { lookOf } from './following.ts';
 import { canSplit, isStep } from './splitting.ts';
 
@@ -49,8 +52,13 @@ export function splitOperations(
   scene: SceneView,
   connector: Id,
   { object, middle, cut }: Step,
-  newId: () => Id,
-  moved: Partial<Pick<Connector['props'], 'start' | 'end'>> = {},
+  {
+    newId,
+    moved = {},
+  }: {
+    readonly newId: () => Id;
+    readonly moved?: Partial<Pick<Connector['props'], 'start' | 'end'>>;
+  },
 ): Split {
   const entry = scene.get(connector);
   if (entry === undefined || !canSplit(entry.object)) return WHOLE;
@@ -58,7 +66,7 @@ export function splitOperations(
   const at: ConnectorEnd = { object, anchor: null, x: rounded(middle.x), y: rounded(middle.y) };
   const id = newId();
   const { before, behind, texts } = captionsSplit(entry.object, cut, id);
-  const look = withoutCaptions(lookOf(entry.object) as ObjectTemplate<'connector'>);
+  const look = withoutCaptions(entry.object);
   const rest = { start: at, end: moved.end ?? props.end, bend: 0, groups: props.groups };
   const { operation } = createObject(
     { ...look, props: { ...look.props, ...rest, ...behind } },
@@ -74,15 +82,16 @@ export function splitOperations(
   return { operations: [first, operation], texts };
 }
 
+function isCaption(name: string): name is `captions/${string}` {
+  return name.startsWith('captions/');
+}
+
 /** With the one text every connector has, in its usual place. */
-function withoutCaptions({
-  kind,
-  props,
-}: ObjectTemplate<'connector'>): ObjectTemplate<'connector'> {
+function withoutCaptions(connector: Connector): ObjectTemplate<'connector'> {
   const { textPlace } = kinds.connector.defaults();
-  const kept = Object.entries(props).filter(([name]) => !name.startsWith('captions/'));
-  // Only further texts are missing, which none has to have.
-  return { kind, props: { ...(Object.fromEntries(kept) as typeof props), textPlace } };
+  const { kind, props } = templateLike(connector);
+  const captions = keysOf(props).filter(isCaption);
+  return { kind, props: { ...without(props, ...captions), textPlace } };
 }
 
 function orderAbove(scene: SceneView, { layer, object }: SceneObject): string {
@@ -133,7 +142,7 @@ export function insertStep(connector: Id, input: StepInput): (Step & Split) | nu
   const moved = room.find((change) => change.op === 'set' && isOwn(change));
   const ends = moved?.op === 'set' ? moved.props : {};
   const step = { object, middle, cut: IN_THE_MIDDLE };
-  const split = splitOperations(scene, connector, step, newId, ends);
+  const split = splitOperations(scene, connector, step, { newId, moved: ends });
   return {
     ...step,
     texts: split.texts,

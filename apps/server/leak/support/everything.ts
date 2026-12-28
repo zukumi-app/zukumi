@@ -25,7 +25,9 @@ export async function readEverything(
     );
   }
   // Whatever nobody has asked for comes in bundles.
-  await new Promise((resolve) => setTimeout(resolve, bundledMs));
+  await new Promise((resolve) => {
+    setTimeout(resolve, bundledMs);
+  });
 }
 
 /** Signing out comes last, because nobody could ask for anything afterwards. */

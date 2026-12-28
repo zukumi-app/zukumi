@@ -1,31 +1,29 @@
 import { z } from 'zod';
 import { idSchema, seqSchema, type Id, type Seq } from './base.ts';
-import { type BoardClient } from './client/index.ts';
-import { type OwnText } from './client/queue.ts';
-import { convertObject } from './convert.ts';
+import type { OwnText } from './client/queue.ts';
+import { stillOwn, type PlannedOperations } from './history-own.ts';
+import type {
+  Aside,
+  HistoryAction,
+  HistoryStep,
+  HistoryView,
+  TextChange,
+  WritingPhase,
+} from './history-step.ts';
 import { limits } from './limits.ts';
-import { textOf, withProps } from './object-changes.ts';
-import { propsOf, type BoardObject } from './objects.ts';
+import { textOf } from './object-changes.ts';
 import {
   historyOperationSchema,
-  type HistoryOperation,
-  type Operation,
-  type Transaction,
+  type SentTransaction,
   type TransactionResult,
 } from './operations.ts';
-import { type RichText } from './rich-text.ts';
+import type { BoardObject } from './objects.ts';
+import type { RichText } from './rich-text.ts';
 import { isSameValue } from './values.ts';
-import {
-  addSavedWrites,
-  kindProperty,
-  lastChange,
-  lastOwnWrite,
-  ownUntil,
-  propertiesOf,
-  restoration,
-  writeKey,
-  writtenBy,
-} from './writes.ts';
+import { addSavedWrites } from './writes.ts';
+
+export { reverseOperations } from './history-reverse.ts';
+export type { Aside, HistoryAction, HistoryStep, TextChange, WritingPhase };
 
 const storedStepSchema = z.object({
   undo: z.array(historyOperationSchema),
@@ -41,71 +39,21 @@ const storedHistorySchema = z.object({
 });
 type StoredHistory = z.infer<typeof storedHistorySchema>;
 
-/** Characters typed without leaving the field. The editor takes them back itself. */
-export interface WritingPhase {
-  object: Id;
-  field: string;
-  phase: Id;
-}
-
-/** A text changed in one go instead of being typed, for example by replacing a word everywhere. */
-export interface TextChange {
-  object: Id;
-  field: string;
-  before: RichText;
-  after: RichText;
-}
-
-/** What goes along with a step, but is no part of the document, for example reactions. */
-export interface Aside {
-  undo(): void;
-  redo(): void;
-}
-
-/** One gesture. Its operations carry no conditions, the history adds them when they are used. */
-export interface HistoryStep {
-  undo: HistoryOperation[];
-  redo: HistoryOperation[];
-  selectBefore: Id[];
-  selectAfter: Id[];
-  /** Steps of the same phase become one. */
-  text?: WritingPhase;
-  contents?: TextChange[];
-  aside?: Aside;
-}
-
-export type HistoryAction =
-  | {
-      type: 'operations';
-      /** Empty if there is nothing to do but to name the objects that stay. */
-      operations: HistoryOperation[];
-      /** What some texts shall contain. The update for that depends on the text format. */
-      texts: OwnText[];
-      select: Id[];
-      /** Own objects that stay because someone else has worked on them. */
-      keptObjects: Id[];
-      /** Has to go the same way. */
-      aside?: Aside;
-    }
-  | ({ type: 'text' } & WritingPhase);
-
-type HistoryView = Pick<BoardClient, 'get' | 'pending'>;
-
 /** Undo and redo of the own changes on one board. A different epoch needs a new history. */
 export interface History {
-  record(step: HistoryStep): void;
+  record: (step: HistoryStep) => void;
   /** Takes every settled transaction, also those of undo and redo. */
-  settle(transaction: Transaction, result: TransactionResult): void;
+  settle: (transaction: SentTransaction, result: TransactionResult) => void;
   /** `null` if there is nothing left that is still an own change. */
-  undo(view: HistoryView): HistoryAction | null;
-  redo(view: HistoryView): HistoryAction | null;
+  undo: (view: HistoryView) => HistoryAction | null;
+  redo: (view: HistoryView) => HistoryAction | null;
   /** Drops every step that names one of the objects. */
-  forget(objects: ReadonlySet<Id>): void;
+  forget: (objects: ReadonlySet<Id>) => void;
   /**
    * Without texts: the editor forgets its steps on reloading, and all others can be very large. In each
    * direction only the newest steps that have at most so many operations together.
    */
-  serialize(most?: number): string;
+  serialize: (most?: number) => string;
 }
 
 /** A stored history that is damaged or outdated is worth less than a working page: it starts empty. */
@@ -123,69 +71,6 @@ function parsed(serialized: string | undefined): unknown {
   }
 }
 
-/**
- * Operations that take a gesture back and repeat it. The view has to show the state before the
- * gesture. Text is left out, except where it comes and goes with its object.
- */
-export function reverseOperations(
-  operations: readonly Operation[],
-  view: Pick<BoardClient, 'get'>,
-): Pick<HistoryStep, 'undo' | 'redo'> {
-  const undo: HistoryOperation[] = [];
-  const redo: HistoryOperation[] = [];
-  const created = new Set<Id>();
-  /** What converting starts from, if the same gesture has changed the object before. */
-  const changed = new Map<Id, BoardObject>();
-  for (const operation of operations) {
-    const { object: id } = operation;
-    if (created.has(id)) continue;
-    switch (operation.op) {
-      case 'create':
-        created.add(id);
-        undo.unshift({ op: 'delete', object: id });
-        redo.push({ op: 'restore', object: id });
-        break;
-      case 'restore':
-        undo.unshift({ op: 'delete', object: id });
-        redo.push({ op: 'restore', object: id });
-        break;
-      case 'delete':
-        undo.unshift({ op: 'restore', object: id });
-        redo.push({ op: 'delete', object: id });
-        break;
-      case 'set': {
-        const object = view.get(id);
-        if (object === undefined) break;
-        const before = Object.keys(operation.props).map((name): [string, unknown] => [
-          name,
-          valueOf(object, name),
-        ]);
-        undo.unshift({ op: 'set', object: id, props: Object.fromEntries(before) });
-        redo.push({ op: 'set', object: id, props: operation.props });
-        changed.set(id, withProps(changed.get(id) ?? object, operation.props));
-        break;
-      }
-      case 'convert': {
-        const object = changed.get(id) ?? view.get(id);
-        const converted = object && convertObject(object, operation.kind, null);
-        if (object === undefined || !converted || converted === object) break;
-        // Sets the exact place again, which keeping the centre may miss by a hair.
-        undo.unshift({ op: 'convert', object: id, kind: object.kind }, placeOf(object));
-        redo.push({ op: 'convert', object: id, kind: operation.kind }, placeOf(converted));
-        changed.set(id, converted);
-        break;
-      }
-      case 'text':
-        break;
-    }
-  }
-  return { undo, redo };
-}
-
-function placeOf({ id, props: { x, y } }: BoardObject): HistoryOperation {
-  return { op: 'set', object: id, props: { x, y } };
-}
-
 interface PlannedText {
   readonly object: Id;
   readonly field: string;
@@ -194,13 +79,8 @@ interface PlannedText {
   readonly wanted: RichText;
 }
 
-interface Plan {
-  readonly operations: readonly HistoryOperation[];
-  /** What the other direction of the step does. Its values are the ones to find on the board. */
-  readonly opposite: readonly HistoryOperation[];
+interface Plan extends PlannedOperations {
   readonly texts: readonly PlannedText[];
-  /** Redo instead of undo. */
-  readonly isRepeating: boolean;
 }
 
 class BoardHistory implements History {
@@ -227,7 +107,7 @@ class BoardHistory implements History {
     if (this.#undo.length > limits.historySteps) this.#undo.shift();
   }
 
-  settle({ operations }: Transaction, result: TransactionResult): void {
+  settle({ operations }: SentTransaction, result: TransactionResult): void {
     if (result.status === 'rejected') return;
     addSavedWrites(this.#own, operations, result);
     const untouched = new Set(
@@ -270,8 +150,8 @@ class BoardHistory implements History {
   }
 
   serialize(most = Infinity): string {
-    const undo = newest(this.#undo.flatMap(stored), most);
-    const redo = newest(this.#redo.flatMap(stored), most);
+    const undo = newest(this.#undo.flatMap(storedSteps), most);
+    const redo = newest(this.#redo.flatMap(storedSteps), most);
     const objects = new Set(
       [...undo, ...redo].flatMap((step) => step.undo.map(({ object }) => object)),
     );
@@ -300,8 +180,11 @@ class BoardHistory implements History {
         to.push(step);
         return { type: 'text', ...step.text };
       }
-      const { operations, keptObjects } = this.#stillOwn(plan, view);
-      const { texts, keptTexts } = stillPresent(plan.texts, view);
+      const { operations, keptObjects, isOwnText } = stillOwn(plan, view, {
+        writes: this.#own,
+        deletions: this.#ownDeletions,
+      });
+      const { texts, keptTexts } = stillPresent(plan.texts, view, isOwnText);
       const { aside } = step;
       const hasEffect = operations.length + texts.length > 0 || aside !== undefined;
       const kept = [...new Set([...keptObjects, ...keptTexts])];
@@ -319,109 +202,13 @@ class BoardHistory implements History {
     }
     return null;
   }
-
-  /** Leaves out what someone else has changed since, and guards the rest against such changes. */
-  #stillOwn(
-    { operations: planned, opposite, isRepeating }: Plan,
-    view: HistoryView,
-  ): { operations: HistoryOperation[]; keptObjects: Id[] } {
-    const waiting = view.pending.flatMap(({ transaction }) => transaction.operations);
-    const waitingWrites = new Set(
-      waiting.flatMap((operation) =>
-        writtenBy(operation).map((property) => writeKey(operation.object, property)),
-      ),
-    );
-    const deletions = new Set([
-      ...this.#ownDeletions,
-      ...waiting.filter(({ op }) => op === 'delete').map(({ object }) => object),
-    ]);
-    const isWaiting = (object: BoardObject, property: string): boolean =>
-      waitingWrites.has(writeKey(object.id, property)) || waitingWrites.has(writeKey(object.id));
-    const isOwn = (object: BoardObject, property: string): boolean =>
-      isWaiting(object, property) ||
-      lastChange(object, property) <= this.#lastOwn(object, property);
-
-    const written = writtenProps(opposite);
-    const operations: HistoryOperation[] = [];
-    const keptObjects: Id[] = [];
-    for (const operation of planned) {
-      const object = view.get(operation.object);
-      if (operation.op === 'restore') {
-        if (object === undefined && deletions.has(operation.object)) operations.push(operation);
-        continue;
-      }
-      if (object === undefined) continue;
-      if (operation.op === 'set') {
-        const props = Object.entries(operation.props).filter(([name, value]) => {
-          const current = valueOf(object, name);
-          // Another value comes from someone else, even if an own step has brought it back.
-          return (
-            !isSameValue(current, value) &&
-            isSameValue(current, written.get(object.id)?.[name]) &&
-            isOwn(object, name)
-          );
-        });
-        if (props.length > 0) operations.push(this.#guardedSet(object, props));
-        continue;
-      }
-      if (operation.op === 'convert') {
-        const isStill = object.kind === written.get(object.id)?.[kindProperty];
-        if (isStill && object.kind !== operation.kind && isOwn(object, kindProperty)) {
-          const ifUnchangedSince = this.#lastOwn(object, kindProperty);
-          operations.push({ ...operation, ifUnchangedSince });
-        }
-        continue;
-      }
-      // The person has deleted these versions before, no matter who wrote them.
-      const known = isRepeating ? this.#lastRestoration(object.id, view) : 0;
-      const until = ownUntil(this.#own, object.id, known);
-      const isUntouched =
-        until !== null &&
-        propertiesOf(object).every(
-          (property) => lastChange(object, property) <= until || isWaiting(object, property),
-        );
-      if (isUntouched) {
-        operations.push({ op: 'delete', object: object.id, ifUnchangedSince: until });
-      } else {
-        keptObjects.push(object.id);
-      }
-    }
-    return { operations, keptObjects };
-  }
-
-  /**
-   * The number of the own write is the condition. While that write has no result the number is too
-   * low, and the board client raises it once the result is there.
-   */
-  #guardedSet(object: BoardObject, props: [string, unknown][]): HistoryOperation {
-    return {
-      op: 'set',
-      object: object.id,
-      props: Object.fromEntries(props),
-      ifUnchangedSince: Object.fromEntries(
-        props.map(([name]) => [name, this.#lastOwn(object, name)]),
-      ),
-    };
-  }
-
-  /** While the restoration has no result, what the person saw when asking for it. */
-  #lastRestoration(id: Id, view: HistoryView): Seq {
-    const waiting = view.pending.findLast(({ transaction }) =>
-      transaction.operations.some(({ op, object }) => op === 'restore' && object === id),
-    );
-    return waiting?.base.seq ?? this.#own.get(writeKey(id, restoration)) ?? 0;
-  }
-
-  #lastOwn(object: BoardObject, property: string): Seq {
-    return lastOwnWrite(this.#own, object.id, property);
-  }
 }
 
 function plannedTexts(
-  contents: readonly TextChange[] = [],
+  contents: readonly TextChange[] | undefined,
   pick: (change: TextChange) => Pick<PlannedText, 'present' | 'wanted'>,
 ): PlannedText[] {
-  return contents.map((change) => ({
+  return (contents ?? []).map((change) => ({
     object: change.object,
     field: change.field,
     ...pick(change),
@@ -432,35 +219,20 @@ function plannedTexts(
 function stillPresent(
   planned: readonly PlannedText[],
   view: HistoryView,
+  isOwnText: (object: BoardObject, field: string) => boolean,
 ): { texts: OwnText[]; keptTexts: Id[] } {
   const texts: OwnText[] = [];
   const keptTexts: Id[] = [];
   for (const { object: id, field, present, wanted } of planned) {
     const object = view.get(id);
-    const text = object && textOf(object, field);
+    if (object === undefined) continue;
+    const text = textOf(object, field);
     if (text === undefined) continue;
-    if (isSameValue(text.content, present)) texts.push({ object: id, field, content: wanted });
+    const isPresent = isSameValue(text.content, present) && isOwnText(object, field);
+    if (isPresent) texts.push({ object: id, field, content: wanted });
     else keptTexts.push(id);
   }
   return { texts, keptTexts };
-}
-
-/** Last value the operations give each property and the kind, by object. */
-function writtenProps(
-  operations: readonly HistoryOperation[],
-): ReadonlyMap<Id, Record<string, unknown>> {
-  const written = new Map<Id, Record<string, unknown>>();
-  for (const operation of operations) {
-    if (operation.op !== 'set' && operation.op !== 'convert') continue;
-    const values = operation.op === 'set' ? operation.props : { [kindProperty]: operation.kind };
-    written.set(operation.object, { ...written.get(operation.object), ...values });
-  }
-  return written;
-}
-
-/** An entry of a collection that has never been there is as good as removed. */
-function valueOf(object: BoardObject, name: string): unknown {
-  return propsOf(object)[name] ?? null;
 }
 
 function namesAny(
@@ -495,7 +267,7 @@ function newest(steps: StoredHistory['undo'], most: number): StoredHistory['undo
 }
 
 /** Only steps that outlive the page as a whole. Half of one would bring back labels without texts. */
-function stored({
+function storedSteps({
   undo,
   redo,
   selectBefore,

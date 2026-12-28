@@ -1,7 +1,8 @@
-import type { Me, Preferences } from '@zukumi/model';
+import type { Preferences } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { senderHeaders } from '../api/request';
 import * as routes from '../api/routes';
+import { dismissAllNotices, notices, showNotice } from '../notice/notices';
 import {
   changePreferences,
   currentMe,
@@ -12,13 +13,14 @@ import {
   suggestLanguage,
 } from './session';
 import { whenPersonLeaves } from './tab-memory';
+import { preferencesOf, meOf, personOf } from './test-support';
 
 vi.mock('../api/routes');
 
-const preferences = { language: null, colorScheme: 'system', showOwnPointer: true } as Preferences;
-const me = { role: 'member', preferences } as Me;
+const preferences = preferencesOf({ language: null, colorScheme: 'system', showOwnPointer: true });
+const me = meOf({ role: 'member', preferences });
 const targets = {
-  setLanguage: vi.fn(async () => undefined),
+  setLanguage: vi.fn(() => Promise.resolve()),
   setColorScheme: vi.fn(),
   notKept: vi.fn(),
 };
@@ -89,7 +91,7 @@ it('VWC-02 AK1: with another name of the organisation should show it at once', a
 });
 
 it('ZUG-03 AK2: with a session should send changes for this person until it is forgotten', async () => {
-  const person = { id: '00000000-0000-4000-8000-000000000001' } as Me['person'];
+  const person = personOf({ id: '00000000-0000-4000-8000-000000000001' });
   vi.mocked(routes.loadMe).mockResolvedValue({ ...me, person });
 
   await startSession(targets);
@@ -112,7 +114,7 @@ it('SPR-02 AK2: with a language chosen before signing in should save it at the a
 });
 
 it('SPR-02 AK2: with a choice made before signing in should open the page without waiting for it to be saved', async () => {
-  vi.mocked(routes.savePreferences).mockReturnValue(new Promise(() => undefined));
+  vi.mocked(routes.savePreferences).mockReturnValue(Promise.withResolvers<never>().promise);
   await changePreferences({ language: 'en', colorScheme: 'dark' }, targets);
 
   await startSession(targets);
@@ -136,7 +138,7 @@ it('SPR-02 AK2: with a choice made before signing in that cannot be saved should
 
 it('PER-06 AK1: with another colour scheme should apply it before it is saved', async () => {
   await startSession(targets);
-  vi.mocked(routes.savePreferences).mockReturnValue(new Promise(() => undefined));
+  vi.mocked(routes.savePreferences).mockReturnValue(Promise.withResolvers<never>().promise);
 
   void changePreferences({ colorScheme: 'dark' }, targets);
 
@@ -165,7 +167,7 @@ it('with one of two changes refused should take back only that one', async () =>
   await startSession(targets);
   vi.mocked(routes.savePreferences)
     .mockRejectedValueOnce(new Error('offline'))
-    .mockReturnValueOnce(new Promise(() => undefined));
+    .mockReturnValueOnce(Promise.withResolvers<never>().promise);
   const refused = changePreferences({ colorScheme: 'dark' }, targets);
   void changePreferences({ showOwnPointer: false }, targets);
 
@@ -226,11 +228,19 @@ it.each([
 ])(
   'ZUG-03 AK2: with %s beside this page should know the right end of the session',
   async (_case, id, expected) => {
-    const mira = { ...me, person: { id: 'mira' }, sessionExpiresAt: '2026-12-26T12:00:00.000Z' };
-    vi.mocked(routes.loadMe).mockResolvedValue(mira as Me);
+    const mira = {
+      ...me,
+      person: personOf({ id: 'mira' }),
+      sessionExpiresAt: '2026-12-26T12:00:00.000Z',
+    };
+    vi.mocked(routes.loadMe).mockResolvedValue(mira);
     await startSession(targets);
-    const next = { ...mira, person: { id }, sessionExpiresAt: '2026-12-26T20:00:00.000Z' };
-    vi.mocked(routes.loadMe).mockResolvedValue(next as Me);
+    const next = {
+      ...mira,
+      person: personOf({ id }),
+      sessionExpiresAt: '2026-12-26T20:00:00.000Z',
+    };
+    vi.mocked(routes.loadMe).mockResolvedValue(next);
 
     await refreshSessionEnd();
 
@@ -239,7 +249,7 @@ it.each([
 );
 
 it('ZUG-03 AK2: with no answer about the session should keep what is known', async () => {
-  vi.mocked(routes.loadMe).mockResolvedValue({ ...me, person: { id: 'mira' } } as Me);
+  vi.mocked(routes.loadMe).mockResolvedValue(meOf({ ...me, person: personOf({ id: 'mira' }) }));
   await startSession(targets);
   const before = currentMe.value;
   vi.mocked(routes.loadMe).mockRejectedValueOnce(new Error('offline'));
@@ -249,8 +259,26 @@ it('ZUG-03 AK2: with no answer about the session should keep what is known', asy
   expect(currentMe.value).toEqual(before);
 });
 
+it('ZUG-03 AK1: with the person gone should leave none of their notices to the next one', async () => {
+  await startSession(targets);
+  showNotice({ text: 'Plan', stays: true, outlivesBoard: true });
+
+  forgetSession();
+
+  expect(notices.value).toEqual([]);
+});
+
+it('ZUG-03 AK1: with a notice on the sign-in page should keep it while somebody signs in', () => {
+  showNotice({ text: 'Something may be left in this browser', stays: true });
+
+  forgetSession();
+
+  expect(notices.value).toHaveLength(1);
+  dismissAllNotices();
+});
+
 it('ZUG-03 AK2: with somebody else signing in on the same page should leave them nothing in memory', () => {
-  const forget = vi.fn();
+  const forget = vi.fn<() => void>();
   const stop = whenPersonLeaves(forget);
 
   forgetSession();

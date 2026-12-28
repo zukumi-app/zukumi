@@ -1,9 +1,9 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { expectAccessible, overflow, selectOption, test } from '../fixtures.ts';
-import { board, detailsOf, personalPlace, persons, problem } from '../mock-api.ts';
+import { board, detailsOf, personalPlace, persons, problem, type MockApi } from '../mock-api.ts';
 
 const trashed = {
-  id: board(1).id,
+  id: board(1)['id'],
   name: 'Tool wall',
   place: personalPlace(persons.mira),
   trashedAt: '2026-12-20T10:00:00.000Z',
@@ -42,6 +42,57 @@ test('BRD-04 AK1: with "Duplicate" should ask for the name and leave votes out',
     name: 'Copy of Board 1',
     withVoteResults: false,
   });
+});
+
+test('BRD-04: with a copy that takes a while should let the person go on and say when it is ready', async ({
+  quietPage,
+  api,
+}) => {
+  const { promise: isReady, resolve: finish } = Promise.withResolvers<undefined>();
+  api.boards(board(1)).on('POST /api/boards/*/copies', () => ({
+    status: 201,
+    body: detailsOf(board(3, { name: 'Copy of Board 1' })),
+  }));
+  await quietPage.route('**/api/boards/*/copies', async (route) => {
+    await isReady;
+    await route.fallback();
+  });
+  await quietPage.goto('/');
+  await quietPage.getByRole('button', { name: 'More actions for Board 1' }).click();
+  await quietPage.getByRole('menuitem', { name: 'Duplicate' }).click();
+
+  await quietPage.getByRole('button', { name: 'Create copy' }).click();
+
+  await expect(quietPage.getByRole('dialog')).toHaveCount(0);
+  await expect(quietPage.getByText('Creating the copy …')).toBeVisible();
+  await quietPage.getByRole('button', { name: 'More actions for Board 1' }).click();
+  await expect(quietPage.getByRole('menuitem', { name: 'Rename' })).toBeVisible();
+  finish(undefined);
+  await expect(quietPage.getByText('“Copy of Board 1” is ready.')).toBeVisible();
+  await expect(quietPage.getByText('Creating the copy …')).toHaveCount(0);
+});
+
+test('BRD-04: with a copy that fails should keep the chosen name for another attempt', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(board(1)).on('POST /api/boards/*/copies', () => problem(503, 'unavailable'));
+  await quietPage.goto('/');
+  await quietPage.getByRole('button', { name: 'More actions for Board 1' }).click();
+  await quietPage.getByRole('menuitem', { name: 'Duplicate' }).click();
+  await quietPage.getByRole('dialog').getByRole('textbox').fill('Spring plan');
+  await quietPage.getByRole('button', { name: 'Create copy' }).click();
+  await expect(quietPage.getByText('not available right now')).toBeVisible();
+  api.on('POST /api/boards/*/copies', () => ({
+    status: 201,
+    body: detailsOf(board(3, { name: 'Spring plan' })),
+  }));
+
+  await quietPage.getByRole('button', { name: 'Try again' }).click();
+
+  await expect(quietPage.getByText('“Spring plan” is ready.')).toBeVisible();
+  const copies = api.requests.filter(({ path }) => path.endsWith('/copies'));
+  expect(copies.map(({ body }) => body['name'])).toEqual(['Spring plan', 'Spring plan']);
 });
 
 test('WRK-07 AK5: with the results wanted should ask for a copy that has them', async ({
@@ -148,9 +199,9 @@ test('BRD-01: with a filter chosen should still have it after a reload', async (
   await selectOption(quietPage, 'Show', 'Shared with me');
   await quietPage.reload();
 
-  const all = quietPage.getByRole('region', { name: 'All boards' });
-  await expect(all.getByRole('listitem')).toHaveCount(1);
-  await expect(all).toContainText('From Jonas');
+  const shared = quietPage.getByRole('region', { name: 'Shared with me' });
+  await expect(shared.getByRole('listitem')).toHaveCount(1);
+  await expect(shared).toContainText('From Jonas');
 });
 
 test('BRD-05 AK3: with a final deletion should name the board and ask first', async ({
@@ -185,6 +236,60 @@ test('BRD-05 AK1: with a refused restore should keep the board in the trash', as
 
   await expect(quietPage.getByText('not available right now')).toBeVisible();
   await expect(quietPage.getByRole('heading', { name: 'Tool wall' })).toBeVisible();
+});
+
+/** Two boards in the trash. The server answers to the first one restored only when the test allows it. */
+async function openSlowTrash(page: Page, api: MockApi): Promise<() => void> {
+  const items = [trashed, { ...trashed, id: board(2)['id'], name: 'Paint shop' }];
+  api
+    .on('GET /api/trash', () => ({ body: { items, next: null } }))
+    .on('DELETE /api/boards/*/trash', () => ({ status: 204 }));
+  const { promise: isAllowed, resolve: allow } = Promise.withResolvers<undefined>();
+  await page.route('**/api/boards/*/trash', async (route) => {
+    await isAllowed;
+    await route.fallback();
+  });
+  await page.goto('/trash');
+  return () => {
+    allow(undefined);
+  };
+}
+
+const lineOf = (page: Page, name: string) => page.getByRole('listitem').filter({ hasText: name });
+
+test('BRD-05 AK1: with two boards restored in a row on a slow server should restore both', async ({
+  quietPage,
+  api,
+}) => {
+  const letGo = await openSlowTrash(quietPage, api);
+
+  await lineOf(quietPage, 'Tool wall').getByRole('button', { name: 'Restore' }).click();
+  await lineOf(quietPage, 'Paint shop').getByRole('button', { name: 'Restore' }).click();
+  letGo();
+
+  await expect(quietPage.getByText('The trash is empty.')).toBeVisible();
+  await expect(quietPage.getByRole('heading', { level: 1 })).toBeFocused();
+  const restored = api.requests.filter(({ method }) => method === 'DELETE');
+  expect(restored.map(({ path }) => path.split('/').at(-2))).toEqual([
+    board(1)['id'],
+    board(2)['id'],
+  ]);
+});
+
+test('BRD-05 AK3: with a question open while another board is restored should stay there', async ({
+  quietPage,
+  api,
+}) => {
+  const letGo = await openSlowTrash(quietPage, api);
+  const restore = lineOf(quietPage, 'Tool wall').getByRole('button', { name: 'Restore' });
+  await restore.click();
+  await expect(restore).toBeDisabled();
+  await lineOf(quietPage, 'Paint shop').getByRole('button', { name: 'Delete for good' }).click();
+
+  letGo();
+
+  await expect(lineOf(quietPage, 'Tool wall')).toHaveCount(0);
+  await expect(quietPage.getByRole('button', { name: 'Cancel' })).toBeFocused();
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {

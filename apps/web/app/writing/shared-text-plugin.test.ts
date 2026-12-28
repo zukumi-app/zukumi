@@ -2,11 +2,11 @@ import { emptyTextField, inkColors, type RichText, type TextField } from '@zukum
 import { textUpdateFrom, yjsTextMerger } from '@zukumi/model/text';
 import { Slice } from 'prosemirror-model';
 import { EditorState, TextSelection, type Transaction } from 'prosemirror-state';
-import type { EditorView } from 'prosemirror-view';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { contentOf, docFrom, plainContent } from './editor-schema';
-import { sharedTextPlugin } from './shared-text-plugin';
+import { followShared, sharedTextPlugin } from './shared-text-plugin';
 import { commanded, splitLine, switches, type TextCommand } from './text-commands';
+import { elementOn } from './test-support/editor-page';
 import { WritingDocument } from './writing-document';
 
 const empty = emptyTextField('00000000-0000-4000-8000-000000000001');
@@ -31,40 +31,27 @@ class Writer {
     const plugin = sharedTextPlugin(this.document.fragment);
     const doc = docFrom(this.document.content);
     this.state = EditorState.create({ doc, plugins: [plugin] });
-    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the page asks for the current state
-    const writer = this;
-    const node = {};
-    const dom = {
-      contains: (other: unknown) => other === node,
-      ownerDocument: {
-        get activeElement() {
-          return writer.isFocused ? dom : null;
-        },
-        getSelection: () => {
-          const offset = writer.shownCaret;
-          return {
-            anchorNode: offset === null ? null : node,
-            anchorOffset: offset ?? 0,
-            focusNode: offset === null ? null : node,
-            focusOffset: offset ?? 0,
-          };
-        },
-      },
-    };
+    const stateNow = (): EditorState => this.state;
     const view = {
-      dom,
+      dom: elementOn({
+        hasFocus: () => this.isFocused,
+        shown: () => {
+          const { shownCaret: caret } = this;
+          return caret === null ? null : { anchor: caret, head: caret };
+        },
+      }),
       composing: false,
       get state() {
-        return writer.state;
+        return stateNow();
       },
       dispatch: (transaction: Transaction) => {
         this.dispatch(transaction);
       },
       posAtDOM: (_node: unknown, offset: number) => offset,
-    } as unknown as EditorView;
-    const running = plugin.spec.view?.(view);
-    this.#update = (before) => running?.update?.(view, before);
-    this.destroy = () => running?.destroy?.();
+    };
+    const { update, destroy } = followShared(this.document.fragment, view);
+    this.#update = update;
+    this.destroy = destroy;
     this.dispatch(this.state.tr.setSelection(TextSelection.atEnd(this.state.doc)));
   }
 

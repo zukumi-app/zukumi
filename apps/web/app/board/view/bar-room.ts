@@ -1,0 +1,97 @@
+import type { EngineState } from '@zukumi/engine';
+import type { BoardObject, ObjectOf, Rect } from '@zukumi/model';
+import { growsDown, isLined, type Lined } from '~/kinds/lined';
+import { rectOnCanvas } from '~/rounds/visible-rect';
+import type { LineRoom } from '~/selection/bar-place';
+import { withPlatesBelow } from '~/selection/bar-placing';
+import { withButtonsBelow } from '~/votes/place';
+import type { BoardCore } from './core';
+
+export interface BoardBarRoomPart {
+  readonly partsOfSelection: () => readonly Rect[];
+  readonly barReach: ComputedRef<number>;
+  readonly selectedAlone: ComputedRef<BoardObject | undefined>;
+  readonly selectedLined: ComputedRef<Lined | null>;
+  readonly selectedLine: ComputedRef<LineRoom | null>;
+}
+
+/** The room around the selection. */
+export function useBoardBarRoom(core: BoardCore): BoardBarRoomPart {
+  /** Among more there is no gap for a bar, and looking for one would take too long. */
+  const mostParts = 50;
+
+  /** The selected objects on the canvas. Lines are left out, as most of the area around them is empty. */
+  function partsOfSelection(): readonly Rect[] {
+    const state = core.state.engineState.value;
+    if (state === null || state.selection.length > mostParts) return [];
+    return core.objects.selected.value
+      .filter(({ kind }) => kind !== 'connector')
+      .flatMap(({ id }) => core.desk?.engine.bounds(id) ?? [])
+      .map((rect) => rectOnCanvas(rect, state.view, core.elements.canvasSize.value));
+  }
+
+  /** The one selected object, if the person may change it. */
+  const selectedAlone = computed(() => {
+    if (!core.phase.mayEdit.value || core.state.engineState.value?.selection.length !== 1)
+      return undefined;
+    return core.movable.movable.value[0];
+  });
+  const selectedLined = computed(() => (isLined(selectedAlone.value) ? selectedAlone.value : null));
+
+  /** On the canvas. A plain number, so that a new picture alone changes nothing. */
+  const badgeReach = computed(() => {
+    const { selection = [], view } = core.state.engineState.value ?? {};
+    const chosen = new Set(selection);
+    const reaches = core.pads.badges.value
+      .filter(({ object }) => chosen.has(object))
+      .map(({ object }) => core.desk?.engine.badgeReach(object) ?? 0);
+    return Math.max(0, ...reaches) * (view?.zoom ?? 1);
+  });
+  const nothing: Rect = { x: 0, y: 0, width: 0, height: 0 };
+
+  /** Below the selection, for buttons and plates. A plain number: they depend on where the bar is. */
+  const barReach = computed(() => {
+    const lined = selectedLined.value;
+    const hasButtons =
+      core.connecting.ballot.bounds.value !== null || (lined !== null && growsDown(lined));
+    return (hasButtons ? withButtonsBelow(nothing) : withPlatesBelow(nothing, badgeReach.value))
+      .height;
+  });
+
+  return {
+    partsOfSelection,
+    barReach,
+    selectedAlone,
+    selectedLined,
+    selectedLine: useSelectedLine(core),
+  };
+}
+
+/** Where a bar finds room beside the one selected connector. */
+function useSelectedLine(core: BoardCore): ComputedRef<LineRoom | null> {
+  const selectedLine = computed<LineRoom | null>(() => {
+    const [connector, second] = core.objects.selected.value;
+    if (connector?.kind !== 'connector' || second !== undefined) return null;
+    return core.state.engineState.value === null
+      ? null
+      : roomOf(connector, core.state.engineState.value);
+  });
+
+  function roomOf(connector: ObjectOf<'connector'>, state: EngineState): LineRoom | null {
+    const middle = core.desk?.engine.middleOf(connector.id) ?? null;
+    if (middle === null) return null;
+    const onCanvas = (rect: Rect): Rect =>
+      rectOnCanvas(rect, state.view, core.elements.canvasSize.value);
+    const { width = 0, height = 0 } = core.desk?.engine.bounds(connector.id) ?? {};
+    const ends = endsOf(connector).map(onCanvas);
+    return { middle: onCanvas(middle), ends, isUpright: height > width };
+  }
+
+  function endsOf({ props: { start: from, end: to } }: ObjectOf<'connector'>): Rect[] {
+    return [from, to].flatMap(({ object, x, y }) =>
+      object === null ? { x, y, width: 0, height: 0 } : (core.desk?.engine.bounds(object) ?? []),
+    );
+  }
+
+  return selectedLine;
+}

@@ -1,22 +1,18 @@
 import { randomUUID } from 'node:crypto';
+import { kinds, type Id, type Point, type Rect, type RoundArea } from '@zukumi/model';
 import {
   changeTime,
   endingIn,
   incognitoAfterRevealMs,
-  kinds,
   phaseOf,
   restOf,
-  type Id,
   type Incognito,
   type Phase,
-  type Point,
-  type Rect,
-  type RoundArea,
   type RoundInfo,
   type RoundSettings,
   type TimeBox,
   type TimeChange,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import type { Selectable } from 'kysely';
 import type { Database } from '../database/database.ts';
 import { ProblemException } from '../http/problem.ts';
@@ -106,7 +102,7 @@ export async function turnOffIncognito(transaction: Database, board: Id, now: Da
 
 /** `null` before the notes of the last round are shown. */
 export function endOfIncognito({ round: { shown_at: shownAt } }: IncognitoMode): Date | null {
-  return shownAt && new Date(shownAt.getTime() + incognitoAfterRevealMs);
+  return shownAt === null ? null : new Date(shownAt.getTime() + incognitoAfterRevealMs);
 }
 
 export function describeIncognito(mode: IncognitoMode): Incognito {
@@ -121,7 +117,7 @@ export function describeIncognito(mode: IncognitoMode): Incognito {
 /** What everybody may know about the current round. */
 export async function infoOf(database: Database, board: Id, now: Date): Promise<RoundInfo | null> {
   const round = await currentRound(database, board, now);
-  return round && describeRound(round);
+  return round === null ? null : describeRound(round);
 }
 
 /**
@@ -145,9 +141,11 @@ export type RoundPlace = { rect: Rect; from: null } | { rect: null; from: Point 
 export async function insertRound(
   transaction: Database,
   board: Id,
-  { area, durationMs, names, others, look, center }: RoundSettings,
-  { rect, from }: RoundPlace,
-  now: Date,
+  {
+    settings: { area, durationMs, names, others, look, center },
+    place: { rect, from },
+    now,
+  }: { readonly settings: RoundSettings; readonly place: RoundPlace; readonly now: Date },
 ): Promise<void> {
   await refuseDuringRound(transaction, board, now);
   // Whoever is voting right now is done before the round exists, and everybody else sees it.
@@ -170,8 +168,8 @@ export async function insertRound(
       id: randomUUID(),
       board_id: board,
       frame_id: area.type === 'frame' ? area.frame : null,
-      rect: rect && JSON.stringify(rect),
-      rows_from: from && JSON.stringify(from),
+      rect: rect === null ? null : JSON.stringify(rect),
+      rows_from: from === null ? null : JSON.stringify(from),
       pointers_at: JSON.stringify(center),
       names,
       // A sheet would show where somebody is writing, and a colour could tell who it is.

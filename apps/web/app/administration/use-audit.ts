@@ -1,5 +1,5 @@
-import type { AuditEvent } from '@zukumi/model';
-import { readonly, shallowRef, type Ref } from 'vue';
+import type { AuditEvent } from '@zukumi/model/service';
+import { computed, readonly, shallowRef, type Ref } from 'vue';
 import { loadAudit, type AuditFilter } from './routes';
 
 export interface AuditState {
@@ -8,9 +8,9 @@ export interface AuditState {
   readonly problem: Readonly<Ref<unknown>>;
   readonly hasMore: Readonly<Ref<boolean>>;
   /** Starts again with the newest events. */
-  show(filter: AuditFilter): Promise<void>;
+  show: (filter: AuditFilter) => Promise<void>;
   /** Goes on where the list ends, also after a failure. */
-  loadMore(): Promise<void>;
+  loadMore: () => Promise<void>;
 }
 
 /** Loads page by page and only on request, because every look at the log is recorded. */
@@ -41,7 +41,7 @@ export function useAudit(): AuditState {
   }
 
   return {
-    events: readonly(events) as Readonly<Ref<readonly AuditEvent[]>>,
+    events: computed(() => events.value),
     isLoading: readonly(isLoading),
     problem: readonly(problem),
     hasMore: readonly(hasMore),

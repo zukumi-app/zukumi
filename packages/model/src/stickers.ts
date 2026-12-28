@@ -1,3 +1,5 @@
+import { keysOf } from './typed-object.ts';
+
 /** Chosen emoji. The names are keys: their translations belong to the interface. */
 const emoji = {
   thumbs_up: '👍',
@@ -193,14 +195,9 @@ export type StickerName = keyof typeof emoji;
 
 export const stickerNames: readonly [StickerName, ...StickerName[]] = [
   'thumbs_up',
-  ...namesOf(emoji).filter((name) => name !== 'thumbs_up'),
+  ...keysOf(emoji).filter((name) => name !== 'thumbs_up'),
 ];
 
 export function emojiOf(name: StickerName): string {
   return emoji[name];
-}
-
-function namesOf<T extends object>(names: T): (keyof T)[] {
-  // A constant without further keys.
-  return Object.keys(names) as (keyof T)[];
 }

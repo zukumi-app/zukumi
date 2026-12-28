@@ -1,28 +1,32 @@
-import type { ExecutionContext } from '@nestjs/common';
+import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
 import { expect, it, vi } from 'vitest';
-import type { RequestLimits } from '../http/request-limits.ts';
-import type { SessionCookie } from './session-cookie.ts';
 import { SessionGuard } from './session.guard.ts';
-import type { Sessions } from './sessions.ts';
+import type { Session } from './sessions.ts';
 
 const mira = '00000000-0000-4000-8000-000000000001';
 const jonas = '00000000-0000-4000-8000-000000000002';
+
+/** Jonas is signed in. */
+const session: Session = {
+  hash: Buffer.alloc(32),
+  secret: Buffer.alloc(32),
+  person: { id: jonas, name: 'Jonas Perlich', color: 'ocean', label: null },
+  role: 'member',
+  organization: '00000000-0000-4000-8000-000000000003',
+  board: null,
+  expiresAt: new Date(0),
+};
 
 /** Sends a request while Jonas is signed in. */
 function requestOf(method: string, headers: Record<string, string>) {
   const take = vi.fn(() => true);
   const guard = new SessionGuard(
-    { read: () => 'token' } as unknown as SessionCookie,
-    {
-      resolve: () => Promise.resolve({ person: { id: jonas }, role: 'member' }),
-    } as unknown as Sessions,
-    { perPerson: { take } } as unknown as RequestLimits,
+    { read: () => 'token' },
+    { resolve: () => Promise.resolve(session) },
+    { perPerson: { take } },
   );
   const request = { method, headers, routeOptions: {} };
-  const context = {
-    switchToHttp: () => ({ getRequest: () => request }),
-  } as unknown as ExecutionContext;
-  return { passed: guard.canActivate(context), take };
+  return { passed: guard.canActivate(new ExecutionContextHost([request])), take };
 }
 
 it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(

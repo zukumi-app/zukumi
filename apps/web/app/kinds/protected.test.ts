@@ -1,4 +1,4 @@
-import type { BoardObject, DocumentView, ObjectOf } from '@zukumi/model';
+import type { DocumentView } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
 import { insertLane, lanesTemplate, resizeLane, toLane } from './lanes/lane-operations';
@@ -8,11 +8,11 @@ const id = (number: number) => `00000000-0000-4000-8000-${String(number).padStar
 const [first, second] = [id(1), id(2)];
 const lanes = boardObject('lanes', lanesTemplate([first, second]).props, {
   id: id(10),
-}) as unknown as ObjectOf<'lanes'>;
+});
 const place = { x: 200, y: 220, parent: lanes.id, protected: true };
 /** Lies in the second lane. */
 const note = boardObject('note', place, { id: id(20) });
-const objects = new Map([lanes as unknown as BoardObject, note].map((each) => [each.id, each]));
+const objects = new Map([lanes, note].map((each) => [each.id, each]));
 const view: DocumentView = {
   size: objects.size,
   get: (key) => objects.get(key),

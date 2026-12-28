@@ -11,12 +11,18 @@ import {
 import { isObjectKind, kindDefinition } from './kinds/index.ts';
 import { limits } from './limits.ts';
 import { acceptsField } from './object-changes.ts';
-import { type BoardObject } from './objects.ts';
-import { emptyTextField, plainText, richTextSchema, type RichText } from './rich-text.ts';
+import { boardObjectSchema, type BoardObject } from './objects.ts';
+import {
+  emptyTextField,
+  plainText,
+  richTextSchema,
+  type RichText,
+  type TextField,
+} from './rich-text.ts';
 
-/** Raised when an older version of the app could no longer read the file. */
 /** Neither what is still secret nor who was there. */
 const leftOutKinds: ReadonlySet<string> = new Set(['hidden_sheet', 'person_figure']);
+/** Raised when an older version of the app could no longer read the file. */
 const fileVersion = 1;
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp'] as const;
 
@@ -73,8 +79,12 @@ export function writeBoardFile(board: {
   };
 }
 
-function fileObjectOf({ id, kind, props, texts }: BoardObject): FileObject {
-  const contents = Object.entries(texts).map(([field, { content }]) => [field, content] as const);
+function fileObjectOf(object: BoardObject): FileObject {
+  const { id, kind, props, texts } = object;
+  // A former kind may have left a text that this one has no place for.
+  const contents = Object.entries(texts)
+    .filter(([field]) => acceptsField(object, field))
+    .map(([field, { content }]) => [field, content] as const);
   return { id, kind, props: withoutServerProps(kind, props), texts: Object.fromEntries(contents) };
 }
 
@@ -120,6 +130,26 @@ export function readBoardFile(content: unknown): ReadBoardFile {
   if (entries.length > limits.objectsPerBoard) return { ok: false, reason: 'too_many_objects' };
 
   const images = readImages(envelope.data.images);
+  const { objects, unknown, damaged } = readObjects(entries, images);
+  return {
+    ok: true,
+    name: name.trim().slice(0, limits.boardNameCharacters),
+    language,
+    objects: [...objects.values()],
+    images,
+    unknown: counted(unknown),
+    damaged: counted(damaged),
+  };
+}
+
+interface ReadObjects {
+  readonly objects: ReadonlyMap<Id, BoardObject>;
+  /** Kinds of what was left out, one for each object. */
+  readonly unknown: readonly string[];
+  readonly damaged: readonly string[];
+}
+
+function readObjects(entries: readonly unknown[], images: ReadonlyMap<Id, FileImage>): ReadObjects {
   const objects = new Map<Id, BoardObject>();
   const unknown: string[] = [];
   const damaged: string[] = [];
@@ -139,15 +169,7 @@ export function readBoardFile(content: unknown): ReadBoardFile {
     if (object === null || !isComplete) damaged.push(kind);
     else objects.set(id, object);
   }
-  return {
-    ok: true,
-    name: name.trim().slice(0, limits.boardNameCharacters),
-    language,
-    objects: [...objects.values()],
-    images,
-    unknown: counted(unknown),
-    damaged: counted(damaged),
-  };
+  return { objects, unknown, damaged };
 }
 
 function objectOf(
@@ -157,15 +179,14 @@ function objectOf(
   const definition = kindDefinition(kind);
   const checked = definition.createSchema.safeParse(withoutServerProps(kind, props));
   if (!checked.success) return null;
-  // The schema belongs to the kind, which the compiler cannot follow.
-  const object = {
+  const object = boardObjectSchema.parse({
     id,
     kind,
     props: { ...definition.defaults(), ...checked.data },
     texts: {},
     createdSeq: 0,
     changedSeqs: {},
-  } as BoardObject;
+  });
   const isFitting = Object.entries(texts).every(
     ([field, text]) => acceptsField(object, field) && isWritable(text),
   );
@@ -174,11 +195,11 @@ function objectOf(
     (field) => [field, emptyTextField(id).content] as const,
   );
   const contents = { ...Object.fromEntries(nothing), ...texts };
-  const fields = Object.entries(contents).map(([field, content]) => [
+  const fields = Object.entries(contents).map(([field, content]): [string, TextField] => [
     field,
     { generation: id, content, state: '' },
   ]);
-  return { ...object, texts: Object.fromEntries(fields) as BoardObject['texts'] };
+  return { ...object, texts: Object.fromEntries(fields) };
 }
 
 /** What the server would accept as a text. */

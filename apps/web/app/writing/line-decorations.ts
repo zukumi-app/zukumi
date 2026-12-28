@@ -13,7 +13,9 @@ const APART = 0.02;
 /** Breaks the lines of the field exactly where the canvas breaks them. */
 export function lineDecorations(doc: Node, lines: readonly TextLine[]): DecorationSet {
   const starts: number[] = [];
-  doc.forEach((_paragraph, offset) => starts.push(offset + 1));
+  doc.forEach((_paragraph, offset) => {
+    starts.push(offset + 1);
+  });
   const decorations = lines.flatMap((line, index) => {
     const start = starts[line.paragraph];
     const paragraph = doc.maybeChild(line.paragraph);
@@ -71,7 +73,8 @@ export function signDecorations(doc: Node, lines: readonly TextLine[]): Decorati
     const marker = signs.get(index);
     const list = listOf(node);
     if (marker === undefined || list === null) return;
-    const sign = marker.type === 'check' ? (marker.checked ? '☑' : '☐') : marker.text;
+    const box = marker.type === 'check' && marker.checked ? '☑' : '☐';
+    const sign = marker.type === 'check' ? box : marker.text;
     const style = `--level:${String(list.level)}`;
     decorations.push(Decoration.node(at, at + node.nodeSize, { 'data-sign': sign, style }));
   });

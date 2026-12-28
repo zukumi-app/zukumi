@@ -1,11 +1,5 @@
-import {
-  isGuest,
-  mayControl,
-  mayModerate,
-  type Me,
-  type Right,
-  type WorkshopState,
-} from '@zukumi/model';
+import { isGuest, mayControl, mayModerate, type Right } from '@zukumi/model';
+import type { Me, WorkshopState } from '@zukumi/model/service';
 
 export interface Powers {
   /** May start something or ask for the control. */
@@ -34,12 +28,7 @@ export function powersOf(
       person: person.id,
       right,
       mayModerate: isAllowed,
-      moderator: moderator && { id: moderator.person.id, isAway: moderator.isAway },
+      moderator: moderator === null ? null : { id: moderator.person.id, isAway: moderator.isAway },
     }),
   };
-}
-
-/** Whether something is planned or somebody is in charge right now. */
-export function isWorkshop({ agenda, moderator, timer }: WorkshopState): boolean {
-  return agenda.steps.length > 0 || moderator !== null || timer !== null;
 }

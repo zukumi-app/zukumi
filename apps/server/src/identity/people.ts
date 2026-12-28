@@ -1,4 +1,5 @@
-import type { Id, PersonColor, PersonRef, PersonRole } from '@zukumi/model';
+import type { Id, PersonColor, PersonRole } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import type { Database } from '../database/database.ts';
 
 /** How long after the end of their link guests keep their name. */

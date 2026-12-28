@@ -2,6 +2,7 @@ import type { Rect } from '@zukumi/model';
 import { intersects, type Size } from '../geometry.ts';
 import type { Drawing } from './drawing.ts';
 import { textSizesIn } from './readability.ts';
+import { range } from '../range.ts';
 
 export const papers = ['a4', 'a3', 'letter'] as const;
 export type Paper = (typeof papers)[number];
@@ -59,14 +60,16 @@ export function onSeveralSheets(drawing: Drawing, paper: Paper): Sheet[] {
     })
     .toSorted((a, b) => a.columns * a.rows - b.columns * b.rows);
   if (best === undefined) throw new Error('Paper can always be turned.');
-  return Array.from({ length: best.columns * best.rows }, (_, index): Sheet => {
-    const x = view.x + (index % best.columns) * best.width;
-    const y = view.y + Math.floor(index / best.columns) * best.height;
-    const width = Math.min(best.width, view.x + view.width - x);
-    const height = Math.min(best.height, view.y + view.height - y);
-    const picture = { width: width * PER_UNIT, height: height * PER_UNIT };
-    return { drawing, view: { x, y, width, height }, paper: best.paper, picture };
-  }).filter((sheet) => groups.some(({ bounds }) => intersects(bounds, sheet.view)));
+  return range(best.columns * best.rows)
+    .map((index): Sheet => {
+      const x = view.x + (index % best.columns) * best.width;
+      const y = view.y + Math.floor(index / best.columns) * best.height;
+      const width = Math.min(best.width, view.x + view.width - x);
+      const height = Math.min(best.height, view.y + view.height - y);
+      const picture = { width: width * PER_UNIT, height: height * PER_UNIT };
+      return { drawing, view: { x, y, width, height }, paper: best.paper, picture };
+    })
+    .filter((sheet) => groups.some(({ bounds }) => intersects(bounds, sheet.view)));
 }
 
 /** Pixels for a unit of the board, so that the printer gets all it can show. */

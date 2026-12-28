@@ -10,9 +10,10 @@ import { table, tableToolSchema } from './kinds/table.ts';
 import { text, textToolSchema } from './kinds/text.ts';
 import { limits } from './limits.ts';
 import { notificationKinds, type NotificationKind } from './notification-kinds.ts';
-import { settings, settingSchemas } from './settings/index.ts';
+import { settingKeys, settings, settingSchemas, type SettingKey } from './settings/index.ts';
+import { hasEvery, keysOf, recordOf } from './typed-object.ts';
 
-export const preferencesSchema = z.strictObject({
+const everyPreference = z.strictObject({
   ...settingSchemas,
   /** Kinds of notifications the person wants to get. */
   notifications: z.record(z.enum(notificationKinds), z.boolean()),
@@ -20,6 +21,8 @@ export const preferencesSchema = z.strictObject({
   recentShapes: z.array(z.enum(shapeVariants)).max(limits.recentShapes),
   /** A higher level is suggested only once. */
   levelHintShown: z.boolean(),
+  /** New people are told once what they can adapt. Whether they look there is not stored. */
+  settingsHintShown: z.boolean(),
   toolDefaults: z.strictObject({
     note: noteToolSchema,
     text: textToolSchema,
@@ -31,11 +34,20 @@ export const preferencesSchema = z.strictObject({
     table: tableToolSchema,
   }),
 });
-export type Preferences = z.infer<typeof preferencesSchema>;
+export type Preferences = z.infer<typeof everyPreference>;
 type ToolDefaults = Preferences['toolDefaults'];
 
+/** What came after the first release may be missing, because older tabs do not know it. */
+export const preferencesSchema = everyPreference.partial({
+  largerText: true,
+  strongerContrast: true,
+  largerTargets: true,
+  overviewLayout: true,
+  settingsHintShown: true,
+});
+
 /** Kinds that are not named stay as they are, because an older tab does not know all of them. */
-export const preferencesPatchSchema = preferencesSchema
+export const preferencesPatchSchema = everyPreference
   .extend({ notifications: z.partialRecord(z.enum(notificationKinds), z.boolean()) })
   .exactPartial();
 export type PreferencesPatch = z.infer<typeof preferencesPatchSchema>;
@@ -45,15 +57,24 @@ export type StoredPreferences = Omit<PreferencesPatch, 'toolDefaults'> & {
   toolDefaults?: { [Tool in keyof ToolDefaults]?: Partial<ToolDefaults[Tool]> };
 };
 
-const { toolDefaults: toolSchemas, ...ownSchemas } = preferencesSchema.shape;
+const { toolDefaults: toolSchemas, ...ownSchemas } = everyPreference.shape;
 
-const initialSettings = Object.fromEntries(
-  Object.entries(settings).map(([key, { initial }]) => [key, initial]),
-) as Omit<Preferences, 'toolDefaults' | 'recentShapes' | 'levelHintShown' | 'notifications'>;
+/** The type of each value gets lost when they are listed, so the schemas have to confirm it. */
+function areSettings(
+  values: Readonly<Record<string, unknown>>,
+): values is Pick<Preferences, SettingKey> {
+  return settingKeys.every((key) => settingSchemas[key].safeParse(values[key]).success);
+}
 
-const allNotifications = Object.fromEntries(
-  notificationKinds.map((kind) => [kind, true]),
-) as Record<NotificationKind, boolean>;
+function initialValues(): Pick<Preferences, SettingKey> {
+  const values = Object.fromEntries(settingKeys.map((key) => [key, settings[key].initial]));
+  if (!areSettings(values)) throw new Error('A setting begins with a value it does not accept');
+  return values;
+}
+
+const initialSettings = initialValues();
+
+const allNotifications: Record<NotificationKind, boolean> = recordOf(notificationKinds, () => true);
 
 const strokeTool: ToolDefaults['stroke'] = {
   tool: 'pen',
@@ -70,6 +91,7 @@ export function completePreferences(stored: StoredPreferences = {}): Preferences
       ...initialSettings,
       recentShapes: [],
       levelHintShown: false,
+      settingsHintShown: false,
       notifications: allNotifications,
     }),
     // A kind that did not exist then is switched on.
@@ -94,15 +116,17 @@ export const preferencesReplySchema = z
 
 /** One value per schema: the stored one if it is valid, otherwise the default. */
 function completed<Values extends object>(
-  schemas: Readonly<Record<string, z.ZodType>>,
-  stored: object = {},
-  defaults: Values,
+  schemas: { readonly [Name in keyof Values]: z.ZodType<Values[Name]> },
+  stored: object | undefined,
+  defaults: NoInfer<Values>,
 ): Values {
-  const [saved, others]: Readonly<Record<string, unknown>>[] = [{ ...stored }, { ...defaults }];
-  const values = Object.entries(schemas).map(([name, schema]) => {
-    const value = schema.safeParse(saved?.[name]);
-    return [name, value.success ? value.data : others?.[name]];
-  });
-  // Every value fits its schema, and there is one for each of them.
-  return Object.fromEntries(values) as Values;
+  const saved: Readonly<Record<string, unknown>> = { ...stored };
+  const values: Partial<Values> = {};
+  const names = keysOf(schemas);
+  for (const name of names) {
+    const value = schemas[name].safeParse(saved[name]);
+    values[name] = value.success ? value.data : defaults[name];
+  }
+  if (!hasEvery(values, names)) throw new Error('A preference got no value');
+  return values;
 }

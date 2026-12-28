@@ -1,9 +1,10 @@
-import type { Id, PeopleOnBoard, PersonRef } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { PeopleOnBoard, PersonRef } from '@zukumi/model/service';
 
 export interface PeopleSource {
-  load(): Promise<PeopleOnBoard>;
+  load: () => Promise<PeopleOnBoard>;
   /** Names have arrived that were missing before. */
-  changed(): void;
+  changed: () => void;
 }
 
 /** Knows the people of a board by their account. Asks for them only when a name is missing. */

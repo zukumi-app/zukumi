@@ -17,6 +17,12 @@ export default defineNuxtPlugin({
       await ensureStartTexts({
         hasTexts: () => $i18n.te('app.name', $i18n.locale.value),
         isLeaving: () => isLeaving,
+        wasReloaded: () =>
+          performance
+            .getEntriesByType('navigation')
+            .some(
+              (entry) => entry instanceof PerformanceNavigationTiming && entry.type === 'reload',
+            ),
         storage: sessionStorage,
         reload: () => {
           globalThis.location.reload();

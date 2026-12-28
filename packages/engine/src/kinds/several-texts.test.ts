@@ -5,6 +5,7 @@ import {
   type BoardObject,
   type CardProps,
   type Id,
+  type TextField,
 } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import { Scene } from '../scene/scene.ts';
@@ -39,14 +40,11 @@ function wordsIn(items: readonly DrawItem[]): string[] {
 }
 
 function withTexts(object: BoardObject, texts: Readonly<Record<string, string>>): BoardObject {
-  const fields = Object.entries(texts).map(([field, text]) => [
+  const fields = Object.entries(texts).map(([field, text]): [string, TextField] => [
     field,
     { ...emptyTextField(object.id), content: richText(text) },
   ]);
-  return {
-    ...object,
-    texts: { ...object.texts, ...(Object.fromEntries(fields) as BoardObject['texts']) },
-  };
+  return { ...object, texts: { ...object.texts, ...Object.fromEntries(fields) } };
 }
 
 /** Rows `id-1` and `id-2`, columns `id-3` and `id-4`. */
@@ -90,142 +88,138 @@ describe('texts that follow from properties', () => {
   });
 });
 
-describe('table', () => {
-  it('OBJ-08 AK1: with a text that needs more lines should make its whole row higher', () => {
-    const long = table({ [cellField('id-1', 'id-3')]: 'Holz und Leim und Schrauben und Farbe' });
+it('OBJ-08 AK1: with a text that needs more lines should make its whole row higher', () => {
+  const long = table({ [cellField('id-1', 'id-3')]: 'Holz und Leim und Schrauben und Farbe' });
 
-    const [before, after] = [table(), long].map((object) => entryOf(sceneOf(object)).box);
+  const [before, after] = [table(), long].map((object) => entryOf(sceneOf(object)).box);
 
-    expect(before).toMatchObject({ width: 320, height: 96 });
-    expect(after?.width).toBe(320);
-    expect(after?.height).toBeGreaterThan(96);
-  });
-
-  it('OBJ-08: with a higher first row should move the texts of the second one down', () => {
-    const [first, second] = [cellField('id-1', 'id-3'), cellField('id-2', 'id-4')];
-    const long = 'Holz und Leim und Schrauben und Farbe';
-
-    const [calm, moved] = [{ [second]: 'Leim' }, { [first]: long, [second]: 'Leim' }].map((texts) =>
-      itemsOf(table(texts)).findLast((item) => item.type === 'text'),
-    );
-
-    expect(calm).toMatchObject({ x: 168, y: 56 });
-    expect(moved?.type === 'text' && moved.y).toBeGreaterThan(56);
-  });
-
-  it('OBJ-08 AK2: with a point in a cell should mean its text', () => {
-    const scene = sceneOf(table());
-    const entry = entryOf(scene);
-
-    const fields = [
-      { x: 10, y: 10 },
-      { x: 200, y: 60 },
-      { x: 900, y: 10 },
-    ].map((point) => scene.fieldAt(entry, point));
-
-    expect(fields).toEqual([cellField('id-1', 'id-3'), cellField('id-2', 'id-4'), null]);
-  });
-
-  it('OBJ-08: with one text changed should not lay out the others again', () => {
-    const texts = {
-      [cellField('id-1', 'id-3')]: 'Holz',
-      [cellField('id-2', 'id-4')]: 'Leim',
-    };
-    const measured: string[] = [];
-    const document = new TestDocument(table(texts));
-    const scene = new Scene(() => undefined);
-    const advance = (text: string, fontSize: number): number => {
-      measured.push(text);
-      return testMeasure.advance(text, fontSize, 'regular');
-    };
-    scene.setTextTools({
-      measure: { ...testMeasure, advance, width: advance },
-      splitWord: () => [],
-    });
-    scene.load(document);
-    measured.length = 0;
-
-    document.put(table({ ...texts, [cellField('id-2', 'id-4')]: 'Farbe' }));
-    scene.refresh(['a']);
-
-    expect(measured.length).toBeGreaterThan(0);
-    expect(measured.join(' ')).not.toContain('Holz');
-  });
-
-  it('OBJ-08: with no rows left should still be there to be found', () => {
-    const empty = testObject('a', 'table');
-
-    expect(entryOf(sceneOf(empty)).box.height).toBeGreaterThan(0);
-  });
+  expect(before).toMatchObject({ width: 320, height: 96 });
+  expect(after?.width).toBe(320);
+  expect(after?.height).toBeGreaterThan(96);
 });
 
-describe('card', () => {
-  const card = (props: Partial<CardProps> = {}, texts = {}): BoardObject =>
-    withTexts(testObject('a', 'card', props, 'Regal bauen'), texts);
+it('OBJ-08: with a higher first row should move the texts of the second one down', () => {
+  const [first, second] = [cellField('id-1', 'id-3'), cellField('id-2', 'id-4')];
+  const long = 'Holz und Leim und Schrauben und Farbe';
 
-  it('OBJ-09: with everything filled in should show all of it', () => {
-    const full = card(
-      { due: '2026-12-24', assignee: 'someone', done: true, 'labels/id-1': 'Werkstatt' },
-      { description: 'Bretter liegen im Keller' },
-    );
+  const [calm, moved] = [{ [second]: 'Leim' }, { [first]: long, [second]: 'Leim' }].map((texts) =>
+    itemsOf(table(texts)).findLast((item) => item.type === 'text'),
+  );
 
-    const words = wordsIn(itemsOf(full, 'Person A'));
+  expect(calm).toMatchObject({ x: 168, y: 56 });
+  expect(moved?.type === 'text' && moved.y).toBeGreaterThan(56);
+});
 
-    expect(words).toEqual(
-      expect.arrayContaining([
-        'Werkstatt',
-        'Regal bauen',
-        'Bretter liegen im Keller',
-        '24.12.2026',
-        'Person A',
-      ]),
-    );
+it('OBJ-08 AK2: with a point in a cell should mean its text', () => {
+  const scene = sceneOf(table());
+  const entry = entryOf(scene);
+
+  const fields = [
+    { x: 10, y: 10 },
+    { x: 200, y: 60 },
+    { x: 900, y: 10 },
+  ].map((point) => scene.fieldAt(entry, point));
+
+  expect(fields).toEqual([cellField('id-1', 'id-3'), cellField('id-2', 'id-4'), null]);
+});
+
+it('OBJ-08: with one text changed should not lay out the others again', () => {
+  const texts = {
+    [cellField('id-1', 'id-3')]: 'Holz',
+    [cellField('id-2', 'id-4')]: 'Leim',
+  };
+  const measured: string[] = [];
+  const document = new TestDocument(table(texts));
+  const scene = new Scene(() => undefined);
+  const advance = (text: string, fontSize: number): number => {
+    measured.push(text);
+    return testMeasure.advance(text, fontSize, 'regular');
+  };
+  scene.setTextTools({
+    measure: { ...testMeasure, advance, width: advance },
+    splitWord: () => [],
+  });
+  scene.load(document);
+  measured.length = 0;
+
+  document.put(table({ ...texts, [cellField('id-2', 'id-4')]: 'Farbe' }));
+  scene.refresh(['a']);
+
+  expect(measured.length).toBeGreaterThan(0);
+  expect(measured.join(' ')).not.toContain('Holz');
+});
+
+it('OBJ-08: with no rows left should still be there to be found', () => {
+  const empty = testObject('a', 'table');
+
+  expect(entryOf(sceneOf(empty)).box.height).toBeGreaterThan(0);
+});
+
+const card = (props: Partial<CardProps> = {}, texts = {}): BoardObject =>
+  withTexts(testObject('a', 'card', props, 'Regal bauen'), texts);
+
+it('OBJ-09: with everything filled in should show all of it', () => {
+  const full = card(
+    { due: '2026-12-24', assignee: 'someone', done: true, 'labels/id-1': 'Werkstatt' },
+    { description: 'Bretter liegen im Keller' },
+  );
+
+  const words = wordsIn(itemsOf(full, 'Person A'));
+
+  expect(words).toEqual(
+    expect.arrayContaining([
+      'Werkstatt',
+      'Regal bauen',
+      'Bretter liegen im Keller',
+      '24.12.2026',
+      'Person A',
+    ]),
+  );
+});
+
+it('OBJ-09: with only a title should have its usual height', () => {
+  expect(entryOf(sceneOf(card())).box).toMatchObject({ width: 240, height: 110 });
+});
+
+it('OBJ-09: with a long description should grow with it', () => {
+  const long = card({}, { description: 'Bretter liegen im Keller. '.repeat(20) });
+
+  expect(entryOf(sceneOf(long)).box.height).toBeGreaterThan(300);
+});
+
+it('OBJ-09: with many labels should begin a new line for them', () => {
+  const labels = Object.fromEntries(
+    ['Werkstatt', 'Einkauf', 'Garten', 'Dringend'].map((label) => [`labels/${label}`, label]),
+  );
+
+  const places = itemsOf(card(labels)).flatMap((item) =>
+    item.type === 'text' && item.text.paragraphs[0] !== 'Regal bauen' ? [item] : [],
+  );
+
+  expect(new Set(places.map(({ y }) => y)).size).toBeGreaterThan(1);
+  expect(Math.max(...places.map(({ x, text }) => x + text.layout.width))).toBeLessThan(240);
+});
+
+it('OBJ-09: with a point on the description should mean the description', () => {
+  const scene = sceneOf(card({}, { description: 'Bretter liegen im Keller' }));
+  const entry = entryOf(scene);
+
+  const fields = [15, 45].map((y) => scene.fieldAt(entry, { x: 20, y }));
+
+  expect(fields).toEqual(['text', 'description']);
+});
+
+it('OBJ-09: with an empty description being written should make room for it', () => {
+  const scene = sceneOf(card({ due: '2026-12-24' }));
+  const before = entryOf(scene).box.height;
+
+  scene.setWriting({
+    object: 'a',
+    field: 'description',
+    content: richText('eins\nzwei\ndrei\nvier'),
   });
 
-  it('OBJ-09: with only a title should have its usual height', () => {
-    expect(entryOf(sceneOf(card())).box).toMatchObject({ width: 240, height: 110 });
-  });
-
-  it('OBJ-09: with a long description should grow with it', () => {
-    const long = card({}, { description: 'Bretter liegen im Keller. '.repeat(20) });
-
-    expect(entryOf(sceneOf(long)).box.height).toBeGreaterThan(300);
-  });
-
-  it('OBJ-09: with many labels should begin a new line for them', () => {
-    const labels = Object.fromEntries(
-      ['Werkstatt', 'Einkauf', 'Garten', 'Dringend'].map((label) => [`labels/${label}`, label]),
-    );
-
-    const places = itemsOf(card(labels)).flatMap((item) =>
-      item.type === 'text' && item.text.paragraphs[0] !== 'Regal bauen' ? [item] : [],
-    );
-
-    expect(new Set(places.map(({ y }) => y)).size).toBeGreaterThan(1);
-    expect(Math.max(...places.map(({ x, text }) => x + text.layout.width))).toBeLessThan(240);
-  });
-
-  it('OBJ-09: with a point on the description should mean the description', () => {
-    const scene = sceneOf(card({}, { description: 'Bretter liegen im Keller' }));
-    const entry = entryOf(scene);
-
-    const fields = [15, 45].map((y) => scene.fieldAt(entry, { x: 20, y }));
-
-    expect(fields).toEqual(['text', 'description']);
-  });
-
-  it('OBJ-09: with an empty description being written should make room for it', () => {
-    const scene = sceneOf(card({ due: '2026-12-24' }));
-    const before = entryOf(scene).box.height;
-
-    scene.setWriting({
-      object: 'a',
-      field: 'description',
-      content: richText('eins\nzwei\ndrei\nvier'),
-    });
-
-    expect(entryOf(scene).box.height).toBeGreaterThan(before);
-  });
+  expect(entryOf(scene).box.height).toBeGreaterThan(before);
 });
 
 describe('link card', () => {
@@ -260,13 +254,14 @@ describe('link card', () => {
     const items = itemsOf(object);
 
     const [title, dots] = items.filter((item) => item.type === 'text');
-    const lines = title?.text.layout.lines ?? [];
+    if (title === undefined || dots === undefined) throw new Error('The title has no dots');
+    const { lines } = title.text.layout;
     expect(lines).toHaveLength(2);
-    expect(dots?.text.paragraphs).toEqual(['…']);
+    expect(dots.text.paragraphs).toEqual(['…']);
     // Right behind the last word, in the same line and still on the card.
-    expect(dots?.x).toBe((title?.x ?? 0) + (lines.at(-1)?.width ?? 0));
-    expect((dots?.y ?? 0) - (title?.y ?? 0)).toBe(title?.text.layout.lineHeight);
-    const end = (dots?.x ?? Infinity) + (dots?.text.boxWidth ?? 0);
+    expect(dots.x).toBe(title.x + (lines.at(-1)?.width ?? 0));
+    expect(dots.y - title.y).toBe(title.text.layout.lineHeight);
+    const end = dots.x + dots.text.boxWidth;
     expect(end).toBeLessThanOrEqual(entryOf(sceneOf(object)).box.width);
   });
 

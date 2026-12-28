@@ -1,45 +1,41 @@
-import type { BoardEvent } from '@zukumi/model';
+import type { BoardEvent } from '@zukumi/model/service';
 import { usePersonName } from '~/people/use-person-name';
 import { useMoment } from './use-moment';
+
+type Happening = BoardEvent['happening'];
+type TextFor<Kind> = (happening: Extract<Happening, { kind: Kind }>, person: string) => string;
+type Texts = { readonly [Kind in Happening['kind']]: TextFor<Kind> };
 
 /** What has happened, as a line without who has done it. */
 export function useEventText(): (event: Pick<BoardEvent, 'happening' | 'person'>) => string {
   const text = useText();
   const personName = usePersonName();
   const momentOf = useMoment();
-  return ({ happening, person: about }) => {
-    const person = about === null ? text('people.formerMember') : personName(about);
-    switch (happening.kind) {
-      case 'renamed':
-        return text('events.renamed', { name: happening.name });
-      case 'access_changed':
-        return text(`events.access.${happening.right ?? 'removed'}`, { person });
-      case 'team_access_changed':
-        return text(`events.team.${happening.right}`);
-      case 'moved_to_team':
-        return text(`events.moved.${happening.right}`);
-      case 'taken_out_of_team':
-        return text('events.moved.out');
-      case 'project_changed':
-        return text('events.moved.project');
-      case 'link_created':
-        return text(`events.link.${happening.right}`);
-      case 'link_revoked':
-        return text('events.link.revoked');
-      case 'version_kept':
-        return happening.name === null
-          ? text('events.versionKeptUnnamed')
-          : text('events.versionKept', { name: happening.name });
-      case 'version_restored':
-        return text('events.versionRestored', { date: momentOf(happening.madeAt) });
-      case 'round_started':
-        return text('events.round');
-      case 'vote_started':
-        return text('events.vote', { question: happening.question });
-      case 'trashed':
-        return text('events.trashed');
-      case 'taken_from_trash':
-        return text('events.untrashed');
-    }
+  const texts: Texts = {
+    renamed: ({ name }) => text('events.renamed', { name }),
+    access_changed: ({ right }, person) => text(`events.access.${right ?? 'removed'}`, { person }),
+    team_access_changed: ({ right }) => text(`events.team.${right}`),
+    moved_to_team: ({ right }) => text(`events.moved.${right}`),
+    taken_out_of_team: () => text('events.moved.out'),
+    project_changed: () => text('events.moved.project'),
+    link_created: ({ right }) => text(`events.link.${right}`),
+    link_revoked: () => text('events.link.revoked'),
+    version_kept: ({ name }) =>
+      name === null ? text('events.versionKeptUnnamed') : text('events.versionKept', { name }),
+    version_restored: ({ madeAt }) => text('events.versionRestored', { date: momentOf(madeAt) }),
+    round_started: () => text('events.round'),
+    vote_started: ({ question }) => text('events.vote', { question }),
+    trashed: () => text('events.trashed'),
+    taken_from_trash: () => text('events.untrashed'),
   };
+  return ({ happening, person }) =>
+    textOf(texts, happening, person === null ? text('people.formerMember') : personName(person));
+}
+
+function textOf<Kind extends Happening['kind']>(
+  texts: { readonly [Name in Kind]: TextFor<Name> },
+  happening: Extract<Happening, { kind: Kind }>,
+  person: string,
+): string {
+  return texts[happening.kind](happening, person);
 }

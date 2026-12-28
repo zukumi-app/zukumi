@@ -1,9 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { draftsInTab } from './draft-storage';
 
-const [mira, jonas, board, other] = [1, 2, 3, 4].map(
-  (number) => `00000000-0000-4000-8000-00000000000${String(number)}`,
-) as [string, string, string, string];
+const idOf = (number: number): string => `00000000-0000-4000-8000-00000000000${String(number)}`;
+const [mira, jonas, board, other] = [idOf(1), idOf(2), idOf(3), idOf(4)];
 const reply = { text: 'Ask @Jonas', mentions: [{ start: 4, end: 10, person: jonas }] };
 let entries: Map<string, string>;
 

@@ -1,16 +1,20 @@
-import { type Id, type Seq } from '../base.ts';
-import { kinds, type ObjectKind } from '../kinds/index.ts';
+import type { Id, Seq } from '../base.ts';
+import { kinds, type ObjectKind, type CreatableKind, type PropsByKind } from '../kinds/index.ts';
 import { newObject } from '../object-changes.ts';
-import { type BoardObject, type BoardState } from '../objects.ts';
-import {
-  type CreateOperation,
-  type Entry,
-  type Operation,
-  type Transaction,
-  type WritableProps,
+import type { BoardObject, BoardState } from '../objects.ts';
+import type {
+  CreateOperation,
+  Entry,
+  Operation,
+  SentOperation,
+  Transaction,
+  WritableProps,
 } from '../operations.ts';
-import { type RichText } from '../rich-text.ts';
-import { type SimulatedPerson } from '../testing.ts';
+import type { RichText } from '../rich-text.ts';
+import type { SimulatedPerson } from '../testing.ts';
+import { without } from '../typed-object.ts';
+import { creationLike } from '../creation.ts';
+import { exampleObject } from '../example-object.ts';
 
 /** Valid ids that are easy to tell apart in a failure message. */
 export function testId(number: number): Id {
@@ -36,7 +40,7 @@ export function person(overrides: Partial<SimulatedPerson> = {}): SimulatedPerso
 export function noteProps(
   overrides: Partial<WritableProps<'note'>> = {},
 ): Required<WritableProps<'note'>> {
-  const { author: _, ...defaults } = kinds.note.defaults();
+  const defaults = without(kinds.note.defaults(), 'author');
   return { x: 0, y: 0, order: 'V00000', ...defaults, ...overrides };
 }
 
@@ -57,25 +61,33 @@ export function noteObject(
   return { ...object, changedSeqs: seqs.changedSeqs ?? {} };
 }
 
+/** As a browser sends it: nothing keeps it from naming properties that do not belong to the kind. */
+export function createOperationOf(
+  object: Id,
+  kind: ObjectKind,
+  props: object,
+): Extract<SentOperation, { op: 'create' }> {
+  return { op: 'create', object, kind, props: { ...props } };
+}
+
+/** A valid creation of an object with the usual properties of its kind. */
+export function createKindOf<K extends CreatableKind>(
+  id: Id,
+  kind: K,
+  props: Partial<PropsByKind[K]> = {},
+): CreateOperation<K> {
+  return creationLike(exampleObject(kind, id, props), id);
+}
+
 /** An object of any kind with its defaults, as if somebody had created it. */
 export function objectOf<K extends ObjectKind>(
   kind: K,
   id: Id,
   overrides: Partial<WritableProps<K>> = {},
 ): BoardObject {
-  const {
-    author: _,
-    isVeiled: _veil,
-    ...defaults
-  } = {
-    author: null,
-    isVeiled: false,
-    ...kinds[kind].defaults(),
-  };
+  const defaults = without(kinds[kind].defaults(), 'author', 'isVeiled');
   const props = { x: 0, y: 0, order: 'V00000', ...defaults, ...overrides };
-  // The properties belong to the kind, which the compiler cannot follow.
-  const operation = { op: 'create', object: id, kind, props } as unknown as CreateOperation;
-  const object = newObject(operation, alice, 1);
+  const object = newObject(createOperationOf(id, kind, props), alice, 1);
   if (object === null) throw new Error('The test asks for an invalid object');
   return object;
 }

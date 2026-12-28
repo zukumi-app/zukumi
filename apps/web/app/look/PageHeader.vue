@@ -9,7 +9,7 @@ const text = useText();
 </script>
 
 <template>
-  <header class="flex h-(--sr-component-header-height) items-center gap-3 px-4 md:px-6">
+  <header class="flex h-(--zk-component-header-height) items-center gap-3 px-4 md:px-6">
     <RouterLink
       to="/"
       class="flex min-w-0 items-center gap-2 rounded-sm text-title pointer-coarse:min-h-11"

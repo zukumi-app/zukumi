@@ -1,11 +1,5 @@
-import {
-  kinds,
-  languages,
-  objectRect,
-  templateKeys,
-  type Id,
-  type TemplateKey,
-} from '@zukumi/model';
+import { kinds, languages, objectRect, type Id } from '@zukumi/model';
+import { templateKeys, type TemplateKey } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { buildTemplate } from './build-template.ts';
 

@@ -1,10 +1,8 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import type { ServerMessage } from '@zukumi/model';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { WebSocket } from 'ws';
 import type { Session } from '../identity/sessions.ts';
-import { Connection } from './connection.ts';
+import { Connection, type ConnectionSocket } from './connection.ts';
 
 const session: Session = {
   hash: Buffer.alloc(32),
@@ -18,19 +16,20 @@ const session: Session = {
 
 const mebibyte = 1024 * 1024;
 
-class FakeSocket extends EventEmitter {
+class FakeSocket extends EventEmitter implements ConnectionSocket {
   readonly OPEN = 1;
   readyState = 1;
   bufferedAmount = 0;
-  readonly sent: ServerMessage[] = [];
-  readonly close = vi.fn();
-  readonly ping = vi.fn();
-  readonly terminate = vi.fn();
-  readonly pause = vi.fn();
-  readonly resume = vi.fn();
+  readonly sent: unknown[] = [];
+  readonly close = vi.fn<() => void>();
+  readonly ping = vi.fn<() => void>();
+  readonly terminate = vi.fn<() => void>();
+  readonly pause = vi.fn<() => void>();
+  readonly resume = vi.fn<() => void>();
 
   send(data: Buffer): void {
-    this.sent.push(JSON.parse(data.toString()) as ServerMessage);
+    const message: unknown = JSON.parse(data.toString());
+    this.sent.push(message);
   }
 }
 
@@ -40,8 +39,7 @@ let connection: Connection;
 beforeEach(() => {
   vi.useFakeTimers();
   socket = new FakeSocket();
-  // Only the part of the socket that a connection uses.
-  connection = new Connection(socket as unknown as WebSocket, session, 'edit');
+  connection = new Connection(socket, session, 'edit');
 });
 
 afterEach(() => {

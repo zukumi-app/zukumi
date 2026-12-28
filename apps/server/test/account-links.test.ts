@@ -1,10 +1,10 @@
+import type { Id } from '@zukumi/model';
 import {
   belongingsSchema,
   boardSharingSchema,
   invitationSchema,
   type CreatedLink,
-  type Id,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { Client, type Answer } from './support/client.ts';

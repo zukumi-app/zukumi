@@ -1,4 +1,5 @@
-import type { Id, PlaceChange, Right } from '@zukumi/model';
+import type { Id, Right } from '@zukumi/model';
+import type { PlaceChange } from '@zukumi/model/service';
 import type { Database } from '../database/database.ts';
 import { ProblemException } from '../http/problem.ts';
 

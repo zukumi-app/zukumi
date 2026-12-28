@@ -1,4 +1,4 @@
-import { Inject, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { AccessModule } from '../access/access.module.ts';
 import { BusModule } from '../bus/bus.module.ts';
 import { DeadlinesModule } from '../deadlines/deadlines.module.ts';
@@ -10,9 +10,10 @@ import { NotificationsModule } from '../notifications/notifications.module.ts';
 import { ModerationModule } from '../workshop/moderation.module.ts';
 import { Moderation } from '../workshop/moderation.ts';
 import { ModeratorRoom } from '../workshop/moderator-room.ts';
-import { ReportNotices } from './report-notices.ts';
+import { ReportNotices, reportNoticesNeeds } from './report-notices.ts';
 import { ReportsController } from './reports.controller.ts';
-import { Reports } from './reports.ts';
+import { Reports, reportsNeeds } from './reports.ts';
+import { Inject } from '../inject.ts';
 
 @Module({
   imports: [
@@ -26,7 +27,7 @@ import { Reports } from './reports.ts';
     NotificationsModule,
   ],
   controllers: [ReportsController],
-  providers: [ReportNotices, Reports],
+  providers: [reportsNeeds, reportNoticesNeeds, ReportNotices, Reports],
 })
 export class ReportsModule {
   constructor(@Inject(LiveBoards) boards: LiveBoards, @Inject(Moderation) moderation: Moderation) {

@@ -1,11 +1,5 @@
-import {
-  idSchema,
-  personRefSchema,
-  presenceSchema,
-  presentPersonSchema,
-  reactionEmojiSchema,
-  summonsSchema,
-} from '@zukumi/model';
+import { idSchema, presenceSchema, presentPersonSchema } from '@zukumi/model';
+import { personRefSchema, reactionEmojiSchema, summonsSchema } from '@zukumi/model/service';
 import { z } from 'zod';
 
 /**

@@ -1,7 +1,6 @@
 import type { EngineState } from '@zukumi/engine';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { nextTick, shallowRef } from 'vue';
-import type { Desk } from '../board/desk';
 import { FakeEngine } from '../board/test-support';
 import { useRoom } from './use-room';
 
@@ -19,11 +18,10 @@ let room: ReturnType<typeof useRoom>;
 
 beforeEach(() => {
   vi.resetAllMocks();
-  engine = new FakeEngine({ onIntent: vi.fn(), onState: vi.fn() });
+  engine = new FakeEngine({ onIntent: vi.fn<() => void>(), onState: vi.fn<() => void>() });
   engine.makeRoom.mockReturnValue(session);
   gesture = shallowRef<EngineState['gesture']>('none');
-  // Only the engine is used.
-  const desk = { engine } as unknown as Desk;
+  const desk = { engine };
   room = useRoom({ desk: () => desk, gesture: () => gesture.value ?? 'none' });
 });
 
@@ -86,4 +84,15 @@ it('ZFL-14: with another gesture on the board should close the bar', async () =>
   await nextTick();
 
   expect(room.chosen.value).toBeNull();
+});
+
+it('ZFL-14: with the code still loading should open the bar as soon as it is there', () => {
+  engine.makeRoom.mockReturnValueOnce(null);
+  room.start();
+  const [[open] = []] = engine.afterLoading.mock.calls;
+  expect(room.chosen.value).toBeNull();
+
+  open?.();
+
+  expect(room.chosen.value).toMatchObject({ axis: 'x', distance: 240 });
 });

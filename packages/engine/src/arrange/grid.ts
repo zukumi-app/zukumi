@@ -1,6 +1,8 @@
 import type { Rect } from '@zukumi/model';
 import { inReadingOrder } from '../scene/reading-order.ts';
-import { boundsOf, movesTo, type Move, type Unit } from './units.ts';
+import { boundsOf, type Move, type Unit } from './units.ts';
+import { movesTo } from './unit-moves.ts';
+import { range } from '../range.ts';
 
 export interface GridOptions {
   readonly columns: number;
@@ -47,7 +49,7 @@ export function arrangeInGrid(
 /** From a single column to a single row. */
 export function gridShapes(units: readonly Unit[], gap: number): GridShape[] {
   const ordered = inReadingOrder(units);
-  return ordered.map((_, index) => {
+  return range(ordered.length).map((index) => {
     const columns = index + 1;
     const { widths, heights } = tracksOf(ordered, columns);
     return { columns, width: lengthOf(widths, gap), height: lengthOf(heights, gap) };

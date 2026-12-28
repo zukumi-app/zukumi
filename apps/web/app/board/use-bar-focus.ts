@@ -6,7 +6,7 @@ import { dialogs } from '../keyboard/areas';
  * Whoever uses the keyboard or a screen reader stays in the bar, as does a click that opens something.
  */
 export function useBarFocus(toBoard: () => void): {
-  onClick: (event: MouseEvent) => Promise<void>;
+  onClick: (event: { readonly detail: number; readonly target: unknown }) => Promise<void>;
   onFocusin: () => void;
 } {
   /** Menus and dialogs give the focus back to the button they belong to. */
@@ -36,7 +36,7 @@ export function useBarFocus(toBoard: () => void): {
       if (detail === 0 || button === null) return;
       await nextTick();
       const { activeElement, body } = document;
-      const isTaken = ![null, body, button].includes(activeElement as HTMLElement | null);
+      const isTaken = activeElement !== null && activeElement !== body && activeElement !== button;
       if (!isTaken && button.getAttribute('aria-expanded') !== 'true') toBoard();
     },
     onFocusin: () => {

@@ -1,10 +1,10 @@
+import type { Id } from '@zukumi/model';
 import {
   linkRightSchema,
   type BoardSharing,
-  type Id,
   type LinkRight,
   type ShareLink,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 
 const linkRights = linkRightSchema.options;
 

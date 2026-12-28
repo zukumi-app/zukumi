@@ -1,5 +1,5 @@
-import { type Id, type Point, type Rect } from './base.ts';
-import { type DocumentView } from './client/index.ts';
+import type { Id, Point, Rect } from './base.ts';
+import type { DocumentView } from './client/index.ts';
 import { movedBy, outerRect, type Lookup } from './geometry/object-geometry.ts';
 import { freePlaceIn, placeGap, placesInRows, type Size } from './geometry/room.ts';
 import { kindDefinition } from './kinds/index.ts';
@@ -8,8 +8,8 @@ import { withContent } from './layers.ts';
 import { withProps } from './object-changes.ts';
 import { toCoordinate, toLength } from './kinds/definition.ts';
 import { objectSize, type BoardObject } from './objects.ts';
-import { type RoundArea } from './rules/round.ts';
-import { type ServerOperation } from './server-change.ts';
+import type { RoundArea } from './rules/round.ts';
+import type { ServerOperation } from './server-change.ts';
 
 type Props = Record<string, unknown>;
 
@@ -58,7 +58,7 @@ export class RoundLayout {
   /** The room in a frame, `undefined` if it is gone. */
   areaIn(frame: Id): Bounded | undefined {
     const object = this.#get(frame);
-    return object && { frame, rect: outerRect(object, this.#get) };
+    return object === undefined ? undefined : { frame, rect: outerRect(object, this.#get) };
   }
 
   /** Objects take no room any more, for example because they get a place in rows. */
@@ -156,16 +156,12 @@ export class RoundLayout {
     let innerBottom = bottom;
     const seen = new Set<Id>();
     for (;;) {
-      const holder: BoardObject | undefined = inside === null ? undefined : this.#get(inside);
+      const holder = this.#find(inside);
       this.#moveDown(holder?.props.parent ?? null, bottom, inside, by);
       if (holder === undefined || seen.has(holder.id)) break;
       seen.add(holder.id);
-      if (holder.kind === 'lanes') this.#set(holder, roomBelow(holder, innerBottom, by));
-      else if ('height' in holder.props) {
-        this.#set(holder, { height: toLength(holder.props.height + by) });
-      }
-      const next: BoardObject | undefined =
-        holder.props.parent === null ? undefined : this.#get(holder.props.parent);
+      this.#lengthen(holder, innerBottom, by);
+      const next = this.#find(holder.props.parent);
       if (next === undefined) break;
       const outer = outerRect(next, this.#get);
       innerBottom = bottom;
@@ -173,6 +169,17 @@ export class RoundLayout {
       inside = next.id;
     }
     return { frame, rect: { ...rect, height: toLength(rect.height + by) } };
+  }
+
+  #find(id: Id | null): BoardObject | undefined {
+    return id === null ? undefined : this.#get(id);
+  }
+
+  #lengthen(holder: BoardObject, bottom: number, by: number): void {
+    if (holder.kind === 'lanes') this.#set(holder, roomBelow(holder, bottom, by));
+    else if ('height' in holder.props) {
+      this.#set(holder, { height: toLength(holder.props.height + by) });
+    }
   }
 
   /** Moves everything with the same holder that begins below the given height. */
@@ -215,7 +222,7 @@ function isBounded(area: RoundArea): area is Bounded {
 
 /** Notes and sheets always have a height of their own. */
 export function fixedSizeOf(object: Pick<BoardObject, 'kind' | 'props'>): Size {
-  const { width, height } = objectSize(object as BoardObject);
+  const { width, height } = objectSize(object);
   return { width, height: Number(height) };
 }
 

@@ -1,19 +1,21 @@
 import { expect, it } from 'vitest';
 import type { Point } from '@zukumi/model';
 import { createPalette } from '../render/palette.ts';
-import { createTestElement } from './test-support.ts';
+import { createTestSign } from './test-support.ts';
 import { Trails } from './trails.ts';
 
 const onScreen = (point: Point): Point => point;
 
 function setUp() {
-  const { element, seen } = createTestElement();
-  const trails = new Trails(element, createPalette('light'));
+  const { sign, seen } = createTestSign();
+  const trails = new Trails(sign, createPalette('light'));
   /** The way of every line. Each trail has two, a rim and the line on it. */
   const linesAt = (now: number, toScreen = onScreen) => {
     trails.show(now, toScreen);
     const paths = seen.children[0]?.children ?? [];
-    return paths.filter((_, index) => index % 2 === 1).map(({ attributes }) => attributes.get('d'));
+    return paths
+      .filter((...[, index]) => index % 2 === 1)
+      .map(({ attributes }) => attributes.get('d'));
   };
   return { trails, linesAt };
 }

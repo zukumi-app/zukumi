@@ -1,9 +1,10 @@
 import { reversed, type ConnectorEnd, type Id, type Operation, type Point } from '@zukumi/model';
+import { rounded } from '../geometry.ts';
 import type { SceneView } from '../scene/open-scene.ts';
-import type { SceneObject } from '../scene/scene.ts';
+import type { SceneObject } from '../scene/scene-object.ts';
 import type { ConnectorEndGrip } from '../tools/tool.ts';
-import { rounded } from './commands.ts';
 import { endAtEdge } from './linking.ts';
+import { placeOf } from './marks.ts';
 
 export interface ChosenEnd {
   readonly object: Id;
@@ -46,7 +47,7 @@ export function endMovedBy(
   scene: SceneView,
 ): ConnectorEnd | null {
   if (connector.kind !== 'connector') return null;
-  const [x, y] = (name === 'start' ? way[0] : way.at(-1))?.slice(-2) as [number, number];
+  const { x, y } = placeOf(name === 'start' ? way[0] : way.at(-1));
   const to = { x: x + by.x, y: y + by.y };
   const { object } = connector.props[name];
   const target = object === null ? undefined : scene.get(object);

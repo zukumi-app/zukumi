@@ -1,4 +1,7 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Response } from '@playwright/test';
+import { longList } from '../../../apps/web/app/overview/arrange.ts';
+import { isRecord } from '../../../scripts/json.ts';
+import { answerOf } from '../answers.ts';
 import {
   networkOf,
   objectOn,
@@ -81,13 +84,19 @@ async function leaveTraces(page: Page): Promise<void> {
   expect(await leftovers(page)).toContain('localStorage zukumi-palette');
 }
 
-/** Firefox reports parts it was still loading when the page went away. A long list has one of them. */
-async function overviewLoaded(page: Page): Promise<void> {
-  await expect(page.getByRole('heading', { name: 'Tool wall' }).first()).toBeVisible();
-  const lists = page.getByRole('heading', { name: 'All boards' });
-  const choices = page.getByRole('combobox', { name: 'Show' });
-  await expect.poll(async () => (await lists.count()) - (await choices.count())).toBe(0);
+/** Waits for all of a long list, as Firefox reports parts it was still loading when the page went away. */
+async function overviewLoaded(page: Page, boards: Response): Promise<void> {
+  // Others may have opened more boards meanwhile, so none of them is sure to be listed by name.
+  await expect(page.getByRole('article').first()).toBeVisible();
+  const { items, next } = await answerOf(boards, isRecord);
+  if (next === null && Array.isArray(items) && items.length < longList) return;
+  await expect(page.getByRole('searchbox', { name: 'Filter boards by name' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Show' })).toBeVisible();
 }
+
+/** What the overview asks for first. To be called before the page goes there. */
+const firstBoards = (page: Page): Promise<Response> =>
+  page.waitForResponse(/\/api\/boards\?sort=visited/);
 
 async function signOut(page: Page): Promise<void> {
   await page.getByRole('button', { name: /settings and sign out/ }).click();
@@ -152,9 +161,10 @@ if (needsServer) {
     await expect(page.getByRole('button', { name: /Aylin Torun, settings/ })).toBeVisible();
     await signOut(page);
     await expect(page).toHaveURL(/sign-in/);
+    const boards = firstBoards(page);
     await page.getByRole('button', { name: 'Mira Sandhoff' }).click();
     await expect(page.getByRole('button', { name: /Mira Sandhoff, settings/ })).toBeVisible();
-    await overviewLoaded(page);
+    await overviewLoaded(page, await boards);
 
     await showBoard(page, board);
 
@@ -217,8 +227,9 @@ if (needsServer) {
     expect(await isStored(page, loaded[0] ?? '')).toBe(false);
     await signOut(page);
     await expect(page).toHaveURL(/sign-in/);
+    const boards = firstBoards(page);
     await page.getByRole('button', { name: 'Mira Sandhoff' }).click();
-    await overviewLoaded(page);
+    await overviewLoaded(page, await boards);
     // Other tests have boards with the same name.
     await page.locator(`a[href="/boards/${board}"]`).first().click();
 

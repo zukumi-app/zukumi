@@ -88,7 +88,7 @@ export async function appendEntries(
 export async function addNote(database: Database, board: Id, text: string): Promise<BoardObject> {
   const loaded = await loadBoard(database, board);
   const example = [...(loaded?.state.objects.values() ?? [])].find(({ kind }) => kind === 'note');
-  const field = example?.texts.text;
+  const field = example?.texts['text'];
   if (loaded === null || example === undefined || field === undefined) {
     throw new Error('The demo board has no note');
   }

@@ -29,7 +29,9 @@ export class Selection {
   }
 
   set(ids: readonly Id[], by: EngineState['selectedBy']): void {
-    const known = this.#unmixed(ids.filter((id) => this.#exists(id)));
+    // Those that are selected already exist. Asking for each would make the scene catch up at once.
+    const isAgain = ids.length === this.ids.length && ids.every((id, at) => id === this.ids[at]);
+    const known = this.#unmixed(isAgain ? ids : ids.filter((id) => this.#exists(id)));
     this.by = by;
     const isSame =
       known.length === this.ids.length && known.every((id, index) => id === this.ids[index]);

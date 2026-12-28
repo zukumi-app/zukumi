@@ -1,10 +1,10 @@
-import fc from 'fast-check';
-import { expect, it } from 'vitest';
+import * as fc from 'fast-check';
+import { expect, it, vi } from 'vitest';
 import { convertObject } from './convert.ts';
 import { captionField } from './kinds/connector.ts';
 import { withProps, withText } from './object-changes.ts';
-import { type BoardObject } from './objects.ts';
-import { type RichText } from './rich-text.ts';
+import type { BoardObject } from './objects.ts';
+import type { RichText } from './rich-text.ts';
 import {
   colorOf,
   excerptAround,
@@ -41,6 +41,26 @@ function search(objects: readonly BoardObject[], query: Partial<SearchQuery>): u
     place === null ? object : [object, place.field, place.paragraph, place.start, place.end],
   );
 }
+
+it('Q-05: with the same objects searched again should not prepare their texts once more', () => {
+  const objects = [note('Kasse auf', 'Kasse zu'), written(noteObject(second), richText('Leim'))];
+  const firstHits = search(objects, { text: 'kasse' });
+  const prepared = vi.spyOn(String.prototype, 'normalize');
+
+  const again = search(objects, { text: 'kasse' });
+  const texts = prepared.mock.calls.length;
+  prepared.mockRestore();
+
+  expect(again).toEqual(firstHits);
+  // Only what is looked for.
+  expect(texts).toBe(1);
+});
+
+it('SVE-01 AK2: with a text changed after a search should find the new one', () => {
+  search([note('Kasse')], { text: 'kasse' });
+
+  expect(search([note('Theke')], { text: 'theke' })).toHaveLength(1);
+});
 
 it.each([
   ['another case', 'KASSE', 'Die Kasse schließen', [[4, 9]]],
@@ -215,9 +235,9 @@ it.each([
   expect(colorOf(object)).toBe(color);
 });
 
-it('SVE-01 AK1: with any word taken from a text should find it where it was taken', () => {
+it('SVE-01 AK1: with any word taken from a text should find it where it was taken', async () => {
   const letter = fc.constantFrom('a', 'Ä', 'ß', 'é', 'E\u0301', 'İ', '👍', ' ', 'ﬁ', 'Σ');
-  fc.assert(
+  await fc.assert(
     fc.property(
       fc.array(letter, { minLength: 1, maxLength: 12 }),
       fc.nat(11),

@@ -1,7 +1,8 @@
 import { planRoom } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import { boardObject, viewOf } from '../board/test-support';
-import { canUnlock, holdOf, isFixed } from './fixed';
+import { holdOf, isFixed } from './fixed';
+import { canUnlock } from './unlocking';
 
 const object = (props: { locked?: boolean; protected?: boolean }) => boardObject('note', props);
 
@@ -49,7 +50,7 @@ describe('making room beside something protected', () => {
       rectOf: ({ props }) => ({ x: props.x, y: props.y, width: 100, height: 100 }),
       axis: 'x',
       line: 150,
-      isFixed: (object) => isFixed(object, mayProtect),
+      isFixed: (each) => isFixed(each, mayProtect),
     });
     return [...plan.held];
   }

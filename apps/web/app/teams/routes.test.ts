@@ -1,4 +1,4 @@
-import type { PersonRef } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   changeTeam,
@@ -14,6 +14,8 @@ import {
   loadTeams,
   moveBoard,
   previewPlace,
+  putLogo,
+  previewPlaces,
   removeMember,
   renameProject,
   setMember,
@@ -89,6 +91,28 @@ it('ZUG-07 AK2: with another sign should send nothing but the sign', async () =>
 
   expect(saved).toEqual(changed);
   expect(sent(fetched)).toEqual(['PATCH', `/api/teams/${teamId}`, { sign: 'wave' }]);
+});
+
+it('ZUG-07 AK6: with a new logo should send the picture as it is', async () => {
+  const picture = new Blob(['picture'], { type: 'image/webp' });
+  const fetched = answer(Response.json({ ...team, logo: boardId }));
+
+  const changed = await putLogo(teamId, picture);
+
+  const [path, options] = fetched.mock.calls[0] ?? [];
+  expect(changed.logo).toBe(boardId);
+  expect(path).toBe(`/api/teams/${teamId}/logo`);
+  expect(options).toMatchObject({
+    method: 'PUT',
+    body: picture,
+    headers: { 'content-type': 'image/webp' },
+  });
+});
+
+it('ZUG-07 AK2, ZUS-06 AK1: with an icon this version cannot draw should still accept the team', async () => {
+  answer(Response.json({ teams: [{ ...team, icon: 'rocket' }] }));
+
+  expect(await loadTeams()).toEqual([{ ...team, icon: 'rocket' }]);
 });
 
 it('ZUG-07 AK3: with members to show should unpack them with their roles', async () => {
@@ -205,6 +229,21 @@ it.each([
   expect(sent(fetched)).toEqual(expected);
 });
 
+it.each([
+  ['a role in a team', () => setMember(teamId, personId, 'guest')],
+  ['a right in a project', () => setProjectAccess(projectId, personId, 'view')],
+  ['the usual right again', () => setProjectAccess(projectId, personId, null)],
+])(
+  'ZUG-10: with %s changed just before the page closes should still arrive',
+  async (_wish, act) => {
+    const fetched = answer(new Response(null, { status: 204 }));
+
+    await act();
+
+    expect(fetched.mock.lastCall?.[1]).toMatchObject({ keepalive: true });
+  },
+);
+
 it('BRD-04 AK2: with a move to consider should ask who gains and loses access without moving', async () => {
   const preview = { memberDefault: 'edit', gain: [mira], lose: [], gainCount: 1, loseCount: 0 };
   const fetched = answer(Response.json(preview));
@@ -213,6 +252,19 @@ it('BRD-04 AK2: with a move to consider should ask who gains and loses access wi
 
   expect(loaded).toEqual(preview);
   expect(sent(fetched)).toEqual(['POST', `/api/boards/${boardId}/place/preview`, place]);
+});
+
+it('BRD-04 AK3: with several boards to consider should ask for all of them at once', async () => {
+  const fetched = answer(Response.json({ previews: [{ board: boardId, preview: null }] }));
+
+  const previews = await previewPlaces([boardId], place);
+
+  expect(previews).toEqual([{ board: boardId, preview: null }]);
+  expect(sent(fetched)).toEqual([
+    'POST',
+    '/api/boards/place/preview',
+    { boards: [boardId], place },
+  ]);
 });
 
 it('ZUG-08 AK5: with another default for members chosen should send it with the move', async () => {

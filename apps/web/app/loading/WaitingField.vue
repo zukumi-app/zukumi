@@ -2,7 +2,7 @@
 import { waitForField } from './waiting-field';
 
 /** Stands in for a panel with a field while it loads. */
-const { keepsText = false } = defineProps<{
+const { keepsText } = defineProps<{
   /** The panel remembers what has been typed when it closes, so Escape forgets nothing. */
   keepsText?: boolean;
 }>();

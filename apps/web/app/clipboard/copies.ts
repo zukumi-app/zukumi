@@ -1,4 +1,5 @@
 import {
+  createdObject,
   holderFinder,
   layerOrder,
   outerRect,
@@ -10,7 +11,9 @@ import {
   type OwnText,
   type Point,
 } from '@zukumi/model';
-import { cloneOperations } from '@zukumi/model/text';
+import { withProps } from '../rounds/changed-operation';
+import { cloneSteps } from '@zukumi/model/text';
+import { inTurns } from '@zukumi/engine/turns';
 import type { LastCopy } from './repeat-offset';
 
 export interface Copies {
@@ -28,15 +31,30 @@ export interface CopyOptions {
   readonly by: Point;
   /** The copies lie above this layer. */
   readonly above: string | null;
-  newId(): Id;
+  newId: () => Id;
 }
 
 /** Copies with their text, connected among themselves, and held by the frame they come to lie in. */
-export function copiesOf(
+export function copiesOf(objects: readonly BoardObject[], options: CopyOptions): Copies {
+  const steps = copySteps(objects, options);
+  let step = steps.next();
+  while (step.done !== true) step = steps.next();
+  return step.value;
+}
+
+/** The same while the board goes on. Few copies are there at once. */
+export function copiesInTurns(
+  objects: readonly BoardObject[],
+  options: CopyOptions,
+): Promise<Copies> {
+  return inTurns(copySteps(objects, options));
+}
+
+function* copySteps(
   objects: readonly BoardObject[],
   { view, by, above, newId }: CopyOptions,
-): Copies {
-  const { operations, texts } = cloneOperations(objects, {
+): Generator<undefined, Copies> {
+  const { operations, texts } = yield* cloneSteps(objects, {
     newId,
     by,
     order: { below: above, above: null },
@@ -52,15 +70,16 @@ export function copiesOf(
   const [copy] = copies.keys();
   const free = [...copies.values()].filter(({ props }) => props.parent === null);
   const holderOf = holderFinder(view);
-  const holders = new Map(
-    free.map((copy) => [copy.id, holderOf(outerRect(copy, get), new Set([copy.id]))]),
-  );
+  const holders = new Map<Id, Id | null>();
+  for (const each of free) {
+    holders.set(each.id, holderOf(outerRect(each, get), new Set([each.id])));
+    yield;
+  }
   return {
     operations: operations.map((operation) => {
       const parent = holders.get(operation.object) ?? null;
       if (operation.op !== 'create' || parent === null) return operation;
-      // Every kind has a holder, only the compiler loses the kind in the copy.
-      return { ...operation, props: { ...operation.props, parent } } as CreateOperation;
+      return withProps(operation, { parent });
     }),
     texts,
     select: free.map(({ id }) => id),
@@ -68,7 +87,6 @@ export function copiesOf(
   };
 }
 
-function emptyObject({ object: id, kind, props }: CreateOperation): BoardObject {
-  // Kind and properties come from the same operation.
-  return { id, kind, props, texts: {}, createdSeq: 0, changedSeqs: {} } as unknown as BoardObject;
+function emptyObject(operation: CreateOperation): BoardObject {
+  return { ...createdObject(operation), texts: {} };
 }

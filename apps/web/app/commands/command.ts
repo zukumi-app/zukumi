@@ -1,4 +1,5 @@
-import type { Level, ShapeVariant, Side } from '@zukumi/model';
+import type { ShapeVariant, Side } from '@zukumi/model';
+import type { Level } from '@zukumi/model/service';
 import type { IconName } from '../look/icons';
 import type { ObjectAction } from '../selection/object-action';
 import type { KeyChord } from './key-chord';
@@ -66,6 +67,7 @@ export type CommandGroup = (typeof commandGroups)[number];
 
 /** Commands that stand together in the menu for objects. */
 export type MenuPart =
+  | 'group'
   | 'first'
   | 'clipboard'
   | 'style'
@@ -160,30 +162,23 @@ export function isIdle(
 /** What is not available does not appear anywhere. */
 export function isAvailable(
   { needs }: Pick<CommandDefinition, 'needs'>,
-  {
-    mayEdit,
-    mayComment,
-    mayExport,
-    canPoint,
-    hasSelection,
-    hasMovable,
-    canConnect,
-    canFollow,
-    canArrange,
-    canStartRound,
-    offered,
-  }: CommandContext,
+  context: CommandContext,
 ): boolean {
   if (needs === undefined) return true;
-  if (needs === 'edit') return mayEdit;
-  if (needs === 'comment') return mayComment;
-  if (needs === 'export') return mayExport;
-  if (needs === 'pointing') return canPoint;
-  if (needs === 'selection') return hasSelection;
-  if (needs === 'movable') return mayEdit && hasMovable;
-  if (needs === 'notes') return canArrange;
-  if (needs === 'round') return canStartRound;
-  if (needs === 'connectable') return canConnect;
-  if (needs === 'followable') return canFollow;
-  return needs.offered.some((action) => offered.has(action));
+  if (typeof needs === 'object') {
+    return needs.offered.some((action) => context.offered.has(action));
+  }
+  const isMet: Readonly<Record<typeof needs, boolean>> = {
+    edit: context.mayEdit,
+    comment: context.mayComment,
+    export: context.mayExport,
+    pointing: context.canPoint,
+    selection: context.hasSelection,
+    movable: context.mayEdit && context.hasMovable,
+    notes: context.canArrange,
+    round: context.canStartRound,
+    connectable: context.canConnect,
+    followable: context.canFollow,
+  };
+  return isMet[needs];
 }

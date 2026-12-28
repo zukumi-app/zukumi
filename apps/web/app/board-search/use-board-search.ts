@@ -25,9 +25,9 @@ export interface SearchBoard {
 }
 
 export interface SearchSurroundings {
-  board(): SearchBoard | null;
+  board: () => SearchBoard | null;
   /** Changes with the document. */
-  revision(): unknown;
+  revision: () => unknown;
   /** The code for it could not be loaded. */
   readonly askAgain: AskAgain;
   /** What was asked last time. */
@@ -46,15 +46,14 @@ const pause = 100;
 const noHits: readonly SearchHit[] = [];
 const emptyQuery: SearchQuery = { text: '', kinds: [], colors: [], labels: [] };
 
-/** Finds texts and objects on the open board, frames them and leads from one to the next. */
-export function useBoardSearch({ board, revision, askAgain, last = null }: SearchSurroundings): {
-  isOpen: Readonly<ShallowRef<boolean>>;
-  query: Readonly<ShallowRef<SearchQuery>>;
-  hits: Readonly<ShallowRef<readonly SearchHit[]>>;
+export interface BoardSearching {
+  readonly isOpen: Readonly<ShallowRef<boolean>>;
+  readonly query: Readonly<ShallowRef<SearchQuery>>;
+  readonly hits: Readonly<ShallowRef<readonly SearchHit[]>>;
   /** Index of the hit in view, -1 without any. */
-  current: Readonly<ShallowRef<number>>;
+  readonly current: Readonly<ShallowRef<number>>;
   /** What the objects on the board can be filtered by. */
-  choices: ComputedRef<SearchFilter>;
+  readonly choices: ComputedRef<SearchFilter>;
   open: () => void;
   change: (part: Partial<SearchQuery>) => void;
   /** Goes on to another hit, after the last one back to the first. */
@@ -66,68 +65,163 @@ export function useBoardSearch({ board, revision, askAgain, last = null }: Searc
   close: () => void;
   /** Makes way for something else, which decides about selection and focus itself. */
   end: () => void;
-} {
-  const isOpen = shallowRef(false);
-  const query = shallowRef(last ?? emptyQuery);
-  const hits = shallowRef(noHits);
-  const current = shallowRef(-1);
-  const tools = shallowRef<Tools | null>(null);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  /** Only what the person does moves the view, not what others change. */
-  let isAsked = false;
+}
 
-  function objects(): BoardObject[] {
-    const view = board()?.session?.view;
+/** What has been found, and which of it is in view. */
+class Finding {
+  readonly query: ShallowRef<SearchQuery>;
+  readonly hits = shallowRef(noHits);
+  readonly current = shallowRef(-1);
+  readonly tools = shallowRef<Tools | null>(null);
+  /** Only what the person does moves the view, not what others change. */
+  isAsked = false;
+  readonly #board: SearchSurroundings['board'];
+  #timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor({ board, last = null }: SearchSurroundings) {
+    this.#board = board;
+    this.query = shallowRef(last ?? emptyQuery);
+  }
+
+  objects(): BoardObject[] {
+    const view = this.#board()?.session?.view;
     return view === undefined ? [] : [...view.ids()].flatMap((id) => view.get(id) ?? []);
   }
 
-  const load = untilLoaded(loadTools, askAgain);
-
-  async function prepare(): Promise<void> {
-    tools.value = await load();
-    searchSoon();
+  soon(): void {
+    this.#timer ??= setTimeout(() => {
+      this.now();
+    }, pause);
   }
 
-  function searchSoon(): void {
-    timer ??= setTimeout(search, pause);
-  }
-
-  function search(): void {
-    timer = undefined;
-    const engine = board()?.engine;
+  now(): void {
+    this.#timer = undefined;
+    const engine = this.#board()?.engine;
+    const { hits, current, tools } = this;
     if (engine === undefined || tools.value === null) return;
     const { searchObjects } = tools.value;
     const before = hits.value[current.value];
-    const found = Map.groupBy(searchObjects(objects(), query.value), ({ object }) => object);
+    const found = Map.groupBy(
+      searchObjects(this.objects(), this.query.value),
+      ({ object }) => object,
+    );
     hits.value =
       found.size === 0 ? noHits : engine.readingOrder().flatMap((id) => found.get(id) ?? []);
     const same = before === undefined ? -1 : hits.value.findIndex((hit) => isSameHit(hit, before));
     // Without the hit in view the one that has taken its place is the next.
-    const next = isAsked ? 0 : Math.max(0, current.value);
+    const next = this.isAsked ? 0 : Math.max(0, current.value);
     current.value = Math.min(same === -1 ? next : same, hits.value.length - 1);
-    show(isAsked);
-    isAsked = false;
+    this.show(this.isAsked);
+    this.isAsked = false;
   }
 
-  function show(moves: boolean): void {
-    const engine = board()?.engine;
-    const hit = hits.value[current.value];
-    engine?.highlight(hits.value, current.value);
+  /** Does at once what was about to happen. */
+  hurry(): void {
+    if (this.#timer === undefined) return;
+    this.stop();
+    this.now();
+  }
+
+  show(moves: boolean): void {
+    const engine = this.#board()?.engine;
+    const hit = this.hits.value[this.current.value];
+    engine?.highlight(this.hits.value, this.current.value);
     if (moves && hit !== undefined) engine?.camera.showHit(hit);
   }
 
-  function stop(): void {
-    clearTimeout(timer);
-    timer = undefined;
+  stop(): void {
+    clearTimeout(this.#timer);
+    this.#timer = undefined;
   }
+
+  clear(): void {
+    this.hits.value = noHits;
+    this.current.value = -1;
+    this.#board()?.engine.highlight(noHits, -1);
+  }
+}
+
+/** Finds texts and objects on the open board, frames them and leads from one to the next. */
+export function useBoardSearch(surroundings: SearchSurroundings): BoardSearching {
+  const { revision, askAgain } = surroundings;
+  const finding = new Finding(surroundings);
+  const { query, hits, current, tools } = finding;
+  const isOpen = shallowRef(false);
+  const load = untilLoaded(loadTools, askAgain);
+
+  async function prepare(): Promise<void> {
+    tools.value = await load();
+    finding.soon();
+  }
+
+  watch(revision, () => {
+    if (isOpen.value) finding.soon();
+  });
+  onScopeDispose(() => {
+    finding.stop();
+  });
+
+  return {
+    isOpen,
+    query,
+    hits,
+    current,
+    choices: computed(() => {
+      revision();
+      return isOpen.value
+        ? (tools.value?.filterChoices(finding.objects()) ?? emptyQuery)
+        : emptyQuery;
+    }),
+    open: () => {
+      if (isOpen.value) return;
+      isOpen.value = true;
+      if (tools.value === null) void prepare();
+      else finding.soon();
+    },
+    ...waysThrough(finding),
+    ...waysOut(finding, isOpen, surroundings.board),
+  };
+}
+
+function waysThrough(finding: Finding): Pick<BoardSearching, 'change' | 'step' | 'refresh'> {
+  const { query, hits, current } = finding;
+  return {
+    change: (part) => {
+      query.value = { ...query.value, ...part };
+      finding.isAsked = true;
+      finding.soon();
+    },
+    step: (by) => {
+      const isFirst = finding.isAsked;
+      finding.hurry();
+      if (isFirst) return;
+      const count = hits.value.length;
+      if (count === 0) return;
+      current.value = (current.value + by + count) % count;
+      finding.show(true);
+    },
+    refresh: (next) => {
+      finding.stop();
+      finding.now();
+      if (next === undefined || hits.value.length === 0) return;
+      current.value = next % hits.value.length;
+      finding.show(true);
+    },
+  };
+}
+
+function waysOut(
+  finding: Finding,
+  isOpen: ShallowRef<boolean>,
+  board: SearchSurroundings['board'],
+): Pick<BoardSearching, 'selectAll' | 'close' | 'end'> {
+  const { hits, current } = finding;
 
   function end(): void {
     if (!isOpen.value) return;
-    stop();
+    finding.stop();
     isOpen.value = false;
-    hits.value = noHits;
-    current.value = -1;
-    board()?.engine.highlight(noHits, -1);
+    finding.clear();
   }
 
   function endWith(selected: readonly SearchHit[]): void {
@@ -137,50 +231,7 @@ export function useBoardSearch({ board, revision, askAgain, last = null }: Searc
     engine?.focus();
   }
 
-  watch(revision, () => {
-    if (isOpen.value) searchSoon();
-  });
-  onScopeDispose(stop);
-
   return {
-    isOpen,
-    query,
-    hits,
-    current,
-    choices: computed(() => {
-      revision();
-      return isOpen.value ? (tools.value?.filterChoices(objects()) ?? emptyQuery) : emptyQuery;
-    }),
-    open: () => {
-      if (isOpen.value) return;
-      isOpen.value = true;
-      if (tools.value === null) void prepare();
-      else searchSoon();
-    },
-    change: (part) => {
-      query.value = { ...query.value, ...part };
-      isAsked = true;
-      searchSoon();
-    },
-    step: (by) => {
-      const isFirst = isAsked;
-      if (timer !== undefined) {
-        stop();
-        search();
-      }
-      if (isFirst) return;
-      const count = hits.value.length;
-      if (count === 0) return;
-      current.value = (current.value + by + count) % count;
-      show(true);
-    },
-    refresh: (next) => {
-      stop();
-      search();
-      if (next === undefined || hits.value.length === 0) return;
-      current.value = next % hits.value.length;
-      show(true);
-    },
     selectAll: () => {
       endWith(hits.value);
     },

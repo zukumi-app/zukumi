@@ -5,7 +5,7 @@ const part = { name: 'part' };
 
 it('OBJ-04 AK18, Q-08: with something asked for before the part is there should do it afterwards', async () => {
   const later = new LaterPart(() => Promise.resolve(part));
-  const act = vi.fn();
+  const act = vi.fn<(...given: unknown[]) => void>();
 
   later.use(act);
   const before = act.mock.calls.length;
@@ -17,7 +17,7 @@ it('OBJ-04 AK18, Q-08: with something asked for before the part is there should 
 
 it('OBJ-04 AK18: with the part there should act at once', () => {
   const later = new LaterPart(() => Promise.resolve(part), part);
-  const act = vi.fn();
+  const act = vi.fn<(...given: unknown[]) => void>();
 
   later.use(act);
 
@@ -41,9 +41,10 @@ it('ZUS-04: with loading failed once should try again when somebody needs it', a
   const later = new LaterPart(load);
   later.prepare();
   // The failure is known once everything that waits for it has run.
-  await Promise.allSettled(load.mock.results.map(({ value }) => value as Promise<unknown>));
+  const loading: { readonly value: unknown }[] = load.mock.results;
+  await Promise.allSettled(loading.map(({ value }) => value));
   await Promise.resolve();
-  const act = vi.fn();
+  const act = vi.fn<(...given: unknown[]) => void>();
 
   later.use(act);
   await vi.waitUntil(() => later.ready !== null);

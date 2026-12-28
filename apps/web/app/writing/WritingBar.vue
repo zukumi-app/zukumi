@@ -26,7 +26,7 @@ const text = useText();
 
 const covered = useCoveredHeight();
 const bar = useTemplateRef<HTMLElement>('bar');
-const tools = useTemplateRef<InstanceType<typeof TextTools>>('tools');
+const tools = useTemplateRef<{ ask: (wish: BarWish) => void }>('tools');
 
 defineExpose({ bar, ask: (wish: BarWish) => tools.value?.ask(wish) });
 </script>

@@ -1,11 +1,18 @@
 import { idSchema, type Id } from '@zukumi/model';
 import { randomUUID } from 'node:crypto';
-import type { z } from 'zod';
+import { z } from 'zod';
 
 export interface Answer {
   readonly status: number;
   readonly headers: Headers;
   readonly body: unknown;
+}
+
+const madeSchema = z.object({ id: idSchema });
+
+/** The id in an answer about something that has been made. */
+export function idIn({ body }: Pick<Answer, 'body'>): Id {
+  return madeSchema.parse(body).id;
 }
 
 interface RequestOptions {
@@ -39,11 +46,8 @@ export class Client {
     const [cookie] = response.headers.getSetCookie();
     if (cookie !== undefined) this.cookie = cookie.split(';', 1)[0] ?? '';
     const text = await response.text();
-    return {
-      status: response.status,
-      headers: response.headers,
-      body: text === '' ? undefined : (JSON.parse(text) as unknown),
-    };
+    const received: unknown = text === '' ? undefined : JSON.parse(text);
+    return { status: response.status, headers: response.headers, body: received };
   }
 
   /** Reads a resource and checks its form. */
@@ -54,11 +58,11 @@ export class Client {
   }
 
   async createBoard(name = 'Test board'): Promise<Id> {
-    const { body } = await this.request('POST', '/api/boards', {
+    const answer = await this.request('POST', '/api/boards', {
       headers: { 'idempotency-key': randomUUID() },
       body: { name, language: 'en' },
     });
-    return idSchema.parse((body as { id: unknown }).id);
+    return idIn(answer);
   }
 
   async share(board: Id, account: Id, right: string): Promise<void> {

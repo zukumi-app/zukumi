@@ -5,9 +5,10 @@ import type { CaptionTools } from '../kinds/kind-view.ts';
 import { provideLaterParts } from '../later/index.ts';
 import * as laterParts from '../later/parts.ts';
 import { inReadingOrder } from '../scene/reading-order.ts';
-import { Scene, type SceneObject, type TextTools } from '../scene/scene.ts';
+import { Scene } from '../scene/scene.ts';
+import type { SceneObject, TextTools } from '../scene/scene-object.ts';
 import type { Face } from '../text/styled.ts';
-import { LONGEST_WORK, Turns } from './turns.ts';
+import { LONGEST_WORK, Turns } from '../turns.ts';
 import { voteMark } from './vote-mark.ts';
 
 export type ExportTarget =
@@ -54,8 +55,14 @@ export interface DrawingTools extends CaptionTools {
   /** What people have decided by voting, by object. Only a vote that has ended may be in it. */
   readonly votes?: ReadonlyMap<Id, VoteResult>;
   /** Null for an object that only decorates. */
-  describe(object: BoardObject): Alternative | null;
-  onError(error: unknown): void;
+  describe: (object: BoardObject) => Alternative | null;
+  onError: (error: unknown) => void;
+}
+
+interface VoteMark {
+  readonly object: Id;
+  readonly group: DrawGroup;
+  readonly read: ReadingItem;
 }
 
 // An export knows every kind, whatever the board has loaded so far.
@@ -87,21 +94,9 @@ export class BoardDrawing {
     const entries = this.#entriesOf(target, frame);
     const around = union(entries.map(({ extent }) => grow(extent, MARGIN)));
     if (around === null || (target.type === 'frame' && frame === undefined)) return null;
-    const view = target.type === 'area' ? target.area : (frame?.rect ?? around);
-    const groups: DrawGroup[] = [];
-    for (const entry of entries) {
-      this.#scene.layOut(entry);
-      const group = this.#scene.groupOf(entry);
-      groups.push(entry === frame ? withoutText(group) : group);
-      if (turns.isOver) await turns.pass();
-    }
-    const title = frame === undefined ? null : textOf(this.#scene.groupOf(frame));
-    const marks = entries.flatMap(({ object, rect }) => {
-      const votes = this.#tools.votes?.get(object.id);
-      if (votes === undefined) return [];
-      const group = voteMark({ object, rect }, votes.text, this.#tools.text);
-      return { object: object.id, group, alternative: votes.alternative };
-    });
+    const groups = await this.#groupsOf(entries, frame, turns);
+    const marks = this.#marksOf(entries);
+    const markOf = new Map(marks.map((mark) => [mark.object, mark.read]));
     const ordered = inReadingOrder(
       entries.map(({ object, rect }) => ({
         id: object.id,
@@ -109,21 +104,48 @@ export class BoardDrawing {
         rect,
         object,
       })),
-    );
-    const order = ordered.map(({ id }) => id);
-    const reading = this.#readingOf(
-      ordered.map(({ object }) => object),
-      groups,
-    ).flatMap((item): ReadingItem[] => [
-      item,
-      ...marks
-        .filter(({ object }) => object === item.object)
-        .map(
-          ({ group, alternative }) =>
-            ({ object: group.object, role: 'figure', alternative }) as const,
-        ),
-    ]);
-    return { title, view, groups: [...groups, ...marks.map(({ group }) => group)], reading, order };
+    ).map(({ object }) => object);
+    const reading = this.#readingOf(ordered, groups).flatMap((item): ReadingItem[] => {
+      const mark = markOf.get(item.object);
+      return mark === undefined ? [item] : [item, mark];
+    });
+    return {
+      title: frame === undefined ? null : textOf(this.#scene.groupOf(frame)),
+      view: target.type === 'area' ? target.area : (frame?.rect ?? around),
+      groups: [...groups, ...marks.map(({ group }) => group)],
+      reading,
+      order: ordered.map(({ id }) => id),
+    };
+  }
+
+  async #groupsOf(
+    entries: readonly SceneObject[],
+    frame: SceneObject | undefined,
+    turns: Turns,
+  ): Promise<DrawGroup[]> {
+    const groups: DrawGroup[] = [];
+    for (const entry of entries) {
+      this.#scene.layOut(entry);
+      const group = this.#scene.groupOf(entry);
+      groups.push(entry === frame ? withoutText(group) : group);
+      if (turns.isOver) await turns.pass();
+    }
+    return groups;
+  }
+
+  /** The results of votes, each with the object it stands at. */
+  #marksOf(entries: readonly SceneObject[]): VoteMark[] {
+    return entries.flatMap(({ object, rect }) => {
+      const votes = this.#tools.votes?.get(object.id);
+      if (votes === undefined) return [];
+      const { alternative } = votes;
+      const group = voteMark({ object, rect }, votes.text, this.#tools.text);
+      return {
+        object: object.id,
+        group,
+        read: { object: group.object, role: 'figure', alternative },
+      };
+    });
   }
 
   #entriesOf(target: ExportTarget, frame: SceneObject | undefined): readonly SceneObject[] {

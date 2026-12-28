@@ -9,8 +9,8 @@ interface Outcome {
   readonly error?: { readonly issues: unknown };
 }
 interface Schema {
-  safeParse(value: unknown): Outcome;
-  toJSONSchema(): unknown;
+  safeParse: (value: unknown) => Outcome;
+  toJSONSchema: () => unknown;
 }
 
 const isSchema = (value: unknown): value is Schema =>
@@ -61,9 +61,16 @@ function outcomeOf(schema: Schema, value: unknown): string {
 
 /** Both builds run in the same surroundings, so that only the build makes a difference. */
 async function modelWith(plugins: Parameters<typeof bundleModule>[1]): Promise<object> {
-  const code = await bundleModule('../../packages/model/src/index.ts', plugins);
-  const surroundings = { URL, TextEncoder, TextDecoder, crypto };
-  return runInNewContext(`${code};tested`, surroundings) as object;
+  const parts = await Promise.all(
+    ['index', 'service'].map(async (entry) => {
+      const code = await bundleModule(`../../packages/model/src/${entry}.ts`, plugins);
+      const surroundings = { URL, TextEncoder, TextDecoder, crypto };
+      const part: unknown = runInNewContext(`${code};tested`, surroundings);
+      if (typeof part !== 'object' || part === null) throw new Error('There is no model');
+      return part;
+    }),
+  );
+  return Object.fromEntries(parts.flatMap((part) => Object.entries(part)));
 }
 
 test('Q-08: with the browser build of the model should check values exactly as before', async () => {

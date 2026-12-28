@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppIcon from '~/look/AppIcon.vue';
+import StripButton from '~/look/StripButton.vue';
 import { dismissNotice, holdNotices, notices, resumeNotices, type ShownNotice } from './notices';
 import { placeNotices, type Size } from './place-notices';
 import { noticeRoom } from './use-notice-room';
@@ -52,21 +53,16 @@ function act({ id, action }: ShownNotice): void {
     <div
       v-for="notice in notices"
       :key="notice.id"
-      class="notice pointer-events-auto flex min-h-(--sr-component-notice-bar-height) max-w-full items-center gap-3 rounded-lg bg-notice ps-4 pe-2 text-on-notice"
+      class="notice pointer-events-auto flex min-h-(--zk-component-notice-bar-height) max-w-full items-center gap-3 rounded-lg bg-notice ps-4 pe-2 text-on-notice"
       @pointerenter="holdNotices"
       @pointerleave="resumeNotices"
       @focusin="holdNotices"
       @focusout="resumeNotices"
     >
       <p class="py-2">{{ notice.text }}</p>
-      <button
-        v-if="notice.action"
-        type="button"
-        class="min-h-9 rounded-sm px-3 text-label underline underline-offset-4 pointer-coarse:min-h-11"
-        @click="act(notice)"
-      >
+      <StripButton v-if="notice.action" @click="act(notice)">
         {{ notice.action.label }}
-      </button>
+      </StripButton>
       <button
         type="button"
         class="grid size-9 shrink-0 place-items-center rounded-sm pointer-coarse:size-11"
@@ -81,6 +77,6 @@ function act({ id, action }: ShownNotice): void {
 
 <style scoped>
 .notice :focus-visible {
-  outline-color: var(--sr-color-notice-focus);
+  outline-color: var(--zk-color-notice-focus);
 }
 </style>

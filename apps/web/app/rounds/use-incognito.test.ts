@@ -1,12 +1,13 @@
-import type { Incognito, WorkshopState } from '@zukumi/model';
-import { effectScope, shallowRef, type EffectScope } from 'vue';
+import { runIn } from '~/board/test-support';
+import type { Incognito, WorkshopState } from '@zukumi/model/service';
+import { effectScope, shallowRef, type EffectScope, type ShallowRef } from 'vue';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { workshopState } from '../workshop/test-support';
 import { useIncognito } from './use-incognito';
 
 const day = 24 * 60 * 60 * 1000;
 let scope: EffectScope;
-let state: { value: WorkshopState | null };
+let state: ShallowRef<WorkshopState | null>;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -29,7 +30,7 @@ function incognito(changes: Partial<Incognito> = {}): Incognito {
 function open(mode: Incognito | null) {
   state = shallowRef<WorkshopState | null>(workshopState({ incognito: mode }));
   const clock = { at: (time: number) => time };
-  return scope.run(() => useIncognito(state as never, clock)) as ReturnType<typeof useIncognito>;
+  return runIn(scope, () => useIncognito(state, clock));
 }
 
 it('WRK-04 AK13: with a round announced should begin when it starts', () => {

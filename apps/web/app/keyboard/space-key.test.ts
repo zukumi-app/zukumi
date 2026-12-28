@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { SpaceKey } from './space-key';
 
-const hold = vi.fn();
-const tap = vi.fn();
-const writeSpace = vi.fn();
+const hold = vi.fn<() => void>();
+const tap = vi.fn<() => void>();
+const writeSpace = vi.fn<() => void>();
 let space: SpaceKey;
 
 beforeEach(() => {

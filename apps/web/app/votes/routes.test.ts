@@ -1,5 +1,7 @@
-import type { VoteInfo } from '@zukumi/model';
+import type { VoteInfo } from '@zukumi/model/service';
 import { afterEach, expect, it, vi } from 'vitest';
+import { ApiError } from '../api/request';
+import * as savedObjects from '../connection/saved-objects';
 import { answerRequests, minute, openVote } from '../workshop/test-support';
 import { closeVote, giveVotes, loadOwnVotes, loadVotes, reportDone, startVote } from './routes';
 
@@ -11,6 +13,7 @@ const path = `/api/boards/${board}/votes`;
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 it('WRK-07 AK1: with a vote started should send its rules and give the vote', async () => {
@@ -75,4 +78,17 @@ it('WRK-07 AK6: with votes in the past should give them, newest first as the ser
 
   expect(asked()).toMatchObject([{ method: 'GET', path }]);
   expect(votes.map(({ id }) => id)).toEqual([vote.id, earlier.id]);
+});
+
+it('WRK-07 AK5: with the frame of a vote not saved yet should wait for it', async () => {
+  const waits = vi.spyOn(savedObjects, 'whenSaved').mockRejectedValue(new ApiError('offline'));
+  const asked = answerRequests(vote);
+  const { question, perPerson, perObject, guestsMayVote } = vote;
+  const rules = { question, perPerson, perObject, guestsMayVote, durationMs: null, endsAt: null };
+
+  const started = startVote(board, { ...rules, frame: object });
+
+  await expect(started).rejects.toMatchObject({ code: 'offline' });
+  expect(waits).toHaveBeenCalledExactlyOnceWith(object, 'fails');
+  expect(asked()).toEqual([]);
 });

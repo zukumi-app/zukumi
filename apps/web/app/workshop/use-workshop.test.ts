@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi, type Mock } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/request';
 import * as routes from './routes';
 import { agendaStep, minute, noon, runningTimer, workshopState } from './test-support';
@@ -108,7 +108,15 @@ it('WRK-04 AK12: with the next step should send the middle of the view with it',
 
 const step = agendaStep('first', { type: 'open' });
 
-it.each<[string, keyof typeof server, (workshop: Workshop) => Promise<void>, unknown[]]>([
+type Changing =
+  | 'changeWorkshop'
+  | 'removeTimer'
+  | 'changeTime'
+  | 'saveAgenda'
+  | 'chooseModerator'
+  | 'finishWorkshop';
+
+it.each<[string, Changing, (workshop: Workshop) => Promise<void>, unknown[]]>([
   ['a brief', 'changeWorkshop', (workshop) => workshop.change({ brief: 'Go' }), [{ brief: 'Go' }]],
   ['the timer taken away', 'removeTimer', (workshop) => workshop.removeTimer(), []],
   ['a pause', 'changeTime', (workshop) => workshop.changeTime('pause'), ['pause']],
@@ -124,7 +132,7 @@ it.each<[string, keyof typeof server, (workshop: Workshop) => Promise<void>, unk
   'WRK-01, WRK-02, WRK-03: with %s should send it and show what the server makes of it',
   async (_case, route, act, sent) => {
     const answer = workshopState({ version: 9 });
-    (server[route] as Mock<() => Promise<unknown>>).mockResolvedValue(answer);
+    server[route].mockResolvedValue(answer);
     const workshop = useWorkshop('board', () => middle);
 
     await act(workshop);
@@ -151,4 +159,14 @@ it('with a workshop that cannot be loaded should pass the error on', async () =>
   await expect(useWorkshop('board', () => middle).load()).rejects.toMatchObject({
     code: 'offline',
   });
+});
+
+it('WRK-02 AK3: with an agenda refused because of a newer state should show that state', async () => {
+  server.saveAgenda.mockRejectedValue(new ApiError('version_mismatch'));
+  server.loadWorkshop.mockResolvedValue(workshopState({ version: 8 }));
+  const workshop = useWorkshop('board', () => middle);
+
+  await workshop.saveAgenda([step], 4).catch(() => undefined);
+
+  expect(workshop.state.value?.version).toBe(8);
 });

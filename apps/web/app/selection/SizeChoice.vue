@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { sizeSteps, type SizeStep } from './properties';
+import type { SizeStep } from './properties';
+import { sizeSteps } from './changing-properties';
 import BarButton from '~/look/BarButton.vue';
 
-const { chosen = undefined } = defineProps<{ chosen?: SizeStep | undefined }>();
+withDefaults(defineProps<{ chosen?: SizeStep | undefined }>(), { chosen: undefined });
 const emit = defineEmits<{ choose: [value: SizeStep] }>();
 const text = useText();
 

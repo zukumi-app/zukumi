@@ -5,15 +5,13 @@ import {
   kinds,
   limits,
   orderRun,
-  placeBeside,
-  type AgendaStep,
   type BoardObject,
   type Id,
   type Language,
-  type NewObject,
   type ObjectKind,
   type PropsByKind,
 } from '@zukumi/model';
+import { placeBeside, type AgendaStep } from '@zukumi/model/service';
 import { z } from 'zod';
 import { readContent } from '../content.ts';
 import { buildTemplate, type BuiltTemplate } from '../templates/build-template.ts';
@@ -99,7 +97,7 @@ function planning({ texts }: Content): BoardObject[] {
   if (unused.length > 0) throw new Error(`Texts without a place: ${unused.join(', ')}`);
   // Nobody has to ask before trying something out here.
   return [...layout.objects, ...added].map((object) =>
-    checked({
+    boardObjectSchema.parse({
       ...object,
       props: { ...object.props, locked: false, protected: false },
     }),
@@ -117,7 +115,7 @@ function textsBy(texts: Content['texts'], used: Set<string>): TextOf {
   };
 }
 
-function mindmap(textOf: TextOf, parent: Id): NewObject[] {
+function mindmap(textOf: TextOf, parent: Id): BoardObject[] {
   const place = { x: beside.x + 420, y: beside.y + 280, parent };
   const root = created('mindmap_node', place, textOf('party'));
   const branches = [
@@ -126,10 +124,10 @@ function mindmap(textOf: TextOf, parent: Id): NewObject[] {
     { text: 'food', side: 'left', color: 'amber', topics: ['soup'] },
   ] as const;
   const ranks = orderRun(null, null, branches.length);
-  const topics = branches.flatMap(({ text, side, color, topics: below }, index) => {
+  const topics = branches.flatMap(({ text, side, color, topics: subtopics }, index) => {
     const look = { ...place, side, color, rank: ranks[index] ?? '' };
     const branch = created('mindmap_node', { ...look, branch: root.id }, textOf(text));
-    const further = below.map((topic) =>
+    const further = subtopics.map((topic) =>
       created('mindmap_node', { ...look, branch: branch.id }, textOf(topic)),
     );
     return [branch, ...further];
@@ -137,7 +135,7 @@ function mindmap(textOf: TextOf, parent: Id): NewObject[] {
   return [root, ...topics];
 }
 
-function stack(textOf: TextOf, parent: Id): NewObject[] {
+function stack(textOf: TextOf, parent: Id): BoardObject[] {
   const place = { x: last.x + 40, y: last.y + 120 };
   const pile = created('stack', { ...place, parent });
   const ideas = ['idea_tent', 'idea_oven', 'idea_cinema'];
@@ -162,23 +160,22 @@ function workshop(
     if (panel === undefined) throw new Error('The look back has fewer areas than the demo content');
     const { x, y, parent } = panel.props;
     return entries.map(({ by, text }, row) =>
-      checked(
-        created(
-          'note',
-          { x: x + gap, y: y + 80 + row * (200 + gap), parent, author: accountOf(by) },
-          text,
-        ),
+      created(
+        'note',
+        { x: x + gap, y: y + 80 + row * (200 + gap), parent, author: accountOf(by) },
+        text,
       ),
     );
   });
   return { objects: [...objects, ...written], steps };
 }
 
+/** Fails if the object is not valid. */
 function created<K extends ObjectKind>(
   kind: K,
   props: Partial<PropsByKind[K]>,
   text?: string,
-): NewObject {
+): BoardObject {
   const id = randomUUID();
   const [order] = orderRun(null, null, 1);
   const paragraph = {
@@ -186,15 +183,9 @@ function created<K extends ObjectKind>(
     content: [{ type: 'text' as const, text: text ?? '' }],
   };
   const field = { ...emptyTextField(id), content: { type: 'doc' as const, content: [paragraph] } };
-  // Kind and properties belong together, which the compiler cannot follow here.
-  return {
-    id,
-    kind,
-    props: { ...kinds[kind].defaults(), order, ...props },
-    texts: text === undefined ? {} : { text: field },
-  } as NewObject;
-}
-
-function checked(object: NewObject): BoardObject {
-  return boardObjectSchema.parse({ ...object, createdSeq: 0, changedSeqs: {} });
+  const complete = { ...kinds[kind].defaults(), order, ...props };
+  return boardObjectSchema.parse({
+    ...{ id, kind, props: complete, texts: text === undefined ? {} : { text: field } },
+    ...{ createdSeq: 0, changedSeqs: {} },
+  });
 }

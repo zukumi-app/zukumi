@@ -2,7 +2,8 @@ import { outerRectOf, type Id, type Rect, type SearchHit } from '@zukumi/model';
 import type { Fit } from '../camera/view.ts';
 import { centerOf, transformed, union } from '../geometry.ts';
 import type { Mark } from '../render/encode.ts';
-import type { Scene, SceneObject } from '../scene/scene.ts';
+import type { Scene } from '../scene/scene.ts';
+import type { SceneObject } from '../scene/scene-object.ts';
 
 type FrameMark = Extract<Mark, { type: 'frame' }>;
 /** Around characters that can stand at an angle within their object. */

@@ -1,12 +1,12 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { applyEntry, applyTransaction, type ServerContext } from './apply.ts';
 import { limits } from './limits.ts';
-import { type Id } from './base.ts';
+import type { Id } from './base.ts';
 import { withProps } from './object-changes.ts';
 import { ObjectDraft } from './object-map.ts';
-import { type BoardObject, type BoardState } from './objects.ts';
-import { type Operation } from './operations.ts';
+import type { BoardObject, BoardState } from './objects.ts';
+import type { Operation } from './operations.ts';
 import {
   alice,
   boardState,
@@ -165,7 +165,9 @@ it('with every way to read a version should show the same objects', () => {
     createNote(testId(3), { x: 7 }),
   );
   const visited: [Id, number][] = [];
-  objects.forEach((object, id) => visited.push([id, object.props.x]));
+  objects.forEach((object, id) => {
+    visited.push([id, object.props.x]);
+  });
 
   const expected = [
     [note, 5],
@@ -185,7 +187,9 @@ type Objects = ReadonlyMap<Id, BoardObject>;
 /** Every way to read the objects, in an order that does not depend on their history. */
 function readings(objects: Objects, ids: readonly Id[]): unknown {
   const visited: [Id, BoardObject][] = [];
-  objects.forEach((object, id) => visited.push([id, object]));
+  objects.forEach((object, id) => {
+    visited.push([id, object]);
+  });
   const sorted = <T>(all: Iterable<T>): string[] =>
     [...all].map((each) => JSON.stringify(each)).sort();
   return {
@@ -218,8 +222,8 @@ const step = fc.record({
   }),
 });
 
-it('with any changes should read like an ordinary map and leave all older versions as they were', () => {
-  fc.assert(
+it('with any changes should read like an ordinary map and leave all older versions as they were', async () => {
+  await fc.assert(
     fc.property(
       fc.nat(ids.length),
       fc.array(step, { maxLength: 40, size: 'max' }),
@@ -335,13 +339,13 @@ it('WRK-09: with a figure deleted, created and created again in one transaction 
   expect(outcome.result.overruled.map(({ object }) => object)).toEqual([surplus, testId(34), old]);
 });
 
-it('with objects changed at random should count the same as a walk through all of them', () => {
+it('with objects changed at random should count the same as a walk through all of them', async () => {
   const kindOf = ({ kind }: BoardObject): string => kind;
   const change = fc.record({
     id: fc.integer({ min: 1, max: 6 }).map(testId),
     kind: fc.constantFrom('note', 'shape', null),
   });
-  fc.assert(
+  await fc.assert(
     fc.property(fc.array(change, { maxLength: 30 }), (changes) => {
       const draft = new ObjectDraft(boardState([noteObject(note), noteObject(other)]).objects);
       draft.count(kindOf, 'note');

@@ -141,9 +141,11 @@ if (needsServer) {
       await page.evaluate(
         async (file) => {
           await import(file);
-          await new Promise((resolve) =>
-            requestAnimationFrame(() => requestAnimationFrame(resolve)),
-          );
+          await new Promise((resolve) => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(resolve);
+            });
+          });
         },
         await menuFile,
       );

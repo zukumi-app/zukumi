@@ -1,4 +1,5 @@
-import type { Id, PersonRef, PresentPerson } from '@zukumi/model';
+import type { Id, PresentPerson } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 
 /** A usual team is seen completely. With more people the number of the others takes the last place. */
 export const mostAtOnce = 8;
@@ -23,10 +24,11 @@ export function ownFirst(
   language: string | undefined,
 ): PersonRef[] {
   const place = ({ id }: PersonRef): number => (id === own ? 0 : 1);
-  return people.toSorted(
-    (a, b) =>
-      place(a) - place(b) || nameOf(a).localeCompare(nameOf(b), language, { numeric: true }),
-  );
+  return people.toSorted((a, b) => {
+    const apart = place(a) - place(b);
+    if (apart !== 0) return apart;
+    return nameOf(a).localeCompare(nameOf(b), language, { numeric: true });
+  });
 }
 
 /** Everyone on the board once, no matter how many tabs they have open. The own person is left out. */

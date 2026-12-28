@@ -1,6 +1,5 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it, vi } from 'vitest';
-import type * as Y from 'yjs';
 import {
   emptyTextField,
   plainText,
@@ -12,6 +11,7 @@ import {
 } from '../rich-text.ts';
 import { richText, testId } from '../test-support/factories.ts';
 import { anyText, looksOf } from '../test-support/formatted.ts';
+import { firstText } from '../test-support/text-nodes.ts';
 import { addParagraph, insertText } from '../test-support/typing.ts';
 import {
   attributesOfParagraph,
@@ -43,27 +43,34 @@ const written = (content: RichText): TextField => merged(empty, textUpdateFrom(c
 
 /** Update of somebody who types at a place of the first paragraph. */
 function typed(field: TextField, text: string, offset: number): string {
-  const doc = openTextDoc(field);
+  const opened = openTextDoc(field);
   const updates: string[] = [];
-  doc.on('update', (update: Uint8Array) => updates.push(update.toBase64()));
-  insertText(textFragment(doc), text, { offset });
+  opened.on('update', (update: Uint8Array) => {
+    updates.push(update.toBase64());
+  });
+  insertText(textFragment(opened), text, { offset });
   return updates[0] ?? '';
 }
 
 /** People often make a list of lines that are there already. */
 function listedAfterwards(content: RichText): TextField {
   const [first, ...others] = content.content;
-  const plain = others.map(({ attrs: _, ...line }) => line);
+  const plain = others.map(({ content: nodes }): Paragraph => ({
+    type: 'paragraph',
+    ...(nodes !== undefined && { content: nodes }),
+  }));
   const field = written({ type: 'doc', content: first === undefined ? [] : [first, ...plain] });
   const opened = openTextDoc(field);
   const updates: string[] = [];
-  opened.on('update', (update: Uint8Array) => updates.push(update.toBase64()));
+  opened.on('update', (update: Uint8Array) => {
+    updates.push(update.toBase64());
+  });
   opened.transact(() => {
-    const element = textFragment(opened).get(0) as Y.XmlElement;
+    const fragment = textFragment(opened);
     let lineBreak = -1;
     for (const { attrs, content: nodes = [] } of content.content) {
       if (lineBreak >= 0 && attrs !== undefined)
-        (element.get(0) as Y.XmlText).format(lineBreak, 1, attributesOfParagraph(attrs));
+        firstText(fragment).format(lineBreak, 1, attributesOfParagraph(attrs));
       lineBreak += nodes.reduce((sum, { text }) => sum + text.length, 1);
     }
   });
@@ -86,8 +93,8 @@ function paragraph(attrs: ParagraphAttrs | null, ...nodes: [string, ...Mark[]][]
   };
 }
 
-const at = (paragraph: number, start: number, end: number): FoundRange => ({
-  paragraph,
+const at = (index: number, start: number, end: number): FoundRange => ({
+  paragraph: index,
   start,
   end,
 });
@@ -157,7 +164,9 @@ it('SVE-01 AK3: with nothing to put in should take the word out', () => {
 it('SVE-01 AK3: with paragraphs in elements of their own should find the right one', () => {
   const opened = openTextDoc(empty);
   const updates: string[] = [];
-  opened.on('update', (update: Uint8Array) => updates.push(update.toBase64()));
+  opened.on('update', (update: Uint8Array) => {
+    updates.push(update.toBase64());
+  });
   opened.transact(() => {
     const fragment = textFragment(opened);
     insertText(fragment, 'Eins');
@@ -181,40 +190,44 @@ it.each([
   ['with lists made after the lines', listedAfterwards],
 ])(
   'SVE-01 AK3: with any places in any text written %s should only change these',
-  (_, writtenBy) => {
-    fc.assert(
-      fc.property(anyText, fc.infiniteStream(fc.nat(6)), (content, sizes) => {
-        const field = writtenBy(content);
-        const lines = plainText(field.content).split('\n');
-        const next = (): number => Number(sizes.next().value ?? 0);
-        const ranges = lines.flatMap((line, index) => {
-          const found: FoundRange[] = [];
-          // A search finds whole characters, never half an emoji.
-          const characters = Array.from(line);
-          const placeOf = (count: number): number => characters.slice(0, count).join('').length;
-          for (let start = next(); start < characters.length;) {
-            const end = Math.min(characters.length, start + 1 + next());
-            found.push(at(index, placeOf(start), placeOf(end)));
-            start = end + next();
-          }
-          return found;
-        });
-        const expected = lines.map((line, index) => {
-          const own = ranges.filter((range) => range.paragraph === index);
-          return own.reduceRight(
-            (text, { start, end }) => `${text.slice(0, start)}#${text.slice(end)}`,
-            line,
+  async (_case, writtenBy) => {
+    await fc.assert(
+      fc.property(
+        anyText,
+        fc.iterator(fc.nat(6), { minLength: Number.POSITIVE_INFINITY }),
+        (content, sizes) => {
+          const field = writtenBy(content);
+          const lines = plainText(field.content).split('\n');
+          const next = (): number => sizes.next().value ?? 0;
+          const ranges = lines.flatMap((line, index) => {
+            const found: FoundRange[] = [];
+            // A search finds whole characters, never half an emoji.
+            const characters = Array.from(line);
+            const placeOf = (count: number): number => characters.slice(0, count).join('').length;
+            for (let start = next(); start < characters.length;) {
+              const end = Math.min(characters.length, start + 1 + next());
+              found.push(at(index, placeOf(start), placeOf(end)));
+              start = end + next();
+            }
+            return found;
+          });
+          const expected = lines.map((line, index) => {
+            const own = ranges.filter((range) => range.paragraph === index);
+            return own.reduceRight(
+              (text, { start, end }) => `${text.slice(0, start)}#${text.slice(end)}`,
+              line,
+            );
+          });
+
+          const { update, after } = replaceRanges(field, ranges, '#');
+
+          expect(plainText(after)).toBe(expected.join('\n'));
+          expect(merged(field, update).content).toEqual(after);
+          expect(after.content.map(({ attrs }) => attrs)).toEqual(
+            field.content.content.map(({ attrs }) => attrs),
           );
-        });
-
-        const { update, after } = replaceRanges(field, ranges, '#');
-
-        expect(plainText(after)).toBe(expected.join('\n'));
-        expect(merged(field, update).content).toEqual(after);
-        expect(after.content.map(({ attrs }) => attrs)).toEqual(
-          field.content.content.map(({ attrs }) => attrs),
-        );
-      }),
+        },
+      ),
       { seed, numRuns: 500 },
     );
   },
@@ -225,17 +238,17 @@ it.each([
   ['with lists made after the lines', listedAfterwards],
 ])(
   'SVE-01 AK3: with any replacement in a text written %s taken back and repeated should say the same as before',
-  (_, writtenBy) => {
-    fc.assert(
+  async (_case, writtenBy) => {
+    await fc.assert(
       fc.property(anyText, fc.nat(5), fc.nat(9), fc.nat(9), (content, line, one, other) => {
         const field = writtenBy(content);
-        const paragraph = line % field.content.content.length;
-        const characters = Array.from(plainText(field.content).split('\n')[paragraph] ?? '');
-        const [start, end] = [one, other]
+        const chosen = line % field.content.content.length;
+        const characters = Array.from(plainText(field.content).split('\n')[chosen] ?? '');
+        const [start = 0, end = 0] = [one, other]
           .map((count) => characters.slice(0, count).join('').length)
-          .toSorted((a, b) => a - b) as [number, number];
+          .toSorted((a, b) => a - b);
         fc.pre(start < end);
-        const { update, after } = replaceRanges(field, [at(paragraph, start, end)], '#');
+        const { update, after } = replaceRanges(field, [at(chosen, start, end)], '#');
         const replaced = merged(field, update);
 
         const undone = merged(replaced, contentUpdate(replaced, field.content));
@@ -248,8 +261,8 @@ it.each([
   },
 );
 
-it('SVE-01 AK3: with any text to become any other should lead there', () => {
-  fc.assert(
+it('SVE-01 AK3: with any text to become any other should lead there', async () => {
+  await fc.assert(
     fc.property(anyText, anyText, (before, wanted) => {
       const field = written(before);
 

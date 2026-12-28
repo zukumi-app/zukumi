@@ -1,0 +1,3403 @@
+{
+  "common": {
+    "app": {
+      "name": "Zukumi"
+    },
+    "common": {
+      "close": "Schließen",
+      "retry": "Erneut versuchen",
+      "cancel": "Abbrechen",
+      "undo": "Rückgängig",
+      "toOverview": "Zur Übersicht",
+      "loading": "Wird geladen",
+      "saving": "Wird gespeichert …",
+      "reload": "Seite neu laden",
+      "missing": "Ein Teil dieser Seite konnte nicht geladen werden.",
+      "stillMissing": "Ein Teil dieser Seite fehlt weiterhin. Laden Sie die Seite neu.",
+      "nothing": "Nichts gefunden"
+    },
+    "language": {
+      "label": "Sprache"
+    },
+    "scheme": {
+      "label": "Farbschema",
+      "system": "Systemeinstellung",
+      "light": "Hell",
+      "dark": "Dunkel"
+    },
+    "signIn": {
+      "privacyLink": "Datenschutzhinweis lesen"
+    },
+    "menu": {
+      "open": "{name}, Einstellungen und Abmelden",
+      "openAsGuest": "{name}, Einstellungen und Board verlassen",
+      "notifications": "Mitteilungen",
+      "unread": "{count} ungelesene Mitteilung | {count} ungelesene Mitteilungen",
+      "search": "Suchen"
+    },
+    "problem": {
+      "offline": "Keine Verbindung zum Server. Prüfen Sie Ihre Netzwerkverbindung und versuchen Sie es erneut.",
+      "timed_out": "Die Antwort dauert zu lange. Versuchen Sie es gleich noch einmal.",
+      "board_closed": "Das Board wurde geschlossen, bevor alle Ihre Änderungen gespeichert waren. Deshalb wurde der Vorgang abgebrochen. Öffnen Sie das Board und beginnen Sie erneut.",
+      "unavailable": "Zukumi ist zurzeit nicht erreichbar. Versuchen Sie es in wenigen Minuten erneut.",
+      "rate_limited": "Zu viele Anfragen in kurzer Zeit. Warten Sie eine Minute und versuchen Sie es erneut.",
+      "not_found": "Dieses Board gibt es nicht, oder Sie haben keinen Zugriff.",
+      "forbidden": "Dazu fehlt Ihnen die Berechtigung.",
+      "signed_out": "Sie sind in diesem Browser nicht mehr angemeldet, oder eine andere Person hat sich angemeldet. Kopieren Sie Texte, die Sie noch nicht gesendet haben. Laden Sie dann die Seite neu.",
+      "version_mismatch": "Jemand hat das Board inzwischen geändert. Prüfen Sie den aktuellen Stand und versuchen Sie es erneut.",
+      "other": "Ein Fehler ist aufgetreten. Versuchen Sie es erneut. Wenn der Fehler bleibt, melden Sie ihn mit dieser Nummer: {id}",
+      "otherWithoutId": "Ein Fehler ist aufgetreten. Versuchen Sie es erneut.",
+      "domain_not_allowed": "Die E-Mail-Domain dieser Person ist in Ihrer Organisation nicht erlaubt."
+    },
+    "waiting": {
+      "long": "Auf einem Board warten seit mehr als 30 Tagen Ihre nicht gespeicherten Änderungen. Öffnen Sie es, um sie zu speichern oder zu verwerfen.",
+      "open": "Board öffnen"
+    },
+    "error": {
+      "pageTitle": "Diese Seite gibt es nicht",
+      "pageHint": "Prüfen Sie, ob die Adresse vollständig ist.",
+      "failedTitle": "Zukumi konnte nicht gestartet werden"
+    },
+    "people": {
+      "you": "Sie",
+      "here": "Personen auf diesem Board",
+      "more": "{count} weitere Person anwesend | {count} weitere Personen anwesend",
+      "joined": "{name} ist anwesend",
+      "follow": "{name} folgen",
+      "formerMember": "Ehemaliges Mitglied",
+      "imported": "Import",
+      "open": "{count} Person ist hier, alle anzeigen | {count} Personen sind hier, alle anzeigen",
+      "openWithOwn": "Sie: {count} Person ist hier, alle anzeigen | Sie: {count} Personen sind hier, alle anzeigen",
+      "openMany": "Sie +{rest}, {count} Personen sind hier, alle anzeigen"
+    },
+    "ended": {
+      "signIn": "Neu anmelden",
+      "soon": "Ihre Sitzung endet um {time} Uhr.",
+      "soonInRound": "Ihre Sitzung endet um {time} Uhr. Wenn Sie sich neu anmelden, sehen Sie Ihre eigenen Notizen bis zum Aufdecken nicht mehr."
+    },
+    "guest": {
+      "soon": "Ihr Zugang als Gast endet um {time} Uhr.",
+      "named": "{name} (Gast)",
+      "unnamed": "Gast"
+    }
+  },
+  "overview": {
+    "overview": {
+      "greeting": {
+        "morning": "Guten Morgen, {name}",
+        "day": "Guten Tag, {name}",
+        "evening": "Guten Abend, {name}",
+        "night": "Guten Abend, {name}"
+      },
+      "continue": "Weiterarbeiten",
+      "recent": "Zuletzt geöffnet",
+      "all": "Alle Boards",
+      "more": "Weitere Boards",
+      "newBoard": "Neues Board",
+      "creating": "Board wird erstellt",
+      "opened": "Geöffnet {time}",
+      "openedOn": "Geöffnet am {date}",
+      "neverOpened": "Neu für Sie",
+      "discardedOn": "Kommt am {date} in den Papierkorb, wenn niemand es öffnet",
+      "present": "Gerade anwesend: {names}",
+      "loading": "Ihre Boards werden geladen",
+      "emptyTitle": "Hier entsteht Ihr erstes Board",
+      "emptyHint": "Beginnen Sie mit einer leeren Fläche und einer Notiz.",
+      "emptyAction": "Board erstellen",
+      "errorTitle": "Ihre Boards konnten nicht geladen werden",
+      "shareBoard": "{board} teilen",
+      "previewEmpty": "Noch leer",
+      "openedNow": "Gerade eben geöffnet",
+      "emptyForGuests": "Hier erscheinen Boards, die andere mit Ihnen teilen.",
+      "favorites": "Favoriten",
+      "addFavorite": "{board} zu den Favoriten hinzufügen",
+      "show": "Anzeigen",
+      "showing": {
+        "all": "Alle Boards",
+        "favorites": "Favoriten",
+        "own": "Meine Boards",
+        "shared": "Mit mir geteilt"
+      },
+      "sort": "Sortieren nach",
+      "sorting": {
+        "name": "Name",
+        "visited": "Zuletzt geöffnet"
+      },
+      "noMatch": "Zu dieser Auswahl gibt es kein Board.",
+      "more_actions": "Weitere Aktionen für {board}",
+      "trashed": "„{board}“ ist im Papierkorb.",
+      "trash": "Papierkorb",
+      "copied": "„{board}“ ist fertig.",
+      "open": "Öffnen",
+      "places": "Übersicht und Teams",
+      "myOverview": "Übersicht",
+      "newTeam": "Neues Team",
+      "copying": "Kopie wird erstellt …",
+      "moving": "„{board}“ wird verschoben …",
+      "moved": "„{board}“ wurde verschoben.",
+      "fromTemplate": "Aus Vorlage starten",
+      "allFavorites": "Alle Favoriten",
+      "showMore": "Weitere Boards anzeigen",
+      "count": "{count} Board | {count} Boards",
+      "countOfMore": "Mehr als {count} Boards",
+      "filter": "Boards nach Namen filtern",
+      "found": "Boards mit „{text}“",
+      "nothingFound": "Hier hat kein Board „{text}“ im Namen.",
+      "searchContents": "Inhalte aller Boards durchsuchen",
+      "showAll": "Alle Boards anzeigen",
+      "toBoards": "Direkt zu den Boards",
+      "projectsOf": "Projekte von {team}",
+      "layout": "Ansicht",
+      "layouts": {
+        "list": "Liste",
+        "tiles": "Kacheln"
+      },
+      "pick": "Auswählen",
+      "picked": "{count} ausgewählt",
+      "pickedBoards": "Ausgewählte Boards",
+      "pickLimit": "Sie können höchstens {count} Boards auswählen.",
+      "movePicked": "Verschieben",
+      "trashPicked": "In den Papierkorb verschieben",
+      "endPicking": "Auswahl beenden",
+      "workingOn": "{count} Board wird bearbeitet | {count} Boards werden bearbeitet",
+      "progress": "{done} von {all}",
+      "movedAll": "{count} Board wurde verschoben. | {count} Boards wurden verschoben.",
+      "movedSome": "{count} von {all} Boards wurden verschoben. Die übrigen sind weiter ausgewählt.",
+      "movedUntil": "{count} von {all} Boards wurden verschoben. {reason} Die übrigen sind weiter ausgewählt.",
+      "trashedAll": "{count} Board ist im Papierkorb. | {count} Boards sind im Papierkorb.",
+      "trashedSome": "{count} von {all} Boards sind im Papierkorb. Die übrigen sind weiter ausgewählt.",
+      "trashedUntil": "{count} von {all} Boards sind im Papierkorb. {reason} Die übrigen sind weiter ausgewählt.",
+      "notRestored": "{count} Board konnte nicht wiederhergestellt werden. Es liegt im Papierkorb. | {count} Boards konnten nicht wiederhergestellt werden. Sie liegen im Papierkorb.",
+      "restoring": "{count} Board wird wiederhergestellt | {count} Boards werden wiederhergestellt"
+    },
+    "board": {
+      "untitled": "Unbenanntes Board"
+    },
+    "place": {
+      "personal": "Persönlich",
+      "sharedBy": "Geteilt von {name}",
+      "sharedWith": "Persönlich, geteilt mit {count}",
+      "team": "das Team {team}",
+      "inProject": "{team}, {project}"
+    },
+    "settingsHint": {
+      "text": "Sie können Schrift und Buttons vergrößern und den Kontrast verstärken.",
+      "open": "Barrierefreiheit"
+    }
+  },
+  "account": {
+    "menu": {
+      "help": "Hilfe",
+      "settings": "Einstellungen",
+      "switchTo": "Person wechseln",
+      "switching": "Sie werden als {name} angemeldet …",
+      "signOut": "Abmelden",
+      "signOutEverywhere": "Überall abmelden",
+      "signingOut": "Sie werden abgemeldet …",
+      "signedOutEverywhere": "Sie sind auf allen Geräten abgemeldet.",
+      "unsaved": "{count} Änderung ist noch nicht gespeichert. Wenn Sie sich jetzt abmelden, geht sie verloren. | {count} Änderungen sind noch nicht gespeichert. Wenn Sie sich jetzt abmelden, gehen sie verloren.",
+      "unsavedUnknown": "Der Browser gibt nicht an, ob auf diesem Gerät noch Änderungen auf das Speichern warten. Wenn Sie sich jetzt abmelden, gehen sie möglicherweise verloren.",
+      "notForgotten": "Einige Ihrer Daten konnten nicht aus diesem Browser entfernt werden. Um sie zu entfernen, löschen Sie in den Browsereinstellungen die Websitedaten.",
+      "stay": "Angemeldet bleiben",
+      "discard": "Verwerfen und abmelden",
+      "mySpace": "Meine Einstellungen …",
+      "administration": "Verwaltung",
+      "ownData": "Meine Daten herunterladen",
+      "ownDataComing": "Ihre Daten werden zusammengestellt …",
+      "signOutHidden": "Wenn Sie sich jetzt abmelden, sehen Sie Ihre eigenen Notizen bis zum Aufdecken nicht mehr."
+    },
+    "role": {
+      "owner": "Eigentümer",
+      "admin": "Administrator",
+      "member": "Mitglied",
+      "guest": "Gast",
+      "link_guest": "Gast"
+    },
+    "guest": {
+      "leave": "Board verlassen",
+      "leaving": "Sie verlassen das Board …",
+      "leaveHint": "Um zurückzukehren, brauchen Sie den Link. Die anderen sehen Sie dann als neue Person.",
+      "unsaved": "{count} Änderung ist noch nicht gespeichert und geht verloren. | {count} Änderungen sind noch nicht gespeichert und gehen verloren.",
+      "unsavedUnknown": "Der Browser gibt nicht an, ob auf diesem Gerät noch Änderungen auf das Speichern warten. Sie gehen möglicherweise verloren."
+    }
+  },
+  "administration": {
+    "administration": {
+      "title": "Verwaltung",
+      "pages": {
+        "accounts": "Konten",
+        "settings": "Einstellungen",
+        "audit": "Audit-Log"
+      },
+      "problem": {
+        "belongings_changed": "Jemand nutzt inzwischen andere persönliche Boards mit. Prüfen Sie die Boards und bestätigen Sie erneut.",
+        "not_found": "Dieses Konto gibt es nicht mehr.",
+        "invalid_request": "Jemand hat dieses Konto inzwischen geändert. Sie sehen jetzt den aktuellen Stand.",
+        "last_owner": "Die Organisation braucht mindestens einen Eigentümer. Machen Sie zuerst eine andere Person zum Eigentümer.",
+        "version_mismatch": "Jemand hat die Einstellungen inzwischen geändert. Ihre Eingaben sind noch da, aber nicht gespeichert. Prüfen Sie sie und speichern Sie erneut.",
+        "domain_not_allowed": "Die E-Mail-Domain dieser Person ist nicht erlaubt. Ergänzen Sie sie zuerst in den Einstellungen unter „Erlaubte Domains“."
+      },
+      "accounts": {
+        "search": "Nach Name oder E-Mail-Adresse suchen",
+        "count": "{count} Konto | {count} Konten",
+        "noMatch": "Kein Konto gefunden",
+        "loading": "Konten werden geladen",
+        "failed": "Die Konten konnten nicht geladen werden",
+        "noEmail": "Keine E-Mail-Adresse",
+        "blockedForLong": "{count} Konto ist seit über 12 Monaten gesperrt. Entscheiden Sie, ob es noch gebraucht wird. | {count} Konten sind seit über 12 Monaten gesperrt. Entscheiden Sie, ob sie noch gebraucht werden."
+      },
+      "state": {
+        "active": "Aktiv",
+        "blocked": "Gesperrt",
+        "blockedForLong": "Seit über 12 Monaten gesperrt",
+        "deleting": "Gesperrt, wird am {time} endgültig gelöscht",
+        "deletionPaused": "Gesperrt, Löschen angeordnet"
+      },
+      "account": {
+        "own": "Das ist Ihr eigenes Konto. Ändern kann es nur ein anderer Eigentümer oder Administrator.",
+        "owner": "Das Konto eines Eigentümers können nur Eigentümer ändern.",
+        "role": "Rolle",
+        "access": "Anmeldung",
+        "blockHint": "Beendet alle Sitzungen und schließt offene Boards innerhalb von 5 Sekunden. Gelöscht wird nichts.",
+        "block": "Konto sperren",
+        "unblockHint": "Die Person kann sich wieder anmelden und hat denselben Zugriff wie zuvor.",
+        "unblock": "Konto entsperren",
+        "data": "Personenbezogene Daten",
+        "dataHint": "Die Datei enthält, was über diese Person gespeichert ist. Es fehlt, was nur die Person selbst sehen darf, zum Beispiel Namen persönlicher Boards. Die Datei nennt, was fehlt. Das Audit-Log hält den Download fest.",
+        "download": "Daten herunterladen"
+      },
+      "boards": {
+        "title": "Teams und persönliche Boards",
+        "loading": "Boards werden geladen",
+        "failed": "Die Boards konnten nicht geladen werden.",
+        "none": "Keine persönlichen Boards.",
+        "count": "{count} persönliches Board. Name und Inhalt bleiben für Sie verborgen. | {count} persönliche Boards. Namen und Inhalte bleiben für Sie verborgen.",
+        "shared": "{count} davon nutzen auch andere. | {count} davon nutzen auch andere.",
+        "blockFirst": "Um etwas zu übergeben, sperren Sie zuerst das Konto.",
+        "usedBy": "Genutzt von {names}",
+        "usedByIn": "Genutzt von {names}, zuletzt im {month}",
+        "newOwner": "Neuer Eigentümer",
+        "choose": "Person auswählen",
+        "handOver": "Übergeben",
+        "handedOver": "{name} ist jetzt Eigentümer.",
+        "team": "Team {team}, ohne weiteren Eigentümer"
+      },
+      "deletion": {
+        "title": "Konto löschen",
+        "start": "Konto löschen",
+        "goes": "Gelöscht werden Name, E-Mail-Adresse, Einstellungen, Mitteilungen und alle persönlichen Boards.",
+        "boards": "{count} persönliches Board geht endgültig verloren. | {count} persönliche Boards gehen endgültig verloren.",
+        "shared": "{count} persönliches Board nutzen auch andere. Sie verlieren den Zugriff, wenn Sie es nicht vorher übergeben. | {count} persönliche Boards nutzen auch andere. Sie verlieren den Zugriff, wenn Sie die Boards nicht vorher übergeben.",
+        "stays": "Beiträge auf gemeinsamen Boards bleiben mit dem Zusatz „Ehemaliges Mitglied“. Der Name kann in Texten anderer stehen bleiben, in Backups bis zum Ende ihrer Frist.",
+        "sharedToo": "Auch das gemeinsam genutzte Board löschen | Auch die {count} gemeinsam genutzten Boards löschen",
+        "when": "Das Konto wird sofort gesperrt. Bis {time} können Sie das Löschen zurücknehmen. Danach ist es endgültig.",
+        "confirm": "Konto jetzt löschen",
+        "until": "Bis {time} können Sie das Löschen zurücknehmen. Das Konto bleibt danach gesperrt.",
+        "paused": "Das Löschen ist angeordnet, wird zurzeit aber nicht ausgeführt. Sie können es jederzeit zurücknehmen. Das Konto bleibt danach gesperrt.",
+        "cancel": "Löschen zurücknehmen",
+        "teams": "{count} Team hat keinen weiteren Eigentümer. Übergeben Sie es zuerst, sonst lässt sich das Konto nicht löschen. | {count} Teams haben keinen weiteren Eigentümer. Übergeben Sie sie zuerst, sonst lässt sich das Konto nicht löschen."
+      },
+      "settings": {
+        "loading": "Einstellungen werden geladen",
+        "failed": "Die Einstellungen konnten nicht geladen werden",
+        "groups": {
+          "general": "Allgemein",
+          "access": "Gäste und Links",
+          "retention": "Aufbewahrung",
+          "quotas": "Kontingente"
+        },
+        "save": "Änderungen speichern",
+        "discard": "Änderungen verwerfen",
+        "changed": "{count} Änderung ist noch nicht gespeichert. | {count} Änderungen sind noch nicht gespeichert.",
+        "saved": "Einstellungen gespeichert. Sie gelten innerhalb von 5 Sekunden.",
+        "range": "Geben Sie eine ganze Zahl von {min} bis {max} ein.",
+        "invalidName": "Geben Sie einen Namen mit höchstens 60 Zeichen ein.",
+        "invalidDomains": "Geben Sie je Zeile eine Domain ein, zum Beispiel example.org.",
+        "name": {
+          "label": "Name der Organisation",
+          "hint": "Alle Personen mit Konto sehen diesen Namen in ihrem Menü."
+        },
+        "defaultLanguage": {
+          "label": "Voreingestellte Sprache",
+          "hint": "Gilt für Personen, die keine Sprache gewählt haben und deren Browsersprache Zukumi nicht anbietet."
+        },
+        "allowedDomains": {
+          "label": "Erlaubte Domains",
+          "hint": "Neuen Zugriff bekommen nur Personen mit einer E-Mail-Adresse dieser Domains. Das gilt für Einladungen, Teams, Links und Gäste, die Mitglied werden. Wer schon Zugriff hat, behält ihn. Für Gäste ohne Konto und für die Anmeldung gilt die Liste nicht. Ohne Eintrag ist jede Domain erlaubt. Eine Domain je Zeile."
+        },
+        "allowsGuests": {
+          "label": "Gäste ohne Konto",
+          "hint": "Wenn Sie das ausschalten, verlieren Gäste sofort den Zugriff auf alle Boards, und Links führen zur Anmeldung."
+        },
+        "highestLinkRight": {
+          "label": "Höchste Berechtigung für Links",
+          "hint": "Links mit einer höheren Berechtigung werden auf diese herabgesetzt."
+        },
+        "longestLinkDays": {
+          "label": "Längste Gültigkeit von Links in Tagen",
+          "hint": "Neue Links können nicht länger gültig sein."
+        },
+        "retention": {
+          "trashDays": {
+            "label": "Boards im Papierkorb, in Tagen",
+            "hint": "Danach werden Boards mit allen Versionen und Bildern endgültig gelöscht."
+          },
+          "deletedObjectDays": {
+            "label": "Gelöschte Objekte und Kommentare, in Tagen",
+            "hint": "Danach kann sie niemand mehr wiederherstellen."
+          },
+          "automaticVersionDays": {
+            "label": "Automatische Versionen, in Tagen",
+            "hint": "Danach werden automatische Versionen gelöscht. Benannte Versionen bleiben."
+          }
+        },
+        "quotas": {
+          "boardObjects": {
+            "label": "Objekte je Board",
+            "hint": "Ein volles Board nimmt keine neuen Objekte an. Ansehen und Löschen gehen weiter."
+          },
+          "boardMegabytes": {
+            "label": "Bilder je Board, in Megabyte",
+            "hint": "Darüber nimmt ein Board keine neuen Bilder an."
+          },
+          "organizationMegabytes": {
+            "label": "Bilder der gesamten Organisation, in Megabyte",
+            "hint": "Darüber nimmt kein Board neue Bilder an."
+          }
+        },
+        "longerLinks": "{count} Link ist noch länger gültig, als diese Einstellung erlaubt. Er gilt bis zu seinem Ablauf oder bis ihn jemand widerruft. | {count} Links sind noch länger gültig, als diese Einstellung erlaubt. Sie gelten bis zu ihrem Ablauf oder bis sie jemand widerruft.",
+        "outside": "{count} Person mit Konto hat eine andere Domain. Sie behält ihren Zugriff, bekommt aber keinen neuen. | {count} Personen mit Konto haben eine andere Domain. Sie behalten ihren Zugriff, bekommen aber keinen neuen.",
+        "saveAnyway": "Trotzdem speichern"
+      },
+      "audit": {
+        "hint": "Anmeldungen bleiben höchstens 90 Tage gespeichert, alles andere höchstens 12 Monate. Auch jedes Öffnen und Nachladen dieses Logs wird festgehalten.",
+        "filterAction": "Vorgang",
+        "allActions": "Alle Vorgänge",
+        "filterActor": "Person",
+        "everybody": "Alle Personen",
+        "search": "Nach Namen suchen",
+        "noPerson": "Keine Person gefunden",
+        "list": "Einträge, neueste zuerst",
+        "loading": "Einträge werden geladen",
+        "empty": "Keine passenden Einträge",
+        "more": "Ältere Einträge laden",
+        "by": "Von {name}",
+        "nobody": "Niemand war angemeldet",
+        "former": "Ehemaliges Mitglied",
+        "unknown": "unbekannt",
+        "target": "{type}: {name}",
+        "change": "{before} → {after}",
+        "setting": "{setting}: {value}",
+        "notRecorded": "Wert nicht festgehalten",
+        "on": "An",
+        "off": "Aus",
+        "noAccess": "Kein Zugriff",
+        "boardLink": "Link zum Board",
+        "personalLink": "Link zu einem persönlichen Board",
+        "personalBoard": "Persönliches Board",
+        "targets": {
+          "account": "Konto",
+          "team": "Team",
+          "project": "Projekt",
+          "board": "Board",
+          "link": "Link",
+          "organization": "Organisation",
+          "audit_log": "Audit-Log",
+          "version": "Version",
+          "guest": "Gast",
+          "template": "Vorlage"
+        },
+        "action": {
+          "sign_in": "Angemeldet",
+          "sign_in_failed": "Anmeldung fehlgeschlagen",
+          "account": {
+            "blocked": "Konto gesperrt",
+            "unblocked": "Konto entsperrt",
+            "role_changed": "Rolle geändert",
+            "deletion_ordered": "Löschen des Kontos angeordnet",
+            "deletion_cancelled": "Löschen des Kontos zurückgenommen",
+            "deleted": "Konto gelöscht",
+            "data_exported": "Personenbezogene Daten heruntergeladen"
+          },
+          "team": {
+            "created": "Team angelegt",
+            "deleted": "Team gelöscht",
+            "member_changed": "Teammitglied geändert",
+            "rights_removed": "Rechte innerhalb eines Teams entfernt"
+          },
+          "project": {
+            "access_changed": "Zugriff auf ein Projekt geändert",
+            "deleted": "Projekt gelöscht"
+          },
+          "board": {
+            "access_changed": "Zugriff auf ein Board geändert",
+            "default_changed": "Standardzugriff eines Boards geändert",
+            "place_changed": "Board verschoben",
+            "owner_changed": "Board übergeben",
+            "erased": "Board endgültig gelöscht",
+            "objects_erased": "Objekte endgültig gelöscht",
+            "version_deleted": "Version eines Boards gelöscht",
+            "guest_removed": "Gast von einem Board entfernt",
+            "export_changed": "Exportrecht eines Boards geändert",
+            "opened_with_reason": "Board durch die Verwaltung geöffnet"
+          },
+          "template": {
+            "deleted": "Vorlage gelöscht"
+          },
+          "link": {
+            "created": "Link erstellt",
+            "revoked": "Link widerrufen",
+            "replaced": "Link ersetzt"
+          },
+          "invitation": {
+            "created": "Einladung erstellt"
+          },
+          "organization": {
+            "changed": "Einstellung geändert"
+          },
+          "audit_log": {
+            "read": "Audit-Log geöffnet"
+          }
+        },
+        "about": "Betrifft {name}",
+        "nothing": "Nichts",
+        "ended": "{target}, vorher: {right}"
+      },
+      "usage": {
+        "share": "Bilder belegen {used} von {limit} Megabyte.",
+        "nearly_full": "Die Organisation hat bald keinen Platz mehr für neue Bilder. Löschen Sie Boards oder Bilder, die niemand mehr braucht.",
+        "full": "Die Organisation hat keinen Platz mehr für neue Bilder. Ansehen und Löschen gehen weiter.",
+        "failed": "Der belegte Speicher konnte nicht geladen werden."
+      },
+      "links": {
+        "title": "Links auf Boards anderer",
+        "also": "Auch {count} Link widerrufen, den diese Person auf Boards anderer erstellt hat | Auch {count} Links widerrufen, die diese Person auf Boards anderer erstellt hat",
+        "left": "{count} Link dieser Person auf Boards anderer ist noch gültig. | {count} Links dieser Person auf Boards anderer sind noch gültig.",
+        "hint": "Wer über einen solchen Link beigetreten ist, verliert sofort den Zugriff.",
+        "revoke": "Links widerrufen"
+      }
+    }
+  },
+  "board": {
+    "board": {
+      "loading": "Das Board wird geladen",
+      "name": "Name des Boards",
+      "canvas": "Zeichenfläche. Mit Tab wechseln Sie zwischen Objekten, mit der Eingabetaste bearbeiten Sie den Text. F6 führt zu den Werkzeugen.",
+      "total": "{count} Objekt auf dem Board | {count} Objekte auf dem Board",
+      "viewOnly": "Sie können dieses Board nur ansehen. Fragen Sie {name} nach Bearbeitungsrechten.",
+      "commentOnly": "Sie können dieses Board ansehen und kommentieren. Fragen Sie {name} nach Bearbeitungsrechten.",
+      "backToContent": "Zurück zum Inhalt",
+      "graphicsRestoring": "Die Zeichenfläche wird wiederhergestellt.",
+      "graphicsMissing": "Dieser Browser kann die Zeichenfläche nicht anzeigen. Das Board ist deshalb als Liste geöffnet. Aktualisieren Sie den Browser oder verwenden Sie Chrome, Edge, Firefox oder Safari.",
+      "describe": {
+        "note": "Notiz, {color}: {text}",
+        "text": "Text: {text}",
+        "shape": "{variant}: {text}",
+        "empty": "leer",
+        "connector": "Verbinder: {text}",
+        "frame": "Rahmen: {text}",
+        "other": "{kind}: {text}",
+        "labelled": "Notiz, {color}: {text}. Schlagworte: {labels}",
+        "by": "{object}. Verfasser: {name}",
+        "locked": "{object}. Gesperrt",
+        "protected": "{object}. Geschützt",
+        "veiled": "{object}. Inhalt verborgen",
+        "stack": "Stapel mit {count} Notiz, oben: {text} | Stapel mit {count} Notizen, oben: {text}",
+        "figure": "Figur von {name}",
+        "unnamedFigure": "Figur ohne Namen",
+        "away": "nicht da",
+        "assigned": "{object}, zuständig: {name}"
+      },
+      "invitation": "Leeres Board. Schreiben Sie los, oder drücken Sie Tab für weitere Möglichkeiten.",
+      "language": "Sprache des Boards",
+      "more": "Mehr",
+      "visitWaits": "Auf diesem Board läuft gerade Inkognito. Sie besuchen es für die Verwaltung und können nach dem Aufdecken wieder bearbeiten.",
+      "savesItself": "Das Board wird automatisch gespeichert.",
+      "exportRefused": "Das Board wird automatisch gespeichert. Exportieren ist hier nicht erlaubt.",
+      "printRefused": "Drucken ist hier nicht erlaubt.",
+      "printHint": "Zum Drucken öffnen Sie auf dem Board „Mehr“, dann „Export und Dateien“ und „Drucken“.",
+      "pointers": {
+        "hide": "Zeiger der anderen ausblenden",
+        "show": "Zeiger der anderen anzeigen",
+        "hidden": "Die Zeiger der anderen sind ausgeblendet.",
+        "shown": "Die Zeiger der anderen sind eingeblendet."
+      }
+    },
+    "share": {
+      "button": "Teilen"
+    },
+    "color": {
+      "straw": "Stroh",
+      "salmon": "Lachs",
+      "mint": "Minze",
+      "sky": "Himmel",
+      "lilac": "Flieder",
+      "sand": "Sand",
+      "mist": "Nebel",
+      "white": "Weiß",
+      "yellow": "Gelb",
+      "none": "Keine",
+      "ink": "Tinte",
+      "brick": "Ziegel",
+      "amber": "Bernstein",
+      "green": "Grün",
+      "petrol": "Petrol",
+      "blue": "Blau",
+      "violet": "Violett",
+      "grey": "Grau"
+    },
+    "kind": {
+      "note": "Notiz",
+      "text": "Text",
+      "shape": "Form",
+      "connector": "Verbinder",
+      "frame": "Rahmen",
+      "stroke": "Strich",
+      "image": "Bild",
+      "table": "Tabelle",
+      "card": "Karte",
+      "kanban": "Kanban-Board",
+      "mindmap_node": "Mindmap-Punkt",
+      "sticker": "Sticker",
+      "link_card": "Link-Karte",
+      "lanes": "Swimlanes",
+      "stack": "Stapel",
+      "person_figure": "Figur",
+      "hidden_sheet": "Verdeckte Notiz",
+      "pad": "Notizblock"
+    },
+    "variant": {
+      "rectangle": "Rechteck",
+      "ellipse": "Ellipse",
+      "diamond": "Raute",
+      "rounded_rectangle": "Abgerundetes Rechteck",
+      "triangle": "Dreieck",
+      "parallelogram": "Parallelogramm",
+      "trapezoid": "Trapez",
+      "pentagon": "Fünfeck",
+      "hexagon": "Sechseck",
+      "octagon": "Achteck",
+      "star": "Stern",
+      "arrow": "Pfeil",
+      "process": "Prozessschritt",
+      "speech_bubble": "Sprechblase",
+      "cylinder": "Zylinder"
+    },
+    "ended": {
+      "unsentHint": "Sie haben einen angefangenen Kommentar. Senden oder kopieren Sie ihn, bevor Sie neu laden."
+    },
+    "saving": {
+      "saved": "Gespeichert",
+      "saving": "Wird gespeichert",
+      "offline": "Offline, {count} Objekt noch nicht gespeichert | Offline, {count} Objekte noch nicht gespeichert",
+      "reconnecting": "Verbindung wird wiederhergestellt",
+      "holdingBack": "Es geht weiter, sobald Ihre Änderungen gespeichert sind.",
+      "attention": "Etwas wurde nicht gespeichert",
+      "open": "Nicht gespeicherte Änderungen anzeigen",
+      "title": "Nicht gespeicherte Änderungen",
+      "keptTitle": "Gesicherte Texte",
+      "cause": {
+        "deleted": "Jemand hat diese Notiz gelöscht. Ihr Text ist gesichert.",
+        "text_replaced": "Jemand hat diesen Text ersetzt. Ihre Fassung ist gesichert.",
+        "changed": "Jemand hat diesen Text inzwischen geändert. Ihre Fassung ist gesichert.",
+        "forbidden": "Ihnen fehlt die Berechtigung, dieses Board zu bearbeiten. Ihr Text ist gesichert.",
+        "limit_reached": "Der Text ist zu lang oder das Board hat die maximale Größe erreicht. Ihr Text ist gesichert.",
+        "protected": "Dieses Objekt ist geschützt. Ihr Text ist gesichert.",
+        "locked_by_round": "Bis zum Aufdecken lässt sich dieser Bereich nicht ändern. Ihr Text ist gesichert.",
+        "too_late": "Diese Notiz lässt sich nicht mehr hinzufügen, weil das Aufdecken mehr als 24 Stunden zurückliegt. Ihr Text ist gesichert. Wenn Sie ihn einfügen, steht Ihr Name an der neuen Notiz.",
+        "technical": "Der Server konnte diesen Text wegen eines technischen Fehlers nicht verarbeiten. Ihr Text ist gesichert."
+      },
+      "insert": "Als neue Notiz einfügen",
+      "discard": "Verwerfen",
+      "overruled": "{count} Ihrer Änderungen wurde durch eine neuere ersetzt | {count} Ihrer Änderungen wurden durch neuere ersetzt",
+      "overruledHint": "Andere haben dieselben Objekte später geändert. Das Board zeigt deren Stand.",
+      "show": "Auf dem Board anzeigen",
+      "understood": "Verstanden",
+      "undecidedTitle": "Ältere Änderungen",
+      "undecidedHint": "Diese Änderungen sind zu alt, um sie automatisch zu speichern. Entscheiden Sie, was damit geschehen soll.",
+      "adopt": "Übernehmen",
+      "when": "Vom {date}",
+      "storage": "Dieser Browser kann Änderungen nicht zwischenspeichern. Schließen Sie die Seite erst, wenn alles gespeichert ist.",
+      "rejected": {
+        "forbidden": "Ihnen fehlt die Berechtigung, dieses Board zu bearbeiten.",
+        "limit_reached": "Dieses Board hat die maximale Größe erreicht. Sie können weiter lesen und löschen.",
+        "protected": "Dieses Objekt ist geschützt. Ihre Änderung wurde rückgängig gemacht.",
+        "locked_by_round": "Bis zum Aufdecken lässt sich dieser Bereich nicht ändern. Ihre Änderung wurde rückgängig gemacht.",
+        "other": "Eine Änderung konnte wegen eines technischen Fehlers nicht gespeichert werden und wurde rückgängig gemacht."
+      },
+      "disconnected": "Offline"
+    },
+    "tools": {
+      "label": "Werkzeuge",
+      "kept": "{tool} bleibt ausgewählt",
+      "undo": "Rückgängig",
+      "redo": "Wiederholen",
+      "help": "Tastenkürzel",
+      "place": "Werkzeugleiste verschieben",
+      "at": {
+        "bottom": "Unten",
+        "left": "Links",
+        "right": "Rechts",
+        "top": "Oben"
+      },
+      "all": "Alle Werkzeuge",
+      "pad": "Notizblock"
+    },
+    "note": {
+      "color": "Farbe",
+      "format": "Format",
+      "normal": "Quadratisch",
+      "wide": "Breit",
+      "size": "Größe",
+      "small": "Klein",
+      "medium": "Mittel",
+      "large": "Groß"
+    },
+    "shape": {
+      "choose": "Form auswählen"
+    },
+    "selection": {
+      "lock": "Sperren",
+      "unlock": "Entsperren",
+      "clipboardRefused": "Der Browser erlaubt hier keinen Zugriff auf die Zwischenablage. Verwenden Sie zum Kopieren und Einfügen die Tastenkürzel.",
+      "protect": "Schützen",
+      "unprotect": "Schutz aufheben",
+      "holdsProtected": "Das bleibt hier, weil es Geschütztes enthält. Verschieben und löschen dürfen es nur Personen mit vollem Zugriff.",
+      "holdsHidden": "Das bleibt hier, weil ein Rahmen mit verborgenem Inhalt darin liegt. Zeigen Sie ihn zuerst an."
+    },
+    "zoom": {
+      "label": "Ansicht",
+      "in": "Vergrößern",
+      "out": "Verkleinern",
+      "all": "Alles anzeigen",
+      "menu": "Zoom {percent}, weitere Optionen",
+      "hundred": "100 %",
+      "selection": "Auswahl anzeigen",
+      "setStart": "Als Startansicht festlegen",
+      "removeStart": "Startansicht aufheben",
+      "wheel": "Mit dem Mausrad zoomen",
+      "wheelHint": "Das gilt auch für zwei Finger auf dem Trackpad.",
+      "paper": "3D-Notizen",
+      "map": "Übersichtskarte"
+    },
+    "done": {
+      "startSet": "Wer das Board zum ersten Mal öffnet, beginnt jetzt hier.",
+      "startRemoved": "Wer das Board zum ersten Mal öffnet, sieht wieder den ganzen Inhalt.",
+      "undoNothing": "Keine Änderung zum Rückgängigmachen.",
+      "redoNothing": "Keine Änderung zum Wiederholen.",
+      "deleted": "{count} Objekt gelöscht. | {count} Objekte gelöscht.",
+      "added": "{kind} erstellt.",
+      "addedNextTo": "{kind} erstellt, neben „{text}“.",
+      "changed": "{count} Objekt geändert. | {count} Objekte geändert.",
+      "kept": "Jemand anderes hat Ihr Objekt bearbeitet. Es bleibt deshalb bestehen. | Jemand anderes hat {count} Ihrer Objekte bearbeitet. Sie bleiben deshalb bestehen.",
+      "others": "Andere haben {count} Objekt geändert. | Andere haben {count} Objekte geändert.",
+      "severalAdded": "{count} Objekt erstellt. | {count} Objekte erstellt.",
+      "locked": "{count} Objekt gesperrt. | {count} Objekte gesperrt.",
+      "unlocked": "{count} Objekt entsperrt. | {count} Objekte entsperrt.",
+      "protected": "{count} Objekt geschützt. Nur Personen mit vollem Zugriff können es ändern. | {count} Objekte geschützt. Nur Personen mit vollem Zugriff können sie ändern.",
+      "unprotected": "Schutz von {count} Objekt aufgehoben. | Schutz von {count} Objekten aufgehoben."
+    },
+    "keys": {
+      "control": "Strg",
+      "shift": "Umschalt",
+      "delete": "Entf",
+      "backspace": "Rücktaste",
+      "enter": "Eingabe",
+      "tab": "Tab",
+      "escape": "Esc",
+      "space": "Leertaste",
+      "alt": "Alt",
+      "command": "Befehl",
+      "option": "Wahltaste",
+      "pageUp": "Bild auf",
+      "pageDown": "Bild ab",
+      "arrowUp": "Pfeil nach oben",
+      "arrowDown": "Pfeil nach unten",
+      "arrowLeft": "Pfeil nach links",
+      "arrowRight": "Pfeil nach rechts"
+    },
+    "writing": {
+      "next": "Nächste Notiz",
+      "ticked": "Erledigt",
+      "unticked": "Offen",
+      "notLoaded": "Das Schreibfeld konnte nicht geladen werden. Ihr Text steht noch da.",
+      "stillNotLoaded": "Das Schreibfeld fehlt weiterhin. Kopieren Sie Ihren Text und laden Sie die Seite dann neu."
+    },
+    "commands": {
+      "select": "Auswählen",
+      "hand": "Hand",
+      "note": "Notiz",
+      "text": "Text",
+      "shape": "Form",
+      "rectangle": "Rechteck",
+      "ellipse": "Ellipse",
+      "pen": "Stift",
+      "marker": "Marker",
+      "eraser": "Radierer",
+      "comment": "Kommentar",
+      "report": "Inhalt melden …",
+      "undo": "Rückgängig",
+      "redo": "Wiederholen",
+      "zoom_in": "Vergrößern",
+      "zoom_out": "Verkleinern",
+      "connector": "Verbinder",
+      "frame": "Rahmen",
+      "outline": "Als Liste öffnen"
+    },
+    "levelHint": {
+      "text": "Eine höhere Stufe zeigt diese Befehle direkt an.",
+      "show": "Stufen anzeigen"
+    },
+    "boardSearch": {
+      "title": "Auf dem Board suchen",
+      "replaced": "{count} Treffer ersetzt. | {count} Treffer ersetzt.",
+      "partly": "{count} Treffer ersetzt, {left} unverändert.",
+      "notReplaced": "Es wurde nichts ersetzt. {reason}"
+    },
+    "link": {
+      "copied": "Der Link ist kopiert. Er öffnet das Board bei diesem Objekt.",
+      "gone": "Dieses Objekt gibt es nicht mehr.",
+      "shown": "Der Browser erlaubt hier kein Kopieren. Das ist der Link: {address}"
+    },
+    "frames": {
+      "label": "Rahmen"
+    },
+    "toolset": {
+      "write": "Schreiben",
+      "draw": "Zeichnen",
+      "facilitate": "Moderieren",
+      "present": "Zeigen"
+    },
+    "outline": {
+      "title": "Liste"
+    },
+    "comments": {
+      "title": "Kommentare",
+      "unread": "{count} ungelesen | {count} ungelesen"
+    },
+    "insert": {
+      "more": "Mehr einfügen",
+      "template": "Vorlage wählen",
+      "list": "Liste einfügen",
+      "templateDone": "„{name}“ liegt jetzt auf dem Board.",
+      "templateWithAgenda": "„{name}“ liegt jetzt auf dem Board. Den Ablauf finden Sie im Menü „Workshop“."
+    },
+    "picture": {
+      "refused": {
+        "unsupported": "Zukumi kann diese Datei nicht lesen. Möglich sind PNG, JPEG, GIF, WebP, AVIF und SVG. Speichern Sie HEIC-Bilder vorher als JPEG.",
+        "unreadable": "Dieses Bild lässt sich nicht öffnen. Vielleicht ist die Datei beschädigt.",
+        "too_large": "Dieses Bild ist zu groß. Verkleinern Sie es, und versuchen Sie es erneut."
+      },
+      "storage": "Dieser Browser kann Bilder nicht zwischenspeichern. Schließen Sie die Seite erst, wenn alle Bilder hochgeladen sind.",
+      "noWords": "ohne Alternativtext",
+      "missing": "{count} Bild konnte nicht kopiert werden. | {count} Bilder konnten nicht kopiert werden.",
+      "gone": "Ein Bild ist nicht mehr gespeichert und fehlt deshalb auf dem Board. Fügen Sie es erneut ein."
+    },
+    "kanban": {
+      "todo": "Offen",
+      "doing": "In Arbeit",
+      "finished": "Erledigt"
+    },
+    "rounds": {
+      "openStays": "Inkognito hat begonnen. Ihre letzte Notiz bleibt für alle sichtbar, Sie schreiben in einer verdeckten weiter.",
+      "overtaken": "Inkognito hatte schon begonnen. {count} Ihrer Notizen ist jetzt verdeckt. | Inkognito hatte schon begonnen. {count} Ihrer Notizen sind jetzt verdeckt.",
+      "placesHidden": "Zeiger und Namen sind für alle ausgeblendet, bis Inkognito ausgeschaltet wird.",
+      "shown": "{count} Notiz wurde aufgedeckt. | {count} Notizen wurden aufgedeckt.",
+      "show": "Anzeigen"
+    }
+  },
+  "boardParts": {
+    "board": {
+      "rename": "Board umbenennen",
+      "renamed": "Das Board heißt jetzt „{name}“.",
+      "languageHint": "Die Sprache bestimmt Rechtschreibprüfung und Silbentrennung. Zeilen können danach anders umbrechen, der Text selbst bleibt unverändert.",
+      "menu": {
+        "versions": "Versionen",
+        "deleted": "Gelöschte Objekte",
+        "events": "Verlauf",
+        "template": "Als Vorlage speichern …",
+        "file": "Board-Datei sichern oder einfügen …",
+        "board": "Board",
+        "view": "Ansicht",
+        "past": "Versionen und Verlauf",
+        "files": "Export und Dateien",
+        "new": "Neues Board",
+        "duplicate": "Duplizieren …",
+        "move": "Verschieben nach …",
+        "favorite": "Zu Favoriten hinzufügen",
+        "unfavorite": "Aus Favoriten entfernen",
+        "favorited": "Das Board gehört jetzt zu Ihren Favoriten.",
+        "unfavorited": "Das Board gehört nicht mehr zu Ihren Favoriten.",
+        "details": "Details …",
+        "showComments": "Kommentare anzeigen",
+        "commentsShown": "Die Kommentare sind eingeblendet.",
+        "commentsHidden": "Die Kommentare sind ausgeblendet.",
+        "pointers": "Zeiger der anderen anzeigen",
+        "grid": "Am Raster einrasten",
+        "gridOn": "Objekte rasten am Raster ein.",
+        "gridOff": "Objekte rasten nicht mehr am Raster ein.",
+        "fullScreen": "Vollbild",
+        "fullScreenRefused": "Der Browser erlaubt hier kein Vollbild.",
+        "mySpace": "Meine Einstellungen",
+        "settings": "Einstellungen des Boards …"
+      }
+    },
+    "ended": {
+      "accessTitle": "Sie haben keinen Zugriff mehr auf dieses Board.",
+      "accessHint": "Wenden Sie sich an {name}, wenn Sie das Board weiter benötigen.",
+      "signedOutTitle": "Ihre Sitzung ist abgelaufen.",
+      "signedOutHint": "Ihre Änderungen sind auf diesem Gerät gesichert. Sie werden gespeichert, sobald Sie sich wieder anmelden.",
+      "versionTitle": "Eine neue Version von Zukumi ist verfügbar.",
+      "versionHint": "Ihre Änderungen bleiben erhalten.",
+      "load": "Jetzt aktualisieren",
+      "tabsTitle": "Dieses Board ist zu oft geöffnet.",
+      "tabsHint": "Schließen Sie es in einem anderen Tab oder auf einem anderen Gerät. Versuchen Sie es dann erneut.",
+      "fullTitle": "Auf diesem Board ist gerade kein Platz mehr frei.",
+      "fullHint": "Es sind schon {count} Gäste da. Versuchen Sie es in einigen Minuten erneut.",
+      "visitTitle": "Ihr Besuch ist beendet.",
+      "visitHint": "Der Zugriff mit einem Grund gilt 60 Minuten. Um weiterzumachen, geben Sie erneut einen Grund an.",
+      "visitAgain": "Grund erneut angeben"
+    },
+    "tools": {
+      "options": "Einstellungen für {tool}",
+      "connector": "Verbinder",
+      "frame": "Rahmen",
+      "stroke": "Stift",
+      "image": "Bild",
+      "table": "Tabelle",
+      "card": "Karte",
+      "kanban": "Kanban-Board",
+      "mindmap_node": "Mindmap",
+      "sticker": "Sticker",
+      "link_card": "Link-Karte",
+      "lanes": "Swimlanes",
+      "template": "Vorlage"
+    },
+    "text": {
+      "size": "Schriftgröße",
+      "color": "Schriftfarbe",
+      "small": "Klein",
+      "medium": "Mittel",
+      "large": "Groß",
+      "sizeNow": "Schriftgröße: {size}"
+    },
+    "shape": {
+      "fill": "Füllung",
+      "stroke": "Rand",
+      "strokeWidth": "Linienstärke",
+      "strokeStyle": "Linienart",
+      "solid": "Durchgezogen",
+      "dashed": "Gestrichelt",
+      "dotted": "Gepunktet",
+      "opacity": "Deckkraft",
+      "align": "Textausrichtung",
+      "start": "Linksbündig",
+      "center": "Zentriert",
+      "end": "Rechtsbündig",
+      "recent": "Zuletzt verwendet",
+      "all": "Alle Formen",
+      "connectors": "Verbinder",
+      "change": "Form ändern",
+      "horizontal": "Waagerecht",
+      "vertical": "Senkrecht",
+      "top": "Oben",
+      "middle": "Mittig",
+      "bottom": "Unten"
+    },
+    "selection": {
+      "label": "Ausgewählte Objekte",
+      "count": "{count} Objekt ausgewählt | {count} Objekte ausgewählt",
+      "more": "Mehr",
+      "edit": "Bearbeiten",
+      "delete": "Löschen",
+      "locked": "Gesperrt",
+      "severalHint": "Wählen Sie die Objekte nacheinander aus.",
+      "severalDone": "Fertig",
+      "protected": "Geschützt",
+      "onlyFull": "Geschützt. Ändern dürfen das nur Personen mit vollem Zugriff.",
+      "anchored": "Enthält Geschütztes",
+      "veiled": "Inhalt verborgen",
+      "hide": "Für andere verbergen …",
+      "show": "Für alle anzeigen …"
+    },
+    "move": {
+      "title": "Objekt verschieben",
+      "goal": "Ziel",
+      "to": {
+        "frame": "In einen Rahmen",
+        "object": "Neben einem Objekt",
+        "position": "Position"
+      },
+      "target": "Zielobjekt",
+      "side": "Seite",
+      "right": "Rechts daneben",
+      "below": "Darunter",
+      "left": "Links daneben",
+      "above": "Darüber",
+      "confirm": "Verschieben",
+      "x": "X (linke Kante)",
+      "y": "Y (obere Kante)",
+      "search": "Nach Text suchen",
+      "object": "{kind}: {text}"
+    },
+    "zoom": {
+      "mapHint": "Übersichtskarte des Boards. Klicken oder ziehen Sie darin, um die Ansicht zu verschieben."
+    },
+    "shortcuts": {
+      "title": "Tastenkürzel",
+      "or": "oder",
+      "arrows": "Auswahl oder Ansicht bewegen, mit Umschalt in größeren Schritten",
+      "topics": "In einer Mindmap zum nächsten Punkt wechseln",
+      "space": "Fokussiertes Objekt auswählen, gedrückt halten für die Hand",
+      "room": "Platz schaffen: gedrückt halten und ziehen",
+      "straight": "Gerade Linie in 45°-Schritten: beim Zeichnen gedrückt halten",
+      "exact": "Ohne Einrasten: beim Ziehen gedrückt halten",
+      "singleOff": "Tastenkürzel mit einzelnen Buchstaben sind in Ihren Einstellungen ausgeschaltet.",
+      "section": {
+        "tools": "Werkzeuge",
+        "edit": "Bearbeiten",
+        "view": "Ansicht",
+        "navigation": "Navigation",
+        "text": "Text"
+      },
+      "change": "Tastenkürzel anpassen"
+    },
+    "writing": {
+      "done": "Fertig"
+    },
+    "guest": {
+      "endedHint": "Der Link ist abgelaufen oder wurde widerrufen, oder jemand hat Sie entfernt. Wenden Sie sich an {name}, wenn Sie weiter mitarbeiten möchten."
+    },
+    "connector": {
+      "next": {
+        "same": "Gleiche Form",
+        "diamond": "Raute",
+        "note": "Notiz",
+        "text": "Text"
+      },
+      "none": "Zum Verbinden braucht es mindestens zwei Objekte auf dem Board.",
+      "connect": "Verbinden",
+      "route": "Verlauf",
+      "straight": "Gerade",
+      "curved": "Geschwungen",
+      "elbow": "Rechtwinklig",
+      "line": "Linie",
+      "width": "{value} px",
+      "color": "Farbe",
+      "addText": "Text hinzufügen",
+      "caption": {
+        "label": "Beschriftung",
+        "direction": "Ausrichtung",
+        "level": "Waagerecht",
+        "along": "Entlang der Linie",
+        "chosen": "Text „{text}“ ausgewählt. Die Pfeiltasten verschieben ihn."
+      },
+      "mixed": "Verschiedene Werte",
+      "start": "Anfang",
+      "end": "Ende",
+      "tip": {
+        "none": "Ohne Spitze",
+        "arrow": "Pfeil",
+        "triangle": "Dreieck",
+        "dot": "Punkt"
+      },
+      "follow": {
+        "label": "Nächstes Objekt",
+        "right": "Nach rechts",
+        "bottom": "Nach unten",
+        "left": "Nach links",
+        "top": "Nach oben"
+      },
+      "from": "Von",
+      "to": "Nach"
+    },
+    "info": {
+      "created": {
+        "by": "Angelegt von {name} am {at}.",
+        "byGuest": "Angelegt von einem Gast am {at}.",
+        "at": "Angelegt am {at}."
+      },
+      "changed": {
+        "by": "Zuletzt geändert von {name} am {at}.",
+        "byGuest": "Zuletzt geändert von einem Gast am {at}.",
+        "at": "Zuletzt geändert am {at}."
+      },
+      "fromTemplate": "Aus einer Vorlage.",
+      "nothing": "Zu diesem Objekt ist nichts festgehalten."
+    },
+    "assign": {
+      "off": "Zuweisen ist für dieses Board ausgeschaltet.",
+      "turnOn": "Einschalten",
+      "label": "Zuständig",
+      "me": "Mir zuweisen",
+      "releaseMe": "Meine Zuweisung aufheben",
+      "self": "Ich",
+      "named": "{short}, {name}",
+      "nobody": "Niemand",
+      "mixed": "Gemischt",
+      "all": "Alle …",
+      "search": "Nach Namen suchen",
+      "found": "{count} Person gefunden | {count} Personen gefunden",
+      "here": "Anwesend",
+      "away": "Weitere mit Zugriff",
+      "count": "{count} zugewiesen",
+      "you": "{name} (ich)",
+      "keep": "Mit gedrückter Umschalttaste weisen Sie derselben Person mehrere Notizen zu.",
+      "hold": "Klicken Sie auf die Notizen, Karten und Formen für {name}.",
+      "holdSelf": "Klicken Sie auf die Notizen, Karten und Formen, die Sie übernehmen.",
+      "noMatch": "Keine Person gefunden"
+    },
+    "commands": {
+      "info": "Info",
+      "assign_me": "Mir zuweisen oder Zuweisung aufheben",
+      "unassign": "Zuweisung aufheben",
+      "assign": "Zuweisen an …",
+      "select_all": "Alles auswählen",
+      "several": "Mehrere auswählen",
+      "copy": "Kopieren",
+      "cut": "Ausschneiden",
+      "paste": "Einfügen",
+      "duplicate": "Duplizieren",
+      "connect": "Verbinden mit …",
+      "follow_right": "Verbundenes Objekt rechts anlegen",
+      "follow_bottom": "Verbundenes Objekt darunter anlegen",
+      "follow_left": "Verbundenes Objekt links anlegen",
+      "follow_top": "Verbundenes Objekt darüber anlegen",
+      "copy_style": "Stil kopieren",
+      "paste_style": "Stil einfügen",
+      "select_similar": "Alle ähnlichen auswählen",
+      "group": "Gruppieren",
+      "ungroup": "Gruppierung aufheben",
+      "lock": "Sperren oder entsperren",
+      "move": "Verschieben nach …",
+      "delete": "Löschen",
+      "open": "Text bearbeiten",
+      "zoom_reset": "100 %",
+      "show_all": "Alles anzeigen",
+      "show_selection": "Auswahl anzeigen",
+      "focus_next": "Nächstes Objekt",
+      "focus_previous": "Voriges Objekt",
+      "next_area": "Nächster Bereich",
+      "menu": "Kontextmenü öffnen",
+      "cancel": "Abbrechen oder Auswahl aufheben",
+      "help": "Tastenkürzel anzeigen",
+      "palette": "Befehl suchen",
+      "align_left": "Links ausrichten",
+      "align_center": "Waagerecht zentrieren",
+      "align_right": "Rechts ausrichten",
+      "align_top": "Oben ausrichten",
+      "align_middle": "Senkrecht zentrieren",
+      "align_bottom": "Unten ausrichten",
+      "distribute_x": "Waagerecht verteilen",
+      "distribute_y": "Senkrecht verteilen",
+      "grid": "Als Raster anordnen",
+      "frame_selection": "Rahmen um Auswahl",
+      "to_front": "Nach vorn",
+      "to_back": "Nach hinten",
+      "to_top": "Ganz nach vorn",
+      "to_bottom": "Ganz nach hinten",
+      "convert_note": "In Notiz umwandeln",
+      "convert_shape": "In Form umwandeln",
+      "sort": "Notizen ordnen",
+      "deal": "Notizen austeilen",
+      "measures": "Maße und Position …",
+      "search": "Auf dem Board suchen",
+      "copy_link": "Link kopieren",
+      "frames": "Rahmenliste",
+      "map": "Übersichtskarte",
+      "export": "Exportieren …",
+      "print": "Drucken …",
+      "pointers": "Zeiger der anderen ein- oder ausblenden",
+      "bend": "Biegung …",
+      "reverse": "Linienenden tauschen",
+      "add_caption": "Text hinzufügen",
+      "choose_caption": "Text mit Pfeiltasten verschieben",
+      "insert_step": "Schritt einfügen",
+      "loosen_ends": "Enden automatisch andocken",
+      "choose_start": "Anfang mit Pfeiltasten verschieben",
+      "choose_end": "Ende mit Pfeiltasten verschieben",
+      "room": "Platz schaffen",
+      "laser": "Laserpointer",
+      "make_room": "Platz schaffen, genaue Größe …",
+      "protect": "Schützen oder Schutz aufheben",
+      "templates": "Vorlage einfügen",
+      "even_sizes": "Schriftgröße angleichen",
+      "free_sizes": "Schriftgröße automatisch anpassen",
+      "stack": "Notizen stapeln",
+      "hidden_writing": "Inkognito starten",
+      "hide_from_others": "Für andere verbergen oder anzeigen",
+      "clear_contents": "Inhalte leeren …"
+    },
+    "commandWords": {
+      "hidden_writing": "inkognito anonym geheim unsichtbar verdeckt schreiben"
+    },
+    "arrange": {
+      "label": "Anordnen",
+      "align": "Waagerecht ausrichten",
+      "alignVertically": "Senkrecht ausrichten",
+      "distribute": "Verteilen",
+      "together": "Zusammenfassen",
+      "columns": "{count} Spalte | {count} Spalten",
+      "fewer": "Weniger Spalten",
+      "more": "Mehr Spalten",
+      "confirm": "Übernehmen",
+      "grip": "Als Raster anordnen, Ziehen ändert die Spaltenzahl",
+      "gripKeys": "Die Pfeiltasten ändern die Spaltenzahl, die Eingabetaste übernimmt sie."
+    },
+    "quota": {
+      "objects": {
+        "nearly_full": "Dieses Board ist fast voll: {used} von {limit} Objekten.",
+        "full": "Dieses Board hat die Grenze von {limit} Objekten erreicht. Lesen und Löschen gehen weiter."
+      },
+      "megabytes": {
+        "nearly_full": "Die Bilder auf diesem Board belegen {used} von {limit} Megabyte.",
+        "full": "Auf diesem Board ist kein Platz mehr für Bilder. Lesen und Löschen gehen weiter."
+      },
+      "organization": {
+        "nearly_full": "Ihre Organisation hat bald keinen Platz mehr für neue Bilder.",
+        "full": "Ihre Organisation hat keinen Platz mehr für neue Bilder. Lesen und Löschen gehen weiter."
+      }
+    },
+    "measures": {
+      "width": "Breite",
+      "height": "Höhe",
+      "x": "X (linke Kante)",
+      "y": "Y (obere Kante)",
+      "rotation": "Winkel",
+      "bend": "Biegung",
+      "bendHint": "Verschiebt die Mitte des Verbinders zur einen oder anderen Seite.",
+      "automatic": "Automatisch"
+    },
+    "boardSearch": {
+      "previous": "Voriger Treffer",
+      "next": "Nächster Treffer",
+      "count": "Treffer {current} von {count}",
+      "nothing": "Nichts gefunden",
+      "hint": "Geben Sie Text ein oder wählen Sie einen Filter.",
+      "filter": "Filter",
+      "filtered": "Filter ({count} aktiv)",
+      "clear": "Filter zurücksetzen",
+      "kinds": "Art",
+      "colors": "Farbe",
+      "labels": "Schlagwort",
+      "selectAll": "Alle Treffer auswählen",
+      "replace": "Ersetzen",
+      "with": "Ersetzen durch",
+      "replaceAll": "Alle ersetzen ({count})",
+      "left": "{count} Treffer bleibt, wie er ist. Sein Objekt ist gesperrt oder geschützt. | {count} Treffer bleiben, wie sie sind. Ihre Objekte sind gesperrt oder geschützt."
+    },
+    "frames": {
+      "none": "Auf diesem Board gibt es noch keine Rahmen.",
+      "add": "Rahmen zeichnen",
+      "untitled": "Rahmen ohne Titel",
+      "order": "„{title}“ in der Liste verschieben",
+      "earlier": "Nach oben",
+      "later": "Nach unten",
+      "first": "Ganz nach oben",
+      "last": "Ganz nach unten",
+      "moved": "„{title}“ steht jetzt an Stelle {place} von {count}."
+    },
+    "outline": {
+      "add": "Hinzufügen",
+      "addTo": "In „{frame}“ hinzufügen",
+      "outside": "Außerhalb von Rahmen",
+      "within": "in „{holder}“",
+      "leads": "Von „{from}“ nach „{to}“",
+      "loose": "offenes Ende",
+      "empty": "Auf diesem Board gibt es noch keine Objekte.",
+      "hint": "Die Pfeiltasten wechseln den Eintrag, die Eingabetaste wählt ihn aus oder ab.",
+      "actions": "Aktionen für {object}"
+    },
+    "authors": {
+      "label": "Namen an Notizen",
+      "never": "Nie",
+      "stored": "Namen bleiben gespeichert, werden aber nicht angezeigt.",
+      "on_hover": "Beim Zeigen auf eine Notiz",
+      "always": "Immer",
+      "anonymous": "Für Notizen ohne Namen starten Sie Inkognito mit der Einstellung „Namen nie speichern“."
+    },
+    "clearing": {
+      "title": "Inhalte von {count} Objekt leeren? | Inhalte von {count} Objekten leeren?",
+      "hint": "Texte, Schlagworte, Reaktionen und zuständige Personen verschwinden für alle, freie Texte ganz. Titel von Rahmen, Bahnen und Spalten sowie Kopfzeilen bleiben, ebenso Art, Farbe, Größe und Lage. Sie können es rückgängig machen.",
+      "kept": "{count} gesperrtes oder geschütztes Objekt bleibt unverändert. | {count} gesperrte oder geschützte Objekte bleiben unverändert.",
+      "confirm": "Inhalte leeren",
+      "done": "{count} Objekt geleert. | {count} Objekte geleert.",
+      "partly": "{count} geleert, {kept} unverändert, weil gesperrt oder geschützt.",
+      "nothing": "Hier gibt es nichts zu leeren.",
+      "onlyKept": "Es wurde nichts geleert. Alles mit Inhalt ist gesperrt oder geschützt.",
+      "notCleared": "Es wurde nichts geleert. {reason}",
+      "reactionsLeft": "Nur die Reaktionen sind noch wie vorher. {reason}"
+    },
+    "deleting": {
+      "title": "{count} Notiz löschen, die nicht von Ihnen stammt? | {count} Notizen löschen, die nicht von Ihnen stammen?",
+      "hint": "Alle auf dem Board sehen das sofort. Sie können es rückgängig machen.",
+      "confirm": "{count} Notiz löschen | {count} Notizen löschen"
+    },
+    "room": {
+      "hint": "Ziehen Sie in die Richtung, in die Platz entstehen soll. Ein Klick schafft Platz für eine Notiz.",
+      "nothing": {
+        "x": "Rechts von der Linie liegt nichts, was rücken kann.",
+        "y": "Unter der Linie liegt nichts, was rücken kann."
+      },
+      "x": "Nach rechts",
+      "y": "Nach unten",
+      "direction": "Richtung",
+      "distance": "Abstand",
+      "held": "{count} Objekt bleibt liegen. Es ist gesperrt, geschützt oder lässt sich erst nach dem Aufdecken ändern. | {count} Objekte bleiben liegen. Sie sind gesperrt, geschützt oder lassen sich erst nach dem Aufdecken ändern."
+    },
+    "laser": {
+      "unseen": "Andere sehen Ihren Zeiger nicht. Auch der Laserpointer bliebe für sie unsichtbar.",
+      "showPointer": "Meinen Zeiger anzeigen"
+    }
+  },
+  "boards": {
+    "boards": {
+      "menu": {
+        "rename": "Umbenennen",
+        "move": "Verschieben",
+        "duplicate": "Duplizieren",
+        "trash": "In den Papierkorb verschieben"
+      },
+      "rename": {
+        "title": "Board umbenennen",
+        "name": "Name des Boards",
+        "save": "Umbenennen"
+      },
+      "copy": {
+        "title": "„{board}“ duplizieren",
+        "name": "Name",
+        "suggestion": "Kopie von {board}",
+        "votes": "Ergebnisse von Abstimmungen übernehmen",
+        "hint": "Kommentare, gelöschte und verborgene Inhalte und die Freigaben für andere werden nicht kopiert.",
+        "create": "Kopie erstellen"
+      },
+      "trash": {
+        "title": "Papierkorb",
+        "hint": "Boards im Papierkorb kann niemand öffnen. Ein wiederhergestelltes Board hat alle Inhalte, und dieselben Personen haben Zugriff.",
+        "loading": "Papierkorb wird geladen",
+        "failed": "Der Papierkorb konnte nicht geladen werden",
+        "empty": "Der Papierkorb ist leer.",
+        "list": "Boards im Papierkorb",
+        "since": "Im Papierkorb seit {date}",
+        "until": "Wird am {date} endgültig gelöscht",
+        "erasing": "Wird endgültig gelöscht",
+        "restore": "Wiederherstellen",
+        "restored": "„{board}“ ist wieder in der Übersicht.",
+        "erase": "Endgültig löschen",
+        "ask": "„{board}“ endgültig löschen? Alle Inhalte, Versionen und Bilder verschwinden für alle, die das Board genutzt haben. Das lässt sich nicht rückgängig machen.",
+        "confirm": "Board endgültig löschen"
+      },
+      "details": {
+        "title": "Details zu „{board}“",
+        "owner": "Eigentümer",
+        "place": "Ort",
+        "objects": "Objekte",
+        "created": "Erstellt am",
+        "changed": "Zuletzt geändert am",
+        "unknown": "Nicht bekannt",
+        "never": "Noch nicht geändert",
+        "loading": "Details werden geladen"
+      },
+      "settings": {
+        "title": "Einstellungen des Boards",
+        "forAll": "Änderungen gelten sofort für alle auf diesem Board.",
+        "readOnly": "Diese Einstellungen gelten für alle auf diesem Board. Nur Personen mit vollem Zugriff können sie ändern.",
+        "on": "An",
+        "off": "Aus",
+        "assigning": {
+          "label": "Zuweisen",
+          "hint": "Notizen, Karten und Formen lassen sich Personen zuweisen. Ausgeschaltet kommen keine neuen Zuweisungen dazu. Vorhandene bleiben sichtbar und lassen sich entfernen."
+        },
+        "recording": {
+          "label": "Festhalten, wer Objekte anlegt und ändert",
+          "hint": "„Info“ im Menü eines Objekts zeigt dann Name, Datum und Uhrzeit. Einen Verlauf gibt es nicht.",
+          "askOn": "Ab jetzt speichert Zukumi zu jedem Objekt, wer es angelegt und wer es zuletzt geändert hat, mit Datum und Uhrzeit. Alle auf diesem Board außer Gästen können das sehen. Gäste stehen ohne Namen darin. Während Inkognito wird nichts gespeichert.",
+          "askOff": "Alle Angaben, die auf diesem Board festgehalten sind, werden sofort gelöscht. Das lässt sich nicht rückgängig machen.",
+          "on": "Einschalten",
+          "off": "Ausschalten und löschen"
+        },
+        "start": {
+          "label": "Startansicht",
+          "set": "Wer das Board zum ersten Mal öffnet, beginnt an der festgelegten Stelle.",
+          "unset": "Wer das Board zum ersten Mal öffnet, sieht den ganzen Inhalt."
+        }
+      }
+    }
+  },
+  "comments": {
+    "comments": {
+      "one": "Kommentar",
+      "new": "Neuer Kommentar",
+      "resolved": "Erledigt",
+      "thread": "Kommentare zu dieser Stelle",
+      "write": "Kommentar schreiben",
+      "reply": "Antwort schreiben",
+      "send": "Senden",
+      "save": "Speichern",
+      "edit": "Bearbeiten",
+      "delete": "Löschen",
+      "report": "Melden …",
+      "edited": "(bearbeitet)",
+      "now": "gerade eben",
+      "more": "Optionen für den Kommentar von {name}",
+      "resolve": "Als erledigt markieren",
+      "reopen": "Wieder öffnen",
+      "copyLink": "Link kopieren",
+      "linkCopied": "Link kopiert.",
+      "linkShown": "Der Browser erlaubt hier kein Kopieren. Das ist der Link: {address}",
+      "deleted": "Kommentar gelöscht.",
+      "done": "Kommentar erledigt.",
+      "mention": "Person erwähnen",
+      "people": "Personen",
+      "offers": "{count} Person gefunden | {count} Personen gefunden",
+      "noAccess": "Kein Zugriff",
+      "invite": "{name} hat noch keinen Zugriff auf dieses Board. Ansehen und Kommentieren erlauben?",
+      "giveAccess": "Zugriff erteilen",
+      "room": "Noch {count} Zeichen möglich | Noch {count} Zeichen möglich",
+      "tooLong": "{count} Zeichen zu viel | {count} Zeichen zu viel",
+      "paused": "Kommentare sind gesperrt, bis Inkognito ausgeschaltet ist.",
+      "former": "Ehemaliges Mitglied",
+      "gone": "Diesen Kommentar gibt es nicht mehr.",
+      "placeGone": "Das kommentierte Objekt gibt es nicht mehr. Ihr Text steht noch im Feld.",
+      "notReachable": "Eine erwähnte Person hat keinen Zugriff mehr auf dieses Board.",
+      "full": "Hier sind keine weiteren Kommentare möglich.",
+      "pin": "{count} Kommentar, begonnen von {name} | {count} Kommentare, begonnen von {name}",
+      "pinUnread": "Neu: {count} Kommentar, begonnen von {name} | Neu: {count} Kommentare, begonnen von {name}",
+      "answers": "{count} Antwort | {count} Antworten",
+      "filter": {
+        "label": "Anzeigen",
+        "open": "Offen",
+        "unread": "Ungelesen",
+        "mine": "An mich",
+        "resolved": "Erledigt"
+      },
+      "empty": {
+        "open": "Keine offenen Kommentare. Wählen Sie „Kommentar“ und dann eine Stelle auf dem Board.",
+        "unread": "Sie haben alles gelesen.",
+        "mine": "Niemand hat Sie in einem offenen Kommentar erwähnt.",
+        "resolved": "Noch keine erledigten Kommentare."
+      },
+      "rescued": "Jemand hat den Kommentar gelöscht. Ihr Text ist gesichert und steht im Feld für einen neuen Kommentar.",
+      "excluded": "Diese Person ist von dem Board ausgeschlossen. Unter „Teilen“ können Sie das ändern.",
+      "tooManyInvited": "Das waren viele Einladungen in kurzer Zeit. Versuchen Sie es in einer Stunde erneut.",
+      "loading": "Kommentare werden geladen",
+      "pinUnnamed": "{count} Kommentar | {count} Kommentare",
+      "nameHidden": "Name ausgeblendet"
+    }
+  },
+  "exporting": {
+    "exporting": {
+      "title": "Board exportieren",
+      "format": "Datei",
+      "formats": {
+        "pdf": "Dokument (PDF)",
+        "png": "Bild (PNG)",
+        "svg": "Zeichnung (SVG)",
+        "csv": "Tabelle (CSV)"
+      },
+      "part": "Inhalt",
+      "parts": {
+        "board": "Ganzes Board",
+        "selection": "Auswahl, {count} Objekt | Auswahl, {count} Objekte",
+        "frames": "Rahmen",
+        "area": "Bereich aufziehen"
+      },
+      "frames": "Rahmen auswählen",
+      "allFrames": "Alle Rahmen",
+      "noFrame": "Wählen Sie mindestens einen Rahmen aus.",
+      "untitled": "Rahmen {number} ohne Titel",
+      "size": "Größe",
+      "sizes": "{scale}×, {width} mal {height} Pixel",
+      "colors": "Farben",
+      "schemes": {
+        "light": "Hell",
+        "dark": "Dunkel"
+      },
+      "background": "Mit Hintergrund",
+      "raised": "3D-Notizen",
+      "preview": "Vorschau des Exports",
+      "firstPage": "Die Vorschau zeigt die erste Seite.",
+      "firstFile": "Die Vorschau zeigt den ersten Rahmen. Für jeden Rahmen wird eine eigene Datei erstellt.",
+      "preparing": "Die Vorschau wird vorbereitet",
+      "empty": "Hier gibt es noch nichts zu exportieren.",
+      "small": "Auf A4 gedruckt ist der kleinste Text nur {points} Punkt hoch und schwer zu lesen.",
+      "smallFrames": "Exportieren Sie statt des ganzen Boards die Rahmen.",
+      "smallNoFrames": "Legen Sie Rahmen um die Teile des Boards und exportieren Sie diese.",
+      "missing": "{count} Bild konnte nicht geladen werden und bleibt leer. | {count} Bilder konnten nicht geladen werden und bleiben leer.",
+      "download": "Herunterladen",
+      "working": "Die Datei wird erstellt",
+      "failed": "Die Datei konnte nicht erstellt werden. Versuchen Sie es mit einer kleineren Größe oder einem einzelnen Rahmen.",
+      "area": {
+        "about": "Als Nächstes ziehen Sie auf dem Board einen Kasten um den gewünschten Bereich.",
+        "draw": "Bereich aufziehen",
+        "again": "Anderen Bereich aufziehen",
+        "hint": "Ziehen Sie einen Kasten auf, oder tippen Sie auf zwei gegenüberliegende Ecken.",
+        "keys": "Mit den Pfeiltasten verschieben Sie ihn, mit Umschalt und Pfeiltasten ändern Sie die Größe.",
+        "size": "{width} mal {height}",
+        "confirm": "Exportieren",
+        "back": "Zurück"
+      },
+      "votes": "{count} Stimme | {count} Stimmen",
+      "connector": "Verbinder von „{from}“ zu „{to}“",
+      "right": {
+        "label": "Wer exportieren darf",
+        "view": "Alle mit Zugriff",
+        "edit": "Nur Personen mit Bearbeitungsrecht",
+        "hint": "Diese Einstellung blendet den Export nur aus. Wer das Board sieht, kann weiterhin ein Bildschirmfoto machen."
+      },
+      "aboutTable": "Die Tabelle enthält die Texte mit Rahmen, Farbe, Schlagworten, Stimmen und zuständiger Person.",
+      "aboutOneTable": "Die Datei enthält die Zeilen und Spalten der ausgewählten Tabelle.",
+      "writers": "Die Datei enthält keine Angaben dazu, wer die Notizen geschrieben hat.",
+      "columns": {
+        "kind": "Art",
+        "text": "Text",
+        "description": "Beschreibung",
+        "frame": "Rahmen",
+        "color": "Farbe",
+        "labels": "Schlagworte",
+        "votes": "Stimmen",
+        "assignee": "Zuständig",
+        "due": "Fällig",
+        "done": "Erledigt"
+      },
+      "finished": "Die Datei wurde erstellt.",
+      "done": {
+        "yes": "Ja",
+        "no": "Nein"
+      },
+      "print": {
+        "title": "Board drucken",
+        "paper": "Papier",
+        "papers": {
+          "a4": "A4",
+          "a3": "A3",
+          "letter": "Letter"
+        },
+        "layout": "Aufteilung",
+        "one": "Auf eine Seite einpassen",
+        "oneEach": "Jeden Rahmen auf eine Seite einpassen",
+        "several": "In voller Größe auf mehrere Seiten verteilen",
+        "pages": "{count} Seite. | {count} Seiten.",
+        "tooMany": "Höchstens {most} Seiten sind möglich. Wählen Sie einen kleineren Bereich, oder passen Sie ihn auf eine Seite ein.",
+        "small": "Der kleinste Text ist gedruckt nur {points} Punkt hoch und schwer zu lesen. Verteilen Sie den Inhalt auf mehrere Seiten, oder drucken Sie einzelne Rahmen.",
+        "start": "Drucken",
+        "working": "Die Seiten werden vorbereitet",
+        "failed": "Der Druckdialog konnte nicht geöffnet werden. Exportieren Sie das Board als PDF, und drucken Sie die Datei.",
+        "writers": "Auf dem Ausdruck steht nicht, wer die Notizen geschrieben hat."
+      }
+    },
+    "closing": {
+      "frames": "Rahmen",
+      "cards": "Karten",
+      "frame": "{title}, {count} Text | {title}, {count} Texte",
+      "ranked": "{place}. {name}, {count} Stimme | {place}. {name}, {count} Stimmen",
+      "card": {
+        "taken": "{title}",
+        "takenDue": "{title}, fällig am {due}",
+        "open": "{title}, niemand zuständig",
+        "openDue": "{title}, niemand zuständig, fällig am {due}",
+        "assigned": "{title}, zuständig: {person}",
+        "assignedDue": "{title}, zuständig: {person}, fällig am {due}",
+        "done": "{card}, erledigt"
+      },
+      "empty": "Auf dem Board gibt es weder Rahmen noch Karten, und es wurde nicht abgestimmt.",
+      "copy": "Zusammenfassung kopieren",
+      "copied": "Die Zusammenfassung wurde kopiert.",
+      "notCopied": "Der Browser hat das Kopieren nicht erlaubt. Markieren Sie den Text und kopieren Sie ihn selbst.",
+      "keep": "Ergebnis sichern",
+      "about": "Damit enden Phase, Timer und Moderation für alle. Das Board und der Ablauf bleiben erhalten.",
+      "version": "Workshop abgeschlossen"
+    }
+  },
+  "figures": {
+    "figures": {
+      "title": "Personen",
+      "alone": "Noch sind Sie allein hier.",
+      "invite": "Einladen",
+      "you": "{name} (Sie)",
+      "follow": "Folgen",
+      "more": "Mehr zu {name}",
+      "place": "Auf das Board setzen",
+      "placeIn": "In den Rahmen „{frame}“ setzen",
+      "assign": "„{object}“ dieser Person zuweisen",
+      "release": "Zuweisung von „{object}“ aufheben",
+      "hold": "Mehrere Notizen zuweisen",
+      "hint": "Sie können eine Figur auch auf das Board ziehen: auf eine Notiz, Karte oder Form, um sie der Person zuzuweisen, sonst an die Stelle, an der die Figur stehen soll.",
+      "hintPlain": "Sie können eine Figur auch auf das Board ziehen, an die Stelle, an der sie stehen soll.",
+      "plan": {
+        "open": "Gruppen und Rahmen",
+        "title": "Personen verteilen",
+        "what": "Was möchten Sie tun?",
+        "all": "Alle auf das Board setzen",
+        "groups": "Zufallsgruppen bilden",
+        "frames": "Auf die Rahmen verteilen",
+        "split": "Aufteilen nach",
+        "by": {
+          "groups": "Anzahl der Gruppen",
+          "size": "Personen je Gruppe"
+        },
+        "people": "Wer macht mit?",
+        "group": "Gruppe {number}",
+        "preview": "Vorschau",
+        "again": "Neu mischen"
+      }
+    }
+  },
+  "formatting": {
+    "formatting": {
+      "tools": "Textformatierung",
+      "bold": "Fett",
+      "italic": "Kursiv",
+      "underline": "Unterstrichen",
+      "strike": "Durchgestrichen",
+      "link": "Link",
+      "address": "Web- oder E-Mail-Adresse",
+      "saveLink": "Link speichern",
+      "openLink": "Link öffnen",
+      "removeLink": "Link entfernen",
+      "wrongAddress": "Geben Sie eine Web- oder E-Mail-Adresse ein, zum Beispiel „example.org“.",
+      "list": "Liste",
+      "bullet": "Aufzählung",
+      "number": "Nummerierte Liste",
+      "check": "Checkliste",
+      "indent": "Einzug vergrößern",
+      "outdent": "Einzug verkleinern",
+      "tick": "Haken setzen oder entfernen"
+    }
+  },
+  "hiding": {
+    "hiding": {
+      "sign": {
+        "own": "Für andere verborgen",
+        "by": "Verborgen von {name}",
+        "contents": "Inhalt verborgen",
+        "open": "{sign}: {name}. Für alle anzeigen …"
+      },
+      "hide": {
+        "frame": "Inhalt von „{name}“ verbergen?",
+        "object": "„{name}“ verbergen?",
+        "hintFrame": "Andere sehen nur den Titel, bis Sie den Inhalt anzeigen. Personen mit vollem Zugriff sehen ihn weiterhin. Wer das Board schon offen hatte, kann ihn bereits gesehen haben.",
+        "hintObject": "Andere sehen das Objekt erst wieder, wenn Sie es anzeigen. Personen mit vollem Zugriff sehen es weiterhin. Wer das Board schon offen hatte, kann es bereits gesehen haben.",
+        "above": "{count} Objekt liegt auf dem Rahmen, ohne dazuzugehören, und bleibt sichtbar. | {count} Objekte liegen auf dem Rahmen, ohne dazuzugehören, und bleiben sichtbar.",
+        "confirm": "Verbergen"
+      },
+      "show": {
+        "frame": "Inhalt von „{name}“ für alle anzeigen?",
+        "object": "„{name}“ für alle anzeigen?",
+        "hint": "{count} Objekt erscheint für alle im selben Moment. | {count} Objekte erscheinen für alle im selben Moment.",
+        "confirm": "Für alle anzeigen"
+      },
+      "done": {
+        "hidden": "Für andere verborgen.",
+        "shown": "Für alle sichtbar."
+      },
+      "news": {
+        "hidden": "Der Inhalt von „{name}“ ist jetzt verborgen.",
+        "shown": "Der Inhalt von „{name}“ ist jetzt für alle sichtbar."
+      },
+      "problem": {
+        "vote": "Dazu läuft gerade eine Abstimmung. Verbergen Sie es, wenn sie beendet ist.",
+        "round": "Solange Inkognito läuft, lässt sich nichts verbergen.",
+        "hidden": "Hier ist noch etwas anderes verborgen. Zeigen Sie es zuerst an.",
+        "gone": "Das ist schon sichtbar oder gelöscht.",
+        "protected": "Hier ist etwas geschützt. Nur Personen mit vollem Zugriff können es verbergen oder anzeigen.",
+        "notAllowed": "Dazu fehlt Ihnen inzwischen die Berechtigung."
+      }
+    }
+  },
+  "history": {
+    "history": {
+      "versions": "Versionen",
+      "name": "Name für den jetzigen Stand",
+      "save": "Version speichern",
+      "keep": "Umbenennen",
+      "saved": "Version „{name}“ gespeichert.",
+      "loading": "Versionen werden geladen",
+      "opening": "Version wird geöffnet",
+      "none": "Noch keine Versionen. Solange jemand etwas ändert, entsteht alle zehn Minuten eine.",
+      "older": "Ältere anzeigen",
+      "rename": "Umbenennen",
+      "deleteAsk": "Version löschen …",
+      "delete": "Version löschen",
+      "forGood": "Diese Version lässt sich danach nicht mehr ansehen oder wiederherstellen. Das Board selbst ändert sich nicht.",
+      "by": "von {name}",
+      "more": "Optionen für „{name}“, {date}",
+      "kind": {
+        "automatic": "Automatisch gespeichert",
+        "named": "Benannte Version",
+        "before_restore": "Stand vor dem Wiederherstellen"
+      },
+      "viewing": "Version vom {date}",
+      "hint": "Sie sehen einen früheren Stand. Verborgene Inhalte sind nicht enthalten.",
+      "restore": "Diesen Stand wiederherstellen",
+      "copy": "Als neues Board kopieren",
+      "copyName": "{board}, {date}",
+      "copyPaused": "Bis zum Aufdecken lässt sich daraus kein neues Board erstellen.",
+      "back": "Zurück zum Board",
+      "restored": "Das Board zeigt jetzt für alle diesen Stand. Der vorherige ist als Version gespeichert.",
+      "same": "Das Board sieht bereits so aus.",
+      "refused": "Sie können diese Version nicht wiederherstellen. Wenn sie geschützte Objekte ändert, ist dafür voller Zugriff nötig.",
+      "gone": "Diese Version gibt es nicht mehr.",
+      "paused": "Bis zum Aufdecken pausieren die Versionen.",
+      "changed": "Das Board hat sich gerade geändert, deshalb wurde nichts wiederhergestellt. Sehen Sie es sich an und stellen Sie die Version erneut wieder her, wenn Sie das noch möchten.",
+      "full": "Dieses Board hat die Höchstzahl benannter Versionen erreicht. Löschen Sie eine, die Sie nicht mehr brauchen."
+    },
+    "deleted": {
+      "title": "Gelöschte Objekte",
+      "hint": "Gelöschte Objekte lassen sich {count} Tag lang zurückholen. | Gelöschte Objekte lassen sich {count} Tage lang zurückholen.",
+      "loading": "Gelöschte Objekte werden geladen",
+      "none": "Am letzten Tag wurde nichts gelöscht. | In den letzten {count} Tagen wurde nichts gelöscht.",
+      "objects": "{count} Objekt | {count} Objekte",
+      "restore": "Zurückholen",
+      "eraseAsk": "Endgültig löschen …",
+      "erase": "Endgültig löschen",
+      "forGood": "Die Objekte verschwinden damit auch aus allen Versionen. Das lässt sich nicht rückgängig machen. In Backups bleiben sie bis zum Ende der Aufbewahrungsfrist."
+    },
+    "events": {
+      "title": "Verlauf",
+      "hint": "Was mit dem Board als Ganzem geschehen ist. Wer was bearbeitet hat, steht hier nicht.",
+      "loading": "Verlauf wird geladen",
+      "none": "Noch keine Einträge. Hier erscheinen zum Beispiel neue Namen, Versionen, Inkognito und Abstimmungen.",
+      "renamed": "Neuer Name: {name}",
+      "access": {
+        "none": "{person} hat keinen Zugriff",
+        "view": "{person} kann das Board ansehen",
+        "comment": "{person} kann kommentieren",
+        "edit": "{person} kann das Board bearbeiten",
+        "full": "{person} hat vollen Zugriff",
+        "removed": "Freigabe für {person} entfernt"
+      },
+      "team": {
+        "none": "Nur einzelne Mitglieder des Teams haben Zugriff",
+        "view": "Alle im Team können das Board ansehen",
+        "comment": "Alle im Team können kommentieren",
+        "edit": "Alle im Team können das Board bearbeiten",
+        "full": "Alle im Team haben vollen Zugriff"
+      },
+      "moved": {
+        "none": "In ein Team verschoben, dort haben nur einzelne Mitglieder Zugriff",
+        "view": "In ein Team verschoben, dort können alle das Board ansehen",
+        "comment": "In ein Team verschoben, dort können alle kommentieren",
+        "edit": "In ein Team verschoben, dort können alle das Board bearbeiten",
+        "full": "In ein Team verschoben, dort haben alle vollen Zugriff",
+        "out": "Aus dem Team genommen: Das Team hat keinen Zugriff mehr",
+        "project": "Projekt geändert, dadurch kann sich der Zugriff ändern"
+      },
+      "link": {
+        "view": "Link zum Ansehen erstellt",
+        "comment": "Link zum Kommentieren erstellt",
+        "edit": "Link zum Bearbeiten erstellt",
+        "revoked": "Link widerrufen"
+      },
+      "versionKept": "Version „{name}“ gespeichert",
+      "versionKeptUnnamed": "Version gespeichert",
+      "versionRestored": "Version vom {date} wiederhergestellt",
+      "round": "Inkognito gestartet",
+      "vote": "Abstimmung gestartet: {question}",
+      "trashed": "In den Papierkorb verschoben",
+      "untrashed": "Aus dem Papierkorb wiederhergestellt"
+    },
+    "boardFile": {
+      "title": "Board als Datei",
+      "save": "Board als Datei sichern",
+      "saveHint": "Die Datei enthält alle Objekte mit Texten und Bildern, aber keine Personennamen, Kommentare oder Versionen.",
+      "saveNow": "Datei speichern",
+      "tooLargeToSave": "Das Board ist mit seinen Bildern größer als 50 MB und passt nicht in eine Datei.",
+      "insert": "Objekte aus einer Datei einfügen",
+      "insertHint": "Die Objekte kommen auf diesem Board dazu. Alles Vorhandene bleibt, wie es ist.",
+      "choose": "Datei aus Zukumi",
+      "insertNow": "{count} Objekt einfügen | {count} Objekte einfügen",
+      "objects": "{count} Objekt | {count} Objekte",
+      "pictures": "mit {count} Bild | mit {count} Bildern",
+      "storing": "Bilder werden übertragen: {done} von {total}",
+      "leftOut": "Diese Objekte lassen sich nicht einfügen:",
+      "unknown": "{count} der unbekannten Art „{kind}“ | {count} der unbekannten Art „{kind}“",
+      "damaged": "{count} beschädigtes der Art „{kind}“ | {count} beschädigte der Art „{kind}“",
+      "nameless": "{count} unlesbarer Eintrag | {count} unlesbare Einträge",
+      "noRoom": "Der Speicherplatz reicht für die Bilder nicht aus. Es wurde nichts eingefügt.",
+      "refused": {
+        "no_board": "Das ist kein Board aus Zukumi.",
+        "newer_version": "Diese Datei stammt aus einer neueren Version von Zukumi. Laden Sie die Seite neu und versuchen Sie es noch einmal.",
+        "too_many_objects": "Diese Datei enthält mehr Objekte, als auf ein Board passen.",
+        "too_large": "Diese Datei ist größer als 50 MB."
+      }
+    }
+  },
+  "joining": {
+    "join": {
+      "title": "Einem Board beitreten",
+      "loading": "Die Einladung wird geladen",
+      "invitedBy": "{name} lädt Sie zu diesem Board ein.",
+      "may": {
+        "view": "Sie können alles darauf ansehen.",
+        "comment": "Sie können alles darauf ansehen und kommentieren.",
+        "edit": "Sie können alles darauf ansehen und bearbeiten."
+      },
+      "name": "Wie heißen Sie?",
+      "nameMissing": "Geben Sie einen Namen ein.",
+      "nameInvalid": "Dieser Name enthält Zeichen, die andere nicht sehen. Tippen Sie ihn neu ein.",
+      "full": "Auf diesem Board sind gerade zu viele Gäste. Versuchen Sie es später erneut.",
+      "privacy": "Zukumi speichert Ihren Namen und Ihre Beiträge auf diesem Board. Beides sehen alle, die Zugriff auf das Board haben. Verdeckte Notizen speichert Zukumi auch, zeigt sie bis zum Aufdecken aber nur Ihnen.",
+      "join": "Mitmachen",
+      "joining": "Das Board wird geöffnet …",
+      "withAccount": "Mit einem Konto anmelden",
+      "signedInAs": "Sie sind als {name} angemeldet.",
+      "accountNeeded": "Für dieses Board brauchen Sie ein Konto.",
+      "signIn": "Anmelden",
+      "endedTitle": "Dieser Link ist nicht mehr gültig",
+      "endedHint": "Er ist abgelaufen oder wurde widerrufen. Bitten Sie {name} um einen neuen Link.",
+      "unknownTitle": "Dieser Link funktioniert nicht",
+      "unknownHint": "Prüfen Sie, ob der Link vollständig ist, oder fragen Sie die Person, von der Sie ihn haben.",
+      "domainNotAllowed": "Die Domain Ihrer E-Mail-Adresse ist hier nicht erlaubt. Wenden Sie sich an {name}."
+    },
+    "guest": {
+      "leftTitle": "Sie haben das Board verlassen",
+      "leftHint": "Ihre Beiträge bleiben auf dem Board. Ihre Daten in diesem Browser sind gelöscht."
+    }
+  },
+  "notes": {
+    "notes": {
+      "sort": {
+        "title": "Notizen ordnen",
+        "by": "Ordnen nach",
+        "color": "Farbe",
+        "label": "Schlagwort",
+        "person": "Person",
+        "personHint": "Die Namen stehen danach als Titel der Spalten für alle sichtbar auf dem Board.",
+        "votes": "Stimmen",
+        "keyword": "Gemeinsame Wörter",
+        "keywordHint": "Schlägt Gruppen von Notizen vor, die ein Wort gemeinsam haben. Das geschieht in Ihrem Browser.",
+        "summary": "{notes} Notizen in {columns} Spalten",
+        "one": "Alle {notes} Notizen kommen in dieselbe Spalte.",
+        "leftOut": "{count} Notiz ohne Verfasser bleibt liegen. | {count} Notizen ohne Verfasser bleiben liegen.",
+        "nothing": "Nach {by} gibt es hier nichts zu ordnen."
+      },
+      "column": {
+        "noLabel": "Ohne Schlagwort",
+        "noWord": "Alles andere",
+        "votes": "{count} Stimme | {count} Stimmen",
+        "person": "Unbekannte Person"
+      },
+      "deal": {
+        "title": "Notizen austeilen",
+        "to": "Austeilen an",
+        "people": "Personen auf diesem Board",
+        "frames": "Rahmen",
+        "targets": "Notizen je Ziel",
+        "untitled": "Rahmen ohne Titel",
+        "count": "{count} Notiz | {count} Notizen",
+        "again": "Neu mischen",
+        "noFrames": "Auf diesem Board gibt es noch keine Rahmen.",
+        "none": "Wählen Sie mindestens ein Ziel."
+      },
+      "apply": "Übernehmen",
+      "label": {
+        "button": "Schlagworte",
+        "add": "Neues Schlagwort",
+        "hint": "Höchstens {most} Zeichen",
+        "remove": "Schlagwort „{label}“ entfernen",
+        "suggestions": "Schlagworte auf diesem Board",
+        "tooMany": "Eine Notiz kann höchstens {most} Schlagworte haben."
+      },
+      "reaction": {
+        "button": "Reagieren",
+        "thumbs_up": "Daumen hoch",
+        "heart": "Herz",
+        "celebrate": "Feiern",
+        "laugh": "Lachen",
+        "idea": "Idee",
+        "question": "Frage",
+        "withdraw": "Zurücknehmen: {reaction}",
+        "people": "Wer hat reagiert?",
+        "by": "{reaction}: {names}",
+        "nobody": "Noch hat niemand reagiert.",
+        "counted": "{reaction}, {count}"
+      },
+      "next": {
+        "title": "Alle Notizen sind jetzt sichtbar.",
+        "sort": "Notizen ordnen"
+      },
+      "pad": {
+        "take": "Notiz abnehmen",
+        "hint": "Ziehen Sie Notizen vom Block ab, sobald er nicht mehr ausgewählt ist, oder wählen Sie „Notiz abnehmen“.",
+        "limit": "Notizen je Person",
+        "unlimited": "Unbegrenzt",
+        "each": "Je {count} Notiz | Je {count} Notizen",
+        "left": "Sie können noch {count} Notiz abnehmen. | Sie können noch {count} Notizen abnehmen.",
+        "share": "Ein Block für alle Anwesenden",
+        "shareHint": "Nur die Person, deren Name am Block steht, kann Notizen abnehmen. Solange Inkognito eingeschaltet ist, sind diese Blöcke gesperrt."
+      }
+    }
+  },
+  "notifications": {
+    "notifications": {
+      "title": "Mitteilungen",
+      "unread": "Ungelesen",
+      "loading": "Mitteilungen werden geladen",
+      "empty": "Noch keine Mitteilungen. Hier steht, wenn jemand Sie erwähnt, Ihnen antwortet oder Ihnen etwas zuweist.",
+      "readAll": "Alle als gelesen markieren",
+      "older": "Ältere anzeigen",
+      "now": "gerade eben",
+      "choose": "Benachrichtigen über",
+      "kind": {
+        "mention": "Erwähnungen",
+        "reply": "Antworten auf meine Kommentare",
+        "assigned": "Zuweisungen an mich",
+        "invited": "Einladungen zu Boards",
+        "access_requested": "Anfragen nach Zugriff",
+        "access_answered": "Antworten auf meine Anfragen",
+        "board_unused": "Lange nicht genutzte Boards",
+        "reported": "Meldungen auf Boards, die ich moderieren darf"
+      },
+      "by": {
+        "mention": "{name} hat Sie auf „{board}“ erwähnt.",
+        "reply": "{name} hat auf „{board}“ auf Ihren Kommentar geantwortet.",
+        "assigned": "Auf „{board}“ wurde Ihnen etwas zugewiesen.",
+        "invited": "{name} hat Sie zu „{board}“ eingeladen.",
+        "access_requested": "{name} bittet um Zugriff auf „{board}“.",
+        "nobody_decides": "{name} bittet um Zugriff auf „{board}“, im Team kann aber niemand entscheiden. Legen Sie einen Eigentümer fest.",
+        "access_answered": "{name} hat Ihre Anfrage zu „{board}“ beantwortet.",
+        "board_unused": "„{board}“ hat lange niemand genutzt.",
+        "reported": "Auf „{board}“ wurde etwas gemeldet."
+      },
+      "without": {
+        "mention": "Jemand hat Sie auf „{board}“ erwähnt.",
+        "reply": "Jemand hat auf „{board}“ auf Ihren Kommentar geantwortet.",
+        "assigned": "Auf „{board}“ wurde Ihnen etwas zugewiesen.",
+        "invited": "Sie wurden zu „{board}“ eingeladen.",
+        "access_requested": "Jemand bittet um Zugriff auf „{board}“.",
+        "nobody_decides": "Jemand bittet um Zugriff auf „{board}“, im Team kann aber niemand entscheiden. Legen Sie einen Eigentümer fest.",
+        "access_answered": "Ihre Anfrage zu „{board}“ wurde beantwortet.",
+        "board_unused": "„{board}“ hat lange niemand genutzt.",
+        "reported": "Auf „{board}“ wurde etwas gemeldet."
+      },
+      "allowed": {
+        "view": "{name} kann „{board}“ jetzt ansehen.",
+        "comment": "{name} kann „{board}“ jetzt kommentieren.",
+        "edit": "{name} kann „{board}“ jetzt bearbeiten."
+      },
+      "declined": "Anfrage abgelehnt. {name} erfährt davon nichts.",
+      "settled": "Diese Anfrage hat bereits jemand anderes beantwortet."
+    }
+  },
+  "objects": {
+    "insert": {
+      "search": "Suchen",
+      "nothing": "Nichts gefunden für „{search}“.",
+      "inserting": "„{name}“ wird eingefügt …",
+      "lines": "Eine Zeile je Notiz",
+      "linesHint": "Schreiben Sie die Zeilen, oder fügen Sie eine Liste oder Tabelle ein. Aus einer Tabelle wird je Zelle eine Notiz.",
+      "count": "{count} Notiz | {count} Notizen",
+      "tooMany": "Sie können höchstens {most} Notizen auf einmal einfügen. Entfernen Sie {count} Zeile. | Sie können höchstens {most} Notizen auf einmal einfügen. Entfernen Sie {count} Zeilen.",
+      "confirm": "Einfügen",
+      "stickers": "Alle Sticker",
+      "linkTo": "Link-Karte zu {target}",
+      "as": {
+        "label": "Einfügen als",
+        "table": "Tabelle",
+        "notes": "Notizen"
+      },
+      "tooLarge": "Eine Tabelle kann höchstens 100 Zeilen und 30 Spalten haben.",
+      "words": {
+        "template": "Muster, Schablone, Template",
+        "frame": "Bereich, Abschnitt, Frame",
+        "image": "Foto, Grafik, Screenshot, Bildschirmfoto, Datei, hochladen",
+        "table": "Raster, Zeilen, Spalten, Excel",
+        "card": "Aufgabe, To-do, Ticket",
+        "kanban": "Aufgaben, Tafel, Taskboard, Scrum, To-do",
+        "lanes": "Schwimmbahnen, Bahnen, Flussdiagramm, funktionsübergreifend, Prozess, Ablauf, Zuständigkeiten",
+        "mindmap_node": "Gedankenkarte, Brainstorming, Ideen, Baum",
+        "sticker": "Emoji, Smiley, Symbol, Icon",
+        "link_card": "Lesezeichen, URL, Webadresse, Website, Hyperlink",
+        "list": "Aufzählung, mehrere Notizen, Zeilen",
+        "connector": "Pfeil, Linie, Verbindung",
+        "note": "Post-it, Postit, Haftnotiz, Klebezettel, Zettel",
+        "text": "Überschrift, Beschriftung, Textfeld",
+        "shape": "Rechteck, Quadrat, Kreis, Dreieck, Raute, Pfeil",
+        "stroke": "zeichnen, Freihand, malen",
+        "pad": "Abreißblock, Haftnotizen, Klebezettel, Post-it",
+        "room": "Platz, Spielraum, schaffen, Abstand, Lücke, aufschieben, verschieben",
+        "laser": "zeigen, Zeigestab, hervorheben, präsentieren"
+      }
+    },
+    "link": {
+      "open": "Link öffnen",
+      "edit": "Link-Karte bearbeiten",
+      "title": "Titel",
+      "address": "Adresse",
+      "invalid": "Das ist keine Web- oder E-Mail-Adresse. Beispiel: https://example.com",
+      "save": "Speichern",
+      "example": "https://example.com"
+    },
+    "picture": {
+      "preparing": "{count} Bild wird vorbereitet | {count} Bilder werden vorbereitet",
+      "sending": "{count} Bild wird hochgeladen | {count} Bilder werden hochgeladen",
+      "waiting": "{count} Bild wartet auf die Verbindung | {count} Bilder warten auf die Verbindung",
+      "progress": "Fortschritt beim Hochladen",
+      "failed": "{count} Bild wurde nicht hochgeladen. | {count} Bilder wurden nicht hochgeladen.",
+      "reason": {
+        "forbidden": "Ihnen fehlt die Berechtigung, dieses Board zu bearbeiten.",
+        "quota_exceeded": "Auf diesem Board ist kein Platz mehr für Bilder.",
+        "payload_too_large": "Die Datei ist zu groß.",
+        "other": "Es ist ein technischer Fehler aufgetreten."
+      },
+      "discard": "Verwerfen",
+      "words": "Alternativtext",
+      "addWords": "Alternativtext ergänzen",
+      "wordsHint": "Beschreiben Sie, was das Bild zeigt, für alle, die es nicht sehen können.",
+      "save": "Speichern",
+      "replace": "Bild ersetzen",
+      "crop": "Bild zuschneiden",
+      "cropHint": "Abschneiden in Prozent",
+      "whole": "Ganzes Bild zeigen",
+      "side": {
+        "left": "Links",
+        "top": "Oben",
+        "right": "Rechts",
+        "bottom": "Unten"
+      }
+    },
+    "table": {
+      "header": "Erste Zeile als Überschrift",
+      "rows": {
+        "add": "Zeile hinzufügen",
+        "limit": "Eine Tabelle kann höchstens {count} Zeilen haben.",
+        "all": "Zeilen",
+        "name": "{number}. {text}",
+        "size": "Höhe",
+        "back": "Nach oben",
+        "forth": "Nach unten",
+        "insert": "Zeile darunter einfügen",
+        "remove": "Zeile löschen"
+      },
+      "columns": {
+        "add": "Spalte hinzufügen",
+        "limit": "Eine Tabelle kann höchstens {count} Spalten haben.",
+        "all": "Spalten",
+        "name": "{number}. {text}",
+        "size": "Breite",
+        "back": "Nach links",
+        "forth": "Nach rechts",
+        "insert": "Spalte rechts einfügen",
+        "remove": "Spalte löschen"
+      }
+    },
+    "card": {
+      "done": "Erledigt",
+      "details": "Fälligkeit und Schlagworte",
+      "due": "Fällig am",
+      "labels": "Schlagworte",
+      "addLabel": "Hinzufügen",
+      "removeLabel": "Schlagwort {name} entfernen"
+    },
+    "kanban": {
+      "columns": "Spalten",
+      "unnamed": "Spalte {number}",
+      "card": "Karte hinzufügen",
+      "cardBelow": "Karte darunter hinzufügen",
+      "addCard": "Karte zu „{column}“ hinzufügen",
+      "move": "Karte verschieben",
+      "column": "Spalte",
+      "limit": "Ein Kanban-Board kann höchstens {count} Spalten haben."
+    },
+    "mindmap": {
+      "child": "Unterpunkt hinzufügen",
+      "childOn": {
+        "left": "Unterpunkt links hinzufügen",
+        "right": "Unterpunkt rechts hinzufügen"
+      },
+      "sibling": "Punkt darunter hinzufügen",
+      "collapse": "Ast einklappen",
+      "expand": "Ast ausklappen",
+      "arrange": "Ast verschieben",
+      "hangOn": "Umhängen nach",
+      "otherSide": "Auf die andere Seite"
+    },
+    "pen": {
+      "tool": "Werkzeug",
+      "color": "Farbe",
+      "erase": {
+        "label": "Radierer entfernt",
+        "whole": "Ganze Striche",
+        "part": "Nur Teile"
+      }
+    },
+    "lanes": {
+      "all": "Bahnen",
+      "unnamed": "Bahn {number}",
+      "size": "Größe",
+      "add": "Bahn hinzufügen",
+      "insert": "Bahn dahinter einfügen",
+      "limit": "Swimlanes können höchstens {count} Bahnen haben.",
+      "remove": "Bahn löschen",
+      "move": "In andere Bahn verschieben",
+      "length": "Länge aller Bahnen",
+      "direction": "Richtung",
+      "rows": "Waagerecht",
+      "columns": "Senkrecht"
+    },
+    "stack": {
+      "previous": "Vorherige Notiz",
+      "next": "Nächste Notiz",
+      "fan": "Auffächern",
+      "order": "Mischen oder sortieren",
+      "shuffle": "Mischen",
+      "sort": {
+        "color": "Nach Farbe sortieren",
+        "label": "Nach Schlagwort sortieren",
+        "person": "Nach Person sortieren",
+        "votes": "Nach Stimmen sortieren"
+      },
+      "layOut": "Alle Notizen auslegen"
+    }
+  },
+  "privacy": {
+    "privacy": {
+      "title": "Datenschutzhinweis",
+      "back": "Zurück",
+      "storedTitle": "Was Zukumi speichert",
+      "stored": {
+        "account": "Zu Ihrem Konto speichert Zukumi Ihren Namen, Ihre E-Mail-Adresse, Ihre Einstellungen, Ihre Rechte und wann Sie sich angemeldet haben. Von Gästen ohne Konto speichert es den Namen, die Einstellungen, die letzte Ansicht des Boards und den Zeitpunkt der letzten Nutzung.",
+        "work": "Dazu kommen Ihre Boards mit allen Inhalten, Kommentare, Reaktionen, Vorlagen, Favoriten und Mitteilungen. Zukumi speichert auch, wann und an welcher Stelle Sie ein Board zuletzt geöffnet hatten. Wofür Sie abstimmen, speichert es nur, solange die Abstimmung läuft.",
+        "names": "Bei Notizen speichert Zukumi, wer sie erstellt hat. Startet jemand Inkognito mit „Namen nie speichern“, geschieht das nicht. Wer den Server betreibt, kann dann trotzdem mit technischem Aufwand herausfinden, wer etwas sendet. Bei „Namen nicht anzeigen“ löscht Zukumi die Namen beim Aufdecken. Zeigt ein Board die Namen an Notizen nie an, bleiben sie gespeichert und lassen sich mit technischen Mitteln auslesen.",
+        "actions": "Mit Namen und Zeitpunkt speichert Zukumi, wer ein Board umbenennt, freigibt, verschiebt, in den Papierkorb legt oder zurückholt. Dasselbe gilt für Versionen und für den Start von Inkognito und Abstimmungen.",
+        "log": "Ein Protokoll hält fest, wer Rechte, Freigabelinks, Teams oder den Ort eines Boards ändert, wer etwas endgültig löscht und was die Verwaltung tut. Es enthält auch Anmeldungen der Verwaltung und fehlgeschlagene Anmeldungen. Lesen kann es nur die Verwaltung der Organisation.",
+        "objects": "Auf einem Board kann die Einstellung „Festhalten, wer Objekte anlegt und ändert“ eingeschaltet sein. Dann speichert Zukumi zu jedem Objekt, wer es angelegt und wer es zuletzt geändert hat, mit Datum und Uhrzeit. Auf neuen Boards ist sie ausgeschaltet.",
+        "changes": "Einzelne Änderungen an Inhalten bewahrt Zukumi sieben Tage mit Zeitpunkt auf. Von wem sie stammen, steht nur bei neuen Notizen dabei."
+      },
+      "seenTitle": "Wer die Daten sieht",
+      "seen": {
+        "board": "Wer Zugriff auf ein Board hat, sieht dessen Inhalte, die Namen darauf und wer gerade anwesend ist. Verdeckte Notizen zeigt Zukumi bis zum Aufdecken nur der Person, die sie schreibt.",
+        "hidden": "Verborgene Rahmen und Objekte sehen nur die Person, die sie verborgen hat, und Personen mit vollem Zugriff. Zukumi speichert, wer sie verborgen hat.",
+        "changes": "Wer ein Board oder seine Objekte geändert hat, sehen alle mit Zugriff außer Gästen, sofern Zukumi es speichert. Änderungen an Freigaben und Rechten sehen nur Personen mit vollem Zugriff.",
+        "visits": "Welche Boards Sie zuletzt geöffnet hatten, zeigt Zukumi nur Ihnen. Kommen Sie über einen Link auf ein Board, sehen das dort alle mit vollem Zugriff.",
+        "administration": "Ihre E-Mail-Adresse zeigt Zukumi nur Ihnen und der Verwaltung der Organisation. Die Verwaltung sieht auch Ihre Rolle, Ihre Teams und Ihre Rechte. Boards von Teams kann sie für eine Stunde öffnen und bearbeiten, wenn sie einen Grund angibt. Persönliche Boards kann sie nur öffnen, wenn jemand sie ihr freigibt.",
+        "operator": "Wer den Server betreibt, kann alle gespeicherten Inhalte lesen, auch verdeckte und verborgene."
+      },
+      "notTitle": "Was Zukumi nicht speichert",
+      "not": "Zukumi speichert keinen Verlauf, der zu jeder Änderung am Inhalt einen Namen nennt. Es speichert auch nicht, wie lange Sie auf einem Board waren. Es enthält keine Tracker und nutzt keine Dienste anderer Anbieter.",
+      "localTitle": "Was auf diesem Gerät liegt",
+      "local": {
+        "work": "Änderungen, Bilder und verdeckte Notizen bleiben auf diesem Gerät, bis der Server sie bestätigt oder Sie sich abmelden. Angefangene Kommentare bleiben, bis Sie sie senden oder löschen, sich abmelden oder den Tab schließen. Im offenen Tab liegen auch Ihre letzten Schritte für „Rückgängig“ samt Inhalten, bis Sie sich abmelden oder den Tab schließen.",
+        "settings": "Ein Cookie hält Sie angemeldet, ein zweites merkt sich Ihre Sprache. Der Browser merkt sich außerdem Ihr Farbschema, zuletzt benutzte Befehle, Ihre letzte Auswahl beim Export und welche Hinweise Sie schon gesehen haben. Sprache und Farbschema bleiben auch nach dem Abmelden. Die Adressen besuchter Seiten bleiben ebenfalls, bis Sie den Tab schließen."
+      },
+      "demoTitle": "Über diese Installation",
+      "demo": "Dies ist eine Demoversion. Alle Personen und Boards sind erfunden. Bitte geben Sie keine echten Daten ein."
+    }
+  },
+  "rounds": {
+    "rounds": {
+      "title": "Inkognito",
+      "hint": "Alle schreiben gleichzeitig, und niemand kann mitlesen. Zeiger und Namen sind für alle ausgeblendet.",
+      "open": "Inkognito starten",
+      "start": "Starten",
+      "more": "Weitere Einstellungen",
+      "area": {
+        "label": "Bereich",
+        "board": "Ganzes Board",
+        "view": "Was Sie gerade sehen",
+        "frame": "Rahmen: {name}",
+        "unnamed": "Rahmen ohne Titel"
+      },
+      "duration": {
+        "label": "Dauer",
+        "minutes": "{count} Minute | {count} Minuten",
+        "unlimited": "Ohne Zeitlimit"
+      },
+      "names": {
+        "label": "Namen",
+        "shown": "Namen nach dem Ausschalten anzeigen",
+        "withheld": "Namen nicht anzeigen",
+        "anonymous": "Namen nie speichern"
+      },
+      "promise": {
+        "hidden": "Bis zum Aufdecken zeigt Zukumi nur Ihnen, was Sie schreiben.",
+        "shown": "Bis zum Aufdecken zeigt Zukumi nur Ihnen, was Sie schreiben. Namen werden angezeigt, sobald Inkognito ausgeschaltet ist.",
+        "withheld": "Namen werden nicht angezeigt und beim Aufdecken gelöscht.",
+        "anonymous": "Namen werden nicht gespeichert und erscheinen nie.",
+        "limit": "Zukumi speichert keine Namen zu Ihren Notizen. Wer den Server betreibt, kann die Texte lesen und mit technischem Aufwand herausfinden, wer sie sendet."
+      },
+      "warning": {
+        "smallGroup": "Bei weniger als vier Anwesenden lässt sich erraten, wer was geschrieben hat.",
+        "severalFrames": "Notizen bleiben in ihrem Rahmen. Arbeitet eine Gruppe in einem Rahmen, ist erkennbar, von welcher Gruppe die Notizen stammen.",
+        "cannotWrite": "{count} anwesende Person kann auf diesem Board nicht schreiben und zählt nicht zu den Fertigen. | {count} anwesende Personen können auf diesem Board nicht schreiben und zählen nicht zu den Fertigen."
+      },
+      "openForAll": "Für diesen Workshop Bearbeiten erlauben",
+      "others": {
+        "label": "Vor dem Aufdecken sehen andere",
+        "sheets": "Leere Blätter",
+        "count": "Nur die Zahl der Notizen",
+        "anonymous": "Andere sehen nur die Zahl der Notizen, und alle Notizen sehen gleich aus."
+      },
+      "announced": "Inkognito beginnt in {count}",
+      "countdown": "Aufdecken in {count}",
+      "revealing": "Wird aufgedeckt …",
+      "progress": "{done} von {total} fertig",
+      "notes": "{count} Notiz | {count} Notizen",
+      "inFrame": "{name}: {count} Notiz | {name}: {count} Notizen",
+      "outsideFrames": "Außerhalb von Rahmen: {count} Notiz | Außerhalb von Rahmen: {count} Notizen",
+      "done": "Ich bin fertig",
+      "notDone": "Weiterschreiben",
+      "reveal": "Aufdecken",
+      "goOn": "Countdown abbrechen",
+      "wholeBoard": "Das gilt auf dem ganzen Board für neue Notizen. Vorhandene Notizen bleiben für alle sichtbar und bearbeitbar.",
+      "details": "Wer sieht was",
+      "said": {
+        "announced": "Inkognito beginnt in fünf Sekunden.",
+        "running": "Inkognito hat begonnen. Bis zum Aufdecken zeigt Zukumi Ihre Notizen nur Ihnen.",
+        "countdown": "Aufdecken in fünf Sekunden. Sie können noch zu Ende schreiben.",
+        "over": "Alle Notizen sind jetzt sichtbar."
+      },
+      "emptyStays": "Diese Notiz ist für alle sichtbar und bleibt bis zum Aufdecken leer. Sie schreiben daneben in einer verdeckten Notiz.",
+      "openObjects": "Nur Notizen sind verdeckt. Formen, Texte und alles andere, was Sie anlegen, sehen alle sofort.",
+      "late": {
+        "title": "Notizen nach dem Aufdecken",
+        "new": "Diese Notiz war beim Aufdecken noch nicht gespeichert.",
+        "single": "Eine einzelne Notiz, die später dazukommt, fällt auf.",
+        "earlier": "Eine frühere Fassung dieser Notiz ist bereits sichtbar.",
+        "deleted": "Sie haben diese Notiz gelöscht, sie war aber schon aufgedeckt.",
+        "add": "Für alle hinzufügen",
+        "addAnother": "Als weitere Notiz hinzufügen",
+        "discard": "Verwerfen"
+      },
+      "areaMark": "Bereich für Inkognito",
+      "stillOn": "Zeiger und Namen sind noch ausgeblendet.",
+      "turnOff": "Inkognito ausschalten",
+      "again": "Nächste Runde starten"
+    }
+  },
+  "search": {
+    "search": {
+      "title": "Suchen",
+      "label": "Alle Boards durchsuchen",
+      "hint": "Inhalte und Kommentare werden ab {count} Zeichen durchsucht.",
+      "loading": "Suche läuft",
+      "nothing": "Nichts gefunden für „{text}“.",
+      "count": "{count} Eintrag gefunden | {count} Einträge gefunden",
+      "countOfMore": "Mehr als {count} Eintrag gefunden | Mehr als {count} Einträge gefunden",
+      "teams": "Teams und Projekte",
+      "boards": "Boards",
+      "more": "Weitere Boards anzeigen",
+      "moreOnBoard": "Auf dem Board gibt es weitere Treffer.",
+      "kind": {
+        "name": "Name",
+        "object": "Auf dem Board",
+        "comment": "Kommentar"
+      }
+    }
+  },
+  "settings": {
+    "mySpace": {
+      "title": "Meine Einstellungen",
+      "forYou": "Alles hier gilt nur für Sie, auf allen Ihren Geräten.",
+      "search": "Einstellungen suchen",
+      "found": "{count} Einstellung gefunden | {count} Einstellungen gefunden",
+      "fromLevel": "Ab Stufe {level}",
+      "about": {
+        "simple": "Die wichtigsten Werkzeuge mit Namen",
+        "advanced": "Weitere Werkzeuge, alle Befehle direkt im Menü",
+        "expert": "Alle Werkzeuge und alle Einstellungen"
+      },
+      "section": {
+        "general": "Allgemein",
+        "accessibility": "Barrierefreiheit",
+        "toolbar": "Werkzeugleiste",
+        "board": "Board",
+        "input": "Maus und Tastatur",
+        "notifications": "Ansagen und Töne"
+      },
+      "undoIn": "Letzte Änderung in „{section}“ rückgängig machen",
+      "resetIn": "„{section}“ zurücksetzen",
+      "reset": "Zurücksetzen",
+      "resetAll": "Alles zurücksetzen",
+      "hidden": "Ausgeblendete Einstellungen",
+      "stillActive": "Diese Einstellung ist auf Ihrer Stufe ausgeblendet, gilt aber weiter: {names} | Diese Einstellungen sind auf Ihrer Stufe ausgeblendet, gelten aber weiter: {names}",
+      "show": "Anzeigen",
+      "hide": "Ausblenden"
+    },
+    "settings": {
+      "level": {
+        "label": "Stufe",
+        "hint": "Bestimmt, wie viel Zukumi anzeigt. Ihre Möglichkeiten bleiben auf jeder Stufe gleich.",
+        "keywords": "Anfänger, Profi, Werkzeuge, Menüs",
+        "options": {
+          "simple": "Einfach",
+          "advanced": "Fortgeschritten",
+          "expert": "Experte"
+        }
+      },
+      "language": {
+        "label": "Sprache",
+        "hint": "Für Menüs und Meldungen. Die Inhalte der Boards bleiben, wie sie sind.",
+        "keywords": "Übersetzung, Deutsch, Englisch"
+      },
+      "colorScheme": {
+        "label": "Farbschema",
+        "hint": "Notizen und Formen behalten ihre Farbe. Im dunklen Schema erscheinen Notizen gedämpft.",
+        "keywords": "dunkel, hell, Nacht, Dark Mode, Aussehen",
+        "options": {
+          "system": "Systemeinstellung",
+          "light": "Hell",
+          "dark": "Dunkel"
+        }
+      },
+      "overviewLayout": {
+        "label": "Boards in der Übersicht",
+        "hint": "Gilt für die Übersicht und für Teams.",
+        "keywords": "Ansicht, Kacheln, Liste, Vorschaubild, Startseite, Teams",
+        "options": {
+          "tiles": "Kacheln",
+          "list": "Liste"
+        }
+      },
+      "largerText": {
+        "label": "Größere Schrift",
+        "hint": "Gilt für alle Texte außer denen auf dem Board. Dort zoomen Sie.",
+        "keywords": "Text, Schriftgröße, lesen, Barrierefreiheit"
+      },
+      "strongerContrast": {
+        "label": "Stärkerer Kontrast",
+        "hint": "Blasse Texte, Linien und Ränder heben sich deutlicher ab.",
+        "keywords": "Farbe, Linien, lesen, Fokus, Barrierefreiheit"
+      },
+      "largerTargets": {
+        "label": "Größere Buttons und Felder",
+        "hint": "So groß wie auf einem Touchscreen, damit Sie sie leichter treffen.",
+        "keywords": "Klick, Klickfläche, Maus, Größe, Barrierefreiheit"
+      },
+      "motion": {
+        "label": "Bewegung",
+        "hint": "Zeiger und Objekte, die andere bewegen, gleiten an ihren Platz. Bei reduzierter Bewegung springen sie.",
+        "keywords": "Animation, gleiten, Ruhe, Barrierefreiheit",
+        "options": {
+          "system": "Systemeinstellung",
+          "reduced": "Reduziert",
+          "full": "Vollständig"
+        }
+      },
+      "toolbarSide": {
+        "label": "Platz der Werkzeugleiste",
+        "hint": "Auf dem Board können Sie die Leiste auch am Griff ziehen. In schmalen Fenstern liegt sie unten.",
+        "keywords": "andocken, verschieben, Rand, Position",
+        "options": {
+          "bottom": "Unten",
+          "left": "Links",
+          "right": "Rechts",
+          "top": "Oben"
+        }
+      },
+      "toolbarSize": {
+        "label": "Größe der Werkzeugleiste",
+        "hint": "Größere Werkzeuge lassen sich leichter treffen.",
+        "keywords": "klein, groß, Buttons",
+        "options": {
+          "small": "Klein",
+          "medium": "Mittel",
+          "large": "Groß"
+        }
+      },
+      "toolbarLabels": {
+        "label": "Namen der Werkzeuge",
+        "hint": "Ohne Namen erscheint er, sobald Sie auf ein Werkzeug zeigen.",
+        "keywords": "Beschriftung, Text, Symbole",
+        "options": {
+          "by_level": "Nur auf „Einfach“",
+          "always": "Immer",
+          "never": "Nie"
+        }
+      },
+      "tools": {
+        "label": "Werkzeuge in der Leiste",
+        "hint": "Wählen Sie die Werkzeuge und ihre Reihenfolge. Alle übrigen erreichen Sie über die Befehlspalette.",
+        "keywords": "ordnen, Reihenfolge, auswählen, anpassen"
+      },
+      "toolsets": {
+        "label": "Zusammenstellungen",
+        "hint": "Wechseln Sie mit einem Klick zu den Werkzeugen für eine Aufgabe.",
+        "keywords": "Schreiben, Zeichnen, Moderieren, Zeigen, speichern"
+      },
+      "handedness": {
+        "label": "Bedienung mit",
+        "hint": "Seitenbereiche und Zoom liegen auf der Seite dieser Hand.",
+        "keywords": "Linkshänder, Rechtshänder, Seitenbereich, Zoom",
+        "options": {
+          "right": "Rechts",
+          "left": "Links"
+        }
+      },
+      "toolbarHides": {
+        "label": "Werkzeugleiste ausblenden, wenn sie nicht gebraucht wird",
+        "hint": "Sie erscheint, sobald der Mauszeiger ihren Rand erreicht oder Sie F6 drücken.",
+        "keywords": "automatisch, verstecken, Platz, Vollbild"
+      },
+      "notePaper": {
+        "label": "3D-Notizen",
+        "hint": "Notizen sehen aus wie ein Blatt Papier, das sich unten wölbt.",
+        "keywords": "Papier, gewölbt, flach, Schatten, Haftnotiz",
+        "options": {
+          "flat": "Aus",
+          "raised": "An"
+        }
+      },
+      "showOwnPointer": {
+        "label": "Meinen Zeiger für andere anzeigen",
+        "hint": "Die anderen sehen, worauf Sie zeigen, zusammen mit Ihrem Namen.",
+        "keywords": "Mauszeiger, Cursor, Privatsphäre"
+      },
+      "showOtherPointers": {
+        "label": "Zeiger der anderen anzeigen",
+        "hint": "Sie sehen, worauf die anderen zeigen, zusammen mit ihren Namen.",
+        "keywords": "Mauszeiger, Cursor, Ablenkung"
+      },
+      "snapping": {
+        "label": "An Objekten einrasten",
+        "hint": "Beim Ziehen richten sich Objekte an Kanten und Mitten anderer aus. Mit Strg, auf dem Mac mit ⌘, schalten Sie es kurz aus.",
+        "keywords": "fangen, magnetisch, Hilfslinien, ausrichten",
+        "options": {
+          "off": "Aus",
+          "soft": "Leicht",
+          "strong": "Stark"
+        }
+      },
+      "grid": {
+        "label": "Am Raster einrasten",
+        "hint": "Der Abstand beträgt 10, 20 oder 50 Einheiten. Die Kanten anderer Objekte gehen vor.",
+        "keywords": "Raster, Gitter, ausrichten, genau, Abstand",
+        "options": {
+          "off": "Aus",
+          "fine": "Fein",
+          "medium": "Mittel",
+          "coarse": "Grob"
+        }
+      },
+      "wheel": {
+        "label": "Mausrad",
+        "hint": "Das gilt auch für zwei Finger auf dem Trackpad.",
+        "keywords": "scrollen, Zoom, Trackpad",
+        "options": {
+          "pan": "Verschiebt die Ansicht",
+          "zoom": "Zoomt"
+        }
+      },
+      "singleKeyShortcuts": {
+        "label": "Tastenkürzel mit einzelnen Buchstaben",
+        "hint": "Zum Beispiel N für eine Notiz. Tastenkürzel aus mehreren Tasten gelten immer.",
+        "keywords": "Tastatur, Tasten, Buchstaben, Barrierefreiheit"
+      },
+      "nudgeStep": {
+        "label": "Schrittweite der Pfeiltasten",
+        "hint": "So weit bewegt ein Tastendruck die Auswahl, von 1 bis 20. Mit Umschalt ist es zehnmal so weit.",
+        "keywords": "Tastatur, verschieben, Abstand, genau"
+      },
+      "shortcuts": {
+        "label": "Eigene Tastenkürzel",
+        "hint": "Wählen Sie für jeden Befehl die Tasten selbst.",
+        "keywords": "Tastatur, Tasten, Hotkey, Belegung"
+      },
+      "announceOthers": {
+        "label": "Änderungen anderer vorlesen",
+        "hint": "Ihr Screenreader nennt, wie viele Objekte andere geändert haben.",
+        "keywords": "Screenreader, Sprachausgabe, Barrierefreiheit"
+      },
+      "timerSound": {
+        "label": "Ton am Ende des Timers",
+        "hint": "Nur Sie hören ihn.",
+        "keywords": "Klang, Signal, Zeit, stumm"
+      },
+      "showComments": {
+        "label": "Kommentare auf dem Board anzeigen",
+        "hint": "Ausgeblendet bleiben sie in der Liste, und der Button zeigt weiter, wie viele neu sind.",
+        "keywords": "Stecknadel, ausblenden, Ablenkung"
+      }
+    },
+    "ownKeys": {
+      "open": "Tastenkürzel ändern",
+      "close": "Liste schließen",
+      "none": "Keine",
+      "change": "Ändern",
+      "changeFor": "Tastenkürzel für „{command}“ ändern",
+      "press": "Drücken Sie die neuen Tasten",
+      "remove": "Tastenkürzel entfernen",
+      "usual": "Vorgabe verwenden",
+      "takeOver": "Trotzdem übernehmen",
+      "taken": "Diese Tasten gehören zu „{command}“. Wenn Sie sie übernehmen, hat „{command}“ kein Tastenkürzel mehr.",
+      "unusable": "Diese Tasten gibt es nicht auf jeder Tastatur. Wählen Sie andere.",
+      "reserved": {
+        "browser": "Diese Tasten verwendet der Browser. Wählen Sie andere.",
+        "system": "Diese Tasten verwendet das Betriebssystem. Wählen Sie andere.",
+        "writing": "Diese Tasten gelten beim Schreiben. Wählen Sie andere.",
+        "board": "Diese Tasten sind auf dem Board fest belegt. Wählen Sie andere."
+      }
+    },
+    "palette": {
+      "title": "Befehle",
+      "search": "Befehl oder Einstellung suchen",
+      "results": "Treffer",
+      "nothing": "Nichts gefunden",
+      "on": "An",
+      "off": "Aus",
+      "toolset": "Werkzeuge: {name}"
+    },
+    "toolChoice": {
+      "earlier": "{tool} weiter nach vorn",
+      "later": "{tool} weiter nach hinten",
+      "name": "Aktuelle Werkzeuge speichern als",
+      "save": "Speichern",
+      "remove": "„{name}“ löschen",
+      "full": "Sie haben {count} Zusammenstellungen gespeichert, mehr sind nicht möglich."
+    }
+  },
+  "sharing": {
+    "share": {
+      "title": "„{board}“ teilen",
+      "onlyYou": "Nur Sie haben Zugriff.",
+      "others": "Sie und {count} weitere Person haben Zugriff. | Sie und {count} weitere Personen haben Zugriff.",
+      "people": "Personen mit Zugriff",
+      "owner": "Eigentümer",
+      "right": "Zugriff für {name}",
+      "rights": {
+        "none": "Kein Zugriff",
+        "view": "Ansehen",
+        "comment": "Kommentieren",
+        "edit": "Bearbeiten",
+        "full": "Voller Zugriff"
+      },
+      "add": "Person hinzufügen",
+      "choose": "Person auswählen",
+      "search": "Nach Namen suchen",
+      "noMatch": "Keine Person gefunden",
+      "everyone": "Alle haben bereits Zugriff.",
+      "preview": {
+        "view": "{name} kann das gesamte Board ansehen.",
+        "comment": "{name} kann das gesamte Board ansehen und kommentieren.",
+        "edit": "{name} kann das gesamte Board ansehen und bearbeiten.",
+        "full": "{name} kann das gesamte Board ansehen, bearbeiten und mit anderen teilen."
+      },
+      "inviting": "{name} wird eingeladen …",
+      "give": "Zugriff erteilen",
+      "remove": "{name} entfernen",
+      "removed": "{name} hat keinen Zugriff mehr.",
+      "loading": "Personen werden geladen",
+      "failed": "Die Personen konnten nicht geladen werden.",
+      "team": {
+        "none": "Nur einzelne Mitglieder des Teams {team} haben Zugriff.",
+        "view": "Alle im Team {team} können das Board ansehen.",
+        "comment": "Alle im Team {team} können kommentieren.",
+        "edit": "Alle im Team {team} können das Board bearbeiten.",
+        "full": "Alle im Team {team} haben vollen Zugriff."
+      },
+      "single": "{count} Person ist einzeln aufgeführt. | {count} Personen sind einzeln aufgeführt.",
+      "members": "Mitglieder von {team}",
+      "source": {
+        "owner": "Eigentümer",
+        "administration": "Verwaltung",
+        "team_role": "Eigentümer oder Administrator des Teams",
+        "board_entry": "Zu diesem Board hinzugefügt",
+        "project_entry": "Zum Projekt hinzugefügt",
+        "team_default": "Über das Team",
+        "link": "Über einen Link beigetreten",
+        "none": "Kein Zugriff",
+        "banned": "Ausgeschlossen, auch über einen Link"
+      },
+      "changed": "{name}: {right}.",
+      "entryRemoved": "{name} hat keinen einzeln erteilten Zugriff mehr.",
+      "requests": "Anfragen",
+      "requested": "{name} bittet um Zugriff.",
+      "allow": "Erlauben",
+      "decline": "Ablehnen",
+      "stillBanned": "{name} ist von diesem Board ausgeschlossen. Um Zugriff zu erteilen, ändern Sie den Eintrag in der Liste.",
+      "readOnly": "Sie besuchen dieses Board für die Verwaltung. Sie sehen, wer Zugriff hat, können aber nichts daran ändern.",
+      "email": {
+        "label": "Per E-Mail-Adresse einladen",
+        "hint": "Zukumi verschickt keine E-Mail. Wer ein Konto hat, bekommt sofort Zugriff und sieht das in den Mitteilungen.",
+        "right": "Zugriff für diese Adresse",
+        "invite": "Einladen",
+        "inviting": "Adresse wird geprüft …",
+        "invalid": "Geben Sie eine vollständige E-Mail-Adresse ein.",
+        "unknown": "In Ihrer Organisation hat niemand ein Konto mit dieser Adresse. Erstellen Sie weiter unten einen Link und schicken Sie ihn der Person selbst."
+      },
+      "tooMany": "Das waren viele Einladungen in kurzer Zeit. Versuchen Sie es in einer Stunde erneut.",
+      "tellYourself": "Zukumi verschickt keine E-Mail. Soll die Person es gleich erfahren, schicken Sie ihr die Adresse des Boards selbst.",
+      "copyAddress": "Adresse des Boards kopieren",
+      "addressCopied": "Adresse des Boards kopiert.",
+      "addressShown": "Kopieren Sie die Adresse selbst: {address}",
+      "final": "Danach kann {name} keinen Zugriff mehr bekommen, weil die E-Mail-Domain nicht erlaubt ist.",
+      "removeNow": "Zugriff entfernen"
+    },
+    "links": {
+      "title": "Link",
+      "right": "Berechtigung",
+      "validFor": "Gültig für",
+      "days": "{count} Tag | {count} Tage",
+      "copy": "Link kopieren",
+      "allows": {
+        "view": "Wer den Link hat, kann das gesamte Board ansehen.",
+        "comment": "Wer den Link hat, kann das gesamte Board ansehen und kommentieren.",
+        "edit": "Wer den Link hat, kann das gesamte Board ansehen und bearbeiten."
+      },
+      "copied": "Link kopiert.",
+      "notCopied": "Der Link konnte nicht kopiert werden. Kopieren Sie ihn aus dem Feld darunter.",
+      "created": "Adresse des Links",
+      "byFormerMember": "Von einem ehemaligen Mitglied erstellt",
+      "once": "Sobald Sie die Seite neu laden oder sich abmelden, lässt sich dieser Link nicht mehr kopieren. Ersetzen Sie ihn dann durch einen neuen.",
+      "list": "Gültige Links",
+      "until": "Gültig bis {date}",
+      "unused": "Noch nicht genutzt",
+      "used": "Von {count} Person genutzt | Von {count} Personen genutzt",
+      "replaced": "Kein Beitritt mehr möglich",
+      "replace": "Ersetzen",
+      "revoke": "Widerrufen",
+      "revokeUsed": "{count} Person verliert sofort den Zugriff. | {count} Personen verlieren sofort den Zugriff.",
+      "revokeUnused": "Mit diesem Link kann dann niemand mehr beitreten.",
+      "revokeNow": "Link widerrufen",
+      "people": "Über einen Link beigetreten",
+      "through": "Über einen Link beigetreten",
+      "canReturn": "Mit demselben Link kann die Person unter einem anderen Namen zurückkehren.",
+      "replaceNow": "Link ersetzen",
+      "anyone": {
+        "view": "Mit einem gültigen Link kann jeder das Board ansehen.",
+        "comment": "Mit einem gültigen Link kann jeder das Board ansehen und kommentieren.",
+        "edit": "Mit einem gültigen Link kann jeder das Board bearbeiten."
+      }
+    },
+    "access": {
+      "ask": "Zugriff anfragen",
+      "asked": "Falls es das Board gibt, sieht jemand mit vollem Zugriff Ihre Anfrage. Sobald sie erlaubt ist, öffnet sich das Board hier.",
+      "reasonHint": "Sie gehören nicht zu diesem Team. Um das Board zu öffnen, wählen Sie einen Grund. Der Zugriff gilt 60 Minuten und wird im Audit-Log festgehalten.",
+      "reasonLabel": "Grund",
+      "reasonChoose": "Grund auswählen",
+      "open": "Board öffnen",
+      "reason": {
+        "owner_absent": "Der Eigentümer ist abwesend",
+        "support_request": "Jemand hat um Hilfe gebeten",
+        "security": "Sicherheitsvorfall",
+        "legal": "Rechtliche Verpflichtung"
+      }
+    }
+  },
+  "signIn": {
+    "signIn": {
+      "title": "Als wen möchten Sie sich anmelden?",
+      "intro": "Alle Personen sind erfunden. Ein Klick meldet Sie an, ohne Passwort.",
+      "persons": "Erfundene Personen",
+      "signingIn": "Sie werden angemeldet …",
+      "privacy": "Zukumi speichert unter anderem Ihren Namen, Ihre Einstellungen, Ihre Boards mit allen Inhalten und welche Boards Sie geöffnet haben.",
+      "persona": {
+        "owner": {
+          "role": "Eigentümer",
+          "hint": "Kümmert sich um die Organisation"
+        },
+        "admin": {
+          "role": "Administrator",
+          "hint": "Hilft bei der Verwaltung der Organisation"
+        },
+        "member": {
+          "role": "Mitglied",
+          "hint": "Arbeitet jeden Tag auf Boards"
+        },
+        "guest": {
+          "role": "Gast",
+          "hint": "Ist zu einzelnen Boards eingeladen und darf kommentieren"
+        },
+        "viewer": {
+          "role": "Mitglied, nur Ansehen",
+          "hint": "Darf geteilte Boards ansehen, aber nicht ändern"
+        }
+      }
+    },
+    "ended": {
+      "signedInTitle": "Sie sind wieder angemeldet.",
+      "signedInHint": "Sie können dieses Fenster schließen und weiterarbeiten."
+    }
+  },
+  "stickers": {
+    "sticker": {
+      "thumbs_up": "Daumen hoch, gut, ja, gefällt mir",
+      "thumbs_down": "Daumen runter, schlecht, nein, gefällt mir nicht",
+      "clapping_hands": "Applaus, klatschen, bravo",
+      "raised_hands": "Hände hoch, hurra, jubeln, feiern",
+      "folded_hands": "Gefaltete Hände, bitte, danke",
+      "handshake": "Handschlag, Einigung, Abmachung",
+      "waving_hand": "Winkende Hand, hallo, tschüss",
+      "raised_hand": "Erhobene Hand, Meldung, Frage, stopp",
+      "ok_hand": "OK-Zeichen, in Ordnung, perfekt",
+      "victory_hand": "Victory-Zeichen, Sieg, Frieden, zwei",
+      "crossed_fingers": "Gekreuzte Finger, Daumen drücken, Glück, Hoffnung",
+      "flexed_biceps": "Angespannter Bizeps, stark, Kraft",
+      "pointing_up": "Zeigefinger nach oben, Achtung, eins",
+      "pointing_right": "Zeigefinger nach rechts, weiter",
+      "pointing_left": "Zeigefinger nach links, zurück",
+      "pointing_down": "Zeigefinger nach unten, hier",
+      "writing_hand": "Schreibende Hand, unterschreiben, notieren",
+      "heart_hands": "Herz aus Händen, Liebe, danke",
+      "eyes": "Augen, ansehen, schauen",
+      "brain": "Gehirn, denken, klug",
+      "grinning_face": "Grinsendes Gesicht, lachen, froh",
+      "beaming_face": "Strahlendes Gesicht, lachen, stolz",
+      "laughing_face": "Lachen mit Tränen, lustig, Witz",
+      "smiling_face": "Lächelndes Gesicht, froh, freundlich",
+      "winking_face": "Zwinkerndes Gesicht, Scherz",
+      "heart_eyes": "Herzaugen, verliebt, schön",
+      "star_struck": "Sterne in den Augen, begeistert, wow",
+      "cool_face": "Gesicht mit Sonnenbrille, cool",
+      "thinking_face": "Nachdenkliches Gesicht, hm, überlegen",
+      "raised_eyebrow": "Hochgezogene Augenbraue, Zweifel, skeptisch",
+      "neutral_face": "Neutrales Gesicht, gleichgültig",
+      "rolling_eyes": "Augenrollen, genervt",
+      "grimacing_face": "Grimasse, peinlich, unangenehm",
+      "relieved_face": "Erleichtertes Gesicht, ruhig",
+      "sleeping_face": "Schlafendes Gesicht, müde, Pause",
+      "exploding_head": "Explodierender Kopf, überwältigt, wow",
+      "confused_face": "Verwirrtes Gesicht, unklar",
+      "worried_face": "Besorgtes Gesicht, Sorge",
+      "surprised_face": "Überraschtes Gesicht, oh",
+      "flushed_face": "Errötetes Gesicht, verlegen",
+      "crying_face": "Weinendes Gesicht, traurig, Träne",
+      "loudly_crying_face": "Heulendes Gesicht, traurig, Tränen",
+      "screaming_face": "Schreiendes Gesicht, Angst, Schreck",
+      "tired_face": "Müdes Gesicht, erschöpft",
+      "angry_face": "Wütendes Gesicht, verärgert",
+      "partying_face": "Partygesicht, feiern, Feier",
+      "nerd_face": "Gesicht mit Brille, Nerd, klug",
+      "hugging_face": "Umarmendes Gesicht, Umarmung, willkommen",
+      "saluting_face": "Salutierendes Gesicht, jawohl, Respekt",
+      "melting_face": "Schmelzendes Gesicht, heiß, überfordert",
+      "upside_down_face": "Umgedrehtes Gesicht, Ironie, albern",
+      "robot": "Roboter, Maschine, automatisch",
+      "ghost": "Gespenst, Geist, gruselig",
+      "alien": "Außerirdischer, Alien, Weltraum",
+      "red_heart": "Rotes Herz, Liebe",
+      "orange_heart": "Oranges Herz, Liebe",
+      "yellow_heart": "Gelbes Herz, Liebe",
+      "green_heart": "Grünes Herz, Liebe",
+      "blue_heart": "Blaues Herz, Liebe",
+      "purple_heart": "Lila Herz, Liebe",
+      "black_heart": "Schwarzes Herz, Liebe",
+      "white_heart": "Weißes Herz, Liebe",
+      "broken_heart": "Gebrochenes Herz, traurig",
+      "sparkling_heart": "Funkelndes Herz, Liebe",
+      "star": "Stern, Favorit",
+      "glowing_star": "Leuchtender Stern, großartig",
+      "sparkles": "Funkeln, neu, Zauber",
+      "fire": "Feuer, heiß, dringend",
+      "high_voltage": "Blitz, Energie, schnell",
+      "collision": "Knall, Zusammenstoß, Konflikt",
+      "hundred_points": "Hundert Punkte, perfekt",
+      "speech_balloon": "Sprechblase, reden, Kommentar",
+      "thought_balloon": "Gedankenblase, Idee, denken",
+      "check_mark": "Haken, erledigt, fertig, ja",
+      "cross_mark": "Kreuz, falsch, nein",
+      "question_mark": "Fragezeichen, offen, unklar",
+      "exclamation_mark": "Ausrufezeichen, wichtig",
+      "warning": "Warnung, Achtung, Gefahr",
+      "no_entry": "Einfahrt verboten, gesperrt, blockiert",
+      "stop_sign": "Stoppschild, stopp, halt",
+      "construction": "Baustelle, in Arbeit, Absperrung",
+      "recycling": "Recycling, Wiederverwendung, Umwelt",
+      "red_circle": "Roter Kreis, stopp, Status",
+      "orange_circle": "Oranger Kreis, Status",
+      "yellow_circle": "Gelber Kreis, warten, Status",
+      "green_circle": "Grüner Kreis, los, Status",
+      "blue_circle": "Blauer Kreis, Status",
+      "purple_circle": "Lila Kreis, Status",
+      "white_flag": "Weiße Flagge, aufgeben",
+      "chequered_flag": "Zielflagge, Ziel, Ende",
+      "triangular_flag": "Rote Fahne, Meilenstein, Problem",
+      "pushpin": "Stecknadel, anheften, wichtig",
+      "paperclip": "Büroklammer, Anhang",
+      "link": "Link, Kette, Verbindung",
+      "magnifying_glass": "Lupe, suchen, finden",
+      "light_bulb": "Glühbirne, Idee",
+      "key": "Schlüssel, Zugang, Lösung",
+      "locked": "Geschlossenes Schloss, sicher, privat",
+      "unlocked": "Offenes Schloss, frei",
+      "bell": "Glocke, Erinnerung, Alarm",
+      "megaphone": "Megafon, Ankündigung, Marketing",
+      "hammer": "Hammer, bauen, Arbeit",
+      "wrench": "Schraubenschlüssel, reparieren, Werkzeug",
+      "gear": "Zahnrad, Einstellungen, Prozess",
+      "toolbox": "Werkzeugkasten, reparieren",
+      "test_tube": "Reagenzglas, Experiment, Test",
+      "microscope": "Mikroskop, Forschung, Detail",
+      "telescope": "Teleskop, Vision, Zukunft",
+      "compass": "Kompass, Richtung, Strategie",
+      "world_map": "Weltkarte, Reise, Plan",
+      "globe": "Globus, Erde, Welt",
+      "house": "Haus, Zuhause",
+      "office_building": "Bürogebäude, Firma",
+      "factory": "Fabrik, Produktion, Industrie",
+      "shopping_cart": "Einkaufswagen, kaufen, Laden",
+      "package": "Paket, Lieferung",
+      "envelope": "Briefumschlag, Brief, E-Mail",
+      "telephone": "Telefon, Anruf",
+      "mobile_phone": "Handy, Smartphone, App",
+      "laptop": "Laptop, Computer, Arbeit",
+      "desktop_computer": "Computer, Bildschirm",
+      "printer": "Drucker, drucken",
+      "camera": "Kamera, Foto, Bild",
+      "video_camera": "Filmkamera, Video, Aufnahme",
+      "microphone": "Mikrofon, Podcast, singen",
+      "headphones": "Kopfhörer, hören, Musik",
+      "musical_note": "Note, Musik, Lied",
+      "books": "Bücher, lernen, Bibliothek",
+      "open_book": "Aufgeschlagenes Buch, lesen",
+      "memo": "Notizblock, Notiz, schreiben",
+      "pencil": "Bleistift, schreiben, Entwurf",
+      "calendar": "Kalender, Datum, Termin",
+      "clipboard": "Klemmbrett, Liste, Aufgaben",
+      "chart_increasing": "Steigendes Diagramm, Wachstum",
+      "chart_decreasing": "Fallendes Diagramm, Verlust",
+      "bar_chart": "Balkendiagramm, Statistik",
+      "money_bag": "Geldsack, Budget, Kosten",
+      "credit_card": "Kreditkarte, bezahlen",
+      "hourglass": "Sanduhr, warten, Zeit",
+      "alarm_clock": "Wecker, Uhrzeit, Frist",
+      "stopwatch": "Stoppuhr, Zeit, schnell",
+      "rocket": "Rakete, Start, schnell",
+      "airplane": "Flugzeug, Flug, Reise",
+      "train": "Zug, Bahn, Reise",
+      "bicycle": "Fahrrad, Rad, fahren",
+      "car": "Auto, fahren",
+      "anchor": "Anker, Schiff, Halt",
+      "trophy": "Pokal, Sieg, Erfolg",
+      "gold_medal": "Goldmedaille, erster Platz",
+      "bullseye": "Zielscheibe, Ziel, Treffer",
+      "puzzle_piece": "Puzzleteil, Teil, Lösung",
+      "game_die": "Würfel, Spiel, Zufall",
+      "artist_palette": "Farbpalette, Kunst, Design",
+      "balloon": "Luftballon, Feier, Geburtstag",
+      "party_popper": "Konfetti, Glückwunsch, feiern",
+      "wrapped_gift": "Geschenk, Überraschung",
+      "birthday_cake": "Geburtstagstorte, Kuchen, Feier",
+      "hot_beverage": "Kaffee, Heißgetränk, Pause",
+      "teacup": "Tee, Tasse, Pause",
+      "pizza": "Pizza, Essen, Mittagessen",
+      "red_apple": "Roter Apfel, Obst, gesund",
+      "banana": "Banane, Obst",
+      "popcorn": "Popcorn, Kino, zusehen",
+      "seedling": "Keimling, Pflanze, Wachstum",
+      "deciduous_tree": "Baum, Natur",
+      "sunflower": "Sonnenblume, Blume, Sommer",
+      "four_leaf_clover": "Vierblättriges Kleeblatt, Glück",
+      "sun": "Sonne, Wetter, Sommer",
+      "cloud": "Wolke, Wetter",
+      "umbrella": "Regenschirm, Regen, Wetter",
+      "rainbow": "Regenbogen, bunt, Vielfalt",
+      "snowflake": "Schneeflocke, Winter, kalt",
+      "moon": "Mond, Nacht",
+      "wave": "Welle, Meer, Wasser",
+      "mountain": "Berg, Gipfel, Herausforderung",
+      "dog": "Hund, Tier",
+      "cat": "Katze, Tier",
+      "fox": "Fuchs, Tier, schlau",
+      "bear": "Bär, Tier",
+      "panda": "Panda, Tier",
+      "unicorn": "Einhorn, besonders",
+      "owl": "Eule, Tier, weise",
+      "turtle": "Schildkröte, Tier, langsam",
+      "butterfly": "Schmetterling, Tier, Wandel",
+      "bee": "Biene, Tier, fleißig",
+      "snail": "Schnecke, Tier, langsam",
+      "elephant": "Elefant, Tier, Gedächtnis"
+    }
+  },
+  "teams": {
+    "teams": {
+      "loading": "Team wird geladen",
+      "empty": "Dieses Team hat noch keine Boards.",
+      "delete": "Team löschen",
+      "deleteAsk": "Das Team {team} löschen? Das geht nur, wenn es keine Boards mehr hat, auch nicht im Papierkorb. Es lässt sich nicht rückgängig machen.",
+      "form": {
+        "create": "Team anlegen",
+        "change": "Team bearbeiten",
+        "save": "Team speichern",
+        "name": "Name",
+        "color": "Farbe",
+        "sign": "Zeichen",
+        "logo": "Logo",
+        "addLogo": "Logo hochladen",
+        "otherLogo": "Anderes Logo wählen",
+        "removeLogo": "Logo entfernen",
+        "logoHint": "Zukumi schneidet das Bild quadratisch zu. Verwenden Sie nur Logos, die Ihr Team nutzen darf.",
+        "logoFirst": "Solange das Team ein Logo hat, erscheinen Farbe und Zeichen nur, wenn es nicht geladen werden kann.",
+        "letters": "Anfangsbuchstaben",
+        "refusedLogo": {
+          "too_large": "Dieses Bild ist zu groß. Verkleinern Sie es und versuchen Sie es erneut.",
+          "unreadable": "Dieses Bild lässt sich nicht öffnen. Die Datei ist möglicherweise beschädigt.",
+          "unsupported": "Dieser Browser kann diese Art von Bild nicht öffnen. PNG, JPEG und WebP gehen immer."
+        }
+      },
+      "color": {
+        "ochre": "Ocker",
+        "ocean": "Meerblau",
+        "violet": "Violett",
+        "green": "Grün",
+        "copper": "Kupfer",
+        "indigo": "Indigo",
+        "berry": "Beere",
+        "olive": "Oliv",
+        "umber": "Umbra",
+        "slate": "Schiefer",
+        "plum": "Pflaume",
+        "graphite": "Graphit"
+      },
+      "sign": {
+        "anchor": "Anker",
+        "bell": "Glocke",
+        "bridge": "Brücke",
+        "kite": "Drachen",
+        "key": "Schlüssel",
+        "lamp": "Lampe",
+        "leaf": "Blatt",
+        "moon": "Mond",
+        "mountain": "Berg",
+        "sun": "Sonne",
+        "tree": "Baum",
+        "wave": "Welle",
+        "briefcase": "Aktentasche",
+        "calendar": "Kalender",
+        "clipboard_list": "Klemmbrett",
+        "megaphone": "Megafon",
+        "target": "Zielscheibe",
+        "chart_line": "Diagramm",
+        "folder": "Ordner",
+        "presentation": "Leinwand",
+        "handshake": "Handschlag",
+        "scale": "Waage",
+        "landmark": "Säulengebäude",
+        "lightbulb": "Glühbirne",
+        "wrench": "Schraubenschlüssel",
+        "hammer": "Hammer",
+        "paintbrush": "Pinsel",
+        "scissors": "Schere",
+        "ruler": "Lineal",
+        "cog": "Zahnrad",
+        "drill": "Bohrmaschine",
+        "plug": "Stecker",
+        "package": "Paket",
+        "warehouse": "Lagerhalle",
+        "truck": "Lieferwagen",
+        "shovel": "Schaufel",
+        "flower": "Blume",
+        "sprout": "Keimling",
+        "clover": "Kleeblatt",
+        "trees": "Bäume",
+        "tent_tree": "Zelt mit Baum",
+        "cat": "Katze",
+        "bird": "Vogel",
+        "fish": "Fisch",
+        "snail": "Schnecke",
+        "cloud_sun": "Wolke mit Sonne",
+        "snowflake": "Schneeflocke",
+        "flame": "Flamme",
+        "bike": "Fahrrad",
+        "car": "Auto",
+        "bus": "Bus",
+        "train_front": "Zug",
+        "sailboat": "Segelboot",
+        "plane": "Flugzeug",
+        "compass": "Kompass",
+        "map": "Landkarte",
+        "backpack": "Rucksack",
+        "tent": "Zelt",
+        "footprints": "Fußspuren",
+        "globe": "Globus",
+        "house": "Haus",
+        "door_open": "Tür",
+        "sofa": "Sofa",
+        "bed": "Bett",
+        "cooking_pot": "Kochtopf",
+        "coffee": "Tasse",
+        "cake_slice": "Kuchen",
+        "apple": "Apfel",
+        "shopping_basket": "Einkaufskorb",
+        "washing_machine": "Waschmaschine",
+        "armchair": "Sessel",
+        "umbrella": "Regenschirm",
+        "book": "Buch",
+        "guitar": "Gitarre",
+        "camera": "Kamera",
+        "palette": "Farbpalette",
+        "ticket": "Eintrittskarte",
+        "trophy": "Pokal",
+        "gamepad": "Spielcontroller",
+        "puzzle": "Puzzleteil",
+        "drama": "Theatermasken",
+        "gift": "Geschenk",
+        "graduation_cap": "Doktorhut",
+        "heart": "Herz"
+      },
+      "signGroup": {
+        "work": "Arbeit",
+        "tools": "Werkstatt",
+        "nature": "Natur",
+        "travel": "Unterwegs",
+        "home": "Haus und Essen",
+        "leisure": "Kultur und Freizeit"
+      },
+      "members": {
+        "open": "Mitglieder",
+        "title": "Mitglieder von {team}",
+        "list": "Mitglieder",
+        "loading": "Mitglieder werden geladen",
+        "role": "Rolle von {name}",
+        "add": "Mitglied hinzufügen",
+        "choose": "Person auswählen",
+        "search": "Nach Namen suchen",
+        "noMatch": "Keine Person gefunden",
+        "addNow": "Hinzufügen",
+        "remove": "Entfernen",
+        "removeName": "{name} entfernen",
+        "removeNow": "Aus dem Team entfernen",
+        "removeAsk": "{name} aus dem Team entfernen? Der Zugriff über das Team endet sofort.",
+        "leave": "Team verlassen",
+        "leaveAsk": "Das Team {team} verlassen? Ihr Zugriff über das Team endet sofort.",
+        "loses": "Auch dieser Zugriff endet: {names}"
+      },
+      "project": {
+        "list": "Projekte",
+        "create": "Neues Projekt",
+        "save": "Projekt anlegen",
+        "change": "Projekt bearbeiten",
+        "rename": "Umbenennen",
+        "name": "Name des Projekts",
+        "empty": "Dieses Projekt hat noch keine Boards.",
+        "full": "Dieses Team hat schon {count} Projekte, mehr sind nicht möglich. Eigentümer und Administratoren des Teams können Projekte löschen, die niemand mehr braucht.",
+        "access": "Zugriff auf dieses Projekt",
+        "accessHint": "Gilt für alle Boards des Projekts, sofern am Board nichts anderes für die Person festgelegt ist.",
+        "usual": "Wie im Team",
+        "delete": "Projekt löschen",
+        "deleteAsk": "Dieses Projekt löschen? Seine Boards bleiben im Team. Der Zugriff, der nur für das Projekt erteilt wurde, endet."
+      },
+      "move": {
+        "title": "„{board}“ verschieben",
+        "place": "Ort",
+        "project": "Projekt",
+        "loading": "Teams werden geladen …",
+        "noProject": "Kein Projekt",
+        "same": "Niemand gewinnt oder verliert Zugriff.",
+        "gain": "{count} Person bekommt Zugriff: {names} | {count} Personen bekommen Zugriff: {names}",
+        "lose": "{count} Person verliert den Zugriff: {names} | {count} Personen verlieren den Zugriff: {names}",
+        "more": "{count} weitere",
+        "now": "Board verschieben",
+        "noProjects": "Dieses Team hat noch keine Projekte. An einen anderen Ort bringen können das Board nur Eigentümer und Administratoren des Teams.",
+        "memberDefault": "Zugriff für Mitglieder des Teams",
+        "memberDefaultHint": "Gilt für alle im Team, die keinen eigenen Zugriff haben.",
+        "noUndo": "Verschieben lässt sich nicht mit einem Klick zurücknehmen. Wer am neuen Ort die Rechte hat, kann das Board erneut verschieben."
+      },
+      "moveAll": {
+        "title": "{count} Board verschieben | {count} Boards verschieben",
+        "asShown": "Wie bei jedem Board angegeben",
+        "effects": "Was sich durch das Verschieben ändert",
+        "default": "Mitglieder des Teams: {right}",
+        "there": "Die Boards sind bereits an diesem Ort.",
+        "refused": "{count} Board bleibt am bisherigen Ort, weil Ihnen die Berechtigung fehlt, es dorthin zu verschieben: {names} | {count} Boards bleiben am bisherigen Ort, weil Ihnen die Berechtigung fehlt, sie dorthin zu verschieben: {names}",
+        "now": "{count} Board verschieben | {count} Boards verschieben",
+        "checking": "Es wird geprüft, wer Zugriff erhält oder verliert"
+      },
+      "problem": {
+        "not_found": "Dieses Team gibt es nicht, oder Sie gehören nicht dazu.",
+        "last_owner": "Das Team braucht mindestens einen Eigentümer. Machen Sie zuerst eine andere Person zum Eigentümer.",
+        "team_not_empty": "Das Team hat noch Boards, vielleicht im Papierkorb. Verschieben Sie sie oder löschen Sie sie zuerst endgültig.",
+        "quota_exceeded": "Die Obergrenze ist erreicht. Entfernen Sie zuerst etwas, das nicht mehr gebraucht wird."
+      }
+    }
+  },
+  "templates": {
+    "templates": {
+      "title": "Vorlagen",
+      "loading": "Vorlagen werden geladen",
+      "using": "„{name}“ wird vorbereitet …",
+      "search": "Vorlagen suchen",
+      "categories": "Kategorien",
+      "category": {
+        "all": "Alle",
+        "own": "Eigene",
+        "team": "Team",
+        "ideas": "Ideen und Entscheidungen",
+        "planning": "Planung"
+      },
+      "found": "{count} Vorlage gefunden | {count} Vorlagen gefunden",
+      "nothing": "Zu dieser Suche passt keine Vorlage.",
+      "minutes": "{from} bis {to} Minuten",
+      "people": "{from} bis {to} Personen",
+      "paused": "Gerade läuft Inkognito. Nach dem Aufdecken können Sie wieder Vorlagen einfügen.",
+      "full": "Auf diesem Board ist für die Vorlage kein Platz mehr. Löschen Sie Objekte, die Sie nicht mehr brauchen.",
+      "noneSaved": "Hier ist noch keine Vorlage gespeichert. Öffnen Sie ein Board und wählen Sie in seinem Menü „Als Vorlage speichern“.",
+      "audience": {
+        "personal": "Nur Sie",
+        "team": "Team {name}",
+        "organization": "Alle in der Organisation"
+      },
+      "delete": "Löschen",
+      "deleteNamed": "Vorlage „{name}“ löschen",
+      "deleteAsk": "„{name}“ für alle löschen, die sie verwenden können? Boards, in die sie eingefügt wurde, bleiben unverändert.",
+      "deleteNow": "Endgültig löschen",
+      "save": {
+        "title": "Als Vorlage speichern",
+        "name": "Name",
+        "content": "Inhalt",
+        "board": "Ganzes Board",
+        "frame": "Rahmen: {name}",
+        "unnamed": "Rahmen ohne Titel",
+        "audience": "Wer sie verwenden kann",
+        "hint": "Die Vorlage enthält keine Namen von Verfassern, keine Kommentare, Stimmen oder verborgenen Inhalte. Sie ist eine eigenständige Kopie: Was Sie später auf dem Board ändern oder löschen, bleibt in der Vorlage erhalten.",
+        "submit": "Vorlage speichern",
+        "working": "Vorlage „{name}“ wird gespeichert …",
+        "done": "Vorlage „{name}“ gespeichert.",
+        "paused": "Gerade läuft Inkognito. Nach dem Aufdecken können Sie wieder Vorlagen speichern.",
+        "empty": "Auf dem Board ist noch nichts, was sich speichern lässt.",
+        "noRoom": "Die Organisation hat keinen Platz mehr für die Bilder. Die Vorlage wurde nicht gespeichert.",
+        "tooMany": "Es gibt bereits {limit} Vorlagen. Löschen Sie eine, die Sie nicht mehr brauchen."
+      }
+    }
+  },
+  "turns": {
+    "turns": {
+      "title": "Reihenfolge",
+      "you": "Sie sind dran",
+      "now": "{name} ist dran",
+      "youNext": "Danach sind Sie dran",
+      "next": "Danach: {name}",
+      "position": "{number} von {count}",
+      "forth": "Weiter",
+      "skip": "Überspringen",
+      "shuffle": "Übrige mischen",
+      "end": "Beenden",
+      "plan": {
+        "what": "Was möchten Sie festlegen?",
+        "order": "Reihenfolge für alle",
+        "draw": "Eine Person auslosen",
+        "people": "Wer macht mit?",
+        "none": "Wählen Sie mindestens eine Person aus.",
+        "preview": "Reihenfolge",
+        "drawn": "Ausgelost: {name}",
+        "up": "{name} nach oben",
+        "down": "{name} nach unten",
+        "again": "Neu mischen"
+      }
+    }
+  },
+  "workshop": {
+    "workshop": {
+      "label": "Workshop",
+      "activity": {
+        "hidden": "Inkognito",
+        "vote": "Abstimmung",
+        "show": "Präsentation"
+      },
+      "step": "Schritt {number} von {count}",
+      "turns": "Reihenfolge",
+      "back": "Zurück zum Workshop",
+      "brief": "Auftrag",
+      "timer": {
+        "title": "Timer",
+        "left": "Restzeit: {time}",
+        "paused": "Angehalten",
+        "over": "Die Zeit ist um",
+        "pause": "Anhalten",
+        "resume": "Fortsetzen",
+        "add": "+{count}",
+        "addMinutes": "+{count} Minute | +{count} Minuten",
+        "end": "Beenden",
+        "remove": "Timer entfernen",
+        "suggestion": "{count} Minute | {count} Minuten",
+        "choices": "Dauer",
+        "minutes": "Minuten",
+        "seconds": "Sekunden",
+        "start": "Timer starten",
+        "outOfRange": "Wählen Sie zwischen 10 Sekunden und 3 Stunden."
+      },
+      "said": {
+        "started": "Die Zeit läuft: {time}.",
+        "oneMinute": "Noch eine Minute.",
+        "over": "Die Zeit ist um."
+      },
+      "saveBrief": "Speichern",
+      "finish": "Workshop abschließen",
+      "facilitators": {
+        "open": "Wer darf moderieren …",
+        "title": "Wer darf moderieren?",
+        "hint": "Personen mit vollem Zugriff dürfen es immer.",
+        "mode": "Auf diesem Board moderieren",
+        "editors": "Alle, die bearbeiten dürfen",
+        "editorsHint": "Gäste nur, wenn Sie sie unten auswählen.",
+        "named": "Nur ausgewählte Personen",
+        "people": "Ausgewählte Personen",
+        "none": "Gerade gibt es niemanden zum Auswählen.",
+        "save": "Speichern",
+        "saved": "Die Auswahl gilt ab sofort."
+      },
+      "moderator": {
+        "title": "Moderator",
+        "nobody": "Noch moderiert niemand. Wer etwas startet, übernimmt die Moderation.",
+        "me": "Sie moderieren.",
+        "other": "{name} moderiert.",
+        "away": "{name} moderiert, ist aber gerade nicht da.",
+        "takeOver": "Moderation übernehmen",
+        "successor": "Weitergeben an",
+        "handOn": "Weitergeben",
+        "notAllowed": "{name} darf auf diesem Board nicht moderieren.",
+        "asked": "{name} wurde gefragt.",
+        "wish": "{name} möchte moderieren."
+      },
+      "problem": {
+        "nothing_running": "Es läuft keine Zeit mehr.",
+        "somebody_presents": "Gerade präsentiert jemand anderes. Im Menü „Workshop“ können Sie die Präsentation übernehmen.",
+        "step_changed": "Der nächste Schritt läuft bereits.",
+        "no_votes_left": "Sie haben keine Stimmen mehr.",
+        "vote_over": "Diese Abstimmung ist bereits beendet.",
+        "vote_running": "Eine andere Abstimmung läuft noch.",
+        "round_over": "Inkognito ist schon beendet.",
+        "round_running": "Inkognito läuft noch. Versuchen Sie es später noch einmal.",
+        "contents_hidden": "Der Inhalt dieses Rahmens ist verborgen. Zeigen Sie ihn zuerst an."
+      },
+      "tools": "Werkzeuge für alle"
+    },
+    "follow": {
+      "summoned": "{name} hat alle zu sich geholt.",
+      "back": "Zurück",
+      "called": "Sie haben alle zu sich geholt.",
+      "stay": "Hier bleiben",
+      "join": "Zur Gruppe",
+      "summon": "Alle zu mir",
+      "active": "Sie folgen {name}.",
+      "stop": "Nicht mehr folgen"
+    },
+    "vote": {
+      "title": "Abstimmung",
+      "question": "Frage",
+      "perPerson": "Stimmen je Person",
+      "perObject": "Höchstens je Notiz",
+      "area": "Bereich",
+      "board": "Ganzes Board",
+      "unlimited": "Ohne Zeitlimit",
+      "guests": "Gäste dürfen abstimmen",
+      "guestsHint": "Gäste könnten mehrfach abstimmen.",
+      "start": "Abstimmung starten",
+      "left": "Noch {left} von {total} Stimmen",
+      "progress": "{done} von {total} fertig",
+      "done": "Ich bin fertig",
+      "notDone": "Weiter abstimmen",
+      "end": "Abstimmung beenden",
+      "ended": "Die Abstimmung ist beendet.",
+      "ranking": "Rangliste",
+      "hide": "Ausblenden",
+      "give": "Stimme geben",
+      "take": "Stimme zurücknehmen",
+      "here": "{count} Stimme von Ihnen | {count} Stimmen von Ihnen",
+      "said": {
+        "started": "Eine Abstimmung hat begonnen: {question}",
+        "given": "Stimme gegeben, noch {left} von {total}.",
+        "taken": "Stimme zurückgenommen, noch {left} von {total}.",
+        "givenAtEnd": "Die Abstimmung ist beendet. Ihre letzte Stimme wurde gezählt.",
+        "takenAtEnd": "Die Abstimmung ist beendet. Die zurückgenommene Stimme wurde nicht gezählt.",
+        "givenTooLate": "Die Abstimmung ist beendet. Ihre letzte Stimme wurde nicht gezählt.",
+        "takenTooLate": "Die Abstimmung ist beendet. Die Stimme, die Sie zurücknehmen wollten, wurde noch gezählt."
+      },
+      "refused": {
+        "none_left": "Sie haben keine Stimmen mehr.",
+        "object_full": "Dieser Notiz können Sie keine weitere Stimme geben.",
+        "none_given": "Sie haben für diese Notiz nicht gestimmt."
+      },
+      "described": {
+        "own": "{name}, {count} Stimme von Ihnen | {name}, {count} Stimmen von Ihnen",
+        "all": "{name}, {count} Stimme | {name}, {count} Stimmen"
+      },
+      "chosen": "Abstimmung",
+      "voters": "{count} Person hat abgestimmt. | {count} Personen haben abgestimmt.",
+      "count": "{count} Stimme | {count} Stimmen",
+      "none": "Es wurden keine Stimmen abgegeben.",
+      "untilDate": "Bis zu einem Datum",
+      "endsAt": "Ende",
+      "endOutOfRange": "Wählen Sie ein Ende innerhalb der nächsten 14 Tage.",
+      "until": "Endet am {end}"
+    },
+    "agenda": {
+      "title": "Ablauf",
+      "edit": "Ablauf bearbeiten",
+      "prepare": "Ablauf vorbereiten",
+      "empty": "Noch keine Schritte. Fügen Sie hinzu, was die Gruppe nacheinander tut.",
+      "add": "Schritt hinzufügen",
+      "save": "Ablauf speichern",
+      "kind": "Art",
+      "activity": {
+        "open": "Offen arbeiten",
+        "hidden": "Inkognito schreiben",
+        "vote": "Abstimmen",
+        "show": "Präsentieren"
+      },
+      "up": "Schritt {number} nach oben",
+      "down": "Schritt {number} nach unten",
+      "remove": "Schritt {number} entfernen",
+      "begin": "Ablauf starten",
+      "next": "Nächster Schritt",
+      "end": "Ablauf beenden",
+      "changed": "Jemand hat den Workshop inzwischen geändert. Ihr Ablauf steht noch hier. Speichern Sie erneut, damit er gilt.",
+      "notSaved": "Ihr Ablauf ist noch nicht gespeichert.",
+      "goOn": "Weiter bearbeiten"
+    },
+    "presentation": {
+      "title": "Präsentation",
+      "start": "Präsentation starten",
+      "takeOver": "Präsentation übernehmen",
+      "end": "Präsentation beenden",
+      "noFrames": "Jeder Rahmen wird zu einer Folie. Fügen Sie zuerst einen Rahmen hinzu.",
+      "by": "{name} präsentiert.",
+      "handedOver": "{name} hat die Präsentation übernommen.",
+      "announced": "{name} präsentiert. Ihre Ansicht wechselt in fünf Sekunden.",
+      "watch": "Zusehen",
+      "leave": "Nicht mehr zusehen",
+      "slide": "Folie {number} von {count}",
+      "titled": "Folie {number} von {count}: {title}",
+      "gone": "Diese Folie wurde gelöscht.",
+      "next": "Nächste Folie",
+      "previous": "Vorherige Folie",
+      "full": "Vollbild",
+      "leaveFull": "Vollbild beenden",
+      "ended": "Die Präsentation ist beendet.",
+      "notes": {
+        "title": "Vortragsnotizen",
+        "label": "Notizen zu dieser Folie",
+        "onlyYou": "Diese Notizen sehen nur Sie.",
+        "upNext": "Als Nächstes: {title}",
+        "window": "In neuem Fenster öffnen"
+      }
+    },
+    "reports": {
+      "title": "Gemeldete Inhalte",
+      "ask": "Inhalt melden?",
+      "promise": "Wer dieses Board moderieren darf, sieht den Inhalt nach einigen Minuten. Zukumi speichert nicht, wer ihn gemeldet hat.",
+      "send": "Melden",
+      "sent": "Der Inhalt wurde gemeldet.",
+      "notThere": "Das lässt sich nicht melden, weil es gelöscht wurde oder nicht alle es sehen können.",
+      "tooMany": "Sie haben in kurzer Zeit viel gemeldet. Versuchen Sie es in einer Stunde erneut.",
+      "hint": "Zukumi weiß nicht, wer etwas gemeldet hat.",
+      "loading": "Meldungen werden geladen …",
+      "none": "Es liegen keine Meldungen vor.",
+      "show": "Auf dem Board anzeigen",
+      "writtenBy": "Geschrieben von {name}",
+      "commentBy": "Kommentar von {name}",
+      "writtenByNobody": "Ohne Namen geschrieben. Zukumi weiß nicht, von wem.",
+      "resolve": "Erledigt",
+      "resolveNamed": "Erledigt: {name}",
+      "remove": "Löschen",
+      "removeNamed": "Löschen: {name}",
+      "open": "{count} offene Meldung | {count} offene Meldungen",
+      "look": "Meldungen anzeigen",
+      "hide": "Für andere verbergen …",
+      "hideNamed": "Für andere verbergen: {name}",
+      "showAgain": "Für alle anzeigen …",
+      "showAgainNamed": "Für alle anzeigen: {name}"
+    }
+  },
+  "help": {
+    "title": "Hilfe",
+    "guidesTitle": "Kurze Anleitungen",
+    "guides": [
+      {
+        "title": "Notizen schreiben",
+        "steps": [
+          "„Notiz“ wählen, auf eine freie Stelle klicken und schreiben.",
+          "Tab legt daneben die nächste Notiz an, Esc beendet das Schreiben."
+        ]
+      },
+      {
+        "title": "Auf dem Board zurechtfinden",
+        "steps": [
+          "Ansicht verschieben: Mausrad, zwei Finger auf dem Trackpad oder ein Finger auf dem Touchscreen.",
+          "Zoomen: dabei Strg oder ⌘ halten, auf dem Touchscreen zwei Finger spreizen.",
+          "„Alles anzeigen“ zeigt das ganze Board."
+        ]
+      },
+      {
+        "title": "Objekte verschieben",
+        "steps": [
+          "Objekt anklicken und ziehen, auf dem Touchscreen zuerst antippen.",
+          "Ohne Ziehen: Objekt auswählen, dann in der Leiste daneben „Mehr“ und „Verschieben nach …“."
+        ]
+      },
+      {
+        "title": "Namen anzeigen oder ausblenden",
+        "steps": [
+          "Oben „Mehr“, „Board“ und „Einstellungen des Boards …“ öffnen, dann unter „Namen an Notizen“ wählen.",
+          "Das gilt für alle auf dem Board und geht nur mit vollem Zugriff.",
+          "Bei „Nie“ sieht niemand die Namen, gespeichert bleiben sie."
+        ]
+      },
+      {
+        "title": "Verdeckt schreiben mit Inkognito",
+        "steps": [
+          "„Workshop“ und „Inkognito starten“ wählen.",
+          "Bis zum Aufdecken zeigt Zukumi Ihre neuen Notizen nur Ihnen. Andere sehen leere Blätter oder nur die Anzahl.",
+          "Mit „Aufdecken“ oder am Ende des Zeitlimits sehen alle die Notizen im selben Moment.",
+          "Zeiger und Namen bleiben bis „Inkognito ausschalten“ ausgeblendet."
+        ]
+      },
+      {
+        "title": "Ohne Namen schreiben",
+        "steps": [
+          "„Workshop“, „Inkognito starten“ und „Namen nie speichern“ wählen. Nach dem Start lässt sich das nicht mehr ändern.",
+          "Zukumi speichert dann keine Namen zu den Notizen, und alle sehen gleich aus.",
+          "In kleinen Gruppen kann der Schreibstil die Person verraten.",
+          "Wer den Server betreibt, kann die Texte lesen und mit technischem Aufwand herausfinden, wer sie sendet."
+        ]
+      },
+      {
+        "title": "Suchen und ersetzen",
+        "steps": [
+          "Strg+F oder ⌘+F drücken oder oben „Auf dem Board suchen“ wählen.",
+          "Die Eingabetaste springt zum nächsten Treffer. „Filter“ grenzt nach Art, Farbe oder Schlagwort ein.",
+          "„Ersetzen“ ändert einzelne oder alle Treffer. „Rückgängig“ hilft nur, bis Sie die Seite neu laden."
+        ]
+      },
+      {
+        "title": "Andere einladen",
+        "steps": [
+          "„Teilen“ und „Link kopieren“ wählen und den Link verschicken.",
+          "Wer ihn öffnet, gibt nur einen Namen ein. Sind Gäste nicht erlaubt, ist ein Konto nötig.",
+          "Unter „Teilen“ entfernen Sie auch Gäste, widerrufen den Link oder fügen Personen mit Konto hinzu. Diese finden das Board in ihrer Übersicht."
+        ]
+      },
+      {
+        "title": "Präsentieren",
+        "steps": [
+          "Je Folie einen Rahmen zeichnen. Die Rahmenliste legt die Reihenfolge fest.",
+          "„Workshop“ und „Präsentation starten“ wählen. Die anderen sehen einen Hinweis und können bleiben, wo sie sind.",
+          "Blättern: Pfeiltasten, Leertaste oder Schaltflächen, im Vollbild auch Wischen.",
+          "Alles neben dem Rahmen ist nur abgedeckt. Wer das Board öffnen darf, kann es dort finden."
+        ]
+      },
+      {
+        "title": "Kommentieren",
+        "steps": [
+          "„Kommentar“ wählen und auf ein Objekt oder eine freie Stelle klicken.",
+          "Wer mit @ erwähnt wird, bekommt eine Mitteilung.",
+          "„Als erledigt markieren“ nimmt das Zeichen vom Board. In der Liste steht der Kommentar unter „Erledigt“."
+        ]
+      },
+      {
+        "title": "Ohne Verbindung arbeiten",
+        "steps": [
+          "Weiterschreiben. Änderungen bleiben auf diesem Gerät, bis der Server sie gespeichert hat.",
+          "Oben steht, wann alles gespeichert ist."
+        ]
+      }
+    ],
+    "report": {
+      "title": "Problem melden",
+      "intro": "Der Bericht enthält nur, was Sie hier sehen. Er nennt weder Sie noch Ihr Board.",
+      "number": "Nummer aus der Fehlermeldung, falls vorhanden",
+      "numberWrong": "Diese Nummer ist unvollständig. Kopieren Sie sie aus der Fehlermeldung.",
+      "browser": "Browser",
+      "version": "Version",
+      "send": "Bericht senden",
+      "sent": "Der Bericht wurde gesendet."
+    },
+    "licenses": {
+      "title": "Lizenzen",
+      "own": "Zukumi ist Open Source unter der Apache-Lizenz 2.0.",
+      "others": "Lizenzen der Schriften, Symbole und Pakete in Zukumi (öffnet in einem neuen Tab, auf Englisch)"
+    }
+  }
+}

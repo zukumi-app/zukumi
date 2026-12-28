@@ -1,21 +1,27 @@
 import { z } from 'zod';
-import { idSchema, lineSchema, type Id } from './base.ts';
+import { idSchema, lineSchema } from './base.ts';
 import { boardViewSchema, personRefSchema } from './http.ts';
 import { creatableKinds } from './kinds/index.ts';
 import { limits } from './limits.ts';
 import { reactionEmojiSchema } from './reaction.ts';
 import { incognitoSchema, roundInfoSchema, roundSettingsSchema } from './round.ts';
-import { timeBoxSchema, timeChangeSchema } from './time-box.ts';
+import { timeBoxSchema } from './time-box.ts';
 import { voteInfoSchema, voteRulesSchema } from './vote.ts';
 
 export const toolNameSchema = z.enum(['select', 'hand', ...creatableKinds]);
+
 export type ToolName = z.infer<typeof toolNameSchema>;
 
 /** `null`: all tools. */
-const toolsSchema = z.array(toolNameSchema).min(1).max(toolNameSchema.options.length).nullable();
-const briefSchema = lineSchema(limits.briefCharacters);
-const durationSchema = z.int().min(limits.shortestTimerMs).max(limits.longestTimerMs);
-const peopleSchema = z.array(idSchema).max(limits.namedPeople).refine(isUnique);
+export const toolsSchema = z
+  .array(toolNameSchema)
+  .min(1)
+  .max(toolNameSchema.options.length)
+  .nullable();
+
+export const briefSchema = lineSchema(limits.briefCharacters);
+
+export const durationSchema = z.int().min(limits.shortestTimerMs).max(limits.longestTimerMs);
 
 export const agendaStepSchema = z.strictObject({
   id: idSchema,
@@ -36,17 +42,13 @@ export const agendaStepSchema = z.strictObject({
     z.strictObject({ type: z.literal('vote'), settings: voteRulesSchema }),
   ]),
 });
+
 export type AgendaStep = z.infer<typeof agendaStepSchema>;
 
 /** Who may moderate: everybody who may edit except guests, or only people named here. */
-const moderationModeSchema = z.enum(['editors', 'named']);
-export type ModerationMode = z.infer<typeof moderationModeSchema>;
+export const moderationModeSchema = z.enum(['editors', 'named']);
 
-export const facilitatorsChangeSchema = z.strictObject({
-  mode: moderationModeSchema,
-  named: peopleSchema,
-});
-export type FacilitatorsChange = z.infer<typeof facilitatorsChangeSchema>;
+export type ModerationMode = z.infer<typeof moderationModeSchema>;
 
 /** The same for everyone on the board. */
 export const workshopStateSchema = z.object({
@@ -72,64 +74,13 @@ export const workshopStateSchema = z.object({
   presentation: z.object({ presenter: personRefSchema, frame: idSchema }).nullable(),
   turns: z.object({ people: z.array(personRefSchema), position: z.int().min(0) }).nullable(),
 });
+
 export type WorkshopState = z.infer<typeof workshopStateSchema>;
-
-/** Every value replaces the one before. */
-export const workshopPatchSchema = z
-  .strictObject({
-    brief: briefSchema.min(1).nullable(),
-    tools: toolsSchema,
-    turns: z
-      .strictObject({ people: peopleSchema.min(1), position: z.int().min(0) })
-      .refine(({ people, position }) => position < people.length)
-      .nullable(),
-    /** Whoever sets the frame presents it. While somebody else does, only by taking over. */
-    presentation: z
-      .strictObject({ frame: idSchema, takesOver: z.literal(true).exactOptional() })
-      .nullable(),
-    isOpenForEditing: z.boolean(),
-  })
-  .exactPartial()
-  .refine((patch) => Object.keys(patch).length > 0);
-export type WorkshopPatch = z.infer<typeof workshopPatchSchema>;
-
-export const timerStartSchema = z.strictObject({ durationMs: durationSchema });
-export type TimerStart = z.infer<typeof timerStartSchema>;
-
-export const timeChangeRequestSchema = z.strictObject({ change: timeChangeSchema });
-export type TimeChangeRequest = z.infer<typeof timeChangeRequestSchema>;
-
-export const agendaSchema = z.strictObject({
-  steps: z
-    .array(agendaStepSchema)
-    .max(limits.agendaSteps)
-    .refine((steps) => isUnique(steps.map(({ id }) => id))),
-});
-export type Agenda = z.infer<typeof agendaSchema>;
-
-/** Names the step the person sees, so that two clicks at once never skip one. */
-export const nextStepSchema = z.strictObject({
-  from: idSchema.nullable(),
-  /** Needed for a step that starts a round. */
-  center: roundSettingsSchema.shape.center.optional(),
-});
-export type NextStep = z.infer<typeof nextStepSchema>;
-
-export const moderatorChangeSchema = z.strictObject({ person: idSchema });
-export type ModeratorChange = z.infer<typeof moderatorChangeSchema>;
 
 /** Somebody brings everybody to what they see. */
 export const summonsSchema = z.object({ by: personRefSchema, view: boardViewSchema });
-export type Summons = z.infer<typeof summonsSchema>;
 
-export const workshopClientMessages = [
-  /** Only for whoever has control. The server ignores it from everybody else. */
-  z.object({ type: z.literal('summon'), view: boardViewSchema }),
-  z.object({ type: z.literal('lower_hand'), connection: idSchema }),
-  /** For everybody who sees the board. */
-  z.object({ type: z.literal('hand'), isRaised: z.boolean() }),
-  z.object({ type: z.literal('reaction'), emoji: reactionEmojiSchema }),
-] as const;
+export type Summons = z.infer<typeof summonsSchema>;
 
 export const workshopServerMessages = [
   /** After the catch-up and with every change. The same version can come again. */
@@ -144,15 +95,3 @@ export const workshopServerMessages = [
     emoji: reactionEmojiSchema,
   }),
 ] as const;
-
-export const presenterNoteSchema = z.strictObject({
-  text: z
-    .string()
-    .max(limits.presenterNoteCharacters)
-    .regex(/^[^\0\p{Cs}]*$/u),
-});
-export type PresenterNote = z.infer<typeof presenterNoteSchema>;
-
-function isUnique(ids: readonly Id[]): boolean {
-  return new Set(ids).size === ids.length;
-}

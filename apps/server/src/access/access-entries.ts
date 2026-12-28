@@ -1,5 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
-import type { AccessList, AccessReason, AuditAction, Id, Right } from '@zukumi/model';
+import { Injectable } from '@nestjs/common';
+import type { Id, Right } from '@zukumi/model';
+import type { AccessList, AccessReason, AuditAction } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { AuditLog } from '../audit/audit-log.ts';
 import type { Clock } from '../clock.ts';
@@ -10,20 +11,46 @@ import { ProblemException } from '../http/problem.ts';
 import { accountRef } from '../identity/people.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { isAllowed, requireAllowedDomain } from './allowed-domains.ts';
-import { BoardAccess, noAccess } from './board-access.ts';
+import { BoardAccess } from './board-access.ts';
+import { noAccess } from './current-right.ts';
+import { Inject } from '../inject.ts';
 
 /** How long the administration may see a board after giving a reason. */
 const visitMs = 60 * 60 * 1000;
 
+interface EntryChange {
+  readonly board: Id;
+  readonly actor: Id;
+  readonly account: Id;
+  /** `null` removes the entry. */
+  readonly right: Right | null;
+}
+
+interface RecordedChange extends Pick<Parameters<AuditLog['record']>[1], 'before' | 'after'> {
+  readonly action: AuditAction;
+  readonly board: Id;
+  readonly actor: Id;
+}
+
 /** Who has access to a board and why, and how that changes. */
 @Injectable()
 export class AccessEntries {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly audit: AuditLog;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(AuditLog) private readonly audit: AuditLog,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(CLOCK) clock: Clock,
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(AuditLog) audit: AuditLog,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.audit = audit;
+  }
 
   /** Members with nothing but the default of the team only count, because there can be hundreds. */
   async list(board: Id): Promise<AccessList> {
@@ -64,32 +91,24 @@ export class AccessEntries {
   /** `null` removes the entry. */
   async set(board: Id, actor: Id, account: Id, right: Right | null): Promise<void> {
     await this.access.changeAccess(board, actor, 'manage_access', (transaction) =>
-      this.write(transaction, board, actor, account, right),
+      this.write(transaction, { board, actor, account, right }),
     );
   }
 
   /** For changes that are part of something else. Needs `changeAccess` around it. */
   async write(
     transaction: DatabaseTransaction,
-    board: Id,
-    actor: Id,
-    account: Id,
-    right: Right | null,
+    { board, actor, account, right }: EntryChange,
   ): Promise<void> {
-    const before = await transaction
+    const entry = await transaction
       .selectFrom('board_access')
       .select('access_right as right')
       .where('board_id', '=', board)
       .where('account_id', '=', account)
       .executeTakeFirst();
+    const before = entry?.right ?? null;
     if (right === null) {
-      if (before === undefined) throw new ProblemException('not_found');
-      if (before.right === 'none') await requireAllowedDomain(transaction, account);
-      await transaction
-        .deleteFrom('board_access')
-        .where('board_id', '=', board)
-        .where('account_id', '=', account)
-        .execute();
+      await removeEntry(transaction, { board, account, before });
     } else {
       await requireEntryWithEffect(transaction, board, account);
       if (right !== 'none' && !(await this.hasAccess(transaction, board, account))) {
@@ -103,11 +122,14 @@ export class AccessEntries {
         )
         .execute();
     }
-    await this.record(transaction, 'board.access_changed', board, actor, {
-      before: { person: account, value: before?.right ?? null },
+    await this.record(transaction, {
+      action: 'board.access_changed',
+      board,
+      actor,
+      before: { person: account, value: before },
       after: { person: account, value: right },
     });
-    if (right === (before?.right ?? null)) return;
+    if (right === before) return;
     const origin = { by: actor, at: this.clock.now(), subject: account };
     await recordEvent(transaction, board, { kind: 'access_changed', right }, origin);
   }
@@ -131,7 +153,10 @@ export class AccessEntries {
         .set({ member_default: right })
         .where('id', '=', board)
         .execute();
-      await this.record(transaction, 'board.default_changed', board, actor, {
+      await this.record(transaction, {
+        action: 'board.default_changed',
+        board,
+        actor,
         before,
         after: right,
       });
@@ -156,7 +181,12 @@ export class AccessEntries {
           conflict.columns(['board_id', 'account_id']).doUpdateSet({ reason, until }),
         )
         .execute();
-      await this.record(transaction, 'board.opened_with_reason', board, actor, { after: reason });
+      await this.record(transaction, {
+        action: 'board.opened_with_reason',
+        board,
+        actor,
+        after: reason,
+      });
     });
   }
 
@@ -202,14 +232,23 @@ export class AccessEntries {
 
   private async record(
     transaction: DatabaseTransaction,
-    action: AuditAction,
-    board: Id,
-    actor: Id,
-    values: Pick<Parameters<AuditLog['record']>[1], 'before' | 'after'>,
+    { board, ...event }: RecordedChange,
   ): Promise<void> {
-    const target = { type: 'board', id: board } as const;
-    await this.audit.record(transaction, { actor, action, target, ...values });
+    await this.audit.record(transaction, { ...event, target: { type: 'board', id: board } });
   }
+}
+
+async function removeEntry(
+  transaction: Database,
+  { board, account, before }: { board: Id; account: Id; before: Right | null },
+): Promise<void> {
+  if (before === null) throw new ProblemException('not_found');
+  if (before === 'none') await requireAllowedDomain(transaction, account);
+  await transaction
+    .deleteFrom('board_access')
+    .where('board_id', '=', board)
+    .where('account_id', '=', account)
+    .execute();
 }
 
 /** Owners and administrators have full access anyway, so an entry would only pretend something. */

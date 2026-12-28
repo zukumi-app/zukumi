@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { applyTransaction, type AppliedTransaction } from '../apply.ts';
 import { limits } from '../limits.ts';
-import { type Operation } from '../operations.ts';
+import type { Operation } from '../operations.ts';
 import { emptyTextField, plainText, type RichText, type TextField } from '../rich-text.ts';
 import {
   alice,
@@ -58,7 +58,7 @@ function save(field: TextField, updates: readonly string[]): AppliedTransaction 
 
 function savedField(field: TextField, update: string): TextField | null {
   const outcome = save(field, [update]);
-  return 'state' in outcome ? (outcome.state.objects.get(note)?.texts.text ?? null) : null;
+  return 'state' in outcome ? (outcome.state.objects.get(note)?.texts['text'] ?? null) : null;
 }
 
 function written(...paragraphs: string[]): TextField {
@@ -101,7 +101,9 @@ it.each(attacks.flatMap(([name, place]) => sessions.map((session) => ({ name, pl
     const field = written('x'.repeat(length));
     const update = crafted(field, 2_800, { start: firstCharacter(field), session, place });
 
-    const comparisons = comparisonsDuring(() => save(field, [update]));
+    const comparisons = comparisonsDuring(() => {
+      save(field, [update]);
+    });
 
     expect(Uint8Array.fromBase64(update).length).toBeLessThan(limits.textUpdateBytes);
     expect(comparisons).toBeLessThanOrEqual(limits.textSteps);
@@ -128,7 +130,11 @@ it.each(attacks.flatMap(([name, place]) => [1, -1].map((step) => ({ name, place,
 
     expect(accepted).toBeGreaterThan(1);
     expect(most).toBeLessThanOrEqual(limits.textSteps);
-    expect(comparisonsDuring(() => openTextDoc(field))).toBeLessThanOrEqual(limits.textSteps);
+    expect(
+      comparisonsDuring(() => {
+        openTextDoc(field);
+      }),
+    ).toBeLessThanOrEqual(limits.textSteps);
   },
 );
 
@@ -162,7 +168,9 @@ it('OBJ-01 AK4: with hundreds of lines each written above the last one should ac
   for (let line = 0; line < 350; line += 1) {
     const doc = openTextDoc(field);
     const updates: string[] = [];
-    doc.on('update', (update: Uint8Array) => updates.push(update.toBase64()));
+    doc.on('update', (update: Uint8Array) => {
+      updates.push(update.toBase64());
+    });
     doc.transact(() => {
       const paragraph = new Y.XmlElement('paragraph');
       textFragment(doc).insert(0, [paragraph]);
@@ -191,7 +199,9 @@ it('B19: with many updates of one text in a transaction should open the text onl
   const field = written('x'.repeat(100));
   const doc = openTextDoc(field);
   const updates: string[] = [];
-  doc.on('update', (update: Uint8Array) => updates.push(update.toBase64()));
+  doc.on('update', (update: Uint8Array) => {
+    updates.push(update.toBase64());
+  });
   for (let index = 0; index < limits.textUpdatesPerTransaction; index += 1) {
     insertText(textFragment(doc), 'y', { offset: 100 + index });
   }
@@ -253,8 +263,8 @@ it('OBJ-01 AK4: with six people writing at once for a long time should accept ev
 });
 
 /** Every other character is bold, so that each one is a piece of its own. */
-function checkered(length: number): RichText {
-  const content = Array.from({ length }, (_, index) => ({
+function checkered(characters: number): RichText {
+  const content = Array.from({ length: characters }, (_, index) => ({
     type: 'text' as const,
     text: String(index % 10),
     ...(index % 2 === 0 && { marks: [{ type: 'bold' as const }] }),
@@ -263,8 +273,10 @@ function checkered(length: number): RichText {
 }
 
 it('B8: with four times as many pieces in a text should take about four times the work to build it', () => {
-  const [short, long] = [500, 2_000].map((length) =>
-    itemsPassedDuring(() => textUpdateFrom(checkered(length), empty)),
+  const [short, long] = [500, 2_000].map((pieces) =>
+    itemsPassedDuring(() => {
+      textUpdateFrom(checkered(pieces), empty);
+    }),
   );
 
   expect(short).toBeGreaterThan(500);

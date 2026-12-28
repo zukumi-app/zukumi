@@ -14,10 +14,12 @@ import {
   orderRun,
   outerRect,
   withContent,
+  withLanesStep,
   type BoardObject,
   type DocumentView,
   type Id,
   type LanesChange,
+  type LanesStep,
   type ObjectOf,
   type Operation,
   type Point,
@@ -30,15 +32,14 @@ type Lanes = ObjectOf<'lanes'>;
 /** What the tool creates: empty lanes, named afterwards. */
 export function lanesTemplate(lanes: readonly Id[]): ObjectTemplate<'lanes'> {
   const ranks = orderRun(null, null, lanes.length);
-  const entries = lanes.map((id, index) => [
-    `lanes/${id}`,
-    { rank: ranks[index] ?? '', size: laneSize },
-  ]);
+  const entries = lanes.map(
+    (id, index) => [`lanes/${id}`, { rank: ranks[index] ?? '', size: laneSize }] as const,
+  );
   return { kind: 'lanes', props: { ...kinds.lanes.defaults(), ...Object.fromEntries(entries) } };
 }
 
 function hasRoomForLane(lanes: Lanes): boolean {
-  return lanesOf(lanes.props).length < (kinds.lanes.collections.lanes?.most ?? 0);
+  return lanesOf(lanes.props).length < (kinds.lanes.collections['lanes']?.most ?? 0);
 }
 
 /** Adds an empty lane behind another one. */
@@ -59,8 +60,8 @@ export function moveLane(lanes: Lanes, id: Id, by: -1 | 1, view: DocumentView): 
 export function resizeLane(lanes: Lanes, id: Id, size: number, view: DocumentView): Operation[] {
   const lane = lanes.props[`lanes/${id}`];
   if (lane === undefined || lane === null) return [];
-  const across = Math.max(leastLaneSize, Math.round(size));
-  return changed(lanes, { [`lanes/${id}`]: { ...lane, size: across } }, view);
+  const newSize = Math.max(leastLaneSize, Math.round(size));
+  return changed(lanes, { [`lanes/${id}`]: { ...lane, size: newSize } }, view);
 }
 
 /** All lanes have the same length. What no longer fits becomes free. */
@@ -95,7 +96,7 @@ export function turnLanes(lanes: Lanes, view: DocumentView): Operation[] {
   const { direction: before, length, x, y } = lanes.props;
   const direction = before === 'rows' ? 'columns' : 'rows';
   const by = laneTitleRoom[direction] - laneTitleRoom[before];
-  const changes = new Map<Id, LanesChange | Record<string, unknown>>([
+  const changes = new Map<Id, LanesStep>([
     [lanes.id, { direction, length: Math.max(leastLaneLength, length + by) }],
   ]);
   for (const id of view.ids()) {
@@ -121,15 +122,12 @@ function changed(lanes: Lanes, change: LanesChange, view: DocumentView): Operati
 }
 
 /** Sets properties by object, and what holds the objects afterwards. */
-function operationsFor(
-  changes: ReadonlyMap<Id, Readonly<Record<string, unknown>>>,
-  view: DocumentView,
-): Operation[] {
+function operationsFor(changes: ReadonlyMap<Id, LanesStep>, view: DocumentView): Operation[] {
   const moved = new Map(
     [...changes].flatMap(([id, props]): [Id, BoardObject][] => {
       const object = view.get(id);
       if (object === undefined) return [];
-      return [[id, { ...object, props: { ...object.props, ...props } } as BoardObject]];
+      return [[id, withLanesStep(object, props)]];
     }),
   );
   return [

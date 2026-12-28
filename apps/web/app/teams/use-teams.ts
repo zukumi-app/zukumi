@@ -1,6 +1,9 @@
-import type { Id, PersonRole, Project, Team } from '@zukumi/model';
-import { shallowRef, type ShallowRef } from 'vue';
+import type { Id, PersonRole } from '@zukumi/model';
+import type { Project, Team } from '@zukumi/model/service';
+import { shallowRef, watch, type ShallowRef } from 'vue';
 import { mayAdminister } from '../administration/access';
+import { rememberPerson } from '../session/same-person';
+import { currentMe } from '../session/session';
 import { loadTeams } from './routes';
 
 const known = shallowRef<readonly Team[]>([]);
@@ -8,8 +11,26 @@ const known = shallowRef<readonly Team[]>([]);
 /** Teams of the person, the same on every page. */
 export const knownTeams: Readonly<ShallowRef<readonly Team[]>> = known;
 
+const areLoaded = shallowRef(false);
+/** Tells no teams from teams that have not arrived yet. */
+export const areTeamsLoaded: Readonly<ShallowRef<boolean>> = areLoaded;
+
+/** Names of teams are nobody else's business, also if the next person cannot load their own. */
+watch(
+  () => currentMe.value?.person.id,
+  () => {
+    known.value = [];
+    areLoaded.value = false;
+  },
+  { flush: 'sync' },
+);
+
 export async function refreshTeams(): Promise<void> {
-  known.value = await loadTeams();
+  const isSamePerson = rememberPerson();
+  const teams = await loadTeams();
+  if (!isSamePerson()) return;
+  known.value = teams;
+  areLoaded.value = true;
 }
 
 /** Shows a new or changed team before the list has been loaded again. */

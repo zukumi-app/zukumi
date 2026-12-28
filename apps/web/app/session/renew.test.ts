@@ -12,7 +12,7 @@ beforeEach(() => {
 });
 
 it('ZUG-03 AK1: with a session ending in an hour should warn ten minutes before', () => {
-  const warn = vi.fn();
+  const warn = vi.fn<() => void>();
   beforeSessionEnds('2026-12-23T13:00:00Z', now, warn);
 
   vi.advanceTimersByTime(50 * 60_000 - 1);
@@ -23,7 +23,7 @@ it('ZUG-03 AK1: with a session ending in an hour should warn ten minutes before'
 });
 
 it('ZUG-03 AK1: with the board left should not warn', () => {
-  const warn = vi.fn();
+  const warn = vi.fn<() => void>();
   const stop = beforeSessionEnds('2026-12-23T12:20:00Z', now, warn);
 
   stop();
@@ -33,7 +33,7 @@ it('ZUG-03 AK1: with the board left should not warn', () => {
 });
 
 it('ZUG-03 AK1: with a session that lasts longer than a timer can wait should not warn at once', () => {
-  const warn = vi.fn();
+  const warn = vi.fn<() => void>();
   const stop = beforeSessionEnds('2027-12-23T12:00:00Z', now, warn);
 
   vi.advanceTimersByTime(60_000);
@@ -66,7 +66,7 @@ function openWindow(other: { closed: boolean } | null) {
 it('ZUG-03 AK1: with another sign-in needed should open it beside the page', () => {
   const open = openWindow({ closed: false });
 
-  signInBeside(vi.fn())();
+  signInBeside(vi.fn<() => void>())();
 
   expect(open).toHaveBeenCalledExactlyOnceWith(
     '/sign-in?returnTo=/signed-in',
@@ -78,7 +78,7 @@ it('ZUG-03 AK1: with another sign-in needed should open it beside the page', () 
 it('ZUG-03 AK2: with the second window closed should call back once', () => {
   const other = { closed: false };
   openWindow(other);
-  const back = vi.fn();
+  const back = vi.fn<() => void>();
   signInBeside(back);
   vi.advanceTimersByTime(60_000);
   const whileOpen = back.mock.calls.length;
@@ -93,7 +93,7 @@ it('ZUG-03 AK2: with the second window closed should call back once', () => {
 it('ZUG-03 AK2: with the page left before the second window closes should not call back', () => {
   const other = { closed: false };
   openWindow(other);
-  const back = vi.fn();
+  const back = vi.fn<() => void>();
   const stop = signInBeside(back);
 
   stop();
@@ -105,7 +105,7 @@ it('ZUG-03 AK2: with the page left before the second window closes should not ca
 
 it('ZUG-03 AK1: with a browser that opens no second window should wait for nothing', () => {
   openWindow(null);
-  const back = vi.fn();
+  const back = vi.fn<() => void>();
 
   signInBeside(back);
   vi.advanceTimersByTime(60_000);

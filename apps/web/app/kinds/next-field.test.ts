@@ -16,7 +16,6 @@ function table(rows = 2, columns = 2): ObjectOf<'table'> {
     return id(next);
   });
   const object = boardObject('table', props);
-  if (object.kind !== 'table') throw new Error('Expected a table');
   return object;
 }
 const cell = (row: number, column: number) => `cell/${id(row)}/${id(column)}`;

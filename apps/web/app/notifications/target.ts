@@ -1,6 +1,6 @@
-import type { Notification } from '@zukumi/model';
+import type { Notification } from '@zukumi/model/service';
 import { objectPath } from '../board/opening';
-import { commentPath } from '../comments/comment-link';
+import { commentPath } from '../comments/thread-link';
 import { reportsPath } from '../reports/report-link';
 
 /** Where the notification leads: to the team, the reports, the comment, the object or the board. */

@@ -3,26 +3,24 @@ import AppIcon from './AppIcon.vue';
 import { vTip } from './tip';
 
 /** Small squares of paper. Each has a name, the chosen one also a tick. */
-const {
-  colors,
-  label,
-  tokenOf,
-  chosen = undefined,
-} = defineProps<{
-  colors: readonly Color[];
-  label: string;
-  /** Name of the colour token, `null` for no colour. */
-  tokenOf: (color: Color) => string | null;
-  chosen?: Color | undefined;
-}>();
+const props = withDefaults(
+  defineProps<{
+    colors: readonly Color[];
+    label: string;
+    /** Name of the colour token, `null` for no colour. */
+    tokenOf: (color: Color) => string | null;
+    chosen?: Color | undefined;
+  }>(),
+  { chosen: undefined },
+);
 const emit = defineEmits<{ choose: [color: Color] }>();
-const text = useText();
 
-const nameOf = (color: Color) => text(`color.${color}` as Parameters<typeof text>[0]);
+const textFor = useComposedText();
+const nameOf = (color: Color): string => textFor(`color.${color}`);
 
 function fill(color: Color): string {
-  const token = tokenOf(color);
-  return token === null ? 'var(--sr-color-raised)' : `var(--sr-color-${token})`;
+  const token = props.tokenOf(color);
+  return token === null ? 'var(--zk-color-raised)' : `var(--zk-color-${token})`;
 }
 </script>
 
@@ -48,7 +46,7 @@ function fill(color: Color): string {
 <style scoped>
 .swatch {
   block-size: 28px;
-  border: 1px solid var(--sr-color-edge);
+  border: 1px solid var(--zk-color-edge);
   /* Here the colour is the content. */
   forced-color-adjust: none;
   inline-size: 28px;
@@ -63,9 +61,9 @@ function fill(color: Color): string {
 
 /* Readable on every colour, light or dark. */
 .tick {
-  border-radius: var(--sr-rounded-full);
-  background: var(--sr-color-raised);
-  color: var(--sr-color-ink);
+  border-radius: var(--zk-rounded-full);
+  background: var(--zk-color-raised);
+  color: var(--zk-color-ink);
   scale: 0.8;
 }
 
@@ -73,7 +71,7 @@ function fill(color: Color): string {
   background-image: linear-gradient(
     to top right,
     transparent 47%,
-    var(--sr-color-danger) 47% 53%,
+    var(--zk-color-danger) 47% 53%,
     transparent 53%
   );
 }

@@ -1,7 +1,16 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { test as base, type BrowserContext, type Page } from '@playwright/test';
+import {
+  test as base,
+  type BrowserContext,
+  type Page,
+  type PlaywrightTestArgs,
+  type PlaywrightTestOptions,
+  type PlaywrightWorkerArgs,
+  type PlaywrightWorkerOptions,
+  type TestType,
+} from '@playwright/test';
 import type { BundledModule } from './bundle.ts';
 import { checksumOf, cutModules, modulesUrl } from './module-coverage.ts';
 
@@ -75,8 +84,14 @@ interface CountingOptions {
   readonly modules: readonly BundledModule[];
 }
 
+/** What a test gets that counts: everything of the tool, and what is needed for counting. */
+export type CountingTest<Own = object, OwnOfWorker = object> = TestType<
+  PlaywrightTestArgs & PlaywrightTestOptions & CountingFixtures & Own,
+  PlaywrightWorkerArgs & PlaywrightWorkerOptions & CountingOptions & OwnOfWorker
+>;
+
 /** The base of all tests of a suite. Only a run with a directory for it counts, and only in Chromium. */
-export function countingTest(directory: string | undefined) {
+export function countingTest(directory: string | undefined): CountingTest {
   return base.extend<CountingFixtures, CountingOptions>({
     modules: [[], { scope: 'worker' }],
     countedCode: [
@@ -104,4 +119,4 @@ export function countingTest(directory: string | undefined) {
   });
 }
 
-export const test = countingTest(process.env.ZUKUMI_COVERAGE);
+export const test = countingTest(process.env['ZUKUMI_COVERAGE']);

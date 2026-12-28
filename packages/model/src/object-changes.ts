@@ -1,68 +1,35 @@
+import { createdObject } from './creation.ts';
 import { entryFieldPattern, type Id, type Seq } from './base.ts';
-import {
-  isObjectKind,
-  isTextField,
-  isWritableProperty,
-  kindDefinition,
-  type ObjectKind,
-} from './kinds/index.ts';
-import { type BoardObject, type ObjectOf } from './objects.ts';
-import { type CreateOperation, type EntryOperation, type Operation } from './operations.ts';
+import { isObjectKind, kindDefinition, type ObjectKind } from './kinds/index.ts';
+import { withSentProps, type AnyObjectOf, type BoardObject, type ObjectOf } from './objects.ts';
+import type { NoteProps } from './kinds/note.ts';
+import type { CreateOperation, EntryOperation, Operation, SentOperation } from './operations.ts';
 import { emptyTextField, isBlank, type TextField } from './rich-text.ts';
+import { usualProps } from './usual-props.ts';
 import { arrangement, textProperty, writtenByConverting } from './writes.ts';
 
+type SentCreation = Extract<SentOperation, { op: 'create' }>;
+
+/** Whether a browser may send the creation: its kind and every property are allowed. */
+function isCreation(sent: SentCreation): sent is SentCreation & CreateOperation {
+  const { kind, props } = sent;
+  if (!isObjectKind(kind) || kind === 'hidden_sheet') return false;
+  return kindDefinition(kind).createSchema.safeParse(props).success;
+}
+
 /** `null` if the kind or a property is not allowed. */
-export function newObject(
-  { object: id, kind, props, origin }: CreateOperation,
-  author: Id | null,
-  seq: Seq,
-): BoardObject | null {
-  if (!isObjectKind(kind)) return null;
-  const definition = kindDefinition(kind);
-  const checked = definition.createSchema.safeParse(props);
-  if (!checked.success) return null;
-  const serverProps: readonly string[] = definition.serverProps;
-  const authorship = origin === 'import' ? { author: null, imported: true } : { author };
-  return {
-    id,
-    kind,
-    props: serverProps.includes('author') ? { ...checked.data, ...authorship } : checked.data,
-    texts: Object.fromEntries(definition.textFields.map((field) => [field, emptyTextField(id)])),
-    createdSeq: seq,
-    changedSeqs: {},
-  } as BoardObject;
-}
-
-/**
- * Names end up in the report about overruled changes even if the object is gone. Therefore they are
- * checked first, without knowing its kind.
- */
-export function hasKnownNames(operation: Operation): boolean {
-  switch (operation.op) {
-    case 'set': {
-      const { props, ifUnchangedSince = {} } = operation;
-      return (
-        Object.keys(props).every(isWritableProperty) &&
-        Object.keys(ifUnchangedSince).every((name) => Object.hasOwn(props, name))
-      );
-    }
-    case 'text':
-      return isTextField(operation.field);
-    case 'convert':
-      // Whether the object can become this kind is checked with the object.
-      return isObjectKind(operation.kind);
-    default:
-      return true;
-  }
-}
-
-export function isAllowedChange(object: BoardObject, props: Record<string, unknown>): boolean {
-  return kindDefinition(object.kind).changeSchema.safeParse(props).success;
+export function newObject(creation: SentCreation, author: Id | null, seq: Seq): BoardObject | null {
+  if (!isCreation(creation)) return null;
+  const object = createdObject(creation);
+  if (object.kind !== 'note') return { ...object, createdSeq: seq };
+  const authorship: Pick<NoteProps, 'author' | 'imported'> =
+    creation.origin === 'import' ? { author: null, imported: true } : { author };
+  return { ...object, props: { ...object.props, ...authorship }, createdSeq: seq };
 }
 
 /** The properties must have been checked before, here or on the server. */
 export function withProps(object: BoardObject, props: Record<string, unknown>): BoardObject {
-  const changed = { ...object, props: { ...object.props, ...props } } as BoardObject;
+  const changed = withSentProps(object, props);
   return Object.values(props).includes(null) ? withoutLostTexts(changed) : changed;
 }
 
@@ -101,6 +68,11 @@ export function withText(object: BoardObject, field: string, text: TextField): B
 
 type Conversion = Omit<Extract<EntryOperation, { op: 'convert' }>, 'op' | 'object' | 'previous'>;
 
+/** Keeps the link between a kind and its properties. */
+function asKind<K extends ObjectKind>(kind: K, rest: Omit<ObjectOf<K>, 'kind'>): AnyObjectOf<K> {
+  return { ...rest, kind };
+}
+
 /** The object as another kind. Its texts stay, those the new kind needs in addition are empty. */
 export function withConversion(
   object: BoardObject,
@@ -109,13 +81,14 @@ export function withConversion(
   const { textFields } = kindDefinition(kind);
   const missing = textFields.filter((field) => !Object.hasOwn(object.texts, field));
   const texts = Object.fromEntries(missing.map((field) => [field, emptyTextField(object.id)]));
-  return {
+  const { x, y, order } = object.props;
+  const usual = asKind(kind, {
     ...object,
-    kind,
-    props,
+    props: usualProps(kind, { x, y, order }),
     texts: { ...object.texts, ...texts },
     retained,
-  } as BoardObject;
+  });
+  return withSentProps(usual, props);
 }
 
 /** Notes the number of a change. The number of the creation covers changes of the same entry. */

@@ -14,6 +14,7 @@ To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 | Who created an object and who changed it last, with date and time, only if somebody turns that on for a board | whoever sees the board, except guests                                                             |
 | Who renames, shares, moves or deletes a board, saves versions or starts a round or a vote, with time          | whoever sees the board, except guests; sharing and moving only with full access                   |
 | Settings, permissions, last view of a board                                                                   | the person; permissions also the administration and whoever has full access to the board          |
+| Settings under “Accessibility”, encrypted in the database                                                     | the person                                                                                        |
 | Votes, until the voting ends                                                                                  | the person                                                                                        |
 | Favourites and recently opened boards                                                                         | the person                                                                                        |
 | Sign-ins of the administration, failed sign-ins and administrative actions                                    | the administration, in the audit log                                                              |
@@ -63,6 +64,7 @@ Signing out removes all of this except language and colour scheme. Pictures you 
 - Pages run only scripts of the server itself. Requests from other sites are refused.
 - Links for guests expire after 90 days at the latest and can be withdrawn. Only a hash of them is stored.
 - Pictures are recognised by their content and encoded again in a separate process.
+- Settings that can hint at somebody's health are encrypted. The key is not in the database, so a copy of it does not reveal them. A choice for “Motion” made with 0.1.1 or earlier is encrypted with the next change of any setting.
 - The database role of the server can neither change tables nor delete history.
 - The npm packages are pinned, at least seven days old and checked for known vulnerabilities.
 
@@ -89,8 +91,6 @@ AI agents have read the code for security, in several independent reviews. They 
 On 27 December 2026, another AI agent read most of what had changed since 25 December. It found nine more problems that are not counted above. With three of them, own work could get lost in rare cases. Two left something out of copies or left an empty picture in them. One sent a request for access to the wrong people, and one called a saved note refused. The other two were gaps in tests. None of them gave anybody access to a board or to hidden notes. All are fixed, except for a few rare cases in the [known issues](known-issues.md). This agent did not search for ways around the permissions. In a second pass, the same agent looked up where the server checks permissions: for all 152 routes, for opening the live connection and for the eight messages a browser can send over it. It found the check in the code in 122 of these 161 places. The agent that had done the last review then read most of the others and found no gap. The second pass did not search for ways around the permissions either.
 
 On 27 December 2026, an AI agent compared the versions of Node.js, PostgreSQL, Valkey and HAProxy in the containers with the security notices of their makers, by hand and without a scanner. HAProxy 3.4.11 fixes four known vulnerabilities that the version used here still has. Some system packages in the images have known vulnerabilities as well. From reading the configuration, we found no way to reach any of them from outside, but nobody has tried.
-
-The library for live connections (ws 8.23.2) has a known vulnerability that is fixed in 8.23.4: somebody who is signed in or has joined through a link, and can open a board, could make a server stop responding for a while. It does not give access to any data. The next version contains the update.
 
 Not checked are Safari, the behaviour under a deliberate overload and the inside of the libraries used. In the containers, gosu, the packages of the build image and the images for amd64 are not checked either. **No human has reviewed the code, and no human expert has tested Zukumi yet.** That happens before it is used with real people, see the [roadmap](roadmap.md).
 

@@ -1,6 +1,5 @@
-import type { EngineState, RoomSession } from '@zukumi/engine';
+import type { EngineState, RoomSession, Engine } from '@zukumi/engine';
 import { shallowRef, watch, type ShallowRef } from 'vue';
-import type { Desk } from '../board/desk';
 
 export type RoomAxis = 'x' | 'y';
 
@@ -16,15 +15,14 @@ export interface ChosenRoom {
 }
 
 export interface RoomSurroundings {
-  desk(): Desk | null;
-  gesture(): EngineState['gesture'];
+  desk: () => { readonly engine: Pick<Engine, 'afterLoading' | 'makeRoom' | 'focus'> } | null;
+  gesture: () => EngineState['gesture'];
 }
 
 /** Enough for another note beside the present ones. */
 const usualDistance = 240;
 
-/** Makes room beside the selection without a pointer. The board shows it before anything changes. */
-export function useRoom({ desk, gesture }: RoomSurroundings): {
+export interface RoomChoice {
   /** Null while no room is being made this way. */
   chosen: Readonly<ShallowRef<ChosenRoom | null>>;
   start: () => void;
@@ -32,61 +30,69 @@ export function useRoom({ desk, gesture }: RoomSurroundings): {
   widen: (distance: number) => void;
   confirm: () => void;
   cancel: () => void;
-} {
+}
+
+/** Goes as far as possible, and answers how far that is. */
+function shownAt(session: RoomSession, axis: RoomAxis, wanted: number): ChosenRoom {
+  const { least, most, held } = session;
+  const distance = Math.min(most, Math.max(least, wanted));
+  session.widen(distance);
+  return { axis, distance, least, most, held };
+}
+
+/** Makes room beside the selection without a pointer. The board shows it before anything changes. */
+export function useRoom({ desk, gesture }: RoomSurroundings): RoomChoice {
   const chosen = shallowRef<ChosenRoom | null>(null);
   let session: RoomSession | null = null;
 
-  function open(axis: RoomAxis, distance: number): void {
+  function open(axis: RoomAxis): void {
     const engine = desk()?.engine;
-    if (engine === undefined) return;
-    session = engine.makeRoom(axis);
-    const { least, most, held } = session;
-    chosen.value = { axis, distance, least, most, held };
-    widen(distance);
+    session = engine?.makeRoom(axis) ?? null;
+    if (session === null)
+      engine?.afterLoading(() => {
+        open(axis);
+      });
+    else chosen.value = shownAt(session, axis, usualDistance);
   }
 
   function widen(wanted: number): void {
     if (session === null || chosen.value === null) return;
-    const { least, most } = chosen.value;
-    const distance = Math.min(most, Math.max(least, wanted));
-    session.widen(distance);
-    chosen.value = { ...chosen.value, distance };
+    chosen.value = shownAt(session, chosen.value.axis, wanted);
   }
 
-  function end(act: (open: RoomSession) => void): void {
-    if (session === null) return;
-    const open = session;
+  function close(): RoomSession | null {
+    const former = session;
     session = null;
     chosen.value = null;
-    act(open);
+    return former;
+  }
+
+  function end(act: 'finish' | 'cancel'): void {
+    const former = close();
+    if (former === null) return;
+    former[act]();
     desk()?.engine.focus();
   }
 
   // Another gesture on the canvas has ended it.
   watch(gesture, (now, before) => {
-    if (before !== 'room' || now === 'room') return;
-    session = null;
-    chosen.value = null;
+    if (before === 'room' && now !== 'room') close();
   });
 
   return {
     chosen,
     start: () => {
-      open('x', usualDistance);
+      open('x');
     },
     turn: (axis) => {
-      if (chosen.value !== null) open(axis, usualDistance);
+      if (chosen.value !== null) open(axis);
     },
     widen,
     confirm: () => {
-      end((open) => {
-        open.finish();
-      });
+      end('finish');
     },
     cancel: () => {
-      end((open) => {
-        open.cancel();
-      });
+      end('cancel');
     },
   };
 }

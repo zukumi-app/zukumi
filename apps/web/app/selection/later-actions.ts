@@ -3,7 +3,10 @@ import { loadEngineParts } from '../board/engine-parts';
 import { takesClipboard } from '../keyboard/areas';
 import { useLaterCode } from '../loading/later-code';
 import type { ObjectAction } from './object-action';
-import type { ActionSurroundings, ObjectActions } from './use-object-actions';
+import type { ActionSurroundings } from './action-surroundings';
+import type { ObjectActions } from './use-object-actions';
+
+type EarlySurroundings = Pick<ActionSurroundings, 'engineState' | 'host' | 'selected'>;
 
 const none: ReadonlySet<ObjectAction> = new Set();
 const early = { capture: true } as const;
@@ -12,7 +15,11 @@ const early = { capture: true } as const;
  * What a person can do with the selected objects. The code for it loads as soon as the board is
  * there. What somebody copies or pastes before that is done afterwards.
  */
-export function useLaterActions(surroundings: ActionSurroundings): {
+export function useLaterActions(
+  surroundings: EarlySurroundings,
+  /** Everything else, which only the code for the actions asks for. */
+  loadSurroundings: () => Promise<() => ActionSurroundings>,
+): {
   offered: ComputedRef<ReadonlySet<ObjectAction>>;
   idle: ComputedRef<ReadonlySet<ObjectAction>>;
   act: (action: ObjectAction) => void;
@@ -20,13 +27,14 @@ export function useLaterActions(surroundings: ActionSurroundings): {
   /** Resolves once they are there. */
   there: Promise<void>;
 } {
-  const { host, engineState, selected } = surroundings;
+  const { engineState } = surroundings;
   const { code, whenThere, start } = useLaterCode(async () => {
-    const [{ useObjectActions }] = await Promise.all([
+    const [{ useObjectActions }, all] = await Promise.all([
       import('./use-object-actions'),
+      loadSurroundings(),
       loadEngineParts(),
     ]);
-    return () => useObjectActions(surroundings);
+    return () => useObjectActions(all());
   });
   watch(engineState, () => void start(), { once: true });
 
@@ -36,31 +44,9 @@ export function useLaterActions(surroundings: ActionSurroundings): {
     });
   }
 
-  function hold(event: ClipboardEvent): void {
-    const { type, clipboardData } = event;
-    const isForBoard = host.value !== null && takesClipboard(type, host.value);
-    if (!isForBoard || clipboardData === null) return;
-    if (type === 'copy' || type === 'cut') {
-      if (selected.value.length === 0) return;
-      act(type);
-    } else {
-      const again = copyOf(clipboardData);
-      whenThere(() => {
-        const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
-        // Firefox drops data that is given to the constructor.
-        Object.defineProperty(paste, 'clipboardData', { value: again });
-        document.activeElement?.dispatchEvent(paste);
-      });
-    }
-    event.preventDefault();
-    event.stopPropagation();
-  }
-
-  const types = ['copy', 'cut', 'paste'] as const;
-  const stop = (): void => {
-    for (const type of types) document.removeEventListener(type, hold, early);
-  };
-  for (const type of types) document.addEventListener(type, hold, early);
+  const stop = holdClipboard(surroundings, act, (paste) => {
+    whenThere(paste);
+  });
   onScopeDispose(stop);
   const there = new Promise<void>((resolve) => {
     whenThere(() => {
@@ -77,6 +63,39 @@ export function useLaterActions(surroundings: ActionSurroundings): {
       whenThere((actions) => void actions.duplicate(...values));
     },
     there,
+  };
+}
+
+/** Keeps what somebody copies or pastes until it can be done. Returns how to stop. */
+function holdClipboard(
+  { host, selected }: EarlySurroundings,
+  act: (action: ObjectAction) => void,
+  afterwards: (paste: () => void) => void,
+): () => void {
+  function hold(event: ClipboardEvent): void {
+    const { type, clipboardData } = event;
+    const isForBoard = host.value !== null && takesClipboard(type, host.value);
+    if (!isForBoard || clipboardData === null) return;
+    if (type === 'copy' || type === 'cut') {
+      if (selected.value.length === 0) return;
+      act(type);
+    } else {
+      const again = copyOf(clipboardData);
+      afterwards(() => {
+        const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+        // Firefox drops data that is given to the constructor.
+        Object.defineProperty(paste, 'clipboardData', { value: again });
+        document.activeElement?.dispatchEvent(paste);
+      });
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  const types = ['copy', 'cut', 'paste'] as const;
+  for (const type of types) document.addEventListener(type, hold, early);
+  return () => {
+    for (const type of types) document.removeEventListener(type, hold, early);
   };
 }
 

@@ -6,7 +6,7 @@ import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 
 declare global {
-  var places: string[];
+  var looks: string[];
 }
 
 /** What opens above a board. */
@@ -59,23 +59,25 @@ if (needsServer) {
     const pointer = page.locator('[data-area=canvas] [data-look]', { hasText: 'Aylin Torun' });
     await expect(pointer).toBeVisible();
     await pointer.evaluate((element: HTMLElement) => {
-      globalThis.places = [element.style.transform];
+      globalThis.looks = [element.style.transform];
       new MutationObserver(() => {
-        if (places.at(-1) !== element.style.transform) places.push(element.style.transform);
+        if (looks.at(-1) !== element.style.transform) looks.push(element.style.transform);
       }).observe(element, { attributeFilter: ['style'] });
     });
 
     await other.mouse.move(700, 500);
 
-    await expect.poll(() => page.evaluate(() => places.length)).toBeGreaterThan(1);
+    await expect.poll(() => page.evaluate(() => looks.length)).toBeGreaterThan(1);
     // Whoever starts to glide is still on the way after the next pictures.
     await page.evaluate(
       () =>
         new Promise((resolve) => {
-          requestAnimationFrame(() => requestAnimationFrame(resolve));
+          requestAnimationFrame(() => {
+            requestAnimationFrame(resolve);
+          });
         }),
     );
-    expect(await page.evaluate(() => places)).toHaveLength(2);
+    expect(await page.evaluate(() => looks)).toHaveLength(2);
   });
 
   test('PER-05 AK3: with "Full" chosen should let pointers glide although the system reduces motion', async ({
@@ -97,15 +99,15 @@ if (needsServer) {
     const pointer = page.locator('[data-area=canvas] [data-look]', { hasText: 'Aylin Torun' });
     await expect(pointer).toBeVisible();
     await pointer.evaluate((element: HTMLElement) => {
-      globalThis.places = [element.style.transform];
+      globalThis.looks = [element.style.transform];
       new MutationObserver(() => {
-        if (places.at(-1) !== element.style.transform) places.push(element.style.transform);
+        if (looks.at(-1) !== element.style.transform) looks.push(element.style.transform);
       }).observe(element, { attributeFilter: ['style'] });
     });
 
     await other.mouse.move(700, 500);
 
     // At once would be one new place, on the way there are several.
-    await expect.poll(() => page.evaluate(() => places.length)).toBeGreaterThan(3);
+    await expect.poll(() => page.evaluate(() => looks.length)).toBeGreaterThan(3);
   });
 }

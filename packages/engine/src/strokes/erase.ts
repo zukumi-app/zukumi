@@ -1,5 +1,6 @@
 import type { Point } from '@zukumi/model';
-import { between, distanceBetween, halfWidth, shareAlong, type StrokePoint } from './drawing.ts';
+import { edgesOf } from './distance.ts';
+import { between, distanceBetween, halfWidth, type StrokePoint } from './drawing.ts';
 
 /** The way of an eraser between two reports of the pointer. */
 export interface EraserStep {
@@ -9,20 +10,6 @@ export interface EraserStep {
 }
 
 type Range = readonly [from: number, to: number];
-
-/** Distance from a place to the edge of a line, negative on the line. */
-export function distanceToStroke(
-  points: readonly StrokePoint[],
-  width: number,
-  place: Point,
-): number {
-  return Math.min(
-    ...edgesOf(points).map(([start, end]) => {
-      const nearest = between(start, end, shareAlong(place, start, end));
-      return distanceBetween(place, nearest) - halfWidth(width, nearest.pressure);
-    }),
-  );
-}
 
 /**
  * What an eraser leaves of a line. Null if it does not touch it, an empty list if nothing remains.
@@ -51,13 +38,6 @@ export function eraseFrom(
   return isTouched ? pieces.filter((piece) => lengthOf(piece) >= width) : null;
 }
 
-/** The pieces of a line. A single dot counts as one without length. */
-function edgesOf(points: readonly StrokePoint[]): (readonly [StrokePoint, StrokePoint])[] {
-  const [first] = points;
-  if (first !== undefined && points.length === 1) return [[first, first]];
-  return points.slice(1).map((point, index) => [points[index] ?? point, point] as const);
-}
-
 function addTo(pieces: StrokePoint[][], start: StrokePoint, end: StrokePoint): void {
   const piece = pieces.at(-1);
   if (piece === undefined) return;
@@ -81,7 +61,7 @@ function coveredRange(start: Point, end: Point, step: EraserStep, reach: number)
     rangeInCircle(start, end, step.from, reach),
     rangeInCircle(start, end, step.to, reach),
     rangeInStrip(start, end, step, reach),
-  ].filter((range) => range !== null);
+  ].filter((part) => part !== null);
   if (found.length === 0) return null;
   return [Math.min(...found.map(([from]) => from)), Math.max(...found.map(([, to]) => to))];
 }

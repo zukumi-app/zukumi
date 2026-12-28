@@ -6,7 +6,7 @@ import { POINTS_PER_UNIT } from '../readability.ts';
 import { Lettering } from './lettering.ts';
 import { type Link, linksOf, PagePainter, type PictureTools } from './page-painter.ts';
 import { array, dictionary, PdfFile, type Ref, textString } from './pdf-file.ts';
-import { Turns } from '../turns.ts';
+import { Turns } from '../../turns.ts';
 import { operator, Resources } from './resources.ts';
 import { addStructure, type StructurePage, type StructureRole } from './structure.ts';
 
@@ -62,6 +62,16 @@ export async function toPdf(
     pages.push({ page, title: drawing.title, items });
   }
   await resources.finish();
+  const root = addCatalog(file, tree, { pages, language });
+  const info = file.add(dictionary({ Title: textString(title) }));
+  return new Blob(file.finish(root, info), { type: 'application/pdf' });
+}
+
+function addCatalog(
+  file: PdfFile,
+  tree: Ref,
+  { pages, language }: { readonly pages: readonly StructurePage[]; readonly language: Language },
+): Ref {
   file.set(
     tree,
     dictionary({
@@ -70,7 +80,7 @@ export async function toPdf(
       Count: pages.length,
     }),
   );
-  const root = file.add(
+  return file.add(
     dictionary({
       Type: '/Catalog',
       Pages: tree,
@@ -81,8 +91,6 @@ export async function toPdf(
       Outlines: addBookmarks(file, pages),
     }),
   );
-  const info = file.add(dictionary({ Title: textString(title) }));
-  return new Blob(file.finish(root, info), { type: 'application/pdf' });
 }
 
 async function paintPage(

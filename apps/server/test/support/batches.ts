@@ -10,7 +10,7 @@ export async function repeat<T>(
     const size = Math.min(batchSize, times - results.length);
     const start = results.length;
     results.push(
-      ...(await Promise.all(Array.from({ length: size }, (_, index) => request(start + index)))),
+      ...(await Promise.all(Array.from(Array(size).keys(), (index) => request(start + index)))),
     );
   }
   return results;

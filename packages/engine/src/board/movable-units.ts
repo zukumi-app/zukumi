@@ -1,7 +1,8 @@
 import { hasPlaceFromOthers, type BoardObject, type Id } from '@zukumi/model';
 import type { Layered } from '../arrange/layers.ts';
 import { unitsOf, type Member, type Unit } from '../arrange/units.ts';
-import type { Scene, SceneObject } from '../scene/scene.ts';
+import type { Scene } from '../scene/scene.ts';
+import type { SceneObject } from '../scene/scene-object.ts';
 
 /** An object as arranging sees it. */
 export interface Arrangeable extends Member, Layered {

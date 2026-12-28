@@ -1,14 +1,14 @@
+import type { Language } from '@zukumi/model';
 import {
   organizationPatchSchema,
   organizationSettingsSchema,
   settingNames,
-  type Language,
   type LinkRight,
   type Organization,
   type OrganizationPatch,
   type OrganizationSettings,
   type SettingName,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 
 const { longestLinkDays, retention, quotas } = organizationSettingsSchema.shape;
 const numbers = {
@@ -88,8 +88,17 @@ export function carryOver(
   draft: SettingsDraft,
   latest: Organization,
 ): SettingsDraft {
-  const own = changedSettings(base, draft).map((setting) => [setting, draft[setting]]);
-  return { ...draftOf(latest), ...(Object.fromEntries(own) as Partial<SettingsDraft>) };
+  const carried = draftOf(latest);
+  for (const setting of changedSettings(base, draft)) keep(setting, draft, carried);
+  return carried;
+}
+
+function keep<Setting extends SettingName>(
+  setting: Setting,
+  from: Pick<SettingsDraft, Setting>,
+  to: Pick<SettingsDraft, Setting>,
+): void {
+  to[setting] = from[setting];
 }
 
 function valueOf(setting: SettingName, draft: SettingsDraft): unknown {

@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
+import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import type { Id } from '@zukumi/model';
 import { Valkey } from 'iovalkey';
 import type { z } from 'zod';
@@ -6,12 +6,13 @@ import { parseJson } from '../json.ts';
 import { describeError } from '../log.ts';
 import { BUS_URL } from '../tokens.ts';
 import { boardHintSchema, sessionHintSchema, type BoardHint, type SessionHint } from './hints.ts';
+import { Inject } from '../inject.ts';
 
 const sessionChannel = 'sessions';
 
 interface Subscription {
-  receive(message: string): void;
-  confirmed(): void;
+  receive: (message: string) => void;
+  confirmed: () => void;
 }
 
 /**

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { type Id } from '../base.ts';
+import type { Id } from '../base.ts';
 import { copyObjects } from '../copy.ts';
-import { type Operation } from '../operations.ts';
+import type { Operation } from '../operations.ts';
 import { acceptedBy, applyTo } from '../test-support/applying.ts';
 import { alice, bob, idSource, noteObject, objectOf, testId } from '../test-support/factories.ts';
 import { cloneOperations } from '../text/index.ts';

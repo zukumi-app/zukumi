@@ -1,4 +1,5 @@
-import { can, isGuest, type BoardDetails, type Right } from '@zukumi/model';
+import { can, isGuest, type Right } from '@zukumi/model';
+import type { BoardDetails } from '@zukumi/model/service';
 import { currentMe } from '~/session/session';
 
 /** Whether the person may save the board as a template. Never what the administration only visits. */

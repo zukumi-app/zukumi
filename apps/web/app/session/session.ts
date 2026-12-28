@@ -1,17 +1,19 @@
-import type { Language, Me, Preferences, PreferencesPatch } from '@zukumi/model';
+import type { Language } from '@zukumi/model';
+import type { Me, Preferences, PreferencesPatch } from '@zukumi/model/service';
 import { computed, readonly, shallowRef } from 'vue';
 import { actFor } from '../api/request';
 import * as routes from '../api/routes';
+import { dismissAllNotices } from '../notice/notices';
 import type { OwnKeys } from '../commands/own-keys';
 import { languageFor, offeredLanguage } from './language';
 import { forgetMemory } from './tab-memory';
 
 /** What the preferences act on, supplied by the framework. */
 export interface PreferenceTargets {
-  setLanguage(language: string): Promise<void>;
-  setColorScheme(scheme: Preferences['colorScheme']): void;
+  setLanguage: (language: string) => Promise<void>;
+  setColorScheme: (scheme: Preferences['colorScheme']) => void;
   /** A choice made before signing in could not be kept at the account. */
-  notKept(error: unknown): void;
+  notKept: (error: unknown) => void;
 }
 
 const me = shallowRef<Me | null>(null);
@@ -108,6 +110,8 @@ export async function refreshSessionEnd(): Promise<void> {
 }
 
 export function forgetSession(): void {
+  // On the sign-in page nobody was there, and what stands there is for whoever signs in.
+  if (me.value !== null) dismissAllNotices();
   forgetMemory();
   me.value = null;
   actFor(null);

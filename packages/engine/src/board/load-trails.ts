@@ -1,2 +1,6 @@
+import type * as trails from './trails.ts';
+
 /** What people draw with the laser pointer. Most boards never see one. */
-export const loadTrails = () => import('./trails.ts');
+export function loadTrails(): Promise<typeof trails> {
+  return import('./trails.ts');
+}

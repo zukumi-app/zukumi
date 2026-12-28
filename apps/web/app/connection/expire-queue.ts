@@ -29,16 +29,16 @@ async function expireChanges(database: IDBPDatabase<QueueDatabase>, expiry: Expi
     ...(await database.getAllKeys('queue')),
     ...copies.map(({ key: [person, board, , tab] }) => [person, board, String(tab)] as const),
   ];
-  const parts = new Map(
+  const parts = new Map<string, [Id, Id, string]>(
     places.map(([person, board, tab]) => [lockName(person, board, tab), [person, board, tab]]),
-  ) as Map<string, [Id, Id, Id]>;
+  );
   for (const [name, part] of parts) {
     const [person, board] = part;
     if (expiry.isOwn(person)) {
       // Without the lock, or the own board could not take the part over right now.
       const stored = await database.getAll('queue', partOf(...part));
       const copied = copies.filter(({ key }) => key[0] === person && key[1] === board);
-      for (const value of [...stored, ...copied.map(({ value }) => value)]) {
+      for (const value of [...stored, ...copied.map((write) => write.value)]) {
         expiry.hasToGo(person, board, value);
       }
       continue;

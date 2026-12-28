@@ -1,4 +1,4 @@
-import { completePreferences, sections, settingKeys, type SettingKey } from '@zukumi/model';
+import { completePreferences, sections, settingKeys, type SettingKey } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import {
   findSettings,

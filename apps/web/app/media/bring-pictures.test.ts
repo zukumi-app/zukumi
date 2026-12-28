@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it, vi, type MockedObject } from 'vitest';
 import { boardObject } from '../board/test-support';
 import { bringPictures, type PictureTransfer } from './bring-pictures';
 
@@ -10,12 +10,15 @@ const [note, first, second, again] = [
   boardObject('image', { media: 'ladder' }),
 ];
 
-function transfer() {
+function transfer(): MockedObject<PictureTransfer> {
   let count = 0;
   return {
     load: vi.fn<PictureTransfer['load']>(() => Promise.resolve(blob)),
     store: vi.fn<PictureTransfer['store']>((id) => Promise.resolve({ id, width: 1, height: 1 })),
-    newId: () => `new-${String((count += 1))}`,
+    newId: vi.fn(() => {
+      count += 1;
+      return `new-${String(count)}`;
+    }),
   };
 }
 

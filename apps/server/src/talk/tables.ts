@@ -1,4 +1,5 @@
-import type { CommentBody, Id, Point } from '@zukumi/model';
+import type { Id, Point } from '@zukumi/model';
+import type { CommentBody } from '@zukumi/model/service';
 import type { ColumnType } from 'kysely';
 
 export interface TalkTables {

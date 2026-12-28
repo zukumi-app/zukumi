@@ -1,4 +1,4 @@
-import type { BoardHappening, PersonRef } from '@zukumi/model';
+import type { BoardHappening, PersonRef } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import { useEventText } from './use-event-text';
@@ -6,7 +6,7 @@ import { useEventText } from './use-event-text';
 const emil: PersonRef = { id: 'emil', name: 'Emil', color: 'ocean', label: null };
 
 beforeEach(() => {
-  const text = (key: string, values: object = {}): string =>
+  const text = (key: string, values: Record<string, unknown> = {}): string =>
     [key, ...Object.values(values)].join(' ');
   vi.stubGlobal('useText', () => text);
   vi.stubGlobal('useFormats', () => ref('en'));

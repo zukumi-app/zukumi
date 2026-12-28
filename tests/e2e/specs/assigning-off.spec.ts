@@ -9,9 +9,11 @@ import {
 import { expectAccessible } from '../fixtures.ts';
 import { createAssigningBoard, createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { numberIn } from '../answers.ts';
 
 const bar = (page: Page): Locator => page.getByRole('toolbar', { name: 'Selected objects' });
-const button = (page: Page): Locator => bar(page).getByRole('button', { name: 'Assigned to' });
+const entry = (page: Page): Locator =>
+  page.getByRole('menuitem', { name: 'Assigned to', exact: true });
 const given = (page: Page): Locator => objectOn(page, /taken care of by/);
 const refusal = (page: Page): Locator => page.getByText('Assigning is turned off for this board.');
 
@@ -34,7 +36,7 @@ async function openTurnedOff(mira: BrowserContext, baseURL: string | undefined):
   await page.keyboard.press('ControlOrMeta+Shift+m');
   await expect(given(page)).toHaveCount(1);
   const details = await mira.request.get(`/api/boards/${board}`);
-  const { version } = (await details.json()) as { version: number };
+  const version = await numberIn(details, 'version');
   const response = await mira.request.patch(`/api/boards/${board}`, {
     data: { allowsAssigning: false },
     headers: { origin: baseURL ?? '', 'if-match': `"${String(version)}"` },
@@ -55,7 +57,6 @@ if (needsServer) {
     await writeNotes(page, 'Paint');
     await clickObject(page, /: Paint\b/);
     await expect(bar(page)).toBeVisible();
-    await expect(button(page)).toHaveCount(0);
     await page.keyboard.press('ControlOrMeta+Shift+m');
     await page.keyboard.press('Shift+F10');
     await expect(page.getByRole('menuitem', { name: 'Duplicate' })).toBeVisible();
@@ -70,7 +71,10 @@ if (needsServer) {
     await expectAccessible(page);
     await page.getByRole('button', { name: 'Turn on' }).click();
     await clickObject(page, /: Paint\b/);
-    await expect(button(page)).toBeVisible();
+    await page.keyboard.press('Shift+F10');
+    await expect(entry(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(entry(page)).toHaveCount(0);
     await dragOwnFigure(page, /: Paint\b/);
     await expect(given(page)).toHaveCount(1);
   });
@@ -98,9 +102,10 @@ if (needsServer) {
     const page = await openTurnedOff(await signIn('mira'), baseURL);
     await clickObject(page, /: Paint\b/);
     await expect(bar(page)).toBeVisible();
-    await expect(button(page)).toHaveCount(0);
     await page.keyboard.press('Shift+F10');
     const release = page.getByRole('menuitem', { name: 'Remove assignment' });
+    await expect(release).toBeVisible();
+    await expect(entry(page)).toHaveCount(0);
 
     await release.focus();
     await page.keyboard.press('Enter');

@@ -1,6 +1,8 @@
+import type { Id, Right, TeamRole } from '@zukumi/model';
 import {
   boardDetailsSchema,
   placePreviewSchema,
+  placePreviewsSchema,
   projectAccessSchema,
   projectSchema,
   projectsSchema,
@@ -9,19 +11,17 @@ import {
   teamSchema,
   teamsSchema,
   type BoardDetails,
-  type Id,
   type PlaceChange,
   type PlacePreview,
+  type PlacePreviews,
   type Project,
   type ProjectAccess,
-  type Right,
   type Team,
   type TeamCreate,
   type TeamLeaving,
   type TeamMembers,
   type TeamPatch,
-  type TeamRole,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { command, request } from '../api/request';
 
 export async function loadTeams(): Promise<Team[]> {
@@ -40,6 +40,21 @@ export function changeTeam(team: Id, body: TeamPatch): Promise<Team> {
   return request(teamSchema, `/api/teams/${team}`, { method: 'PATCH', body });
 }
 
+/** How long a slow line may take to send a picture. */
+const longestUploadMs = 120_000;
+
+export function putLogo(team: Id, picture: Blob): Promise<Team> {
+  return request(teamSchema, `/api/teams/${team}/logo`, {
+    method: 'PUT',
+    body: picture,
+    signal: AbortSignal.timeout(longestUploadMs),
+  });
+}
+
+export function removeLogo(team: Id): Promise<Team> {
+  return request(teamSchema, `/api/teams/${team}/logo`, { method: 'DELETE' });
+}
+
 export function deleteTeam(team: Id): Promise<void> {
   return command(`/api/teams/${team}`, { method: 'DELETE' });
 }
@@ -49,7 +64,8 @@ export async function loadMembers(team: Id): Promise<TeamMembers['members']> {
 }
 
 export function setMember(team: Id, person: Id, role: TeamRole): Promise<void> {
-  return command(`/api/teams/${team}/members/${person}`, { method: 'PUT', body: { role } });
+  const path = `/api/teams/${team}/members/${person}`;
+  return command(path, { method: 'PUT', body: { role }, outlivesPage: true });
 }
 
 export function removeMember(team: Id, person: Id): Promise<void> {
@@ -85,8 +101,8 @@ export async function loadProjectAccess(project: Id): Promise<ProjectAccess['ent
 export function setProjectAccess(project: Id, person: Id, right: Right | null): Promise<void> {
   const path = `/api/projects/${project}/access/${person}`;
   return right === null
-    ? command(path, { method: 'DELETE' })
-    : command(path, { method: 'PUT', body: { right } });
+    ? command(path, { method: 'DELETE', outlivesPage: true })
+    : command(path, { method: 'PUT', body: { right }, outlivesPage: true });
 }
 
 export function previewPlace(board: Id, body: PlaceChange): Promise<PlacePreview> {
@@ -94,6 +110,16 @@ export function previewPlace(board: Id, body: PlaceChange): Promise<PlacePreview
     method: 'POST',
     body,
   });
+}
+
+/** The same for several boards, `null` for those the person may not take there. */
+export async function previewPlaces(
+  boards: readonly Id[],
+  place: PlaceChange,
+): Promise<PlacePreviews['previews']> {
+  const body = { boards, place };
+  const path = '/api/boards/place/preview';
+  return (await request(placePreviewsSchema, path, { method: 'POST', body })).previews;
 }
 
 export function moveBoard(board: Id, body: PlaceChange): Promise<BoardDetails> {

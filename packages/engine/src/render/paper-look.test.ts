@@ -3,7 +3,9 @@ import { inkColors, paperColors } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import type { Curl } from '../kinds/curl.ts';
 import { createPalette, parseColor, type Rgba } from './palette.ts';
-import { heightAt, lightAt, paperLook } from './paper-look.ts';
+import { paperLook } from './paper-look.ts';
+import { heightAt, lightAt } from './paper-light.ts';
+import { range } from '../range.ts';
 
 const strongest: readonly Curl[] = [
   { left: 1, right: 1 },
@@ -12,7 +14,7 @@ const strongest: readonly Curl[] = [
 ];
 /** Height of the line with names and labels, in board units. */
 const footer = 24;
-const steps = Array.from({ length: 32 }, (_, index) => index / 31);
+const steps = range(32).map((index) => index / 31);
 const lights = strongest.flatMap((curl) =>
   steps.flatMap((u) => steps.map((v) => lightAt(curl, u, v, paperLook))),
 );
@@ -56,10 +58,9 @@ describe.each(['light', 'dark'] as const)('in the %s scheme', (theme) => {
       const paper = parseColor(palette.css(`note-${color}`));
       const words = parseColor(palette.css('note-meta'));
       const { height } = tokens.components.note;
+      const places = steps.flatMap((u) => steps.map((step) => ({ u, step })));
       const inFooter = strongest.flatMap((curl) =>
-        steps.flatMap((u) =>
-          steps.map((step) => lightAt(curl, u, 1 - (step * footer) / height, paperLook)),
-        ),
+        places.map(({ u, step }) => lightAt(curl, u, 1 - (step * footer) / height, paperLook)),
       );
 
       const contrasts = inFooter.map((light) => contrast(lit(paper, light), words));

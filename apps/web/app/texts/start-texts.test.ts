@@ -5,6 +5,7 @@ function portsWith(ports: Partial<StartTextPorts>, kept = new Map<string, string
   return {
     hasTexts: () => false,
     isLeaving: () => false,
+    wasReloaded: () => false,
     reload: vi.fn<() => void>(),
     storage: {
       getItem: (key: string) => kept.get(key) ?? null,
@@ -41,6 +42,31 @@ it('SPR-01: with the texts back should be ready to start again another time', as
   void ensureStartTexts(later);
 
   expect(later.reload).toHaveBeenCalledOnce();
+});
+
+/** A storage without any room, as other data can leave it behind. */
+const fullStorage = {
+  getItem: () => null,
+  setItem: () => {
+    throw new DOMException('full', 'QuotaExceededError');
+  },
+  removeItem: () => undefined,
+};
+
+it('SPR-01: with the storage of the tab full should start the page again all the same', () => {
+  const ports = portsWith({ storage: fullStorage });
+
+  void ensureStartTexts(ports);
+
+  expect(ports.reload).toHaveBeenCalledOnce();
+});
+
+it('SPR-01: with the storage full and the texts still missing after that should go on', async () => {
+  const ports = portsWith({ storage: fullStorage, wasReloaded: () => true });
+
+  await ensureStartTexts(ports);
+
+  expect(ports.reload).not.toHaveBeenCalled();
 });
 
 it('SPR-01: with the person on the way to another page should not get in the way', async () => {

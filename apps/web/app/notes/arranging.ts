@@ -16,8 +16,12 @@ export interface ArrangingBoard {
     readonly camera: Pick<Engine['camera'], 'view' | 'include' | 'jumpTo'>;
   };
   readonly session: { readonly view: DocumentView } | null;
-  preview(source: 'arrange', objects: readonly BoardObject[]): void;
-  perform(operations: readonly Operation[], select: readonly Id[], texts: readonly OwnText[]): void;
+  preview: (source: 'arrange', objects: readonly BoardObject[]) => void;
+  perform: (
+    operations: readonly Operation[],
+    select: readonly Id[],
+    texts: readonly OwnText[],
+  ) => void;
 }
 
 /** Shows how many notes will lie before anything changes. */

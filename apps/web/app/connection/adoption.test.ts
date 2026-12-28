@@ -1,7 +1,16 @@
-import { emptyTextField, type BoardObject, type Id, type Operation } from '@zukumi/model';
+import {
+  creationLike,
+  emptyTextField,
+  type BoardObject,
+  type Id,
+  type Operation,
+  type PropsByKind,
+} from '@zukumi/model';
 import { beforeEach, expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
-import { adopt, highestOrder, type AdoptionOptions } from './adoption';
+import { stackUp } from '../kinds/stack/stack-operations';
+import { highestOrder } from './adoption';
+import { adopt, type AdoptionOptions } from './old-change';
 import { newId } from './test-support';
 
 const content = {
@@ -97,14 +106,10 @@ it('ZUS-04 AK3: with a deleted object to restore should restore it', () => {
 
 it('ZUS-04 AK3: with an object created and changed should give it a new id for all that follows', () => {
   const former = newId();
-  const { author: _author, ...props } = note.props as Extract<
-    BoardObject,
-    { kind: 'note' }
-  >['props'];
 
   const { operations } = adopt(
     waiting([
-      { op: 'create', object: former, kind: 'note', props },
+      creationLike(boardObject('note'), former),
       { op: 'set', object: former, props: { x: 5 } },
     ]),
     options,
@@ -131,7 +136,7 @@ it('ZUS-04 AK3: with text for an object that is still there should replace its t
     options,
   );
 
-  const { generation } = note.texts.text ?? emptyTextField(note.id);
+  const { generation } = note.texts['text'] ?? emptyTextField(note.id);
   expect(operations).toEqual([
     { op: 'text', object: note.id, field: 'text', generation, update: 'update' },
   ]);
@@ -148,7 +153,8 @@ it('ZUS-04 AK3: with text for an object that is gone should put it on a new note
   expect(created).toMatchObject({ op: 'create', kind: 'note', props: { x: 7, y: 8 } });
   expect(written).toMatchObject({ op: 'text', object: created?.object, update: 'update' });
   expect(texts[0]?.object).toBe(created?.object);
-  expect(created?.op === 'create' && created.props.order > note.props.order).toBe(true);
+  const order = created?.op === 'create' ? created.props['order'] : undefined;
+  expect(typeof order === 'string' && order > note.props.order).toBe(true);
 });
 
 it('OBJ-08, ZUS-04 AK3: with text of a table row that is gone should put it on a new note', () => {
@@ -170,11 +176,13 @@ it('OBJ-08, ZUS-04 AK3: with text of a table row that is gone should put it on a
 it('OBJ-08, ZUS-04 AK3: with one row gone should leave everything else with the table', () => {
   const [row, column] = [newId(), newId()];
   // One property per row and column, which the types only know as a pattern.
-  const cells = {
+  const rows: Pick<PropsByKind['table'], `rows/${string}`> = {
     [`rows/${row}`]: { rank: 'V00000', height: 40 },
+  };
+  const columns: Pick<PropsByKind['table'], `columns/${string}`> = {
     [`columns/${column}`]: { rank: 'V00000', width: 120 },
-  } as Partial<Extract<BoardObject, { kind: 'table' }>['props']>;
-  const table = boardObject('table', cells, { id: newId() });
+  };
+  const table = boardObject('table', { ...rows, ...columns }, { id: newId() });
   objects.set(table.id, table);
   const present = { object: table.id, field: `cell/${row}/${column}`, content };
   adopt(waiting([], [{ ...present, field: `cell/${newId()}/${column}` }]), options);
@@ -210,4 +218,37 @@ it('with an empty board should have no topmost object', () => {
   objects.clear();
 
   expect(highestOrder(options.view)).toBeNull();
+});
+
+it('ZUS-04 AK3: with notes put on a new stack should lay them on it under its new id', () => {
+  const other = boardObject('note', {}, { id: newId() });
+  objects.set(other.id, other);
+  const former = newId();
+  const stacked = stackUp([note, other], options.view, former);
+
+  const { operations } = adopt(waiting(stacked?.operations ?? []), options);
+
+  const stack = operations.find(({ op }) => op === 'create')?.object;
+  const parents = operations.flatMap((each) => (each.op === 'set' ? each.props['parent'] : []));
+  expect(stack).not.toBe(former);
+  expect(parents).toEqual([stack, stack]);
+});
+
+it('ZUS-04 AK3: with an object named before it is created should name it by its new id', () => {
+  const frame = newId();
+  const { props } = boardObject('frame');
+
+  const { operations } = adopt(
+    waiting([
+      { op: 'set', object: note.id, props: { parent: frame } },
+      { op: 'create', object: frame, kind: 'frame', props },
+    ]),
+    options,
+  );
+
+  expect(operations[0]).toEqual({
+    op: 'set',
+    object: note.id,
+    props: { parent: operations[1]?.object },
+  });
 });

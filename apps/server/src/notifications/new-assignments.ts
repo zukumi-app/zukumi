@@ -19,7 +19,7 @@ export function newAssignments(
     for (const operation of operations) {
       if (operation.op === 'delete') latest.delete(operation.object);
       if (operation.op !== 'set' || !('assignee' in operation.props)) continue;
-      latest.set(operation.object, { person: operation.props.assignee, actor: actors.get(seq) });
+      latest.set(operation.object, { person: operation.props['assignee'], actor: actors.get(seq) });
     }
   }
   return [...latest].flatMap(([object, { person, actor }]) => {

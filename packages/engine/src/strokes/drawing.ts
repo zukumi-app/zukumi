@@ -1,4 +1,5 @@
 import type { Point, StrokePoint } from '@zukumi/model';
+import { range } from '../range.ts';
 
 export type { StrokePoint };
 
@@ -69,8 +70,8 @@ export function simplified(
 ): StrokePoint[] {
   const kept = new Set([0, points.length - 1]);
   const open: [number, number][] = [[0, points.length - 1]];
-  for (let range = open.pop(); range !== undefined; range = open.pop()) {
-    const [first, last] = range;
+  for (let part = open.pop(); part !== undefined; part = open.pop()) {
+    const [first, last] = part;
     const [start, end] = [points[first], points[last]];
     if (start === undefined || end === undefined) continue;
     let [farthest, deviation] = [-1, tolerance];
@@ -84,7 +85,7 @@ export function simplified(
     kept.add(farthest);
     open.push([first, farthest], [farthest, last]);
   }
-  return points.filter((_, index) => kept.has(index));
+  return range(points.length).flatMap((index) => (kept.has(index) ? (points[index] ?? []) : []));
 }
 
 /** Distance to the straight line between two points, in place and in width. */

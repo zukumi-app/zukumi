@@ -1,4 +1,4 @@
-import { Inject, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { AccessModule } from '../access/access.module.ts';
 import { BusModule } from '../bus/bus.module.ts';
 import { DocumentModule } from '../document/document.module.ts';
@@ -10,7 +10,8 @@ import { Moderation } from '../workshop/moderation.ts';
 import { ModeratorRoom } from '../workshop/moderator-room.ts';
 import { WithheldPartsModule } from './withheld-parts.module.ts';
 import { WithheldController } from './withheld.controller.ts';
-import { Withheld } from './withheld.ts';
+import { Withheld, withheldNeeds } from './withheld.ts';
+import { Inject } from '../inject.ts';
 
 @Module({
   imports: [
@@ -23,7 +24,7 @@ import { Withheld } from './withheld.ts';
     WithheldPartsModule,
   ],
   controllers: [WithheldController],
-  providers: [Withheld],
+  providers: [withheldNeeds, Withheld],
 })
 export class WithheldModule {
   constructor(@Inject(LiveBoards) boards: LiveBoards, @Inject(Moderation) moderation: Moderation) {

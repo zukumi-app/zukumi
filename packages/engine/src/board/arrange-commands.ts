@@ -21,7 +21,8 @@ export type ArrangeCommand =
   /** The id is the one of the new object or group. */
   | { readonly type: 'frame'; readonly id: Id; readonly template: ObjectTemplate<'frame'> }
   | { readonly type: 'group'; readonly id: Id }
-  | { readonly type: 'ungroup' | 'lock' | 'unlock' };
+  | { readonly type: 'ungroup' | 'lock' }
+  | { readonly type: 'unlock' };
 
 const layerChanges = {
   to_front: 'front',
@@ -43,6 +44,28 @@ export function arrangeOperations(
   const layers = scene.layers.map(arrangeableOf);
   const chosen = layers.filter(({ id }) => selected.has(id));
   const free = chosen.filter(({ object }) => !scene.isFixed(object));
+  if (isLayerCommand(command)) return layerOperations(layerChanges[command.type], free, layers);
+  if (command.type === 'unlock') return unlockOperations(chosen, scene);
+  return freeOperations(command, { free, layers, scene, opened });
+}
+
+type FreeCommand = Exclude<ArrangeCommand, LayerCommand | { type: 'unlock' }>;
+
+/** For commands that leave fixed objects alone. */
+function freeOperations(
+  command: FreeCommand,
+  {
+    free,
+    layers,
+    scene,
+    opened,
+  }: {
+    readonly free: readonly Arrangeable[];
+    readonly layers: readonly Arrangeable[];
+    readonly scene: ArrangedScene;
+    readonly opened: number;
+  },
+): Operation[] {
   switch (command.type) {
     case 'align':
       return unitsMoved(align(movableUnits(free, scene, opened), command.to), scene);
@@ -50,14 +73,6 @@ export function arrangeOperations(
       return unitsMoved(distribute(movableUnits(free, scene, opened), command.along), scene);
     case 'grid':
       return gridOperations(movableUnits(free, scene, opened), command, scene);
-    case 'to_front':
-    case 'to_back':
-    case 'to_top':
-    case 'to_bottom': {
-      const ids = new Set(free.map(({ id }) => id));
-      const orders = changeLayers(ids, layers, layerChanges[command.type]);
-      return [...orders].map(([object, order]) => ({ op: 'set', object, props: { order } }));
-    }
     case 'frame':
       return frameOperations(command, new Set(free.map(({ id }) => id)), layers);
     case 'group':
@@ -66,11 +81,28 @@ export function arrangeOperations(
       return ungroupOperations(free, layers, opened);
     case 'lock':
       return free.map(({ id }) => ({ op: 'set', object: id, props: { locked: true } }));
-    case 'unlock':
-      return chosen
-        .filter(({ object }) => object.props.locked && !scene.isProtected(object))
-        .map(({ id }) => ({ op: 'set', object: id, props: { locked: false } }));
   }
+}
+
+function unlockOperations(chosen: readonly Arrangeable[], scene: ArrangedScene): Operation[] {
+  return chosen
+    .filter(({ object }) => object.props.locked && !scene.isProtected(object))
+    .map(({ id }) => ({ op: 'set', object: id, props: { locked: false } }));
+}
+
+type LayerCommand = Extract<ArrangeCommand, { type: keyof typeof layerChanges }>;
+
+function isLayerCommand(command: ArrangeCommand): command is LayerCommand {
+  return Object.hasOwn(layerChanges, command.type);
+}
+
+function layerOperations(
+  change: LayerChange,
+  chosen: readonly Arrangeable[],
+  layers: readonly Arrangeable[],
+): Operation[] {
+  const orders = changeLayers(new Set(chosen.map(({ id }) => id)), layers, change);
+  return [...orders].map(([object, order]) => ({ op: 'set', object, props: { order } }));
 }
 
 function frameOperations(

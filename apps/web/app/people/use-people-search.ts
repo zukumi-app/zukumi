@@ -1,4 +1,5 @@
-import type { Id, PersonRef } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { computed, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 import { matchesName } from '../comments/comment-draft';
 import type { PeopleToChoose } from './assigning';
@@ -21,10 +22,10 @@ export function usePeopleSearch(people: () => PeopleToChoose, own: () => Id): Pe
   const wanted = computed(() => query.value.trim());
 
   function fitting(all: readonly PersonRef[]): PersonRef[] {
-    const people = all.filter(
+    const matching = all.filter(
       (person) => wanted.value === '' || matchesName(personName(person), wanted.value),
     );
-    return ownFirst(people, own(), personName, formats.value);
+    return ownFirst(matching, own(), personName, formats.value);
   }
   const found = computed(() => ({ here: fitting(people().here), away: fitting(people().away) }));
 

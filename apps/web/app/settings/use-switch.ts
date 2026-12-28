@@ -1,4 +1,4 @@
-import type { PreferencesPatch } from '@zukumi/model';
+import type { PreferencesPatch } from '@zukumi/model/service';
 import { computed, type ComputedRef } from 'vue';
 import { announce } from '../announce/announcer';
 import { usePreferences } from '../composables/usePreferences';

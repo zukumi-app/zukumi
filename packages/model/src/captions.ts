@@ -1,15 +1,12 @@
 import {
   captionField,
-  captionProperty,
-  connector,
   placeOfCaption,
   type CaptionPlace,
   type ConnectorProps,
 } from './kinds/connector.ts';
 import { compareText } from './kinds/definition.ts';
-import { type ObjectOf } from './objects.ts';
+import type { ObjectOf } from './objects.ts';
 import { isBlank } from './rich-text.ts';
-import { isSameValue } from './values.ts';
 
 /** A text on a connector. */
 export interface Caption extends CaptionPlace {
@@ -29,7 +26,11 @@ export function captionsOf({
         ? []
         : [{ field, ...place }];
     })
-    .sort((a, b) => a.at - b.at || compareText(a.field, b.field));
+    .sort((a, b) => {
+      const byPlace = a.at - b.at;
+      const isDecided = byPlace !== 0 && !Number.isNaN(byPlace);
+      return isDecided ? byPlace : compareText(a.field, b.field);
+    });
 }
 
 /** The fields of all texts, also of those nothing is written in. */
@@ -39,19 +40,4 @@ export function captionFieldsOf(props: ConnectorProps): string[] {
     return collection === 'captions' && id !== undefined && value !== null ? captionField(id) : [];
   });
   return ['text', ...further];
-}
-
-/**
- * Properties to set once nothing is written in a text any more. The one every connector has goes back
- * into the middle, where the next one is expected.
- */
-export function withoutCaption(
-  props: ConnectorProps,
-  field: string,
-): Record<string, CaptionPlace | null> {
-  const property = captionProperty(field);
-  if (property === null || placeOfCaption(props, field) === null) return {};
-  if (property !== 'textPlace') return { [property]: null };
-  const { textPlace } = connector.defaults();
-  return isSameValue(props.textPlace, textPlace) ? {} : { textPlace };
 }

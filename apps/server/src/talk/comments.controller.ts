@@ -4,13 +4,13 @@ import {
   Delete,
   Get,
   HttpCode,
-  Inject,
   Param,
   Patch,
   Post,
   Put,
   UseGuards,
 } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
 import {
   commentCreateSchema,
   commentPatchSchema,
@@ -21,22 +21,26 @@ import {
   type BoardPeople,
   type CommentCreate,
   type CommentPatch,
-  type Id,
   type ReadMark,
   type ResolvedChange,
   type Thread,
   type ThreadCreate,
-} from '@zukumi/model';
-import { idPipe, SchemaPipe } from '../http/schema.pipe.ts';
+} from '@zukumi/model/service';
+import { idPipe, idsPipe, SchemaPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { Comments } from './comments.ts';
+import { Inject } from '../inject.ts';
 
 /** Open to guests. As for everybody else, their right on the board decides. */
 @Controller('api/boards/:board/comments')
 @UseGuards(SessionGuard)
 export class CommentsController {
-  constructor(@Inject(Comments) private readonly comments: Comments) {}
+  private readonly comments: Comments;
+
+  constructor(@Inject(Comments) comments: Comments) {
+    this.comments = comments;
+  }
 
   @Get()
   list(
@@ -97,12 +101,11 @@ export class CommentsController {
   @Patch(':thread/:comment')
   edit(
     @CurrentSession() { person }: Session,
-    @Param('board', idPipe) board: Id,
-    @Param('thread', idPipe) thread: Id,
-    @Param('comment', idPipe) comment: Id,
+    @Param(idsPipe('board', 'thread', 'comment'))
+    { board, thread, comment }: Record<'board' | 'thread' | 'comment', Id>,
     @Body(new SchemaPipe(commentPatchSchema)) { body }: CommentPatch,
   ): Promise<Thread> {
-    return this.comments.edit(board, person.id, thread, comment, body);
+    return this.comments.edit({ board, thread, comment }, person.id, body);
   }
 
   @Delete(':thread/:comment')

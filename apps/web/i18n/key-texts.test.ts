@@ -1,23 +1,30 @@
 import { readFile } from 'node:fs/promises';
 import { beforeAll, expect, it } from 'vitest';
-import deAccount from './locales/de/account.json';
-import deAdministration from './locales/de/administration.json';
-import deBoard from './locales/de/board.json';
-import deBoardParts from './locales/de/boardParts.json';
-import deCommon from './locales/de/common.json';
-import deJoining from './locales/de/joining.json';
-import deRounds from './locales/de/rounds.json';
-import deSharing from './locales/de/sharing.json';
-import deWorkshop from './locales/de/workshop.json';
-import enAccount from './locales/en/account.json';
-import enAdministration from './locales/en/administration.json';
-import enBoard from './locales/en/board.json';
-import enBoardParts from './locales/en/boardParts.json';
-import enCommon from './locales/en/common.json';
-import enJoining from './locales/en/joining.json';
-import enRounds from './locales/en/rounds.json';
-import enSharing from './locales/en/sharing.json';
-import enWorkshop from './locales/en/workshop.json';
+import deTexts from './locales/de.json';
+import enTexts from './locales/en.json';
+
+const {
+  account: deAccount,
+  administration: deAdministration,
+  board: deBoard,
+  boardParts: deBoardParts,
+  common: deCommon,
+  joining: deJoining,
+  rounds: deRounds,
+  sharing: deSharing,
+  workshop: deWorkshop,
+} = deTexts;
+const {
+  account: enAccount,
+  administration: enAdministration,
+  board: enBoard,
+  boardParts: enBoardParts,
+  common: enCommon,
+  joining: enJoining,
+  rounds: enRounds,
+  sharing: enSharing,
+  workshop: enWorkshop,
+} = enTexts;
 
 let table: string;
 beforeAll(async () => {

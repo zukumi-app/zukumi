@@ -129,7 +129,7 @@ function along(
   moving: Rect,
   neighbours: readonly Rect[],
   reach: number,
-): { by: number; guidesFor(placed: Rect): Guide[] } {
+): { by: number; guidesFor: (placed: Rect) => Guide[] } {
   const own = spanOf(moving, axis);
   const spans = neighbours.map((neighbour) => spanOf(neighbour, axis));
   const inRow = spans

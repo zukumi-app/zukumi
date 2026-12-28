@@ -1,4 +1,5 @@
-import { boardDetailsSchema, problemSchema, type BoardView, type Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { boardDetailsSchema, problemSchema, type BoardView } from '@zukumi/model/service';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { Answer, Client } from './support/client.ts';
 import { accountOf, startServer, type TestServer } from './support/server.ts';

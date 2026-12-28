@@ -58,7 +58,7 @@ const text = useText();
 const newKinds = ['note', 'text', 'shape', 'frame'] as const;
 type NewKind = (typeof newKinds)[number];
 
-const panel = useTemplateRef<InstanceType<typeof SidePanel>>('panel');
+const panel = useTemplateRef<{ focusTitle: () => void }>('panel');
 const root = useTemplateRef<HTMLElement>('root');
 const hint = useId();
 const sections = computed(() => outlineOf(order, view));
@@ -151,7 +151,10 @@ onUpdated(() => {
   if (host.contains(focused)) {
     if (host.isConnected) emit('refocus');
     // The entry in the other section takes the field in right after this.
-    else void nextTick(() => emit('refocus'));
+    else
+      void nextTick(() => {
+        emit('refocus');
+      });
   } else if (focused.isConnected) focused.focus({ preventScroll: true });
   else focusStop();
 });
@@ -169,7 +172,7 @@ watch(
 );
 
 function onFocusin({ target }: FocusEvent): void {
-  const id = target instanceof HTMLElement ? target.dataset.entry : undefined;
+  const id = target instanceof HTMLElement ? target.dataset['entry'] : undefined;
   if (id !== undefined) current.value = id;
 }
 
@@ -217,25 +220,41 @@ async function writeIn(id: Id): Promise<void> {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  const { target, key } = event;
-  const id = target instanceof HTMLElement ? target.dataset.entry : undefined;
+  const { key } = event;
+  const id = entryOf(event.target);
   if (id === undefined || event.altKey) return;
   const next = isAdding(event) ? null : stopFor(key, id, stops.value);
   if (next !== null) elementOf(next)?.focus();
   else if (key === ' ' || key === 'Enter') choose(id, isAdding(event));
-  else if (event.ctrlKey || event.metaKey) return;
-  else if ((key === '+' || key === '-') && canGetVotes(id)) emit('vote', id, key === '+' ? 1 : -1);
+  else if (hasCommandKey(event) || !change(id, key)) return;
+  event.preventDefault();
+}
+
+function hasCommandKey({ ctrlKey, metaKey }: KeyboardEvent): boolean {
+  return ctrlKey || metaKey;
+}
+
+function entryOf(target: EventTarget | null): Id | undefined {
+  return target instanceof HTMLElement ? target.dataset['entry'] : undefined;
+}
+
+/** Answers whether the key means something for an entry. */
+function change(id: Id, key: string): boolean {
+  const isVote = key === '+' || key === '-';
+  const isRemoval = key === 'Delete' || key === 'Backspace';
+  if (isVote && canGetVotes(id)) emit('vote', id, key === '+' ? 1 : -1);
   else if (key === 'F2') void writeIn(id);
-  else if ((key === 'Delete' || key === 'Backspace') && context.mayEdit) {
+  else if (isRemoval && context.mayEdit) {
     if (!chosen.value.has(id)) emit('select', [id]);
     emit('act', { type: 'delete' });
-  } else return;
-  event.preventDefault();
+  } else return false;
+  return true;
 }
 
 /** Some browsers press a button only when the space bar is let go, also if the key was dealt with. */
 function onKeyup(event: KeyboardEvent): void {
-  const isEntry = event.target instanceof HTMLElement && event.target.dataset.entry !== undefined;
+  const isEntry =
+    event.target instanceof HTMLElement && event.target.dataset['entry'] !== undefined;
   if (isEntry && event.key === ' ') event.preventDefault();
 }
 
@@ -254,7 +273,7 @@ watch(
     editing.value = null;
     // It may go on at once in a new note.
     await nextTick();
-    if (editing.value !== null) return;
+    if (toValue(editing) !== null) return;
     // Whoever is interrupted goes on typing, and on an entry the next key could delete an object.
     if (hasFinished) focusStop();
     else panel.value?.focusTitle();

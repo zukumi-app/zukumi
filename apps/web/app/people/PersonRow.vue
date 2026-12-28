@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PersonRef } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import PersonFigure from './PersonFigure.vue';
 
 /** A person in a list: figure, whole name, and how much they take care of already. */
@@ -11,7 +11,7 @@ const { person, name, count } = defineProps<{
 }>();
 defineSlots<{
   /** In place of the plain figure. */
-  default?(): unknown;
+  default?: () => unknown;
 }>();
 const text = useText();
 </script>

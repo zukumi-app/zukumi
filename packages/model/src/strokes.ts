@@ -1,5 +1,5 @@
 /// <reference lib="esnext.typedarrays" />
-import { type Base64, type Point } from './base.ts';
+import type { Base64, Point } from './base.ts';
 
 /** A place of the pen. The pressure runs from 0 to 1. */
 export interface StrokePoint extends Point {

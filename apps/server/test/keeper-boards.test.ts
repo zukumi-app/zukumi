@@ -195,7 +195,7 @@ it('BRD-05 AK1: with a board brought back while periods are checked should order
   const result = await whileBroughtBack(() => runRetentionIfDue(keeper, now));
 
   expect(result?.failures).toEqual([]);
-  expect(result?.counts.boards).toBe(0);
+  expect(result?.counts['boards']).toBe(0);
   expect(await countRows(owner, 'deletion_order')).toBe(0);
   expect(await boards()).toContain(demoBoard);
 });
@@ -325,7 +325,7 @@ it.each([
     await executeNextOrder(keeper, place.files, now);
 
     expect(result?.failures).toEqual([]);
-    expect(result?.counts.boards).toBe(count);
+    expect(result?.counts['boards']).toBe(count);
     expect((await boards()).includes(demoBoard)).toBe(count === 0);
     expect(existsSync(picture)).toBe(count === 0);
   },
@@ -338,7 +338,7 @@ it('BRD-05 AK2: with a deletion already ordered should not order it again', asyn
 
   const result = await runRetentionIfDue(keeper, now);
 
-  expect(result?.counts.boards).toBe(0);
+  expect(result?.counts['boards']).toBe(0);
   expect(await countRows(owner, 'deletion_order')).toBe(1);
 });
 

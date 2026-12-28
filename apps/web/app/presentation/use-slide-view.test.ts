@@ -1,4 +1,5 @@
-import type { BoardView, Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { BoardView } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, shallowRef, type EffectScope } from 'vue';
 import { useSlideView } from './use-slide-view';
@@ -79,7 +80,7 @@ it('WRK-11 AK5: with the board moved by a new size should stay with the slide', 
   waiting();
 
   expect(strayed).not.toHaveBeenCalled();
-  expect(view.value).toEqual(places.a);
+  expect(view.value).toEqual(places['a']);
 });
 
 it('WRK-11 AK1: with the board moved while a bar appears should say so as well', async () => {

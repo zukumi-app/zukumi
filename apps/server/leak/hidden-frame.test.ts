@@ -1,5 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { kinds, orderBetween, type Id, type Operation, type Stand } from '@zukumi/model';
+import {
+  kinds,
+  orderBetween,
+  transactionSchema,
+  without,
+  type Id,
+  type Operation,
+  type Stand,
+  type SentOperation,
+} from '@zukumi/model';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { newNote, newText, transaction } from '../test/support/changes.ts';
 import { LiveConnection } from '../test/support/live.ts';
@@ -56,13 +65,13 @@ interface PreparedFrame {
 }
 
 function newFrame(object: Id, order: string): Operation {
-  const { isVeiled: _, ...defaults } = kinds.frame.defaults();
+  const defaults = without(kinds.frame.defaults(), 'isVeiled');
   const place = { x: 0, y: 2_000, width: 2_000, height: 1_000, order };
   return { op: 'create', object, kind: 'frame', props: { ...defaults, ...place } };
 }
 
-async function save(...operations: Operation[]): Promise<void> {
-  const change = transaction(...operations);
+async function save(...operations: SentOperation[]): Promise<void> {
+  const change = { id: randomUUID(), operations };
   owner.send({ type: 'transactions', transactions: [change] });
   const { results } = await owner.next('results', (message) =>
     message.results.some((result) => result.transaction === change.id),
@@ -186,7 +195,7 @@ it('WRK-13 AK2: with hidden notes selected should tell nobody which ones or how 
   const prepared = await prepareFrame(3);
   const selection = [...prepared.notes];
   const heard = await hide(prepared);
-  const heardBefore = new Map(others().map(({ name, heard }) => [name, heard.length]));
+  const heardBefore = new Map(others().map((each) => [each.name, each.heard.length]));
 
   owner.send({
     type: 'presence',
@@ -202,7 +211,9 @@ it('WRK-13 AK2: with hidden notes selected should tell nobody which ones or how 
     others().map((observer) => observer.hears('presence', heardBefore.get(observer.name) ?? 0)),
   );
   await Promise.all(others().map((observer) => observer.connect(prepared.stand)));
-  await new Promise((resolve) => setTimeout(resolve, settledMs));
+  await new Promise((resolve) => {
+    setTimeout(resolve, settledMs);
+  });
   expect(prepared.notes.flatMap((note) => tracesOf(note, heard()))).toEqual([]);
 });
 
@@ -214,7 +225,9 @@ it('WRK-13 AK2: with notes still selected when they are hidden should not name t
 
   await Promise.all(others().map((observer) => observer.connect(prepared.stand)));
 
-  await new Promise((resolve) => setTimeout(resolve, settledMs));
+  await new Promise((resolve) => {
+    setTimeout(resolve, settledMs);
+  });
   expect(prepared.notes.flatMap((note) => tracesOf(note, heard()))).toEqual([]);
 });
 
@@ -265,9 +278,11 @@ it('WRK-13 AK2: with a removed row of a hidden table brought back should tell no
     },
     ...{ [`columns/${column}`]: { rank: 'V00000', width: 160 }, [`rows/${row}`]: height },
   };
-  const create = { op: 'create', object: table, kind: 'table', props } as Operation;
+  const create = { op: 'create', object: table, kind: 'table', props };
   const write = { ...newText(table, 'Zwirbelkranz im Moos'), field: `cell/${row}/${column}` };
-  await save(create, write);
+  await save(
+    ...transactionSchema.parse({ id: randomUUID(), operations: [create, write] }).operations,
+  );
   await save({ op: 'set', object: table, props: { [`rows/${row}`]: null } });
   const heard = await hide({ ...prepared, stand: await scene.stand() });
 
@@ -278,7 +293,9 @@ it('WRK-13 AK2: with a removed row of a hidden table brought back should tell no
       socket.send(JSON.stringify({ type: 'transactions', transactions: [bringBack] }));
     }),
   );
-  await new Promise((resolve) => setTimeout(resolve, settledMs));
+  await new Promise((resolve) => {
+    setTimeout(resolve, settledMs);
+  });
 
   expect(tracesOf('Zwirbelkranz im Moos', heard())).toEqual([]);
 });

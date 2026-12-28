@@ -184,7 +184,7 @@ test('ZUG-03: with something of somebody else given up in the last moment should
   const tab = await page.evaluate(() => sessionStorage.getItem('zukumi-tab'));
   await copy(page, [aylin, board, 'queue', tab, 0], { removed: id(11) });
   await copy(page, [aylin, board, 'texts', id(11)], { removed: id(11) });
-  await copy(page, [aylin, board, 'hidden', id(11)], { removed: 1 });
+  await copy(page, [aylin, board, 'hidden', id(11)], { removed: 1, content: null });
 
   await expire(page);
 
@@ -206,7 +206,7 @@ test('ZUS-05: with own work given up in the last moment should leave the mark to
   await expire(page);
 
   expect(await page.evaluate(() => localStorage.length)).toBe(1);
-  expect((await found(page, mira)).texts).toEqual([id(12)]);
+  expect((await found(page, mira))['texts']).toEqual([id(12)]);
 });
 
 test('ZUS-05: with a tab of somebody else still open should leave its changes alone', async ({
@@ -225,5 +225,5 @@ test('ZUS-05: with a tab of somebody else still open should leave its changes al
   await expire(page);
   await open.close();
 
-  await expect.poll(async () => (await found(page, aylin)).changes).toEqual([id(11)]);
+  await expect.poll(async () => (await found(page, aylin))['changes']).toEqual([id(11)]);
 });

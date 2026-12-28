@@ -1,4 +1,5 @@
-import { boardReportsSchema, type BoardReports, type Id, type Report } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { boardReportsSchema, type BoardReports, type Report } from '@zukumi/model/service';
 import { command, request } from '../api/request';
 import { whenSaved } from '../connection/saved-objects';
 

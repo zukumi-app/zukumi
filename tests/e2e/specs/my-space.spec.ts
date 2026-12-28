@@ -1,24 +1,8 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { expectAccessible, overflow, test } from '../fixtures.ts';
 import { board } from '../mock-api.ts';
-import texts from '../../../apps/web/i18n/locales/en/settings.json' with { type: 'json' };
 import { settingKeys, settings } from '../../../packages/model/src/settings/index.ts';
-
-async function openMySpace(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /settings/ }).click();
-  await page.getByRole('button', { name: 'My settings' }).click();
-  await expect(page.getByRole('dialog', { name: 'My settings' })).toBeVisible();
-}
-
-/** Clicks what people see, because the radio button itself only exists for screen readers. */
-async function choose(page: Page, option: string): Promise<void> {
-  await page
-    .locator('[data-slot=item]')
-    .filter({ hasText: new RegExp(`^${option}$`) })
-    .click();
-}
-
-const dialogOf = (page: Page) => page.getByRole('dialog', { name: 'My settings' });
+import { texts, openMySpace, choose, schemeOf, dialogOf, looks } from '../support/my-space.ts';
 
 test('PER-01 AK1: with the person menu should open and give the focus back when closed', async ({
   quietPage,
@@ -79,19 +63,8 @@ test('PER-01 AK2: with a change undone should show the former value', async ({
 
   await quietPage.getByRole('button', { name: 'Undo', exact: true }).click();
 
-  await expect(quietPage.getByRole('radio', { name: 'Same as device' })).toBeChecked();
+  await expect(schemeOf(quietPage).getByRole('radio', { name: 'Same as device' })).toBeChecked();
 });
-
-/** Every setting that changes how the board looks, with a value other than the initial one. */
-const looks = [
-  ['Colour scheme', 'Dark'],
-  // Shows only as long as the toolbar leaves both sides free.
-  ['Hand you use', 'Left'],
-  ['Place of the toolbar', 'Left'],
-  ['Size of the toolbar', 'Large'],
-  ['Names of the tools', 'Always'],
-  ['3D notes', 'On'],
-] as const;
 
 test('PER-01 AK2: with any change to the look of the board should show it in the small picture at once', async ({
   quietPage,
@@ -140,7 +113,7 @@ test('PER-01 AK2: with everything reset should return to the start, and back wit
 
   await quietPage.getByRole('button', { name: 'Reset everything' }).click();
 
-  await expect(quietPage.getByRole('radio', { name: 'Same as device' })).toBeChecked();
+  await expect(schemeOf(quietPage).getByRole('radio', { name: 'Same as device' })).toBeChecked();
   await expect(quietPage.getByRole('radio', { name: 'Moves the view' })).toBeChecked();
   await expect(quietPage.getByRole('switch', { name: 'Show my pointer to others' })).toBeChecked();
   await expect(quietPage.getByRole('button', { name: 'Reset everything' })).toBeDisabled();
@@ -214,65 +187,6 @@ test('PER-01 AK2: with a section reset should leave the other sections alone', a
   await expect(
     quietPage.getByRole('switch', { name: 'Show my pointer to others' }),
   ).not.toBeChecked();
-});
-
-/** The row of a command in the list of shortcuts. The list of tools has rows of the same name. */
-function shortcutOf(page: Page, command: string): Locator {
-  const change = page.getByRole('button', { name: `Change the shortcut for “${command}”` });
-  return page.getByRole('listitem').filter({ has: change });
-}
-
-async function changeShortcut(page: Page, command: string, keys: string): Promise<void> {
-  await page.getByRole('radio', { name: 'Expert' }).click();
-  await page.getByRole('button', { name: 'Change shortcuts' }).click();
-  await page.getByRole('button', { name: `Change the shortcut for “${command}”` }).click();
-  await expect(page.getByRole('button', { name: 'Press the new keys' })).toBeFocused();
-  await page.keyboard.press(keys);
-}
-
-test('PER-05 AK1: with free keys pressed should show them for the command', async ({
-  quietPage,
-  api,
-}) => {
-  api.boards(board(1));
-  await quietPage.goto('/');
-  await openMySpace(quietPage);
-
-  await changeShortcut(quietPage, 'Note', 'j');
-
-  const note = shortcutOf(quietPage, 'Note');
-  await expect(note.locator('kbd')).toHaveText('J');
-  await expect(note.getByRole('button')).toBeFocused();
-});
-
-test('PER-05 AK1: with keys of another command should name it and hand them over on request', async ({
-  quietPage,
-  api,
-}) => {
-  api.boards(board(1));
-  await quietPage.goto('/');
-  await openMySpace(quietPage);
-  await changeShortcut(quietPage, 'Note', 't');
-  await expect(quietPage.getByRole('alert')).toContainText('These keys belong to “Text”');
-
-  await quietPage.getByRole('button', { name: 'Use them anyway' }).click();
-
-  await expect(shortcutOf(quietPage, 'Note').locator('kbd')).toHaveText('T');
-  await expect(shortcutOf(quietPage, 'Text')).toContainText('None');
-});
-
-test('PER-05 AK1: with keys of the browser should refuse them and stay open', async ({
-  quietPage,
-  api,
-}) => {
-  api.boards(board(1));
-  await quietPage.goto('/');
-  await openMySpace(quietPage);
-
-  await changeShortcut(quietPage, 'Note', 'F5');
-
-  await expect(quietPage.getByRole('alert')).toContainText('The browser uses these keys');
-  await expect(quietPage.getByRole('button', { name: 'Press the new keys' })).toBeVisible();
 });
 
 test('PER-03, NOT-14 AK1: with the simple level should offer 3D notes with a switch of two values', async ({

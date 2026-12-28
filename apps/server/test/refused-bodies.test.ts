@@ -58,13 +58,13 @@ async function open(): Promise<() => Promise<RawAnswer>> {
       const head = received.subarray(0, start).toString();
       const end = start + Number(/^content-length: (\d+)/im.exec(head)?.[1]);
       if (start > 4 && received.length >= end) {
-        const body = JSON.parse(received.subarray(start, end).toString()) as unknown;
+        const body: unknown = JSON.parse(received.subarray(start, end).toString());
         received = received.subarray(end);
         const isLast = /^connection: close/im.test(head);
         return { status: Number(head.slice(9, 12)), body, isLast };
       }
       if (isClosed) throw new Error('The connection has ended before the whole answer');
-      await new Promise((resolve) => connection.once('news', resolve));
+      await once(connection, 'news');
     }
   };
 }
@@ -78,21 +78,16 @@ function ask(client: Client, method: string, path: string, ...headers: string[])
 const pathOfPicture = (): string => `/api/boards/${board}/media/${randomUUID()}`;
 
 it.each([
-  ['a picture above the limit', 413, 'image/png', 16 * mebibyte, () => aylin],
-  ['a picture as large as twice the limit', 413, 'image/png', 30 * mebibyte, () => aylin],
-  ['a type nobody takes', 415, 'application/pdf', mebibyte, () => aylin],
-  ['a picture from somebody without access', 404, 'image/png', 5 * mebibyte, () => jonas],
+  ['a picture above the limit', 413, 'image/png', 16 * mebibyte],
+  ['a picture as large as twice the limit', 413, 'image/png', 30 * mebibyte],
+  ['a type nobody takes', 415, 'application/pdf', mebibyte],
+  ['a picture from somebody without access', 404, 'image/png', 5 * mebibyte],
 ])(
   'B8: with %s should answer in full and take the next request on the same connection',
-  async (_case, status, type, size, sender) => {
+  async (...[, status, type, size]) => {
     const next = await open();
-    ask(
-      sender(),
-      'PUT',
-      pathOfPicture(),
-      `content-type: ${type}`,
-      `content-length: ${String(size)}`,
-    );
+    const sender = status === 404 ? jonas : aylin;
+    ask(sender, 'PUT', pathOfPicture(), `content-type: ${type}`, `content-length: ${String(size)}`);
     connection.write(Buffer.alloc(size));
 
     const refused = await next();
@@ -135,14 +130,16 @@ it.each([
   ['without access', 404, 1, () => jonas],
 ])(
   'B8: with a picture %s that trickles in without an end should answer and close the connection',
-  async (_case, status, size, sender) => {
+  async (...[, status, size, sender]) => {
     const next = await open();
-    const closed = new Promise((resolve) => connection.once('close', resolve));
+    const closed = once(connection, 'close');
     const length = `content-length: ${String(100 * mebibyte)}`;
     ask(sender(), 'PUT', pathOfPicture(), 'content-type: image/png', length);
     connection.write(Buffer.alloc(size));
     // Too seldom for a part to cross the answer. That would take the answer along.
-    const trickle = setInterval(() => connection.write('.'), 700);
+    const trickle = setInterval(() => {
+      connection.write('.');
+    }, 700);
 
     const refused = await next().finally(() => {
       clearInterval(trickle);

@@ -22,16 +22,16 @@ type Card = ObjectOf<'card'>;
 /** What the kanban tool creates: empty columns, named afterwards. */
 export function kanbanTemplate(columns: readonly Id[]): ObjectTemplate<'kanban'> {
   const ranks = orderRun(null, null, columns.length);
-  const entries = columns.map((id, index) => [
-    `columns/${id}`,
-    { rank: ranks[index] ?? '', width: kanbanColumn.width },
-  ]);
+  const entries = columns.map(
+    (id, index) =>
+      [`columns/${id}`, { rank: ranks[index] ?? '', width: kanbanColumn.width }] as const,
+  );
   return { kind: 'kanban', props: { ...kinds.kanban.defaults(), ...Object.fromEntries(entries) } };
 }
 
 export function insertColumn(kanban: Kanban, after: Id | null, id: Id): Operation | null {
   const columns = kanbanColumnsOf(kanban.props);
-  if (columns.length >= (kinds.kanban.collections.columns?.most ?? 0)) return null;
+  if (columns.length >= (kinds.kanban.collections['columns']?.most ?? 0)) return null;
   const rank = rankBehind(columns, after);
   return change(kanban, { [`columns/${id}`]: { rank, width: kanbanColumn.width } });
 }
@@ -79,7 +79,7 @@ export function cardsIn(kanban: Kanban, column: Id, view: DocumentView): Entry[]
       cards.push({ id, value: { rank: slot?.rank ?? order } });
     }
   }
-  return cards.toSorted((a, b) => compare(a.value.rank, b.value.rank) || compare(a.id, b.id));
+  return cards.toSorted((a, b) => compareRanked(a, b));
 }
 
 /** The kanban board that holds a card, and the column it stands in. */
@@ -101,8 +101,7 @@ export function addCard(
   kanban: Kanban,
   column: Id,
   object: Id,
-  view: DocumentView,
-  after?: Id,
+  { view, after }: { readonly view: DocumentView; readonly after?: Id },
 ): CreateOperation {
   const cards = cardsIn(kanban, column, view);
   const slot = { column, rank: rankBehind(cards, after ?? cards.at(-1)?.id ?? null) };
@@ -130,6 +129,16 @@ export function shiftCard(card: Card, by: -1 | 1, view: DocumentView): Operation
 
 function change({ id: object }: Kanban, props: Record<string, unknown>): Operation {
   return { op: 'set', object, props };
+}
+
+function compareRanked(a: Ranked, b: Ranked): number {
+  const byRank = compare(a.value.rank, b.value.rank);
+  return byRank === 0 ? compare(a.id, b.id) : byRank;
+}
+
+interface Ranked {
+  id: string;
+  value: { rank: string };
 }
 
 function compare(a: string, b: string): number {

@@ -148,7 +148,7 @@ export const personFigureView: KindView<'person_figure'> = {
     const label = ['name', 'remark'].flatMap((field): DrawItem[] => {
       const text = context.text(field);
       if (text === null) return [];
-      const { y } = personFigureView.textBox(figure, field, context.way, context.sizeOf);
+      const { y } = personFigureView.textBox(figure, field, context.way, context);
       const line = oneLine(text, FONT_SIZE);
       return line.parts.map((each) => ({
         type: 'text',

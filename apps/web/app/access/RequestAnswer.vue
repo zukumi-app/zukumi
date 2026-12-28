@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkRight, PersonRef } from '@zukumi/model';
+import type { LinkRight, PersonRef } from '@zukumi/model/service';
 import { usePersonName } from '~/people/use-person-name';
 
 /** Decides about a request for access: how much, or nothing. */

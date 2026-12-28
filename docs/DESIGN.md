@@ -37,6 +37,8 @@ colors:
     disabled: '#F5F2EB'
     on-disabled: '#7A8785'
     sign-paper: '#FDFCF9'
+    sign-back: '#4FB0C2'
+    sign-light: '#F3DC8C'
     grid-dot: '#DCD7CA'
     scrim: 'rgba(30, 40, 38, 0.38)'
     shadow-near: 'rgba(40, 36, 24, 0.10)'
@@ -74,6 +76,8 @@ colors:
     disabled: '#101D20'
     on-disabled: '#76908F'
     sign-paper: '#FDFCF9'
+    sign-back: '#1F7A8C'
+    sign-light: '#F3DC8C'
     grid-dot: '#2B4247'
     scrim: 'rgba(4, 9, 10, 0.62)'
     shadow-near: 'rgba(0, 0, 0, 0.40)'
@@ -136,6 +140,12 @@ colors:
     blue: '#86C9E8'
     salmon: '#F5A08A'
     violet: '#CAA7EE'
+  marker-paper:
+    yellow: '#F3D13B'
+    green: '#96D673'
+    blue: '#91A9F0'
+    salmon: '#F5A270'
+    violet: '#C799E2'
   person:
     ochre: '#8A6100'
     ocean: '#2A6A9B'
@@ -339,7 +349,22 @@ All drawings, symbols and texts are our own.
 
 ## Mascot
 
-The logo is a sticky note that peeks at its own folded corner. It appears in the logo, on empty pages, in the help, on "not found" and when a search finds nothing. It never appears on the board, on the back of hidden notes or next to an error that can lose data. It does not move, and screen readers skip it.
+The logo is a sticky note that peeks at its own folded corner. As the mascot, it takes nine poses. Each has its places:
+
+| Pose                                 | Places                                                                    |
+| ------------------------------------ | ------------------------------------------------------------------------- |
+| `morning`, `day`, `evening`, `night` | next to the greeting of the overview, on the pages to sign in and to join |
+| `search`                             | search, a filter without matches, "not found"                             |
+| `trash`                              | trash, empty or not                                                       |
+| `help`                               | help, privacy note                                                        |
+| `empty`                              | a team or project without boards                                          |
+| `offline`                            | overview, team, trash and search if they cannot load without a connection |
+
+A view shows at most one next to the logo. The mascot never appears on the board or on anything that opens above it, on the back of hidden notes, in the administration, in the question before something is deleted for good, or next to an error that can lose data. It does not move, and screen readers skip it. The text next to it says what is going on.
+
+The clock of the device decides on the time of day: morning from 5, day from 11, evening from 18, night from 22. It is read once when the page opens, so greeting and picture always match.
+
+Each drawing is a file in `apps/web/app/look/poses` for a square of 128. To replace a pose, replace its file.
 
 ## Colours
 
@@ -358,10 +383,12 @@ Colours have roles. Components use the role, never the value, and `pnpm check:ru
 | `notice`                                | messages, dark in both schemes                                                        |
 | `disabled`                              | not possible at the moment                                                            |
 | `sign-paper`                            | white of the eyes and pages of the mascot                                             |
+| `sign-back`                             | back of the paper the mascot is made of                                               |
+| `sign-light`                            | light of the lamp in its evening pose                                                 |
 
 Text has a contrast of at least 4.5:1 on every surface it may stand on, controls and focus 3:1. A test checks each pair. Colour is never the only sign of a state.
 
-In the dark scheme, higher surfaces are lighter. Notes are muted but keep their colour and their dark text.
+In the dark scheme, higher surfaces are lighter. Notes are muted but keep their colour and their dark text. A marker darkens paper with the tones of `marker-paper`, and shines on everything dark. Text under it keeps its contrast of 4.5:1.
 
 ## Type
 

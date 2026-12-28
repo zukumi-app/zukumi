@@ -134,8 +134,8 @@ describe('one font size for several notes', () => {
   it('NOT-04 AK5: with a short and a long text should give both the size of the long one', () => {
     const limits = limitsOf([noteWith('a', 'Go'), noteWith('b', long)]);
 
-    expect(limits.a).toBe(limits.b);
-    expect(limits.a).toBeLessThan(72);
+    expect(limits['a']).toBe(limits['b']);
+    expect(limits['a']).toBeLessThan(72);
   });
 
   it('NOT-04 AK5: with notes of different sizes should let the texts look the same', () => {

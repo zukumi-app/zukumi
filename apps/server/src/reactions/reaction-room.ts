@@ -10,7 +10,11 @@ export class ReactionRoom implements RoomExtension {
   private pause: NodeJS.Timeout | null = null;
   private hasMore = false;
 
-  constructor(private readonly room: ExtendedRoom) {}
+  private readonly room: ExtendedRoom;
+
+  constructor(room: ExtendedRoom) {
+    this.room = room;
+  }
 
   hint({ type }: BoardHint): void {
     if (type !== 'reactions') return;

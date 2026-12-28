@@ -1,18 +1,14 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { idSchema, limits, type Id, type Role } from '@zukumi/model';
 import {
   accountDeletion,
-  idSchema,
-  limits,
   type AccountRow,
   type Belongings,
   type Handover,
-  type Id,
   type OrderedDeletion,
   type Page,
-  type Role,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { sql } from 'kysely';
-import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import { z } from 'zod';
 import { raiseAccessVersions } from '../access/access-versions.ts';
 import { requireAllowedDomain } from '../access/allowed-domains.ts';
@@ -20,7 +16,6 @@ import { AuditLog } from '../audit/audit-log.ts';
 import { Bus } from '../bus/bus.ts';
 import type { Clock } from '../clock.ts';
 import type { Database, DatabaseTransaction } from '../database/database.ts';
-import { inNameOrder } from '../database/name-order.ts';
 import { recordEvent } from '../events/record-event.ts';
 import { decodeCursor, toPage } from '../http/cursor.ts';
 import { ProblemException } from '../http/problem.ts';
@@ -30,31 +25,63 @@ import { countLinksOnOtherBoards, revokeLinksOnOtherBoards } from '../sharing/li
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { AdministrativeChange } from './administrative-change.ts';
 import { isAdministrator } from '../identity/roles.ts';
+import { needsOf } from '../needs.ts';
+import {
+  personalBoards,
+  countBoardsUsedByOthers,
+  teamsOwnedAlone,
+  byName,
+} from './account-belongings.ts';
+import {
+  type ManagedAccount,
+  noteChangedAccount,
+  makeGuestInTeams,
+  requireAnotherOwner,
+  requireOwner,
+  refuseOwnAccount,
+  stateOf,
+} from './account-rules.ts';
 
 /** How long a deletion can be taken back. */
 const deletionDelayMs = 24 * 60 * 60 * 1000;
 
 const positionSchema = z.object({ name: z.string().regex(/^\P{Cc}*$/u), id: idSchema });
 
-/** Same order for every language, so that the pages of a list fit together. */
-const byName = inNameOrder('account.display_name');
-
-interface ManagedAccount {
-  readonly role: Role;
-  readonly blockedAt: Date | null;
-  readonly deletionAt: Date | null;
+interface ManagedAccountsNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly bus: Bus;
+  readonly changes: AdministrativeChange;
+  readonly audit: AuditLog;
 }
+
+export const managedAccountsNeeds = needsOf<ManagedAccountsNeeds>('ManagedAccounts', {
+  database: DATABASE,
+  clock: CLOCK,
+  bus: Bus,
+  changes: AdministrativeChange,
+  audit: AuditLog,
+});
 
 /** What the administration does with accounts. Only owners decide about owners. */
 @Injectable()
 export class ManagedAccounts {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly bus: Bus;
+  private readonly changes: AdministrativeChange;
+  private readonly audit: AuditLog;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(Bus) private readonly bus: Bus,
-    @Inject(AdministrativeChange) private readonly changes: AdministrativeChange,
-    @Inject(AuditLog) private readonly audit: AuditLog,
-  ) {}
+    @managedAccountsNeeds.injected
+    { database, clock, bus, changes, audit }: ManagedAccountsNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.bus = bus;
+    this.changes = changes;
+    this.audit = audit;
+  }
 
   async list(organization: Id, cursor: string | undefined): Promise<Page<AccountRow>> {
     const after = decodeCursor(positionSchema, cursor);
@@ -356,232 +383,6 @@ export class ManagedAccounts {
     await transaction.deleteFrom('session').where('account_id', '=', account).execute();
     await noteChangedAccount(transaction, account);
   }
-}
-
-/** Boards of an account, each with everybody who could take it over. */
-async function personalBoards(
-  database: Database,
-  account: Id,
-): Promise<Belongings['sharedBoards']> {
-  const boards = await database
-    .selectFrom('board')
-    .select((board) => [
-      'board.id as board',
-      sql<string | null>`to_char(board.last_used_month, 'YYYY-MM')`.as('lastUsedMonth'),
-      jsonArrayFrom(
-        board
-          .selectFrom('board_access')
-          .innerJoin('account', 'account.id', 'board_access.account_id')
-          .select(['account.id', 'account.display_name as name', 'account.color'])
-          .whereRef('board_access.board_id', '=', 'board.id')
-          // Some are named there only to keep them out.
-          .where('board_access.access_right', '<>', 'none')
-          .where('account.blocked_at', 'is', null)
-          // Guests work on boards of others and own none.
-          .where('account.role', '<>', 'guest')
-          .orderBy(byName)
-          .orderBy('account.id'),
-      ).as('people'),
-    ])
-    .where('board.owner_id', '=', account)
-    .orderBy('board.id')
-    .execute();
-  return boards.map(({ people, ...board }) => ({ ...board, people: people.map(accountRef) }));
-}
-
-/** Also those in the trash, because others with full access could still bring them back. */
-async function countBoardsUsedByOthers(
-  database: Database,
-  account: Id,
-  now: Date,
-): Promise<number> {
-  const { count } = await database
-    .selectFrom('board')
-    .select((board) => board.fn.countAll<number>().as('count'))
-    .where('owner_id', '=', account)
-    .where((board) =>
-      board.or([
-        board.exists(
-          board
-            .selectFrom('board_access')
-            .select('account_id')
-            .whereRef('board_access.board_id', '=', 'board.id')
-            .where('board_access.access_right', '<>', 'none'),
-        ),
-        board.exists(
-          board
-            .selectFrom('share_link')
-            .select('share_link.id')
-            .whereRef('share_link.board_id', '=', 'board.id')
-            .where('revoked_at', 'is', null)
-            .where('expires_at', '>', now),
-        ),
-      ]),
-    )
-    .executeTakeFirstOrThrow();
-  return count;
-}
-
-/** Role and state of an account count for every board it belongs to. */
-async function noteChangedAccount(
-  transaction: DatabaseTransaction,
-  account: Id,
-  { isAdministrationAffected = false } = {},
-): Promise<void> {
-  await raiseAccessVersions(transaction, (board) =>
-    board.or([
-      board('board.owner_id', '=', account),
-      board(
-        'board.id',
-        'in',
-        board.selectFrom('board_access').select('board_id').where('account_id', '=', account),
-      ),
-      // The administration has access to the boards of all teams.
-      isAdministrationAffected
-        ? board('board.team_id', 'is not', null)
-        : board(
-            'board.team_id',
-            'in',
-            board.selectFrom('team_member').select('team_id').where('account_id', '=', account),
-          ),
-      board(
-        'board.project_id',
-        'in',
-        board.selectFrom('project_access').select('project_id').where('account_id', '=', account),
-      ),
-      // Whoever is there through a link or for a reason may be changing something at this moment.
-      board(
-        'board.id',
-        'in',
-        board
-          .selectFrom('share_link')
-          .innerJoin('share_link_use as use', 'use.link_id', 'share_link.id')
-          .select('share_link.board_id')
-          .where('use.account_id', '=', account),
-      ),
-      board(
-        'board.id',
-        'in',
-        board.selectFrom('admin_visit').select('board_id').where('account_id', '=', account),
-      ),
-    ]),
-  );
-}
-
-/** Teams that would be left without an owner. */
-async function teamsOwnedAlone(database: Database, account: Id): Promise<Belongings['teams']> {
-  const teams = await database
-    .selectFrom('team')
-    .innerJoin('team_member as own', 'own.team_id', 'team.id')
-    .select((team) => [
-      'team.id',
-      'team.name',
-      jsonArrayFrom(
-        team
-          .selectFrom('team_member as member')
-          .innerJoin('account', 'account.id', 'member.account_id')
-          .select(['account.id', 'account.display_name as name', 'account.color'])
-          .whereRef('member.team_id', '=', 'team.id')
-          .where('member.account_id', '<>', account)
-          .where('account.blocked_at', 'is', null)
-          .where('account.role', '<>', 'guest')
-          .orderBy(byName)
-          .orderBy('account.id'),
-      ).as('people'),
-    ])
-    .where('own.account_id', '=', account)
-    .where('own.role', '=', 'owner')
-    .where((team) =>
-      team.not(
-        team.exists(
-          team
-            .selectFrom('team_member as other')
-            .select('other.account_id')
-            .whereRef('other.team_id', '=', 'team.id')
-            .where('other.role', '=', 'owner')
-            .where('other.account_id', '<>', account),
-        ),
-      ),
-    )
-    .orderBy('team.name')
-    .orderBy('team.id')
-    .execute();
-  return teams.map(({ id, name, people }) => ({
-    team: { id, name },
-    people: people.map(accountRef),
-  }));
-}
-
-/**
- * Guests of the organization are guests in every team, but no team may lose its last owner. Locks the
- * memberships and not the teams, because whoever changes a team holds its lock and waits for the account.
- */
-async function makeGuestInTeams(transaction: DatabaseTransaction, account: Id): Promise<void> {
-  const owned = await transaction
-    .selectFrom('team_member')
-    .select('team_id as team')
-    .where('account_id', '=', account)
-    .where('role', '=', 'owner')
-    .orderBy('team_id')
-    .forNoKeyUpdate()
-    .execute();
-  // Only now it is certain who else has just left.
-  const others = await transaction
-    .selectFrom('team_member')
-    .select('team_id as team')
-    .where('team_id', 'in', (query) =>
-      query.selectFrom('team_member').select('team_id').where('account_id', '=', account),
-    )
-    .where('role', '=', 'owner')
-    .where('account_id', '<>', account)
-    .orderBy('team_id')
-    .orderBy('account_id')
-    .forShare()
-    .execute();
-  const teamsWithOthers = new Set(others.map(({ team }) => team));
-  if (owned.some(({ team }) => !teamsWithOthers.has(team))) {
-    throw new ProblemException('last_owner');
-  }
-  await transaction
-    .updateTable('team_member')
-    .set({ role: 'guest' })
-    .where('account_id', '=', account)
-    .execute();
-}
-
-async function requireAnotherOwner(
-  transaction: DatabaseTransaction,
-  { organization }: Session,
-  account: Id,
-): Promise<void> {
-  const other = await transaction
-    .selectFrom('account')
-    .select('id')
-    .where('organization_id', '=', organization)
-    .where('role', '=', 'owner')
-    .where('blocked_at', 'is', null)
-    .where('id', '<>', account)
-    .limit(1)
-    .executeTakeFirst();
-  if (other === undefined) throw new ProblemException('last_owner');
-}
-
-/** An administrator must not be able to become an owner or to push one out. */
-function requireOwner(actor: Role, ...affected: readonly Role[]): void {
-  if (actor !== 'owner' && affected.includes('owner')) throw new ProblemException('forbidden');
-}
-
-/** Otherwise somebody could lock the last owner out by mistake. */
-function refuseOwnAccount({ person }: Session, account: Id): void {
-  if (person.id === account) throw new ProblemException('invalid_request');
-}
-
-function stateOf({
-  blockedAt,
-  deletionAt,
-}: Pick<ManagedAccount, 'blockedAt' | 'deletionAt'>): AccountRow['state'] {
-  if (deletionAt !== null) return 'deleting';
-  return blockedAt === null ? 'active' : 'blocked';
 }
 
 function monthsBefore(moment: Date, months: number): Date {

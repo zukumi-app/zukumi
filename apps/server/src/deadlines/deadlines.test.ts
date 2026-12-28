@@ -19,7 +19,7 @@ afterEach(async () => {
 
 /** A task with a number of works that are due from the start. */
 function taskWith(...works: (() => Promise<void>)[]) {
-  const claim = vi.fn<DueTask['claim']>(async () => works.shift() ?? null);
+  const claim = vi.fn<DueTask['claim']>(() => Promise.resolve(works.shift() ?? null));
   return { name: 'test', claim };
 }
 
@@ -34,7 +34,10 @@ it('with nothing due should ask four times a second for the time of the server',
 });
 
 it('with several works due at once should start all of them in the same round', async () => {
-  const [first, second] = [vi.fn(async () => undefined), vi.fn(async () => undefined)];
+  const [first, second] = [
+    vi.fn(() => Promise.resolve(undefined)),
+    vi.fn(() => Promise.resolve(undefined)),
+  ];
   deadlines.add(taskWith(first, second));
   deadlines.onApplicationBootstrap();
 
@@ -46,7 +49,7 @@ it('with several works due at once should start all of them in the same round', 
 
 it('with one work that takes long should still start the next one', async () => {
   const slow = Promise.withResolvers<undefined>();
-  const next = vi.fn(async () => undefined);
+  const next = vi.fn(() => Promise.resolve(undefined));
   deadlines.add(taskWith(() => slow.promise, next));
   deadlines.onApplicationBootstrap();
 
@@ -79,7 +82,9 @@ it('with the end of the server should finish what has begun and claim nothing mo
   task.claim.mockClear();
   let hasEnded = false;
 
-  const ending = deadlines.onModuleDestroy().then(() => (hasEnded = true));
+  const ending = deadlines.onModuleDestroy().then(() => {
+    hasEnded = true;
+  });
 
   await vi.advanceTimersByTimeAsync(interval);
   expect(hasEnded).toBe(false);

@@ -1,4 +1,4 @@
-import type { BoardVersion } from '@zukumi/model';
+import type { BoardVersion } from '@zukumi/model/service';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/request';
 import * as routes from './routes';
@@ -60,11 +60,11 @@ it.each([
 ])(
   'SVE-03 AK2: with a version restored while %s should tell the way back',
   async (_case, before) => {
-    const asked = answer(Response.json({ before }));
+    const asked = answer(Response.json({ before, seq: 12 }));
 
-    await expect(routes.restoreVersion(board, id)).resolves.toBe(before);
+    await expect(routes.restoreVersion(board, id, 11)).resolves.toEqual({ before, seq: 12 });
 
-    expect(asked()).toMatchObject({ method: 'POST' });
+    expect(asked()).toMatchObject({ method: 'POST', body: { ifUnchangedSince: 11 } });
   },
 );
 

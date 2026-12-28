@@ -1,5 +1,5 @@
 import type { BoardObject } from '@zukumi/model';
-import { describe, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { TextFrame } from '../contract.ts';
 import { transformed } from '../geometry.ts';
 import { createPalette } from '../render/palette.ts';
@@ -30,101 +30,101 @@ function frameOf(object: BoardObject, offset = { x: 0, y: 0 }): TextFrame {
   return writingIn(sceneWith(object), richText('Hallo'), offset).frame;
 }
 
-describe('writing field', () => {
-  it.each([
-    ['a wide note made square', 'note', { format: 'wide' }, { format: 'normal' }],
-    ['a square note made wide', 'note', { format: 'normal' }, { format: 'wide' }],
-    ['a narrower shape', 'shape', { width: 300 }, { width: 160 }],
-    ['a narrower card', 'card', { width: 300 }, { width: 200 }],
-    ['a narrower text', 'text', { sizing: 'fixed', width: 300 }, { sizing: 'fixed', width: 160 }],
-  ] as const)('NOT-02 AK1: with %s should tell its new lines', (_case, kind, before, after) => {
-    const content = richText('Ladder is back, garden is open');
-    const scene = sceneWith(testObject('a', kind, before));
-    const writing = writingIn(scene, content);
-    const { width } = writing.frame;
-    const onFrame = vi.fn();
-    writing.onFrame(onFrame);
-    const resized = testObject('a', kind, after);
+it.each([
+  ['a wide note made square', 'note', { format: 'wide' }, { format: 'normal' }],
+  ['a square note made wide', 'note', { format: 'normal' }, { format: 'wide' }],
+  ['a narrower shape', 'shape', { width: 300 }, { width: 160 }],
+  ['a narrower card', 'card', { width: 300 }, { width: 200 }],
+  ['a narrower text', 'text', { sizing: 'fixed', width: 300 }, { sizing: 'fixed', width: 160 }],
+] as const)('NOT-02 AK1: with %s should tell its new lines', (...[, kind, before, after]) => {
+  const content = richText('Ladder is back, garden is open');
+  const scene = sceneWith(testObject('a', kind, before));
+  const writing = writingIn(scene, content);
+  const { width } = writing.frame;
+  const onFrame = vi.fn<(...given: unknown[]) => void>();
+  writing.onFrame(onFrame);
+  const resized = testObject('a', kind, after);
 
-    scene.override('a', resized);
-    writing.follow();
+  scene.override('a', resized);
+  writing.follow();
 
-    const { frame } = writingIn(sceneWith(resized), content);
-    expect(frame.width).not.toBe(width);
-    expect(onFrame).toHaveBeenCalledExactlyOnceWith(frame);
+  const { frame } = writingIn(sceneWith(resized), content);
+  expect(frame.width).not.toBe(width);
+  expect(onFrame).toHaveBeenCalledExactlyOnceWith(frame);
+});
+
+it('NOT-04 AK1: with more written into a note should make its letters smaller, but not the note', () => {
+  const scene = sceneWith(testObject('a', 'note', {}));
+  const writing = writingIn(scene, richText('Holz'));
+  const size = () => scene.get('a')?.rect;
+  const [before, sizeBefore] = [writing.frame, size()];
+
+  const after = writing.setContent(richText('Holz und Nägel '.repeat(12)));
+
+  expect(after.fontSize).toBeLessThan(before.fontSize);
+  expect([after.width, after.height]).toEqual([before.width, before.height]);
+  expect(size()).toEqual(sizeBefore);
+});
+
+it('with a field that only waits should count as writing from the first character on', () => {
+  const scene = new Scene(() => undefined);
+  const surroundings = () => {
+    throw new Error('unreachable');
+  };
+  const onStart = vi.fn<(...given: unknown[]) => void>();
+  const place = { object: 'a', field: 'text', content: richText('') };
+  const writing = new Writing(place, scene, surroundings, {
+    ...handlers,
+    onStart,
+    isWaiting: true,
   });
+  expect(writing.isWaiting).toBe(true);
 
-  it('NOT-04 AK1: with more written into a note should make its letters smaller, but not the note', () => {
-    const scene = sceneWith(testObject('a', 'note', {}));
-    const writing = writingIn(scene, richText('Holz'));
-    const size = () => scene.get('a')?.rect;
-    const [before, sizeBefore] = [writing.frame, size()];
+  writing.start();
+  writing.start();
 
-    const after = writing.setContent(richText('Holz und Nägel '.repeat(12)));
+  expect(writing.isWaiting).toBe(false);
+  expect(onStart).toHaveBeenCalledTimes(1);
+});
 
-    expect(after.fontSize).toBeLessThan(before.fontSize);
-    expect([after.width, after.height]).toEqual([before.width, before.height]);
-    expect(size()).toEqual(sizeBefore);
-  });
+it('OBJ-01 AK1: with a note should lie exactly over its text', () => {
+  const { matrix, width, height } = frameOf(testObject('a', 'note', { x: 10, y: 20, scale: 1.5 }));
 
-  it('with a field that only waits should count as writing from the first character on', () => {
-    const scene = new Scene(() => undefined);
-    const surroundings = () => {
-      throw new Error('unreachable');
-    };
-    const onStart = vi.fn();
-    const place = { object: 'a', field: 'text', content: richText('') };
-    const writing = new Writing(place, scene, surroundings, { ...handlers, onStart }, true);
-    expect(writing.isWaiting).toBe(true);
+  // Zoom times scale, and the padding of the note grows with both.
+  expect(matrix).toEqual([3, 0, 0, 3, 100 + 2 * (10 + 24), 50 + 2 * (20 + 24)]);
+  expect([width, height]).toEqual([168, 160]);
+});
 
-    writing.start();
-    writing.start();
+it('OBJ-01 AK3: with a note should offer colours that are readable on paper', () => {
+  const palette = createPalette('light');
 
-    expect(writing.isWaiting).toBe(false);
-    expect(onStart).toHaveBeenCalledTimes(1);
-  });
+  const { inks } = frameOf(testObject('a', 'note', {}));
 
-  it('OBJ-01 AK1: with a note should lie exactly over its text', () => {
-    const { matrix, width, height } = frameOf(
-      testObject('a', 'note', { x: 10, y: 20, scale: 1.5 }),
-    );
+  expect(inks.brick).toBe(palette.css('note-text-brick'));
+  expect(inks.ink).toBe(palette.css('note-ink'));
+});
 
-    // Zoom times scale, and the padding of the note grows with both.
-    expect(matrix).toEqual([3, 0, 0, 3, 100 + 2 * (10 + 24), 50 + 2 * (20 + 24)]);
-    expect([width, height]).toEqual([168, 160]);
-  });
+it('with an object being dragged should follow it', () => {
+  const [still, dragged] = [
+    { x: 0, y: 0 },
+    { x: 5, y: -5 },
+  ].map((offset) => frameOf(testObject('a', 'note'), offset).matrix);
 
-  it('OBJ-01 AK3: with a note should offer colours that are readable on paper', () => {
-    const palette = createPalette('light');
+  expect([dragged?.[4], dragged?.[5]]).toEqual([(still?.[4] ?? 0) + 10, (still?.[5] ?? 0) - 10]);
+});
 
-    const { inks } = frameOf(testObject('a', 'note', {}));
+it('ZFL-06: with a turned shape should turn around the same middle', () => {
+  const shape = { width: 200, height: 100 };
+  const [upright, turned] = [0, 90].map((rotation) =>
+    frameOf(testObject('a', 'shape', { ...shape, rotation })),
+  );
 
-    expect(inks.brick).toBe(palette.css('note-text-brick'));
-    expect(inks.ink).toBe(palette.css('note-ink'));
-  });
-
-  it('with an object being dragged should follow it', () => {
-    const [still, dragged] = [
-      { x: 0, y: 0 },
-      { x: 5, y: -5 },
-    ].map((offset) => frameOf(testObject('a', 'note'), offset).matrix);
-
-    expect([dragged?.[4], dragged?.[5]]).toEqual([(still?.[4] ?? 0) + 10, (still?.[5] ?? 0) - 10]);
-  });
-
-  it('ZFL-06: with a turned shape should turn around the same middle', () => {
-    const shape = { width: 200, height: 100 };
-    const [upright, turned] = [0, 90].map((rotation) =>
-      frameOf(testObject('a', 'shape', { ...shape, rotation })),
-    );
-
-    const middles = [upright, turned].map((frame) =>
-      frame === undefined
-        ? null
-        : transformed(frame.matrix, { x: frame.width / 2, y: frame.height / 2 }),
-    );
-    expect(middles[1]?.x).toBeCloseTo(middles[0]?.x ?? NaN, 9);
-    expect(middles[1]?.y).toBeCloseTo(middles[0]?.y ?? NaN, 9);
-    expect(turned?.matrix.slice(0, 2)).toEqual([expect.closeTo(0, 9), expect.closeTo(2, 9)]);
-  });
+  const middles = [upright, turned].map((frame) =>
+    frame === undefined
+      ? null
+      : transformed(frame.matrix, { x: frame.width / 2, y: frame.height / 2 }),
+  );
+  expect(middles[1]?.x).toBeCloseTo(middles[0]?.x ?? NaN, 9);
+  expect(middles[1]?.y).toBeCloseTo(middles[0]?.y ?? NaN, 9);
+  expect(turned?.matrix.slice(0, 2)).toEqual([expect.closeTo(0, 9), expect.closeTo(2, 9)]);
 });

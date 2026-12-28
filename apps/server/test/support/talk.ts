@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Id } from '@zukumi/model';
 import {
   boardCommentsSchema,
   notificationPageSchema,
@@ -6,12 +7,11 @@ import {
   threadSchema,
   type BoardComments,
   type CommentBody,
-  type Id,
   type NotificationPage,
   type ProblemCode,
   type Thread,
   type ThreadAnchor,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import type { Answer, Client } from './client.ts';
 
 export const somewhere: ThreadAnchor = { type: 'point', at: { x: 10, y: 20 } };
@@ -52,9 +52,10 @@ export function askReply(
   board: Id,
   thread: Id,
   body: CommentBody,
-  id: Id = randomUUID(),
 ): Promise<Answer> {
-  return client.request('POST', `/api/boards/${board}/comments/${thread}`, { body: { id, body } });
+  return client.request('POST', `/api/boards/${board}/comments/${thread}`, {
+    body: { id: randomUUID(), body },
+  });
 }
 
 /** Fails if the comment is refused. */

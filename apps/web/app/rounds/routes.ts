@@ -1,12 +1,12 @@
+import type { Id } from '@zukumi/model';
 import {
   roundPreviewSchema,
   workshopStateSchema,
   type HiddenNoteDraft,
-  type Id,
   type RoundPreview,
   type RoundSettings,
   type WorkshopState,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { command, failureCode, request } from '../api/request';
 import { whenSaved } from '../connection/saved-objects';
 

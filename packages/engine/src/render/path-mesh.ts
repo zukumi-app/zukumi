@@ -1,5 +1,6 @@
 import type { Point } from '@zukumi/model';
 import type { Outline, PathCommand } from '../kinds/draw-item.ts';
+import { range } from '../range.ts';
 
 /**
  * One piece of a drawn path, small enough for a single rectangle on the graphics card. Pieces of one
@@ -192,10 +193,8 @@ function trianglesIn(points: readonly Point[]): (readonly [Point, Point, Point])
   const triangles: (readonly [Point, Point, Point])[] = [];
   const rest = [...points];
   while (rest.length >= 3) {
-    const index = Math.max(
-      0,
-      rest.findIndex((_, at) => isEar(rest, at)),
-    );
+    const ear = range(rest.length).find((at) => isEar(rest, at));
+    const index = ear ?? 0;
     const [a, b, c] = neighboursAt(rest, index);
     if (a !== undefined && b !== undefined && c !== undefined) triangles.push([a, b, c]);
     rest.splice(index, 1);
@@ -246,7 +245,7 @@ function contoursOf(path: readonly PathCommand[], tolerance: number): Contour[] 
         { x: x2, y: y2 },
         { x, y },
       ];
-      current.points.push(...curvePoints(start, first, second, end, tolerance));
+      current.points.push(...curvePoints(start, { first, second, end }, tolerance));
     } else if (command[0] === 'Q') {
       const [, controlX, controlY, x, y] = command;
       const start = current.points.at(-1) ?? { x: controlX, y: controlY };
@@ -257,7 +256,7 @@ function contoursOf(path: readonly PathCommand[], tolerance: number): Contour[] 
       });
       const end = { x, y };
       const [first, second] = [towardsControl(start), towardsControl(end)];
-      current.points.push(...curvePoints(start, first, second, end, tolerance));
+      current.points.push(...curvePoints(start, { first, second, end }, tolerance));
     } else {
       current.points.push({ x: command[1], y: command[2] });
     }
@@ -268,9 +267,7 @@ function contoursOf(path: readonly PathCommand[], tolerance: number): Contour[] 
 /** Points on a curve after its start, just enough for the tolerance. */
 function curvePoints(
   start: Point,
-  first: Point,
-  second: Point,
-  end: Point,
+  { first, second, end }: { readonly first: Point; readonly second: Point; readonly end: Point },
   tolerance: number,
 ): Point[] {
   const bend = Math.max(
@@ -278,7 +275,7 @@ function curvePoints(
     Math.hypot(first.x - 2 * second.x + end.x, first.y - 2 * second.y + end.y),
   );
   const count = Math.max(1, Math.ceil(Math.sqrt((6 * bend) / (8 * tolerance))));
-  return Array.from({ length: count }, (_, index) => {
+  return range(count).map((index) => {
     const share = (index + 1) / count;
     const rest = 1 - share;
     const [a, b, c, d] = [rest ** 3, 3 * rest ** 2 * share, 3 * rest * share ** 2, share ** 3];

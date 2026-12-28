@@ -1,8 +1,9 @@
 import { expect, type Page } from '@playwright/test';
-import type * as notesModule from '../../../apps/web/app/rounds/browser-hidden-notes.ts';
 import { testWithModule } from '../module-page.ts';
+import type * as expiringModule from '../../../apps/web/app/rounds/expiring-hidden-notes.ts';
+import type * as notesModule from '../../../apps/web/app/rounds/browser-hidden-notes.ts';
 
-declare const tested: typeof notesModule;
+declare const tested: typeof notesModule & typeof expiringModule;
 
 const id = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
 const [mira, jonas, board] = [id(1), id(2), id(3)];
@@ -16,7 +17,10 @@ const note = (version: number) => ({
   ...{ wasSaved: false, names: 'anonymous' as const, createdAt: 1, addedAs: null },
 });
 
-const test = testWithModule('app/rounds/browser-hidden-notes.ts');
+const test = testWithModule(
+  'app/rounds/browser-hidden-notes.ts',
+  'app/rounds/expiring-hidden-notes.ts',
+);
 
 /** Saves one version after the page has begun to go away. */
 async function saveWhileLeaving(page: Page, version: number): Promise<void> {

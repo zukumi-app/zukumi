@@ -9,7 +9,7 @@ import {
 import type { EngineSettings, ObjectTemplate } from '../contract.ts';
 import { centerOf, moved, union } from '../geometry.ts';
 import type { SceneView } from '../scene/open-scene.ts';
-import type { SceneObject } from '../scene/scene.ts';
+import type { SceneObject } from '../scene/scene-object.ts';
 import { type DraggedEdges, snap, type Snap, snapEdges, snapPixels } from '../snapping/snap.ts';
 import type { Resized, Snapping } from '../tools/tool.ts';
 import { placeAround, startSizeOf } from './commands.ts';
@@ -23,7 +23,7 @@ const NOTHING: Snap = { by: { x: 0, y: 0 }, guides: [] };
 
 interface Things {
   /** What a change of the objects, or a new one of the kind, may depend on. */
-  sceneFor(objects: readonly Id[], kind?: ObjectKind): SceneView;
+  sceneFor: (objects: readonly Id[], kind?: ObjectKind) => SceneView;
   readonly viewport: Viewport;
   readonly hand: Hand;
   readonly previews: Previews;

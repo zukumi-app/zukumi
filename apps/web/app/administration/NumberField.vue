@@ -10,8 +10,11 @@ const formats = useFormats();
 
 const range = computed(() => {
   const { min, max } = boundsOf(setting);
-  const { format } = new Intl.NumberFormat(formats.value);
-  return text('administration.settings.range', { min: format(min), max: format(max) });
+  const numbers = new Intl.NumberFormat(formats.value);
+  return text('administration.settings.range', {
+    min: numbers.format(min),
+    max: numbers.format(max),
+  });
 });
 </script>
 

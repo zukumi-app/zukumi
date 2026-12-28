@@ -2,6 +2,7 @@ import { emptyTextField, type BoardObject, type DocumentView } from '@zukumi/mod
 import { expect, it } from 'vitest';
 import type { StoredHiddenNote } from './hidden-storage';
 import { lateStep } from './late-note';
+import { boardObject } from '../board/test-support';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const other = '00000000-0000-4000-8000-000000000002';
@@ -35,14 +36,12 @@ function lateNote(change: Partial<StoredHiddenNote> = {}, text = 'latest'): Stor
   };
 }
 
-function noteWith(text: string, object = id, changedSeqs: Record<string, number> = {}) {
-  return {
-    id: object,
-    kind: 'note',
-    texts: { text: { ...emptyTextField(object), content: contentOf(text) } },
-    createdSeq: 5,
-    changedSeqs,
-  } as unknown as BoardObject;
+function noteWith(
+  text: string,
+  object = id,
+  changedSeqs: Record<string, number> = {},
+): BoardObject {
+  return { ...boardObject('note', {}, { id: object, text }), createdSeq: 5, changedSeqs };
 }
 
 function boardWith(...objects: BoardObject[]): DocumentView {
@@ -132,4 +131,61 @@ it('with an anonymous note deleted too late should tell the person', () => {
   const late = lateNote({ wasSaved: true, names: 'anonymous' }, '');
 
   expect(lateStep(late, boardWith())).toEqual({ type: 'ask' });
+});
+
+const checkItem = (checked: boolean) => ({
+  type: 'doc' as const,
+  content: [
+    {
+      type: 'paragraph' as const,
+      attrs: { list: 'check' as const, level: 0, checked },
+      content: [{ type: 'text' as const, text: 'Ladder' }],
+    },
+  ],
+});
+const linkTo = (href: string) => ({
+  type: 'doc' as const,
+  content: [
+    {
+      type: 'paragraph' as const,
+      content: [
+        {
+          type: 'text' as const,
+          text: 'Ladder',
+          marks: [{ type: 'link' as const, attrs: { href } }],
+        },
+      ],
+    },
+  ],
+});
+
+it.each([
+  ['an item checked', checkItem(false), checkItem(true)],
+  ['a link corrected', linkTo('https://a.example'), linkTo('https://b.example')],
+])(
+  'WRK-06 AK2: with %s and the same words should not count as there already',
+  (_case, shown, own) => {
+    const revealed = noteWith('');
+    const board = boardWith({
+      ...revealed,
+      texts: { text: { ...emptyTextField(id), content: shown } },
+    });
+    const late = lateNote({ wasSaved: true });
+    const changed = { ...late, draft: { ...late.draft, content: own } };
+
+    expect(lateStep(changed, board)).toMatchObject({ type: 'replace' });
+  },
+);
+
+it('with the same words divided differently should count as there already', () => {
+  const divided = contentOf('late');
+  divided.content[0]?.content?.push({ type: 'text', text: 'st' });
+  const late = lateNote();
+
+  const step = lateStep(
+    { ...late, draft: { ...late.draft, content: divided } },
+    boardWith(noteWith('latest')),
+  );
+
+  expect(step).toEqual({ type: 'nothing' });
 });

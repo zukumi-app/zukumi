@@ -1,7 +1,12 @@
-import { languages, type AuditValue } from '@zukumi/model';
+import { languages } from '@zukumi/model';
+import type { AuditValue } from '@zukumi/model/service';
 import { describeLanguage } from '../../i18n/languages';
 
-type Single = Exclude<AuditValue, object> | string;
+const rights = ['view', 'comment', 'edit', 'full'] as const;
+const roles = ['owner', 'admin', 'member', 'guest'] as const;
+const reasons = ['owner_absent', 'support_request', 'security', 'legal'] as const;
+
+type Single = string | number | boolean;
 
 /** Says a recorded code or number in the language of the person. */
 export function useAuditValue(): (value: AuditValue) => string {
@@ -13,29 +18,19 @@ export function useAuditValue(): (value: AuditValue) => string {
     if (typeof value === 'boolean') {
       return text(value ? 'administration.audit.on' : 'administration.audit.off');
     }
-    switch (value) {
-      case 'none':
-        return text('administration.audit.noAccess');
-      case 'view':
-      case 'comment':
-      case 'edit':
-      case 'full':
-        return text(`share.rights.${value}`);
-      case 'owner':
-      case 'admin':
-      case 'member':
-      case 'guest':
-        return text(`role.${value}`);
-      case 'owner_absent':
-      case 'support_request':
-      case 'security':
-      case 'legal':
-        return text(`access.reason.${value}`);
-      default: {
-        const language = languages.find((code) => code === value);
-        return language === undefined ? value : describeLanguage(language).name;
-      }
-    }
+    return named(value);
+  }
+
+  function named(value: string): string {
+    if (value === 'none') return text('administration.audit.noAccess');
+    const right = rights.find((each) => each === value);
+    if (right !== undefined) return text(`share.rights.${right}`);
+    const role = roles.find((each) => each === value);
+    if (role !== undefined) return text(`role.${role}`);
+    const reason = reasons.find((each) => each === value);
+    if (reason !== undefined) return text(`access.reason.${reason}`);
+    const language = languages.find((code) => code === value);
+    return language === undefined ? value : describeLanguage(language).name;
   }
 
   return (value) => {

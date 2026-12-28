@@ -1,4 +1,4 @@
-import type { Preferences } from '@zukumi/model';
+import type { Preferences } from '@zukumi/model/service';
 import { computed, onBeforeUnmount, shallowRef, type ComputedRef } from 'vue';
 
 /** The system wins unless the person decides otherwise here. */

@@ -1,6 +1,6 @@
 import type { BoardObject, LanesProps } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
-import { testObject } from '../test-support.ts';
+import { changedObject, testObject } from '../test-support.ts';
 import { setUp } from './test-support.ts';
 
 const lane = (rank: number, size = 200) => ({ rank: `V0000${String(rank)}`, size });
@@ -126,9 +126,10 @@ describe('the order of lanes', () => {
 
     send('pointermove', 12, 120);
 
-    const props = scene.get('l')?.object.props as LanesProps;
-    expect(props['lanes/three']?.rank).toBeDefined();
-    expect((props['lanes/three']?.rank ?? '') < 'V00001').toBe(true);
+    const lanesNow = scene.get('l')?.object;
+    const three = lanesNow?.kind === 'lanes' ? lanesNow.props['lanes/three'] : undefined;
+    expect(three?.rank).toBeDefined();
+    expect((three?.rank ?? '') < 'V00001').toBe(true);
     expect(scene.get('first')?.rect.y).toBe(-70);
   });
 });
@@ -190,9 +191,7 @@ describe('grips', () => {
 describe('protected objects in lanes', () => {
   const withProtected = (inLane: 'first' | 'second') => {
     const notes = [noteIn('first', -190), noteIn('second', -70)].map((note) =>
-      note.id === inLane
-        ? ({ ...note, props: { ...note.props, protected: true } } as BoardObject)
-        : note,
+      note.id === inLane ? changedObject(note, { protected: true }) : note,
     );
     const tools = setUp(lanes(), ...notes);
     tools.selection.set(['l'], 'pointer');

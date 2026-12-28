@@ -65,6 +65,6 @@ it.each([
   ['the root', 'root', party],
   ['a topic whose branch is gone', 'food', [topic('food', 'gone')]],
   ['a note', 'n', [testObject('n', 'note')]],
-])('OBJ-11 AK4: with %s should leave the arrow to moving', (_case, id, objects) => {
+])('OBJ-11 AK4: with %s should leave the arrow to moving', (...[, id, objects]) => {
   expect(beside(id, 'right', objects)).toBeUndefined();
 });

@@ -1,11 +1,11 @@
 import {
+  type Id,
   cellField,
   columnsOf,
   emptyTextField,
   rowsOf,
   type BoardObject,
   type KanbanProps,
-  type ObjectOf,
   type TableProps,
 } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
@@ -64,127 +64,126 @@ function board(object: BoardObject, ...others: BoardObject[]) {
   return { ...tools, drag, doubleClick };
 }
 
-function orderOf(object: BoardObject | undefined) {
-  const { props } = object as ObjectOf<'table'>;
+function orderOf(object: BoardObject | undefined): Record<'rows' | 'columns', Id[] | undefined> {
+  if (object?.kind !== 'table') throw new Error('This is a table');
+  const { props } = object;
   const [rows, columns] = [rowsOf(props), columnsOf(props)].map((all) => all.map(({ id }) => id));
   return { rows, columns };
 }
 
 const saved = (props: object) => [{ type: 'commit', operations: [{ op: 'set', props }] }];
 
-describe('the size of rows and columns', () => {
-  it.each([
-    ['a column', [100, 250], [140, 250], { 'columns/c1': column(1, 140) }],
-    ['the last column', [300, 130], [280, 130], { 'columns/c3': column(3, 80) }],
-    ['a row', [150, 220], [150, 250], { 'rows/r2': row(2, 90) }],
-    ['the last row', [150, 280], [150, 300], { 'rows/r3': row(3, 80) }],
-  ] as const)(
-    'OBJ-08 AK5: with the line behind %s dragged should save one step',
-    (_, from, to, props) => {
-      const { intents, drag } = board(table());
-
-      drag(from, to);
-
-      expect(intents).toMatchObject(saved(props));
-    },
-  );
-
-  it('OBJ-08 AK5: with the line still held should show the new width and save nothing', () => {
-    const { scene, intents, send } = board(table());
-    send('pointerdown', 100, 250);
-
-    send('pointermove', 160, 250);
-
-    expect(scene.get('t')?.box.width).toBe(360);
-    expect(intents).toEqual([]);
-  });
-
-  it('OBJ-08 AK5: with the drag cancelled should leave no trace', () => {
-    const { interaction, scene, intents, send } = board(table());
-    send('pointerdown', 100, 250);
-    send('pointermove', 160, 250);
-
-    interaction.abort();
-
-    expect(scene.get('t')?.box.width).toBe(300);
-    expect(intents).toEqual([]);
-  });
-
-  it('OBJ-08 AK5: with a line dragged beyond the one before should keep the least size', () => {
+it.each([
+  ['a column', [100, 250], [140, 250], { 'columns/c1': column(1, 140) }],
+  ['the last column', [300, 130], [280, 130], { 'columns/c3': column(3, 80) }],
+  ['a row', [150, 220], [150, 250], { 'rows/r2': row(2, 90) }],
+  ['the last row', [150, 280], [150, 300], { 'rows/r3': row(3, 80) }],
+] as const)(
+  'OBJ-08 AK5: with the line behind %s dragged should save one step',
+  (...[, from, to, props]) => {
     const { intents, drag } = board(table());
 
-    drag([100, 250], [10, 250]);
+    drag(from, to);
 
-    expect(intents).toMatchObject(saved({ 'columns/c1': column(1, 48) }));
+    expect(intents).toMatchObject(saved(props));
+  },
+);
+
+it('OBJ-08 AK5: with the line still held should show the new width and save nothing', () => {
+  const { scene, intents, send } = board(table());
+  send('pointerdown', 100, 250);
+
+  send('pointermove', 160, 250);
+
+  expect(scene.get('t')?.box.width).toBe(360);
+  expect(intents).toEqual([]);
+});
+
+it('OBJ-08 AK5: with the drag cancelled should leave no trace', () => {
+  const { interaction, scene, intents, send } = board(table());
+  send('pointerdown', 100, 250);
+  send('pointermove', 160, 250);
+
+  interaction.abort();
+
+  expect(scene.get('t')?.box.width).toBe(300);
+  expect(intents).toEqual([]);
+});
+
+it('OBJ-08 AK5: with a line dragged beyond the one before should keep the least size', () => {
+  const { intents, drag } = board(table());
+
+  drag([100, 250], [10, 250]);
+
+  expect(intents).toMatchObject(saved({ 'columns/c1': column(1, 48) }));
+});
+
+it('OBJ-08 AK5: with the line below an empty row dragged beyond the one above should keep the least height', () => {
+  const { scene, intents, send } = board(table());
+  send('pointerdown', 150, 220);
+
+  send('pointermove', 150, 110);
+  const shown = scene.get('t')?.box.height;
+  send('pointerup', 150, 110);
+
+  expect(shown).toBe(60 + 32 + 60);
+  expect(intents).toMatchObject(saved({ 'rows/r2': row(2, 32) }));
+});
+
+it('OBJ-08 AK5: with the line below a row dragged into its text should stay as high as the text', () => {
+  const text = Array.from({ length: 6 }, () => 'word').join('\n');
+  const { scene, send } = board(table({}, { [cellField('r1', 'c1')]: text }));
+  const before = scene.get('t')?.box.height ?? 0;
+  const height = before - 120;
+  send('pointerdown', 150, 100 + height);
+
+  send('pointermove', 150, 110);
+
+  expect(height).toBeGreaterThan(60);
+  expect(scene.get('t')?.box.height).toBe(before);
+});
+
+it('OBJ-08 AK5: with a row higher than chosen because of its text should go on from what is shown', () => {
+  const text = Array.from({ length: 6 }, () => 'word').join('\n');
+  const { scene, intents, drag } = board(table({}, { [cellField('r1', 'c1')]: text }));
+  const height = (scene.get('t')?.box.height ?? 0) - 120;
+
+  drag([150, 100 + height], [150, 110 + height]);
+
+  expect(height).toBeGreaterThan(60);
+  expect(intents).toMatchObject(saved({ 'rows/r1': row(1, height + 10) }));
+});
+
+it('OBJ-08 AK5: with a hand that trembles while clicking should change nothing', () => {
+  const { intents, drag } = board(table());
+
+  drag([100, 250], [102, 251]);
+
+  expect(intents).toEqual([]);
+});
+
+it('OBJ-08 AK5: with a press in the middle of a cell should move the table as before', () => {
+  const { intents, drag } = board(table());
+
+  drag([150, 250], [190, 250]);
+
+  expect(intents).toMatchObject([{ operations: [{ props: { x: -460, y: -200 } }] }]);
+});
+
+it('OBJ-08 AK5: with a line below the pointer should show which way it goes', () => {
+  const { send, cursor } = board(table());
+
+  const cursors = [
+    [100, 250],
+    [150, 220],
+    [50, 100],
+    [150, 250],
+  ].map(([x = 0, y = 0]) => {
+    send('pointermove', x, y);
+    return cursor();
   });
 
-  it('OBJ-08 AK5: with the line below an empty row dragged beyond the one above should keep the least height', () => {
-    const { scene, intents, send } = board(table());
-    send('pointerdown', 150, 220);
-
-    send('pointermove', 150, 110);
-    const shown = scene.get('t')?.box.height;
-    send('pointerup', 150, 110);
-
-    expect(shown).toBe(60 + 32 + 60);
-    expect(intents).toMatchObject(saved({ 'rows/r2': row(2, 32) }));
-  });
-
-  it('OBJ-08 AK5: with the line below a row dragged into its text should stay as high as the text', () => {
-    const text = Array.from({ length: 6 }, () => 'word').join('\n');
-    const { scene, send } = board(table({}, { [cellField('r1', 'c1')]: text }));
-    const before = scene.get('t')?.box.height ?? 0;
-    const height = before - 120;
-    send('pointerdown', 150, 100 + height);
-
-    send('pointermove', 150, 110);
-
-    expect(height).toBeGreaterThan(60);
-    expect(scene.get('t')?.box.height).toBe(before);
-  });
-
-  it('OBJ-08 AK5: with a row higher than chosen because of its text should go on from what is shown', () => {
-    const text = Array.from({ length: 6 }, () => 'word').join('\n');
-    const { scene, intents, drag } = board(table({}, { [cellField('r1', 'c1')]: text }));
-    const height = (scene.get('t')?.box.height ?? 0) - 120;
-
-    drag([150, 100 + height], [150, 110 + height]);
-
-    expect(height).toBeGreaterThan(60);
-    expect(intents).toMatchObject(saved({ 'rows/r1': row(1, height + 10) }));
-  });
-
-  it('OBJ-08 AK5: with a hand that trembles while clicking should change nothing', () => {
-    const { intents, drag } = board(table());
-
-    drag([100, 250], [102, 251]);
-
-    expect(intents).toEqual([]);
-  });
-
-  it('OBJ-08 AK5: with a press in the middle of a cell should move the table as before', () => {
-    const { intents, drag } = board(table());
-
-    drag([150, 250], [190, 250]);
-
-    expect(intents).toMatchObject([{ operations: [{ props: { x: -460, y: -200 } }] }]);
-  });
-
-  it('OBJ-08 AK5: with a line below the pointer should show which way it goes', () => {
-    const { send, cursor } = board(table());
-
-    const cursors = [
-      [100, 250],
-      [150, 220],
-      [50, 100],
-      [150, 250],
-    ].map(([x = 0, y = 0]) => {
-      send('pointermove', x, y);
-      return cursor();
-    });
-
-    expect(cursors).toEqual(['ew-resize', 'ns-resize', 'grab', 'default']);
-  });
+  expect(cursors).toEqual(['ew-resize', 'ns-resize', 'grab', 'default']);
 });
 
 describe('a double click on a line', () => {
@@ -243,7 +242,7 @@ describe('the order of rows and columns', () => {
     ['the first row to the end', [0, 130], [0, 270], 'rows', ['r2', 'r3', 'r1']],
   ] as const)(
     'OBJ-08 AK5: with %s should save the new order',
-    (_, [fromX, fromY], [toX, toY], kind, order) => {
+    (...[, [fromX, fromY], [toX, toY], kind, order]) => {
       const { scene, intents, send } = board(table());
       send('pointerdown', fromX, fromY);
       send('pointermove', toX, toY);

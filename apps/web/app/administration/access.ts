@@ -1,4 +1,5 @@
-import type { AccountRow, Id, PersonRole, Role } from '@zukumi/model';
+import type { Id, PersonRole, Role } from '@zukumi/model';
+import type { AccountRow } from '@zukumi/model/service';
 
 export interface Administrator {
   readonly id: Id;

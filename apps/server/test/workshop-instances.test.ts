@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import type { Id } from '@zukumi/model';
 import {
   ownVotesSchema,
   restOf,
   voteInfoSchema,
   workshopStateSchema,
   type AgendaStep,
-  type Id,
   type WorkshopState,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, inject, it } from 'vitest';
 import { BreakableLink } from './support/breakable-link.ts';
 import { newNote, transaction } from './support/changes.ts';
@@ -129,7 +129,7 @@ it('WRK-02 AK3: with two instances going on at once should start one step', asyn
     ),
   );
 
-  expect(answers.map(({ status }) => status).toSorted()).toEqual([200, 409]);
+  expect(answers.map(({ status }) => status).toSorted((a, b) => a - b)).toEqual([200, 409]);
   expect((await stateFor(jonas)).agenda.current).toBe(steps[0]?.id);
 });
 

@@ -1,18 +1,18 @@
+import type { Me } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, type EffectScope } from 'vue';
 import { forgetAndClose } from './leave';
-import { currentMe, forgetSession } from './session';
+import { forgetSession } from './session';
+import { signedIn, somebody } from './test-support';
+import { whenPersonLeaves } from './tab-memory';
 import { useLeftElsewhere } from './use-left-elsewhere';
 
 vi.mock('./leave');
-vi.mock('./session', async () => {
-  const { shallowRef } = await import('vue');
-  return { currentMe: shallowRef(null), forgetSession: vi.fn() };
+vi.mock(import('./session'), async () => {
+  const { signedIn: currentMe } = await import('./test-support');
+  return { currentMe, forgetSession: vi.fn<() => void>() };
 });
 
-const signedIn = currentMe as unknown as {
-  value: { person: { id: string }; role: string } | null;
-};
 const draft = 'zukumi-comments/pia/board';
 const navigateTo = vi.fn();
 const assign = vi.fn();
@@ -46,7 +46,7 @@ beforeEach(() => {
     await closeBoard();
     return true;
   });
-  signedIn.value = { person: { id: 'pia' }, role: 'member' };
+  signedIn.value = somebody('pia', { role: 'member' });
   otherTab = new BroadcastChannel('zukumi-left');
   scope = effectScope();
   scope.run(useLeftElsewhere);
@@ -59,13 +59,15 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-it.each([
+const others: readonly (readonly [string, Me['role'], string])[] = [
   ['somebody with an account', 'member', '/sign-in'],
   ['a guest', 'link_guest', '/join?left'],
-])(
+];
+
+it.each(others)(
   'ZUG-03 AK1: with %s signed out in another tab should forget begun comments and close the page',
   async (_case, role, page) => {
-    signedIn.value = { person: { id: 'pia' }, role };
+    signedIn.value = somebody('pia', { role });
 
     await leaveElsewhere('pia');
 
@@ -77,7 +79,7 @@ it.each([
 );
 
 it('ZUG-03 AK1: with somebody else in this tab should only forget what is left of the person', async () => {
-  signedIn.value = { person: { id: 'mira' }, role: 'member' };
+  signedIn.value = somebody('mira', { role: 'member' });
 
   await leaveElsewhere('pia');
 
@@ -92,4 +94,18 @@ it('ZUG-03 AK1: with the next page impossible to load should start it anew', asy
 
   await vi.waitUntil(() => assign.mock.calls.length > 0);
   expect(assign).toHaveBeenCalledExactlyOnceWith('/sign-in');
+});
+
+it.each([
+  ['somebody else in this tab should leave its memory alone', 'mira', 0],
+  ['the same person in this tab should empty its memory', 'pia', 1],
+])('ZUG-03 AK1: with %s', async (_case, id, times) => {
+  signedIn.value = somebody(id, { role: 'member' });
+  const forget = vi.fn<() => void>();
+  const stop = whenPersonLeaves(forget);
+
+  await leaveElsewhere('pia');
+  stop();
+
+  expect(forget).toHaveBeenCalledTimes(times);
 });

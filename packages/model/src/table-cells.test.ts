@@ -9,7 +9,8 @@ it('SVE-07 AK1, ZFL-16 AK4: with cells written in any order should give rows and
   if (table.kind !== 'table') throw new Error('This is a table.');
   const [first, second] = rowsOf(table.props);
   const [left, right] = columnsOf(table.props);
-  if (!first || !second || !left || !right) throw new Error('It has four cells.');
+  if (first === undefined || second === undefined || left === undefined || right === undefined)
+    throw new Error('It has four cells.');
   const written = (...lines: string[]) => ({
     ...emptyTextField(table.id),
     content: richText(...lines),

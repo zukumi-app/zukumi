@@ -1,6 +1,5 @@
 import { kanbanColumn, type Id, type Point, type Rect } from '@zukumi/model';
-import type { Size } from '../../selection/bar-place';
-import { hasRoom } from '../line-buttons';
+import { hasRoom, type ButtonRoom } from '../line-buttons';
 
 export interface CardColumn {
   readonly id: Id;
@@ -19,10 +18,9 @@ export function placeCardButtons(
   columns: readonly CardColumn[],
   bounds: Rect,
   zoom: number,
-  size: number,
-  canvas: Size,
-  obstacles: readonly Rect[],
+  room: ButtonRoom,
 ): CardButton[] {
+  const { size } = room;
   if (kanbanColumn.width * zoom < 2 * size) return [];
   return columns
     .map(({ id, middle, next }) => ({
@@ -30,5 +28,5 @@ export function placeCardButtons(
       x: bounds.x + middle * zoom - size / 2,
       y: bounds.y + next * zoom - size / 2,
     }))
-    .filter((place) => hasRoom(place, size, canvas, obstacles));
+    .filter((place) => hasRoom(place, room));
 }

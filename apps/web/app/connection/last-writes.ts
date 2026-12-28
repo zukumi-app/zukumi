@@ -72,12 +72,27 @@ export function lastWrites(person?: Id, board?: Id): LastWrite[] {
     .filter((name) => name.startsWith(prefix))
     .flatMap((name) => {
       // Only this module writes under the prefix.
-      const key = JSON.parse(name.slice(prefix.length)) as WriteKey;
+      const key: unknown = JSON.parse(name.slice(prefix.length));
+      if (!isWriteKey(key)) return [];
       const isWanted =
         (person === undefined || key[0] === person) && (board === undefined || key[1] === board);
       const text = isWanted ? localStorage.getItem(name) : null;
-      return text === null ? [] : [{ key, value: JSON.parse(text) as unknown }];
+      if (text === null) return [];
+      const value: unknown = JSON.parse(text);
+      return [{ key, value }];
     });
+}
+
+function isWriteKey(key: unknown): key is WriteKey {
+  if (!Array.isArray(key)) return false;
+  const parts: readonly unknown[] = key;
+  const [person, board, store, ...place] = parts;
+  return (
+    typeof person === 'string' &&
+    typeof board === 'string' &&
+    (store === 'queue' || store === 'texts' || store === 'hidden') &&
+    place.every((part) => typeof part === 'string' || typeof part === 'number')
+  );
 }
 
 export function dropLastWrite(key: WriteKey): void {
@@ -92,7 +107,8 @@ function nameOf(key: WriteKey): string {
 function copy(writes: readonly LastWrite[]): void {
   const isRemoval = ({ value }: LastWrite): boolean => removalIn(value) !== undefined;
   const areSafe = writes.filter((write) => !isRemoval(write)).map(copyOne);
-  if (areSafe.every(Boolean)) writes.filter(isRemoval).forEach(copyOne);
+  if (!areSafe.every(Boolean)) return;
+  for (const removal of writes.filter(isRemoval)) copyOne(removal);
 }
 
 function copyOne({ key, value }: LastWrite): boolean {

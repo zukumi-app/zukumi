@@ -1,4 +1,5 @@
-import type { BoardView, Id, PersonRef } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { BoardView, PersonRef } from '@zukumi/model/service';
 import { readonly, shallowRef, watch, type Ref } from 'vue';
 
 /** Somebody on the board with what they see, `null` if unknown. */
@@ -25,7 +26,8 @@ export function useFollowing(
     const person = people.value.find((candidate) => candidate.connection === connection) ?? null;
     const before = followed.value;
     followed.value = person;
-    if (person?.view && !isSame(person.view, before?.view ?? null)) show(person.view);
+    const view = person?.view ?? null;
+    if (view !== null && !isSame(view, before?.view ?? null)) show(view);
   }
 
   watch(

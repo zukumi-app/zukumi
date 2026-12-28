@@ -1,25 +1,25 @@
 import {
   clearContents,
   deleteOperations,
-  limits,
   tiedToFixed,
   withContent,
   type BoardObject,
   type Clearing,
   type Id,
 } from '@zukumi/model';
-import type { BoardSession, TextTools } from '../connection/board-session';
+import type { BoardSession } from '../connection/board-session';
+import type { TextTools } from '../connection/session-contract';
 import { saveVersion } from '../versions/routes';
-import { clearReactions, restoreReactions } from './routes';
+import { NoteReactionsStep } from './note-reactions-step';
 
 export interface ClearingSurroundings {
   readonly board: Id;
-  session(): Pick<BoardSession, 'view' | 'perform' | 'textTools'> | null;
-  hasReactions(note: Id): boolean;
+  session: () => Pick<BoardSession, 'view' | 'perform' | 'textTools'> | null;
+  hasReactions: (note: Id) => boolean;
   /** Before it is turned. Only the canvas knows how high a text is, `undefined` if it does not. */
-  heightOf(object: Id): number | undefined;
+  heightOf: (object: Id) => number | undefined;
   /** Reactions could not follow undo or redo. */
-  failed(error: unknown): void;
+  failed: (error: unknown) => void;
 }
 
 export type ClearingCounts = Readonly<Record<'cleared' | 'kept', number>>;
@@ -86,50 +86,4 @@ export class ClearSelection {
 /** The list of reactions may not know yet that they have gone, or know it already. */
 function countsOf({ cleared, kept }: Clearing, reacted: readonly Id[] = []): ClearingCounts {
   return { cleared: new Set([...cleared, ...reacted]).size, kept: kept.length };
-}
-
-/** Takes reactions away and brings them back, one after the other however fast undo is pressed. */
-class NoteReactionsStep {
-  readonly notes: readonly Id[];
-  readonly #board: Id;
-  readonly #failed: (error: unknown) => void;
-  readonly #cleared: Id[] = [];
-  #last: Promise<void> = Promise.resolve();
-
-  constructor(board: Id, notes: readonly Id[], failed: (error: unknown) => void) {
-    this.#board = board;
-    this.notes = notes;
-    this.#failed = failed;
-  }
-
-  get isEmpty(): boolean {
-    return this.notes.length === 0;
-  }
-
-  /** Also asks without any reactions, because the server knows whether a round has just begun. */
-  async clear(): Promise<void> {
-    let from = 0;
-    do {
-      const part = this.notes.slice(from, from + limits.clearedNotes);
-      this.#cleared.push(await clearReactions(this.#board, part));
-      from += limits.clearedNotes;
-    } while (from < this.notes.length);
-  }
-
-  undo(): void {
-    this.#then(async () => {
-      for (const step of [...this.#cleared]) {
-        await restoreReactions(this.#board, step);
-        this.#cleared.shift();
-      }
-    });
-  }
-
-  redo(): void {
-    this.#then(() => this.clear());
-  }
-
-  #then(run: () => Promise<void>): void {
-    this.#last = this.#last.then(run).catch(this.#failed);
-  }
 }

@@ -26,9 +26,6 @@ export const test = base.extend<Fixtures>({
     await page.exposeFunction('reportViolation', (directive: string) => findings.push(directive));
     await page.addInitScript(() => {
       document.addEventListener('securitypolicyviolation', ({ violatedDirective, blockedURI }) => {
-        const { reportViolation } = globalThis as unknown as {
-          reportViolation: (text: string) => void;
-        };
         reportViolation(`policy ${violatedDirective} ${blockedURI}`);
       });
     });

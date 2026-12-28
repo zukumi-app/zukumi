@@ -35,7 +35,7 @@ const current = computed(() =>
 const items = computed(() =>
   (lanes.value === null ? [] : namedLanes(lanes.value)).map(({ id, name }, index) => ({
     value: id,
-    label: name || text('lanes.unnamed', { number: index + 1 }),
+    label: name === '' ? text('lanes.unnamed', { number: index + 1 }) : name,
     disabled: !mayProtect && touchesProtected(movedTo(id), view),
   })),
 );
@@ -54,7 +54,7 @@ function move(lane: Id): void {
   <BarPopover v-if="lanes" :side="side" :label="text('lanes.move')">
     <template #button><AppIcon name="move" /></template>
     <URadioGroup
-      :model-value="current"
+      v-bind="current === undefined ? {} : { modelValue: current }"
       :legend="text('lanes.move')"
       :items="items"
       @update:model-value="move"

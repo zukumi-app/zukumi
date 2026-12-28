@@ -2,11 +2,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, shallowRef, type EffectScope } from 'vue';
 import { useHiding } from './use-hiding';
 
-vi.mock(import('vue'), async (original) => ({ ...(await original()), onBeforeUnmount: vi.fn() }));
+vi.mock(import('vue'), async (original) => ({
+  ...(await original()),
+  onBeforeUnmount: vi.fn<() => void>(),
+}));
 
 let scope: EffectScope;
-let move: (event: PointerEvent) => void;
-const canvas = { x: 0, y: 0, width: 1200, height: 800 } as DOMRect;
+let move: (event: Pick<PointerEvent, 'clientX' | 'clientY'>) => void;
+const canvas = { x: 0, y: 0, width: 1200, height: 800 };
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -35,7 +38,7 @@ function start(hides: boolean) {
   return { ...hiding, isNeeded };
 }
 
-const at = (x: number, y: number) => ({ clientX: x, clientY: y }) as PointerEvent;
+const at = (x: number, y: number) => ({ clientX: x, clientY: y });
 
 it('PER-02 AK5: with the pointer at the edge should show the hidden toolbar', async () => {
   const { isShown } = start(true);

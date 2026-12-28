@@ -7,18 +7,18 @@ const canvas = { width: 800, height: 600 };
 const note = { x: 300, y: 200, width: 200, height: 200 };
 
 it('with room below should stand under the middle of the object', () => {
-  expect(placeBelow(note, buttons, canvas, [])).toEqual({ x: 350, y: 436 });
+  expect(placeBelow(note, buttons, canvas, { obstacles: [] })).toEqual({ x: 350, y: 436 });
 });
 
 it('with the toolbar below should move into the object', () => {
   const toolbar = { x: 200, y: 430, width: 400, height: 60 };
 
-  expect(placeBelow(note, buttons, canvas, [toolbar])).toEqual({ x: 350, y: 344 });
+  expect(placeBelow(note, buttons, canvas, { obstacles: [toolbar] })).toEqual({ x: 350, y: 344 });
 });
 
 it('with buttons for fingers should count them to the object', () => {
   const large = { width: 120, height: 56 };
-  const { y } = placeBelow(note, large, canvas, []);
+  const { y } = placeBelow(note, large, canvas, { obstacles: [] });
 
   const whole = withButtonsBelow(note);
 
@@ -28,7 +28,7 @@ it('with buttons for fingers should count them to the object', () => {
 it('with an object that reaches out of the view should stay visible', () => {
   const large = { x: -500, y: 100, width: 600, height: 2000 };
 
-  expect(placeBelow(large, buttons, canvas, [])).toEqual({ x: 12, y: 544 });
+  expect(placeBelow(large, buttons, canvas, { obstacles: [] })).toEqual({ x: 12, y: 544 });
 });
 
 it('BAR-06 AK3: with bars all around on a small page should stand where the buttons can be reached', () => {
@@ -39,7 +39,7 @@ it('BAR-06 AK3: with bars all around on a small page should stand where the butt
     { x: 12, y: 185, width: 296, height: 60 },
   ];
 
-  const place = placeBelow(large, { width: 114, height: 48 }, small, [view, tools]);
+  const place = placeBelow(large, { width: 114, height: 48 }, small, { obstacles: [view, tools] });
 
   expect(place).toEqual({ x: 103, y: 73 });
 });
@@ -57,7 +57,7 @@ it.each([0, 15, 30, 45, 57])(
     ];
     const own = { x: 12, y: 117 - scrolled, width: 296, height: 48 };
 
-    const place = placeBelow(large, votes, small, others, own);
+    const place = placeBelow(large, votes, small, { obstacles: others, ownBar: own });
 
     expect(others.filter((bar) => isCovered({ ...place, ...votes }, bar))).toEqual([]);
     expect(isCovered({ ...place, ...votes }, { x: 0, y: 0, ...small })).toBe(true);
@@ -125,13 +125,14 @@ it.each([
   },
 ])(
   'WRK-07 AK2: with a phone held sideways, $phone, should stand on the note right above its bar',
-  ({ canvas, note, bar, others }) => {
+  (phone) => {
+    const { bar, others } = phone;
     const votes = { width: 116, height: 48 };
 
-    const place = placeBelow(note, votes, canvas, others, bar);
+    const place = placeBelow(phone.note, votes, phone.canvas, { obstacles: others, ownBar: bar });
 
     expect(place.y + votes.height).toBe(bar.y - 4);
-    expect(isCovered({ ...place, ...votes }, note)).toBe(true);
+    expect(isCovered({ ...place, ...votes }, phone.note)).toBe(true);
     expect([...others, bar].filter((area) => isCovered({ ...place, ...votes }, area))).toEqual([]);
   },
 );

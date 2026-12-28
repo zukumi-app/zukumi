@@ -20,161 +20,159 @@ const saved = ({ intents }: Board): Operation[] =>
 const shown = ({ scene }: Board, id: string): BoardObject['props'] | undefined =>
   scene.get(id)?.object.props;
 
-describe('making room', () => {
-  it('ZFL-14: with the tool dragged should push everything beyond the pointer in one step', () => {
-    const board = setUp(beside);
+it('ZFL-14: with the tool dragged should push everything beyond the pointer in one step', () => {
+  const board = setUp(beside);
+  board.interaction.setTool('room', false);
+
+  push(board, 750, 830);
+  board.send('pointerup', 830, 250);
+
+  expect(board.intents.filter(({ type }) => type === 'commit')).toHaveLength(1);
+  expect(saved(board)).toEqual([{ op: 'set', object: 'b', props: { x: 380, y: 0 } }]);
+  expect(board.interaction.tool).toBe('select');
+});
+
+it('ZFL-14: with the key held should push whatever the tool, and keep the tool', () => {
+  const board = setUp(beside);
+  board.interaction.setTool('note', false);
+  board.interaction.run({ type: 'hold_room', on: true });
+
+  push(board, 750, 830);
+  board.interaction.run({ type: 'hold_room', on: false });
+  board.send('pointerup', 830, 250);
+
+  expect(saved(board)).toMatchObject([{ object: 'b', props: { x: 380 } }]);
+  expect(board.interaction.tool).toBe('note');
+});
+
+it('ZFL-14 AK1: with the line through a frame should show it larger before anything is saved', () => {
+  const board = setUp(frame, beside);
+  board.interaction.setTool('room', false);
+
+  push(board, 750, 830);
+
+  expect(shown(board, 'f')).toMatchObject({ width: 780 });
+  expect(board.interaction.gesture).toBe('room');
+  expect(saved(board)).toEqual([]);
+});
+
+it('ZFL-14: with Escape should show everything where it was', () => {
+  const board = setUp(frame, beside);
+  board.interaction.setTool('room', false);
+  push(board, 750, 830);
+
+  board.interaction.run({ type: 'cancel' });
+  board.send('pointerup', 830, 250);
+
+  expect(shown(board, 'f')).toMatchObject({ width: 700 });
+  expect(board.interaction.carriedBy).toEqual({ x: 0, y: 0 });
+  expect(saved(board)).toEqual([]);
+});
+
+it('ZFL-14 AK2: with a gap closed further than possible should stop where it touches', () => {
+  const board = setUp(beside);
+  board.interaction.setTool('room', false);
+
+  push(board, 750, 300);
+  board.send('pointerup', 300, 250);
+
+  expect(saved(board)).toMatchObject([{ object: 'b', props: { x: 200 } }]);
+});
+
+it('ZFL-14 AK3: with something fixed beyond the line should mark it and leave it', () => {
+  const locked = testObject('c', 'note', { x: 600, locked: true });
+  const board = setUp(beside, locked, testObject('d', 'note', { x: 900 }));
+  board.settings.isFixed = ({ id }) => id === 'b';
+  board.interaction.setTool('room', false);
+
+  push(board, 750, 830);
+  const marks = board.interaction.roomMarks({ x: -500, y: -300, width: 1000, height: 600 });
+  board.send('pointerup', 830, 250);
+
+  expect(marks.map(({ type }) => type)).toEqual(['area', 'frame', 'frame']);
+  expect(saved(board)).toMatchObject([{ object: 'd', props: { x: 980 } }]);
+});
+
+it('ZFL-14 AK6: with a click between two notes should make room for another one in one step', () => {
+  const board = setUp(beside);
+  board.interaction.setTool('room', false);
+
+  board.send('pointerdown', 750, 350);
+  board.send('pointerup', 750, 350);
+
+  expect(board.intents.filter(({ type }) => type === 'commit')).toHaveLength(1);
+  expect(saved(board)).toEqual([{ op: 'set', object: 'b', props: { x: 520, y: 0 } }]);
+  expect(board.interaction.tool).toBe('select');
+});
+
+it('ZFL-14 AK6: with a click between two rows should make room downwards', () => {
+  const board = setUp(testObject('b', 'note', { y: 220 }));
+  board.interaction.setTool('room', true);
+
+  board.send('pointerdown', 600, 510);
+  board.send('pointerup', 600, 510);
+
+  expect(saved(board)).toEqual([{ op: 'set', object: 'b', props: { x: 0, y: 440 } }]);
+  expect(board.interaction.tool).toBe('room');
+});
+
+it.each([
+  ['a click', [950, 550], 'x'],
+  ['a drag to the right', [990, 550], 'x'],
+  ['a drag downwards', [950, 590], 'y'],
+] as const)(
+  'ZFL-14 AK8: with %s behind everything should say so once and keep the tool',
+  (...[, [x, y], axis]) => {
+    const board = setUp();
     board.interaction.setTool('room', false);
 
-    push(board, 750, 830);
-    board.send('pointerup', 830, 250);
+    board.send('pointerdown', 950, 550);
+    board.send('pointermove', x, y);
+    board.send('pointerup', x, y);
 
-    expect(board.intents.filter(({ type }) => type === 'commit')).toHaveLength(1);
-    expect(saved(board)).toEqual([{ op: 'set', object: 'b', props: { x: 380, y: 0 } }]);
-    expect(board.interaction.tool).toBe('select');
-  });
-
-  it('ZFL-14: with the key held should push whatever the tool, and keep the tool', () => {
-    const board = setUp(beside);
-    board.interaction.setTool('note', false);
-    board.interaction.run({ type: 'hold_room', on: true });
-
-    push(board, 750, 830);
-    board.interaction.run({ type: 'hold_room', on: false });
-    board.send('pointerup', 830, 250);
-
-    expect(saved(board)).toMatchObject([{ object: 'b', props: { x: 380 } }]);
-    expect(board.interaction.tool).toBe('note');
-  });
-
-  it('ZFL-14 AK1: with the line through a frame should show it larger before anything is saved', () => {
-    const board = setUp(frame, beside);
-    board.interaction.setTool('room', false);
-
-    push(board, 750, 830);
-
-    expect(shown(board, 'f')).toMatchObject({ width: 780 });
-    expect(board.interaction.gesture).toBe('room');
+    expect(board.intents.filter(({ type }) => type === 'nothing_beyond')).toEqual([
+      { type: 'nothing_beyond', axis },
+    ]);
     expect(saved(board)).toEqual([]);
-  });
-
-  it('ZFL-14: with Escape should show everything where it was', () => {
-    const board = setUp(frame, beside);
-    board.interaction.setTool('room', false);
-    push(board, 750, 830);
-
-    board.interaction.run({ type: 'cancel' });
-    board.send('pointerup', 830, 250);
-
-    expect(shown(board, 'f')).toMatchObject({ width: 700 });
-    expect(board.interaction.carriedBy).toEqual({ x: 0, y: 0 });
-    expect(saved(board)).toEqual([]);
-  });
-
-  it('ZFL-14 AK2: with a gap closed further than possible should stop where it touches', () => {
-    const board = setUp(beside);
-    board.interaction.setTool('room', false);
-
-    push(board, 750, 300);
-    board.send('pointerup', 300, 250);
-
-    expect(saved(board)).toMatchObject([{ object: 'b', props: { x: 200 } }]);
-  });
-
-  it('ZFL-14 AK3: with something fixed beyond the line should mark it and leave it', () => {
-    const locked = testObject('c', 'note', { x: 600, locked: true });
-    const board = setUp(beside, locked, testObject('d', 'note', { x: 900 }));
-    board.settings.isFixed = ({ id }) => id === 'b';
-    board.interaction.setTool('room', false);
-
-    push(board, 750, 830);
-    const marks = board.interaction.roomMarks({ x: -500, y: -300, width: 1000, height: 600 });
-    board.send('pointerup', 830, 250);
-
-    expect(marks.map(({ type }) => type)).toEqual(['area', 'frame', 'frame']);
-    expect(saved(board)).toMatchObject([{ object: 'd', props: { x: 980 } }]);
-  });
-
-  it('ZFL-14 AK6: with a click between two notes should make room for another one in one step', () => {
-    const board = setUp(beside);
-    board.interaction.setTool('room', false);
-
-    board.send('pointerdown', 750, 350);
-    board.send('pointerup', 750, 350);
-
-    expect(board.intents.filter(({ type }) => type === 'commit')).toHaveLength(1);
-    expect(saved(board)).toEqual([{ op: 'set', object: 'b', props: { x: 520, y: 0 } }]);
-    expect(board.interaction.tool).toBe('select');
-  });
-
-  it('ZFL-14 AK6: with a click between two rows should make room downwards', () => {
-    const board = setUp(testObject('b', 'note', { y: 220 }));
-    board.interaction.setTool('room', true);
-
-    board.send('pointerdown', 600, 510);
-    board.send('pointerup', 600, 510);
-
-    expect(saved(board)).toEqual([{ op: 'set', object: 'b', props: { x: 0, y: 440 } }]);
     expect(board.interaction.tool).toBe('room');
-  });
+  },
+);
 
-  it.each([
-    ['a click', [950, 550], 'x'],
-    ['a drag to the right', [990, 550], 'x'],
-    ['a drag downwards', [950, 590], 'y'],
-  ] as const)(
-    'ZFL-14 AK8: with %s behind everything should say so once and keep the tool',
-    (_, [x, y], axis) => {
-      const board = setUp();
-      board.interaction.setTool('room', false);
+it('ZFL-14 AK8: with a click above a locked note should say that nothing below can move', () => {
+  const board = setUp(testObject('b', 'note', { y: 220, locked: true }));
+  board.interaction.setTool('room', false);
 
-      board.send('pointerdown', 950, 550);
-      board.send('pointermove', x, y);
-      board.send('pointerup', x, y);
+  board.send('pointerdown', 600, 510);
+  board.send('pointerup', 600, 510);
 
-      expect(board.intents.filter(({ type }) => type === 'nothing_beyond')).toEqual([
-        { type: 'nothing_beyond', axis },
-      ]);
-      expect(saved(board)).toEqual([]);
-      expect(board.interaction.tool).toBe('room');
-    },
-  );
+  expect(board.intents).toContainEqual({ type: 'nothing_beyond', axis: 'y' });
+  expect(saved(board)).toEqual([]);
+});
 
-  it('ZFL-14 AK8: with a click above a locked note should say that nothing below can move', () => {
-    const board = setUp(testObject('b', 'note', { y: 220, locked: true }));
+it('ZFL-07: with a grid should move by whole steps, with Ctrl freely', () => {
+  const board = setUp(beside);
+  board.settings.grid = { size: 50 };
+
+  for (const ctrlKey of [false, true]) {
     board.interaction.setTool('room', false);
+    board.send('pointerdown', 750, 250);
+    board.send('pointermove', 818, 250, { ctrlKey });
+    board.send('pointerup', 818, 250, { ctrlKey });
+  }
 
-    board.send('pointerdown', 600, 510);
-    board.send('pointerup', 600, 510);
+  expect(saved(board)).toMatchObject([{ props: { x: 350 } }, { props: { x: 368 } }]);
+});
 
-    expect(board.intents).toContainEqual({ type: 'nothing_beyond', axis: 'y' });
-    expect(saved(board)).toEqual([]);
-  });
+it('ZFL-14: with no right to edit should push nothing', () => {
+  const board = setUp(beside);
+  board.settings.readOnly = true;
+  board.interaction.setTool('room', false);
 
-  it('ZFL-07: with a grid should move by whole steps, with Ctrl freely', () => {
-    const board = setUp(beside);
-    board.settings.grid = { size: 50 };
+  push(board, 750, 830);
+  board.send('pointerup', 830, 250);
 
-    for (const ctrlKey of [false, true]) {
-      board.interaction.setTool('room', false);
-      board.send('pointerdown', 750, 250);
-      board.send('pointermove', 818, 250, { ctrlKey });
-      board.send('pointerup', 818, 250, { ctrlKey });
-    }
-
-    expect(saved(board)).toMatchObject([{ props: { x: 350 } }, { props: { x: 368 } }]);
-  });
-
-  it('ZFL-14: with no right to edit should push nothing', () => {
-    const board = setUp(beside);
-    board.settings.readOnly = true;
-    board.interaction.setTool('room', false);
-
-    push(board, 750, 830);
-    board.send('pointerup', 830, 250);
-
-    expect(board.interaction.gesture).toBe('none');
-    expect(saved(board)).toEqual([]);
-  });
+  expect(board.interaction.gesture).toBe('none');
+  expect(saved(board)).toEqual([]);
 });
 
 describe('the line before anybody makes room', () => {
@@ -192,7 +190,7 @@ describe('the line before anybody makes room', () => {
     ],
   ] as const)(
     'ZFL-14 AK5: with the pointer between two notes %s should run between them',
-    (_, other, [x, y], line) => {
+    (...[, other, [x, y], line]) => {
       const board = setUp(other);
       board.interaction.setTool('room', false);
 

@@ -51,7 +51,13 @@ it('ZUG-06: with 110 guests opening the board at once should let 100 in and tell
 
   const connections = await Promise.all(guests.map((guest) => LiveConnection.open(guest, board)));
 
-  await vi.waitUntil(() => connections.filter((each) => each.of('bye').length > 0).length === 10);
+  await vi.waitUntil(() => {
+    const refused = connections.filter((each) => each.of('bye').length > 0);
+    // The reason arrives a moment before the end of the connection.
+    return (
+      refused.length === 10 && refused.every(({ socket }) => socket.readyState === socket.CLOSED)
+    );
+  });
   const reasons = connections.flatMap((each) => each.of('bye').map(({ reason }) => reason));
   const stillOpen = connections.filter(({ socket }) => socket.readyState === socket.OPEN);
   expect(reasons).toEqual(Array.from({ length: 10 }, () => 'board_full'));

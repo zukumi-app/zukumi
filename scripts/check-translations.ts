@@ -1,9 +1,13 @@
 import { globSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
-import { laterAreas, startAreas } from '../apps/web/i18n/areas.ts';
+import { fileURLToPath } from 'node:url';
+import { readTexts } from '../apps/web/build/text-files.ts';
+import { helpArea, laterAreas, startAreas } from '../apps/web/i18n/areas.ts';
 import { languages, sourceLanguage } from '../apps/web/i18n/languages.ts';
 import { pluralForms } from '../apps/web/i18n/plural-forms.ts';
 import { report } from './report.ts';
+import { compareText as compareNames } from '../packages/model/src/kinds/definition.ts';
+import { without } from '../packages/model/src/typed-object.ts';
 
 type Messages = Readonly<Record<string, unknown>>;
 
@@ -15,6 +19,19 @@ export function findUnclearNames(source: Messages): string[] {
       : [`key "${key}" does not name place and meaning`]),
     ...(/\{\s*(\d|\})/.test(String(text)) ? [`placeholder without a name in "${key}"`] : []),
   ]);
+}
+
+/** Lists areas a language lacks, and further ones that no page would ever load. */
+export function findAreaGaps(
+  areas: readonly string[],
+  texts: Readonly<Record<string, unknown>>,
+  language: string,
+): string[] {
+  const found = Object.keys(texts);
+  return [
+    ...areas.filter((area) => !found.includes(area)).map((area) => `missing area "${area}"`),
+    ...found.filter((area) => !areas.includes(area)).map((area) => `surplus area "${area}"`),
+  ].map((finding) => `${language}: ${finding}`);
 }
 
 /** Compares a table with the source table: keys, placeholders and plural forms. */
@@ -46,14 +63,14 @@ function compareText(key: string, source: unknown, text: unknown, language: stri
 
 function placeholders(text: string): string {
   const names = [...text.matchAll(/\{\s*([^}\s]+)\s*\}/g)].map((match) => match[1]);
-  return [...new Set(names)].sort().join();
+  return [...new Set(names)].sort((a = '', b = '') => compareNames(a, b)).join();
 }
 
-function flatten(messages: Messages, prefix = ''): Map<string, unknown> {
+function flatten(messages: object, prefix = ''): Map<string, unknown> {
   return new Map(
-    Object.entries(messages).flatMap(([key, value]) =>
+    Object.entries(messages).flatMap(([key, value]: [string, unknown]) =>
       typeof value === 'object' && value !== null
-        ? [...flatten(value as Messages, `${prefix}${key}.`)]
+        ? [...flatten(value, `${prefix}${key}.`)]
         : [[`${prefix}${key}`, value] as const],
     ),
   );
@@ -179,36 +196,31 @@ function namesIn(list = ''): string[] {
 
 const web = new URL('../apps/web/', import.meta.url);
 
-function readTable(path: string): Messages {
-  return JSON.parse(readFileSync(new URL(path, web), 'utf8')) as Messages;
-}
-
 if (import.meta.main) {
-  const areas = [...startAreas, ...laterAreas];
-  const tablesOf = (language: string) =>
-    Object.fromEntries(
-      areas.map((area) => [area, readTable(`i18n/locales/${language}/${area}.json`)]),
-    );
-  const source = tablesOf(sourceLanguage);
-  const help = readTable(`app/help/texts/${sourceLanguage}.json`);
+  const areas = [...startAreas, ...laterAreas, helpArea];
+  const textsOf = (language: string): Readonly<Record<string, Messages>> =>
+    readTexts(fileURLToPath(new URL(`i18n/locales/${language}.json`, web)));
+  const source = textsOf(sourceLanguage);
+  // Its lists have numbers for names, and no page looks up its keys.
+  const tables = without(source, helpArea);
   const sources = Object.fromEntries(
     globSync('**/*.{ts,vue}', { cwd: new URL('app/', web) })
       .filter((path) => !path.endsWith('.test.ts'))
       .map((path) => [path, readFileSync(new URL(`app/${path}`, web), 'utf8')]),
   );
   report('Translations', [
-    ...Object.values(source).flatMap(findUnclearNames),
-    ...findRepeatedKeys(source),
+    ...Object.values(tables).flatMap(findUnclearNames),
+    ...findRepeatedKeys(tables),
     ...languages.flatMap(({ code }) => {
-      const tables = tablesOf(code);
+      const texts = textsOf(code);
       return [
+        ...findAreaGaps(areas, texts, code),
         ...areas.flatMap((area) =>
-          findTranslationGaps(source[area] ?? {}, tables[area] ?? {}, code),
+          findTranslationGaps(source[area] ?? {}, texts[area] ?? {}, code),
         ),
-        ...findTranslationGaps(help, readTable(`app/help/texts/${code}.json`), code),
       ];
     }),
-    ...findUnloadedTexts(sources, source),
+    ...findUnloadedTexts(sources, tables),
     ...findFixedLanguages(
       sources,
       languages.map(({ code }) => code).filter((code) => code !== sourceLanguage),

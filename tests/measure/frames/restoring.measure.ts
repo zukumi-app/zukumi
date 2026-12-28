@@ -30,8 +30,8 @@ test('ZFL-15 AK1: the reference board after the graphics context is lost', async
   await quiet(page);
 
   const lostAt = await page.evaluate(() => {
-    const canvas = [...document.querySelectorAll('canvas')].find((element) =>
-      element.getContext('webgl2'),
+    const canvas = [...document.querySelectorAll('canvas')].find(
+      (element) => element.getContext('webgl2') !== null,
     );
     window.drawn = [];
     const at = performance.now();

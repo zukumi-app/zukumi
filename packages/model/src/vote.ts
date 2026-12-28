@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { idSchema, lineSchema, type Id } from './base.ts';
 import { limits } from './limits.ts';
-import { type BoardObject } from './objects.ts';
+import type { BoardObject } from './objects.ts';
 import { timeBoxSchema } from './time-box.ts';
 
 const votesSchema = z.int().min(1).max(limits.votesPerPerson);
@@ -13,6 +13,7 @@ export const voteRulesSchema = z.strictObject({
   perObject: votesSchema,
   guestsMayVote: z.boolean(),
 });
+
 export type VoteRules = z.infer<typeof voteRulesSchema>;
 
 /** Only about objects that still exist, most votes first. */
@@ -20,6 +21,7 @@ const voteResultSchema = z.object({
   ranking: z.array(z.object({ object: idSchema, votes: z.int().min(1) })),
   voters: z.int().min(0),
 });
+
 export type VoteResult = z.infer<typeof voteResultSchema>;
 
 export const voteInfoSchema = z.object({
@@ -31,23 +33,8 @@ export const voteInfoSchema = z.object({
   /** `null` until the vote is closed. */
   result: voteResultSchema.nullable(),
 });
+
 export type VoteInfo = z.infer<typeof voteInfoSchema>;
-
-export const voteStartSchema = voteRulesSchema
-  .extend({
-    frame: idSchema.nullable(),
-    durationMs: z.int().min(limits.shortestTimerMs).max(limits.longestTimerMs).nullable(),
-    /** For votes that go on without a moderator, for some days at most. */
-    endsAt: z.iso.datetime().nullable(),
-  })
-  .refine(({ durationMs, endsAt }) => durationMs === null || endsAt === null);
-export type VoteStart = z.infer<typeof voteStartSchema>;
-
-/** The new number of votes, so that a repeated request changes nothing. */
-export const voteChoiceSchema = z.strictObject({
-  votes: z.int().min(0).max(limits.votesPerPerson),
-});
-export type VoteChoice = z.infer<typeof voteChoiceSchema>;
 
 /** Nobody but the person ever gets them. */
 export const ownVotesSchema = z.object({
@@ -57,6 +44,7 @@ export const ownVotesSchema = z.object({
   /** Has given all votes or said so. */
   isDone: z.boolean(),
 });
+
 export type OwnVotes = z.infer<typeof ownVotesSchema>;
 
 export const voteServerMessages = [

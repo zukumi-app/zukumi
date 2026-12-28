@@ -1,4 +1,4 @@
-import { idSchema, type BoardObject, type Id } from '@zukumi/model';
+import { idSchema, type BoardObject, type Id, without } from '@zukumi/model';
 import { z } from 'zod';
 
 const begunSchema = z.array(
@@ -14,8 +14,8 @@ export type BegunText = z.infer<typeof begunSchema>[number];
 
 /** Where first characters survive a reload that comes before the full field. */
 export interface BegunStorage {
-  read(): readonly BegunText[];
-  write(texts: readonly BegunText[]): void;
+  read: () => readonly BegunText[];
+  write: (texts: readonly BegunText[]) => void;
 }
 
 /** Belongs to the tab alone and goes with it. */
@@ -43,6 +43,6 @@ export function begunInTab(person: Id, board: Id): BegunStorage {
 
 export function draftOf({ kind, props }: BoardObject): NonNullable<BegunText['draft']> {
   // The server names the author.
-  const { author: _author, ...own } = { author: null, ...props };
+  const own = without({ author: null, ...props }, 'author');
   return { kind, props: own };
 }

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { type ConnectorEnd } from '../kinds/connector.ts';
+import type { ConnectorEnd } from '../kinds/connector.ts';
 import { withText } from '../object-changes.ts';
-import { type BoardObject, type ObjectOf } from '../objects.ts';
+import type { BoardObject, ObjectOf } from '../objects.ts';
 import { noteObject, objectOf, richText, shapeObject, testId } from '../test-support/factories.ts';
 import { connectorEnds, movedBy, objectRect, outerRect, type Lookup } from './object-geometry.ts';
 
@@ -12,7 +12,9 @@ function to(object: string | null, end: Partial<ConnectorEnd> = {}): ConnectorEn
 }
 
 function connector(start: ConnectorEnd, end: ConnectorEnd): ObjectOf<'connector'> {
-  return objectOf('connector', line, { start, end }) as ObjectOf<'connector'>;
+  const object = objectOf('connector', line, { start, end });
+  if (object.kind !== 'connector') throw new Error('unreachable');
+  return object;
 }
 
 function among(...objects: BoardObject[]): Lookup {

@@ -1,5 +1,5 @@
 import { tokens } from '@zukumi/design';
-import { type Point, type Rect } from '../base.ts';
+import type { Point, Rect } from '../base.ts';
 
 export interface Size {
   readonly width: number;

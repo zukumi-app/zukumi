@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { accessInvitationSchema, type Id, type InvitedPerson, type Right } from '@zukumi/model';
+import type { Id, Right } from '@zukumi/model';
+import { accessInvitationSchema, type InvitedPerson } from '@zukumi/model/service';
 import { failureCode } from '~/api/request';
+import { useProblem } from '~/notice/use-problem';
 import { inviteToBoard } from './routes';
 import { invitedRights } from './access';
 import { useInvitationProblem } from './use-invitation-problem';
@@ -13,7 +15,9 @@ const text = useText();
 const problemText = useInvitationProblem();
 const email = shallowRef('');
 const right = shallowRef<Exclude<Right, 'none'>>('edit');
-const problem = shallowRef<unknown>(null);
+const explain = (error: unknown): string =>
+  failureCode(error) === 'unknown_person' ? text('share.email.unknown') : problemText(error);
+const { problem, tell } = useProblem(explain);
 const isInvalid = shallowRef(false);
 const isBusy = shallowRef(false);
 
@@ -22,10 +26,7 @@ const rightItems = computed(() =>
 );
 const finding = computed(() => {
   if (isInvalid.value) return text('share.email.invalid');
-  if (problem.value === null) return undefined;
-  return failureCode(problem.value) === 'unknown_person'
-    ? text('share.email.unknown')
-    : problemText(problem.value);
+  return problem.value === null ? undefined : explain(problem.value);
 });
 
 async function invite(): Promise<void> {
@@ -42,7 +43,7 @@ async function invite(): Promise<void> {
     emit('invited', await inviteToBoard(board, data));
     email.value = '';
   } catch (error) {
-    problem.value = error;
+    tell(error);
   } finally {
     isBusy.value = false;
   }
@@ -54,7 +55,7 @@ async function invite(): Promise<void> {
     <UFormField
       :label="text('share.email.label')"
       :help="text('share.email.hint')"
-      :error="finding"
+      v-bind="finding === undefined ? {} : { error: finding }"
     >
       <UInput
         v-model="email"
@@ -65,6 +66,9 @@ async function invite(): Promise<void> {
         class="w-full"
       />
     </UFormField>
+    <p role="status" class="empty:sr-only">
+      <span v-if="isBusy" class="late">{{ text('share.email.inviting') }}</span>
+    </p>
     <!-- Outside of the field, whose finding is only about the address. -->
     <div v-if="email !== ''" class="flex flex-wrap gap-2">
       <USelect

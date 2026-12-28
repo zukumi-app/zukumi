@@ -4,8 +4,9 @@ import {
   type LinkRight,
   type Notification,
   type NotificationKind,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import RequestAnswer from '~/access/RequestAnswer.vue';
+import LoadProblem from '~/look/LoadProblem.vue';
 import { showNotice } from '~/notice/notices';
 import { usePersonName } from '~/people/use-person-name';
 import { currentMe } from '~/session/session';
@@ -71,14 +72,11 @@ void load();
 </script>
 
 <template>
-  <USlideover :open="true" :title="text('notifications.title')" @update:open="emit('close')">
+  <USlideover open :title="text('notifications.title')" @update:open="emit('close')">
     <template #body>
       <div class="flex flex-col gap-6">
-        <div v-if="problem" role="alert" class="flex flex-col items-start gap-3">
-          <p>{{ problemText(problem) }}</p>
-          <UButton color="neutral" variant="outline" :label="text('common.retry')" @click="load" />
-        </div>
-        <p v-else-if="items === null" role="status" class="late">
+        <LoadProblem v-if="problem" :reason="problemText(problem)" @retry="load" />
+        <p v-else-if="items === null" role="status" class="late text-ink-soft">
           {{ text('notifications.loading') }}
         </p>
         <p v-else-if="items.length === 0" class="text-ink-soft">

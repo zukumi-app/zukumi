@@ -12,6 +12,8 @@ import {
 import { selectOption } from '../fixtures.ts';
 import { createBoard, test, type DemoKey } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { answerOf } from '../answers.ts';
+import { isRecord, isText, listOf } from '../../../scripts/json.ts';
 
 type SignIn = (person: DemoKey) => Promise<ReturnType<Page['context']>>;
 
@@ -45,10 +47,14 @@ async function frameNote(page: Page): Promise<void> {
   await page.keyboard.press('Escape');
 }
 
+const isTemplate = (value: unknown): value is { readonly id: string; readonly name: string } =>
+  isRecord(value) && isText(value['id']) && isText(value['name']);
+
 /** Nobody else shall find the templates of these tests, which are all named after their board. */
 async function deleteTemplates(page: Page): Promise<void> {
   const answer = await page.request.get('/api/own-templates');
-  const { items } = (await answer.json()) as { items: { id: string; name: string }[] };
+  const { items } = await answerOf(answer, isRecord);
+  if (!listOf(isTemplate)(items)) throw new Error('There is no list of templates');
   const headers = { origin: new URL(page.url()).origin };
   for (const { id, name } of items) {
     if (name === 'Fresh') await page.request.delete(`/api/own-templates/${id}`, { headers });

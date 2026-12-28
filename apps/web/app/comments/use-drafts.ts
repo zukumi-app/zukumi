@@ -1,4 +1,5 @@
-import type { Id, Thread } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { Thread } from '@zukumi/model/service';
 import { shallowRef, type Ref } from 'vue';
 import { emptyDraft, joinDrafts, type CommentDraft } from './comment-draft';
 import type { DraftStorage } from './draft-storage';
@@ -12,9 +13,9 @@ export interface Drafts {
   /** By thread for replies, by comment for changes. */
   readonly all: Readonly<Ref<ReadonlyMap<string, CommentDraft>>>;
   /** `null` forgets the text. */
-  keep(key: string, draft: CommentDraft | null): void;
+  keep: (key: string, draft: CommentDraft | null) => void;
   /** Moves texts whose thread or comment is gone into the next new comment. Answers whether any was. */
-  rescue(threads: ReadonlyMap<Id, Thread>): boolean;
+  rescue: (threads: ReadonlyMap<Id, Thread>) => boolean;
 }
 
 export function useDrafts(storage: DraftStorage): Drafts {

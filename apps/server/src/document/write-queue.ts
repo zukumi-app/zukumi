@@ -1,9 +1,15 @@
-import { limits, type Id, type Seq, type Transaction, type TransactionResult } from '@zukumi/model';
+import {
+  limits,
+  type Id,
+  type Seq,
+  type SentTransaction,
+  type TransactionResult,
+} from '@zukumi/model';
 import type { AppliedSubmissions, Submission } from './apply-submissions.ts';
 
 interface Waiting {
   readonly actor: Id;
-  readonly transactions: readonly Transaction[];
+  readonly transactions: readonly SentTransaction[];
   /** One for each transaction that is done. */
   readonly results: TransactionResult[];
   chain: ReadonlyMap<string, Seq>;
@@ -16,7 +22,7 @@ interface Waiting {
  * may end in the middle of a submission and take only a part of what it was given.
  */
 export class WriteQueue {
-  private waiting: Waiting[] = [];
+  private readonly waiting: Waiting[] = [];
   /** After a refusal, single transactions show which of them the database does not take. */
   private singleSteps = 0;
 
@@ -24,7 +30,7 @@ export class WriteQueue {
     return this.waiting.length === 0;
   }
 
-  add(actor: Id, transactions: readonly Transaction[]): Promise<TransactionResult[]> {
+  add(actor: Id, transactions: readonly SentTransaction[]): Promise<TransactionResult[]> {
     return new Promise((resolve, reject) => {
       this.waiting.push({ actor, transactions, results: [], chain: new Map(), resolve, reject });
     });

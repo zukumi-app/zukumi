@@ -26,8 +26,7 @@ import type { View } from './camera/view.ts';
 import type { Apart } from './scene/open-scene.ts';
 import type { Figure } from './kinds/kind-view.ts';
 import type { TableGrid } from './kinds/table.ts';
-import type { TextLine } from './text/index.ts';
-import type { Hyphenate } from './text/index.ts';
+import type { Hyphenate, TextLine } from './text/index.ts';
 
 /** Kinds that come into being with a tool. Stacks and figures come from other objects and people. */
 export type ToolKind = Exclude<CreatableKind, 'stack' | 'person_figure'>;
@@ -43,13 +42,13 @@ export type Tool = 'select' | 'hand' | 'comment' | 'eraser' | 'room' | 'laser' |
 export interface EngineLabels {
   /** Name and short instruction of the canvas for screen readers. */
   readonly canvas: string;
-  describe(object: BoardObject): string;
+  describe: (object: BoardObject) => string;
   /** Name of a person in charge as it stands at the foot of an object. Null while nobody knows it. */
-  personName?(account: Id): string | null;
+  personName?: (account: Id) => string | null;
   /** The whole name, shown when the pointer rests on the short one. */
-  fullName?(account: Id): string | null;
+  fullName?: (account: Id) => string | null;
   /** Said when only a part of the visible objects is listed. */
-  total(count: number): string;
+  total: (count: number) => string;
 }
 
 /**
@@ -123,11 +122,11 @@ export interface EngineOptions extends EngineSettings {
   readonly loadMedia: (media: Id) => Promise<ImageBitmap>;
   /** How to load what is not there from the start, for whoever offers to try again. */
   readonly load?: <Part>(load: () => Promise<Part>) => Promise<Part>;
-  newId(): Id;
+  newId: () => Id;
   /** Called within the input event. */
-  onIntent(intent: Intent): void;
+  onIntent: (intent: Intent) => void;
   /** Called only if something has changed: once per frame, and at once when the selection may be another one. */
-  onState(state: EngineState): void;
+  onState: (state: EngineState) => void;
 }
 
 export type Command =
@@ -293,21 +292,21 @@ export interface EngineState {
 
 export interface CameraControl {
   readonly view: View;
-  jumpTo(view: View): void;
-  zoomBy(factor: number, anchor?: Point): void;
-  resetZoom(): void;
-  show(target: 'all' | 'selection' | readonly Id[]): void;
+  jumpTo: (view: View) => void;
+  zoomBy: (factor: number, anchor?: Point) => void;
+  resetZoom: () => void;
+  show: (target: 'all' | 'selection' | readonly Id[]) => void;
   /** Shows an object as large as it fits between the covered parts, for example a slide. */
-  fill(object: Id): void;
+  fill: (object: Id) => void;
   /**
    * An object, or an area in board units. `above` is the room the page needs over it for something of
    * its own, in CSS pixels.
    */
-  ensureVisible(target: Id | Rect, above?: number): void;
+  ensureVisible: (target: Id | Rect, above?: number) => void;
   /** Moves only as far as needed to show all of them, and zooms out only if they need more room. */
-  include(ids: readonly Id[], above?: number): void;
+  include: (ids: readonly Id[], above?: number) => void;
   /** Moves only as far as needed, and comes closer only if the hit would be too small to read. */
-  showHit(hit: SearchHit): void;
+  showHit: (hit: SearchHit) => void;
 }
 
 /** Everything a writing field needs to lie exactly over the drawn text. */
@@ -333,13 +332,13 @@ export interface TextFrame {
 export interface WritingSession {
   readonly frame: TextFrame;
   /** Not to be called while an input method composes. */
-  setContent(content: RichText): TextFrame;
+  setContent: (content: RichText) => TextFrame;
   /** Told when the camera or the object has moved. Returns how to stop. */
-  onFrame(listener: (frame: TextFrame) => void): () => void;
+  onFrame: (listener: (frame: TextFrame) => void) => () => void;
   /** The first character has arrived in a field that was waiting. */
-  start(): void;
+  start: () => void;
   /** The canvas draws the text again. */
-  end(): void;
+  end: () => void;
 }
 
 /** Room between objects that is being made or closed, without a pointer. */
@@ -349,20 +348,20 @@ export interface RoomSession {
   readonly most: number;
   /** Objects that stay although they lie beyond the line. */
   readonly held: number;
-  widen(distance: number): void;
-  finish(): void;
-  cancel(): void;
+  widen: (distance: number) => void;
+  finish: () => void;
+  cancel: () => void;
 }
 
 /** The selection as a grid that somebody is choosing. The objects themselves show it. */
 export interface GridSession {
   readonly columns: number;
   /** One column more or less, as far as there is room for it. */
-  step(by: 1 | -1): void;
+  step: (by: 1 | -1) => void;
   /** As many columns as come closest to a selection this much wider than it was. CSS pixels. */
-  widen(by: number): void;
-  finish(): void;
-  cancel(): void;
+  widen: (by: number) => void;
+  finish: () => void;
+  cancel: () => void;
 }
 
 /** A sign that people can press, at the upper right corner of an object or at a point. */
@@ -396,80 +395,91 @@ export interface ArrangePlan {
 }
 
 export interface Engine {
-  setDocument(view: DocumentView): void;
-  invalidate(ids: ReadonlySet<Id>): void;
+  setDocument: (view: DocumentView) => void;
+  invalidate: (ids: ReadonlySet<Id>) => void;
   /** Drawn and listed, but not part of the document. */
-  setDraft(object: BoardObject | null): void;
+  setDraft: (object: BoardObject | null) => void;
   /**
    * Shows new objects, or known ones at another place, until the person confirms or gives up. They
    * are drawn at half opacity and can neither be hit nor listed. An empty list ends it.
    */
-  setPreview(objects: readonly BoardObject[]): void;
-  update(settings: Partial<EngineSettings>): void;
-  setPeople(people: readonly PresentPerson[]): void;
-  setPins(pins: readonly Pin[]): void;
-  setBadges(badges: readonly Badge[]): void;
+  setPreview: (objects: readonly BoardObject[]) => void;
+  update: (settings: Partial<EngineSettings>) => void;
+  setPeople: (people: readonly PresentPerson[]) => void;
+  setPins: (pins: readonly Pin[]) => void;
+  setBadges: (badges: readonly Badge[]) => void;
   /** Frames what a search has found, and the hit with the given index more strongly. */
-  highlight(hits: readonly SearchHit[], current: number): void;
+  highlight: (hits: readonly SearchHit[], current: number) => void;
   /** All objects from top to bottom, what a frame holds directly after the frame. With a slide only those on it. */
-  readingOrder(): readonly Id[];
+  readingOrder: () => readonly Id[];
   /** Covered parts of the canvas in CSS pixels. */
-  setObstacles(rects: readonly Rect[]): void;
-  setTool(tool: Tool, keep: boolean): void;
-  select(ids: readonly Id[]): void;
+  setObstacles: (rects: readonly Rect[]) => void;
+  setTool: (tool: Tool, keep: boolean) => void;
+  select: (ids: readonly Id[]) => void;
   /** False if the focus is already at the last object that way. Then the key is the browser's. */
-  run(command: Command): boolean;
+  run: (command: Command) => boolean;
   /** Continues a drag that began in the toolbar. The event is the one that passed the threshold. */
-  beginPlacing(template: ObjectTemplate, event: PointerEvent): void;
+  beginPlacing: (template: ObjectTemplate, event: PointerEvent) => void;
   /**
    * Pushes aside what lies to the right of the selection or below it. Without a selection the middle
    * of the view counts. The board shows it until the person confirms or gives up. Any other gesture
-   * on the canvas gives up as well, and then the state no longer names it as the gesture.
+   * on the canvas gives up as well, and then the state no longer names it as the gesture. Null until
+   * the code for it has loaded, which begins with the document.
    */
-  makeRoom(axis: 'x' | 'y'): RoomSession;
+  makeRoom: (axis: 'x' | 'y') => RoomSession | null;
+  /** Calls back once the code for commands has loaded, at once if it is there. */
+  afterLoading: (act: () => void) => void;
   /**
    * Puts the selection into the grid that is most like its present shape. Nothing is saved before the
    * end. Null if fewer than two things are free. Another gesture on the canvas gives up as well.
    */
-  formGrid(): GridSession | null;
+  formGrid: () => GridSession | null;
   /** Leads a connector from an object to the next click, or to the object in focus on `open_focused`. */
-  startConnecting(from: Id): void;
+  startConnecting: (from: Id) => void;
   /** The objects in rows and columns. Nothing changes before someone commits the operations. */
-  arrangeAsGrid(ids: readonly Id[], options: GridOptions): ArrangePlan;
+  arrangeAsGrid: (ids: readonly Id[], options: GridOptions) => ArrangePlan;
   /**
    * The topmost object of these kinds at a point, for something dragged onto the board from outside.
    * It takes CSS pixels within the host and returns board units.
    */
-  dropTargetAt(at: Point, kinds: readonly ObjectKind[]): { object: Id | null; at: Point };
+  dropTargetAt: (at: Point, kinds: readonly ObjectKind[]) => { object: Id | null; at: Point };
   /** Frames an object until the next call, null for none. */
-  markTarget(object: Id | null): void;
-  nextNotePlace(from: Id, direction: 'right' | 'below'): Point;
+  markTarget: (object: Id | null) => void;
+  nextNotePlace: (from: Id, direction: 'right' | 'below') => Point;
   /** A new object keeps clear of everything, as far as others may know about it. */
-  freePlace(size: { width: number; height: number }, kind?: ObjectKind): Point;
+  freePlace: (size: { width: number; height: number }, kind?: ObjectKind) => Point;
   /** The same for new frames. They keep clear of others, which are there to be filled. */
-  freePlaceForFrames(size: { width: number; height: number }): Point;
+  freePlaceForFrames: (size: { width: number; height: number }) => Point;
   /** How large an object would be with its texts, also one that is not on the board yet. */
-  sizeOf(object: BoardObject): { readonly width: number; readonly height: number };
+  sizeOf: (object: BoardObject) => { readonly width: number; readonly height: number };
   /** Free places for a block of equal objects, row by row. */
-  gridPlaces(size: { width: number; height: number }, count: number, kind?: ObjectKind): Point[];
+  gridPlaces: (
+    size: { width: number; height: number },
+    count: number,
+    kind?: ObjectKind,
+  ) => Point[];
   /** Board units. */
-  bounds(id: Id): Rect | null;
+  bounds: (id: Id) => Rect | null;
   /** How far badges stand out below an object, in board units. */
-  badgeReach(id: Id): number;
+  badgeReach: (id: Id) => number;
   /** Measured tracks relative to the table in board units, including rows enlarged by text. */
-  tableGrid(id: Id): TableGrid | null;
+  tableGrid: (id: Id) => TableGrid | null;
   /** Where the first card of a kanban board begins, from its upper edge in board units. */
-  cardsTop(kanban: Id): number | null;
+  cardsTop: (kanban: Id) => number | null;
   /** The middle of a connector in board units, as large as its label. Null for everything else. */
-  middleOf(connector: Id): Rect | null;
+  middleOf: (connector: Id) => Rect | null;
   /** Draws the whole board on a canvas of the page, which also moves the view. Returns how to stop. */
-  attachMinimap(canvas: HTMLCanvasElement): () => void;
+  attachMinimap: (canvas: HTMLCanvasElement) => () => void;
   readonly camera: CameraControl;
   /**
    * Lets a field in the document show the text. While the field only waits for the first character,
    * the object keeps its handles and everything else a selected object has.
    */
-  beginWriting(object: Id, field: string, options?: { readonly waits: boolean }): WritingSession;
-  focus(): void;
-  destroy(): void;
+  beginWriting: (
+    object: Id,
+    field: string,
+    options?: { readonly waits: boolean },
+  ) => WritingSession;
+  focus: () => void;
+  destroy: () => void;
 }

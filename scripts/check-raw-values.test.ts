@@ -13,7 +13,7 @@ it.each([
   expect(findings[0]).toContain('a.vue:2');
 });
 
-it.each(['color: var(--sr-color-ink);', 'href="#decade-list"', "import x from '#imports';"])(
+it.each(['color: var(--zk-color-ink);', 'href="#decade-list"', "import x from '#imports';"])(
   'with "%s" should report nothing',
   (line) => {
     expect(findRawColors('a.vue', line)).toEqual([]);

@@ -3,16 +3,15 @@ import BarButton from '~/look/BarButton.vue';
 import { resumeWriting } from './resume-writing';
 
 /** Button of the bar that opens a small panel with choices, on the side away from the objects. */
-const {
-  label,
-  side,
-  description = undefined,
-} = defineProps<{
-  label: string;
-  side: 'top' | 'bottom';
-  description?: string;
-}>();
-defineSlots<{ button(): unknown; default(props: { close: () => void }): unknown }>();
+withDefaults(
+  defineProps<{
+    label: string;
+    side: 'top' | 'bottom';
+    description?: string | undefined;
+  }>(),
+  { description: undefined },
+);
+defineSlots<{ button: () => unknown; default: (props: { close: () => void }) => unknown }>();
 const isOpen = shallowRef(false);
 const resume = inject(resumeWriting, () => undefined);
 /** With the keyboard the focus goes back to the button instead. */

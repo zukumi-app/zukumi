@@ -22,6 +22,22 @@ async function openNote(context: BrowserContext, baseURL?: string): Promise<[Pag
   return [page, board];
 }
 
+/** Where the words of an item stand in the open field. */
+async function wordsBox(page: Page, text: string) {
+  const box = await writingField(page).locator('.run').getByText(text).boundingBox();
+  if (box === null) throw new Error('The item is not visible');
+  return box;
+}
+
+/** The saved items of the only list, and whether they are done. */
+async function itemsOn(page: Page, board: string): Promise<unknown[][]> {
+  const lines = await savedLines(page, board);
+  return lines.map(({ attrs, content = [] }) => [
+    content.map(({ text }) => text).join(''),
+    attrs?.['checked'],
+  ]);
+}
+
 if (needsServer) {
   test('OBJ-01 AK3: with words marked should make them bold by key and by button', async ({
     signIn,
@@ -89,7 +105,7 @@ if (needsServer) {
     const box = [words.x - words.height * 0.67, words.y + words.height / 2] as const;
     await page.keyboard.press('Escape');
     await expect(writingField(page)).toHaveCount(0);
-    const isTicked = async () => (await savedLines(page, board))[0]?.attrs?.checked;
+    const isTicked = async () => (await savedLines(page, board))[0]?.attrs?.['checked'];
     await expect.poll(isTicked).toBe(false);
 
     await page.mouse.click(...box);
@@ -111,18 +127,12 @@ if (needsServer) {
     await page.keyboard.type('[] Milk');
     await page.keyboard.press('Enter');
     await page.keyboard.type('Eggs');
-    const words = await writingField(page).locator('.run').getByText('Eggs').boundingBox();
-    if (words === null) throw new Error('The item is not visible');
+    const words = await wordsBox(page, 'Eggs');
     const box = [words.x - words.height * 0.67, words.y + words.height / 2] as const;
-    const firstLine = await writingField(page).locator('.run').getByText('Milk').boundingBox();
-    if (firstLine === null) throw new Error('The item is not visible');
+    const firstLine = await wordsBox(page, 'Milk');
     await page.keyboard.press('Escape');
     await expect(writingField(page)).toHaveCount(0);
-    const items = async () =>
-      (await savedLines(page, board)).map(({ attrs, content = [] }) => [
-        content.map(({ text }) => text).join(''),
-        attrs?.checked,
-      ]);
+    const items = () => itemsOn(page, board);
     // Shows that the pointer really is on the box of the second item.
     await page.mouse.click(...box);
     await expect.poll(items).toEqual([
@@ -138,8 +148,7 @@ if (needsServer) {
     await clickObject(other, /Milk/);
     await other.keyboard.press('Enter');
     await expect(writingField(other)).toBeFocused();
-    const first = await writingField(other).locator('.run').getByText('Milk').boundingBox();
-    if (first === null) throw new Error('The item is not visible');
+    const first = await wordsBox(other, 'Milk');
     await other.mouse.click(first.x + 1, first.y + first.height / 2);
 
     await page.mouse.down();

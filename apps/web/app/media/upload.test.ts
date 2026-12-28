@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi, type Mock } from 'vitest';
 import { actFor } from '../api/request';
 import { uploadPicture } from './upload';
 
@@ -33,7 +33,13 @@ class FakeCall {
   }
 }
 
-function start() {
+interface Started {
+  readonly upload: ReturnType<typeof uploadPicture>;
+  readonly onProgress: Mock<(share: number) => void>;
+  readonly stop: AbortController;
+}
+
+function start(): Started {
   const onProgress = vi.fn<(share: number) => void>();
   const stop = new AbortController();
   const upload = uploadPicture(board, media, blob, { onProgress, signal: stop.signal });

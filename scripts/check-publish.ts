@@ -11,10 +11,12 @@ import {
   parseExceptions,
   parseWords,
   saysNone,
+  shownName,
   type Finding,
   type PublishedCommit,
   type PublishedFile,
   type Signature,
+  type Signing,
 } from './publish-rules.ts';
 import { report } from './report.ts';
 
@@ -109,6 +111,10 @@ const modes = {
 } as const;
 type Mode = keyof typeof modes;
 
+function isMode(word: string): word is Mode {
+  return Object.hasOwn(modes, word);
+}
+
 interface Entry {
   readonly mode: string;
   readonly path: string;
@@ -184,8 +190,9 @@ function currentCommit(): string[] {
 function filesHere(): PublishedFile[] {
   return gitList('ls-files', '-z', '--cached', '--others', '--exclude-standard').flatMap((path) => {
     const found = lstatSync(path, { throwIfNoEntry: false });
-    if (found?.isSymbolicLink()) return [{ path, content: Buffer.from(readlinkSync(path)) }];
-    return found?.isFile() ? [{ path, content: readFileSync(path) }] : [];
+    if (found?.isSymbolicLink() === true)
+      return [{ path, content: Buffer.from(readlinkSync(path)) }];
+    return found?.isFile() === true ? [{ path, content: readFileSync(path) }] : [];
   });
 }
 
@@ -234,7 +241,7 @@ function reachable(objects: readonly string[], known: readonly string[]) {
 }
 
 function describe({ path, line, problem, mark }: Finding): string {
-  return `${path}${line === undefined ? '' : `:${String(line)}`} ${problem} (mark ${mark})`;
+  return `${shownName(path)}${line === undefined ? '' : `:${String(line)}`} ${problem} (mark ${mark})`;
 }
 
 /** What a hook asks for. Once something is public, nobody can take it back. */
@@ -257,41 +264,54 @@ function readWords(mode: Mode): RegExp[] {
   return [];
 }
 
-function run(mode: Mode): void {
-  const words = readWords(mode);
-  const key = ownKey();
-  // Whoever signs here has to name the key first. Later, the key may be known to nobody.
-  const signing = { ownKey: key, isKnown: key !== undefined || isBeforePublishing(mode) };
-  const { files, commits = [], oldPaths = [], refs = [], idleHooks = [] } = modes[mode]();
-  const findings = [
+/** On the way there it is enough to know about it. Nobody can publish without passing the others. */
+function notesFor(
+  mode: Mode,
+  { idle, isUnsure }: { readonly idle: readonly string[]; readonly isUnsure: boolean },
+): string[] {
+  const unsure = isUnsure
+    ? ['nobody compared the keys of signatures, because none is set here']
+    : [];
+  if (mode !== 'files') return unsure;
+  const isOff =
+    setting('--get', 'core.hooksPath') !== '.githooks' && process.env['CI'] === undefined;
+  return [...idle, ...(isOff ? ['the hooks are off, "pnpm hooks" turns them on'] : []), ...unsure];
+}
+
+function findIn(published: Published, words: readonly RegExp[], signing: Signing): Finding[] {
+  const { files, commits = [], oldPaths = [], refs = [] } = published;
+  return [
     ...files.flatMap((file) => findInFile(file, words)),
     ...oldPaths.flatMap((path) => findInName(path, words)),
     ...commits.flatMap((commit) => findInCommit(commit, words, signing)),
     ...refs.flatMap((ref) => findInText(ref, ref, words)),
   ];
+}
+
+function run(mode: Mode): void {
+  const words = readWords(mode);
+  const key = ownKey();
+  // Whoever signs here has to name the key first. Later, the key may be known to nobody.
+  const signing = { ownKey: key, isKnown: key !== undefined || isBeforePublishing(mode) };
+  const published = modes[mode]();
   const { open, hints, allowed, unused } = judge(
-    findings,
+    findIn(published, words, signing),
     parseExceptions(readFileSync(exceptionsFile, 'utf8')),
   );
-  for (const { path, problem } of hints) process.stdout.write(`  hint: ${path} ${problem}\n`);
+  for (const { path, problem } of hints)
+    process.stdout.write(`  hint: ${shownName(path)} ${problem}\n`);
   for (const { path, problem, reason } of allowed) {
-    process.stdout.write(`  allowed: ${path} ${problem}, because: ${reason}\n`);
+    process.stdout.write(`  allowed: ${shownName(path)} ${problem}, because: ${reason}\n`);
   }
-  const idle = [...new Set(idleHooks)].map(
+  const idle = [...new Set(published.idleHooks)].map(
     (path) => `${path} is not executable, so git ignores it`,
   );
-  const isOff = setting('--get', 'core.hooksPath') !== '.githooks' && process.env.CI === undefined;
-  const notes = [
-    // On the way there it is enough to know about it. Nobody can publish without passing the others.
-    ...(mode === 'files' ? idle : []),
-    ...(mode === 'files' && isOff ? ['the hooks are off, "pnpm hooks" turns them on'] : []),
-    ...(signing.isKnown || commits.length === 0
-      ? []
-      : ['nobody compared the keys of signatures, because none is set here']),
-  ];
-  for (const note of notes) process.stdout.write(`  note: ${note}\n`);
+  const isUnsure = !signing.isKnown && (published.commits ?? []).length > 0;
+  for (const note of notesFor(mode, { idle, isUnsure })) {
+    process.stdout.write(`  note: ${note}\n`);
+  }
   // Exceptions for commits and for files that are gone belong to the history.
-  const here = new Set(mode === 'files' ? files.map(({ path }) => path) : []);
+  const here = new Set(mode === 'files' ? published.files.map(({ path }) => path) : []);
   report('Publish', [
     ...open.map(describe),
     ...unused
@@ -305,6 +325,6 @@ function run(mode: Mode): void {
 if (!('main' in import.meta)) throw new Error('This needs the version of Node.js in .nvmrc');
 if (import.meta.main) {
   const mode = process.argv[2] ?? 'files';
-  if (!Object.hasOwn(modes, mode)) throw new Error(`Use one of ${Object.keys(modes).join(', ')}`);
-  run(mode as Mode);
+  if (!isMode(mode)) throw new Error(`Use one of ${Object.keys(modes).join(', ')}`);
+  run(mode);
 }

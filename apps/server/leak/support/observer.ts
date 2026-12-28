@@ -1,5 +1,6 @@
-import { PROTOCOL_VERSION, type Id } from '@zukumi/model';
+import { idSchema, PROTOCOL_VERSION, type Id } from '@zukumi/model';
 import { WebSocket, type RawData } from 'ws';
+import { z } from 'zod';
 import type { Client } from '../../test/support/client.ts';
 import type { Heard } from './traces.ts';
 
@@ -13,6 +14,10 @@ interface Request {
 const ignoredHeaders = new Set(['date', 'x-request-id', 'set-cookie', 'keep-alive', 'connection']);
 
 const patienceMs = 10_000;
+/** Only what an observer has to know to wait for the right message. */
+const messageSchema = z.object({ type: z.string() });
+const workshopSchema = z.object({ state: z.object({ version: z.number() }).optional() });
+const progressSchema = z.object({ round: idSchema.nullish() });
 
 /** Somebody who reads along. Keeps everything as it came, because checking could drop the leak. */
 export class Observer {
@@ -25,11 +30,15 @@ export class Observer {
   /** The round each connection has last heard a report about. */
   private readonly rounds = new Map<WebSocket, Id>();
 
-  constructor(
-    readonly name: string,
-    readonly client: Client,
-    readonly board: Id,
-  ) {}
+  readonly name: string;
+  readonly client: Client;
+  readonly board: Id;
+
+  constructor(name: string, client: Client, board: Id) {
+    this.name = name;
+    this.client = client;
+    this.board = board;
+  }
 
   /** The channel is the route as the server knows it, the path is the one that is asked for. */
   async ask(channel: string, path: string, { body, headers }: Request = {}): Promise<unknown> {
@@ -55,7 +64,8 @@ export class Observer {
       channel,
       text: `${String(response.status)} ${JSON.stringify(kept)} ${text}`,
     });
-    return response.headers.get('content-type')?.includes('json') ? JSON.parse(text) : undefined;
+    const isJson = response.headers.get('content-type')?.includes('json') === true;
+    return isJson ? JSON.parse(text) : undefined;
   }
 
   /** Opens a connection that listens until the end. Resolves once the server has answered. */
@@ -70,13 +80,9 @@ export class Observer {
     const answered = new Promise<void>((resolve, reject) => {
       socket.on('message', (data: RawData) => {
         const text = asText(data);
-        const { type, state, round } = JSON.parse(text) as {
-          type: string;
-          state?: { version: number };
-          round?: Id;
-        };
-        if (type === 'workshop' && state) this.versions.set(socket, state.version);
-        if (type === 'round_progress' && round) this.rounds.set(socket, round);
+        const message: unknown = JSON.parse(text);
+        const { type } = messageSchema.parse(message);
+        this.remember(socket, type, message);
         if (type !== 'alive') this.heard.push({ at: Date.now(), channel: type, text });
         if (until.includes(type)) resolve();
       });
@@ -93,6 +99,17 @@ export class Observer {
     return socket;
   }
 
+  private remember(socket: WebSocket, type: string, message: unknown): void {
+    if (type === 'workshop') {
+      const { state } = workshopSchema.parse(message);
+      if (state !== undefined) this.versions.set(socket, state.version);
+    }
+    if (type === 'round_progress') {
+      const { round = null } = progressSchema.parse(message);
+      if (round !== null) this.rounds.set(socket, round);
+    }
+  }
+
   /** One connection for everything that is sent until the others are closed. */
   async speak(stand: { epoch: Id; seq: number }): Promise<WebSocket> {
     this.speaking ??= await this.connect(stand);
@@ -104,7 +121,9 @@ export class Observer {
     const endsAt = Date.now() + patienceMs;
     while (!this.heard.slice(after).some((each) => each.channel === channel)) {
       if (Date.now() > endsAt) throw new Error(`${this.name} has waited in vain for ${channel}`);
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 5);
+      });
     }
   }
 

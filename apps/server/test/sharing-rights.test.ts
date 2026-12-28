@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { Id, LinkRight } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { meSchema, type LinkRight } from '@zukumi/model/service';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { newNote, transaction } from './support/changes.ts';
 import type { Answer, Client } from './support/client.ts';
@@ -52,8 +53,8 @@ async function arrive(way: Way, token: string): Promise<Client> {
 async function boardWithGuest(): Promise<Omit<Situation, 'client'>> {
   const board = await aylin.createBoard();
   const { link, token } = await createLink(aylin, board, 'view');
-  const { body } = await (await joinedGuest(server.url, token)).request('GET', '/api/me');
-  return { board, link: link.id, guest: (body as { person: { id: Id } }).person.id };
+  const { person } = await (await joinedGuest(server.url, token)).get('/api/me', meSchema);
+  return { board, link: link.id, guest: person.id };
 }
 
 async function throughLink(way: Way, right: LinkRight): Promise<Situation> {
@@ -88,7 +89,8 @@ const requests = {
 type RequestName = keyof typeof requests;
 
 function send({ client, ...situation }: Situation, name: RequestName): Promise<Answer> {
-  const [method, path, body] = (requests[name] as Request)(situation);
+  const request: Request = requests[name];
+  const [method, path, body] = request(situation);
   return client.request(method, `/api/boards/${situation.board}${path}`, {
     headers: { 'if-match': '"1"' },
     ...(body !== undefined && { body }),

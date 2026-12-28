@@ -1,11 +1,12 @@
 import type { PathCommand, Point } from '@zukumi/model';
+import { range } from '../range.ts';
 
 /** A way as people see it: by the distance from its beginning. */
 export interface Course {
   readonly length: number;
-  at(distance: number): Point;
+  at: (distance: number) => Point;
   /** The part between two distances, with its curves unchanged. */
-  between(from: number, to: number): PathCommand[];
+  between: (from: number, to: number) => PathCommand[];
 }
 
 /** Start, control points and end: two points for a line, four for a curve. */
@@ -62,7 +63,7 @@ function piecesOf(way: readonly PathCommand[]): Piece[] {
   for (const command of way) {
     if (command[0] === 'Z') continue;
     const [, ...numbers] = command;
-    const points = Array.from({ length: numbers.length / 2 }, (_, index) => ({
+    const points = range(numbers.length / 2).map((index) => ({
       x: numbers[2 * index] ?? 0,
       y: numbers[2 * index + 1] ?? 0,
     }));

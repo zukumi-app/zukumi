@@ -14,42 +14,48 @@ export const connectionDistance = 20;
 /** Between the object and a button beside the connection point. */
 export const close = 8;
 
+/** The size of a button, and where it may lie. */
+export interface ButtonRoom {
+  readonly size: number;
+  readonly canvas: Size;
+  readonly obstacles: readonly Rect[];
+}
+
 export function placeLineButtons(
   bounds: Rect,
   grid: TableGrid,
-  size: number,
-  canvas: Size,
-  obstacles: readonly Rect[],
+  room: ButtonRoom,
   pointer: Point | null,
 ): LineButton[] {
-  const { x, y, width, height } = bounds;
-  const row = grid.rows.at(-1);
-  const column = grid.columns.at(-1);
-  if (Math.min(width, height) < 2 * size) return [];
+  const { size } = room;
+  if (Math.min(bounds.width, bounds.height) < 2 * size) return [];
+  const between = pointer === null ? null : atDivider(bounds, grid, size, pointer);
+  return [
+    ...atEnd('rows', grid.rows.at(-1)?.id, bounds, room),
+    ...atEnd('columns', grid.columns.at(-1)?.id, bounds, room),
+    ...(between === null ? [] : [between]),
+  ].filter((place) => hasRoom(place, room));
+}
 
-  const half = size / 2;
-  const gap = beyondConnection(size);
-  const isFree = (place: Point) => hasRoom(place, size, canvas, obstacles);
-  const buttons: LineButton[] = [];
-  if (row !== undefined) {
-    const middle = x + width / 2 - half;
-    const beyond = { x: middle, y: y + height + gap };
-    const beside = { x: middle + size + connectionDistance, y: y + height + close };
-    const place = isFree(beyond) ? beyond : beside;
-    buttons.push({ line: 'rows', after: row.id, append: true, ...place });
-  }
-  if (column !== undefined) {
-    const middle = y + height / 2 - half;
-    const beyond = { x: x + width + gap, y: middle };
-    const beside = { x: x + width + close, y: middle + size + connectionDistance };
-    const place = isFree(beyond) ? beyond : beside;
-    buttons.push({ line: 'columns', after: column.id, append: true, ...place });
-  }
-  if (pointer !== null) {
-    const between = atDivider(bounds, grid, size, pointer);
-    if (between !== null) buttons.push(between);
-  }
-  return buttons.filter(isFree);
+/** Behind the last row or column, if there is any. */
+function atEnd(
+  line: TableLine,
+  after: Id | undefined,
+  bounds: Rect,
+  room: ButtonRoom,
+): LineButton[] {
+  if (after === undefined) return [];
+  const { size } = room;
+  const isBelow = line === 'rows';
+  const { x, y, width, height } = bounds;
+  const [edge, middle] = isBelow
+    ? [y + height, x + width / 2 - size / 2]
+    : [x + width, y + height / 2 - size / 2];
+  const at = (along: number, away: number): Point =>
+    isBelow ? { x: along, y: away } : { x: away, y: along };
+  const beyond = at(middle, edge + beyondConnection(size));
+  const beside = at(middle + size + connectionDistance, edge + close);
+  return [{ line, after, append: true, ...(hasRoom(beyond, room) ? beyond : beside) }];
 }
 
 /** How far from the object a button lies that leaves room for the connection point. */
@@ -58,44 +64,48 @@ export function beyondConnection(size: number): number {
 }
 
 /** Whether a button there is all on the canvas and nothing covers it. */
-export function hasRoom(
-  { x, y }: Point,
-  size: number,
-  canvas: Size,
-  obstacles: readonly Rect[],
-): boolean {
+export function hasRoom({ x, y }: Point, { size, canvas, obstacles }: ButtonRoom): boolean {
   if (x < 0 || y < 0 || x + size > canvas.width || y + size > canvas.height) return false;
   return !obstacles.some((area) => overlaps({ x, y, width: size, height: size }, area));
 }
 
 function atDivider(bounds: Rect, grid: TableGrid, size: number, pointer: Point): LineButton | null {
+  const found = [
+    ...dividersNear('rows', bounds, grid, { size, pointer }),
+    ...dividersNear('columns', bounds, grid, { size, pointer }),
+  ];
+  const [first, ...others] = found;
+  if (first === undefined) return null;
+  return others.reduce((best, each) => (each.away < best.away ? each : best), first).button;
+}
+
+interface Divider {
+  /** From the pointer. */
+  readonly away: number;
+  readonly button: LineButton;
+}
+
+/** Between two rows or columns, at the edge where the pointer is. */
+function dividersNear(
+  line: TableLine,
+  bounds: Rect,
+  grid: TableGrid,
+  { size, pointer }: { readonly size: number; readonly pointer: Point },
+): Divider[] {
   const half = size / 2;
-  let nearest: LineButton | null = null;
-  let distance = Infinity;
-  for (const line of ['rows', 'columns'] as const) {
-    const rows = line === 'rows';
-    const side = rows ? bounds.height : bounds.width;
-    const scale = side / (rows ? grid.height : grid.width);
-    const across = rows ? pointer.x - bounds.x : pointer.y - bounds.y;
-    const along = rows ? pointer.y - bounds.y : pointer.x - bounds.x;
-    if (Math.abs(across) > half) continue;
-    const tracks = grid[line];
-    for (const [index, track] of tracks.entries()) {
-      if (index === tracks.length - 1) break;
-      const end = (track.start + track.size) * scale;
-      const away = Math.hypot(across, along - end);
-      if (Math.abs(along - end) > half || away >= distance) continue;
-      distance = away;
-      // At the middle, move along the divider just enough to leave the connector target free.
-      const inset = Math.abs(end - side / 2) < size ? size - connectionDistance : 0;
-      nearest = {
-        line,
-        after: track.id,
-        append: false,
-        x: bounds.x + (rows ? inset : end) - half,
-        y: bounds.y + (rows ? end : inset) - half,
-      };
-    }
-  }
-  return nearest;
+  const isRow = line === 'rows';
+  const [right, down] = [pointer.x - bounds.x, pointer.y - bounds.y];
+  const [across, along] = isRow ? [right, down] : [down, right];
+  if (Math.abs(across) > half) return [];
+  const [side, whole] = isRow ? [bounds.height, grid.height] : [bounds.width, grid.width];
+  return grid[line].slice(0, -1).flatMap((track) => {
+    const end = ((track.start + track.size) * side) / whole;
+    if (Math.abs(along - end) > half) return [];
+    // At the middle, move along the divider just enough to leave the connector target free.
+    const inset = Math.abs(end - side / 2) < size ? size - connectionDistance : 0;
+    const [x, y] = isRow ? [inset, end] : [end, inset];
+    const place = { x: bounds.x + x - half, y: bounds.y + y - half };
+    const button = { line, after: track.id, append: false, ...place };
+    return [{ away: Math.hypot(across, along - end), button }];
+  });
 }

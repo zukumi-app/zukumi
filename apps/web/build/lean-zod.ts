@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { BrowserPlugin } from './browser-plugin.ts';
 
 const parts = /[\\/]zod[\\/]v4[\\/]core[\\/](?:to-json-schema|json-schema-processors)\.js$/;
 /** Called for every schema when it is made. What they return is only called by whoever wants the text. */
@@ -42,12 +43,14 @@ const noSentences = "export default () => ({ localeError: () => 'Invalid value' 
  * them, so the bundler cannot tell. Judgements, codes, paths and limits do not change. Look at this again with
  * every update of zod: a name that is gone stops the build.
  */
-export function leanZod() {
+export function leanZod(): BrowserPlugin & {
+  readonly load: (id: string) => string | null;
+} {
   return {
     name: 'lean-zod',
-    enforce: 'pre' as const,
-    applyToEnvironment: ({ name }: { readonly name: string }) => name === 'client',
-    load(id: string): string | null {
+    enforce: 'pre',
+    applyToEnvironment: ({ name }) => name === 'client',
+    load: (id) => {
       if (sentences.test(id)) return noSentences;
       return parts.test(id) ? placeholderFor(readFileSync(id, 'utf8')) : null;
     },

@@ -1,13 +1,21 @@
-import type { FastifyReply, FastifyRequest } from 'fastify';
 import { expect, it, vi } from 'vitest';
-import type { RequestLimits } from '../http/request-limits.ts';
 import { AuthController } from './auth.controller.ts';
-import type { IdentityProvider } from './identity-provider.ts';
 import { SessionCookie } from './session-cookie.ts';
-import type { Sessions } from './sessions.ts';
+import type { Session } from './sessions.ts';
 
 const mira = '00000000-0000-4000-8000-000000000001';
 const jonas = '00000000-0000-4000-8000-000000000002';
+
+/** Jonas is signed in. */
+const session: Session = {
+  hash: Buffer.alloc(32),
+  secret: Buffer.alloc(32),
+  person: { id: jonas, name: 'Jonas Perlich', color: 'ocean', label: null },
+  role: 'member',
+  organization: '00000000-0000-4000-8000-000000000003',
+  board: null,
+  expiresAt: new Date(0),
+};
 
 /** Signs out while Jonas is signed in. */
 function signOut(sender: Record<string, string>) {
@@ -15,14 +23,15 @@ function signOut(sender: Record<string, string>) {
   const header = vi.fn();
   const cookie = new SessionCookie(new URL('http://localhost'));
   vi.spyOn(cookie, 'read').mockReturnValue('token');
+  const unused = (): Promise<never> => Promise.reject(new Error('Nobody signs in here'));
+  const limiter = { take: () => true, isExhausted: () => false };
   const controller = new AuthController(
-    {} as IdentityProvider,
-    { end, resolve: () => Promise.resolve({ person: { id: jonas } }) } as unknown as Sessions,
+    { identify: unused },
+    { end, resolve: () => Promise.resolve(session), start: unused, endAll: unused },
     cookie,
-    {} as unknown as RequestLimits,
+    { signInsPerAddress: limiter, failedSignInsPerAddress: limiter },
   );
-  const request = { method: 'POST', headers: sender } as unknown as FastifyRequest;
-  const done = controller.signOut(request, { header } as unknown as FastifyReply);
+  const done = controller.signOut({ method: 'POST', headers: sender }, { header });
   return { done, end, header };
 }
 

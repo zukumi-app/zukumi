@@ -106,7 +106,7 @@ it.each([
   ['a field in use', {}, true],
   ['the focus elsewhere', null, false],
 ])('ZUS-06 AK2: with %s should know whether somebody is writing', (_case, field, expected) => {
-  const activeElement = { closest: () => field } as unknown as Element;
+  const activeElement = { closest: () => field };
 
   expect(isFieldInUse({ activeElement })).toBe(expected);
 });
@@ -115,5 +115,5 @@ it.each([
   ['a comment that was not sent', {}, true],
   ['nothing left to send', null, false],
 ])('ZUS-06 AK2: with %s should know whether loading anew loses it', (_case, found, expected) => {
-  expect(hasUnsentText({ querySelector: () => found as never })).toBe(expected);
+  expect(hasUnsentText({ querySelector: () => found })).toBe(expected);
 });

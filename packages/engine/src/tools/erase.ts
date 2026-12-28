@@ -1,6 +1,6 @@
 import type { Point } from '@zukumi/model';
 import { pan } from './navigate.ts';
-import { type Begin, continueWith, finish, type ToolContext } from './tool.ts';
+import { type Begin, continueWith, type Effect, finish, type ToolContext } from './tool.ts';
 
 /** CSS pixels, so that the eraser is as large at every zoom. */
 const RADIUS = 10;
@@ -9,7 +9,7 @@ const RADIUS = 10;
 export const erase: Begin = (press, context) => {
   if (press.device === 'touch' && context.penInUse) return continueWith(pan(press));
   let last = context.toBoard(press.at);
-  const step = (to: Point, { zoom }: ToolContext) => {
+  const step = (to: Point, { zoom }: ToolContext): Effect => {
     const effect = { type: 'erase', from: last, to, radius: RADIUS / zoom } as const;
     last = to;
     return effect;

@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
-import type { BoardReports, Id, Report } from '@zukumi/model';
+import { Injectable } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
+import type { BoardReports, Report } from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
 import { Bus } from '../bus/bus.ts';
 import type { Clock } from '../clock.ts';
@@ -13,23 +14,54 @@ import { commentsIn, threadOf } from '../talk/comment-store.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { hiddenObjects } from '../withheld/withheld-store.ts';
 import { Moderation } from '../workshop/moderation.ts';
+import { needsOf } from '../needs.ts';
 
 /** Up to chance, so that nobody can connect a report with what somebody was just doing. */
 const shortestDelayMs = 60_000;
 const longestDelayMs = 5 * 60_000;
 
+interface ReportsNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly documents: Documents;
+  readonly moderation: Moderation;
+  readonly limits: RequestLimits;
+  readonly bus: Bus;
+}
+export const reportsNeeds = needsOf<ReportsNeeds>('Reports', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  documents: Documents,
+  moderation: Moderation,
+  limits: RequestLimits,
+  bus: Bus,
+});
+
 /** What somebody has reported. Neither the database nor an answer says who. */
 @Injectable()
 export class Reports {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly documents: Documents;
+  private readonly moderation: Moderation;
+  private readonly limits: RequestLimits;
+  private readonly bus: Bus;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(Moderation) private readonly moderation: Moderation,
-    @Inject(RequestLimits) private readonly limits: RequestLimits,
-    @Inject(Bus) private readonly bus: Bus,
-  ) {}
+    @reportsNeeds.injected
+    { database, clock, access, documents, moderation, limits, bus }: ReportsNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.documents = documents;
+    this.moderation = moderation;
+    this.limits = limits;
+    this.bus = bus;
+  }
 
   /** Several reports of the same thing count as one until somebody has dealt with it. */
   async report(board: Id, { person }: Session, reported: Report): Promise<void> {

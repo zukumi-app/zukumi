@@ -1,4 +1,4 @@
-import { searchResultsSchema, type SearchResults } from '@zukumi/model';
+import { searchResultsSchema, type SearchResults } from '@zukumi/model/service';
 import { request } from '../api/request';
 
 export function searchEverywhere(text: string, cursor: string | null): Promise<SearchResults> {

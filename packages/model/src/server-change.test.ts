@@ -2,9 +2,9 @@ import { expect, it } from 'vitest';
 import { applyEntry } from './apply.ts';
 import { entrySchema } from './operations.ts';
 import { withProps } from './object-changes.ts';
-import { type BoardObject } from './objects.ts';
 import { applyServerChange, type NewObject, type ServerOperation } from './server-change.ts';
-import { alice, boardState, noteObject, objectOf, testId } from './test-support/factories.ts';
+import { alice, boardState, noteObject, testId } from './test-support/factories.ts';
+import { exampleObject } from './example-object.ts';
 
 const note = testId(1);
 const other = testId(2);
@@ -13,8 +13,9 @@ const change = { transaction: testId(0x101) };
 const next = 11;
 
 function newNote(id = note, x = 0): NewObject {
-  const { createdSeq: _created, changedSeqs: _changed, ...object } = noteObject(id, { x });
-  return object;
+  const object = noteObject(id, { x });
+  if (object.kind !== 'note') throw new Error('It is a note');
+  return { id: object.id, kind: object.kind, props: object.props, texts: object.texts };
 }
 
 it('with a new object should give it the next number and keep what only the server may write', () => {
@@ -86,15 +87,17 @@ it('with an object that does not exist should throw', () => {
 it.each<[string, ServerOperation]>([
   ['a new object', { op: 'put', object: withProps(noteObject(note), { x: 10_000_001 }) }],
   ['a change', { op: 'set', object: other, props: { x: Number.NaN } }],
-])('ZUS-05: with %s nobody could read should throw instead of handing it over', (_, operation) => {
-  const state = boardState([noteObject(other)]);
+])(
+  'ZUS-05: with %s nobody could read should throw instead of handing it over',
+  (_case, operation) => {
+    const state = boardState([noteObject(other)]);
 
-  expect(() => applyServerChange(state, [operation], change)).toThrow('invalid object: note');
-});
+    expect(() => applyServerChange(state, [operation], change)).toThrow('invalid object: note');
+  },
+);
 
 it('OBJ-12: with a saved card whose address no browser understands should still move it', () => {
-  const card = objectOf('link_card', note);
-  const saved = { ...card, props: { ...card.props, url: 'https://a:99999' } } as BoardObject;
+  const saved = exampleObject('link_card', note, { url: 'https://a:99999' });
 
   const { state } = applyServerChange(
     boardState([saved]),

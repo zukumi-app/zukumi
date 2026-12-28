@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import {
-  type PersonRef,
-  type Team,
-  type TeamMembers as MemberList,
-  type TeamRole,
-} from '@zukumi/model';
+import type { TeamRole } from '@zukumi/model';
+import type { PersonRef, Team, TeamMembers as MemberList } from '@zukumi/model/service';
 import { withoutAccess } from '~/access/access';
 import { loadPersons } from '~/api/routes';
+import { useChoices } from '~/api/use-choices';
 import DialogFrame from '~/look/DialogFrame.vue';
+import SavingHint from '~/look/SavingHint.vue';
+import { useProblem } from '~/notice/use-problem';
+import { useSavingNotice } from '~/notice/use-saving-notice';
 import PersonFigure from '~/people/PersonFigure.vue';
 import { usePersonName } from '~/people/use-person-name';
 import { currentMe } from '~/session/session';
@@ -25,11 +25,10 @@ const { locale } = useI18n();
 const text = useText();
 const personName = usePersonName();
 const problemText = useTeamProblem();
+const { problem, tell } = useProblem(problemText);
 
 const members = shallowRef<readonly Member[] | null>(null);
 const persons = shallowRef<readonly PersonRef[]>([]);
-const problem = shallowRef<unknown>(null);
-const isBusy = shallowRef(false);
 const chosen = shallowRef<string | undefined>();
 const going = shallowRef<PersonRef | null>(null);
 const choice = useTemplateRef<{ triggerRef: HTMLElement | undefined }>('choice');
@@ -53,37 +52,33 @@ const candidates = computed(() => {
 const mayChange = ({ role }: Member) =>
   standing.value.mayManage && (role !== 'owner' || standing.value.mayDecide);
 
-async function attempt(action: () => Promise<void>): Promise<boolean> {
-  if (isBusy.value) return false;
-  isBusy.value = true;
+async function load(): Promise<void> {
   problem.value = null;
   try {
-    await action();
-    return true;
+    members.value = await loadMembers(team.id);
+    if (standing.value.mayManage) persons.value = await loadPersons();
   } catch (error) {
-    problem.value = error;
-    return false;
-  } finally {
-    isBusy.value = false;
+    tell(error);
   }
 }
 
-async function read(): Promise<void> {
-  members.value = await loadMembers(team.id);
-}
-
-function load(): void {
-  void attempt(async () => {
-    await read();
-    if (standing.value.mayManage) persons.value = await loadPersons();
-  });
-}
+const roles = useChoices(async (id, role: TeamRole) => {
+  await setMember(team.id, id, role);
+  const known = members.value ?? [];
+  if (known.some(({ person }) => person.id === id)) {
+    members.value = known.map((member) => (member.person.id === id ? { ...member, role } : member));
+    return;
+  }
+  const person = persons.value.find((candidate) => candidate.id === id);
+  if (person !== undefined) members.value = [...known, { person, role }];
+}, tell);
+useSavingNotice(roles, text('common.saving'));
+const isSaving = (person: PersonRef['id'] | undefined): boolean =>
+  person !== undefined && roles.waiting(person) !== undefined;
 
 function give(person: PersonRef['id'], role: TeamRole): Promise<boolean> {
-  return attempt(async () => {
-    await setMember(team.id, person, role);
-    await read();
-  });
+  problem.value = null;
+  return roles.choose(person, role);
 }
 
 /** The button disappears with the choice, so the focus moves to the next one. */
@@ -91,28 +86,35 @@ async function add(): Promise<void> {
   const person = persons.value.find(({ id }) => id === chosen.value);
   if (person === undefined) return;
   if (!(await give(person.id, 'member'))) return;
+  // Meanwhile the next person may have been chosen.
+  if (chosen.value !== person.id) return;
   chosen.value = undefined;
   await nextTick();
   (choice.value?.triggerRef ?? list.value)?.focus();
 }
 
-async function finish(person: PersonRef): Promise<void> {
-  going.value = null;
-  if (person.id === me.value) emit('left');
-  else await attempt(read);
+/** A role that arrives after the removal would bring the person back. */
+function askToRemove(person: PersonRef): void {
+  if (!isSaving(person.id)) going.value = person;
 }
 
-load();
+function finish(person: PersonRef): void {
+  going.value = null;
+  if (person.id === me.value) emit('left');
+  else members.value = (members.value ?? []).filter((member) => member.person.id !== person.id);
+}
+
+void load();
 </script>
 
 <template>
   <DialogFrame :title="text('teams.members.title', { team: team.name })" @close="emit('close')">
     <div class="flex flex-col gap-6">
-      <div v-if="problem && members === null" role="alert" class="flex items-center gap-3">
-        <p class="flex-1">{{ problemText(problem) }}</p>
+      <div v-if="problem && members === null" role="alert" class="flex flex-col items-start gap-3">
+        <p>{{ problemText(problem) }}</p>
         <UButton color="neutral" variant="outline" :label="text('common.retry')" @click="load" />
       </div>
-      <p v-else-if="members === null" role="status" class="late">
+      <p v-else-if="members === null" role="status" class="late text-ink-soft">
         {{ text('teams.members.loading') }}
       </p>
 
@@ -138,10 +140,14 @@ load();
           class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1"
         >
           <PersonFigure :id="member.person.id" :color="member.person.color" class="h-10" />
-          <span class="min-w-14 flex-1 break-words">{{ personName(member.person) }}</span>
+          <div class="min-w-14 flex-1">
+            <p class="break-words">{{ personName(member.person) }}</p>
+            <SavingHint :is-saving="isSaving(member.person.id)" />
+          </div>
           <USelect
             v-if="mayChange(member)"
-            :model-value="member.role"
+            :model-value="roles.waiting(member.person.id) ?? member.role"
+            :disabled="going?.id === member.person.id"
             :items="roleItems"
             :aria-label="text('teams.members.role', { name: personName(member.person) })"
             class="min-w-36 shrink-0"
@@ -159,7 +165,8 @@ load();
                 ? text('teams.members.leave')
                 : text('teams.members.removeName', { name: personName(member.person) })
             "
-            @click="going = member.person"
+            :aria-disabled="isSaving(member.person.id)"
+            @click="askToRemove(member.person)"
           />
         </li>
       </ul>
@@ -172,17 +179,19 @@ load();
         <UFormField :label="text('teams.members.add')" class="min-w-48 flex-1">
           <USelectMenu
             ref="choice"
-            v-model="chosen"
+            v-bind="chosen === undefined ? {} : { modelValue: chosen }"
             value-key="value"
             :items="candidates"
             :placeholder="text('teams.members.choose')"
             :search-input="{ placeholder: text('teams.members.search') }"
             class="w-full"
+            @update:model-value="chosen = $event"
           >
             <template #empty>{{ text('teams.members.noMatch') }}</template>
           </USelectMenu>
         </UFormField>
         <UButton v-if="chosen" type="submit" :label="text('teams.members.addNow')" />
+        <SavingHint class="basis-full" :is-saving="isSaving(chosen)" />
       </form>
     </div>
     <!-- Stays in sight, however long the list is. -->

@@ -1,4 +1,5 @@
-import { toCoordinate, type Id, type Operation, type Point } from '@zukumi/model';
+import { toCoordinate, type Id, type SentOperation, type Point } from '@zukumi/model';
+import { hasProps } from './changed-operation';
 
 /** Far enough apart to see every note. */
 const beside = 20;
@@ -8,20 +9,22 @@ const beside = 20;
  * an empty one, which tells them that something is hidden.
  */
 export function hiddenStacks(
-  operations: readonly Operation[],
-  isHidden: (operation: Operation) => boolean,
+  operations: readonly SentOperation[],
+  isHidden: (operation: SentOperation) => boolean,
 ): ReadonlyMap<Id, Point> {
   const [open, hidden] = [new Set<Id | null>(), new Set<Id | null>()];
   for (const operation of operations) {
-    if (!('props' in operation)) continue;
-    const { parent = null } = operation.props as { parent?: Id | null };
-    (isHidden(operation) ? hidden : open).add(parent);
+    if (!hasProps(operation)) continue;
+    const { parent } = operation.props;
+    (isHidden(operation) ? hidden : open).add(typeof parent === 'string' ? parent : null);
   }
   return new Map(
     operations.flatMap((operation): [Id, Point][] => {
       if (operation.op !== 'create' || operation.kind !== 'stack') return [];
-      const { object, props } = operation;
-      return hidden.has(object) && !open.has(object) ? [[object, { x: props.x, y: props.y }]] : [];
+      const { object } = operation;
+      const { x, y } = operation.props;
+      if (typeof x !== 'number' || typeof y !== 'number') return [];
+      return hidden.has(object) && !open.has(object) ? [[object, { x, y }]] : [];
     }),
   );
 }

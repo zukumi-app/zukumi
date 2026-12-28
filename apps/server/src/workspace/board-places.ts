@@ -1,26 +1,43 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { can, limits, type Id, type Right } from '@zukumi/model';
 import {
   compareNames,
-  limits,
   type AuditReference,
-  type Id,
   type PersonRef,
   type PlaceChange,
+  type PlaceOfBoards,
   type PlacePreview,
-  type Right,
-} from '@zukumi/model';
+  type PlacePreviews,
+  type ProblemCode,
+} from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
-import { candidatesFor } from '../access/candidates.ts';
 import { AuditLog } from '../audit/audit-log.ts';
 import type { Clock } from '../clock.ts';
 import type { Database, DatabaseTransaction } from '../database/database.ts';
 import { recordEvent } from '../events/record-event.ts';
 import type { StoredHappening } from '../events/tables.ts';
 import { ProblemException } from '../http/problem.ts';
-import { knownPeople } from '../identity/people.ts';
+import { knownPeople, type KnownPerson } from '../identity/people.ts';
 import type { Session } from '../identity/sessions.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
-import { giveFullAccess, holdTeamOf, placeColumnsFor } from './place-columns.ts';
+import { giveFullAccess, holdTeamOf, placeColumnsFor, type PlaceColumns } from './place-columns.ts';
+import { Inject } from '../inject.ts';
+
+interface Place {
+  readonly owner: Id | null;
+  readonly team: Id | null;
+  readonly project: Id | null;
+  readonly memberDefault: Right | null;
+}
+
+/** Moving a board carries it out, and a preview looks what it would change. */
+interface Plan {
+  readonly board: Id;
+  readonly before: Place;
+  readonly columns: PlaceColumns;
+  /** The entry of the person who moves the board. */
+  readonly ownRight: { readonly before: Right | null; readonly after: Right | null };
+}
 
 interface Moved {
   /** What every member of the team may do. */
@@ -33,15 +50,32 @@ interface Moved {
   readonly ownRight: { readonly before: Right | null; readonly after: Right | null };
 }
 
+const refusals: ReadonlySet<ProblemCode> = new Set(['forbidden', 'not_found']);
+
+/** In a list of boards, the numbers say the rest. */
+const namedPerBoard = 10;
+
+const nobody: ReadonlySet<Id> = new Set();
+
 /** Moves boards between people, teams and projects. */
 @Injectable()
 export class BoardPlaces {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly audit: AuditLog;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(AuditLog) private readonly audit: AuditLog,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(CLOCK) clock: Clock,
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(AuditLog) audit: AuditLog,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.audit = audit;
+  }
 
   async move(board: Id, { person }: Session, choice: PlaceChange): Promise<void> {
     const holdTeam = (transaction: Database) => holdTeamOf(transaction, choice);
@@ -79,65 +113,142 @@ export class BoardPlaces {
         await recordEvent(transaction, board, happening, origin);
       }
     };
-    await this.access.changeAccess(board, person.id, 'manage_access', write, 'in_use', holdTeam);
+    const asked = { action: 'manage_access', lockFirst: holdTeam } as const;
+    await this.access.changeAccess(board, person.id, asked, write);
   }
 
-  /** Moves the board, looks who may read it and takes everything back. So there is only one rule. */
   async preview(board: Id, { person }: Session, choice: PlaceChange): Promise<PlacePreview> {
     await this.access.require(board, person.id, 'manage_access');
-    const transaction = await this.database.startTransaction().execute();
-    try {
-      await holdTeamOf(transaction, choice);
-      const before = await this.readersOf(transaction, board);
-      const { after: memberDefault } = await this.write(transaction, board, person.id, choice);
-      const after = await this.readersOf(transaction, board);
-      const gain = [...after].filter((id) => !before.has(id));
-      const lose = [...before].filter((id) => !after.has(id));
-      return {
-        gain: await this.firstByName(transaction, gain),
-        lose: await this.firstByName(transaction, lose),
-        gainCount: gain.length,
-        loseCount: lose.length,
-        memberDefault,
-      };
-    } finally {
-      await transaction.rollback().execute();
-    }
+    const previews = await this.previewsOf([board], person.id, choice, limits.itemsPerPage);
+    const preview = previews.get(board);
+    if (preview === undefined) throw new ProblemException('forbidden');
+    return preview;
   }
 
-  /** Returns the place and what the members of the team may do, before and after. Needs full access to the board. */
+  async previewAll({ person }: Session, { boards, place }: PlaceOfBoards): Promise<PlacePreviews> {
+    const wanted = [...new Set(boards)];
+    const rights = await this.access.rightsOn(wanted, person.id);
+    const manageable = wanted.filter((board) =>
+      can(rights.get(board)?.right ?? 'none', 'manage_access'),
+    );
+    const previews = await this.previewsOf(manageable, person.id, place, namedPerBoard).catch(
+      (error: unknown) => {
+        // The person may not bring anything there.
+        if (error instanceof ProblemException && refusals.has(error.code)) return null;
+        throw error;
+      },
+    );
+    return { previews: wanted.map((board) => ({ board, preview: previews?.get(board) ?? null })) };
+  }
+
+  /** Only reads, so nobody has to wait. Boards the person may not take away are missing. */
+  private async previewsOf(
+    boards: readonly Id[],
+    person: Id,
+    choice: PlaceChange,
+    named: number,
+  ): Promise<Map<Id, PlacePreview>> {
+    if (boards.length === 0) return new Map();
+    const plans = await this.plan(this.database, boards, person, choice);
+    const ids = plans.map(({ board }) => board);
+    const moves = plans.map(({ board, columns, ownRight }) => ({
+      ...columns,
+      id: board,
+      person,
+      entry: ownRight.after,
+    }));
+    const [before, after] = await Promise.all([
+      this.access.readersOf(ids),
+      this.access.readersOf(ids, moves),
+    ]);
+    const changes = plans.map(({ board, columns: { member_default: memberDefault } }) => {
+      const [old, current] = [before.get(board) ?? nobody, after.get(board) ?? nobody];
+      return {
+        board,
+        memberDefault,
+        gain: [...current].filter((id) => !old.has(id)),
+        lose: [...old].filter((id) => !current.has(id)),
+      };
+    });
+    const affected = new Set(changes.flatMap(({ gain, lose }) => [...gain, ...lose]));
+    const known = await knownPeople(this.database, [...affected], this.clock.now());
+    return new Map(
+      changes.map(({ board, memberDefault, gain, lose }) => [
+        board,
+        {
+          memberDefault,
+          gain: firstByName(known, gain, named),
+          lose: firstByName(known, lose, named),
+          gainCount: gain.length,
+          loseCount: lose.length,
+        },
+      ]),
+    );
+  }
+
+  /**
+   * What the move of each board writes. Needs full access to the boards. Those the person may not take
+   * away are missing.
+   */
+  private async plan(
+    database: Database,
+    boards: readonly Id[],
+    person: Id,
+    choice: PlaceChange,
+  ): Promise<Plan[]> {
+    const places = await database
+      .selectFrom('board')
+      .select([
+        'id as board',
+        'owner_id as owner',
+        'team_id as team',
+        'project_id as project',
+        'member_default as memberDefault',
+      ])
+      .where('id', 'in', boards)
+      .execute();
+    const isLeaving = ({ team }: { readonly team: Id | null }): boolean =>
+      choice.type === 'personal' || choice.team !== team;
+    const leaving = places.filter(isLeaving).map(({ board }) => board);
+    const removable = await this.removable(database, leaving, person);
+    const moving = places.filter((place) => !isLeaving(place) || removable.has(place.board));
+    if (moving.length === 0) return [];
+    const target = await placeColumnsFor(database, person, choice);
+    const entries = await entriesFor(database, boards, person);
+    return moving.map(({ board, ...before }) => {
+      const entry = entries.get(board) ?? null;
+      // Whoever brings a board along keeps full access to it. An owner needs no entry.
+      const entryAfter = isLeaving(before) ? 'full' : entry;
+      return {
+        board,
+        before,
+        columns: { ...target, member_default: defaultFor(choice, before, target) },
+        ownRight: { before: entry, after: target.owner_id === null ? entryAfter : null },
+      };
+    });
+  }
+
+  /** Returns the place and what the members of the team may do, before and after. */
   private async write(
     transaction: Database,
     board: Id,
     person: Id,
     choice: PlaceChange,
   ): Promise<Moved> {
-    const before = await transaction
-      .selectFrom('board')
-      .select([
-        'owner_id as owner',
-        'team_id as team',
-        'project_id as project',
-        'member_default as memberDefault',
-      ])
-      .where('id', '=', board)
-      .executeTakeFirstOrThrow();
-    const rightBefore = await entryFor(transaction, board, person);
-    const staysInTeam = choice.type === 'team' && choice.team === before.team;
-    if (!staysInTeam) await this.requireSayOverPlace(transaction, board, person);
-    const columns = await placeColumnsFor(transaction, person, withDefault(choice, before));
+    const [plan] = await this.plan(transaction, [board], person, choice);
+    if (plan === undefined) throw new ProblemException('forbidden');
+    const { before, columns, ownRight } = plan;
     await transaction
       .updateTable('board')
       .set((builder) => ({ ...columns, version: builder('version', '+', 1) }))
       .where('id', '=', board)
       .execute();
-    // Whoever brings a board along keeps full access to it.
-    if (!staysInTeam && columns.team_id !== null) await giveFullAccess(transaction, board, person);
-    if (columns.owner_id !== null) {
+    if (ownRight.after === 'full') await giveFullAccess(transaction, board, person);
+    if (ownRight.after === null) {
       await transaction
         .deleteFrom('board_access')
         .where('board_id', '=', board)
-        .where('account_id', '=', columns.owner_id)
+        .where('account_id', '=', person)
         .execute();
     }
     return {
@@ -149,7 +260,7 @@ export class BoardPlaces {
         before: placeOf(before.owner, before.team, before.project),
         after: placeOf(columns.owner_id, columns.team_id, columns.project_id),
       },
-      ownRight: { before: rightBefore, after: await entryFor(transaction, board, person) },
+      ownRight,
     };
   }
 
@@ -157,35 +268,43 @@ export class BoardPlaces {
    * Whoever takes a board out of its place takes it away from others. So full access to the board is not
    * enough: a personal board needs its owner, a board of a team an owner or administrator of the team.
    */
-  private async requireSayOverPlace(transaction: Database, board: Id, person: Id): Promise<void> {
-    const rights = await this.access.rightsOf(board, [person], transaction);
-    const source = rights.get(person)?.source;
-    if (source !== 'owner' && source !== 'team_role') throw new ProblemException('forbidden');
-  }
-
-  private async readersOf(database: Database, board: Id): Promise<Set<Id>> {
-    const candidates = await candidatesFor(database, board);
-    const rights = await this.access.rightsOf(board, candidates, database);
-    return new Set([...rights].flatMap(([id, { right }]) => (right === 'none' ? [] : [id])));
-  }
-
-  private async firstByName(database: Database, ids: readonly Id[]): Promise<PersonRef[]> {
-    const known = await knownPeople(database, ids, this.clock.now());
-    return [...known.values()]
-      .map(({ ref }) => ref)
-      .toSorted((a, b) => compareNames(a.name ?? '', b.name ?? '') || compareNames(a.id, b.id))
-      .slice(0, limits.itemsPerPage);
+  private async removable(database: Database, boards: readonly Id[], person: Id): Promise<Set<Id>> {
+    const rights = await this.access.rightsOn(boards, person, database);
+    return new Set(
+      boards.filter((board) => {
+        const source = rights.get(board)?.source;
+        return source === 'owner' || source === 'team_role';
+      }),
+    );
   }
 }
 
-async function entryFor(transaction: Database, board: Id, account: Id): Promise<Right | null> {
-  const entry = await transaction
+function firstByName(
+  known: ReadonlyMap<Id, KnownPerson>,
+  ids: readonly Id[],
+  count: number,
+): PersonRef[] {
+  return ids
+    .flatMap((id) => known.get(id)?.ref ?? [])
+    .toSorted((a, b) => {
+      const byName = compareNames(a.name ?? '', b.name ?? '');
+      return byName === 0 ? compareNames(a.id, b.id) : byName;
+    })
+    .slice(0, count);
+}
+
+async function entriesFor(
+  database: Database,
+  boards: readonly Id[],
+  account: Id,
+): Promise<Map<Id, Right>> {
+  const entries = await database
     .selectFrom('board_access')
-    .select('access_right as right')
-    .where('board_id', '=', board)
+    .select(['board_id as board', 'access_right as right'])
+    .where('board_id', 'in', boards)
     .where('account_id', '=', account)
-    .executeTakeFirst();
-  return entry?.right ?? null;
+    .execute();
+  return new Map(entries.map(({ board, right }) => [board, right]));
 }
 
 /** The closest one is enough, because a project never changes its team. */
@@ -209,10 +328,7 @@ function happeningsOf({ before, after, teams, projects }: Moved): StoredHappenin
 }
 
 /** A team never gets more than the last one had, unless somebody has chosen it. */
-function withDefault(
-  choice: PlaceChange,
-  { memberDefault }: { readonly memberDefault: Right | null },
-): PlaceChange {
-  if (choice.type === 'personal' || memberDefault === null) return choice;
-  return { memberDefault, ...choice };
+function defaultFor(choice: PlaceChange, before: Place, target: PlaceColumns): Right | null {
+  if (choice.type === 'personal') return null;
+  return choice.memberDefault ?? before.memberDefault ?? target.member_default;
 }

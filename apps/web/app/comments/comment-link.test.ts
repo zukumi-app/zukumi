@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { commentPath, linkedComment, threadWith } from './comment-link';
+import { linkedComment } from './comment-link';
+import { commentPath, threadWith } from './thread-link';
 import { comment, thread } from './test-support';
 
 it('ZUS-07 AK3: with a link to a comment should find it again', () => {

@@ -1,3 +1,4 @@
+import type * as exportCode from '@zukumi/engine/export';
 import type { Drawing, ExportTarget, Sheet } from '@zukumi/engine/export';
 import type { DocumentView, Id } from '@zukumi/model';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,46 +7,66 @@ import { BoardExport, type ExportSource } from './board-export';
 import type { Look } from './choices';
 import { embeddedFonts } from './embedded-fonts';
 
+type ExportCode = typeof exportCode;
 const engine = vi.hoisted(() => ({
   draw: vi.fn(),
   createTextTools: vi.fn(),
+  drawInTurns: vi.fn(),
   drawOn: vi.fn(),
   toPng: vi.fn(),
   toPdf: vi.fn(),
-  toSvg: vi.fn(),
-  toSheetPicture: vi.fn(),
+  toSvg: vi.fn<ExportCode['toSvg']>(),
+  toSheetPicture: vi.fn<ExportCode['toSheetPicture']>(),
 }));
 // What needs the canvas or the fonts of a page. Everything that only calculates stays as it is.
-vi.mock(import('@zukumi/engine/export'), async (original) => ({
-  ...(await original()),
+vi.mock('@zukumi/engine/export', async (original) => ({
+  ...(await original<ExportCode>()),
   ...engine,
   BoardDrawing: class {
     draw = engine.draw;
-  } as never,
+  },
   createPictureTools: vi.fn(),
 }));
-vi.mock('@zukumi/engine', () => ({ loadHyphenate: () => Promise.resolve(null) }));
-vi.mock('./embedded-fonts', () => ({
+vi.mock(import('@zukumi/engine'), () => ({ loadHyphenate: () => Promise.resolve(null) }));
+vi.mock(import('./embedded-fonts'), () => ({
   embeddedFonts: vi.fn(() => Promise.resolve('@font-face{}')),
 }));
-vi.mock('./picture-address', () => ({ pictureAddress: () => 'data:image/png;base64,AA==' }));
+vi.mock(import('./picture-address'), () => ({
+  pictureAddress: () => 'data:image/png;base64,AA==',
+}));
 
 const look: Look = { scale: 2, scheme: 'light', background: true, notePaper: 'flat' };
 const board: ExportTarget = { type: 'board' };
 const frame: ExportTarget = { type: 'frame', frame: 'frame' };
-const canvas = {} as HTMLCanvasElement;
+const drawImage = vi.fn();
 
-const image = (media: Id) => ({ type: 'image', media });
-const words = (fontSize: number, face = 'regular') => ({
-  type: 'text',
-  scale: 1,
-  text: { paragraphs: ['Saw'], layout: { fontSize, lines: [{ parts: [{ look: { face } }] }] } },
+type DrawItem = Drawing['groups'][number]['items'][number];
+type Face = 'regular' | 'italic' | 'bold_italic';
+
+const image = (media: Id): DrawItem => ({
+  ...{ type: 'image', media, width: 1, height: 1 },
+  crop: { x: 0, y: 0, width: 1, height: 1 },
 });
+function words(fontSize: number, face: Face = 'regular'): DrawItem {
+  const range = { start: 0, end: 3 };
+  const run = { ...range, face, color: null, href: null, underline: false, strike: false };
+  const line = {
+    ...{ ...range, paragraph: 0, next: 3, hyphen: false, direction: 'ltr' as const },
+    ...{ inset: 0, width: 30, pictures: [], marker: null },
+    parts: [{ ...range, look: run, isPicture: false, inset: 0, width: 30 }],
+  };
+  const layout = { fontSize, lineHeight: 26, offsetTop: 0, lines: [line], width: 30 };
+  return {
+    ...{ type: 'text', color: 'ink', x: 0, y: 0, scale: 1 },
+    text: { paragraphs: ['Saw'], layout: { ...layout, overflows: false }, boxWidth: 100 },
+  };
+}
 
-function drawing(items: object[] = [], more: Partial<Drawing> = {}): Drawing {
+function drawing(items: DrawItem[] = [], more: Partial<Drawing> = {}): Drawing {
   const { view = { x: 0, y: 0, width: 400, height: 200 } } = more;
-  const groups = [{ object: 'a', bounds: view, items }];
-  return { title: null, view, groups, reading: [], order: ['a'], ...more } as unknown as Drawing;
+  const place = { matrix: [1, 0, 0, 1, 0, 0], bounds: view, opacity: 1 } as const;
+  const groups = [{ object: 'a', ...place, items }];
+  return { title: null, view, groups, reading: [], order: ['a'], ...more };
 }
 
 const objects = new Map(['a', 'b', 'c'].map((id) => [id, { ...boardObject('note'), id }]));
@@ -54,7 +75,7 @@ const view: DocumentView = {
   get: (id) => objects.get(id),
   ids: () => objects.keys(),
 };
-const picture = () => ({ close: vi.fn() }) as unknown as ImageBitmap & { close: () => void };
+const picture = () => ({ width: 1, height: 1, close: vi.fn<() => void>() });
 const probe = { style: {}, setAttribute: vi.fn(), remove: vi.fn() };
 const loadPicture = vi.fn<ExportSource['loadPicture']>();
 const writeTable = vi.fn<ExportSource['writeTable']>();
@@ -62,7 +83,7 @@ const writeTable = vi.fn<ExportSource['writeTable']>();
 const open = () =>
   BoardExport.open({
     ...{ view, name: 'Tool wall', language: 'de', votes: new Map(), loadPicture, writeTable },
-    ...{ personName: () => null, describe: () => null, onError: vi.fn() },
+    ...{ personName: () => null, describe: () => null, onError: vi.fn<() => void>() },
   });
 
 beforeEach(() => {
@@ -71,7 +92,9 @@ beforeEach(() => {
   engine.draw.mockReset().mockResolvedValue(drawing());
   loadPicture.mockReset().mockImplementation(() => Promise.resolve(picture()));
   vi.stubGlobal('document', {
-    ...{ createElement: () => probe, body: { append: vi.fn() }, styleSheets: [] },
+    ...{ body: { append: vi.fn() }, styleSheets: [] },
+    createElement: (name: string) =>
+      name === 'canvas' ? { width: 0, height: 0, getContext: () => ({ drawImage }) } : probe,
   });
   vi.stubGlobal('devicePixelRatio', 2);
   return () => {
@@ -122,7 +145,9 @@ describe('drawing', () => {
     expect(drawings).toHaveLength(1);
     expect(opened.missingIn(drawings)).toBe(1);
   });
+});
 
+describe('drawing', () => {
   it('SVE-05 AK2: with a picture that takes too long should go on without it and free it later', async () => {
     vi.useFakeTimers();
     const [late, arrival] = [picture(), Promise.withResolvers<ImageBitmap>()];
@@ -139,13 +164,34 @@ describe('drawing', () => {
     expect(missing).toBe(1);
     expect(late.close).toHaveBeenCalledOnce();
   });
+
+  it('SVE-05 AK2: with a picture back after it took too long should have it in the next drawing', async () => {
+    vi.useFakeTimers();
+    const arrival = Promise.withResolvers<ImageBitmap>();
+    engine.draw.mockResolvedValue(drawing([image('slow')]));
+    loadPicture.mockReturnValueOnce(arrival.promise).mockResolvedValue(picture());
+    const opened = await open();
+    const first = opened.draw([board]);
+    await vi.advanceTimersByTimeAsync(15_000);
+    await first;
+    const whileAway = await opened.draw([board]);
+    const missing = opened.missingIn(whileAway);
+    arrival.resolve(picture());
+    await vi.advanceTimersByTimeAsync(0);
+
+    const again = await opened.draw([board]);
+
+    expect(missing).toBe(1);
+    expect(opened.missingIn(again)).toBe(0);
+    expect(loadPicture).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('preview', () => {
   it('SVE-05 AK2: with room for a preview should fill it as sharp as the screen is', async () => {
     const opened = await open();
 
-    opened.preview(canvas, drawing(), look, 100);
+    await opened.preview(document.createElement('canvas'), drawing(), look, 100);
 
     expect(engine.drawOn.mock.lastCall?.[2]).toEqual({
       ...look,
@@ -157,7 +203,7 @@ describe('preview', () => {
     const flat = drawing([], { view: { x: 0, y: 0, width: 4000, height: 1 } });
     const opened = await open();
 
-    opened.preview(canvas, flat, look, 100);
+    await opened.preview(document.createElement('canvas'), flat, look, 100);
 
     expect(engine.drawOn.mock.lastCall?.[2]).toMatchObject({ width: 200, height: 1 });
   });
@@ -180,6 +226,66 @@ describe('preview', () => {
       { scale: 2, width: 800, height: 400 },
       { scale: 3, width: 1200, height: 600 },
     ]);
+  });
+});
+
+describe('preview', () => {
+  describe('with many objects', () => {
+    const crowded = drawing();
+    const many: Drawing = {
+      ...crowded,
+      groups: Array.from({ length: 501 }, () => crowded.groups).flat(),
+    };
+
+    it('Q-05: should show the preview once it is complete', async () => {
+      const [target, drawn] = [
+        document.createElement('canvas'),
+        Promise.withResolvers<undefined>(),
+      ];
+      engine.drawInTurns.mockReturnValueOnce(drawn.promise);
+      const opened = await open();
+      const previewing = opened.preview(target, many, look, 100);
+      const before = drawImage.mock.calls.length;
+
+      drawn.resolve(undefined);
+      await previewing;
+
+      expect([before, drawImage.mock.calls.length]).toEqual([0, 1]);
+      expect(target).toMatchObject({ width: 200, height: 100 });
+    });
+
+    it('Q-05: with another choice made meanwhile should only show the last one', async () => {
+      const [target, first] = [
+        document.createElement('canvas'),
+        Promise.withResolvers<undefined>(),
+      ];
+      engine.drawInTurns.mockReturnValueOnce(first.promise);
+      const opened = await open();
+      const early = opened.preview(target, many, look, 100);
+      await opened.preview(target, many, look, 200);
+
+      first.resolve(undefined);
+      await early;
+
+      expect(drawImage).toHaveBeenCalledOnce();
+      expect(target).toMatchObject({ width: 400, height: 200 });
+    });
+
+    it('Q-05: with the export closed meanwhile should say nothing about it', async () => {
+      const [target, drawn] = [
+        document.createElement('canvas'),
+        Promise.withResolvers<undefined>(),
+      ];
+      engine.drawInTurns.mockReturnValueOnce(drawn.promise);
+      const opened = await open();
+      const previewing = opened.preview(target, many, look, 100);
+      opened.close();
+
+      drawn.reject(new DOMException('The image is closed', 'InvalidStateError'));
+
+      await expect(previewing).resolves.toBeUndefined();
+      expect(drawImage).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -214,16 +320,13 @@ describe('paper', () => {
     engine.draw.mockResolvedValue(drawn);
     const opened = await open();
     await opened.draw([board]);
-    const sheet = { drawing: drawn } as Sheet;
+    const size = { width: 1, height: 1 };
+    const sheet: Sheet = { drawing: drawn, view: drawn.view, paper: size, picture: size };
 
     await opened.drawSheet(sheet, look);
 
-    const [, , tools] = engine.toSheetPicture.mock.lastCall as [
-      unknown,
-      unknown,
-      { images: Map<Id, unknown> },
-    ];
-    expect([...tools.images.keys()]).toEqual(['saw']);
+    const tools = engine.toSheetPicture.mock.lastCall?.[2];
+    expect([...(tools?.images.keys() ?? [])]).toEqual(['saw']);
   });
 });
 
@@ -264,19 +367,21 @@ describe('files', () => {
 
     await opened.create('svg', [drawn], look);
 
-    const { pictureOf } = engine.toSvg.mock.lastCall?.[1] as { pictureOf: (media: Id) => unknown };
-    expect(['saw', 'gone', 'never drawn'].map(pictureOf)).toEqual([
+    const options = engine.toSvg.mock.lastCall?.[1];
+    expect(['saw', 'gone', 'never drawn'].map((media) => options?.pictureOf(media))).toEqual([
       ...['data:image/png;base64,AA==', null, null],
     ]);
   });
+});
 
+describe('files', () => {
   it.each([
-    ['regular', false],
-    ['italic', true],
-    ['bold-italic', true],
-  ])(
+    ['regular', false, 'regular'],
+    ['italic', true, 'italic'],
+    ['bold-italic', true, 'bold_italic'],
+  ] as const)(
     'SVE-05 AK1: with %s words in an SVG should embed the italic font: %s',
-    async (face, isNeeded) => {
+    async (_name, isNeeded, face) => {
       await (await open()).create('svg', [drawing([words(20, face)])], look);
 
       expect(vi.mocked(embeddedFonts).mock.lastCall?.[1]).toBe(isNeeded);

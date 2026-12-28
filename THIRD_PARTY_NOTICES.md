@@ -1,6 +1,6 @@
 # Third-party notices
 
-Zukumi delivers the font and packages below. They remain under the licences of their authors. The versions are those in `pnpm-lock.yaml` on 26 December 2026. Tools that are only used to build or test are not listed.
+Zukumi delivers the font and packages below. They remain under the licences of their authors. The versions are those in `pnpm-lock.yaml` on 27 December 2026. Tools that are only used to build or test are not listed. The build adds the licence texts of all packages in the web app. People find the result under “Help”, or at `/licenses.txt`.
 
 ## Font
 
@@ -12,8 +12,8 @@ These packages are used directly. The packages they bring along are listed by `p
 
 | Package                 | Version | Licence |
 | ----------------------- | ------- | ------- |
-| @iconify-json/lucide    | 1.2.167 | ISC     |
-| @nuxt/ui                | 4.13.2  | MIT     |
+| @iconify-json/lucide    | 1.2.168 | ISC     |
+| @nuxt/ui                | 4.13.3  | MIT     |
 | @nuxtjs/i18n            | 10.8.0  | MIT     |
 | hyphen                  | 1.14.1  | ISC     |
 | idb                     | 8.0.4   | ISC     |
@@ -26,13 +26,13 @@ These packages are used directly. The packages they bring along are listed by `p
 | prosemirror-state       | 1.4.4   | MIT     |
 | prosemirror-view        | 1.44.4  | MIT     |
 | tailwindcss             | 4.3.5   | MIT     |
-| vue                     | 3.5.47  | MIT     |
+| vue                     | 3.5.48  | MIT     |
 | yjs                     | 13.6.33 | MIT     |
 | zod                     | 4.6.7   | MIT     |
 
 ### Icons
 
-Zukumi draws its own icons. The build also contains some icons from [Lucide](https://github.com/lucide-icons/lucide), which Nuxt UI names as its defaults. Lucide is under the ISC License, some of its icons are derived from Feather and under the MIT License:
+Zukumi draws its own icons. The build also contains some icons from [Lucide](https://github.com/lucide-icons/lucide), which Nuxt UI names as its defaults, and 71 of the signs a team can choose. Lucide is under the ISC License, some of its icons are derived from Feather and under the MIT License:
 
 ```text
 ISC License
@@ -100,7 +100,7 @@ The package `hyphen` contains patterns of the [hyph-utf8 project](https://github
 
 The image contains these packages with their licence files.
 
-**MIT:** @borewit/text-codec 0.2.3 · @fastify/accept-negotiator 2.1.3 · @fastify/ajv-compiler 4.0.9 · @fastify/cors 11.4.3 · @fastify/deepmerge 3.2.4 · @fastify/error 4.3.0 · @fastify/fast-json-stringify-compiler 5.2.0 · @fastify/formbody 9.0.2 · @fastify/forwarded 3.1.2 · @fastify/merge-json-schemas 0.2.2 · @fastify/middie 9.4.0 · @fastify/proxy-addr 5.1.3 · @fastify/send 4.2.1 · @fastify/static 10.1.12 · @img/colour 1.1.0 · @iovalkey/commands 0.1.0 · @lukeed/csprng 1.1.0 · @lukeed/ms 2.0.2 · @nestjs/common 12.7.1 · @nestjs/core 12.7.1 · @nestjs/platform-fastify 12.7.1 · @pinojs/redact 0.4.0 · @standard-schema/spec 1.1.0 · @tokenizer/inflate 0.6.1 · @tokenizer/token 0.3.0 · abstract-logging 2.0.1 · ajv 8.20.0 · ajv-formats 3.0.1 · atomic-sleep 1.0.0 · avvio 9.3.1 · balanced-match 4.0.4 · brace-expansion 5.1.5 · content-disposition 3.1.0 · cookie 2.0.2 · debug 4.4.3 · depd 2.0.0 · dequal 2.0.3 · escape-html 1.0.3 · fast-decode-uri-component 1.0.1 · fast-deep-equal 3.1.3 · fast-json-stringify 7.4.1 · fast-querystring 1.1.2 · fast-safe-stringify 2.1.1 · fastify 5.12.10 · fastify-plugin 6.0.1 · file-type 22.3.0 · find-my-way 9.10.2 · http-errors 2.0.1 · iovalkey 0.4.0 · ipaddr.js 2.5.0 · isomorphic.js 0.2.5 · json-schema-ref-resolver 3.0.1 · json-schema-traverse 1.0.0 · kysely 0.29.9 · lib0 0.2.121 · load-esm 1.0.3 · lodash.defaults 4.2.0 · lodash.isarguments 3.1.0 · mime 3.0.0 · ms 2.1.3 · on-exit-leak-free 2.1.2 · path-to-regexp 8.4.2, 9.0.1 · pg 8.23.1 · pg-cloudflare 1.4.1 · pg-connection-string 2.14.1 · pg-pool 3.14.0 · pg-protocol 1.16.1 · pg-types 2.2.0 · pgpass 1.0.5 · pino 10.4.0 · pino-abstract-transport 3.0.0 · pino-std-serializers 7.1.0 · postgres-array 2.0.0 · postgres-bytea 1.0.1 · postgres-date 1.0.7 · postgres-interval 1.2.0 · process-warning 5.1.1 · quick-format-unescaped 4.0.4 · real-require 1.0.0 · redis-errors 1.2.0 · redis-parser 3.0.0 · require-from-string 2.0.2 · ret 0.5.1 · reusify 1.1.0 · rfdc 1.4.1 · safe-regex2 5.1.2 · safe-stable-stringify 2.5.0 · set-cookie-parser 4.1.0 · sonic-boom 4.2.1 · standard-as-callback 2.1.0 · statuses 2.0.2 · strtok3 10.10.0 · supports-color 10.2.2 · thread-stream 4.2.1 · toad-cache 3.7.4 · toidentifier 1.0.1 · token-types 6.2.0 · uid 2.0.2 · uint8array-extras 1.6.0 · ws 8.23.2 · xtend 4.0.2 · yjs 13.6.33 · zod 4.6.7
+**MIT:** @borewit/text-codec 0.2.3 · @fastify/accept-negotiator 2.1.3 · @fastify/ajv-compiler 4.0.9 · @fastify/cors 11.4.3 · @fastify/deepmerge 3.2.4 · @fastify/error 4.3.0 · @fastify/fast-json-stringify-compiler 5.2.0 · @fastify/formbody 9.0.2 · @fastify/forwarded 3.1.2 · @fastify/merge-json-schemas 0.2.2 · @fastify/middie 9.4.0 · @fastify/proxy-addr 5.1.3 · @fastify/send 4.2.1 · @fastify/static 10.1.12 · @img/colour 1.1.0 · @iovalkey/commands 0.1.0 · @lukeed/csprng 1.1.0 · @lukeed/ms 2.0.2 · @nestjs/common 12.7.3 · @nestjs/core 12.7.3 · @nestjs/platform-fastify 12.7.3 · @pinojs/redact 0.4.0 · @standard-schema/spec 1.1.0 · @tokenizer/inflate 0.6.1 · @tokenizer/token 0.3.0 · abstract-logging 2.0.1 · ajv 8.20.0 · ajv-formats 3.0.1 · atomic-sleep 1.0.0 · avvio 9.3.1 · balanced-match 4.0.4 · brace-expansion 5.1.5 · content-disposition 3.1.0 · cookie 2.0.2 · debug 4.4.3 · depd 2.0.0 · dequal 2.0.3 · escape-html 1.0.3 · fast-decode-uri-component 1.0.1 · fast-deep-equal 3.1.3 · fast-json-stringify 7.4.1 · fast-querystring 1.1.2 · fast-safe-stringify 2.1.1 · fastify 5.12.10 · fastify-plugin 6.0.1 · file-type 22.3.0 · find-my-way 9.10.2 · http-errors 2.0.1 · iovalkey 0.4.0 · ipaddr.js 2.5.0 · isomorphic.js 0.2.5 · json-schema-ref-resolver 3.0.1 · json-schema-traverse 1.0.0 · kysely 0.29.10 · lib0 0.2.121 · load-esm 1.0.3 · lodash.defaults 4.2.0 · lodash.isarguments 3.1.0 · mime 3.0.0 · ms 2.1.3 · on-exit-leak-free 2.1.2 · path-to-regexp 8.4.2, 9.0.1 · pg 8.23.1 · pg-cloudflare 1.4.1 · pg-connection-string 2.14.1 · pg-pool 3.14.0 · pg-protocol 1.16.1 · pg-types 2.2.0 · pgpass 1.0.5 · pino 10.4.0 · pino-abstract-transport 3.0.0 · pino-std-serializers 7.1.0 · postgres-array 2.0.0 · postgres-bytea 1.0.1 · postgres-date 1.0.7 · postgres-interval 1.2.0 · process-warning 5.1.1 · quick-format-unescaped 4.0.4 · real-require 1.0.0 · redis-errors 1.2.0 · redis-parser 3.0.0 · require-from-string 2.0.2 · ret 0.5.1 · reusify 1.1.0 · rfdc 1.4.1 · safe-regex2 5.1.2 · safe-stable-stringify 2.5.0 · set-cookie-parser 4.1.0 · sonic-boom 4.2.1 · standard-as-callback 2.1.0 · statuses 2.0.2 · strtok3 10.10.0 · supports-color 10.2.2 · thread-stream 4.2.1 · toad-cache 3.7.4 · toidentifier 1.0.1 · token-types 6.2.0 · uid 2.0.2 · uint8array-extras 1.6.0 · ws 8.23.4 · xtend 4.0.2 · yjs 13.6.33 · zod 4.6.7
 
 **Apache-2.0:** cluster-key-slot 1.1.2 · denque 2.1.0 · detect-libc 2.1.2 · reflect-metadata 0.2.2 · rxjs 7.8.2 · sharp 0.35.6
 

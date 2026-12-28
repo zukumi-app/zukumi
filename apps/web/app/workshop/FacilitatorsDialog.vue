@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import type { Id, PersonRef } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { loadAccess } from '~/access/routes';
 import { loadPersons } from '~/api/routes';
 import DialogFrame from '~/look/DialogFrame.vue';
+import LoadProblem from '~/look/LoadProblem.vue';
 import { showNotice } from '~/notice/notices';
 import { usePersonName } from '~/people/use-person-name';
 import { loadSharing } from '~/sharing/routes';
@@ -86,10 +88,7 @@ async function save(): Promise<void> {
     :description="text('workshop.facilitators.hint')"
     @close="emit('close')"
   >
-    <div v-if="problem" role="alert" class="flex flex-col items-start gap-3">
-      <p>{{ problemText(problem) }}</p>
-      <UButton color="neutral" variant="outline" :label="text('common.retry')" @click="load" />
-    </div>
+    <LoadProblem v-if="problem" :reason="problemText(problem)" @retry="load" />
     <form v-else-if="candidates" class="flex flex-col gap-4" @submit.prevent="save">
       <URadioGroup v-model="mode" :legend="text('workshop.facilitators.mode')" :items="modes" />
       <fieldset v-if="candidates.length > 0" class="flex flex-col">
@@ -108,5 +107,6 @@ async function save(): Promise<void> {
         <UButton type="submit" :label="text('workshop.facilitators.save')" :disabled="isBusy" />
       </div>
     </form>
+    <p v-else role="status" class="late text-ink-soft">{{ text('common.loading') }}</p>
   </DialogFrame>
 </template>

@@ -1,5 +1,5 @@
 import type { BoardObject, DocumentView, Id, Language } from '@zukumi/model';
-import { shortText } from '../announce/describe-change';
+import { shortTextOr } from '../announce/describe-change';
 
 type Kind = BoardObject['kind'];
 type Translate = (
@@ -21,28 +21,19 @@ export function alternativeOf(
   text: Translate,
   { board, names }: Languages,
 ): { text: string; language: Language } | null {
-  switch (object.kind) {
-    case 'image': {
-      const { alternative } = object.props;
-      return alternative.trim() === ''
-        ? { text: text('kind.image'), language: names }
-        : { text: alternative, language: board };
-    }
-    case 'connector': {
-      const nameOf = (id: Id | null): string | null => {
-        const target = id === null ? undefined : view.get(id);
-        return target === undefined ? null : shortText(target) || text(`kind.${target.kind}`);
-      };
-      const [from, to] = [nameOf(object.props.start.object), nameOf(object.props.end.object)];
-      if (from === null || to === null) return null;
-      return { text: text('exporting.connector', { from, to }), language: names };
-    }
-    // Lines somebody has drawn by hand, and empty areas, say nothing that a word could replace.
-    case 'stroke':
-    case 'shape':
-    case 'text':
-      return null;
-    default:
-      return { text: text(`kind.${object.kind}`), language: names };
+  if (object.kind === 'image' && object.props.alternative.trim() !== '') {
+    return { text: object.props.alternative, language: board };
   }
+  if (object.kind === 'connector') {
+    const nameOf = (id: Id | null): string | null => {
+      const target = id === null ? undefined : view.get(id);
+      return target === undefined ? null : shortTextOr(target, text(`kind.${target.kind}`));
+    };
+    const [from, to] = [nameOf(object.props.start.object), nameOf(object.props.end.object)];
+    if (from === null || to === null) return null;
+    return { text: text('exporting.connector', { from, to }), language: names };
+  }
+  // Lines somebody has drawn by hand, and empty areas, say nothing that a word could replace.
+  const isSilent = object.kind === 'stroke' || object.kind === 'shape' || object.kind === 'text';
+  return isSilent ? null : { text: text(`kind.${object.kind}`), language: names };
 }

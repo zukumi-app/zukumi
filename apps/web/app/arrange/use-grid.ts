@@ -7,8 +7,12 @@ import { countUnits } from './count-units';
 
 const { gap } = tokens.boardObjects.series;
 
+type GridDesk = Pick<Desk, 'perform' | 'preview'> & {
+  readonly engine: Pick<Engine, 'arrangeAsGrid'>;
+};
+
 export interface GridSurroundings {
-  desk(): Desk | null;
+  desk: () => GridDesk | null;
   /** Selected objects that are not locked. */
   readonly movable: ComputedRef<BoardObject[]>;
 }

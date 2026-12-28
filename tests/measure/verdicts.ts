@@ -2,7 +2,7 @@ import type { Reporter, TestCase, TestResult } from '@playwright/test/reporter';
 import { percentile } from './frames/acting.ts';
 import { type Measured, record } from './record.ts';
 
-const rounds = Number(process.env.MEASURED_ROUNDS ?? '3');
+const rounds = Number(process.env['MEASURED_ROUNDS'] ?? '3');
 
 /**
  * Notes for the table of all measurements which cases of a requirement have failed, and how long

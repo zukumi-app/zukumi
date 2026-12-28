@@ -1,43 +1,44 @@
 import { randomUUID } from 'node:crypto';
 import {
-  boardVersionSchema,
-  createdLinkSchema,
-  emptyTextField,
-  idSchema,
-  kinds,
-  meSchema,
-  orderBetween,
-  voteInfoSchema,
-  type Id,
-  type NewObject,
-  type Operation,
-} from '@zukumi/model';
-import { sql } from 'kysely';
-import { vi } from 'vitest';
-import { Documents } from '../../src/document/documents.ts';
-import { newNote, transaction } from './changes.ts';
+  agenda,
+  anywhere,
+  clearedReactions,
+  deletedComment,
+  deletedNote,
+  entryOfLotte,
+  foreignThread,
+  frame,
+  guest,
+  hiddenFrame,
+  hiddenNote,
+  link,
+  newLink,
+  note,
+  ownThread,
+  picture,
+  recordedNote,
+  report,
+  round,
+  rules,
+  shownRound,
+  templateForAll,
+  timer,
+  version,
+  vote,
+  type Parts,
+  type Place,
+} from './board-preparations.ts';
 import type { Client } from './client.ts';
 import type { Demand } from './club.ts';
-import { dayMs, joinedGuest } from './guests.ts';
-import { pictures } from './pictures.ts';
-import { startRound, wholeView } from './rounds.ts';
-import { accountOf, type TestServer } from './server.ts';
-import { firstComment, saying, startThread } from './talk.ts';
+import { plainAnswer, sendPicture, type PlainAnswer } from './plain-answer.ts';
+import { wholeView } from './rounds.ts';
+import { accountOf } from './server.ts';
+import { saying } from './talk.ts';
+
+export { frame, note, round };
+export type { Parts, Place, PlainAnswer };
 
 const minute = 60_000;
-
-/** Where a request takes place. The owner of the team has made the board. */
-export interface Place {
-  readonly server: TestServer;
-  readonly owner: Client;
-  readonly board: Id;
-  readonly project: Id;
-  readonly team: Id;
-  /** Whoever sends the request later. May comment while the board is prepared. */
-  readonly asker: Client;
-}
-
-export type Parts = Readonly<Record<string, string>>;
 
 export interface BoardRequest extends Demand {
   /** What is asked for, if the route alone does not tell. */
@@ -62,202 +63,9 @@ export interface BoardRequest extends Demand {
 export type BoardRoute =
   `${'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'} /api/boards/:board${string}`;
 
-async function made(owner: Client, method: string, path: string, body?: unknown): Promise<unknown> {
-  const answer = await owner.request(method, path, { ...(body !== undefined && { body }) });
-  if (answer.status >= 300) throw new Error(`${method} ${path}: ${String(answer.status)}`);
-  return answer.body;
-}
-
-/** What it takes to put something on a board. */
-type Spot = Pick<Place, 'server' | 'board'>;
-
-async function change({ server, board }: Spot, ...operations: Operation[]): Promise<void> {
-  const { copy, leave } = await server.app.get(Documents).follow(board, () => undefined);
-  const [result] = await copy.submit(accountOf('aylin'), [transaction(...operations)]);
-  leave();
-  if (result?.status !== 'accepted') throw new Error('The board could not be prepared');
-}
-
-export async function note(place: Place): Promise<{ object: Id }> {
-  const object = randomUUID();
-  await change(place, newNote(object));
-  return { object };
-}
-
-/** On a board that keeps who has created and changed something. */
-async function recordedNote(place: Place): Promise<Parts> {
-  const { status } = await place.owner.request('PATCH', `/api/boards/${place.board}`, {
-    headers: { 'if-match': '"1"' },
-    body: { recordsChanges: true },
-  });
-  if (status !== 200) throw new Error('The setting was refused');
-  return note(place);
-}
-
-export async function frame(place: Spot): Promise<{ frame: Id }> {
-  const id = randomUUID();
-  const props = { ...kinds.frame.defaults(), x: 0, y: 0, order: 'V00000' };
-  await change(place, { op: 'create', object: id, kind: 'frame', props });
-  return { frame: id };
-}
-
-/** By the owner, so that nobody else may show it without full access. */
-async function hiddenFrame(place: Place): Promise<Parts> {
-  const parts = await frame(place);
-  await made(place.owner, 'POST', `/api/boards/${place.board}/frames/${parts.frame}/hide`);
-  return parts;
-}
-
-async function hiddenNote(place: Place): Promise<Parts> {
-  const { object } = await note(place);
-  await made(place.owner, 'POST', `/api/boards/${place.board}/objects/${object}/hide`);
-  return { object };
-}
-
-const anywhere = () => Promise.resolve({ frame: randomUUID() });
-
-async function thread(place: Place, author: Client): Promise<{ thread: Id; comment: Id }> {
-  const started = await startThread(author, place.board, saying('Agreed'));
-  return { thread: started.id, comment: firstComment(started) };
-}
-const ownThread = (place: Place) => thread(place, place.asker);
-const foreignThread = (place: Place) => thread(place, place.owner);
-
-async function deletedComment(place: Place): Promise<Parts> {
-  const own = await ownThread(place);
-  const path = `/api/boards/${place.board}/comments/${own.thread}/${own.comment}`;
-  await made(place.asker, 'DELETE', path);
-  return own;
-}
-
-async function deletedNote(place: Place): Promise<Parts> {
-  const { object } = await note(place);
-  await change(place, { op: 'delete', object });
-  return {};
-}
-
-async function version({ owner, board }: Place): Promise<{ version: Id }> {
-  const body = await made(owner, 'POST', `/api/boards/${board}/versions`, { name: 'Before' });
-  return { version: boardVersionSchema.parse(body).id };
-}
-
-/** For the organization, so that everybody but guests can use it. */
-async function templateForAll({ server }: Place): Promise<{ template: Id }> {
-  const template = randomUUID();
-  const id = randomUUID();
-  const props = { ...kinds.note.defaults(), x: 0, y: 0, order: orderBetween(null, null) };
-  const objects = JSON.stringify([
-    { id, kind: 'note', props, texts: { text: emptyTextField(id) } },
-  ] satisfies NewObject[]);
-  await sql`
-    insert into template
-      (id, organization_id, created_by, created_at, name, objects, preview, steps)
-    select ${template}::uuid, organization_id, id, now(), 'For all', ${objects}::jsonb, ${objects}::jsonb,
-      '[]'
-    from account where id = ${accountOf('mira')}
-  `.execute(server.database);
-  return { template };
-}
-
-const newLink = () => ({
-  right: 'view',
-  expiresAt: new Date(Date.now() + 60 * dayMs).toISOString(),
-});
-
-async function link({ owner, board }: Place): Promise<{ link: Id; token: string }> {
-  const body = await made(owner, 'POST', `/api/boards/${board}/links`, newLink());
-  const created = createdLinkSchema.parse(body);
-  return { link: created.link.id, token: created.token };
-}
-
-async function guest(place: Place): Promise<Parts> {
-  const visitor = await joinedGuest(place.server.url, (await link(place)).token);
-  return { guest: (await visitor.get('/api/me', meSchema)).person.id };
-}
-
-async function picture({ owner, board }: Place): Promise<Parts> {
-  const id = randomUUID();
-  const { status } = await sendPicture(owner, `/api/boards/${board}/media/${id}`);
-  if (status !== 201) throw new Error('The picture was refused');
-  return { picture: id };
-}
-
-async function entryOfLotte({ owner, board }: Place): Promise<Parts> {
-  await owner.share(board, accountOf('lotte'), 'view');
-  return { account: accountOf('lotte') };
-}
-
-async function report(place: Place): Promise<Parts> {
-  const path = `/api/boards/${place.board}/reports`;
-  await made(place.owner, 'POST', path, await note(place));
-  // Shown after a while, so that nobody can tell who was there.
-  place.server.advanceTime(6 * minute);
-  const { reports } = (await made(place.owner, 'GET', path)) as { reports: { id: Id }[] };
-  return { report: idSchema.parse(reports[0]?.id) };
-}
-
-async function clearedReactions(place: Place): Promise<Parts> {
-  const { object } = await note(place);
-  const path = `/api/boards/${place.board}/reactions/clear`;
-  const body = (await made(place.owner, 'POST', path, { objects: [object] })) as { id: Id };
-  return { step: body.id };
-}
-
-const rules = {
-  ...{ question: 'Which first?', perPerson: 3, perObject: 1, guestsMayVote: true },
-  ...{ frame: null, durationMs: null, endsAt: null },
-};
-
-async function vote(place: Place): Promise<Parts> {
-  const { object } = await note(place);
-  const body = await made(place.owner, 'POST', `/api/boards/${place.board}/votes`, rules);
-  return { vote: voteInfoSchema.parse(body).id, object };
-}
-
-export async function round({ server, owner, board }: Place): Promise<{ round: Id }> {
-  const { id } = await startRound(owner, board);
-  // It is announced for some seconds.
-  server.advanceTime(minute);
-  return { round: id };
-}
-
-async function shownRound(place: Place): Promise<Parts> {
-  const running = await round(place);
-  await made(place.owner, 'POST', `/api/boards/${place.board}/rounds/${running.round}/reveal`);
-  place.server.advanceTime(minute);
-  await vi.waitUntil(
-    async () => {
-      const { rows } = await sql`
-        select from round where id = ${running.round} and shown_at is not null
-      `.execute(place.server.database);
-      return rows.length === 1;
-    },
-    { timeout: 10_000 },
-  );
-  return running;
-}
-
-async function timer({ owner, board }: Place): Promise<Parts> {
-  await made(owner, 'PUT', `/api/boards/${board}/workshop/timer`, { durationMs: 60 * minute });
-  return {};
-}
-
-async function agenda({ owner, board }: Place): Promise<Parts> {
-  const step = {
-    ...{ id: randomUUID(), brief: '', frame: null, durationMs: null, tools: null },
-    activity: { type: 'open' },
-  };
-  const { status } = await owner.request('PUT', `/api/boards/${board}/workshop/agenda`, {
-    headers: { 'if-match': '"0"' },
-    body: { steps: [step] },
-  });
-  if (status !== 200) throw new Error('The agenda was refused');
-  return {};
-}
-
-const always = (value: unknown) => () => value;
-const firstVersion = () => ({ 'if-match': '"1"' });
-const newKey = () => ({ 'idempotency-key': randomUUID() });
+const always = (value: unknown) => (): unknown => value;
+const firstVersion = (): Record<string, string> => ({ 'if-match': '"1"' });
+const newKey = (): Record<string, string> => ({ 'idempotency-key': randomUUID() });
 
 const see = { row: 'see', needs: 'view', status: 200 } as const;
 const takePart = { row: 'take part', needs: 'comment', status: 200 } as const;
@@ -271,7 +79,7 @@ const moderate = {
   notFor: ['guest', 'visit'],
 } as const satisfies Partial<BoardRequest>;
 const administer = { row: 'administer', needs: 'full', status: 200 } as const;
-const inTeam = ({ team, project }: Place) => ({ type: 'team', team, project });
+const inTeam = ({ team, project }: Place): object => ({ type: 'team', team, project });
 
 /** Every route of a board with a request that works for whoever may send it. */
 export const boardRequests: Readonly<Record<BoardRoute, BoardRequest | readonly BoardRequest[]>> = {
@@ -556,70 +364,26 @@ export const boardRequests: Readonly<Record<BoardRoute, BoardRequest | readonly 
   },
 };
 
-export interface PlainAnswer {
-  readonly status: number;
-  readonly headers: Readonly<Record<string, string>>;
-  readonly body: string;
-}
-
-/** The answer without what differs with every request. */
+/** Sends the request to the place, with what has been prepared there. */
 export async function send(
   client: Client,
   route: string,
   { body, headers }: BoardRequest,
-  place: Place,
-  parts: Parts,
+  { place, parts }: { readonly place: Place; readonly parts: Parts },
 ): Promise<PlainAnswer> {
   const [method = '', pattern = ''] = route.split(' ');
   const path = pattern
     .replace(':board', place.board)
-    .replaceAll(/:(\w+)/g, (_all, name: string) => parts[name] ?? 'missing');
+    .replaceAll(/:\w+/g, (name) => parts[name.slice(1)] ?? 'missing');
   if (route === 'PUT /api/boards/:board/media/:picture') return sendPicture(client, path);
   // Most of what is prepared is only named in the path, reports name it in the request.
   const sent = route === 'POST /api/boards/:board/reports' ? parts : body?.(place);
-  return ask(client, method, path, {
-    ...(sent !== undefined && {
-      body: JSON.stringify(sent),
-      headers: { 'content-type': 'application/json' },
-    }),
-    extra: headers?.() ?? {},
+  const extra = headers?.() ?? {};
+  if (sent === undefined) return plainAnswer(client, method, path, { headers: extra });
+  return plainAnswer(client, method, path, {
+    body: JSON.stringify(sent),
+    headers: { 'content-type': 'application/json', ...extra },
   });
-}
-
-function sendPicture(client: Client, path: string): Promise<PlainAnswer> {
-  return ask(client, 'PUT', path, {
-    body: new Uint8Array(pictures.png),
-    headers: { 'content-type': 'image/png' },
-    extra: {},
-  });
-}
-
-/** In place of the number every request gets. */
-const sameId = '00000000-0000-0000-0000-000000000000';
-
-async function ask(
-  client: Client,
-  method: string,
-  path: string,
-  {
-    body,
-    headers,
-    extra,
-  }: {
-    readonly body?: string | Uint8Array<ArrayBuffer>;
-    readonly headers?: Readonly<Record<string, string>>;
-    readonly extra: Readonly<Record<string, string>>;
-  },
-): Promise<PlainAnswer> {
-  const answer = await fetch(new URL(path, client.url), {
-    method,
-    headers: { origin: new URL(client.url).origin, cookie: client.cookie, ...headers, ...extra },
-    ...(body !== undefined && { body }),
-  });
-  const requestId = answer.headers.get('x-request-id') ?? '';
-  const { 'x-request-id': _id, date: _date, ...others } = Object.fromEntries(answer.headers);
-  const text = await answer.text();
-  return { status: answer.status, headers: others, body: text.replaceAll(requestId, sameId) };
 }
 
 /** Routes the server registers for boards. */

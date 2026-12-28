@@ -1,4 +1,5 @@
-import { completePreferences, type BoardObject, type DocumentView } from '@zukumi/model';
+import type { BoardObject, DocumentView } from '@zukumi/model';
+import { completePreferences } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
 import { templatesFrom } from '../toolbar/templates';

@@ -1,4 +1,4 @@
-import type { PersonRef } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { shortName } from './short-name';
 
 type Named = Pick<PersonRef, 'name' | 'label'>;

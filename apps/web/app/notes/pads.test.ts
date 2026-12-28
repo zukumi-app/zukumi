@@ -2,12 +2,14 @@ import { kinds, type BoardObject, type DocumentView, type Id } from '@zukumi/mod
 import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
 import { newId } from '../connection/test-support';
-import { closedPads, padBadges, personalPads, rowSize, type Pad } from './pads';
+import { objectOf } from './test-support';
+import { closedPads, padBadges, type Pad } from './pads';
+import { personalPads, rowSize } from './personal-pads';
 
 const [mira, jonas] = [newId(), newId()];
 
 function pad(change: Partial<Pad['props']> = {}): Pad {
-  return boardObject('pad', { ...kinds.pad.defaults(), ...change }, { id: newId() }) as Pad;
+  return objectOf('pad', { ...kinds.pad.defaults(), ...change }, { id: newId() });
 }
 
 function takenFrom(source: Pad, author: Id): BoardObject {
@@ -59,13 +61,19 @@ it('NOT-09 AK4: with a pad for everybody here should lay equal ones side by side
   const source = pad({ color: 'mint', limit: 3 });
   const corner = { x: 10, y: 20 };
 
-  const operations = personalPads(source, [{ id: mira }, { id: jonas }], corner, viewOf(), newId);
+  const operations = personalPads(source, [{ id: mira }, { id: jonas }], {
+    corner,
+    view: viewOf(),
+    newId,
+  });
 
   expect(operations).toMatchObject([
     { kind: 'pad', props: { color: 'mint', limit: 3, assignee: mira, x: 10, y: 20 } },
     { kind: 'pad', props: { color: 'mint', limit: 3, assignee: jonas, y: 20 } },
   ]);
   const { width } = rowSize(source, 2);
-  const [, last] = operations as unknown as { props: { x: number } }[];
+  const [, last] = operations.flatMap((operation) =>
+    operation.op === 'create' && operation.kind === 'pad' ? [operation] : [],
+  );
   expect((last?.props.x ?? 0) + kinds.pad.size(source.props).width).toBe(corner.x + width);
 });

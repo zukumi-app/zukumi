@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { accountDeletion, type AccountRow, type Belongings, type Role } from '@zukumi/model';
+import type { Role } from '@zukumi/model';
+import { accountDeletion, type AccountRow, type Belongings } from '@zukumi/model/service';
 import { saveFile } from '~/api/save-file';
+import { useChoices } from '~/api/use-choices';
 import DialogFrame from '~/look/DialogFrame.vue';
+import SavingHint from '~/look/SavingHint.vue';
+import { useProblem } from '~/notice/use-problem';
+import { useSavingNotice } from '~/notice/use-saving-notice';
 import PersonFigure from '~/people/PersonFigure.vue';
 import { usePersonName } from '~/people/use-person-name';
+import { rememberPerson } from '~/session/same-person';
 import { currentMe } from '~/session/session';
 import { lockedBecause, rolesToGive } from './access';
 import AccountDeletion from './AccountDeletion.vue';
@@ -33,7 +39,7 @@ const roleItems = computed(() =>
 
 const blockButton = useTemplateRef<{ $el: HTMLElement }>('block');
 const isBusy = shallowRef(false);
-const problem = shallowRef<unknown>(null);
+const { problem, tell } = useProblem(problemText);
 
 async function attempt(action: () => Promise<void>): Promise<void> {
   if (isBusy.value) return;
@@ -42,14 +48,18 @@ async function attempt(action: () => Promise<void>): Promise<void> {
   try {
     await action();
   } catch (error) {
-    problem.value = error;
+    tell(error);
   } finally {
     isBusy.value = false;
   }
 }
 
+const roles = useChoices((_person, role: Role) => accounts.changeRole(account, role), tell);
+useSavingNotice(roles, text('common.saving'));
+
 function changeRole(role: Role): void {
-  void attempt(() => accounts.changeRole(account, role));
+  problem.value = null;
+  void roles.choose(account.person.id, role);
 }
 
 function toggleBlock(): void {
@@ -89,10 +99,23 @@ async function revokeOtherLinks(): Promise<void> {
   await loadBoards();
 }
 
-function download(): void {
-  void attempt(async () => {
-    saveFile(await loadPersonalData(account.person.id), 'zukumi-data.json');
-  });
+const isDownloading = shallowRef(false);
+
+/** Takes long for somebody who has done a lot, and changes nothing at the account. */
+async function download(): Promise<void> {
+  if (isDownloading.value) return;
+  isDownloading.value = true;
+  problem.value = null;
+  const isSamePerson = rememberPerson();
+  try {
+    const data = await loadPersonalData(account.person.id);
+    // Whoever comes next at this computer must not find it.
+    if (isSamePerson()) saveFile(data, 'zukumi-data.json');
+  } catch (error) {
+    tell(error);
+  } finally {
+    isDownloading.value = false;
+  }
 }
 
 const belongings = shallowRef<Belongings | null>(null);
@@ -130,8 +153,11 @@ void loadBoards();
 
       <template v-else>
         <UFormField :label="text('administration.account.role')">
+          <template #hint>
+            <SavingHint :is-saving="roles.waiting(account.person.id) !== undefined" />
+          </template>
           <USelect
-            :model-value="account.role"
+            :model-value="roles.waiting(account.person.id) ?? account.role"
             :items="roleItems"
             class="w-full"
             @update:model-value="changeRole"
@@ -168,6 +194,7 @@ void loadBoards();
               )
             "
             :aria-describedby="`${account.person.id}-access`"
+            :aria-disabled="isBusy"
             @click="toggleBlock"
           />
         </section>
@@ -186,6 +213,7 @@ void loadBoards();
             variant="outline"
             :label="text('administration.links.revoke')"
             :aria-describedby="`${account.person.id}-links`"
+            :aria-disabled="isBusy"
             @click="attempt(revokeOtherLinks)"
           />
         </section>
@@ -208,6 +236,7 @@ void loadBoards();
           variant="outline"
           :label="text('administration.account.download')"
           :aria-describedby="`${account.person.id}-data`"
+          :aria-disabled="isDownloading"
           @click="download"
         />
       </section>

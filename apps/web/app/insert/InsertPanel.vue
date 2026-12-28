@@ -3,7 +3,7 @@ import AppIcon from '~/look/AppIcon.vue';
 import { useFocusFirst } from '~/look/focus-first';
 import { linkIn, targetOf } from '~/kinds/link_card/link-address';
 import { loadTemplates } from '~/templates/routes';
-import type { Template } from '@zukumi/model';
+import type { Template } from '@zukumi/model/service';
 import { languages, sourceLanguage } from '~~/i18n/languages';
 import { isOffered, type BuildingBlock } from './building-blocks';
 import { insertItems } from './insert-list';
@@ -45,23 +45,25 @@ type Found = (typeof found.value)[number];
 /** An address in place of a search. */
 const link = computed(() => (isOffered('link_card') ? linkIn(search.value) : null));
 
-const isBusy = shallowRef(false);
+/** The template on its way to the board. */
+const inserting = shallowRef<Found | null>(null);
 const problem = shallowRef('');
 
-async function insert({ what }: Found): Promise<void> {
+async function insert(item: Found): Promise<void> {
+  const { what } = item;
   if (what.type === 'block') {
     emit('insert', what.block);
     return;
   }
-  if (isBusy.value) return;
-  isBusy.value = true;
+  if (inserting.value !== null) return;
+  inserting.value = item;
   problem.value = '';
   try {
     await useTemplate(what.template);
   } catch (error) {
     problem.value = explain(error);
   } finally {
-    isBusy.value = false;
+    inserting.value = null;
   }
 }
 
@@ -96,15 +98,27 @@ function insertFirst(): void {
     </button>
     <ul v-else-if="found.length > 0" class="max-h-[min(60dvh,calc(100dvh-15rem))] overflow-y-auto">
       <li v-for="item in found" :key="item.id">
-        <button type="button" class="entry" @click="insert(item)">
+        <button
+          type="button"
+          class="entry"
+          :aria-disabled="inserting !== null && item.what.type !== 'block'"
+          :aria-busy="inserting?.id === item.id"
+          @click="insert(item)"
+        >
           <AppIcon :name="item.icon" />
           {{ item.label }}
         </button>
       </li>
     </ul>
     <p v-if="problem" role="alert" class="px-2 text-small">{{ problem }}</p>
-    <p class="px-2 text-small text-ink-soft empty:hidden" role="status">
-      {{ link === null && found.length === 0 ? text('insert.nothing', { search }) : '' }}
+    <p class="px-2 text-small text-ink-soft empty:sr-only" role="status">
+      {{
+        inserting !== null
+          ? text('insert.inserting', { name: inserting.label })
+          : link === null && found.length === 0
+            ? text('insert.nothing', { search })
+            : ''
+      }}
     </p>
   </div>
 </template>
@@ -114,15 +128,24 @@ function insertFirst(): void {
   display: flex;
   min-block-size: 40px;
   align-items: center;
-  border-radius: var(--sr-rounded-sm);
+  border-radius: var(--zk-rounded-sm);
   gap: 12px;
   inline-size: 100%;
   padding-inline: 8px;
   text-align: start;
 }
 
-.entry:hover {
-  background: var(--sr-color-hover);
+.entry[aria-disabled='true'] {
+  color: var(--zk-color-on-disabled);
+}
+
+.entry:hover,
+.entry[aria-busy='true'] {
+  background: var(--zk-color-hover);
+}
+
+.entry[aria-busy='true'] {
+  color: inherit;
 }
 
 @media (pointer: coarse) {

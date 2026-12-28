@@ -4,13 +4,12 @@ import {
   outerRect,
   withContent,
   type BoardObject,
-  type BoardView,
   type DocumentView,
   type Id,
-  type PersonRef,
   type Rect,
   type WithheldContents,
 } from '@zukumi/model';
+import type { BoardView, PersonRef } from '@zukumi/model/service';
 import { rectOnCanvas, type CanvasSize } from '../rounds/visible-rect';
 import { overlaps } from '../selection/bar-place';
 

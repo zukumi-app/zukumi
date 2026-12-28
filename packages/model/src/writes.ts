@@ -1,7 +1,7 @@
-import { type Id, type Seq } from './base.ts';
-import { ownPropertyNames, type ObjectKind } from './kinds/index.ts';
-import { type BoardObject } from './objects.ts';
-import { type AcceptedResult, type Operation, type Overruled } from './operations.ts';
+import type { Id, Seq } from './base.ts';
+import { isObjectKind, ownPropertyNames, type ObjectKind } from './kinds/index.ts';
+import type { BoardObject } from './objects.ts';
+import type { AcceptedResult, Overruled, SentOperation } from './operations.ts';
 
 /**
  * Number of the last own write per `<object>/<property>`. Creating an object counts for all its
@@ -9,7 +9,7 @@ import { type AcceptedResult, type Operation, type Overruled } from './operation
  * changes without one of someone else in between.
  */
 export type OwnWrites = Pick<ReadonlyMap<string, Seq>, 'get'>;
-type WritableOwnWrites = Pick<Map<string, Seq>, 'get' | 'set'>;
+export type WritableOwnWrites = Pick<Map<string, Seq>, 'get' | 'set'>;
 
 /** Number of the change before the run, and of the last one in it. */
 const beforeRun = 'run:before';
@@ -33,6 +33,15 @@ export function writeKey(object: Id, property: string = everyProperty): string {
 
 export function textProperty(field: string): string {
   return `text:${field}`;
+}
+
+/**
+ * Those of the names that belong to texts within the entry, such as the cells of a row. None for a
+ * property that is no entry.
+ */
+export function textsWithin(entry: string, names: Iterable<string>): string[] {
+  const id = entry.slice(entry.indexOf('/') + 1);
+  return [...names].filter((name) => name.includes(id));
 }
 
 /** 0 without an own write. */
@@ -98,15 +107,13 @@ export function propertiesOf(object: BoardObject): string[] {
 /** Notes everything a saved transaction has written, without the overruled parts. */
 export function addSavedWrites(
   writes: Map<string, Seq>,
-  operations: readonly Operation[],
+  operations: readonly SentOperation[],
   { seq, overruled, previous }: AcceptedResult,
 ): void {
   const overruledByObject = Map.groupBy(overruled, ({ object }) => object);
   for (const operation of operations) {
     const parts = overruledByObject.get(operation.object) ?? [];
-    if (operation.op === 'convert' && parts.some((part) => covers(part, kindProperty))) continue;
-    const isRefused = parts.some(({ props, field }) => props === undefined && field === undefined);
-    if (operation.op === 'create' && isRefused) continue;
+    if (isRefused(operation, parts)) continue;
     for (const property of writtenBy(operation)) {
       if (parts.some((part) => covers(part, property))) continue;
       raise(writes, writeKey(operation.object, property), seq);
@@ -118,13 +125,21 @@ export function addSavedWrites(
   }
 }
 
+/** Whether nothing of a new or converted object has been saved. */
+function isRefused({ op }: SentOperation, parts: readonly Overruled[]): boolean {
+  if (op === 'convert') return parts.some((part) => covers(part, kindProperty));
+  return (
+    op === 'create' && parts.some(({ props, field }) => props === undefined && field === undefined)
+  );
+}
+
 /** A repeated transaction may report an older number than one before it. */
 export function raise(writes: WritableOwnWrites, key: string, seq: Seq): void {
   writes.set(key, Math.max(writes.get(key) ?? 0, seq));
 }
 
 /** Properties an operation writes, `*` for all of them. */
-export function writtenBy(operation: Operation): string[] {
+export function writtenBy(operation: SentOperation): string[] {
   switch (operation.op) {
     case 'create':
       return [everyProperty];
@@ -135,7 +150,7 @@ export function writtenBy(operation: Operation): string[] {
     case 'text':
       return [textProperty(operation.field)];
     case 'convert':
-      return writtenByConverting(operation.kind);
+      return isObjectKind(operation.kind) ? writtenByConverting(operation.kind) : [];
     case 'delete':
       return [];
   }

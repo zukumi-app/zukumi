@@ -1,5 +1,6 @@
 import type { InkColor, Mark, ParagraphAttrs, RichText } from '@zukumi/model';
 import type { TextRange } from './lines.ts';
+import { range } from '../range.ts';
 
 export type Face = 'regular' | 'bold' | 'italic' | 'bold_italic';
 
@@ -50,6 +51,13 @@ export function hasItalic(paragraphs: readonly StyledParagraph[]): boolean {
   return paragraphs.some(({ runs }) => runs.some(({ face }) => face.endsWith('italic')));
 }
 
+/** The same for the texts of an object as they are stored. */
+export function containsItalic(
+  texts: Readonly<Record<string, { readonly content: RichText }>>,
+): boolean {
+  return Object.values(texts).some(({ content }) => hasItalic(styledParagraphs(content)));
+}
+
 function lookOf(marks: readonly Mark[] = []): Look {
   const has = (type: Mark['type']): boolean => marks.some((mark) => mark.type === type);
   const color = marks.find((mark) => mark.type === 'color');
@@ -96,9 +104,7 @@ function createCounter(): (attrs: ParagraphAttrs | undefined) => number | null {
     }
     const { list, level } = attrs;
     const number = list === 'number' ? (counts[level] ?? 0) + 1 : 0;
-    counts = Array.from({ length: level + 1 }, (_, index) =>
-      index === level ? number : (counts[index] ?? 0),
-    );
+    counts = range(level + 1).map((index) => (index === level ? number : (counts[index] ?? 0)));
     return list === 'number' ? number : null;
   };
 }

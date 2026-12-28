@@ -47,12 +47,31 @@ export function placedPath(
   scale: number,
   by: { readonly x: number; readonly y: number },
 ): PathCommand[] {
-  return path.map((command) => {
-    const [kind, ...numbers] = command;
-    const placed = numbers.map((value, at) => value * scale + (at % 2 === 0 ? by.x : by.y));
-    // As many numbers as before, which the compiler cannot count.
-    return [kind, ...placed] as unknown as PathCommand;
-  });
+  return path.map((command) => placedCommand(command, scale, by));
+}
+
+function placedCommand(
+  command: PathCommand,
+  scale: number,
+  by: { readonly x: number; readonly y: number },
+): PathCommand {
+  const across = (value: number): number => value * scale + by.x;
+  const down = (value: number): number => value * scale + by.y;
+  switch (command[0]) {
+    case 'M':
+    case 'L':
+      return [command[0], across(command[1]), down(command[2])];
+    case 'Q': {
+      const [kind, x1, y1, x, y] = command;
+      return [kind, across(x1), down(y1), across(x), down(y)];
+    }
+    case 'C': {
+      const [kind, x1, y1, x2, y2, x, y] = command;
+      return [kind, across(x1), down(y1), across(x2), down(y2), across(x), down(y)];
+    }
+    case 'Z':
+      return command;
+  }
 }
 
 export function diamondPath({ x, y, width, height }: Rect): PathCommand[] {

@@ -45,7 +45,7 @@ it.each([
   ['a line break, which could imitate a second line of the log', { browser: 'a\nb' }],
   ['a name that is too long', { browser: 'x'.repeat(101) }],
   ['something else', { board: randomUUID() }],
-])('with a report that contains %s should refuse it', async (_case, change) => {
+])('with a report that contains %s should refuse it', async (...[, change]) => {
   const client = await server.signIn('jonas');
 
   const answer = await send(client, { ...report, ...change });

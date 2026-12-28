@@ -3,7 +3,6 @@ import {
   placeGap,
   placesInRows,
   type BoardObject,
-  type CreatableKind,
   type DocumentView,
   type Id,
   type Operation,
@@ -16,11 +15,11 @@ import { moveWithContent } from './move';
 
 export interface BoardPlaces {
   readonly view: DocumentView;
-  boundsOf(id: Id): Rect | null;
+  boundsOf: (id: Id) => Rect | null;
   /** Whether nobody or only somebody else may change the object. */
-  isFixed(object: BoardObject): boolean;
+  isFixed: (object: BoardObject) => boolean;
   /** Whether others must not be able to tell from the places that the object is there. */
-  isUnseen(id: Id): boolean;
+  isUnseen: (id: Id) => boolean;
 }
 
 /** Moves objects to a free place in a frame. A frame without enough room grows. */
@@ -51,7 +50,7 @@ export function moveInto(
 /** A new object on a free place in a frame. */
 export function creationIn(
   frame: Frame,
-  template: ObjectTemplate<CreatableKind>,
+  template: ObjectTemplate,
   object: Id,
   places: BoardPlaces,
 ): Operation[] {
@@ -60,13 +59,16 @@ export function creationIn(
   const taken = takenIn(frame.id, new Set(), places);
   let growth: Growth = { grown: frame, operations: [] };
   let corner: Point = area;
-  creationOf(template, object, view, (size) => {
+  const placeFor = (size: Pick<Rect, 'width' | 'height'>): Point => {
     [corner = area] = placesInRows(area, size, 1, taken);
     growth = growFor(frame, { ...size, ...corner }, isFixed(frame));
     return corner;
-  });
+  };
+  creationOf(template, object, placeFor, { view });
   // Only within the grown frame is it clear that the frame holds the object.
-  const creation = creationAt(template, object, corner, withObject(view, growth.grown));
+  const creation = creationAt(template, object, corner, {
+    view: withObject(view, growth.grown),
+  });
   return [...growth.operations, creation];
 }
 

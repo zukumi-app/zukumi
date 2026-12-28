@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { loadPreview } from '../api/board-content';
+import { loadPreview } from '../api/board-preview';
 import { boardObject } from '../board/test-support';
 import { loadPicture } from './picture';
 
-vi.mock(import('../api/board-content'));
+vi.mock(import('../api/board-preview'));
 
 beforeEach(() => {
   vi.resetAllMocks();

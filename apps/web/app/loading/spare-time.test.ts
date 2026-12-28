@@ -19,7 +19,7 @@ it('Q-08: with parts to load ahead should begin only after the page has had its 
 });
 
 it('Q-08: with several parts should load one after the other', async () => {
-  const first = vi.fn(() => new Promise(() => undefined));
+  const first = vi.fn(() => Promise.withResolvers<never>().promise);
   const second = vi.fn(() => Promise.resolve());
   loadInSpareTime([first, second]);
 

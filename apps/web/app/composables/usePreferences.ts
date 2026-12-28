@@ -1,4 +1,5 @@
-import type { Language, PreferencesPatch } from '@zukumi/model';
+import type { Language } from '@zukumi/model';
+import type { PreferencesPatch } from '@zukumi/model/service';
 import { showNotice } from '../notice/notices';
 import {
   changePreferences,
@@ -18,7 +19,8 @@ export function usePreferences(): {
   const problemText = useProblemText();
   const targets: PreferenceTargets = {
     setLanguage: async (language) => {
-      const locale = language as typeof $i18n.locale.value;
+      const locale = $i18n.localeCodes.value.find((code) => code === language);
+      if (locale === undefined) throw new Error(`There are no texts in ${language}`);
       await Promise.all([$areas.prepare(language), $i18n.loadLocaleMessages(locale)]);
       // A table that is missing is no failure for the module, but people would see keys.
       if (!$i18n.te('app.name', locale))

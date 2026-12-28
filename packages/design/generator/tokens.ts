@@ -5,6 +5,14 @@ interface Tree {
   [key: string]: Leaf | Tree;
 }
 
+function isTree(value: unknown): value is Tree {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  return Object.values(value).every(
+    (entry) => typeof entry === 'string' || typeof entry === 'number' || isTree(entry),
+  );
+}
+
+const aboutTheDocument = new Set(['version', 'name', 'description']);
 const schemes = ['light', 'dark'] as const;
 type Scheme = (typeof schemes)[number];
 
@@ -15,12 +23,11 @@ const banner = 'Generated from the design document. Do not edit, run "pnpm gener
 export function readTokens(document: string): Tree {
   const header = /^---\n([\s\S]*?)\n---\n/.exec(document)?.[1];
   if (header === undefined) throw new Error('The design document has no YAML front matter');
-  const {
-    version: _version,
-    name: _name,
-    description: _description,
-    ...tokens
-  } = parse(header) as Tree;
+  const everything: unknown = parse(header);
+  if (!isTree(everything)) throw new Error('The design document has something else than tokens');
+  const tokens = Object.fromEntries(
+    Object.entries(everything).filter(([key]) => !aboutTheDocument.has(key)),
+  );
   assertReferences(tokens, tokens);
   return tokens;
 }
@@ -53,7 +60,12 @@ export function renderTailwindTheme(tokens: Tree): string {
 }
 
 export function renderTypeScript(tokens: Tree): string {
-  return `// ${banner}\nexport const tokens = ${JSON.stringify(typedTree(tokens, tokens), null, 2)} as const;\n`;
+  // The innermost groups take one line each.
+  const json = JSON.stringify(typedTree(tokens, tokens), null, 2).replace(
+    /\{\n([^{}]+)\n *\}/g,
+    (_, entries: string) => `{ ${entries.trim().replace(/\n */g, ' ')} }`,
+  );
+  return `// ${banner}\nexport const tokens = ${json} as const;\n`;
 }
 
 function flatten(tree: Tree, parent: string[] = []): { path: string[]; value: Leaf }[] {
@@ -94,7 +106,7 @@ function variableName(path: string[]): string {
   const parts = path
     .filter((part) => schemeOf(path) !== part)
     .map((part) => ({ colors: 'color', components: 'component' })[part] ?? part);
-  return `--sr-${parts.map(kebabCase).join('-')}`;
+  return `--zk-${parts.map(kebabCase).join('-')}`;
 }
 
 function cssValue(tokens: Tree, value: Leaf): string | undefined {
@@ -116,7 +128,7 @@ function themeName(path: string[]): string | undefined {
   const [group, name = '', property = ''] = path;
   // A colour without a scheme or a palette is no role. Its name also means something else to others.
   if (group === 'colors') {
-    return property === '' ? undefined : variableName(path).replace('--sr-', '--');
+    return property === '' ? undefined : variableName(path).replace('--zk-', '--');
   }
   if (group === 'rounded') return `--radius-${name}`;
   const suffix = textProperties[property];

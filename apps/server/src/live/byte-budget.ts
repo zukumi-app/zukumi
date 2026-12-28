@@ -10,7 +10,11 @@ export class ByteBudget {
   private left = burst;
   private countedAt: number;
 
-  constructor(private readonly now: () => number) {
+  private readonly now: () => number;
+
+  constructor(now: () => number) {
+    this.now = now;
+
     this.countedAt = now();
   }
 

@@ -1,7 +1,8 @@
 import { tokens } from '@zukumi/design';
 import { z } from 'zod';
-import { type Id } from '../base.ts';
+import type { Id } from '../base.ts';
 import { orderRun } from '../order-run.ts';
+import { recordOf } from '../typed-object.ts';
 import {
   baseDefaults,
   baseShape,
@@ -37,8 +38,8 @@ const collections = {
   rows: { entry: z.strictObject({ ...rankedShape, height: lengthSchema }), most: 100 },
   columns: { entry: z.strictObject({ ...rankedShape, width: lengthSchema }), most: 30 },
 };
-const complete = withEntries(schema, collections) as z.ZodType<TableProps>;
-const stored = withStoredEntries(schema, collections) as z.ZodType<TableProps>;
+const complete: z.ZodType<TableProps> = withEntries(schema, collections);
+const stored: z.ZodType<TableProps> = withStoredEntries(schema, collections);
 
 /** Choices the table tool remembers. */
 export const tableToolSchema = schema.pick({ header: true });
@@ -83,20 +84,28 @@ export function tableOf(
   columns: number,
   newId: () => Id,
 ): Record<`rows/${string}`, TableRow> & Record<`columns/${string}`, TableColumn> {
-  const entriesFor = <T extends Ranked>(name: string, count: number, size: Omit<T, 'rank'>) =>
-    orderRun(null, null, count).map((rank) => [`${name}/${newId()}`, { ...size, rank }] as const);
-  return Object.fromEntries([
-    ...entriesFor<TableRow>('rows', rows, { height: rowHeight }),
-    ...entriesFor<TableColumn>('columns', columns, { width: columnWidth }),
-  ]) as ReturnType<typeof tableOf>;
+  const rowNames = Array.from({ length: rows }, () => `rows/${newId()}` as const);
+  const columnNames = Array.from({ length: columns }, () => `columns/${newId()}` as const);
+  const rowRanks = orderRun(null, null, rows);
+  const columnRanks = orderRun(null, null, columns);
+  return {
+    ...recordOf(rowNames, (_name, index) => ({
+      height: rowHeight,
+      rank: rowRanks[index] ?? '',
+    })),
+    ...recordOf(columnNames, (_name, index) => ({
+      width: columnWidth,
+      rank: columnRanks[index] ?? '',
+    })),
+  };
 }
 
 /** From top to bottom. */
 export function rowsOf(props: TableProps): { id: Id; value: TableRow }[] {
-  return entriesOf(props, 'rows') as { id: Id; value: TableRow }[];
+  return entriesOf(props, 'rows');
 }
 
 /** From left to right. */
 export function columnsOf(props: TableProps): { id: Id; value: TableColumn }[] {
-  return entriesOf(props, 'columns') as { id: Id; value: TableColumn }[];
+  return entriesOf(props, 'columns');
 }

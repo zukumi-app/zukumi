@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { can, type Id } from '@zukumi/model';
 import { BoardAccess } from '../access/board-access.ts';
 import type { Database } from '../database/database.ts';
@@ -6,15 +6,24 @@ import type { Session } from '../identity/sessions.ts';
 import { DATABASE } from '../tokens.ts';
 import { Moderation } from '../workshop/moderation.ts';
 import { hidersOf, partsOf, secretPictures, type StoredPart } from './withheld-store.ts';
+import { Inject } from '../inject.ts';
 
 /** Decides who may see hidden contents. */
 @Injectable()
 export class WithheldParts {
+  private readonly database: Database;
+  private readonly access: BoardAccess;
+  private readonly moderation: Moderation;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Moderation) private readonly moderation: Moderation,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(Moderation) moderation: Moderation,
+  ) {
+    this.database = database;
+    this.access = access;
+    this.moderation = moderation;
+  }
 
   /**
    * What the person has hidden, or everything with full access. Whoever may no longer moderate loses

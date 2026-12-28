@@ -1,8 +1,8 @@
-import { type Id, type Rect } from './base.ts';
-import { type DocumentView } from './client/index.ts';
+import type { Id, Rect } from './base.ts';
+import type { DocumentView } from './client/index.ts';
 import { outerRect, type Lookup, type MeasuredHeight } from './geometry/object-geometry.ts';
 import { kinds, type ObjectKind } from './kinds/index.ts';
-import { compareLayer, type BoardObject } from './objects.ts';
+import { changedObject, compareLayer, type BoardObject } from './objects.ts';
 import { compareInStack } from './stacks.ts';
 import { isVeiled } from './veil.ts';
 
@@ -111,7 +111,7 @@ export function newHolders(
     const object = changed.get(id) ?? objects.get(id);
     const parent = found.get(id);
     if (object === undefined || parent === undefined) return object;
-    return { ...object, props: { ...object.props, parent } } as BoardObject;
+    return changedObject(object, { parent });
   };
   const later = [...changed.values()].filter(({ id }) => objects.get(id) === undefined);
   const present = [...all(objects)].map((object) => changed.get(object.id) ?? object).concat(later);
@@ -126,7 +126,7 @@ export function newHolders(
       changed.has(id) ||
       (props.parent !== null && changed.has(props.parent)) ||
       isConnectedTo(object, changed) ||
-      changedHolders.some((holder) => contains(holder.rect, rect));
+      changedHolders.some((each) => contains(each.rect, rect));
     if (!isConcerned) continue;
     const holder = innermost(rect, new Set([id]), holders, get);
     if (holder !== props.parent) found.set(id, holder);

@@ -1,7 +1,7 @@
 import type { TextFrame, WritingSession } from '@zukumi/engine';
 import type { Node } from 'prosemirror-model';
-import { Plugin, PluginKey } from 'prosemirror-state';
-import type { DecorationSet, EditorView } from 'prosemirror-view';
+import { Plugin, PluginKey, type EditorState, type Transaction } from 'prosemirror-state';
+import type { DecorationSet } from 'prosemirror-view';
 import { contentOf } from './editor-schema';
 import { lineDecorations, signDecorations } from './line-decorations';
 
@@ -11,13 +11,27 @@ interface Shown {
 }
 
 /** `composed`: an input method has finished. `moved`: the same text has got another frame. */
-type Cause = 'composed' | 'moved';
+const causes = ['composed', 'moved'] as const;
+type Cause = (typeof causes)[number];
 
 export const linesKey = new PluginKey<Shown>('lines');
 
-/** Keeps the lines of the field where the canvas breaks them, also when only its box changes. */
-export function linePlugin(writing: WritingSession, isInFlow: boolean): Plugin<Shown> {
-  let view: EditorView | null = null;
+/** The part of an editor that its lines need. */
+interface LinedEditor {
+  readonly composing: boolean;
+  readonly state: EditorState;
+  dispatch: (transaction: Transaction) => void;
+}
+
+/** The plugin, and what it does once an editor is there. */
+export function linesFor(
+  writing: WritingSession,
+  isInFlow: boolean,
+): {
+  readonly plugin: Plugin<Shown>;
+  readonly follow: (editor: LinedEditor) => { readonly destroy: () => void };
+} {
+  let view: LinedEditor | null = null;
   const decorate = isInFlow ? signDecorations : lineDecorations;
   const shownIn = (doc: Node, frame: TextFrame): Shown => ({
     frame,
@@ -25,12 +39,23 @@ export function linePlugin(writing: WritingSession, isInFlow: boolean): Plugin<S
   });
   const measured = (doc: Node): Shown => shownIn(doc, writing.setContent(contentOf(doc)));
 
-  return new Plugin<Shown>({
+  const follow = (editor: LinedEditor): { readonly destroy: () => void } => {
+    view = editor;
+    const stop = writing.onFrame((frame) => {
+      const shown = linesKey.getState(editor.state);
+      if (editor.composing || shown === undefined || hasSameLines(shown.frame, frame)) return;
+      editor.dispatch(editor.state.tr.setMeta(linesKey, 'moved' satisfies Cause));
+    });
+    return { destroy: stop };
+  };
+
+  const plugin = new Plugin<Shown>({
     key: linesKey,
     state: {
       init: (_config, { doc }) => measured(doc),
       apply(transaction, shown, _before, { doc }) {
-        const cause = transaction.getMeta(linesKey) as Cause | undefined;
+        const meta: unknown = transaction.getMeta(linesKey);
+        const cause = causes.find((known) => known === meta);
         if (cause === 'moved') return shownIn(doc, writing.frame);
         if (cause === undefined && !transaction.docChanged) return shown;
         // Moving text under an input method would end its composition.
@@ -41,16 +66,14 @@ export function linePlugin(writing: WritingSession, isInFlow: boolean): Plugin<S
       },
     },
     props: { decorations: (state) => linesKey.getState(state)?.decorations },
-    view(editor) {
-      view = editor;
-      const stop = writing.onFrame((frame) => {
-        const shown = linesKey.getState(editor.state);
-        if (editor.composing || shown === undefined || hasSameLines(shown.frame, frame)) return;
-        editor.dispatch(editor.state.tr.setMeta(linesKey, 'moved' satisfies Cause));
-      });
-      return { destroy: stop };
-    },
+    view: follow,
   });
+  return { plugin, follow };
+}
+
+/** Keeps the lines of the field where the canvas breaks them, also when only its box changes. */
+export function linePlugin(writing: WritingSession, isInFlow: boolean): Plugin<Shown> {
+  return linesFor(writing, isInFlow).plugin;
 }
 
 /** The camera moves the field all the time, which leaves its lines as they are. */

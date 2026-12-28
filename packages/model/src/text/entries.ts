@@ -1,8 +1,8 @@
 import { applyEntryTo } from '../apply.ts';
-import { type Id } from '../base.ts';
+import type { Id } from '../base.ts';
 import { ObjectDraft } from '../object-map.ts';
-import { type BoardObject, type BoardState } from '../objects.ts';
-import { type Entry } from '../operations.ts';
+import type { BoardObject, BoardState } from '../objects.ts';
+import type { Entry } from '../operations.ts';
 import { compactText } from './document.ts';
 
 /**
@@ -30,6 +30,8 @@ function idsWithNewText(entries: readonly Entry[]): Set<Id> {
 }
 
 function withCompactTexts(object: BoardObject): BoardObject {
-  const texts = Object.entries(object.texts).map(([name, field]) => [name, compactText(field)]);
-  return { ...object, texts: Object.fromEntries(texts) as BoardObject['texts'] };
+  const texts = Object.entries(object.texts).map(
+    ([name, field]) => [name, compactText(field)] as const,
+  );
+  return { ...object, texts: Object.fromEntries(texts) };
 }

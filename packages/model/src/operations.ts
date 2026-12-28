@@ -35,8 +35,8 @@ export type WritableProps<K extends ObjectKind> = Omit<
 > &
   Partial<Pick<PropsByKind[K], OptionalProp<K> & keyof PropsByKind[K]>>;
 
-export type CreateOperation = {
-  [K in CreatableKind]: {
+export type CreateOperation<Kind extends CreatableKind = CreatableKind> = {
+  [K in Kind]: {
     op: 'create';
     object: Id;
     kind: K;
@@ -44,7 +44,7 @@ export type CreateOperation = {
     /** From a file. Then the person is not the author. */
     origin?: 'import';
   };
-}[CreatableKind];
+}[Kind];
 
 export type Operation =
   | CreateOperation
@@ -138,13 +138,16 @@ export type HistoryOperation = z.infer<typeof historyOperationSchema>;
 /**
  * Checks the shape only. Kind, properties, text updates and the number of operations are checked when
  * the transaction is applied: there a mistake rejects this one transaction instead of ending the
- * connection. The assertion covers exactly these unchecked parts.
+ * connection.
  */
 export const transactionSchema = z.strictObject({
   id: idSchema,
   operations: z.array(operationSchema),
   onlyIf: z.array(idSchema).max(limits.presenceObjects).exactOptional(),
-}) as unknown as z.ZodType<Transaction>;
+});
+/** As it arrives, before anybody has looked at kinds and properties. */
+export type SentTransaction = z.infer<typeof transactionSchema>;
+export type SentOperation = SentTransaction['operations'][number];
 
 /** Operation as it was applied, without conditions. */
 export type EntryOperation =

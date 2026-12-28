@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useLaterParts } from '~/loading/use-later-parts';
-import type { BoardDetails, PersonRef, Right } from '@zukumi/model';
+import type { Right } from '@zukumi/model';
+import type { BoardDetails, PersonRef } from '@zukumi/model/service';
 import AppIcon from '~/look/AppIcon.vue';
 import type { MoreAction } from './more-action';
 

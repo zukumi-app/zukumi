@@ -4,7 +4,7 @@ import {
   type GuestJoin,
   type Invitation,
   type Joined,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { request } from '../api/request';
 
 /** The secret travels in the body, because addresses end up in logs. */

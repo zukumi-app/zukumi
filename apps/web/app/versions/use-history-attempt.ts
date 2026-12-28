@@ -9,6 +9,7 @@ export function useHistoryAttempt(): Pick<ReturnType<typeof useAttempt>, 'isBusy
     not_found: text('history.gone'),
     round_running: text('history.paused'),
     too_many_versions: text('history.full'),
+    version_mismatch: text('history.changed'),
   });
   return {
     isBusy,

@@ -22,10 +22,10 @@ export function rangeRects(
     readonly layout: TextLayout;
     readonly boxWidth: number;
   },
-  range: ParagraphRange,
+  characters: ParagraphRange,
   measure: TextMeasure,
 ): Rect[] {
-  const text = paragraphs[range.paragraph] ?? '';
+  const text = paragraphs[characters.paragraph] ?? '';
   // Such lines are drawn in one piece, and only the browser knows where in it a character stands.
   const isInOnePiece = hasRightToLeft(text);
   const { fontSize, lineHeight, offsetTop, lines } = layout;
@@ -38,8 +38,11 @@ export function rangeRects(
     }, 0);
 
   return lines.flatMap((line, index) => {
-    if (line.paragraph !== range.paragraph) return [];
-    const [start, end] = [Math.max(line.start, range.start), Math.min(line.end, range.end)];
+    if (line.paragraph !== characters.paragraph) return [];
+    const [start, end] = [
+      Math.max(line.start, characters.start),
+      Math.min(line.end, characters.end),
+    ];
     if (start >= end) return [];
     const place = { y: offsetTop + index * lineHeight, height: lineHeight };
     if (isInOnePiece) {

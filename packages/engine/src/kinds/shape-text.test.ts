@@ -11,7 +11,7 @@ const sizes = [
 
 function textBoxOf(variant: (typeof shapeVariants)[number], width: number, height: number) {
   const shape = testObject('a', 'shape', { variant, width, height });
-  return viewOf(shape).textBox(shape, 'text', [], nothingLaidOut);
+  return viewOf(shape).textBox(shape, 'text', [], { sizeOf: nothingLaidOut });
 }
 
 describe('text within shapes', () => {
@@ -48,7 +48,7 @@ describe('text within shapes', () => {
 
       const { height = 0 } = view.measure?.(shape, () => text) ?? {};
 
-      const room = view.textBox(shape, 'text', [], () => text).height ?? 0;
+      const room = view.textBox(shape, 'text', [], { sizeOf: () => text }).height ?? 0;
       expect(height).toBeGreaterThan(200);
       expect(room - text.height).toBeGreaterThanOrEqual(0);
       expect(room - text.height).toBeLessThan(1);

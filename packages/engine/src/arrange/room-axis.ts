@@ -30,6 +30,11 @@ function fitAlong(axis: 'x' | 'y', point: Point, rects: readonly Rect[]): Fit {
     if (isBeyond) after = Math.min(after, distance);
     else before = Math.min(before, distance);
   }
+  return fitWithin(before, after, anywhere);
+}
+
+/** From the distances to the closest things before and after, and to whatever follows anywhere. */
+function fitWithin(before: number, after: number, anywhere: number): Fit {
   if (after === Infinity) {
     return anywhere === Infinity ? [BEHIND_EVERYTHING, 0] : [BEFORE_ANYTHING, anywhere];
   }

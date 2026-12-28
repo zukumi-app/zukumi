@@ -25,11 +25,15 @@ export class TalkRoom implements RoomExtension {
   private readonly marks = new Map<Id, string>();
   private lane: Promise<unknown> = Promise.resolve();
 
-  constructor(
-    private readonly room: ExtendedRoom,
-    private readonly comments: Comments,
-    private readonly notifications: Notifications,
-  ) {}
+  private readonly room: ExtendedRoom;
+  private readonly comments: Comments;
+  private readonly notifications: Notifications;
+
+  constructor(room: ExtendedRoom, comments: Comments, notifications: Notifications) {
+    this.room = room;
+    this.comments = comments;
+    this.notifications = notifications;
+  }
 
   /** The browser loads the comments after this message. Every later change is sent to it. */
   async greeted(connection: Connection): Promise<void> {

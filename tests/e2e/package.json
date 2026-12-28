@@ -8,6 +8,7 @@
     "test": "playwright test",
     "test:failover": "playwright test --config playwright.failover.config.ts",
     "test:measure": "playwright test --config playwright.measure.config.ts",
+    "test:pace": "playwright test --config playwright.pace.config.ts",
     "typecheck": "tsc",
     "test:visual": "playwright test --config playwright.visual.config.ts"
   },

@@ -10,11 +10,15 @@ const local = {
   PUBLIC_ORIGIN: 'http://127.0.0.1:7440',
   VALKEY_URL: 'redis://localhost:6379',
   MEDIA_DIRECTORY: '/media',
+  SETTINGS_KEY_FILE: '',
 };
+const key = 'c0ffee01'.repeat(8);
 let directory: string;
 
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'zukumi-config-'));
+  local.SETTINGS_KEY_FILE = join(directory, 'settings-key');
+  writeFileSync(local.SETTINGS_KEY_FILE, `${key}\n`);
 });
 
 afterEach(() => {
@@ -32,6 +36,7 @@ it('with only the required values should listen on the loopback address', () => 
     mediaDirectory: local.MEDIA_DIRECTORY,
     publicOrigin: new URL(local.PUBLIC_ORIGIN),
     requestsPerMinute: 300,
+    settingsKey: Buffer.from(key, 'hex'),
     timeOffsetMs: 0,
     stopAt: null,
   });
@@ -47,11 +52,11 @@ it.each([
     { PUBLIC_ORIGIN: 'http://127.0.0.1.example.org' },
     'PUBLIC_ORIGIN',
   ],
-])('ZUG-02 AK2: with %s should refuse the demo sign-in', (_case, changes, key) => {
+])('ZUG-02 AK2: with %s should refuse the demo sign-in', (_case, changes, refusedKey) => {
   const read = () => readConfiguration({ ...local, ...changes });
 
   expect(read).toThrow(
-    `The demo sign-in only starts in a local or test environment on a loopback address: ${key}`,
+    `The demo sign-in only starts in a local or test environment on a loopback address: ${refusedKey}`,
   );
 });
 
@@ -67,10 +72,10 @@ it.each(['http://localhost:7440', 'http://[::1]:7440', 'https://localhost'])(
 it.each([
   ['a time offset', 'TEST_TIME_OFFSET_MS', '1000'],
   ['a place to stop at', 'TEST_STOP_AT', 'reveal.claimed'],
-])('with %s outside of tests should refuse to start', (_case, key, value) => {
-  const read = () => readConfiguration({ ...local, [key]: value });
+])('with %s outside of tests should refuse to start', (_case, refusedKey, value) => {
+  const read = () => readConfiguration({ ...local, [refusedKey]: value });
 
-  expect(read).toThrow(`Only allowed in tests: ${key}`);
+  expect(read).toThrow(`Only allowed in tests: ${refusedKey}`);
 });
 
 it('with the environment test should allow one person ten times the requests', () => {
@@ -117,9 +122,22 @@ it('with invalid values should name every key once and never a value', () => {
       'PUBLIC_ORIGIN',
       'VALKEY_URL',
       'MEDIA_DIRECTORY',
+      'SETTINGS_KEY_FILE',
     ]),
   );
   expect(read).not.toThrow(/secret/);
+});
+
+it.each([
+  ['too short', 'c0ffee'],
+  ['no number', 'secret words'.repeat(6).slice(0, 64)],
+  ['empty', ''],
+])('BAR-09 AK3: with a key for the settings that is %s should not start', (_case, content) => {
+  writeFileSync(local.SETTINGS_KEY_FILE, content);
+
+  const read = () => readConfiguration(local);
+
+  expect(read).toThrow(new ConfigurationError(['SETTINGS_KEY_FILE']));
 });
 
 it('with an unreadable password file should name the key and not the path', () => {

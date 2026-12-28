@@ -7,10 +7,13 @@ export function addressFrom(typed: string): string | null {
   const text = typed.trim();
   const hasScheme = /^[a-z][a-z\d+.-]*:(?!\d)/i.test(text);
   const isHost = /^[^\s/?#]+\.[^\s/?#]+/.test(text);
-  const address = hasScheme ? text : mail.test(text) ? `mailto:${text}` : `https://${text}`;
   if (!hasScheme && !isHost) return null;
-  const checked = linkSchema.safeParse(address);
+  const checked = linkSchema.safeParse(hasScheme ? text : withScheme(text));
   return checked.success ? checked.data : null;
+}
+
+function withScheme(text: string): string {
+  return mail.test(text) ? `mailto:${text}` : `https://${text}`;
 }
 
 /** The other page learns nothing about the board and cannot reach it. */

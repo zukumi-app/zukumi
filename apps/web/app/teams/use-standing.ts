@@ -1,4 +1,4 @@
-import type { Team } from '@zukumi/model';
+import type { Team } from '@zukumi/model/service';
 import { currentMe } from '~/session/session';
 import { standingIn, type Standing } from './use-teams';
 

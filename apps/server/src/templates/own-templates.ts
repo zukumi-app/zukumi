@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   completeObject,
   copyObjects,
@@ -10,16 +10,18 @@ import {
   standaloneCopies,
   withContent,
   withoutHidden,
-  type AgendaStep,
   type BoardObject,
   type Id,
-  type InsertedTemplate,
-  type OwnTemplate,
-  type Page,
-  type TemplateAudience,
-  type TemplateSave,
 } from '@zukumi/model';
-import { type Expression, type ExpressionBuilder, type SqlBool } from 'kysely';
+import type {
+  AgendaStep,
+  InsertedTemplate,
+  OwnTemplate,
+  Page,
+  TemplateAudience,
+  TemplateSave,
+} from '@zukumi/model/service';
+import type { Expression, ExpressionBuilder, SqlBool } from 'kysely';
 import { z } from 'zod';
 import { BoardAccess } from '../access/board-access.ts';
 import { AuditLog } from '../audit/audit-log.ts';
@@ -36,9 +38,10 @@ import { type AddPictures, Media } from '../media/media.ts';
 import { hasAnonymous } from '../object-info/record-marks.ts';
 import { refuseDuringRound } from '../rounds/round-store.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
-import { hiddenIds } from '../withheld/withheld-store.ts';
+import { hiddenFor } from '../withheld/withheld-store.ts';
 import { stepsOf } from '../workshop/workshop-store.ts';
 import { TemplateInsertion } from './template-insertion.ts';
+import { needsOf } from '../needs.ts';
 
 const positionSchema = z.object({ name: z.string(), id: idSchema });
 
@@ -47,20 +50,50 @@ interface Content {
   readonly steps: readonly AgendaStep[];
 }
 
+interface OwnTemplatesNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly documents: Documents;
+  readonly media: Media;
+  readonly insertion: TemplateInsertion;
+  readonly auditLog: AuditLog;
+}
+export const ownTemplatesNeeds = needsOf<OwnTemplatesNeeds>('OwnTemplates', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  documents: Documents,
+  media: Media,
+  insertion: TemplateInsertion,
+  auditLog: AuditLog,
+});
+
 /** Templates people have saved from their boards. Guests neither make nor see them. */
 @Injectable()
 export class OwnTemplates {
   private readonly turns = new InTurn();
 
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly documents: Documents;
+  private readonly media: Media;
+  private readonly insertion: TemplateInsertion;
+  private readonly auditLog: AuditLog;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(Media) private readonly media: Media,
-    @Inject(TemplateInsertion) private readonly insertion: TemplateInsertion,
-    @Inject(AuditLog) private readonly auditLog: AuditLog,
-  ) {}
+    @ownTemplatesNeeds.injected
+    { database, clock, access, documents, media, insertion, auditLog }: OwnTemplatesNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.documents = documents;
+    this.media = media;
+    this.insertion = insertion;
+    this.auditLog = auditLog;
+  }
 
   /** Those of the person, of their teams and of the organization, by name. */
   async list(session: Session, cursor: string | undefined): Promise<Page<OwnTemplate>> {
@@ -114,8 +147,7 @@ export class OwnTemplates {
     const copy = copyObjects(objects, { newId: randomUUID, people: 'left_out' });
     if (copy.objects.length === 0) throw new ProblemException('invalid_request');
     const id = randomUUID();
-    const known = new Map(copy.objects.map((object) => [object.id, object]));
-    const shown = layerOrder(copy.objects).slice(-limits.previewObjects);
+    const preview = previewOf(copy.objects);
     const create = (addImages: AddPictures) =>
       this.access.change(board, person.id, 'save_template', async (transaction) => {
         await this.access.requireLasting(board, person.id, 'save_template', transaction);
@@ -133,7 +165,7 @@ export class OwnTemplates {
             created_at: this.clock.now(),
             name,
             objects: JSON.stringify(copy.objects),
-            preview: JSON.stringify(standaloneCopies(shown, (object) => known.get(object))),
+            preview: JSON.stringify(preview),
             steps: JSON.stringify(copiedAgenda(steps, copy.ids)),
             allows_assigning: await allowsAssigning(transaction, board),
             has_anonymous: await hasAnonymous(transaction, board, objects),
@@ -198,20 +230,18 @@ export class OwnTemplates {
       allowsAssigning: row.allows_assigning,
       hasAnonymous: row.has_anonymous,
     };
-    return this.insertion.insert(
-      board,
-      session,
+    return this.insertion.insert(board, session, {
       key,
-      () => content,
-      (images, insert) => this.media.copyFromTemplate(template, board, images, insert),
-    );
+      contentIn: () => content,
+      withImages: (insert, images) => this.media.copyFromTemplate(template, board, images, insert),
+    });
   }
 
   private async contentOf(board: Id, frame: Id | null): Promise<Content> {
-    const all = await this.documents.read(board, ({ objects }) => new Map(objects));
+    const all = await this.documents.read(board, ({ objects }) => [...objects.values()]);
     // Asked after reading, so that nothing is taken along that was hidden in between.
     await refuseDuringRound(this.database, board, this.clock.now());
-    const visible = withoutHidden([...all.values()], await hiddenIds(this.database, board));
+    const visible = withoutHidden(all, await hiddenFor(this.database, board, all));
     const steps = await stepsOf(this.database, board);
     if (frame === null) return { objects: visible, steps };
     if (visible.find(({ id }) => id === frame)?.kind !== 'frame') {
@@ -279,6 +309,13 @@ export class OwnTemplates {
       .where('template.organization_id', '=', organization)
       .where((where) => (isGuest(role) ? where.lit(false) : isFor(where, person.id)));
   }
+}
+
+/** The topmost objects, which can be shown without the others. */
+function previewOf(objects: readonly BoardObject[]): BoardObject[] {
+  const known = new Map(objects.map((object) => [object.id, object]));
+  const shown = layerOrder(objects).slice(-limits.previewObjects);
+  return standaloneCopies(shown, (object) => known.get(object));
 }
 
 /** Whether the person may give templates to these people right now, whatever the session says. */

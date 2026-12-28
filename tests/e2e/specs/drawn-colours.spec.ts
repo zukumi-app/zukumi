@@ -219,7 +219,7 @@ test('ZFL-15 AK1: with a text, a shape, a frame and a connector should draw each
   await page.keyboard.type('Yard');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await drawFrame(page, 900, 200, 'Agreed');
+  await drawFrame(page, { x: 900, y: 200, title: 'Agreed' });
   await page.keyboard.press('Escape');
   await page.keyboard.press('l');
   await page.mouse.move(900, 460);
@@ -277,7 +277,11 @@ test('BRD-06 AK1: with the templates open should show a different picture of the
 }) => {
   const page = await open(signIn, baseURL, 'Cards');
   await insert(page, 'Template');
-  const cards = page.getByRole('list', { name: 'Templates' }).getByRole('listitem');
+  // Those that others have saved meanwhile may look the same.
+  const cards = page
+    .getByRole('list', { name: 'Templates' })
+    .getByRole('listitem')
+    .filter({ hasNot: page.getByRole('button', { name: 'Delete' }) });
   await expect(cards.first()).toBeVisible();
 
   const pictures = await cards.evaluateAll((all) =>

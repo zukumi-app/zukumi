@@ -1,7 +1,10 @@
 import { expect, it, vi } from 'vitest';
-import german from '../../i18n/locales/de/common.json';
-import english from '../../i18n/locales/en/common.json';
+import deTexts from '../../i18n/locales/de.json';
+import enTexts from '../../i18n/locales/en.json';
 import { usePersonName } from './use-person-name';
+
+const { common: german } = deTexts;
+const { common: english } = enTexts;
 
 /** The text of a key as the page shows it, without values to fill in. */
 function textIn(table: object): (key: string) => string {
@@ -10,7 +13,8 @@ function textIn(table: object): (key: string) => string {
       key
         .split('.')
         .reduce<unknown>(
-          (part, name) => (part as Record<string, unknown> | undefined)?.[name],
+          (part, name): unknown =>
+            typeof part === 'object' && part !== null ? Reflect.get(part, name) : undefined,
           table,
         ),
     );

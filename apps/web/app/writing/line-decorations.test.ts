@@ -3,6 +3,7 @@ import type { Decoration } from 'prosemirror-view';
 import { expect, it } from 'vitest';
 import { docFrom, plainContent } from './editor-schema';
 import { lineDecorations, signDecorations } from './line-decorations';
+import { attributesOf } from './test-support/decorations';
 
 type Part = TextLine['parts'][number];
 
@@ -41,8 +42,8 @@ function shown(text: string, ...lines: TextLine[]): unknown[] {
   return lineDecorations(doc, lines)
     .find()
     .map((decoration: Decoration) => {
-      const { attrs } = (decoration as unknown as { type: { attrs: Record<string, string> } }).type;
-      return [decoration.from, decoration.to, attrs.class ?? attrs.dir, attrs.style];
+      const attrs = attributesOf(decoration);
+      return [decoration.from, decoration.to, attrs['class'] ?? attrs['dir'], attrs['style']];
     });
 }
 
@@ -126,8 +127,8 @@ it('OBJ-01 AK3: with a list in a field no canvas draws around should show its si
   ])
     .find()
     .map((decoration) => {
-      const { attrs } = (decoration as unknown as { type: { attrs: Record<string, string> } }).type;
-      return [decoration.from, attrs['data-sign'], attrs.style];
+      const attrs = attributesOf(decoration);
+      return [decoration.from, attrs['data-sign'], attrs['style']];
     });
 
   expect(shownSigns).toEqual([

@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
-import { type AppliedTransaction } from '../apply.ts';
-import { type Id } from '../base.ts';
+import type { AppliedTransaction } from '../apply.ts';
+import type { Id, Point } from '../base.ts';
 import { kinds } from '../kinds/index.ts';
-import { type BoardObject } from '../objects.ts';
-import { type Operation } from '../operations.ts';
+import { withProps, withText } from '../object-changes.ts';
+import type { BoardObject } from '../objects.ts';
+import type { Operation } from '../operations.ts';
 import { emptyTextField } from '../rich-text.ts';
 import { applyTo } from '../test-support/applying.ts';
 import {
@@ -47,14 +48,22 @@ function sheetObject(): BoardObject {
   return { id: sheet, kind: 'hidden_sheet', props, texts: {}, createdSeq: 1, changedSeqs: {} };
 }
 
+interface Circumstances {
+  mayPlaceOpenly?: boolean;
+  deleted?: readonly BoardObject[];
+  /** Where the open note lies. */
+  at?: Point;
+  where?: RoundArea;
+}
+
 function apply(
   operations: Operation[],
-  { mayPlaceOpenly = false, deleted = [] as BoardObject[], at = inside, where = area } = {},
+  { mayPlaceOpenly = false, deleted = [], at = inside, where = area }: Circumstances = {},
 ): AppliedTransaction['result'] {
   const open = noteObject(note, { ...at, parent: null });
   const objects = [
     frameObject(),
-    { ...open, texts: { text: filled } } as BoardObject,
+    withText(open, 'text', filled),
     noteObject(empty, outside),
     sheetObject(),
   ];
@@ -83,7 +92,7 @@ const shape: Extract<Operation, { op: 'create' }> = {
   props: { ...kinds.shape.defaults(), ...place, ...outside },
 };
 
-it.each<[string, Operation[], object]>([
+it.each<[string, Operation[], Circumstances]>([
   ['a new note in the area', [createNote(added, inside)], {}],
   ['a new note anywhere else', [createNote(added, outside)], {}],
   ['a new note of the moderator', [createNote(added, inside)], { mayPlaceOpenly: true }],
@@ -125,7 +134,7 @@ it.each<[string, Operation[], object]>([
   });
 });
 
-it.each<[string, Operation[], object]>([
+it.each<[string, Operation[], Circumstances]>([
   ['another object of the moderator in the area', [text], { mayPlaceOpenly: true }],
   ['another object outside of the area', [shape], {}],
   ['an open note moved', [{ op: 'set', object: note, props: { x: 300 } }], {}],
@@ -152,13 +161,12 @@ it('WRK-04 AK6: with the sheet of an ended note should not let anybody bring it 
 it('with a new object that needs a layer next to a sheet should allow the change', () => {
   const orders = ['1', '2', '3'].map((digit) => `V00000${'0'.repeat(50)}${digit}`);
   const [below = '', between = '', above = ''] = orders;
-  const sheets = [sheetObject(), { ...sheetObject(), id: note }].map((object, index) => ({
-    ...object,
-    props: { ...object.props, order: index === 0 ? below : above },
-  })) as BoardObject[];
-  const added = { ...shape, props: { ...shape.props, order: between } };
+  const sheets = [sheetObject(), { ...sheetObject(), id: note }].map((object, index) =>
+    withProps(object, { order: index === 0 ? below : above }),
+  );
+  const created = { ...shape, props: { ...shape.props, order: between } };
 
-  const applied = applyTo(sheets, [added], {
+  const applied = applyTo(sheets, [created], {
     rules: [sheetRule, roundRule({ ...area, frame: null }, { mayPlaceOpenly: false })],
   });
 

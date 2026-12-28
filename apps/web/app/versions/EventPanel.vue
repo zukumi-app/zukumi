@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Id } from '@zukumi/model';
+import LoadProblem from '~/look/LoadProblem.vue';
 import SidePanel from '~/look/SidePanel.vue';
 import { usePersonName } from '~/people/use-person-name';
 import * as routes from './routes';
@@ -29,7 +30,7 @@ void reload();
     <template #top>
       <p class="px-4 pb-3 text-small text-ink-soft">{{ text('events.hint') }}</p>
     </template>
-    <p v-if="items === null && !problem" role="status" class="late px-2 py-4">
+    <p v-if="items === null && !problem" role="status" class="late px-2 py-4 text-ink-soft">
       {{ text('events.loading') }}
     </p>
     <p v-if="items?.length === 0" class="px-2 py-4 text-ink-soft">{{ text('events.none') }}</p>
@@ -44,15 +45,12 @@ void reload();
         </span>
       </li>
     </ul>
-    <div v-if="problem" role="alert" class="flex flex-col items-start gap-3 px-2 py-4">
-      <p>{{ problemText(problem) }}</p>
-      <UButton
-        color="neutral"
-        variant="outline"
-        :label="text('common.retry')"
-        @click="items === null ? reload() : loadMore()"
-      />
-    </div>
+    <LoadProblem
+      v-if="problem"
+      class="px-2 py-4"
+      :reason="problemText(problem)"
+      @retry="items === null ? reload() : loadMore()"
+    />
     <UButton
       v-else-if="hasMore"
       color="neutral"

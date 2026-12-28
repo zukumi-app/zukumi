@@ -1,24 +1,20 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  Inject,
-  Param,
-  Post,
-  UseGuards,
-} from '@nestjs/common';
-import { reportSchema, type BoardReports, type Id, type Report } from '@zukumi/model';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
+import { reportSchema, type BoardReports, type Report } from '@zukumi/model/service';
 import { idPipe, SchemaPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { Reports } from './reports.ts';
+import { Inject } from '../inject.ts';
 
 @Controller('api/boards/:board/reports')
 @UseGuards(SessionGuard)
 export class ReportsController {
-  constructor(@Inject(Reports) private readonly reports: Reports) {}
+  private readonly reports: Reports;
+
+  constructor(@Inject(Reports) reports: Reports) {
+    this.reports = reports;
+  }
 
   @Get()
   list(

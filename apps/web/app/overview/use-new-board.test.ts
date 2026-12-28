@@ -1,16 +1,17 @@
-import type { BoardDetails } from '@zukumi/model';
+import type { BoardDetails } from '@zukumi/model/service';
 import { shallowRef } from 'vue';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createBoard } from '~/api/routes';
-import { showNotice } from '~/notice/notices';
+import { dismissNotice, showNotice } from '~/notice/notices';
 import { useNewBoard } from './use-new-board';
+import { boardDetailsOf } from '../session/test-support';
 
 vi.mock('~/api/routes');
 vi.mock('~/notice/notices');
 
-const navigateTo = vi.fn(async (_path: string) => undefined);
+const navigateTo = vi.fn<(path: string) => Promise<void>>(() => Promise.resolve());
 const locale = { value: 'de' };
-const created = { id: 'new' } as BoardDetails;
+const created = boardDetailsOf({ id: 'new' });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -61,7 +62,7 @@ it('SPR-03: with a language no board can have should create it in English', asyn
 });
 
 it('BRD-02 AK1: with a second click while the board is being created should create only one', async () => {
-  let finish = (_board: BoardDetails): void => undefined;
+  let finish: (board: BoardDetails) => void = () => undefined;
   vi.mocked(createBoard).mockReturnValue(
     new Promise((resolve) => {
       finish = resolve;
@@ -77,6 +78,26 @@ it('BRD-02 AK1: with a second click while the board is being created should crea
   finish(created);
   await first;
   expect(isCreating.value).toBe(false);
+});
+
+it('BRD-02 AK1: with a server that takes long should say so until the board is there', async () => {
+  vi.useFakeTimers();
+  vi.mocked(showNotice).mockReturnValue(7);
+  const answer = Promise.withResolvers<BoardDetails>();
+  vi.mocked(createBoard).mockReturnValue(answer.promise);
+  const creating = useNewBoard().create();
+  await vi.advanceTimersByTimeAsync(100);
+  const early = vi.mocked(showNotice).mock.calls.length;
+
+  await vi.advanceTimersByTimeAsync(300);
+
+  expect(early).toBe(0);
+  expect(showNotice).toHaveBeenCalledExactlyOnceWith({ text: 'overview.creating', stays: true });
+  expect(dismissNotice).not.toHaveBeenCalled();
+  answer.resolve(created);
+  await creating;
+  expect(dismissNotice).toHaveBeenCalledExactlyOnceWith(7);
+  vi.useRealTimers();
 });
 
 it('BRD-02 AK1: with a failure should say why, stay and allow another attempt', async () => {

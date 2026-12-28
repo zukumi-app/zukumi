@@ -1,5 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { incognitoAfterRevealMs, lateNoteOperations, type Id, type LateNote } from '@zukumi/model';
+import { Injectable } from '@nestjs/common';
+import { lateNoteOperations, type Id } from '@zukumi/model';
+import { incognitoAfterRevealMs, type LateNote } from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
 import type { Clock } from '../clock.ts';
 import type { Database } from '../database/database.ts';
@@ -11,16 +12,27 @@ import type { Session } from '../identity/sessions.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { sentText } from './fresh-text.ts';
 import { areaOf, refuseDuringRound, type StoredRound } from './round-store.ts';
+import { Inject } from '../inject.ts';
 
 /** Notes that arrive after their round was shown. They keep the rule about names it had. */
 @Injectable()
 export class LateNotes {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly documents: Documents;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Documents) private readonly documents: Documents,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(CLOCK) clock: Clock,
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(Documents) documents: Documents,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.documents = documents;
+  }
 
   /** Asking again with the same id changes nothing. */
   async add(board: Id, { person }: Session, round: Id, note: LateNote): Promise<void> {

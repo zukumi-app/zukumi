@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { boardDatesSchema, emptyTextField, kinds, type Id } from '@zukumi/model';
+import { emptyTextField, kinds, type Id } from '@zukumi/model';
+import { boardDatesSchema } from '@zukumi/model/service';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Documents } from '../src/document/documents.ts';
 import { accountOf, startServer, type TestServer } from './support/server.ts';
@@ -30,7 +31,7 @@ async function addFrame(board: Id): Promise<void> {
   const object = { id, kind: 'frame', props, texts: { text: emptyTextField(id) } } as const;
   await server.app
     .get(Documents)
-    .change(board, async () => ({ operations: [{ op: 'put', object }], result: null }));
+    .change(board, () => Promise.resolve({ operations: [{ op: 'put', object }], result: null }));
 }
 
 /** Sessions do not last until the next day. */

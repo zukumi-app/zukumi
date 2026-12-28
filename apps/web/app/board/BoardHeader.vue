@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import type { BoardDetails, Id, PersonRef, Right } from '@zukumi/model';
-import type { SessionState } from '~/connection/board-session';
+import type { Id, Right } from '@zukumi/model';
+import type { BoardDetails, PersonRef } from '@zukumi/model/service';
+import type { SessionState } from '~/connection/session-contract';
 import { isLinkGuest } from '~/joining/link-guest';
 import AppIcon from '~/look/AppIcon.vue';
 import AppSign from '~/look/AppSign.vue';
+import { vTip } from '~/look/tip';
 import PeopleStack from '~/people/PeopleStack.vue';
 import PersonMenu from '~/people/PersonMenu.vue';
 import { useFigureRoom } from '~/people/figure-room';
@@ -57,9 +59,14 @@ const emit = defineEmits<{
   follow: [person: PersonRef];
   dragPerson: [person: Id, event: PointerEvent];
 }>();
+defineSlots<{
+  workshop?: (scope: { present: typeof persons.value }) => unknown;
+  comments?: () => unknown;
+}>();
 
 const text = useText();
 const placeText = usePlaceText();
+const { keysOf } = useKeyNames();
 const { areShown: arePointersShown, toggle: togglePointers } = useOtherPointers();
 const own = computed(() => currentMe.value?.person.id ?? '');
 const place = computed(() => placeText.place(board.place));
@@ -90,7 +97,7 @@ const hasTrouble = computed(
 
 <template>
   <header class="shrink-0 bg-ground px-3 md:px-4" data-area="header">
-    <div ref="row" class="flex h-(--sr-component-header-height) items-center gap-3 max-sm:gap-1">
+    <div ref="row" class="flex h-(--zk-component-header-height) items-center gap-3 max-sm:gap-1">
       <AppSign v-if="isLinkGuest" />
       <RouterLink
         v-else
@@ -112,7 +119,7 @@ const hasTrouble = computed(
             class="flex items-center gap-1.5 px-1.5 text-small text-ink-soft"
             :class="{ 'max-md:hidden': hasTrouble }"
           >
-            <TeamMark v-if="board.place.type === 'team'" :team="board.place.team" class="size-4!" />
+            <TeamMark v-if="board.place.type === 'team'" :team="board.place.team" class="size-5!" />
             <span class="truncate">{{ place }}</span>
           </p>
         </div>
@@ -135,37 +142,43 @@ const hasTrouble = computed(
         @drag="(person, event) => emit('dragPerson', person, event)"
       />
       <slot name="workshop" :present="persons" />
-      <slot name="comments" />
-      <button
-        type="button"
-        class="grid size-10 shrink-0 place-items-center rounded-sm hover:bg-hover aria-pressed:bg-active aria-pressed:text-on-active max-lg:hidden pointer-coarse:size-11"
-        :title="text(arePointersShown ? 'board.pointers.hide' : 'board.pointers.show')"
-        :aria-label="text('board.pointers.hide')"
-        :aria-pressed="!arePointersShown"
-        @click="togglePointers"
-      >
-        <AppIcon :name="arePointersShown ? 'pointers' : 'pointersOff'" />
-      </button>
-      <button
-        type="button"
-        class="grid size-10 shrink-0 place-items-center rounded-sm hover:bg-hover aria-expanded:bg-active aria-expanded:text-on-active max-md:hidden pointer-coarse:size-11"
-        :title="text('boardSearch.title')"
-        :aria-expanded="isSearchOpen"
-        @click="emit('act', 'search')"
-      >
-        <AppIcon name="search" />
-        <span class="sr-only">{{ text('boardSearch.title') }}</span>
-      </button>
-      <button
-        type="button"
-        class="grid size-10 shrink-0 place-items-center rounded-sm hover:bg-hover aria-expanded:bg-active aria-expanded:text-on-active max-md:hidden pointer-coarse:size-11"
-        :title="text('outline.title')"
-        :aria-label="text('outline.title')"
-        :aria-expanded="isOutlineOpen"
-        @click="emit('act', 'outline')"
-      >
-        <AppIcon name="list" />
-      </button>
+      <!-- Symbols that belong together stand close. Only between groups there is more room. -->
+      <div class="flex shrink-0 items-center max-sm:hidden" data-part="symbols">
+        <slot name="comments" />
+        <button
+          v-tip="{
+            text: text(arePointersShown ? 'board.pointers.hide' : 'board.pointers.show'),
+            keys: keysOf('pointers'),
+          }"
+          type="button"
+          class="grid size-10 shrink-0 place-items-center rounded-sm hover:bg-hover aria-pressed:bg-active aria-pressed:text-on-active max-lg:hidden pointer-coarse:size-11"
+          :aria-label="text('board.pointers.hide')"
+          :aria-pressed="!arePointersShown"
+          @click="togglePointers"
+        >
+          <AppIcon :name="arePointersShown ? 'pointers' : 'pointersOff'" />
+        </button>
+        <button
+          v-tip="{ text: text('boardSearch.title'), keys: keysOf('search') }"
+          type="button"
+          class="grid size-10 shrink-0 place-items-center rounded-sm hover:bg-hover aria-expanded:bg-active aria-expanded:text-on-active max-md:hidden pointer-coarse:size-11"
+          :aria-expanded="isSearchOpen"
+          @click="emit('act', 'search')"
+        >
+          <AppIcon name="search" />
+          <span class="sr-only">{{ text('boardSearch.title') }}</span>
+        </button>
+        <button
+          v-tip="{ text: text('outline.title'), keys: keysOf('outline') }"
+          type="button"
+          class="grid size-10 shrink-0 place-items-center rounded-sm hover:bg-hover aria-expanded:bg-active aria-expanded:text-on-active max-md:hidden pointer-coarse:size-11"
+          :aria-label="text('outline.title')"
+          :aria-expanded="isOutlineOpen"
+          @click="emit('act', 'outline')"
+        >
+          <AppIcon name="list" />
+        </button>
+      </div>
       <UButton
         v-if="mayShare"
         class="max-sm:hidden"

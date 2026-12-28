@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { STATUS_CODES, type IncomingMessage, type Server } from 'node:http';
+import { Server, STATUS_CODES, type IncomingMessage, type IncomingHttpHeaders } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
-import { can, idSchema, limits, type Id, type Right } from '@zukumi/model';
-import { WebSocketServer } from 'ws';
+import { can, idSchema, type Id, type Right } from '@zukumi/model';
 import { BoardAccess } from '../access/board-access.ts';
 import { PresentPeople } from '../bus/present-people.ts';
 import { Readiness } from '../health/readiness.ts';
@@ -16,36 +15,83 @@ import { Sessions, type Session } from '../identity/sessions.ts';
 import { describeError } from '../log.ts';
 import { PUBLIC_ORIGIN } from '../tokens.ts';
 import { LiveBoards } from './live-boards.ts';
+import { createSocketServer } from './socket-server.ts';
+import { needsOf } from '../needs.ts';
 
 const livePath = /^\/api\/boards\/([^/?]+)\/live(?:\?|$)/;
+
+interface LiveGatewayNeeds {
+  readonly adapterHost: HttpAdapterHost;
+  readonly access: BoardAccess;
+  readonly boards: LiveBoards;
+  readonly presentPeople: PresentPeople;
+  readonly readiness: Readiness;
+  readonly requestLimits: RequestLimits;
+  readonly cookie: SessionCookie;
+  readonly sessions: Sessions;
+  readonly publicOrigin: URL;
+}
+export const liveGatewayNeeds = needsOf<LiveGatewayNeeds>('LiveGateway', {
+  adapterHost: HttpAdapterHost,
+  access: BoardAccess,
+  boards: LiveBoards,
+  presentPeople: PresentPeople,
+  readiness: Readiness,
+  requestLimits: RequestLimits,
+  cookie: SessionCookie,
+  sessions: Sessions,
+  publicOrigin: PUBLIC_ORIGIN,
+});
 
 /** Opens connections. Everything is checked while it is still an ordinary request. */
 @Injectable()
 export class LiveGateway implements OnApplicationBootstrap {
   private readonly logger = new Logger(LiveGateway.name);
-  private readonly sockets = new WebSocketServer({
-    noServer: true,
-    clientTracking: false,
-    maxPayload: limits.messageBytes,
-  });
+  private readonly sockets = createSocketServer();
+
+  private readonly adapterHost: HttpAdapterHost;
+  private readonly access: BoardAccess;
+  private readonly boards: LiveBoards;
+  private readonly presentPeople: PresentPeople;
+  private readonly readiness: Readiness;
+  private readonly requestLimits: RequestLimits;
+  private readonly cookie: SessionCookie;
+  private readonly sessions: Sessions;
+  private readonly publicOrigin: URL;
 
   constructor(
-    @Inject(HttpAdapterHost) private readonly adapterHost: HttpAdapterHost,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(LiveBoards) private readonly boards: LiveBoards,
-    @Inject(PresentPeople) private readonly presentPeople: PresentPeople,
-    @Inject(Readiness) private readonly readiness: Readiness,
-    @Inject(RequestLimits) private readonly requestLimits: RequestLimits,
-    @Inject(SessionCookie) private readonly cookie: SessionCookie,
-    @Inject(Sessions) private readonly sessions: Sessions,
-    @Inject(PUBLIC_ORIGIN) private readonly publicOrigin: URL,
-  ) {}
+    @liveGatewayNeeds.injected
+    {
+      adapterHost,
+      access,
+      boards,
+      presentPeople,
+      readiness,
+      requestLimits,
+      cookie,
+      sessions,
+      publicOrigin,
+    }: LiveGatewayNeeds,
+  ) {
+    this.adapterHost = adapterHost;
+    this.access = access;
+    this.boards = boards;
+    this.presentPeople = presentPeople;
+    this.readiness = readiness;
+    this.requestLimits = requestLimits;
+    this.cookie = cookie;
+    this.sessions = sessions;
+    this.publicOrigin = publicOrigin;
+  }
 
   onApplicationBootstrap(): void {
-    const server = this.adapterHost.httpAdapter.getHttpServer() as Server;
+    const server: unknown = this.adapterHost.httpAdapter.getHttpServer();
+    if (!(server instanceof Server)) throw new Error('Connections need a server for HTTP');
     server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
       // Without a listener, a lost connection would end the process.
-      socket.on('error', () => socket.destroy());
+      socket.on('error', () => {
+        socket.destroy();
+      });
       const requestId = randomUUID();
       this.open(request, requestId, socket, head).catch((error: unknown) => {
         this.logger.error('opening a connection failed', { requestId, ...describeError(error) });
@@ -69,8 +115,13 @@ export class LiveGateway implements OnApplicationBootstrap {
     const isGuest = session.role === 'link_guest';
     const guests = isGuest ? await this.presentPeople.guestsOn(board) : new Set<Id>();
     this.sockets.handleUpgrade(request, socket, head, (connection) => {
-      this.boards.connect(board, connection, session, right, guests);
+      this.boards.connect(board, connection, { session, right, reportedGuests: guests });
     });
+  }
+
+  private async sessionOf(headers: IncomingHttpHeaders): Promise<Session | null> {
+    const token = this.cookie.read(headers);
+    return token === null ? null : this.sessions.resolve(token);
   }
 
   /** Returns a status code if the connection must not be opened. */
@@ -80,8 +131,7 @@ export class LiveGateway implements OnApplicationBootstrap {
   }: IncomingMessage): Promise<{ board: Id; session: Session; right: Right } | number> {
     if (!this.readiness.isAccepting) return 503;
     if (!isOwnHost(headers, this.publicOrigin) || !isSameOrigin(headers)) return 403;
-    const token = this.cookie.read(headers);
-    const session = token === null ? null : await this.sessions.resolve(token);
+    const session = await this.sessionOf(headers);
     if (session === null) return 401;
     if (!this.requestLimits.perPerson.take(session.person.id)) return 429;
 

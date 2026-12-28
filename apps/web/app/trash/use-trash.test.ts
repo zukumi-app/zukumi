@@ -1,4 +1,4 @@
-import type { TrashedBoard } from '@zukumi/model';
+import type { TrashedBoard } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/request';
 import { restoreFromTrash } from '../api/routes';

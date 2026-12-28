@@ -1,4 +1,4 @@
-import { countdownMs, phaseOf, type Phase, type RoundInfo } from '@zukumi/model';
+import { countdownMs, phaseOf, type Phase, type RoundInfo } from '@zukumi/model/service';
 
 /** How a round stands at one moment. */
 export interface RoundMoment {
@@ -20,7 +20,10 @@ export function roundMoment(round: RoundInfo | null, now: number): RoundMoment |
 /** Milliseconds until the moment looks different, `null` if only the server can change it. */
 export function untilNextMoment({ round, phase }: RoundMoment, now: number): number | null {
   const end = countdownEnd(round, phase);
-  if (end !== null) return (end - now) % 1_000 || 1_000;
+  if (end !== null) {
+    const rest = (end - now) % 1_000;
+    return rest === 0 ? 1_000 : rest;
+  }
   const next = phase === 'revealing' ? round.shownAt : round.endsAt;
   return next === null ? null : Math.max(1, Date.parse(next) - now);
 }

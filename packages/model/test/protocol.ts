@@ -2,8 +2,11 @@ import { createHash } from 'node:crypto';
 import { globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import * as model from '../src/index.ts';
+import * as board from '../src/index.ts';
+import * as service from '../src/service.ts';
+import { compareText } from '../src/kinds/definition.ts';
 
+const model = { ...board, ...service };
 const webApp = `${import.meta.dirname}/../../../apps/web/app`;
 /** Written once for each released version and never changed. */
 const directory = `${import.meta.dirname}/recorded`;
@@ -54,7 +57,12 @@ function requestedSchemas(): ReadonlySet<string> {
 function describe(schema: z.ZodType): Schema {
   // Checks in code cannot be written down. A change of them has to be found in a review.
   const written = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' });
-  return JSON.parse(JSON.stringify(written)) as Schema;
+  return schemaIn(JSON.stringify(written));
+}
+
+/** The text comes from a schema that has just been written down. */
+function schemaIn(text: string): Schema {
+  return z.record(z.string(), z.json()).parse(JSON.parse(text));
 }
 
 /**
@@ -77,6 +85,10 @@ function breaksBetween(before: Json, now: Json, path: string, isRead: boolean): 
   if (!isRecord(before) || !isRecord(now)) {
     return isDeepStrictEqual(before, now) ? [] : [`${path} has changed`];
   }
+  return breaksInRecord(before, now, path, isRead);
+}
+
+function breaksInRecord(before: Schema, now: Schema, path: string, isRead: boolean): string[] {
   const { properties: propertiesBefore, required: requiredBefore, ...restBefore } = before;
   const { properties: propertiesNow, required: requiredNow, ...restNow } = now;
   const breaks = isDeepStrictEqual(listOf(requiredBefore), listOf(requiredNow))
@@ -84,12 +96,8 @@ function breaksBetween(before: Json, now: Json, path: string, isRead: boolean): 
     : [`${path} requires other properties`];
   const old = isRecord(propertiesBefore) ? propertiesBefore : {};
   const fresh = isRecord(propertiesNow) ? propertiesNow : {};
-  for (const [name, property] of Object.entries(old)) {
-    const next = fresh[name];
-    if (next === undefined) breaks.push(`${path}.${name} is gone`);
-    else breaks.push(...breaksBetween(property, next, `${path}.${name}`, isRead));
-  }
-  if (isRead && restBefore.additionalProperties === false) {
+  breaks.push(...breaksInProperties(old, fresh, path, isRead));
+  if (isRead && restBefore['additionalProperties'] === false) {
     const added = Object.keys(fresh).filter((name) => !(name in old));
     breaks.push(...added.map((name) => `${path}.${name} is refused by old tabs`));
   }
@@ -99,32 +107,41 @@ function breaksBetween(before: Json, now: Json, path: string, isRead: boolean): 
   return [...new Set(breaks)];
 }
 
-function isRecord(value: Json | undefined): value is Schema {
+function breaksInProperties(old: Schema, fresh: Schema, path: string, isRead: boolean): string[] {
+  return Object.entries(old).flatMap(([name, property]) => {
+    const next = fresh[name];
+    return next === undefined
+      ? [`${path}.${name} is gone`]
+      : breaksBetween(property, next, `${path}.${name}`, isRead);
+  });
+}
+
+export function isRecord(value: Json | undefined): value is Schema {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function listOf(value: Json | undefined): Json[] {
-  return Array.isArray(value) ? value.toSorted() : [];
+  if (!Array.isArray(value)) return [];
+  return value.toSorted((a, b) => compareText(JSON.stringify(a), JSON.stringify(b)));
 }
 
 /** The same schema is part of many messages, so each is written once and named by its checksum. */
-interface Recording {
-  readonly version: number;
-  readonly replies: readonly string[];
-  readonly schemas: Readonly<Record<string, string>>;
-  readonly parts: Readonly<Record<string, Json>>;
-}
+const recordingSchema = z.object({
+  version: z.number(),
+  replies: z.array(z.string()),
+  schemas: z.record(z.string(), z.string()),
+  parts: z.record(z.string(), z.json()),
+});
+type Recording = z.infer<typeof recordingSchema>;
 
 const reference = '#part';
 
 export function pack({ version, replies, schemas }: Protocol): Recording {
   const parts: Record<string, Json> = {};
-  const keep = (value: Json): string => {
+  const keep = (value: Schema | Json[]): string => {
     const packed = Array.isArray(value)
       ? value.map(replaced)
-      : Object.fromEntries(
-          Object.entries(value as Schema).map(([key, each]) => [key, replaced(each)]),
-        );
+      : Object.fromEntries(Object.entries(value).map(([key, each]) => [key, replaced(each)]));
     const name = createHash('sha256').update(JSON.stringify(packed)).digest('hex').slice(0, 16);
     parts[name] = packed;
     return name;
@@ -134,7 +151,7 @@ export function pack({ version, replies, schemas }: Protocol): Recording {
       ? { [reference]: keep(value) }
       : value;
   const names = Object.entries(schemas).map(([name, schema]) => [name, keep(schema)] as const);
-  return { version, replies, schemas: Object.fromEntries(names), parts };
+  return { version, replies: [...replies], schemas: Object.fromEntries(names), parts };
 }
 
 export function unpack({ version, replies, schemas, parts }: Recording): Protocol {
@@ -145,16 +162,23 @@ export function unpack({ version, replies, schemas, parts }: Recording): Protoco
     if (typeof name === 'string') return restored(parts[name] ?? null);
     return Object.fromEntries(Object.entries(value).map(([key, each]) => [key, restored(each)]));
   };
-  const entries = Object.entries(schemas).map(
-    ([name, part]) => [name, restored({ [reference]: part }) as Schema] as const,
-  );
+  const entries = Object.entries(schemas).map(([name, part]) => {
+    const schema = restored({ [reference]: part });
+    if (!isRecord(schema)) throw new Error(`The recording has no schema for ${name}`);
+    return [name, schema] as const;
+  });
   return { version, replies, schemas: Object.fromEntries(entries) };
+}
+
+/** Every file there has been written by this module. */
+function recordingIn(text: string): Recording {
+  return recordingSchema.parse(JSON.parse(text));
 }
 
 /** The last released version. Tabs of the one before had their 24 hours long ago. */
 export function lastRecorded(): Protocol | null {
   const [latest] = globSync(`${directory}/protocol-*.json`)
-    .map((path) => JSON.parse(readFileSync(path, 'utf8')) as Recording)
+    .map((path) => recordingIn(readFileSync(path, 'utf8')))
     .toSorted((one, other) => other.version - one.version);
   return latest === undefined ? null : unpack(latest);
 }

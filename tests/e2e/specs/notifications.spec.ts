@@ -12,6 +12,10 @@ async function openList(page: Page): Promise<void> {
   await personButton(page).click();
   await page.getByRole('button', { name: /^Notifications/ }).click();
   await expect(panel(page)).toBeVisible();
+  // Only then it is known whether anything is unread.
+  await expect(
+    panel(page).getByRole('list').or(panel(page).getByText('No notifications yet.')),
+  ).toBeVisible();
 }
 
 /** Mira writes a comment for somebody. */

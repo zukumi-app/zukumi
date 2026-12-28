@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { without } from '@zukumi/model';
 import type { CommandName } from '~/commands';
 import { changeableCommands, pressedChord, problemOf, withKeys } from '~/commands/changing-keys';
-import { capsOf } from '~/commands/key-chord';
+import { capsOf } from '~/commands/shown-chord';
 import { keysFor, type OwnKeys } from '~/commands/own-keys';
 import { isMac } from '~/keyboard/platform';
 import KeyCaps from '~/look/KeyCaps.vue';
@@ -59,6 +60,7 @@ async function stop(): Promise<void> {
   const name = changing.value;
   changing.value = null;
   await nextTick();
+  if (name === null) return;
   list.value?.querySelector<HTMLElement>(`[data-command="${name}"]`)?.focus();
 }
 
@@ -92,7 +94,7 @@ function takeOver(name: CommandName): void {
 
 function useUsual(name: CommandName): void {
   const [usual] = keysFor(name, {});
-  const { [name]: _own, ...others } = ownKeys.value;
+  const others = without(ownKeys.value, name);
   const { key, mod = false, shift = false, alt = false } = usual ?? { key: '' };
   finish(usual === undefined ? others : withKeys(ownKeys.value, name, { key, mod, shift, alt }));
 }

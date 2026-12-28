@@ -1,10 +1,4 @@
-import {
-  type DynamicModule,
-  Global,
-  Inject,
-  Module,
-  type OnApplicationShutdown,
-} from '@nestjs/common';
+import { type DynamicModule, Global, Module, type OnApplicationShutdown } from '@nestjs/common';
 import type { Clock } from './clock.ts';
 import { createPool, connect, type Database } from './database/database.ts';
 import type { Migrations } from './database/migrations.ts';
@@ -19,7 +13,10 @@ import {
   MIGRATIONS,
   PUBLIC_ORIGIN,
   REQUESTS_PER_MINUTE,
+  SETTINGS_KEY,
+  valueFor,
 } from './tokens.ts';
+import { Inject } from './inject.ts';
 
 export interface CoreOptions {
   readonly databaseUrl: string;
@@ -27,6 +24,8 @@ export interface CoreOptions {
   readonly publicOrigin: URL;
   /** Most requests of one person to one instance. */
   readonly requestsPerMinute: number;
+  /** 32 bytes that encrypt what may hint at somebody's health. */
+  readonly settingsKey: Buffer;
   readonly clock: Clock;
   readonly migrations: Migrations;
   /** Place at which a test ends the process. */
@@ -51,12 +50,13 @@ export class CoreModule implements OnApplicationShutdown {
       () => pool.waitingCount,
     );
     const providers = [
-      { provide: DATABASE, useValue: connect(options.databaseUrl, pool) },
-      { provide: MIGRATIONS, useValue: options.migrations },
-      { provide: CLOCK, useValue: options.clock },
-      { provide: BUS_URL, useValue: options.busUrl },
-      { provide: PUBLIC_ORIGIN, useValue: options.publicOrigin },
-      { provide: REQUESTS_PER_MINUTE, useValue: options.requestsPerMinute },
+      valueFor(DATABASE, connect(options.databaseUrl, pool)),
+      valueFor(MIGRATIONS, options.migrations),
+      valueFor(CLOCK, options.clock),
+      valueFor(BUS_URL, options.busUrl),
+      valueFor(PUBLIC_ORIGIN, options.publicOrigin),
+      valueFor(REQUESTS_PER_MINUTE, options.requestsPerMinute),
+      valueFor(SETTINGS_KEY, options.settingsKey),
       { provide: Metrics, useValue: metrics },
       { provide: StopPoints, useValue: new StopPoints(options.stopAt ?? null) },
       Readiness,
@@ -65,7 +65,11 @@ export class CoreModule implements OnApplicationShutdown {
     return { module: CoreModule, providers, exports: providers };
   }
 
-  constructor(@Inject(DATABASE) private readonly database: Database) {}
+  private readonly database: Database;
+
+  constructor(@Inject(DATABASE) database: Database) {
+    this.database = database;
+  }
 
   async onApplicationShutdown(): Promise<void> {
     await this.database.destroy();

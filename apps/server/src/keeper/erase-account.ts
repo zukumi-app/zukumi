@@ -73,6 +73,25 @@ async function eraseAccount(
     .orderBy('id')
     .forUpdate()
     .execute();
+  await removeTraces(transaction, account);
+  // Everything that refers to the account goes with it, also the personal boards.
+  await transaction.deleteFrom('account').where('id', '=', account).execute();
+  await new AuditLog({ now: () => now }).record(transaction, {
+    actor: null,
+    action: 'account.deleted',
+    target: { type: 'account', id: account },
+  });
+
+  await orderErasure(
+    transaction,
+    boards.map(({ id }) => id),
+    now,
+  );
+  return true;
+}
+
+/** Where the person appears without a reference that would delete it. Only the id stays. */
+async function removeTraces(transaction: DatabaseTransaction, account: Id): Promise<void> {
   for (const table of tablesOfPeople) {
     await sql`delete from ${sql.table(table)} where person_id = ${account}`.execute(transaction);
   }
@@ -86,30 +105,27 @@ async function eraseAccount(
     .values({ id: account, kind: 'member' })
     .onConflict((conflict) => conflict.doNothing())
     .execute();
-  // Everything that refers to the account goes with it, also the personal boards.
-  await transaction.deleteFrom('account').where('id', '=', account).execute();
-  await new AuditLog({ now: () => now }).record(transaction, {
-    actor: null,
-    action: 'account.deleted',
-    target: { type: 'account', id: account },
-  });
+}
 
-  // The pictures can only go when nothing can be undone any more. The orders make sure they do.
-  if (boards.length > 0) {
-    await transaction
-      .insertInto('deletion_order')
-      .values(
-        boards.map(({ id }) => ({
-          id: randomUUID(),
-          kind: 'board' as const,
-          target: id,
-          board_id: id,
-          ordered_at: now,
-        })),
-      )
-      .execute();
-  }
-  return true;
+/** The pictures can only go when nothing can be undone any more. The orders make sure they do. */
+async function orderErasure(
+  transaction: DatabaseTransaction,
+  boards: readonly Id[],
+  now: Date,
+): Promise<void> {
+  if (boards.length === 0) return;
+  await transaction
+    .insertInto('deletion_order')
+    .values(
+      boards.map((id) => ({
+        id: randomUUID(),
+        kind: 'board' as const,
+        target: id,
+        board_id: id,
+        ordered_at: now,
+      })),
+    )
+    .execute();
 }
 
 /** The server has checked this with the order, but the other owners may have left the team since. */

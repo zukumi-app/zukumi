@@ -97,7 +97,7 @@ if (needsServer) {
     ['Share “Focus”', 'Share Focus'],
     ['', /settings/],
   ] as const) {
-    test(`BAR-04 AK3: with ${dialog || 'the person menu'} closed should return the focus to its button`, async ({
+    test(`BAR-04 AK3: with ${dialog === '' ? 'the person menu' : dialog} closed should return the focus to its button`, async ({
       signIn,
       baseURL,
     }) => {

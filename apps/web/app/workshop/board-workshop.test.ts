@@ -1,10 +1,11 @@
-import type { Incognito, Me, PersonRef, PresentPerson, Right, WorkshopState } from '@zukumi/model';
+import type { PresentPerson, Right } from '@zukumi/model';
+import type { Incognito, Me, PersonRef, WorkshopState } from '@zukumi/model/service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { computed, onBeforeUnmount, shallowRef, watch, type Ref } from 'vue';
+import { computed, onBeforeUnmount, shallowRef, watch, type Ref, type ShallowRef } from 'vue';
 import { announcement } from '../announce/announcer';
 import * as accountRoutes from '../api/routes';
 import { mountSetup } from '../board/test-support';
-import type { SessionState, WorkshopMessage } from '../connection/board-session';
+import type { SessionState } from '../connection/session-contract';
 import type { BoardHandle } from '../follow/gathering';
 import { dismissNotices, notices } from '../notice/notices';
 import type { RoundProgress } from '../rounds/use-board-round';
@@ -13,6 +14,7 @@ import * as voteRoutes from '../votes/routes';
 import { useBoardWorkshop } from './board-workshop';
 import * as routes from './routes';
 import { minute, noon, openVote, runningRound, workshopState } from './test-support';
+import { meOf, preferencesOf } from '../session/test-support';
 
 vi.mock('../api/routes');
 vi.mock('../votes/routes');
@@ -28,9 +30,9 @@ const targets = {
 };
 
 let page: EventTarget;
-let right: ReturnType<typeof shallowRef<Right>>;
+let right: ShallowRef<Right>;
 let isVisit: Ref<boolean>;
-let session: Ref<SessionState | null>;
+let session: Ref<Pick<SessionState, 'people'> | null>;
 let handle: Ref<BoardHandle | null>;
 let opened: ReturnType<typeof mountSetup<ReturnType<typeof useBoardWorkshop>>>;
 
@@ -59,22 +61,16 @@ beforeEach(async () => {
   })) {
     vi.stubGlobal(name, use);
   }
-  vi.mocked(voteRoutes.loadOwnVotes).mockResolvedValue({ choices: [], isDone: false } as never);
+  vi.mocked(voteRoutes.loadOwnVotes).mockResolvedValue({
+    ...{ vote: 'vote', choices: [], left: 3, isDone: false },
+  });
   forgetSession();
   await signIn({ role: 'member' });
   right = shallowRef<Right>('edit');
   isVisit = shallowRef(false);
-  session = shallowRef<SessionState | null>(null);
+  session = shallowRef<Pick<SessionState, 'people'> | null>(null);
   handle = shallowRef<BoardHandle | null>(null);
-  opened = mountSetup(() =>
-    useBoardWorkshop(
-      board,
-      session,
-      right as Parameters<typeof useBoardWorkshop>[2],
-      isVisit,
-      handle,
-    ),
-  );
+  opened = mountSetup(() => useBoardWorkshop(board, { session, right, isVisit, handle }));
   return () => {
     opened.unmount();
     dismissNotices();
@@ -83,21 +79,33 @@ beforeEach(async () => {
   };
 });
 
+/** A board on which nothing happens. */
+function handleOf(change: Partial<BoardHandle>): BoardHandle {
+  return {
+    ...{ view: () => null, show: () => undefined, showArea: () => undefined },
+    ...{ areaOf: () => null, nameOf: () => null, frames: () => [] },
+    ...{ isActing: () => false, isBusy: () => false, summon: () => undefined },
+    showObject: () => undefined,
+    ...change,
+  };
+}
+
 function presentPerson(person: PersonRef): PresentPerson {
   const presence = { pointer: null, selection: [], writing: null, moving: null };
-  return { ...person, connection: person.id, account: person.id, presence } as PresentPerson;
+  const { id, color } = person;
+  return { name: person.name ?? '', color, label: null, connection: id, account: id, presence };
 }
 
 async function signIn(more: Partial<Me>): Promise<void> {
-  const preferences = { language: 'en', colorScheme: 'system' };
-  const me = { person: mira, role: 'member', board: null, preferences, ...more } as Me;
+  const preferences = preferencesOf({ language: 'en', colorScheme: 'system' });
+  const me = meOf({ person: mira, role: 'member', board: null, preferences, ...more });
   vi.mocked(accountRoutes.loadMe).mockResolvedValue(me);
   await startSession(targets);
 }
 
 /** The server tells everybody about the new state. */
 async function tell(changes: Partial<WorkshopState>): Promise<void> {
-  opened.result.receive({ type: 'workshop', state: workshopState(changes) } as WorkshopMessage);
+  opened.result.receive({ type: 'workshop', state: workshopState(changes) });
   await vi.advanceTimersByTimeAsync(0);
 }
 
@@ -127,7 +135,7 @@ it('with a wish to moderate should offer to hand it on with one click', async ()
   );
   await tell({ moderator: { person: mira, isAway: false } });
 
-  opened.result.receive({ type: 'moderation_requested', by: jonas } as WorkshopMessage);
+  opened.result.receive({ type: 'moderation_requested', by: jonas });
 
   expect(notices.value.at(-1)?.text).toBe('workshop.moderator.wish Jonas');
   notices.value.at(-1)?.action?.run();
@@ -141,11 +149,11 @@ it('WRK-05: with a vote begun should say its question once', async () => {
 });
 
 it('WRK-05: with a vote just closed should show its result until the person has seen enough', async () => {
-  const closed = {
+  const closed: WorkshopState['vote'] = {
     ...openVote(0),
     endsAt: new Date(noon - minute).toISOString(),
-    result: { voters: 2, objects: [] },
-  } as unknown as WorkshopState['vote'];
+    result: { voters: 2, ranking: [] },
+  };
   await tell({ vote: closed });
   expect(opened.result.shownVote.value?.id).toBe('vote');
 
@@ -159,8 +167,8 @@ it('WRK-07: with a result of half an hour ago should no longer show it by itself
     vote: {
       ...openVote(0),
       endsAt: new Date(noon - 30 * minute).toISOString(),
-      result: { voters: 2, objects: [] },
-    } as unknown as WorkshopState['vote'],
+      result: { voters: 2, ranking: [] },
+    },
   });
 
   expect(opened.result.shownVote.value).toBeNull();
@@ -170,7 +178,7 @@ it('with the own votes changed in another tab and no answer should say what went
   await tell({ vote: openVote(5 * minute) });
   vi.mocked(voteRoutes.loadOwnVotes).mockRejectedValue(new Error('offline'));
 
-  opened.result.receive({ type: 'own_votes_changed', vote: 'vote' } as WorkshopMessage);
+  opened.result.receive({ type: 'own_votes_changed' });
   await vi.advanceTimersByTimeAsync(0);
 
   expect(notices.value.at(-1)?.text).toBe('problem');
@@ -188,7 +196,7 @@ it('ZUG-10 AK5: with a visit for the administration should neither lead nor load
 it.each(['pointerdown', 'wheel', 'keydown'])(
   'ZUS-03 AK1: with an own "%s" should stop following somebody',
   async (input) => {
-    session.value = { people: [presentPerson(jonas)] } as unknown as SessionState;
+    session.value = { people: [presentPerson(jonas)] };
     opened.result.gathering.follow(jonas);
     await vi.advanceTimersByTimeAsync(0);
     const before = opened.result.gathering.followed.value?.name;
@@ -269,6 +277,16 @@ it('WRK-03 AK2: with a new connection should follow the clock of the server', ()
   expect(opened.result.workshop.clock.at(noon)).toBe(noon + minute);
 });
 
+it('WRK-07 AK2: with the connection back during a vote should load the own votes again', async () => {
+  await tell({ vote: openVote(5 * minute) });
+  vi.mocked(voteRoutes.loadOwnVotes).mockClear();
+
+  opened.result.receive({ type: 'connected', serverTime: new Date(noon).toISOString() });
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(voteRoutes.loadOwnVotes).toHaveBeenCalledExactlyOnceWith(board, 'vote');
+});
+
 it.each(['reactions_changed', 'reports_changed', 'withheld_changed'] as const)(
   'with the news "%s", which others take care of, should leave the workshop as it is',
   async (type) => {
@@ -289,8 +307,7 @@ describe('with the board on the screen', () => {
 
   beforeEach(() => {
     show.mockReset();
-    const view = { view: () => here, show, isActing: () => false, isBusy: () => false };
-    handle.value = view as unknown as BoardHandle;
+    handle.value = handleOf({ view: () => here, show });
   });
 
   it('ZUS-03 AK2: with everybody called by somebody else should go there and offer the way back', () => {
@@ -335,7 +352,7 @@ describe('with a round that hides who works where', () => {
 
   it('WRK-04 AK14: with its start should stop following somebody', async () => {
     const people = [presentPerson(jonas)];
-    session.value = { people } as unknown as SessionState;
+    session.value = { people };
     opened.result.gathering.follow(jonas);
     const before = opened.result.gathering.followed.value?.name;
 

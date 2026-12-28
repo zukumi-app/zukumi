@@ -1,7 +1,7 @@
 import type { Id, Point, Presence } from '@zukumi/model';
 import type { EngineOptions, EngineState } from '../contract.ts';
 import { centerOf, isSameRect } from '../geometry.ts';
-import type { SceneObject } from '../scene/scene.ts';
+import type { SceneObject } from '../scene/scene-object.ts';
 
 const MOST_MOVING_OBJECTS = 500;
 
@@ -59,10 +59,9 @@ export function directionOfContent(from: Point, objects: readonly SceneObject[])
 function isSameState(a: EngineState, b: EngineState): boolean {
   const { selectionBounds: first, ...ownFields } = a;
   const { selectionBounds: second, ...otherFields } = b;
+  const others: Readonly<Record<string, unknown>> = otherFields;
   return (
     isSameRect(first, second) &&
-    Object.entries(ownFields).every(
-      ([name, value]) => value === otherFields[name as keyof typeof otherFields],
-    )
+    Object.entries(ownFields).every(([name, value]) => value === others[name])
   );
 }

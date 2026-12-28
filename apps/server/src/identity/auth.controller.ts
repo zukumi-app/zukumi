@@ -1,6 +1,11 @@
 import { setTimeout as pause } from 'node:timers/promises';
-import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res, UseGuards } from '@nestjs/common';
-import { demoSignInSchema, type DemoPerson, type DemoSignIn, type SignedIn } from '@zukumi/model';
+import { Body, Controller, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
+import {
+  demoSignInSchema,
+  type DemoPerson,
+  type DemoSignIn,
+  type SignedIn,
+} from '@zukumi/model/service';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ProblemException } from '../http/problem.ts';
 import { isLoopback } from '../http/origin.ts';
@@ -13,18 +18,40 @@ import { ownPathOf } from './return-path.ts';
 import { SessionCookie } from './session-cookie.ts';
 import { CurrentSession, isFromTabOfAnother, SessionGuard } from './session.guard.ts';
 import { Sessions, sessionLifetimeSeconds, type Session } from './sessions.ts';
+import type { RateLimiter } from '../http/rate-limiter.ts';
+import { Inject } from '../inject.ts';
 
 /** Longer than it takes to find out why, so that the time does not tell whether there is an account. */
 const refusalTakesMs = 300;
 
+interface SignInLimits {
+  readonly signInsPerAddress: Pick<RateLimiter, 'take'>;
+  readonly failedSignInsPerAddress: Pick<RateLimiter, 'take' | 'isExhausted'>;
+}
+
+/** The part of an answer that is needed here. */
+interface Reply {
+  header: (name: string, value: string) => unknown;
+}
+
 @Controller('auth')
 export class AuthController {
+  private readonly provider: IdentityProvider;
+  private readonly sessions: Pick<Sessions, 'start' | 'end' | 'endAll' | 'resolve'>;
+  private readonly cookie: SessionCookie;
+  private readonly limits: SignInLimits;
+
   constructor(
-    @Inject(IDENTITY_PROVIDER) private readonly provider: IdentityProvider,
-    @Inject(Sessions) private readonly sessions: Sessions,
-    @Inject(SessionCookie) private readonly cookie: SessionCookie,
-    @Inject(RequestLimits) private readonly limits: RequestLimits,
-  ) {}
+    @Inject(IDENTITY_PROVIDER) provider: IdentityProvider,
+    @Inject(Sessions) sessions: Pick<Sessions, 'start' | 'end' | 'endAll' | 'resolve'>,
+    @Inject(SessionCookie) cookie: SessionCookie,
+    @Inject(RequestLimits) limits: SignInLimits,
+  ) {
+    this.provider = provider;
+    this.sessions = sessions;
+    this.cookie = cookie;
+    this.limits = limits;
+  }
 
   @Get('demo')
   listDemoPersons(): { persons: readonly DemoPerson[] } {
@@ -55,8 +82,8 @@ export class AuthController {
   @Post('logout')
   @HttpCode(204)
   async signOut(
-    @Req() request: FastifyRequest,
-    @Res({ passthrough: true }) reply: FastifyReply,
+    @Req() request: Pick<FastifyRequest, 'method' | 'headers'>,
+    @Res({ passthrough: true }) reply: Reply,
   ): Promise<void> {
     const token = this.cookie.read(request.headers);
     const session = token === null ? null : await this.sessions.resolve(token);
@@ -85,7 +112,7 @@ export class AuthController {
     if (!isAllowed) throw new ProblemException('rate_limited');
   }
 
-  private async endPreviousSession({ headers }: FastifyRequest): Promise<void> {
+  private async endPreviousSession({ headers }: Pick<FastifyRequest, 'headers'>): Promise<void> {
     const token = this.cookie.read(headers);
     if (token !== null) await this.sessions.end(token);
   }

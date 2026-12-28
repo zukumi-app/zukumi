@@ -40,7 +40,7 @@ export default defineAppConfig({
       slots: {
         overlay: 'bg-scrim!',
         content:
-          'rounded-lg shadow-xl ring-0 divide-y-0 w-[calc(100vw-2rem)] max-w-(--sr-component-dialog-width)',
+          'rounded-lg shadow-xl ring-0 divide-y-0 w-[calc(100vw-2rem)] max-w-(--zk-component-dialog-width)',
         // The button to close lies above the end of the first line.
         title: 'text-title pe-10',
         close: closing,

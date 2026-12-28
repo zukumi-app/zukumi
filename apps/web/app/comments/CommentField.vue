@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { commentLength, limits, type CommentBody, type PersonRef } from '@zukumi/model';
+import { limits } from '@zukumi/model';
+import { commentLength, type CommentBody, type PersonRef } from '@zukumi/model/service';
 import { isMac } from '~/keyboard/platform';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
@@ -26,9 +27,9 @@ const { label, action, mentionable, isBusy, startsHere } = defineProps<{
   /** Takes the focus as soon as it appears. */
   startsHere: boolean;
 }>();
-const draft = defineModel<CommentDraft>('draft', { required: true });
 const emit = defineEmits<{ send: [body: CommentBody]; invite: [person: PersonRef] }>();
-
+defineSlots<{ actions?: () => unknown }>();
+const draft = defineModel<CommentDraft>('draft', { required: true });
 const text = useText();
 const personName = usePersonName();
 const field = useTemplateRef<HTMLTextAreaElement>('field');
@@ -71,7 +72,8 @@ function look(written = draft.value): void {
 }
 
 function onInput({ target }: Event): void {
-  const { value, selectionStart } = target as HTMLTextAreaElement;
+  if (!(target instanceof HTMLTextAreaElement)) return;
+  const { value, selectionStart } = target;
   const changed = changeText(draft.value, value, selectionStart);
   draft.value = changed;
   // The model only follows with the next update.
@@ -124,7 +126,10 @@ function onKeydown(event: KeyboardEvent): void {
     send();
     return;
   }
-  if (!isOffering.value) return;
+  if (isOffering.value) actOnOffers(event);
+}
+
+function actOnOffers(event: KeyboardEvent): void {
   const count = offers.value.length;
   if (event.key === 'ArrowDown') active.value = (active.value + 1) % count;
   else if (event.key === 'ArrowUp') active.value = (active.value - 1 + count) % count;

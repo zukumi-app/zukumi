@@ -1,19 +1,18 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   copyObjects,
   isGuest,
   mayExport,
-  picturesIn,
   withoutHidden,
-  type BoardCopy,
-  type BoardDetails,
   type BoardObject,
   type Id,
 } from '@zukumi/model';
+import type { BoardCopy, BoardDetails } from '@zukumi/model/service';
+import type { Selectable } from 'kysely';
 import { BoardAccess, lockBoard } from '../access/board-access.ts';
 import type { Clock } from '../clock.ts';
-import type { Database } from '../database/database.ts';
+import type { Database, Tables } from '../database/database.ts';
 import { saveSnapshot } from '../document/document-store.ts';
 import { Documents } from '../document/documents.ts';
 import { versionWithObjects } from '../history/version-store.ts';
@@ -23,27 +22,87 @@ import { type AddPictures, Media } from '../media/media.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { refuseDuringRound } from '../rounds/round-store.ts';
 import { copyVoteResults } from '../votes/copy-results.ts';
-import { hiddenIds, secretPictures } from '../withheld/withheld-store.ts';
+import { emptyAmong, hiddenIds } from '../withheld/withheld-store.ts';
 import { replaceSteps, stepsOf } from '../workshop/workshop-store.ts';
 import { Boards } from '../workspace/boards.ts';
 import { createdBoard, insertBoard } from '../workspace/new-board.ts';
 import { copiedAgenda } from './copied-agenda.ts';
 import { InTurn } from './in-turn.ts';
 import { writableObjects } from './writable-objects.ts';
+import { needsOf } from '../needs.ts';
+
+type CopiedSettings = Pick<
+  Selectable<Tables['board']>,
+  'language' | 'author_display' | 'allows_assigning' | 'start_view'
+>;
+
+function settingsOf(transaction: Database, board: Id): Promise<CopiedSettings> {
+  return transaction
+    .selectFrom('board')
+    .select(['language', 'author_display', 'allows_assigning', 'start_view'])
+    .where('id', '=', board)
+    .executeTakeFirstOrThrow();
+}
+
+/** Returns the epoch of the new board, whose contents follow as its first entry. */
+async function applySettings(
+  transaction: Database,
+  board: Id,
+  { author_display, allows_assigning, start_view }: CopiedSettings,
+): Promise<Id> {
+  const { epoch } = await transaction
+    .updateTable('board')
+    .set({
+      author_display,
+      allows_assigning,
+      start_view: start_view === null ? null : JSON.stringify(start_view),
+      seq: 1,
+    })
+    .where('id', '=', board)
+    .returning('epoch')
+    .executeTakeFirstOrThrow();
+  return epoch;
+}
+
+interface CopiesNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly boards: Boards;
+  readonly documents: Documents;
+  readonly media: Media;
+}
+export const copiesNeeds = needsOf<CopiesNeeds>('Copies', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  boards: Boards,
+  documents: Documents,
+  media: Media,
+});
 
 /** New boards with the contents of others. They share nothing with them. */
 @Injectable()
 export class Copies {
   private readonly turns = new InTurn();
 
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly boards: Boards;
+  private readonly documents: Documents;
+  private readonly media: Media;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Boards) private readonly boards: Boards,
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(Media) private readonly media: Media,
-  ) {}
+    @copiesNeeds.injected { database, clock, access, boards, documents, media }: CopiesNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.boards = boards;
+    this.documents = documents;
+    this.media = media;
+  }
 
   /** Whoever may export a board for good may copy it. Guests own no boards. */
   async create(board: Id, session: Session, key: Id, choice: BoardCopy): Promise<BoardDetails> {
@@ -76,10 +135,8 @@ export class Copies {
         ? await this.documents.read(from, ({ objects }) => [...objects.values()])
         : await this.objectsOf(from, version);
     await refuseDuringRound(this.database, from, this.clock.now());
-    const secret = await secretPictures(this.database, from);
-    const empty = originals.filter((object) => picturesIn(object).some((id) => secret.has(id)));
     // The copy gets no file for such a picture, so its object would stay empty for good.
-    const shown = withoutHidden(originals, new Set(empty.map(({ id }) => id)));
+    const shown = withoutHidden(originals, await emptyAmong(this.database, from, originals));
     const { objects, ids, images } = copyObjects(shown, {
       newId: randomUUID,
       people: 'kept',
@@ -88,30 +145,17 @@ export class Copies {
     const id = randomUUID();
     const create = (addImages: AddPictures) =>
       this.database.transaction().execute(async (transaction) => {
-        const { language, author_display, allows_assigning, start_view } = await transaction
-          .selectFrom('board')
-          .select(['language', 'author_display', 'allows_assigning', 'start_view'])
-          .where('id', '=', from)
-          .executeTakeFirstOrThrow();
-        const board = await insertBoard(transaction, session, key, { name, language }, id);
-        if (board === null) return null;
-        const { epoch } = await transaction
-          .updateTable('board')
-          .set({
-            author_display,
-            allows_assigning,
-            start_view: start_view === null ? null : JSON.stringify(start_view),
-            seq: 1,
-          })
-          .where('id', '=', id)
-          .returning('epoch')
-          .executeTakeFirstOrThrow();
-        const state = {
-          epoch,
-          seq: 1,
-          objects: new Map(written.map((object) => [object.id, object])),
-        };
-        await saveSnapshot(transaction, id, state, this.clock.now());
+        const settings = await settingsOf(transaction, from);
+        const { language } = settings;
+        const isNew = await insertBoard(transaction, session, {
+          key,
+          board: { name, language },
+          id,
+        });
+        if (isNew === null) return null;
+        const epoch = await applySettings(transaction, id, settings);
+        const contents = new Map(written.map((object) => [object.id, object]));
+        await saveSnapshot(transaction, id, { epoch, seq: 1, objects: contents }, this.clock.now());
         await addImages(transaction);
         await replaceSteps(transaction, id, copiedAgenda(await stepsOf(transaction, from), ids));
         if (withVoteResults) await copyVoteResults(transaction, from, id, ids);

@@ -16,11 +16,11 @@ export function tableFrom(
   const template = tableTemplate({ rows: rows.length, columns }, look, newId);
   const [rowIds, columnIds] = [linesOf(template, 'rows'), linesOf(template, 'columns')];
   const texts = rows.flatMap((row, down) =>
-    row.flatMap((text, along) =>
+    row.flatMap((text, along): [string, string][] =>
       text === '' ? [] : [[`cell/${rowIds[down] ?? ''}/${columnIds[along] ?? ''}`, text]],
     ),
   );
-  return { template, texts: Object.fromEntries(texts) as Record<string, string> };
+  return { template, texts: Object.fromEntries(texts) };
 }
 
 export function isTableTooLarge(rows: NoteRows): boolean {

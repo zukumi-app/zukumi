@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Preferences } from '@zukumi/model';
+import type { Preferences } from '@zukumi/model/service';
 
 type Scheme = Preferences['colorScheme'];
 

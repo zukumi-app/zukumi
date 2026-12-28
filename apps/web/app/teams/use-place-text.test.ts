@@ -1,4 +1,4 @@
-import type { Place } from '@zukumi/model';
+import type { Place } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { usePlaceText } from './use-place-text';
 

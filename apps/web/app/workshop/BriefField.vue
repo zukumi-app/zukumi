@@ -5,21 +5,26 @@ import type { Workshop } from './use-workshop';
 
 /** One sentence for everyone. An empty field takes it away. */
 const { workshop, brief } = defineProps<{ workshop: Workshop; brief: string | null }>();
+/** What the person has typed and not saved, `null` for nothing. It outlives the menu. */
+const draft = defineModel<string | null>('draft', { required: true });
 const text = useText();
 const { isBusy, attempt } = useAttempt();
 
-const written = shallowRef(brief ?? '');
-watch(
-  () => brief,
-  (saved) => {
-    written.value = saved ?? '';
+const written = computed({
+  get: () => draft.value ?? brief ?? '',
+  set: (typed) => {
+    // Back at what is saved, the field follows the changes of others again.
+    draft.value = typed === (brief ?? '') ? null : typed;
   },
-);
+});
 const hasChanged = computed(() => written.value.trim() !== (brief ?? ''));
 
-function save(): void {
-  const wanted = written.value.trim();
-  void attempt(() => workshop.change({ brief: wanted === '' ? null : wanted }));
+async function save(): Promise<void> {
+  const sent = written.value;
+  const wanted = sent.trim();
+  const isSaved = await attempt(() => workshop.change({ brief: wanted === '' ? null : wanted }));
+  // The person may have gone on typing meanwhile.
+  if (isSaved && draft.value === sent) draft.value = null;
 }
 </script>
 

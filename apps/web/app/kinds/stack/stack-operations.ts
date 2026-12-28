@@ -1,5 +1,6 @@
 import {
   compareLayer,
+  deleteOperations,
   holderAt,
   kinds,
   objectSize,
@@ -53,7 +54,7 @@ export function stackUp(
     operations: [
       ...(stack === undefined ? [creationFrom(top, newId)] : []),
       ...added.map(({ id }, index) => set(id, { parent: target, rank: ranks[index] ?? null })),
-      ...emptied.map(({ id }): Operation => ({ op: 'delete', object: id })),
+      ...removal(emptied, added, view),
     ],
   };
 }
@@ -116,8 +117,20 @@ export function layOut(
   });
   return {
     notes: notes.map(({ id }) => id),
-    operations: [...moves, { op: 'delete', object: stack }],
+    operations: [...moves, ...removal([{ id: stack }], notes, view)],
   };
+}
+
+/** Deletes stacks after detaching everything but their notes, which go elsewhere. */
+function removal(
+  stacks: readonly { readonly id: Id }[],
+  notes: readonly StackedNote[],
+  view: DocumentView,
+): Operation[] {
+  const moved = new Set(notes.map(({ id }) => id));
+  return deleteOperations(new Set(stacks.map(({ id }) => id)), view).filter(
+    ({ object }) => !moved.has(object),
+  );
 }
 
 function sizeOf(note: StackedNote): Size {

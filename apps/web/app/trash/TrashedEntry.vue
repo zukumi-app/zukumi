@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TrashedBoard } from '@zukumi/model';
+import type { TrashedBoard } from '@zukumi/model/service';
 import { usePlaceText } from '~/teams/use-place-text';
 
 /** A board in the trash. Its contents stay closed until it is restored. */
@@ -19,6 +19,7 @@ const dateOf = (time: string) =>
   new Intl.DateTimeFormat(formats.value, { dateStyle: 'long' }).format(new Date(time));
 
 async function ask(): Promise<void> {
+  if (isBusy) return;
   isAsking.value = true;
   await nextTick();
   cancel.value?.$el.focus();
@@ -56,6 +57,7 @@ async function keep(): Promise<void> {
           variant="outline"
           :label="text('boards.trash.restore')"
           :aria-describedby="id"
+          :aria-disabled="isBusy"
           @click="emit('restore')"
         />
         <UButton
@@ -64,6 +66,7 @@ async function keep(): Promise<void> {
           variant="ghost"
           :label="text('boards.trash.erase')"
           :aria-describedby="id"
+          :aria-disabled="isBusy"
           @click="ask"
         />
       </div>
@@ -88,7 +91,7 @@ async function keep(): Promise<void> {
         <UButton
           color="error"
           :label="text('boards.trash.confirm')"
-          :disabled="isBusy"
+          :aria-disabled="isBusy"
           @click="emit('erase')"
         />
       </div>

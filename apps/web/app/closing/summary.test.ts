@@ -1,6 +1,7 @@
 import type { BoardObject, DocumentView, Id } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { summaryOf } from './summary';
+import { boardObject, savedWith } from '../board/test-support';
 
 interface Values {
   readonly text?: string;
@@ -13,12 +14,9 @@ function object(
   kind: BoardObject['kind'],
   { text = '', parent, props = {} }: Values = {},
 ): BoardObject {
-  const content = {
-    type: 'doc',
-    content: [{ type: 'paragraph', content: text === '' ? [] : [{ type: 'text', text }] }],
-  };
-  const all = { parent: parent ?? null, color: 'mint', position: id, ...props };
-  return { id, kind, props: all, texts: { text: { content } } } as unknown as BoardObject;
+  // Every kind takes what it knows of it.
+  const made = boardObject(kind, { parent: parent ?? null }, { id, text });
+  return savedWith(made, { color: 'mint', position: id, ...props });
 }
 
 function viewOf(...objects: BoardObject[]): DocumentView {

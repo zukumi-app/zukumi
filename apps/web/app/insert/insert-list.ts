@@ -1,7 +1,8 @@
-import type { Template } from '@zukumi/model';
+import type { Template } from '@zukumi/model/service';
 import type { IconName } from '../look/icons';
 import { findItems, type PaletteItem } from '../palette/find-items';
-import { buildingBlocks, searchedTools, type BuildingBlock } from './building-blocks';
+import { buildingBlocks, type BuildingBlock } from './building-blocks';
+import { searchedTools } from './searched-tools';
 
 interface InsertItem extends PaletteItem {
   readonly icon: IconName;

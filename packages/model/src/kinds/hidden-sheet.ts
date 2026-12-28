@@ -1,10 +1,10 @@
 import { z } from 'zod';
+import { keysOf } from '../typed-object.ts';
 import {
   baseDefaults,
   baseShape,
   completing,
   plainKind,
-  type BaseProps,
   type KindDefinition,
 } from './definition.ts';
 import { note, noteToolSchema } from './note.ts';
@@ -13,7 +13,7 @@ const schema = z.strictObject({ ...baseShape, ...noteToolSchema.shape });
 
 export type HiddenSheetProps = z.infer<typeof schema>;
 
-const baseProps = Object.keys(baseShape) as (keyof BaseProps)[];
+const baseProps = keysOf(baseShape);
 
 /**
  * Stands on the board for a note nobody else may read yet. It has exactly what everybody may know.

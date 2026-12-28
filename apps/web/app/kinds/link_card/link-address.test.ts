@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { addressIn, linkIn, targetOf } from './link-address';
+import { linkIn, targetOf } from './link-address';
+import { addressIn } from './address-in-text';
 
 it.each([
   ['https://example.com/a?b=c', 'https://example.com/a?b=c'],

@@ -127,7 +127,7 @@ it.each([
     const result = await runRetentionIfDue(keeper, new Date());
 
     expect(result?.failures).toEqual([]);
-    expect(result?.counts.comments).toBe(count);
+    expect(result?.counts['comments']).toBe(count);
   },
 );
 
@@ -179,7 +179,7 @@ it('VWC-05 AK1: with notifications older than 90 days should delete only those',
 
   const result = await runRetentionIfDue(keeper, new Date());
 
-  expect(result?.counts.notifications).toBe(1);
+  expect(result?.counts['notifications']).toBe(1);
   expect(await countRows(owner, 'notification')).toBe(1);
 });
 

@@ -62,7 +62,7 @@ export const linkCardView: KindView<'link_card'> = {
     ].flatMap(({ field, room, down }): DrawItem[] => {
       const text = context.text(field);
       if (text === null) return [];
-      const { x, y, color } = linkCardView.textBox(object, field, context.way, context.sizeOf);
+      const { x, y, color } = linkCardView.textBox(object, field, context.way, context);
       const lines = Math.floor(room / text.layout.lineHeight);
       return firstLines(text, lines, MORE_WIDTH).map((part) => ({
         type: 'text',

@@ -1,4 +1,4 @@
-import type { WorkshopState } from '@zukumi/model';
+import type { WorkshopState } from '@zukumi/model/service';
 import { computed, onScopeDispose, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
 import {
   currentTime,

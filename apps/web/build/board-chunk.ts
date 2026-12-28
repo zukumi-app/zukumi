@@ -68,7 +68,7 @@ const isOverview = (id: string): boolean => id.endsWith('/app/pages/index.vue');
 
 /** Belongs to parts that load later, although the package names it in one list with the rest. */
 const later =
-  /[\\/]packages[\\/]model[\\/]src[\\/](?:administration|board-events|board-file|clearing|client[\\/]hidden-notes|content-rows|copies|csv|groups|name-order|own-template|search|search-results|sharing|sorting|style|versions|withheld)\.ts$/;
+  /[\\/]packages[\\/]model[\\/]src[\\/](?:access|administration|board-events|board-file|board-requests|caption-removal|clearing|client[\\/]hidden-(?:notes|overlay)|comment-writing|content-rows|copied-references|copies|csv|groups|kinds[\\/]writable|known-names|lane-content|make-room|name-order|own-template|search|search-results|sharing|sorting|style|template|trash|versions|vote-choices|withheld|workspace-management)\.ts$/;
 
 /** Texts a board needs after its first picture. Together they are smaller than one by one. */
 const texts = /\/locales\/([\w-]+)\/(?:boardParts|comments|notes|objects|rounds|workshop)\.json/;
@@ -79,7 +79,7 @@ const texts = /\/locales\/([\w-]+)\/(?:boardParts|comments|notes|objects|rounds|
  */
 export function boardChunk(): (
   id: string,
-  context: { getModuleInfo(id: string): KnownModule | null },
+  context: { getModuleInfo: (id: string) => KnownModule | null },
 ) => string | null {
   let parts: Parts | null = null;
   return (id, context) => {

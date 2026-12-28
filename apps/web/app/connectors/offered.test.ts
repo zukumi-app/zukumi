@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
-import { canReverse, offeredForConnectors } from './offered';
+import { canReverse } from './offered';
+import { offeredForConnectors } from './offered-lines';
 
 const free = { object: null, anchor: null, x: 0, y: 0 };
 const fixed = { ...free, object: 'a', anchor: { x: 0, y: 0.5 } };

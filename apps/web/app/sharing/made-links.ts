@@ -1,4 +1,5 @@
-import type { BoardSharing, CreatedLink, Id, ShareLinkCreate } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { BoardSharing, CreatedLink, ShareLinkCreate } from '@zukumi/model/service';
 import { watch } from 'vue';
 import { currentMe } from '../session/session';
 

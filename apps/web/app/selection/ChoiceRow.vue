@@ -2,20 +2,18 @@
 import BarButton from '~/look/BarButton.vue';
 
 /** A few values side by side under their name. Shows the name of a value unless given a picture. */
-const {
-  label,
-  items,
-  chosen = undefined,
-  isUntitled = false,
-} = defineProps<{
-  label: string;
-  items: readonly { readonly value: Value; readonly label: string }[];
-  chosen?: Value | undefined;
-  /** For bars of a single line. Only screen readers get the name then. */
-  isUntitled?: boolean;
-}>();
+withDefaults(
+  defineProps<{
+    label: string;
+    items: readonly { readonly value: Value; readonly label: string }[];
+    chosen?: Value | undefined;
+    /** For bars of a single line. Only screen readers get the name then. */
+    isUntitled?: boolean;
+  }>(),
+  { chosen: undefined },
+);
 const emit = defineEmits<{ choose: [value: Value, event: MouseEvent] }>();
-defineSlots<{ default?(props: { value: Value }): unknown }>();
+defineSlots<{ default?: (props: { value: Value }) => unknown }>();
 </script>
 
 <template>

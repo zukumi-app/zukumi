@@ -10,7 +10,6 @@ import {
   type DocumentView,
   type Id,
   type ObjectOf,
-  type Operation,
   type Point,
   type Rect,
 } from '@zukumi/model';
@@ -41,9 +40,22 @@ export function inCell({ x, y }: Point): Point {
   return { x: x + indent, y };
 }
 
+/** Another place for the figure that is there. */
+interface FigureMove {
+  readonly op: 'set';
+  readonly object: Id;
+  readonly props: Readonly<{ x: number; y: number; parent: Id | null }>;
+}
+
 export interface Placed {
   readonly object: Id;
-  readonly operation: Operation;
+  readonly operation: CreateOperation | FigureMove;
+}
+
+/** The board a figure comes onto. */
+export interface FigureBoard {
+  readonly view: DocumentView;
+  readonly newId: () => Id;
 }
 
 /** A person has one figure at most, so the one that is there moves. */
@@ -51,8 +63,7 @@ export function figureAt(
   person: Id,
   { x, y }: Point,
   parent: Id | null,
-  view: DocumentView,
-  newId: () => Id,
+  { view, newId }: FigureBoard,
 ): Placed {
   const place = { x: Math.round(x), y: Math.round(y), parent };
   const known = figuresByPerson(view).get(person);
@@ -95,15 +106,16 @@ export function dropPerson(
   person: Id,
   target: BoardObject | undefined,
   at: Point,
-  view: DocumentView,
-  newId: () => Id,
+  board: FigureBoard,
 ): Placed {
   const corner = cornerAround(at);
-  const own = figuresByPerson(view).get(person);
+  const own = figuresByPerson(board.view).get(person);
   const moved = new Set(own === undefined ? [] : [own.id]);
   const parent =
-    target?.kind === 'frame' ? target.id : holderAt({ ...corner, ...figureSize }, moved, view);
-  return figureAt(person, corner, parent, view, newId);
+    target?.kind === 'frame'
+      ? target.id
+      : holderAt({ ...corner, ...figureSize }, moved, board.view);
+  return figureAt(person, corner, parent, board);
 }
 
 /** Puts a figure on a free place within a frame. */
@@ -111,9 +123,8 @@ export function figureInFrame(
   person: Id,
   frame: ObjectOf<'frame'>,
   taken: readonly Rect[],
-  view: DocumentView,
-  newId: () => Id,
+  board: FigureBoard,
 ): Placed {
   const [place = frame.props] = placesInRows(frame.props, figureCell, 1, taken);
-  return figureAt(person, inCell(place), frame.id, view, newId);
+  return figureAt(person, inCell(place), frame.id, board);
 }

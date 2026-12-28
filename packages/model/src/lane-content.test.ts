@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { type DocumentView } from './client/index.ts';
-import { type LanesProps } from './kinds/lanes.ts';
+import type { DocumentView } from './client/index.ts';
+import type { LanesProps } from './kinds/lanes.ts';
 import { laneOf, lanePlaces, lanesChange } from './lane-content.ts';
 import { withProps } from './object-changes.ts';
-import { type BoardObject, type ObjectOf } from './objects.ts';
+import type { BoardObject, ObjectOf } from './objects.ts';
 import { noteObject, objectOf, testId } from './test-support/factories.ts';
 
 const [holder, first, second, third] = [testId(1), testId(2), testId(3), testId(4)];
@@ -11,13 +11,15 @@ const [above, below] = [testId(5), testId(6)];
 const lane = (rank: number, size = 200) => ({ rank: `V0000${String(rank)}`, size });
 
 function lanes(props: Partial<LanesProps> = {}): ObjectOf<'lanes'> {
-  return withProps(objectOf('lanes', holder), {
+  const changed = withProps(objectOf('lanes', holder), {
     ...{ x: 100, y: 100, direction: 'rows', length: 960 },
     [`lanes/${first}`]: lane(1),
     [`lanes/${second}`]: lane(2),
     [`lanes/${third}`]: lane(3),
     ...props,
-  }) as ObjectOf<'lanes'>;
+  });
+  if (changed.kind !== 'lanes') throw new Error('These are lanes.');
+  return changed;
 }
 
 function view(...objects: BoardObject[]): DocumentView {

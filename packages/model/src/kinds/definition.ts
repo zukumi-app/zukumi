@@ -90,16 +90,16 @@ export interface ReferenceDefinition {
   readonly property: 'parent' | 'branch' | 'start' | 'end';
   /** Whether following the reference must never lead back to the object. */
   readonly acyclic: boolean;
-  targetOf(value: unknown): Id | null;
+  targetOf: (value: unknown) => Id | null;
   /** Whether an object of the kind may refer to the target. */
-  accepts(
+  accepts: (
     target: { readonly kind: string; readonly abilities: KindAbilities },
     kind: string,
-  ): boolean;
+  ) => boolean;
   /** The same reference to another object. */
-  redirected(value: unknown, target: Id): unknown;
+  redirected: (value: unknown, target: Id) => unknown;
   /** Value once the target is gone. The point is the last known place of contact. */
-  detached(value: unknown, at: Point): unknown;
+  detached: (value: unknown, at: Point) => unknown;
 }
 
 export const parentReference: ReferenceDefinition = {
@@ -107,7 +107,7 @@ export const parentReference: ReferenceDefinition = {
   acyclic: true,
   targetOf: (value) => (typeof value === 'string' ? value : null),
   accepts: ({ abilities: { holds } }, kind) => holds === 'any' || holds.includes(kind),
-  redirected: (_, target) => target,
+  redirected: (_value, target) => target,
   detached: () => null,
 };
 
@@ -139,13 +139,13 @@ export interface KindDefinition<P extends BaseProps> {
   /** Always there. The main text is called `text`. */
   readonly textFields: readonly string[];
   /** Also answers for fields that come into being with the first character. */
-  acceptsField(props: P, field: string): boolean;
+  acceptsField: (props: P, field: string) => boolean;
   readonly references: readonly ReferenceDefinition[];
   readonly abilities: KindAbilities;
   /** Everything but place and layer. */
-  defaults(): Omit<P, 'x' | 'y' | 'order'>;
+  defaults: () => Omit<P, 'x' | 'y' | 'order'>;
   /** For connectors only the distance between the ends as saved. */
-  size(props: P): { width: number; height: number | 'content' };
+  size: (props: P) => { width: number; height: number | 'content' };
 }
 
 /** What most kinds have in common: one text, everything changeable. */
@@ -154,45 +154,60 @@ export const plainKind = {
   fixedProps: [],
   collections: {},
   textFields: ['text'],
-  acceptsField: (_: unknown, field: string) => field === 'text',
+  acceptsField: (_props: unknown, field: string) => field === 'text',
   references: [parentReference],
 } as const;
 
+type Collections = Readonly<Record<string, CollectionDefinition>>;
+/** Every entry of the collections, each a property of its own. */
+type Entries<Known extends Collections> = {
+  [Name in keyof Known & string as `${Name}/${string}`]: z.infer<Known[Name]['entry']> | null;
+};
+type WithEntries<Shape extends z.ZodRawShape, Known extends Collections> = z.ZodType<
+  z.infer<z.ZodObject<Shape, z.core.$loose>> & Entries<Known>,
+  object
+>;
+
 /** Lets entries of collections pass, and nothing else a strict schema does not know. */
-export function withEntries(
-  schema: z.ZodObject,
-  collections: Readonly<Record<string, CollectionDefinition>>,
-): z.ZodType<object> {
+export function withEntries<Shape extends z.ZodRawShape, Known extends Collections>(
+  schema: z.ZodObject<Shape, z.core.$strict>,
+  collections: Known,
+): WithEntries<Shape, Known> {
   // Names are checked first, because reading the object drops some of them without a word.
   const known = z.custom<object>(
     (props) =>
       isRecord(props) &&
-      Object.entries(props).every(([name, value]) => {
-        if (Object.hasOwn(schema.shape, name)) return true;
-        const entry = entrySchemaOf(collections, name);
-        return entry !== undefined && (value === null || entry.safeParse(value).success);
-      }),
+      Object.keys(props).every(
+        (name) =>
+          Object.hasOwn(schema.shape, name) || entrySchemaOf(collections, name) !== undefined,
+      ),
   );
-  return known.pipe(schema.loose());
+  return known.pipe(withStoredEntries(schema, collections));
 }
 
 /** For reading: entries must fit, properties of a newer version are kept. */
-export function withStoredEntries(
-  schema: z.ZodObject,
-  collections: Readonly<Record<string, CollectionDefinition>>,
-): z.ZodType<object> {
-  return schema.loose().refine((props) =>
-    Object.entries(props).every(([name, value]) => {
-      const entry = entrySchemaOf(collections, name);
-      return entry === undefined || value === null || entry.safeParse(value).success;
-    }),
-  );
+export function withStoredEntries<Shape extends z.ZodRawShape, Known extends Collections>(
+  schema: z.ZodObject<Shape, z.core.$strict>,
+  collections: Known,
+): WithEntries<Shape, Known> {
+  return schema
+    .loose()
+    .refine((props): props is typeof props & Entries<Known> =>
+      hasFittingEntries(props, collections),
+    );
 }
 
-function entrySchemaOf(
-  collections: Readonly<Record<string, CollectionDefinition>>,
-  name: string,
-): z.ZodType | undefined {
+function hasFittingEntries<Known extends Collections>(
+  props: object,
+  collections: Known,
+): props is Entries<Known> {
+  return Object.entries(props).every(([name, value]) => {
+    const entry = entrySchemaOf(collections, name);
+    return entry === undefined || value === null || entry.safeParse(value).success;
+  });
+}
+
+function entrySchemaOf(collections: Collections, name: string): z.ZodType | undefined {
   const [collection = '', id, ...rest] = name.split('/');
   if (!Object.hasOwn(collections, collection)) return undefined;
   if (rest.length > 0 || !idSchema.safeParse(id).success) return undefined;
@@ -205,17 +220,31 @@ export interface Ranked {
   rank: string;
 }
 
-/** The entries of a collection in their order, without removed ones. The id decides between equals. */
-export function entriesOf(props: object, collection: string): { id: Id; value: Ranked }[] {
+type EntryName<Collection extends string> = `${Collection}/${string}`;
+
+/**
+ * The entries of a collection in their order, without removed ones. The id decides between equals.
+ * What a newer version keeps below an entry is none, and nothing has checked it.
+ */
+export function entriesOf<Collection extends string, Value extends Ranked>(
+  props: Readonly<Record<EntryName<Collection>, Value | null>>,
+  collection: Collection,
+): { id: Id; value: Value }[] {
   const prefix = `${collection}/`;
-  return Object.entries<unknown>({ ...props })
-    .filter(([name, value]) => name.startsWith(prefix) && value !== null)
-    .map(([name, value]) => ({
-      id: name.slice(prefix.length),
-      // The schema of the kind has checked every entry.
-      value: value as Ranked,
-    }))
-    .sort((a, b) => compareText(a.value.rank, b.value.rank) || compareText(a.id, b.id));
+  return Object.keys(props)
+    .filter((name): name is EntryName<Collection> => isEntryOf(prefix, name))
+    .flatMap((name) => {
+      const value = props[name];
+      return value === null ? [] : [{ id: name.slice(prefix.length), value }];
+    })
+    .sort((a, b) => {
+      const byRank = compareText(a.value.rank, b.value.rank);
+      return byRank === 0 ? compareText(a.id, b.id) : byRank;
+    });
+}
+
+function isEntryOf(prefix: string, name: string): boolean {
+  return name.startsWith(prefix) && !name.includes('/', prefix.length);
 }
 
 export function compareText(a: string, b: string): number {

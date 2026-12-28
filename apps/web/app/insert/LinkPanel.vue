@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { addressIn } from '~/kinds/link_card/link-address';
+import { addressIn } from '~/kinds/link_card/address-in-text';
 import { useFocusFirst } from '~/look/focus-first';
 
 /** Asks for the address of a new link card. */

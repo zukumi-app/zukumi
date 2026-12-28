@@ -9,16 +9,16 @@ it('ZFL-10 AK6: with other colours used last should show them on the tools', () 
   const look = nextLook({ note, text, shape });
 
   expect(look).toEqual({
-    note: { backgroundColor: 'var(--sr-color-note-mint)' },
-    text: { stroke: 'var(--sr-color-line-brick)' },
-    shape: { fill: 'var(--sr-color-note-sky)', stroke: 'var(--sr-color-line-blue)' },
+    note: { backgroundColor: 'var(--zk-color-note-mint)' },
+    text: { stroke: 'var(--zk-color-line-brick)' },
+    shape: { fill: 'var(--zk-color-note-sky)', stroke: 'var(--zk-color-line-blue)' },
   });
 });
 
 it('ZFL-10 AK6: with a shape without a line should show its fill only', () => {
   const look = nextLook({ note, text, shape: { ...shape, stroke: 'none' } });
 
-  expect(look.shape).toEqual({ fill: 'var(--sr-color-note-sky)', stroke: 'none' });
+  expect(look.shape).toEqual({ fill: 'var(--zk-color-note-sky)', stroke: 'none' });
 });
 
 it('with a shape without fill and line should still show its form', () => {

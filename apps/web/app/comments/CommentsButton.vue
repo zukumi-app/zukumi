@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppIcon from '~/look/AppIcon.vue';
+import { vTip } from '~/look/tip';
 
 /** Opens and closes the list of comments. Says how many threads have something new. */
 const { unread, isOpen } = defineProps<{ unread: number; isOpen: boolean }>();
@@ -9,9 +10,9 @@ const text = useText();
 
 <template>
   <button
+    v-tip="{ text: text('comments.title') }"
     type="button"
     class="relative grid size-10 shrink-0 place-items-center rounded-sm hover:bg-hover aria-expanded:bg-active aria-expanded:text-on-active pointer-coarse:size-11"
-    :title="text('comments.title')"
     :aria-expanded="isOpen"
     @click="emit('toggle')"
   >

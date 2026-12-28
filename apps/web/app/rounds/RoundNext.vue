@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import StripBar from '~/look/StripBar.vue';
+import StripButton from '~/look/StripButton.vue';
 
 /**
  * What usually comes after a round lies ready for whoever leads the workshop, until somebody shows
@@ -17,34 +18,16 @@ const text = useText();
       <p class="text-small">{{ text('rounds.stillOn') }}</p>
     </div>
     <div class="flex flex-wrap items-center justify-center gap-1">
-      <button v-if="mayControl" type="button" class="control" @click="emit('sort')">
+      <StripButton v-if="mayControl" @click="emit('sort')">
         {{ text('notes.next.sort') }}
-      </button>
-      <button v-if="mayControl" type="button" class="control" @click="emit('vote')">
+      </StripButton>
+      <StripButton v-if="mayControl" @click="emit('vote')">
         {{ text('vote.start') }}
-      </button>
-      <button v-if="mayControl" type="button" class="control" @click="emit('again')">
+      </StripButton>
+      <StripButton v-if="mayControl" @click="emit('again')">
         {{ text('rounds.again') }}
-      </button>
+      </StripButton>
       <UButton :label="text('rounds.turnOff')" :disabled="isBusy" @click="emit('turnOff')" />
     </div>
   </StripBar>
 </template>
-
-<style scoped>
-.control {
-  border-radius: var(--sr-rounded-sm);
-  font-size: var(--sr-typography-label-font-size);
-  font-weight: var(--sr-typography-label-font-weight);
-  min-block-size: 36px;
-  padding-inline: 10px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-@media (pointer: coarse) {
-  .control {
-    min-block-size: 44px;
-  }
-}
-</style>

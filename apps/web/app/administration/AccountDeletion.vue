@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { accountDeletion, type AccountRow, type Belongings } from '@zukumi/model';
+import { accountDeletion, type AccountRow, type Belongings } from '@zukumi/model/service';
 import { useMoment } from './use-moment';
 
 /** Says what goes, what stays and from when it is final, before anything happens. */

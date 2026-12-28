@@ -1,8 +1,9 @@
-import { type BoardObject, type Id } from '@zukumi/model';
+import type { BoardObject, Id } from '@zukumi/model';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { TestDocument, testMeasure, testObject } from '../test-support.ts';
 import { type Apart, openDocument, OpenScene } from './open-scene.ts';
-import { Scene, type SceneObject } from './scene.ts';
+import { Scene } from './scene.ts';
+import type { SceneObject } from './scene-object.ts';
 
 const idsOf = (entries: readonly SceneObject[]): Id[] => entries.map(({ object }) => object.id);
 
@@ -234,7 +235,7 @@ describe('with what an object says about itself', () => {
     const { open, scene } = setUp(small);
     scene.setTextTools({ measure: testMeasure, splitWord: () => [] });
 
-    const size = small.kind === 'note' ? open.naturalFontSize(small) : null;
+    const size = open.naturalFontSize(small);
 
     expect(size).toBeGreaterThan(10);
   });

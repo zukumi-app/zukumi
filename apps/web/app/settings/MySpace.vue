@@ -7,7 +7,7 @@ import {
   type PreferencesPatch,
   type Section,
   type SettingKey,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 import DialogFrame from '~/look/DialogFrame.vue';

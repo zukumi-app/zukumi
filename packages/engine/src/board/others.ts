@@ -55,7 +55,8 @@ export class ForeignMoves {
   update(people: readonly PresentPerson[], document: DocumentView, now: number): void {
     const reported = new Map(people.map(({ connection, presence }) => [connection, presence]));
     for (const [connection, move] of this.#moves) {
-      if (!reported.get(connection)?.moving) move.endedAt ??= now;
+      const moving = reported.get(connection)?.moving ?? null;
+      if (moving === null) move.endedAt ??= now;
     }
     for (const [connection, { moving }] of reported) {
       if (moving === null) continue;
@@ -87,8 +88,7 @@ export class ForeignMoves {
     for (const move of this.#moves.values()) {
       for (const id of move.objects) {
         if (!ids.has(id)) continue;
-        const [before, after] = [move.from.get(id), document.get(id)?.props];
-        if (before?.x === after?.x && before?.y === after?.y) continue;
+        if (isSamePlace(move.from.get(id), document.get(id)?.props)) continue;
         move.objects.delete(id);
         this.revision += 1;
       }
@@ -101,8 +101,7 @@ export class ForeignMoves {
     let isMoving = false;
     for (const [connection, move] of this.#moves) {
       const { target, shown, endedAt } = move;
-      const isOver = endedAt !== null && (move.objects.size === 0 || now - endedAt > LONGEST_WAIT);
-      if (isOver) {
+      if (isOver(move, now)) {
         this.#moves.delete(connection);
         this.revision += 1;
         continue;
@@ -114,4 +113,13 @@ export class ForeignMoves {
     }
     return isMoving;
   }
+}
+
+function isSamePlace(before: Point | undefined, after: Point | undefined): boolean {
+  return before?.x === after?.x && before?.y === after?.y;
+}
+
+/** The person has let go, and the document has the new places or will not get them any more. */
+function isOver({ endedAt, objects }: Move, now: number): boolean {
+  return endedAt !== null && (objects.size === 0 || now - endedAt > LONGEST_WAIT);
 }

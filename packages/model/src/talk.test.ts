@@ -2,15 +2,13 @@ import { expect, it } from 'vitest';
 import { limits } from './limits.ts';
 import { notificationKinds } from './notification-kinds.ts';
 import { completePreferences } from './preferences.ts';
+import { commentBodySchema, commentLength, type CommentBody } from './talk.ts';
 import {
-  commentBodySchema,
-  commentLength,
   mentionedIn,
   notificationPageSchema,
   notificationsReadSchema,
   threadCreateSchema,
-  type CommentBody,
-} from './talk.ts';
+} from './comment-writing.ts';
 import { alice, bob } from './test-support/factories.ts';
 
 const text = (content: string) => ({ type: 'text', text: content }) as const;

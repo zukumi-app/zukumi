@@ -1,5 +1,5 @@
 import { mindmapTopic, type ObjectOf, type Point, type Rect } from '@zukumi/model';
-import { boundsOf, contains, grow, union } from '../geometry.ts';
+import { boundsOf, contains, grow, type Size, union } from '../geometry.ts';
 import { fixedSize } from '../text/index.ts';
 import type { DrawItem } from './draw-item.ts';
 import { inkName } from './ink-name.ts';
@@ -14,7 +14,7 @@ const LARGEST_TEXT = 280;
 const LINE = { branch: 2, root: 3 } as const;
 const COUNT = { fontSize: 13, room: 6, height: 20 };
 
-function sizeOfTopic({ props }: ObjectOf<'mindmap_node'>, sizeOf: SizeOf) {
+function sizeOfTopic({ props }: ObjectOf<'mindmap_node'>, sizeOf: SizeOf): Size {
   const text = sizeOf('text');
   // Until the text is laid out, the width measured last has to do.
   const width = text.height === 0 ? props.width : Math.max(mindmapTopic.leastText, text.width);
@@ -40,7 +40,7 @@ export function wayToBranch(topic: Rect, branch: Rect): Way {
 }
 
 /** Where the number of hidden topics stands: on the side on which they would grow. */
-function countPlace({ width, height }: { width: number; height: number }, way: Way, text: number) {
+function countPlace({ width, height }: Size, way: Way, text: number): Rect {
   const [first] = way;
   const growsLeft = first?.[0] === 'M' && first[1] > 0;
   const own = text + 2 * COUNT.room;
@@ -49,11 +49,11 @@ function countPlace({ width, height }: { width: number; height: number }, way: W
 }
 
 export const mindmapNodeView: KindView<'mindmap_node'> = {
-  captions(_, { count }): Readonly<Record<string, string>> {
+  captions(...[, { count }]): Readonly<Record<string, string>> {
     return count === 0 ? {} : { count: String(count) };
   },
 
-  textBox(topic, field, way, sizeOf) {
+  textBox(topic, field, way, { sizeOf }) {
     const usual = { scale: 1, height: null, align: 'start', color: 'ink', growsTo: null } as const;
     if (field === 'count') {
       const place = countPlace(sizeOfTopic(topic, sizeOf), way, sizeOf('count').width);
@@ -115,7 +115,7 @@ export const mindmapNodeView: KindView<'mindmap_node'> = {
       ...['text', 'count'].flatMap((field): DrawItem[] => {
         const text = context.text(field);
         if (text === null || text.layout.width === 0) return [];
-        const place = mindmapNodeView.textBox(topic, field, context.way, context.sizeOf);
+        const place = mindmapNodeView.textBox(topic, field, context.way, context);
         return [{ type: 'text', text, color: place.color, x: place.x, y: place.y, scale: 1 }];
       }),
     ];

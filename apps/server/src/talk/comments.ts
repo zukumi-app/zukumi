@@ -1,18 +1,14 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { can, isGuest, limits, type Id, type Right } from '@zukumi/model';
 import {
-  can,
-  isGuest,
-  limits,
   mentionedIn,
   type BoardComments,
   type CommentBody,
   type CommentCreate,
-  type Id,
   type PersonRef,
-  type Right,
   type Thread,
   type ThreadCreate,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { BoardAccess } from '../access/board-access.ts';
 import { candidatesFor } from '../access/candidates.ts';
@@ -35,14 +31,20 @@ import {
   insertComment,
   peopleIn,
   readThreads,
-  sizeOfTalk,
   talkVersionOf,
   threadMarks,
   threadOf,
-  type StoredComment,
   type StoredThread,
   type ThreadMark,
 } from './comment-store.ts';
+import { needsOf } from '../needs.ts';
+import {
+  isRepeated,
+  requireNewThread,
+  requireRoom,
+  requireComment,
+  type Place,
+} from './comment-checks.ts';
 
 export interface TalkState {
   /** Number of the last change. */
@@ -53,13 +55,6 @@ export interface TalkState {
   readonly hasObjects: boolean;
 }
 
-/** One comment and where it belongs. */
-interface Place {
-  readonly board: Id;
-  readonly thread: Id;
-  readonly comment: Id;
-}
-
 /** What a change of the comments may use while the board is locked. */
 interface Writing {
   readonly transaction: Database;
@@ -67,19 +62,62 @@ interface Writing {
   readonly now: Date;
 }
 
+interface CommentsNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly bus: Bus;
+  readonly documents: Documents;
+  readonly notifications: Notifications;
+  readonly presentPeople: PresentPeople;
+  readonly requestLimits: RequestLimits;
+}
+
+export const commentsNeeds = needsOf<CommentsNeeds>('Comments', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  bus: Bus,
+  documents: Documents,
+  notifications: Notifications,
+  presentPeople: PresentPeople,
+  requestLimits: RequestLimits,
+});
+
 /** Comments of a board. They are no part of the document and are the same for everybody. */
 @Injectable()
 export class Comments {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly bus: Bus;
+  private readonly documents: Documents;
+  private readonly notifications: Notifications;
+  private readonly presentPeople: PresentPeople;
+  private readonly requestLimits: RequestLimits;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Bus) private readonly bus: Bus,
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(Notifications) private readonly notifications: Notifications,
-    @Inject(PresentPeople) private readonly presentPeople: PresentPeople,
-    @Inject(RequestLimits) private readonly requestLimits: RequestLimits,
-  ) {}
+    @commentsNeeds.injected
+    {
+      database,
+      clock,
+      access,
+      bus,
+      documents,
+      notifications,
+      presentPeople,
+      requestLimits,
+    }: CommentsNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.bus = bus;
+    this.documents = documents;
+    this.notifications = notifications;
+    this.presentPeople = presentPeople;
+    this.requestLimits = requestLimits;
+  }
 
   async list(board: Id, person: Id): Promise<BoardComments> {
     await this.access.require(board, person, 'view');
@@ -171,13 +209,17 @@ export class Comments {
         )
         .map(({ author_id }) => author_id);
       const readers = await this.withAccess(transaction, board, [...new Set(authors)]);
-      await this.notify(transaction, 'reply', place, person, readers);
+      await this.notify(transaction, 'reply', { place, actor: person, people: readers });
       return true;
     });
   }
 
   /** Only what somebody has written themselves. */
-  async edit(board: Id, person: Id, thread: Id, comment: Id, body: CommentBody): Promise<Thread> {
+  async edit(
+    { board, thread, comment }: Record<'board' | 'thread' | 'comment', Id>,
+    person: Id,
+    body: CommentBody,
+  ): Promise<Thread> {
     return this.changeThread(board, person, thread, async ({ transaction, now }, { object_id }) => {
       const stored = await requireComment(transaction, thread, comment);
       if (stored.author_id !== person) throw new ProblemException('forbidden');
@@ -361,16 +403,18 @@ export class Comments {
   ): Promise<void> {
     const reachable = await this.withAccess(transaction, place.board, mentioned);
     if (reachable.length < mentioned.length) throw new ProblemException('invalid_request');
-    await this.notify(transaction, 'mention', place, actor, mentioned);
+    await this.notify(transaction, 'mention', { place, actor, people: mentioned });
   }
 
   /** Nobody is notified about what they have done themselves. */
   private async notify(
     transaction: Database,
     kind: 'mention' | 'reply',
-    place: Place,
-    actor: Id,
-    people: readonly Id[],
+    {
+      place,
+      actor,
+      people,
+    }: { readonly place: Place; readonly actor: Id; readonly people: readonly Id[] },
   ): Promise<void> {
     const recipients = people.filter((person) => person !== actor);
     await this.notifications.add(
@@ -383,59 +427,4 @@ export class Comments {
     const rights = await this.access.rightsOf(board, people, transaction);
     return people.filter((person) => can(rights.get(person)?.right ?? 'none', 'view'));
   }
-}
-
-/** Whether exactly this comment was saved before. Any other use of its id is refused. */
-async function isRepeated(
-  transaction: Database,
-  { board, thread, comment }: Place,
-  person: Id,
-): Promise<boolean> {
-  const stored = await transaction
-    .selectFrom('comment')
-    .innerJoin('comment_thread', 'comment_thread.id', 'comment.thread_id')
-    .select(['comment.author_id', 'comment.thread_id', 'comment_thread.board_id'])
-    .where('comment.id', '=', comment)
-    .executeTakeFirst();
-  if (stored === undefined) return false;
-  const isSame =
-    stored.author_id === person && stored.thread_id === thread && stored.board_id === board;
-  if (!isSame) throw new ProblemException('id_taken');
-  return true;
-}
-
-async function requireNewThread(transaction: Database, board: Id, thread: Id): Promise<void> {
-  const taken = await transaction
-    .selectFrom('comment_thread')
-    .select('id')
-    .where('id', '=', thread)
-    .executeTakeFirst();
-  if (taken !== undefined) throw new ProblemException('id_taken');
-  const { threads } = await transaction
-    .selectFrom('comment_thread')
-    .select((builder) => builder.fn.countAll<number>().as('threads'))
-    .where('board_id', '=', board)
-    .executeTakeFirstOrThrow();
-  if (threads >= limits.threadsPerBoard) throw new ProblemException('quota_exceeded');
-}
-
-/** Comes after the change, which is undone if there is too much now. */
-async function requireRoom(transaction: Database, board: Id): Promise<void> {
-  if ((await sizeOfTalk(transaction, board)) <= limits.commentCharactersPerBoard) return;
-  throw new ProblemException('quota_exceeded');
-}
-
-async function requireComment(
-  transaction: Database,
-  thread: Id,
-  comment: Id,
-): Promise<StoredComment> {
-  const stored = await transaction
-    .selectFrom('comment')
-    .selectAll()
-    .where('id', '=', comment)
-    .where('thread_id', '=', thread)
-    .executeTakeFirst();
-  if (stored === undefined) throw new ProblemException('not_found');
-  return stored;
 }

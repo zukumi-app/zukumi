@@ -8,11 +8,11 @@ export type LoadMedia = (media: Id) => Promise<ImageBitmap>;
 
 export interface PictureTools {
   readonly loadMedia: LoadMedia;
-  drawEmoji(emoji: string): PictureSource;
+  drawEmoji: (emoji: string) => PictureSource;
   /** The same picture with a smaller size. */
-  shrink(source: PictureSource, width: number, height: number): PictureSource;
+  shrink: (source: PictureSource, width: number, height: number) => PictureSource;
   /** A picture has arrived and can be drawn. */
-  onArrival(): void;
+  onArrival: () => void;
 }
 
 interface Known {
@@ -48,6 +48,7 @@ export class Pictures {
   readonly #known = new Map<string, Known>();
   #clock = 0;
   #loading = 0;
+  #isStopped = false;
 
   constructor(surface: Pick<Surface, 'putPicture' | 'dropPicture'>, tools: PictureTools) {
     this.#surface = surface;
@@ -57,6 +58,16 @@ export class Pictures {
   /** From here on, everything asked for counts as visible. */
   beginFrame(): void {
     this.#clock += 1;
+  }
+
+  /** Once everything visible is asked for, the rest gives way if there is too much. */
+  endFrame(): void {
+    this.#makeRoom();
+  }
+
+  /** The surface is gone, so whatever still arrives has no place any more. */
+  stop(): void {
+    this.#isStopped = true;
   }
 
   /** The side is the longest one of the whole picture as it is shown, in device pixels. */
@@ -92,7 +103,12 @@ export class Pictures {
     known.isLoading = true;
     this.#loading += 1;
     try {
-      this.#put(key, known, await request, wanted);
+      const source = await request;
+      try {
+        if (!this.#isStopped) this.#put(key, known, source, wanted);
+      } finally {
+        if ('close' in source) source.close();
+      }
     } catch {
       // Its place stays an area. Asking again would give the same answer.
       known.hasFailed = true;
@@ -101,7 +117,7 @@ export class Pictures {
       this.#loading -= 1;
     }
     // Others may have waited for their turn.
-    this.#tools.onArrival();
+    if (!this.#isStopped) this.#tools.onArrival();
   }
 
   #put(key: string, known: Known, source: PictureSource, wanted: number): void {
@@ -116,7 +132,6 @@ export class Pictures {
     known.side = Math.max(fitting.width, fitting.height);
     known.isWhole = share === 1;
     known.bytes = fitting.width * fitting.height * BYTES_PER_PIXEL;
-    if ('close' in source) source.close();
     this.revision += 1;
     this.#makeRoom();
   }

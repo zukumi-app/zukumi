@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   can,
   frameFinder,
@@ -7,14 +7,12 @@ import {
   noteSize,
   sheetOperations,
   type BoardState,
-  type HiddenNote,
-  type HiddenNoteDraft,
-  type HiddenResult,
   type Id,
   type Point,
   type ServerMessage,
 } from '@zukumi/model';
-import { sql, type Selectable } from 'kysely';
+import type { HiddenNote, HiddenNoteDraft, HiddenResult } from '@zukumi/model/service';
+import { sql } from 'kysely';
 import { BoardAccess } from '../access/board-access.ts';
 import type { Database } from '../database/database.ts';
 import type { ServerDecision } from '../document/board-copy.ts';
@@ -27,26 +25,34 @@ import { countWorkshopChange } from '../workshop/workshop-store.ts';
 import { sentText } from './fresh-text.ts';
 import { ownerIn } from './owner.ts';
 import { areaOf, type StoredRound } from './round-store.ts';
-import type { RoundTables } from './tables.ts';
+import { Inject } from '../inject.ts';
 
-type StoredNote = Selectable<RoundTables['hidden_note']>;
 type RoundProgress = Extract<ServerMessage, { type: 'round_progress' }>;
 
 interface Checked {
   readonly round: StoredRound;
   readonly owner: Buffer;
-  readonly before: StoredNote | null;
 }
 
 /** Notes only their writer may read. Nothing else in the server reads their contents. */
 @Injectable()
 export class HiddenNotes {
+  private readonly database: Database;
+  private readonly access: BoardAccess;
+  private readonly documents: Documents;
+  private readonly moderation: Moderation;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(Moderation) private readonly moderation: Moderation,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(Documents) documents: Documents,
+    @Inject(Moderation) moderation: Moderation,
+  ) {
+    this.database = database;
+    this.access = access;
+    this.documents = documents;
+    this.moderation = moderation;
+  }
 
   /**
    * Looks at the right and the round before the text is built, because that is the most work somebody
@@ -65,13 +71,15 @@ export class HiddenNotes {
     const { isNew, concernsBoard } = known;
     if (concernsBoard) {
       return this.documents.change(board, (state, transaction) =>
-        this.saveWithSheet(board, session, note, state, transaction),
+        this.saveWithSheet(board, session, { draft: note, state, transaction }),
       );
     }
     const isOnBoard = isNew && (await this.documents.existing(board, [note.id])).has(note.id);
     return this.database
       .transaction()
-      .execute((transaction) => this.saveAlone(board, session, note, isOnBoard, transaction));
+      .execute((transaction) =>
+        this.saveAlone(board, session, { draft: note, isOnBoard, transaction }),
+      );
   }
 
   /** Notes of the round that belong to the session, or in rounds with names to the person. */
@@ -176,11 +184,17 @@ export class HiddenNotes {
   private async saveAlone(
     board: Id,
     session: Session,
-    draft: HiddenNoteDraft,
-    isOnBoard: boolean,
-    transaction: Database,
+    {
+      draft,
+      isOnBoard,
+      transaction,
+    }: {
+      readonly draft: HiddenNoteDraft;
+      readonly isOnBoard: boolean;
+      readonly transaction: Database;
+    },
   ): Promise<HiddenResult> {
-    const checked = await this.check(board, session, draft, isOnBoard, transaction);
+    const checked = await this.check(board, session, { draft, isOnBoard, transaction });
     if (!('round' in checked)) return checked;
     // Whoever writes sees the open objects and finds a free place, so this only keeps it inside.
     return store(checked, draft, placeWithin(checked.round.rect, draft), transaction);
@@ -189,13 +203,19 @@ export class HiddenNotes {
   private async saveWithSheet(
     board: Id,
     session: Session,
-    draft: HiddenNoteDraft,
-    state: BoardState,
-    transaction: Database,
+    {
+      draft,
+      state,
+      transaction,
+    }: {
+      readonly draft: HiddenNoteDraft;
+      readonly state: BoardState;
+      readonly transaction: Database;
+    },
   ): Promise<ServerDecision<HiddenResult>> {
     const { id } = draft;
     const isOnBoard = state.objects.has(id);
-    const checked = await this.check(board, session, draft, isOnBoard, transaction);
+    const checked = await this.check(board, session, { draft, isOnBoard, transaction });
     if (!('round' in checked)) return { operations: [], result: checked };
     const { round } = checked;
     if (draft.content === null) {
@@ -232,9 +252,15 @@ export class HiddenNotes {
   private async check(
     board: Id,
     session: Session,
-    draft: HiddenNoteDraft,
-    isOnBoard: boolean,
-    transaction: Database,
+    {
+      draft,
+      isOnBoard,
+      transaction,
+    }: {
+      readonly draft: HiddenNoteDraft;
+      readonly isOnBoard: boolean;
+      readonly transaction: Database;
+    },
   ): Promise<Checked | HiddenResult> {
     const round = await transaction
       .selectFrom('round')
@@ -268,24 +294,22 @@ export class HiddenNotes {
       `.execute(transaction);
       const isFull =
         (await countOthers(transaction, round.id, owner, draft.id)) >= limits.hiddenNotesPerPerson;
-      return isFull ? refused(draft, 'limit_reached') : { round, owner, before: null };
+      return isFull ? refused(draft, 'limit_reached') : { round, owner };
     }
     if (!before.owner.equals(owner)) return refused(draft, 'forbidden');
     if (before.version >= draft.version) return refused(draft, 'outdated');
-    return { round, owner, before };
+    return { round, owner };
   }
 }
 
 async function store(
-  { round, owner, before }: Checked,
+  { round, owner }: Checked,
   { id, version, place: wanted, look, content }: HiddenNoteDraft,
   place: Point,
   transaction: Database,
 ): Promise<HiddenResult> {
   const isMoved = !isSameValue(place, wanted);
   const result = { id, version, status: 'saved', place: isMoved ? place : null } as const;
-  // Nobody has to remember that a note was deleted which has never arrived.
-  if (before === null && content === null) return result;
   const values = {
     version,
     place: JSON.stringify(place),

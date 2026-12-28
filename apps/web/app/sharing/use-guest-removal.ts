@@ -1,4 +1,5 @@
-import type { Id, PersonRef } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { useAttempt } from '../workshop/use-attempt';
 import { removeGuest } from './routes';
 

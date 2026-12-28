@@ -1,53 +1,39 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import type { TestCoverage } from '../tests/e2e/coverage.ts';
-
-/** The report of one source file as Istanbul writes it. Only its libraries look inside. */
-export type FileReport = Readonly<Record<string, unknown>>;
-export type Reports = Readonly<Record<string, FileReport>>;
+import {
+  convert,
+  createCoverageMap,
+  mergeScriptCovs,
+  parseAstAsync,
+  type Reports,
+} from './coverage-tools.ts';
+import { isNumber, isRecord, isText, listOf, parseJson } from './json.ts';
 
 interface SourceMap {
   readonly version: number;
   readonly sources: readonly string[];
 }
 
-interface ScriptRuns {
-  readonly url: string;
-  readonly scriptId: string;
-  readonly functions: readonly object[];
+function isSourceMap(value: unknown): value is SourceMap {
+  return isRecord(value) && isNumber(value['version']) && listOf(isText)(value['sources']);
 }
 
-interface CoverageMap {
-  merge(reports: Reports): void;
-  toJSON(): Reports;
+/** The tests write these files themselves, so only the outline is looked at. */
+function isTestCoverage(value: unknown): value is TestCoverage {
+  return isRecord(value) && isText(value['spec']) && listOf(isRecord)(value['scripts']);
 }
-
-// The same tools that measure the unit tests, so that both parts count in the same way.
-const requireTool = createRequire(createRequire(import.meta.url).resolve('@vitest/coverage-v8'));
-const { mergeScriptCovs } = requireTool('@bcoe/v8-coverage') as {
-  mergeScriptCovs: (runs: readonly ScriptRuns[]) => ScriptRuns | undefined;
-};
-const { parseAstAsync } = requireTool('vitest/node') as {
-  parseAstAsync: (code: string) => Promise<object>;
-};
-const { convert } = requireTool('ast-v8-to-istanbul') as {
-  convert: (options: object) => Promise<Reports>;
-};
-const { createCoverageMap } = requireTool('@vitest/istanbul-lib-coverage') as {
-  createCoverageMap: () => CoverageMap;
-};
 
 export function readTests(directory: string): TestCoverage[] {
   return readdirSync(directory)
     .filter((name) => name.endsWith('.json.gz'))
-    .map(
-      (name) =>
-        JSON.parse(gunzipSync(readFileSync(`${directory}/${name}`)).toString()) as TestCoverage,
-    );
+    .map((name) => {
+      const json = gunzipSync(readFileSync(`${directory}/${name}`)).toString();
+      return parseJson(json, isTestCoverage, name);
+    });
 }
 
 /**
@@ -74,7 +60,7 @@ export async function reportSources(
     }
     // A script without a map holds nothing but helpers of the build tool.
     if (!existsSync(`${file}.map`)) continue;
-    const sourceMap = JSON.parse(readFileSync(`${file}.map`, 'utf8')) as SourceMap;
+    const sourceMap = parseJson(readFileSync(`${file}.map`, 'utf8'), isSourceMap, `${file}.map`);
     const sources = sourceMap.sources.map((source) => resolve(dirname(`${origin}${path}`), source));
     if (!sources.some((source) => wanted.has(source))) continue;
     const coverage = mergeScriptCovs(

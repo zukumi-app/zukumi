@@ -1,28 +1,35 @@
-import type { Me, Preferences } from '@zukumi/model';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/request';
 import * as routes from '../api/routes';
 import { forgetSession, startSession } from '../session/session';
+import { preferencesOf, meOf } from '../session/test-support';
 
 vi.mock('../api/routes');
 
 const board = '3f0c2f5e-8a53-4b0e-9d6f-0d5a4c1f7b11';
-const preferences = { language: 'en', colorScheme: 'system' } as Preferences;
-const member = { role: 'member', board: null, preferences } as Me;
-const guest = { role: 'link_guest', board, preferences } as Me;
+const preferences = preferencesOf({ language: 'en', colorScheme: 'system' });
+const member = meOf({ role: 'member', board: null, preferences });
+const guest = meOf({ role: 'link_guest', board, preferences });
 
 const navigateTo = vi.fn((target: unknown) => target);
 const targets = {
-  setLanguage: vi.fn(async () => undefined),
+  setLanguage: vi.fn(() => Promise.resolve()),
   setColorScheme: vi.fn(),
   notKept: vi.fn(),
 };
+
+type Visit = (to: object) => Promise<unknown>;
+/** Defined once, when the file is loaded. */
+let visit: Visit | null = null;
 
 beforeEach(() => {
   vi.resetAllMocks();
   navigateTo.mockImplementation((target) => target);
   forgetSession();
-  vi.stubGlobal('defineNuxtRouteMiddleware', (middleware: unknown) => middleware);
+  vi.stubGlobal('defineNuxtRouteMiddleware', (middleware: Visit) => {
+    visit = middleware;
+    return middleware;
+  });
   vi.stubGlobal('navigateTo', navigateTo);
   vi.stubGlobal('usePreferences', () => ({ start: () => startSession(targets) }));
   return () => {
@@ -31,8 +38,8 @@ beforeEach(() => {
 });
 
 async function open(path: string, isPublic = false): Promise<unknown> {
-  const { default: middleware } = await import('./session.global');
-  const visit = middleware as unknown as (to: object) => Promise<unknown>;
+  await import('./session.global');
+  if (visit === null) throw new Error('The page has no middleware');
   return visit({ path, fullPath: `${path}?from=mail`, meta: { isPublic } });
 }
 

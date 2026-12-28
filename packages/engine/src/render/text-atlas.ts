@@ -2,6 +2,7 @@ import type { InkColor, Point, Rect } from '@zukumi/model';
 import { grow, intersects } from '../geometry.ts';
 import type { LaidOutText } from '../kinds/draw-item.ts';
 import { drawText, onPixelGrid, type TextMeasure } from '../text/index.ts';
+import type { FlatCanvas, Pencil } from './pencil.ts';
 import { Shelves } from './shelves.ts';
 
 /** Where the board lies on the canvas, in device pixels. */
@@ -81,17 +82,13 @@ const MOST_TILES_PER_SHEET = 50;
 const SAME_PHASE = 1 / 32;
 
 /** Null if the browser does not draw text at all. */
-export function textContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
+export function textContext(canvas: FlatCanvas): Pencil | null {
   // Its pixels go to the graphics card again and again, so they are better kept in memory.
   return canvas.getContext('2d', { willReadFrequently: true });
 }
 
-export type PutText = (
-  page: number,
-  spot: Point,
-  source: HTMLCanvasElement,
-  size: { width: number; height: number },
-) => void;
+/** Copies what has been drawn from the corner of the sheet to a place in the atlas. */
+export type PutText = (page: number, spot: Point, size: { width: number; height: number }) => void;
 
 /** A tile that is drawn on the sheet, but not in the atlas yet. */
 interface Drawn {
@@ -109,8 +106,7 @@ interface Drawn {
 export class TextAtlas {
   /** Rises when a text gets or loses its picture. */
   revision = 0;
-  readonly #canvas: HTMLCanvasElement;
-  readonly #context: CanvasRenderingContext2D;
+  readonly #context: Pencil;
   readonly #put: PutText;
   readonly #measure: TextMeasure;
   readonly #pages: readonly Page[];
@@ -121,12 +117,11 @@ export class TextAtlas {
   #lastVersion = 0;
 
   /** The canvas has to be in the document, otherwise some browsers smooth letters differently. */
-  constructor(canvas: HTMLCanvasElement, measure: TextMeasure, pages: number, put: PutText) {
+  constructor(canvas: FlatCanvas, measure: TextMeasure, pages: number, put: PutText) {
     canvas.width = SHEET_SIDE;
     canvas.height = SHEET_SIDE;
     const context = textContext(canvas);
     if (context === null) throw new Error('No canvas context for drawing text.');
-    this.#canvas = canvas;
     this.#context = context;
     this.#measure = measure;
     this.#put = put;
@@ -213,12 +208,12 @@ export class TextAtlas {
         // An empty sheet has room for every tile.
         spot = this.#sheet.put(width, height) ?? { x: 0, y: 0 };
       }
-      this.#paint(request, view, tile, raster.phase, spot);
+      this.#paint(request, view, { tile, phase: raster.phase, spot });
       this.#drawn.push({
         raster,
         tile,
         spot,
-        place: (page, corner) => toTextTile(tile, page, corner, request, view),
+        place: (page, corner) => toTextTile(tile, { page, spot: corner }, request, view),
       });
     }
     return true;
@@ -242,7 +237,7 @@ export class TextAtlas {
     const placed = this.#place(size);
     if (placed !== null) {
       const { page, spot: corner } = placed;
-      this.#put(page.index, corner, this.#canvas, size);
+      this.#put(page.index, corner, size);
       for (const { raster, tile, spot, place } of drawn) {
         raster.tiles.set(
           tile.key,
@@ -316,9 +311,11 @@ export class TextAtlas {
   #paint(
     { text, color, inkOf, scale }: TextRequest,
     view: PixelView,
-    tile: PixelTile,
-    phase: Point,
-    spot: Point,
+    {
+      tile,
+      phase,
+      spot,
+    }: { readonly tile: PixelTile; readonly phase: Point; readonly spot: Point },
   ): void {
     const { width, height } = sizeWithBorder(tile);
     const context = this.#context;
@@ -441,8 +438,7 @@ function extentOf(
 
 function toTextTile(
   tile: PixelTile,
-  page: number,
-  spot: Point,
+  { page, spot }: { readonly page: number; readonly spot: Point },
   { x, y }: TextRequest,
   { scale }: PixelView,
 ): TextTile {

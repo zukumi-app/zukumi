@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { recordedActionSchema, type Id, type PersonRef, type RecordedAction } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { recordedActionSchema, type PersonRef, type RecordedAction } from '@zukumi/model/service';
 import AuditEntry from '~/administration/AuditEntry.vue';
 import { loadAccounts } from '~/administration/routes';
 import { useAudit } from '~/administration/use-audit';
+import LoadProblem from '~/look/LoadProblem.vue';
 import { usePersonName } from '~/people/use-person-name';
+
+defineOptions({ name: 'AuditPage' });
 
 definePageMeta({ areas: ['administration', 'account', 'sharing'] });
 
@@ -97,17 +101,9 @@ void loadPersons();
       <AuditEntry v-for="event in events" :key="event.id" :event="event" />
     </ol>
 
-    <div v-if="problem" role="alert" class="flex flex-col items-start gap-3">
-      <p>{{ problemText(problem) }}</p>
-      <UButton
-        color="neutral"
-        variant="outline"
-        :label="text('common.retry')"
-        @click="audit.loadMore"
-      />
-    </div>
+    <LoadProblem v-if="problem" :reason="problemText(problem)" @retry="audit.loadMore" />
     <div v-else class="flex flex-col items-start gap-3">
-      <p role="status" class="empty:hidden">
+      <p role="status" class="text-ink-soft empty:sr-only">
         <template v-if="isLoading">{{ text('administration.audit.loading') }}</template>
         <template v-else-if="events.length === 0">
           {{ text('administration.audit.empty') }}

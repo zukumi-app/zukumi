@@ -1,13 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
-import {
-  can,
-  isVotable,
-  type BoardObject,
-  type Id,
-  type OwnVotes,
-  type PersonRole,
-  type VoteInfo,
-} from '@zukumi/model';
+import { Injectable } from '@nestjs/common';
+import { can, type BoardObject, type Id, type PersonRole } from '@zukumi/model';
+import { isVotable, type OwnVotes, type VoteInfo } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { BoardAccess } from '../access/board-access.ts';
 import { Bus } from '../bus/bus.ts';
@@ -19,6 +12,7 @@ import type { Session } from '../identity/sessions.ts';
 import { refuseDuringRound } from '../rounds/round-store.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { isOver, type StoredVote } from './votes.ts';
+import { needsOf } from '../needs.ts';
 
 type Choice = OwnVotes['choices'][number];
 
@@ -31,16 +25,37 @@ interface Ballot {
   readonly choices: readonly Choice[];
 }
 
+interface BallotsNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly documents: Documents;
+  readonly bus: Bus;
+}
+export const ballotsNeeds = needsOf<BallotsNeeds>('Ballots', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  documents: Documents,
+  bus: Bus,
+});
+
 /** What single people vote for. Every answer is about the person who asks and nobody else. */
 @Injectable()
 export class Ballots {
-  constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(Bus) private readonly bus: Bus,
-  ) {}
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly documents: Documents;
+  private readonly bus: Bus;
+
+  constructor(@ballotsNeeds.injected { database, clock, access, documents, bus }: BallotsNeeds) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.documents = documents;
+    this.bus = bus;
+  }
 
   read(board: Id, vote: Id, session: Session): Promise<OwnVotes> {
     return this.withBallot(board, vote, session, ({ choices }) => Promise.resolve(choices));
@@ -51,8 +66,7 @@ export class Ballots {
     board: Id,
     vote: Id,
     session: Session,
-    object: Id,
-    votes: number,
+    { object, votes }: { readonly object: Id; readonly votes: number },
   ): Promise<OwnVotes> {
     const own = await this.withBallot(board, vote, session, async (ballot) => {
       const { objects, choices, vote: rules } = ballot;

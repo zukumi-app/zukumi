@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { boardDetailsSchema, idSchema, rightSchema, type Id, type Right } from '@zukumi/model';
-import type { Parts, Place } from './board-requests.ts';
-import type { Client } from './client.ts';
-import { accountOf, type TestServer } from './server.ts';
+import { rightSchema, type Id, type Right } from '@zukumi/model';
+import { boardDetailsSchema } from '@zukumi/model/service';
+import type { Parts, Place } from './board-preparations.ts';
+import { idIn, type Client } from './client.ts';
+import { accountOf, type Person, type TestServer } from './server.ts';
 
 const minute = 60_000;
 
@@ -38,21 +39,33 @@ export function isAllowed(
   return options.indexOf(isSpecial ? 'edit' : standing) >= options.indexOf(needs);
 }
 
+type People = Readonly<Record<Exclude<Person, 'jonas'>, Client>>;
+
+/** Who stands for this on a board of the team. */
+function personFor(standing: Standing): keyof People {
+  if (standing === 'before' || standing === 'visit') return 'mira';
+  return standing === 'guest' ? 'lotte' : 'emil';
+}
+
 /** A team of Aylin with Emil as a member. Lotte is a guest of the organization and Mira owns it. */
 export class Club {
-  private constructor(
-    private readonly server: TestServer,
-    private readonly people: { aylin: Client; emil: Client; lotte: Client; mira: Client },
-    readonly team: Id,
-    readonly project: Id,
-  ) {}
+  private readonly server: TestServer;
+  private people: People;
+  readonly team: Id;
+  readonly project: Id;
+
+  private constructor(server: TestServer, people: People, team: Id, project: Id) {
+    this.server = server;
+    this.people = people;
+    this.team = team;
+    this.project = project;
+  }
 
   static async found(server: TestServer): Promise<Club> {
     const people = await signInAll(server);
     const { aylin } = people;
     const idOf = async (path: string, body: unknown): Promise<Id> => {
-      const answer = await aylin.request('POST', path, { body });
-      return idSchema.parse((answer.body as { id?: unknown }).id);
+      return idIn(await aylin.request('POST', path, { body }));
     };
     const team = await idOf('/api/teams', { name: 'Club', color: 'ocean', sign: 'leaf' });
     const project = await idOf(`/api/teams/${team}/projects`, { name: 'Spring' });
@@ -77,7 +90,7 @@ export class Club {
 
   /** The clock runs ahead with every board, so that no limit is reached. Sessions end on the way. */
   async signInAgain(): Promise<void> {
-    Object.assign(this.people, await signInAll(this.server));
+    this.people = await signInAll(this.server);
   }
 
   /** A board of the team that gives its members nothing by itself. */
@@ -110,10 +123,9 @@ export class Club {
   ): Promise<{ place: Place; parts: Parts }> {
     const { server, owner, team, project, people } = this;
     const board = await this.createBoard();
-    const isAdministration = standing === 'before' || standing === 'visit';
-    const person = isAdministration ? 'mira' : standing === 'guest' ? 'lotte' : 'emil';
+    const person = personFor(standing);
     const place = { server, owner, board, project, team, asker: people[person] };
-    if (isAdministration) await this.giveReason(board);
+    if (person === 'mira') await this.giveReason(board);
     else await owner.share(board, accountOf(person), 'comment');
     const parts = await prepare(place);
     if (standing === 'before') {
@@ -129,7 +141,7 @@ export class Club {
   }
 }
 
-async function signInAll(server: TestServer) {
+async function signInAll(server: TestServer): Promise<People> {
   const [aylin, emil, lotte, mira] = await Promise.all([
     server.signIn('aylin'),
     server.signIn('emil'),

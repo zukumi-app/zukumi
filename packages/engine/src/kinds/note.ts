@@ -1,5 +1,5 @@
 import { tokens } from '@zukumi/design';
-import { kinds, labelsOf, noteAuthorOf, type ObjectOf } from '@zukumi/model';
+import { kinds, labelsOf, noteAuthorOf, type Id, type ObjectOf } from '@zukumi/model';
 import { contains, grow } from '../geometry.ts';
 import { attemptsUpTo, fixedSize, lineHeightOf } from '../text/index.ts';
 import type { DrawItem } from './draw-item.ts';
@@ -47,14 +47,22 @@ function sizeAtScaleOne({ props }: Note): { width: number; height: number } {
   return { width, height: Number(height) };
 }
 
+/** Beside somebody in charge there is only room for a short name. */
+function authorName(
+  note: Id,
+  author: Id | null,
+  isShort: boolean,
+  tools: Parameters<NonNullable<KindView<'note'>['captions']>>[1],
+): string | null {
+  const whole = author === null ? null : (tools.noteAuthor?.(note, author) ?? null);
+  if (author === null || whole === null || !isShort) return whole;
+  return tools.personName(author) ?? whole;
+}
+
 export const noteView: KindView<'note'> = {
   captions({ id, props }, tools): Readonly<Record<string, string>> {
     const assignee = props.assignee === null ? null : tools.personName(props.assignee);
-    const author = noteAuthorOf(props);
-    const whole = author === null ? null : (tools.noteAuthor?.(id, author) ?? null);
-    // Beside somebody in charge there is only room for a short name.
-    const isShort = author !== null && whole !== null && assignee !== null;
-    const name = isShort ? (tools.personName(author) ?? whole) : whole;
+    const name = authorName(id, noteAuthorOf(props), assignee !== null, tools);
     const labels = labelsOf(props).map(({ value }) => value);
     const hidden = labels.length - MOST_LABELS;
     const shown = [name ?? [], labels.slice(0, MOST_LABELS)].flat().join(' · ');
@@ -160,39 +168,48 @@ function footerItems(note: Note, context: DrawContext, hidesText: boolean, down 
   const middle = height - FOOTER + ABOVE_FOOTER + lineHeightOf(FOOTER_SIZE) / 2 + down;
   const assignee = note.props.assignee === null ? null : wordsOf(note, ASSIGNEE, context);
   const origin = wordsOf(note, ORIGIN, context);
-  const right = width - PADDING;
+  const signAt = (center: number): DrawItem[] =>
+    hidesText ? moreTextSign(center, middle, scale) : [];
   if (assignee !== null) {
-    const start = right - assignee.width;
-    const sign = moreTextSign(PADDING + MORE_TEXT_WIDTH / 2, middle, scale);
-    const figure = {
-      center: (start - PERSON.distance - PERSON.width / 2) * scale,
-      y: (middle - FIGURE_HEIGHT / 2) * scale,
-      height: FIGURE_HEIGHT * scale,
-      opacity: 1,
-    };
+    const start = width - PADDING - assignee.width;
+    const onTheLeft = hidesText ? null : origin;
     return [
-      ...(hidesText ? sign : (origin?.itemsAt(PADDING, down) ?? [])),
-      ...(areLaterPartsHere()
-        ? later().figureItems(note.props.assignee ?? '', context.figure ?? null, figure)
-        : []),
+      ...(onTheLeft?.itemsAt(PADDING, down) ?? signAt(PADDING + MORE_TEXT_WIDTH / 2)),
+      ...figureBefore(start, middle, note, context),
       ...assignee.itemsAt(start, down),
     ];
   }
-  if (origin === null) return hidesText ? moreTextSign(width / 2, middle, scale) : [];
+  if (origin === null) return signAt(width / 2);
   if (!hidesText) return origin.itemsAt((width - origin.width) / 2, down);
-  const sign = moreTextSign(right - MORE_TEXT_WIDTH / 2, middle, scale);
+  const sign = signAt(width - PADDING - MORE_TEXT_WIDTH / 2);
   return [...sign, ...origin.itemsAt(PADDING, down)];
+}
+
+/** The figure of the person in charge, in front of the name that begins there. */
+function figureBefore(
+  start: number,
+  middle: number,
+  { props: { assignee, scale } }: Note,
+  context: DrawContext,
+): DrawItem[] {
+  if (!areLaterPartsHere()) return [];
+  return later().figureItems(assignee ?? '', context.figure ?? null, {
+    center: (start - PERSON.distance - PERSON.width / 2) * scale,
+    y: (middle - FIGURE_HEIGHT / 2) * scale,
+    height: FIGURE_HEIGHT * scale,
+    opacity: 1,
+  });
 }
 
 interface FooterWords {
   readonly width: number;
-  itemsAt(left: number, down: number): DrawItem[];
+  itemsAt: (left: number, down: number) => DrawItem[];
 }
 
 function wordsOf(note: Note, field: string, context: DrawContext): FooterWords | null {
   const text = context.text(field);
   if (text === null) return null;
-  const { y, scale, color } = noteView.textBox(note, field, context.way, context.sizeOf);
+  const { y, scale, color } = noteView.textBox(note, field, context.way, context);
   const { parts, width } = oneLine(text, FOOTER_SIZE);
   return {
     width,

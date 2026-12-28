@@ -1,6 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -8,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { inject } from 'vitest';
 import { asApplication } from '../database.ts';
 import { freePort } from './free-port.ts';
+import { settingsKey } from './server.ts';
 
 export interface RunningCommand {
   readonly child: ChildProcess;
@@ -25,10 +25,16 @@ export interface ServerProcess extends RunningCommand {
 export class Processes {
   private readonly children: ChildProcess[] = [];
 
-  private constructor(private readonly directory: string) {}
+  private readonly directory: string;
+
+  private constructor(directory: string) {
+    this.directory = directory;
+  }
 
   static async create(): Promise<Processes> {
-    return new Processes(await mkdtemp(join(tmpdir(), 'zukumi-process-')));
+    const directory = await mkdtemp(join(tmpdir(), 'zukumi-process-'));
+    await writeFile(join(directory, 'settings-key'), settingsKey.toString('hex'));
+    return new Processes(directory);
   }
 
   /** Gives the command nothing but the environment named here. */
@@ -41,9 +47,15 @@ export class Processes {
     this.children.push(child);
     const lines: string[] = [];
     const output = createInterface({ input: child.stdout });
-    output.on('line', (line) => lines.push(line));
-    createInterface({ input: child.stderr }).on('line', (line) => lines.push(line));
-    const exited = once(child, 'close').then(([code]) => code as number | null);
+    const keep = (line: string): void => {
+      lines.push(line);
+    };
+    output.on('line', keep);
+    createInterface({ input: child.stderr }).on('line', keep);
+    const exited = new Promise<number | null>((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', resolve);
+    });
     const listening = new Promise<void>((resolve) => {
       output.on('line', (line) => {
         if (line.includes('"message":"listening"')) resolve();
@@ -65,6 +77,7 @@ export class Processes {
       PUBLIC_ORIGIN: `http://127.0.0.1:${port}`,
       PORT: port,
       MEDIA_DIRECTORY: this.directory,
+      SETTINGS_KEY_FILE: join(this.directory, 'settings-key'),
       ...environment,
     });
     const code = await Promise.race([server.listening, server.exited]);

@@ -198,7 +198,7 @@ if (needsServer) {
     const [mira, emil] = await Promise.all([signIn('mira'), signIn('emil')]);
     const board = await createBoard(mira, baseURL, 'Repair café');
     await writeNotes(await openBoardPage(mira, board), 'Bring tools', 'Bake cake');
-    await giveRight(mira, baseURL, board, await idOf(emil), 'view');
+    await giveRight(mira, { baseURL, board, person: await idOf(emil), right: 'view' });
     const page = await openPage(emil, `/boards/${board}`);
 
     await (await inBoardMenu(page, 'Details', { within: 'Board' })).click();

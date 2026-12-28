@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { BoardView, Point, Rect } from '@zukumi/model';
+import type { Point, Rect } from '@zukumi/model';
+import type { BoardView } from '@zukumi/model/service';
 import { announce } from '~/announce/announcer';
 import { rectOnCanvas, visibleRect, type CanvasSize } from '~/rounds/visible-rect';
 import { between, middleOf, moved, withSides, type Side } from './area';
@@ -235,9 +236,9 @@ onMounted(() => {
 
 .box {
   /* Covers what does not go into the file. */
-  box-shadow: 0 0 0 100vmax var(--sr-color-scrim);
+  box-shadow: 0 0 0 100vmax var(--zk-color-scrim);
   cursor: move;
-  outline: 2px solid var(--sr-color-selection);
+  outline: 2px solid var(--zk-color-selection);
 }
 
 .grip {
@@ -249,9 +250,9 @@ onMounted(() => {
 
 .grip::after {
   position: absolute;
-  border: 2px solid var(--sr-color-selection);
-  border-radius: var(--sr-rounded-note);
-  background: var(--sr-color-raised);
+  border: 2px solid var(--zk-color-selection);
+  border-radius: var(--zk-rounded-note);
+  background: var(--zk-color-raised);
   content: '';
   inset: 6px;
 }

@@ -1,11 +1,5 @@
-import {
-  rightSchema,
-  type AccessList,
-  type AccessSource,
-  type Id,
-  type PersonRef,
-  type Right,
-} from '@zukumi/model';
+import { rightSchema, type AccessSource, type Id, type Right } from '@zukumi/model';
+import type { AccessList, PersonRef } from '@zukumi/model/service';
 
 export type AccessEntry = AccessList['entries'][number];
 

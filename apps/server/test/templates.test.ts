@@ -1,14 +1,12 @@
+import { boardDocumentSchema, plainText, type Id } from '@zukumi/model';
 import {
-  boardDocumentSchema,
   insertedTemplateSchema,
-  plainText,
   problemSchema,
   templateKeys,
   templateListSchema,
   workshopStateSchema,
-  type Id,
   type InsertedTemplate,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { newNote, newText, textOf, transaction } from './support/changes.ts';
@@ -189,7 +187,7 @@ it.each([
   ['the right to edit', () => jonas, false],
 ])(
   'BRD-06 AK5: with %s should protect the frames or only lock them',
-  async (_case, who, isProtected) => {
+  async (...[, who, isProtected]) => {
     const board = await openBoard();
 
     await insert(who(), board, 'ideas');
@@ -386,7 +384,7 @@ it('WRK-01 AK1: with somebody who may not moderate should leave the agenda alone
 it.each([
   ['an unknown template', () => jonas, 'party', 404],
   ['somebody who may only view', () => emil, 'ideas', 403],
-])('with %s should answer accordingly', async (_case, who, key, status) => {
+])('with %s should answer accordingly', async (...[, who, key, status]) => {
   const board = await openBoard();
 
   const answer = await insert(who(), board, key);

@@ -11,7 +11,7 @@ vi.mock('./routes');
 vi.mock('../versions/routes');
 const server = vi.mocked(routes);
 const saveVersion = vi.mocked(versions.saveVersion);
-const failed = vi.fn();
+const failed = vi.fn<() => void>();
 const label = newId();
 
 let session: BoardSession;
@@ -73,7 +73,7 @@ const contentsOf = (id: Id) => {
   const labels = Object.entries(note?.props ?? {}).filter(
     ([name, value]) => name.startsWith('labels/') && value !== null,
   );
-  return [plainText(note?.texts.text?.content ?? emptyTextField(id).content), labels.length];
+  return [plainText(note?.texts['text']?.content ?? emptyTextField(id).content), labels.length];
 };
 
 it('WRK-14 AK2, AK3: with some notes should count those that lose something and those that stay', async () => {
@@ -163,8 +163,7 @@ it('SVE-03 AK1: with contents about to be cleared should secure the board as it 
   const secured: unknown[] = [];
   saveVersion.mockImplementation((board, name) => {
     secured.push([board, name, contentsOf(note), server.clearReactions.mock.calls.length]);
-    // Nobody reads the answer.
-    return Promise.resolve(undefined as never);
+    return Promise.resolve({ id: 'before', at: '', kind: 'automatic', name: null, by: null });
   });
 
   await clearing([note], [note]).run();

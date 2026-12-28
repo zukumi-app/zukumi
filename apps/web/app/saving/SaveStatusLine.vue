@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SessionState } from '~/connection/board-session';
+import type { SessionState } from '~/connection/session-contract';
 import { needsAttention } from './needs-attention';
 import { offlineText } from './offline-text';
 
@@ -9,14 +9,9 @@ const emit = defineEmits<{ open: [] }>();
 const text = useText();
 
 const line = computed(() => {
-  switch (state.status) {
-    case 'offline':
-      return offlineText(text, state.waitingObjects);
-    case null:
-      return '';
-    default:
-      return text(`saving.${state.status}`);
-  }
+  if (state.status === null) return '';
+  if (state.status === 'offline') return offlineText(text, state.waitingObjects);
+  return text(`saving.${state.status}`);
 });
 </script>
 

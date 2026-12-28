@@ -1,14 +1,16 @@
-import type { BoardObject, BoardView, Rect } from '@zukumi/model';
+import type { Rect } from '@zukumi/model';
+import type { BoardView } from '@zukumi/model/service';
 import { expect, it, vi } from 'vitest';
 import { showReadably } from './readable';
+import { boardObject } from './test-support';
 
 const phone = { width: 400, height: 800 };
 const objects = [
-  { id: 'below', kind: 'note', props: {} },
-  { id: 'corner', kind: 'note', props: {} },
-  { id: 'second', kind: 'frame', props: { position: 'b' } },
-  { id: 'first', kind: 'frame', props: { position: 'a' } },
-] as unknown as BoardObject[];
+  boardObject('note', {}, { id: 'below' }),
+  boardObject('note', {}, { id: 'corner' }),
+  boardObject('frame', { position: 'b' }, { id: 'second' }),
+  boardObject('frame', { position: 'a' }, { id: 'first' }),
+];
 const notes = objects.slice(0, 2);
 const bounds: Record<string, Rect> = {
   below: { x: 0, y: 900, width: 200, height: 200 },
@@ -21,7 +23,7 @@ const boundsOf = (id: string) => bounds[id] ?? null;
 /** Shows each target at the given zoom. */
 function cameraWith(zooms: Record<string, number>) {
   const camera = {
-    view: { center: { x: 7, y: 7 }, zoom: 1 } as BoardView,
+    view: { center: { x: 7, y: 7 }, zoom: 1 },
     show: vi.fn((target: 'all' | readonly string[]) => {
       camera.view = { ...camera.view, zoom: zooms[String(target)] ?? 1 };
     }),
@@ -77,7 +79,7 @@ it('ZFL-02 AK4: with nothing on the board should leave it at that', () => {
 
 it('ZFL-02 AK4: with an object whose size is not known yet should begin with one that is', () => {
   const camera = cameraWith({ all: 0.07, corner: 0.5 });
-  const unknown = { id: 'unknown', kind: 'note', props: {} } as unknown as BoardObject;
+  const unknown = boardObject('note', {}, { id: 'unknown' });
 
   showReadably(camera, 'all', { objects: [unknown, ...notes], boundsOf, canvas: phone });
 

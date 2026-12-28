@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { type Id } from './base.ts';
+import type { Id } from './base.ts';
 import { withContent } from './layers.ts';
-import { type BoardObject } from './objects.ts';
-import { type CreateOperation, type Operation } from './operations.ts';
+import type { BoardObject } from './objects.ts';
+import type { Operation } from './operations.ts';
 import { deleteOperations } from './references.ts';
 import { emptyTextField } from './rich-text.ts';
 import {
@@ -10,16 +10,20 @@ import {
   bob,
   createNote,
   idSource,
-  objectOf,
   person,
   richText,
   testId,
+  createKindOf,
 } from './test-support/factories.ts';
 import { Tab } from './test-support/tab.ts';
 import { createSimulation } from './testing.ts';
 import { textUpdateFrom } from './text/index.ts';
 
-const [note, other, line, table, row] = [1, 2, 3, 4, 5].map(testId) as [Id, Id, Id, Id, Id];
+const note = testId(1);
+const other = testId(2);
+const line = testId(3);
+const table = testId(4);
+const row = testId(5);
 
 /** Two people with the same board open. Every step reaches both at once. */
 function together(...operations: Operation[]): {
@@ -49,12 +53,7 @@ function together(...operations: Operation[]): {
 }
 
 function create(kind: 'connector' | 'table' | 'shape', id: Id, props = {}): Operation {
-  return {
-    op: 'create',
-    object: id,
-    kind,
-    props: objectOf(kind, id, props).props,
-  } as CreateOperation;
+  return createKindOf(id, kind, props);
 }
 
 it('ZFL-13 AK1, OBJ-09 AK1: with a conversion taken back should be the same note at the same place', () => {
@@ -74,7 +73,6 @@ it('ZFL-13 AK1, OBJ-09 AK1: with a conversion taken back should be the same note
 });
 
 it('OBJ-04 AK2: with an object converted should leave its connector attached to it', () => {
-  const line = testId(9);
   const start = { object: note, anchor: null, x: 0, y: 0 };
   const { mine, after, seen } = together(createNote(note), create('connector', line, { start }));
 
@@ -226,4 +224,247 @@ it('OBJ-04 AK18: with a new text on a connector taken back should repeat it with
   expect(textsWithout).toEqual(['text']);
   expect(theirs.client.get(line)?.texts[field]?.content).toEqual(richText('Yes'));
   expect(seen(line)?.props).toMatchObject(place);
+});
+
+const frame = testId(6);
+
+const words = (object: Id, field: string, content: string): Operation => ({
+  op: 'text',
+  object,
+  field,
+  generation: object,
+  update: textUpdateFrom(richText(content), emptyTextField(object)),
+});
+const set = (object: Id, props: Record<string, unknown>): Operation => ({
+  op: 'set',
+  object,
+  props,
+});
+const createFrame = (): Operation => createKindOf(frame, 'frame');
+const endAt = (object: Id) => ({ object, anchor: { x: 1, y: 0.5 }, x: 5, y: 6 });
+const height = { rank: 'V00000', height: 48 };
+const column = { [`columns/${other}`]: { rank: 'V00000', width: 90 } };
+
+it('ZFL-13 AK2: with somebody writing in a new row should keep the row when it is taken back', () => {
+  const { mine, theirs, after, seen } = together(create('table', table, column));
+  after(() => {
+    mine.perform([set(table, { [`rows/${row}`]: height })]);
+  });
+  after(() => {
+    theirs.perform([words(table, `cell/${row}/${other}`, 'Theirs')]);
+  });
+  after(() => {
+    mine.perform([set(table, { [`rows/${row}`]: { ...height, height: 90 } })]);
+  });
+
+  after(() => {
+    mine.undo();
+    mine.undo();
+  });
+
+  expect(seen(table)?.texts).toHaveProperty(`cell/${row}/${other}`);
+  expect(seen(table)?.props).toHaveProperty(`rows/${row}`, height);
+});
+
+it('ZFL-13 AK2: with somebody writing in a new row at the same moment should keep it as well', () => {
+  const { mine, theirs, after, seen } = together(create('table', table, column));
+  after(() => {
+    mine.perform([set(table, { [`rows/${row}`]: height })]);
+  });
+
+  after(() => {
+    theirs.perform([words(table, `cell/${row}/${other}`, 'Theirs')]);
+    theirs.connection?.deliverToServer();
+    mine.undo();
+  });
+
+  expect(seen(table)?.texts).toHaveProperty(`cell/${row}/${other}`);
+});
+
+it('ZFL-13 AK1: with only own words in a new row should still take it back', () => {
+  const { mine, after, seen } = together(create('table', table, column));
+  after(() => {
+    mine.perform([set(table, { [`rows/${row}`]: height })]);
+  });
+  after(() => {
+    mine.submit([words(table, `cell/${row}/${other}`, 'Mine')]);
+  });
+
+  after(() => {
+    mine.undo();
+  });
+
+  expect(seen(table)?.props).toHaveProperty(`rows/${row}`, null);
+});
+
+it('ZFL-13 AK1: with old words of somebody in a removed row should remove it again', () => {
+  const { mine, theirs, after, seen } = together(
+    create('table', table, { ...column, [`rows/${row}`]: height }),
+  );
+  after(() => {
+    theirs.perform([words(table, `cell/${row}/${other}`, 'Theirs')]);
+  });
+  after(() => {
+    mine.perform([set(table, { [`rows/${row}`]: null })]);
+  });
+  after(() => {
+    mine.undo();
+  });
+
+  after(() => {
+    mine.redo();
+  });
+
+  expect(seen(table)?.props).toHaveProperty(`rows/${row}`, null);
+});
+
+it('ZFL-13 AK2: with a note somebody has changed since should keep its connector on redo', () => {
+  const { mine, theirs, after, seen } = together(
+    createNote(note),
+    create('connector', line, { start: endAt(note) }),
+  );
+  after(() => {
+    mine.perform(deleteOperations(new Set([note]), mine.client));
+  });
+  after(() => {
+    mine.undo();
+  });
+  after(() => {
+    theirs.perform([set(note, { x: 9 })]);
+  });
+
+  after(() => {
+    mine.redo();
+  });
+
+  expect(seen(note)).toBeDefined();
+  expect(seen(line)?.props).toMatchObject({ start: endAt(note) });
+});
+
+it('ZFL-13 AK2: with a note somebody changes at the same moment should keep its connector', () => {
+  const { mine, theirs, after, seen } = together(
+    createNote(note),
+    create('connector', line, { start: endAt(note) }),
+  );
+  after(() => {
+    mine.perform(deleteOperations(new Set([note]), mine.client));
+  });
+  after(() => {
+    mine.undo();
+  });
+
+  after(() => {
+    theirs.perform([set(note, { x: 9 })]);
+    theirs.connection?.deliverToServer();
+    mine.redo();
+  });
+
+  expect(seen(note)).toBeDefined();
+  expect(seen(line)?.props).toMatchObject({ start: endAt(note) });
+});
+
+it('ZFL-13 AK2: with things of somebody else in a new frame should keep it with all of them', () => {
+  const { mine, theirs, after, seen } = together();
+  after(() => {
+    mine.perform([createFrame()]);
+  });
+  after(() => {
+    theirs.perform([
+      createNote(note, { parent: frame }),
+      create('connector', line, { start: endAt(frame), end: endAt(note) }),
+    ]);
+  });
+
+  after(() => {
+    mine.undo();
+  });
+
+  expect(seen(frame)).toBeDefined();
+  expect(seen(note)?.props.parent).toBe(frame);
+  expect(seen(line)?.props).toMatchObject({ start: endAt(frame), end: endAt(note) });
+});
+
+it('ZFL-13 AK2: with a note put into a new frame at the same moment should keep the frame', () => {
+  const { mine, theirs, after, seen } = together();
+  after(() => {
+    mine.perform([createFrame()]);
+  });
+
+  after(() => {
+    theirs.perform([createNote(note, { parent: frame })]);
+    theirs.connection?.deliverToServer();
+    mine.undo();
+  });
+
+  expect(seen(note)?.props.parent).toBe(frame);
+});
+
+it('ZFL-13 AK1: with a frame and its note made in one step should take back and repeat both', () => {
+  const { mine, after, seen } = together();
+  after(() => {
+    mine.perform([createFrame(), createNote(note, { parent: frame })]);
+  });
+
+  after(() => {
+    mine.undo();
+  });
+  const between = [seen(frame), seen(note)];
+  after(() => {
+    mine.redo();
+  });
+
+  expect(between).toEqual([undefined, undefined]);
+  expect(seen(note)?.props.parent).toBe(frame);
+});
+
+it('ZFL-13 AK2: with a note somebody has locked since should leave it at its place', () => {
+  const { mine, theirs, after, seen } = together(createNote(note, { x: 0 }));
+  after(() => {
+    mine.perform([set(note, { x: 50 })]);
+  });
+  after(() => {
+    theirs.perform([set(note, { locked: true })]);
+  });
+
+  after(() => {
+    mine.undo();
+  });
+
+  expect(seen(note)?.props).toMatchObject({ x: 50, locked: true });
+});
+
+it('ZFL-13 AK2: with a note somebody has locked after undo should leave it on redo', () => {
+  const { mine, theirs, after, seen } = together(createNote(note, { x: 0 }));
+  after(() => {
+    mine.perform([set(note, { x: 50 })]);
+  });
+  after(() => {
+    mine.undo();
+  });
+  after(() => {
+    theirs.perform([set(note, { locked: true })]);
+  });
+
+  after(() => {
+    mine.redo();
+  });
+
+  expect(seen(note)?.props).toMatchObject({ x: 0, locked: true });
+});
+
+it('ZFL-13 AK1: with an own lock should take back the lock and then the movement', () => {
+  const { mine, after, seen } = together(createNote(note, { x: 0 }));
+  after(() => {
+    mine.perform([set(note, { x: 50 })]);
+  });
+  after(() => {
+    mine.perform([set(note, { locked: true })]);
+  });
+
+  after(() => {
+    mine.undo();
+    mine.undo();
+  });
+
+  expect(seen(note)?.props).toMatchObject({ x: 0, locked: false });
 });

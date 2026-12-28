@@ -1,13 +1,14 @@
-import { type Id } from '../base.ts';
+import type { Id, Point } from '../base.ts';
 import { note as noteKind } from '../kinds/note.ts';
-import { withProps } from '../object-changes.ts';
-import { type BoardObject, type ObjectOf } from '../objects.ts';
-import { type Operation } from '../operations.ts';
+import type { ObjectOf } from '../objects.ts';
+import type { SentOperation } from '../operations.ts';
 import { plainText, type RichText, type TextField } from '../rich-text.ts';
-import { type HiddenNote, type HiddenNoteDraft, type HiddenResult } from '../round.ts';
-import { type DocumentView } from './index.ts';
+import type { HiddenNote, HiddenNoteDraft, HiddenResult } from '../round.ts';
+import { isSameValue } from '../values.ts';
+import { Overlay } from './hidden-overlay.ts';
+import type { DocumentView } from './index.ts';
 import { visibleObject, waitingChanges } from './layers.ts';
-import { type OwnText } from './queue.ts';
+import type { OwnText } from './queue.ts';
 
 /** A waiting version as the browser keeps it. */
 export interface WaitingHiddenNote {
@@ -33,48 +34,52 @@ export interface HiddenNoteSurroundings {
  * and never become part of the document of the board.
  */
 export interface HiddenNotes {
-  has(id: Id): boolean;
+  has: (id: Id) => boolean;
   /**
    * What the server has saved for the person. Newer versions that still wait stay, and so do notes it
    * has confirmed while the list was on its way.
    */
-  receiveSaved(
+  receiveSaved: (
     round: Id,
     notes: readonly HiddenNote[],
     surroundings: HiddenNoteSurroundings,
     confirmed?: ReadonlySet<Id>,
-  ): ReadonlySet<Id>;
+  ) => ReadonlySet<Id>;
   /** Versions the browser has kept until now. */
-  receiveWaiting(
+  receiveWaiting: (
     notes: readonly WaitingHiddenNote[],
     surroundings: HiddenNoteSurroundings,
-  ): ReadonlySet<Id>;
+  ) => ReadonlySet<Id>;
   /** Hides notes the server refused to show to everybody. */
-  adopt(round: Id, notes: readonly ObjectOf<'note'>[]): readonly WaitingHiddenNote[];
+  adopt: (round: Id, notes: readonly ObjectOf<'note'>[]) => readonly WaitingHiddenNote[];
   /**
    * Applies operations on hidden notes, and on new ones of the given round. Returns the versions to
    * send.
    */
-  apply(
+  apply: (
     round: Id | null,
-    operations: readonly Operation[],
+    operations: readonly SentOperation[],
     texts: readonly OwnText[],
-  ): readonly WaitingHiddenNote[];
+  ) => readonly WaitingHiddenNote[];
   /** Refused notes stay in view until the round is forgotten. */
-  receiveResults(results: readonly HiddenResult[]): {
+  receiveResults: (results: readonly HiddenResult[]) => {
     changed: ReadonlySet<Id>;
     refused: readonly RefusedHiddenNote[];
   };
-  waiting(): readonly WaitingHiddenNote[];
+  waiting: () => readonly WaitingHiddenNote[];
+  /** Whether another tab was faster, and it is not known yet what it has saved. */
+  isBeaten: (id: Id) => boolean;
+  /** Versions that are not what the server has. Everyone is handed out once, to go on as a new note. */
+  takeLost: () => readonly ObjectOf<'note'>[];
   /** Takes a note away that will never be shown to anybody. */
-  drop(id: Id): void;
+  drop: (id: Id) => void;
   /**
    * Everything without a waiting version disappears, because the board shows it now. Only a round that
    * goes on keeps its notes.
    */
-  forget(current?: Id | null): ReadonlySet<Id>;
+  forget: (current?: Id | null) => ReadonlySet<Id>;
   /** The board with the own notes in place of their sheets. */
-  over(board: DocumentView): DocumentView;
+  over: (board: DocumentView) => DocumentView;
 }
 
 type Note = ObjectOf<'note'>;
@@ -87,6 +92,8 @@ interface Kept {
   readonly version: number;
   readonly isWaiting: boolean;
   readonly wasSaved: boolean;
+  /** Another tab has saved something under the same number. */
+  readonly isBeaten: boolean;
 }
 
 export function createHiddenNotes(): HiddenNotes {
@@ -95,6 +102,7 @@ export function createHiddenNotes(): HiddenNotes {
 
 class KeptNotes implements HiddenNotes {
   readonly #kept = new Map<Id, Kept>();
+  readonly #lost: Note[] = [];
 
   has(id: Id): boolean {
     return this.#kept.has(id);
@@ -106,25 +114,41 @@ class KeptNotes implements HiddenNotes {
     surroundings: HiddenNoteSurroundings,
     confirmed: ReadonlySet<Id> = new Set(),
   ): ReadonlySet<Id> {
-    const changed = new Set<Id>();
-    const saved = new Set([...notes.map(({ id }) => id), ...confirmed]);
-    for (const [id, { isWaiting }] of this.#kept) {
-      if (isWaiting || saved.has(id)) continue;
-      this.#kept.delete(id);
-      changed.add(id);
-    }
+    const changed = this.#dropAllBut(new Set([...notes.map(({ id }) => id), ...confirmed]));
     for (const { frame, ...draft } of notes) {
-      const known = this.#kept.get(draft.id);
-      if (known !== undefined && known.version >= draft.version) {
-        this.#kept.set(draft.id, { ...known, wasSaved: true });
-        continue;
-      }
-      if (draft.content === null) continue;
-      const note = noteFrom(draft, draft.content, frame, surroundings);
-      this.#kept.set(draft.id, { ...keptFrom(draft, note), round, wasSaved: true });
-      changed.add(draft.id);
+      const note =
+        draft.content === null ? null : noteFrom(draft, draft.content, frame, surroundings);
+      if (this.#takeSaved(round, draft, note)) changed.add(draft.id);
     }
     return changed;
+  }
+
+  /** What still waits stays as well. */
+  #dropAllBut(saved: ReadonlySet<Id>): Set<Id> {
+    const dropped = new Set<Id>();
+    for (const [id, kept] of this.#kept) {
+      if (kept.isWaiting || saved.has(id)) continue;
+      if (kept.isBeaten) this.#lose(kept.note, kept.isDeleted, null);
+      this.#kept.delete(id);
+      dropped.add(id);
+    }
+    return dropped;
+  }
+
+  /** Returns whether anything looks different now. */
+  #takeSaved(round: Id, draft: HiddenNoteDraft, note: Note | null): boolean {
+    const known = this.#kept.get(draft.id);
+    const wasBeaten = known !== undefined && isBeatenFor(known);
+    if (wasBeaten) {
+      this.#lose(known.note, known.isDeleted, note);
+      this.#kept.set(draft.id, { ...known, isDeleted: note === null, isBeaten: false });
+    } else if (known !== undefined && known.version >= draft.version) {
+      this.#stayWith(known, draft.version, note);
+      return false;
+    }
+    if (note === null) return wasBeaten;
+    this.#kept.set(draft.id, { ...keptFrom(draft, note), round, wasSaved: true });
+    return true;
   }
 
   receiveWaiting(
@@ -148,13 +172,14 @@ class KeptNotes implements HiddenNotes {
         version: 0,
         isWaiting: true,
         wasSaved: false,
+        isBeaten: false,
       }),
     );
   }
 
   apply(
     round: Id | null,
-    operations: readonly Operation[],
+    operations: readonly SentOperation[],
     texts: readonly OwnText[],
   ): readonly WaitingHiddenNote[] {
     // As another kind it would have to be shown to everybody.
@@ -162,22 +187,8 @@ class KeptNotes implements HiddenNotes {
     const ids = new Set(allowed.map(({ object }) => object));
     const changes = waitingChanges([{ transaction: { operations: allowed }, texts }], ids);
     return [...ids].flatMap((id) => {
-      const known = this.#kept.get(id);
-      const before = known?.isDeleted === false ? known.note : undefined;
-      const after = visibleObject(before, known?.note, changes.get(id) ?? []);
-      const note = after?.kind === 'note' ? after : known?.note;
-      const noteRound = known?.round ?? round;
-      if (note === undefined || noteRound === null) return [];
-      return [
-        this.#change({
-          round: noteRound,
-          note,
-          isDeleted: after === undefined,
-          version: known?.version ?? 0,
-          isWaiting: true,
-          wasSaved: known?.wasSaved ?? false,
-        }),
-      ];
+      const next = withWaiting(this.#kept.get(id), changes.get(id) ?? [], round);
+      return next === undefined ? [] : [this.#change(next)];
     });
   }
 
@@ -191,18 +202,17 @@ class KeptNotes implements HiddenNotes {
       const kept = this.#kept.get(id);
       if (kept === undefined) continue;
       const wasSaved = kept.wasSaved || status === 'saved';
+      const isBeaten = status === 'outdated' && isOpen(kept);
       // A later version is on its way and gets an answer of its own.
       if (version < kept.version) {
-        this.#kept.set(id, { ...kept, wasSaved });
+        this.#kept.set(id, { ...kept, wasSaved, isBeaten: kept.isBeaten || isBeaten });
         continue;
       }
-      const isMoved = status === 'saved' && place !== null;
-      const note = isMoved ? (withProps(kept.note, { ...place }) as Note) : kept.note;
-      this.#kept.set(id, { ...kept, note, isWaiting: false, wasSaved });
-      if (isMoved) changed.add(id);
-      if (kept.isWaiting && status !== 'saved' && status !== 'outdated') {
-        refused.push({ ...waitingFrom(kept), status });
-      }
+      const target = status === 'saved' ? place : null;
+      const note = target === null ? kept.note : movedTo(kept.note, target);
+      this.#kept.set(id, { ...kept, note, isWaiting: false, wasSaved, isBeaten });
+      if (target !== null) changed.add(id);
+      refused.push(...refusalsOf(kept, status));
     }
     return { changed, refused };
   }
@@ -211,13 +221,22 @@ class KeptNotes implements HiddenNotes {
     return [...this.#kept.values()].filter(({ isWaiting }) => isWaiting).map(waitingFrom);
   }
 
+  isBeaten(id: Id): boolean {
+    const kept = this.#kept.get(id);
+    return kept !== undefined && isBeatenFor(kept);
+  }
+
+  takeLost(): readonly Note[] {
+    return this.#lost.splice(0);
+  }
+
   drop(id: Id): void {
     this.#kept.delete(id);
   }
 
   forget(current: Id | null = null): ReadonlySet<Id> {
     const gone = [...this.#kept]
-      .filter(([, { isWaiting, round }]) => !isWaiting && round !== current)
+      .filter(([, { isWaiting, isBeaten, round }]) => !isWaiting && !isBeaten && round !== current)
       .map(([id]) => id);
     for (const id of gone) this.#kept.delete(id);
     return new Set(gone);
@@ -225,6 +244,19 @@ class KeptNotes implements HiddenNotes {
 
   over(board: DocumentView): DocumentView {
     return new Overlay(board, this.#kept);
+  }
+
+  /** The version of the other tab gives way to the one that is on its way. */
+  #stayWith(known: Kept, version: number, theirs: Note | null): void {
+    if (known.isBeaten && known.version > version && theirs !== null) {
+      this.#lose(theirs, false, known.isDeleted ? null : known.note);
+    }
+    this.#kept.set(known.note.id, { ...known, wasSaved: true, isBeaten: false });
+  }
+
+  /** Remembers a version unless it says nothing the other one does not say as well. */
+  #lose(note: Note, isDeleted: boolean, other: Note | null): void {
+    if (!isDeleted && saysMore(note, other)) this.#lost.push(note);
   }
 
   /** The next version of the note. */
@@ -235,34 +267,63 @@ class KeptNotes implements HiddenNotes {
   }
 }
 
-/** Always up to date, because it only asks the board and the notes. */
-class Overlay implements DocumentView {
-  readonly #board: DocumentView;
-  readonly #kept: ReadonlyMap<Id, Kept>;
+/** Another tab was faster, and nothing newer is on its way. */
+function isBeatenFor({ isBeaten, isWaiting }: Kept): boolean {
+  return isBeaten && !isWaiting;
+}
 
-  constructor(board: DocumentView, kept: ReadonlyMap<Id, Kept>) {
-    this.#board = board;
-    this.#kept = kept;
-  }
+function saysMore(note: Note, other: Note | null): boolean {
+  const mine = note.texts['text']?.content;
+  const theirs = other?.texts['text']?.content;
+  if (mine === undefined || plainText(mine).trim() === '') return false;
+  if (theirs === undefined) return true;
+  const [own, text] = [plainText(mine), plainText(theirs)];
+  return own === text ? !isSameValue(mine, theirs) : !text.includes(own);
+}
 
-  get size(): number {
-    let { size } = this.#board;
-    for (const [id, { isDeleted }] of this.#kept) {
-      size += Number(!isDeleted) - Number(this.#board.get(id) !== undefined);
-    }
-    return size;
-  }
+/** What is known of a note before its first version. */
+const unknownNote = {
+  note: undefined,
+  isDeleted: true,
+  version: 0,
+  wasSaved: false,
+  isBeaten: false,
+} as const;
 
-  get(id: Id): BoardObject | undefined {
-    const kept = this.#kept.get(id);
-    if (kept === undefined) return this.#board.get(id);
-    return kept.isDeleted ? undefined : kept.note;
-  }
+/** The note with the changes on top, or nothing if there is no note or no round to keep it for. */
+function withWaiting(
+  known: Kept | undefined,
+  changes: Parameters<typeof visibleObject>[2],
+  currentRound: Id | null,
+): Kept | undefined {
+  const {
+    round,
+    note: last,
+    isDeleted,
+    version,
+    wasSaved,
+    isBeaten,
+  } = known ?? { ...unknownNote, round: currentRound };
+  const after = visibleObject(isDeleted ? undefined : last, last, changes);
+  const note = after?.kind === 'note' ? after : last;
+  if (note === undefined || round === null) return undefined;
+  return {
+    round,
+    note,
+    isDeleted: after === undefined,
+    version,
+    isWaiting: true,
+    wasSaved,
+    isBeaten,
+  };
+}
 
-  *ids(): Iterable<Id> {
-    for (const id of this.#board.ids()) if (!this.#kept.has(id)) yield id;
-    for (const [id, { isDeleted }] of this.#kept) if (!isDeleted) yield id;
-  }
+function movedTo(note: Note, place: Point): Note {
+  return { ...note, props: { ...note.props, ...place } };
+}
+
+function isRefusal(status: HiddenResult['status']): status is RefusedHiddenNote['status'] {
+  return status !== 'saved' && status !== 'outdated';
 }
 
 export function isEmptyDraft({ content }: HiddenNoteDraft): boolean {
@@ -293,12 +354,13 @@ function keptFrom({ round, version, content }: HiddenNoteDraft, note: Note): Kep
     version,
     isWaiting: false,
     wasSaved: false,
+    isBeaten: false,
   };
 }
 
 function waitingFrom({ round, note, isDeleted, version, wasSaved }: Kept): WaitingHiddenNote {
   const { x, y, format, scale, color } = note.props;
-  const content = isDeleted ? null : (note.texts.text?.content ?? null);
+  const content = isDeleted ? null : (note.texts['text']?.content ?? null);
   return {
     draft: {
       round,
@@ -310,4 +372,12 @@ function waitingFrom({ round, note, isDeleted, version, wasSaved }: Kept): Waiti
     },
     wasSaved,
   };
+}
+
+function isOpen({ isWaiting, isBeaten }: Kept): boolean {
+  return isWaiting || isBeaten;
+}
+
+function refusalsOf(kept: Kept, status: HiddenResult['status']): RefusedHiddenNote[] {
+  return isOpen(kept) && isRefusal(status) ? [{ ...waitingFrom(kept), status }] : [];
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { PersonRef } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import StripBar from '~/look/StripBar.vue';
+import StripButton from '~/look/StripButton.vue';
 import { usePersonName } from '~/people/use-person-name';
 
 /** Keeps the way to the group open for somebody who was busy when it was called. */
@@ -13,21 +14,13 @@ const personName = usePersonName();
 <template>
   <StripBar>
     <p class="py-2" role="alert">{{ text('follow.summoned', { name: personName(by) }) }}</p>
-    <div class="flex flex-wrap justify-center">
-      <button
-        type="button"
-        class="min-h-9 rounded-sm px-3 text-label underline underline-offset-4 pointer-coarse:min-h-11"
-        @click="emit('join')"
-      >
+    <div class="flex flex-wrap items-center justify-center gap-1">
+      <StripButton @click="emit('join')">
         {{ text('follow.join') }}
-      </button>
-      <button
-        type="button"
-        class="min-h-9 rounded-sm px-3 text-label underline underline-offset-4 pointer-coarse:min-h-11"
-        @click="emit('stay')"
-      >
+      </StripButton>
+      <StripButton @click="emit('stay')">
         {{ text('follow.stay') }}
-      </button>
+      </StripButton>
     </div>
   </StripBar>
 </template>

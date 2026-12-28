@@ -14,9 +14,8 @@ export class Viewport {
   #shownZoom = 1;
   #zoomChangedAt = -Infinity;
 
-  get isZoomSettled(): boolean {
-    return performance.now() - this.#zoomChangedAt >= ZOOM_SETTLES_AFTER;
-  }
+  /** The same for a whole frame, or the last one before resting could still be a blurred one. */
+  isZoomSettled = true;
 
   get obstacles(): readonly Rect[] {
     return this.#obstacles;
@@ -43,12 +42,13 @@ export class Viewport {
     };
   }
 
-  /** Notices whether the zoom has changed since the last frame. */
+  /** Notices at the beginning of a frame whether the zoom has changed since the last one. */
   watchZoom(): void {
     const { zoom } = this.camera.view;
-    if (zoom === this.#shownZoom) return;
+    const now = performance.now();
+    if (zoom !== this.#shownZoom) this.#zoomChangedAt = now;
     this.#shownZoom = zoom;
-    this.#zoomChangedAt = performance.now();
+    this.isZoomSettled = now - this.#zoomChangedAt >= ZOOM_SETTLES_AFTER;
   }
 
   /** While the zoom rests, the board lies on whole device pixels, and texts are copied unchanged. */

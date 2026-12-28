@@ -21,7 +21,7 @@ it.each([
   ['nothing waiting after a gap', { ...calm, wasOffline: true }, 0, 'saved', null],
 ])(
   'ZUS-05 AK4: with %s should show the matching status',
-  (_case, situation, now, status, nextChange) => {
+  (...[, situation, now, status, nextChange]) => {
     expect(saveStatus(situation, now)).toEqual({ status, nextChange });
   },
 );

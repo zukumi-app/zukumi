@@ -1,21 +1,22 @@
-import type { InsertedTemplate, Template } from '@zukumi/model';
+import type { InsertedTemplate } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { loadEngineParts } from '../board/engine-parts';
 import { insertTemplate } from './routes';
 import { useBoardTemplates } from './use-board-templates';
+import { templateOf } from '../session/test-support';
 
 vi.mock('./routes');
 vi.mock('../board/engine-parts');
 
-const template = { key: 'decision', name: 'Prepare a decision' } as Template;
+const template = templateOf({ key: 'decision', name: 'Prepare a decision' });
 const answer: InsertedTemplate = {
   objects: ['frame', 'table'],
   area: { x: 0, y: 0, width: 100, height: 100 },
   hasAgenda: true,
 };
 const session = { expect: vi.fn(), takeOver: vi.fn(() => Promise.resolve()) };
-const showReadably = vi.fn();
-const inserted = vi.fn();
+const showReadably = vi.fn<() => void>();
+const inserted = vi.fn<() => void>();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -56,7 +57,7 @@ it('Q-08: with a template chosen before the engine can show it should wait for t
 });
 
 it('BRD-06 AK5: with the template still on its way should not tell the person yet', async () => {
-  session.takeOver.mockReturnValueOnce(new Promise<void>(() => undefined));
+  session.takeOver.mockReturnValueOnce(Promise.withResolvers<never>().promise);
 
   await open().insert(template);
 

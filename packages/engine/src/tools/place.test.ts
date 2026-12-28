@@ -61,77 +61,75 @@ describe('placing tool', () => {
   });
 });
 
-describe('drawing a shape', () => {
-  it('ZFL-10 AK1, OBJ-14 AK2: with a click should place it in its usual size around the pointer', () => {
-    const pointer = new TestPointer(createBoard(), place(shape));
+it('ZFL-10 AK1, OBJ-14 AK2: with a click should place it in its usual size around the pointer', () => {
+  const pointer = new TestPointer(createBoard(), place(shape));
 
-    pointer.click(at);
+  pointer.click(at);
 
-    expect(pointer.effects).toEqual([{ type: 'place', template: shape, at }]);
+  expect(pointer.effects).toEqual([{ type: 'place', template: shape, at }]);
+});
+
+it('with a drag should give it the size of the drag', () => {
+  const pointer = new TestPointer(createBoard(), place(shape));
+
+  pointer.down(at).move({ x: 760, y: 430 }).up({ x: 1000, y: 450 });
+
+  expect(pointer.last('draw')?.template.props).toMatchObject({ width: 60, height: 30 });
+  expect(pointer.last('create')).toMatchObject({
+    template: { props: { width: 300, height: 50, fill: 'white' } },
+    corner: at,
   });
+});
 
-  it('with a drag should give it the size of the drag', () => {
-    const pointer = new TestPointer(createBoard(), place(shape));
+it('with a drag to the upper left should span the shape from there', () => {
+  const pointer = new TestPointer(createBoard(), place(shape));
 
-    pointer.down(at).move({ x: 760, y: 430 }).up({ x: 1000, y: 450 });
+  pointer.down(at).move({ x: 600, y: 350 }).up({ x: 600, y: 350 });
 
-    expect(pointer.last('draw')?.template.props).toMatchObject({ width: 60, height: 30 });
-    expect(pointer.last('create')).toMatchObject({
-      template: { props: { width: 300, height: 50, fill: 'white' } },
-      corner: at,
-    });
+  expect(pointer.last('create')).toMatchObject({
+    template: { props: { width: 100, height: 50 } },
+    corner: { x: 600, y: 350 },
   });
+});
 
-  it('with a drag to the upper left should span the shape from there', () => {
-    const pointer = new TestPointer(createBoard(), place(shape));
+it('OBJ-14 AK2: with Shift should span a square along the longer side', () => {
+  const pointer = new TestPointer(createBoard(), place(shape));
 
-    pointer.down(at).move({ x: 600, y: 350 }).up({ x: 600, y: 350 });
+  pointer.down(at).move({ x: 610, y: 390 }, { shift: true });
 
-    expect(pointer.last('create')).toMatchObject({
-      template: { props: { width: 100, height: 50 } },
-      corner: { x: 600, y: 350 },
-    });
+  expect(pointer.last('draw')).toMatchObject({
+    template: { props: { width: 90, height: 90 } },
+    corner: { x: 610, y: 310 },
   });
+});
 
-  it('OBJ-14 AK2: with Shift should span a square along the longer side', () => {
-    const pointer = new TestPointer(createBoard(), place(shape));
+it('with a flat drag should keep a height that can be seen', () => {
+  const pointer = new TestPointer(createBoard(), place(shape));
 
-    pointer.down(at).move({ x: 610, y: 390 }, { shift: true });
+  pointer.down(at).move({ x: 900, y: 401 }).up({ x: 900, y: 401 });
 
-    expect(pointer.last('draw')).toMatchObject({
-      template: { props: { width: 90, height: 90 } },
-      corner: { x: 610, y: 310 },
-    });
-  });
+  expect(pointer.last('create')?.template.props).toMatchObject({ width: 200, height: 4 });
+});
 
-  it('with a flat drag should keep a height that can be seen', () => {
-    const pointer = new TestPointer(createBoard(), place(shape));
+it('with a tiny drag on a much enlarged board should count as a click', () => {
+  const toBoard = ({ x, y }: { x: number; y: number }) => ({ x: x / 10, y: y / 10 });
+  const pointer = new TestPointer(createBoard({ context: { toBoard } }), place(shape));
 
-    pointer.down(at).move({ x: 900, y: 401 }).up({ x: 900, y: 401 });
+  pointer.down(at).move({ x: 720, y: 410 }).up({ x: 720, y: 410 });
 
-    expect(pointer.last('create')?.template.props).toMatchObject({ width: 200, height: 4 });
-  });
+  expect(pointer.effects.slice(-2)).toEqual([
+    { type: 'withdraw' },
+    { type: 'place', template: shape, at: { x: 70, y: 40 } },
+  ]);
+});
 
-  it('with a tiny drag on a much enlarged board should count as a click', () => {
-    const toBoard = ({ x, y }: { x: number; y: number }) => ({ x: x / 10, y: y / 10 });
-    const pointer = new TestPointer(createBoard({ context: { toBoard } }), place(shape));
+it('with Escape should leave nothing', () => {
+  const pointer = new TestPointer(createBoard(), place(shape));
 
-    pointer.down(at).move({ x: 720, y: 410 }).up({ x: 720, y: 410 });
+  pointer.down(at).move({ x: 1000, y: 450 }).escape().up(at);
 
-    expect(pointer.effects.slice(-2)).toEqual([
-      { type: 'withdraw' },
-      { type: 'place', template: shape, at: { x: 70, y: 40 } },
-    ]);
-  });
-
-  it('with Escape should leave nothing', () => {
-    const pointer = new TestPointer(createBoard(), place(shape));
-
-    pointer.down(at).move({ x: 1000, y: 450 }).escape().up(at);
-
-    expect(pointer.effects.at(-1)).toEqual({ type: 'withdraw' });
-    expect(pointer.kinds).not.toContain('create');
-  });
+  expect(pointer.effects.at(-1)).toEqual({ type: 'withdraw' });
+  expect(pointer.kinds).not.toContain('create');
 });
 
 describe('lining up new objects', () => {
@@ -238,7 +236,7 @@ describe('drawing a connector', () => {
 describe('dragging a connector from the toolbar', () => {
   function carrying(context: Partial<ToolContext> = {}): TestPointer {
     const pointer = new TestPointer(createBoard({ context }), place(connector));
-    pointer.runner.adopt(carryNew(connector, 1), {} as ToolContext);
+    pointer.adopt(carryNew(connector, 1));
     return pointer;
   }
 
@@ -270,7 +268,7 @@ describe('dragging a connector from the toolbar', () => {
 describe('dragging from the toolbar', () => {
   function carrying(context: Partial<ToolContext> = {}): TestPointer {
     const pointer = new TestPointer(createBoard({ context }), place(note));
-    pointer.runner.adopt(carryNew(note, 1), {} as ToolContext);
+    pointer.adopt(carryNew(note, 1));
     return pointer;
   }
 

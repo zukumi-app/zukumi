@@ -19,7 +19,7 @@ const items = computed(() =>
 
 <template>
   <UDropdownMenu
-    :open="true"
+    open
     :items="items"
     :content="{ align: 'start', side: 'bottom', sideOffset: 8 }"
     @update:open="emit('close')"

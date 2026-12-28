@@ -1,5 +1,7 @@
+import { defineConfig } from 'eslint/config';
 import pluginVue from 'eslint-plugin-vue';
 import tseslint from 'typescript-eslint';
+import { componentRules, strictRules } from './eslint.rules.js';
 
 const spokenAttributes = [
   'title',
@@ -15,12 +17,6 @@ const spokenAttributes = [
   'aria-valuetext',
 ];
 
-const unusedVariables = {
-  ignoreRestSiblings: true,
-  varsIgnorePattern: '^_',
-  argsIgnorePattern: '^_',
-};
-
 // Its licence is not known, so none of its code may reach a browser.
 const unlicensedDrawer = 'The drawer needs a package without a known licence. Use USlideover.';
 
@@ -29,6 +25,15 @@ const focusedOrSkippedTests = {
     'MemberExpression[object.name=/^(it|test|describe)$/][property.name=/^(only|skip|todo|fixme)$/]',
   message: 'Tests are neither focused nor skipped.',
 };
+
+// The checker does not compare the body with the signatures, so they are an assertion in disguise.
+const claimingOverloads = [
+  'TSDeclareFunction[declare=false]',
+  'MethodDefinition > TSEmptyBodyFunctionExpression',
+].map((selector) => ({
+  selector,
+  message: 'One signature for each function. Prove a type with a schema or a guard that looks.',
+}));
 
 const webGlOutsideItsPlace = [
   'Identifier[name=/^WebGL/]',
@@ -74,35 +79,28 @@ const composedText = [
   message: 'A sentence is one entry with placeholders, never put together from parts.',
 }));
 
-export default tseslint.config(
+export default defineConfig(
   {
-    ignores: ['**/dist/', '**/.nuxt/', '**/.output/', '**/.data/', '**/generated/', 'docs/'],
+    // Only what a command writes and git does not keep.
+    ignores: ['**/dist/', '**/.nuxt/', '**/.output/', '**/.data/'],
   },
-  { linterOptions: { reportUnusedDisableDirectives: 'error' } },
+  // Nobody can switch a rule off from within a file.
+  { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' } },
   {
     files: ['**/*.{js,ts,vue}'],
-    rules: { 'no-console': 'error', eqeqeq: 'error' },
-  },
-  {
-    files: ['**/*.ts'],
-    ignores: ['apps/web/**'],
     extends: [tseslint.configs.strictTypeChecked, tseslint.configs.stylisticTypeChecked],
-    languageOptions: { parserOptions: { projectService: true } },
+    // The same for all files. Every other list of extensions would load all types once more.
+    languageOptions: { parserOptions: { projectService: true, extraFileExtensions: ['.vue'] } },
     rules: {
-      '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports' }],
+      ...strictRules,
+      'no-restricted-syntax': ['error', ...claimingOverloads],
       // A module class of the framework may consist of its decorator only.
       '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
-      '@typescript-eslint/no-unused-vars': ['error', unusedVariables],
-      // Framework hooks must be asynchronous even without waiting for anything.
-      '@typescript-eslint/require-await': 'off',
     },
   },
   {
-    // Types come from the framework build, so the type checker covers the rules that need them.
     files: ['apps/web/**/*.{ts,vue}'],
-    extends: [tseslint.configs.strict, tseslint.configs.stylistic],
     rules: {
-      '@typescript-eslint/no-unused-vars': ['error', unusedVariables],
       'no-restricted-imports': [
         'error',
         {
@@ -128,8 +126,7 @@ export default tseslint.config(
     extends: [pluginVue.configs['flat/recommended']],
     languageOptions: { parserOptions: { parser: tseslint.parser } },
     rules: {
-      'vue/block-lang': ['error', { script: { lang: 'ts' } }],
-      'vue/no-v-html': 'error',
+      ...componentRules,
       'vue/no-bare-strings-in-template': [
         'error',
         { attributes: { '/.+/': spokenAttributes }, directives: ['v-text'] },
@@ -159,6 +156,13 @@ export default tseslint.config(
           message: 'Use the directive v-tip. What tooltips of the library need is not loaded.',
         },
         {
+          // Whatever is empty is taken out, together with its place.
+          selector:
+            'VStartTag:has(VAttribute[key.name="role"][value.value="status"]) > VAttribute[key.name="class"][value.value=/\\bempty:hidden\\b/]',
+          message:
+            'Screen readers only announce what changes in a place they know. Use empty:sr-only.',
+        },
+        {
           selector: 'VElement[rawName=/^nuxt-?link$/i]',
           message: 'Use RouterLink. The link of the framework only costs time to load.',
         },
@@ -175,11 +179,6 @@ export default tseslint.config(
       'vue/html-closing-bracket-newline': 'off',
       'vue/multiline-html-element-content-newline': 'off',
     },
-  },
-  {
-    // The framework derives addresses from these names, they are never used as elements.
-    files: ['apps/web/app/*.vue', 'apps/web/app/pages/**/*.vue'],
-    rules: { 'vue/multi-word-component-names': 'off' },
   },
   {
     files: ['packages/engine/src/**/*.ts'],
@@ -200,22 +199,28 @@ export default tseslint.config(
   },
   {
     files: ['packages/engine/dev/**/*.ts'],
-    rules: { 'no-restricted-syntax': ['error', ...webGlOutsideItsPlace] },
+    rules: { 'no-restricted-syntax': ['error', ...claimingOverloads, ...webGlOutsideItsPlace] },
   },
   {
     files: ['packages/engine/src/**/*.ts', 'apps/web/app/**/*.{ts,vue}'],
     // Styles of the component library, and examples for tests.
     ignores: ['apps/web/app/app.config.ts', '**/test-support.ts'],
     rules: {
-      'no-restricted-syntax': ['error', ...webGlOutsideItsPlace, ...fixedText, ...composedText],
+      'no-restricted-syntax': [
+        'error',
+        ...claimingOverloads,
+        ...webGlOutsideItsPlace,
+        ...fixedText,
+        ...composedText,
+      ],
     },
   },
   {
-    files: ['packages/engine/src/render/{webgl,shaders}.ts'],
-    rules: { 'no-restricted-syntax': ['error', ...fixedText] },
+    files: ['packages/engine/src/render/{webgl,webgl-card,shaders}.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...claimingOverloads, ...fixedText] },
   },
   {
     files: ['**/*.test.ts', 'tests/**/*.ts'],
-    rules: { 'no-restricted-syntax': ['error', focusedOrSkippedTests] },
+    rules: { 'no-restricted-syntax': ['error', ...claimingOverloads, focusedOrSkippedTests] },
   },
 );

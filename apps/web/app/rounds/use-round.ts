@@ -1,5 +1,5 @@
-import type { Phase, WorkshopState } from '@zukumi/model';
-import { onScopeDispose, readonly, shallowRef, watch, type Ref } from 'vue';
+import type { Phase, WorkshopState } from '@zukumi/model/service';
+import { onScopeDispose, shallowRef, watch, type Ref } from 'vue';
 import type { ServerClock } from '../workshop/server-clock';
 import { roundMoment, untilNextMoment, type RoundMoment } from './round-moment';
 
@@ -17,15 +17,19 @@ export function useRound(
     const now = clock.at(Date.now());
     const before = moment.value;
     moment.value = roundMoment(state.value?.round ?? null, now);
-    const wait = moment.value && untilNextMoment(moment.value, now);
+    const wait = moment.value === null ? null : untilNextMoment(moment.value, now);
     if (wait !== null) timer = setTimeout(look, wait);
-    const phase = moment.value?.phase ?? null;
-    if (phase !== (before?.phase ?? null)) changed(phase, before?.phase ?? null);
+    const [phase, former] = [phaseIn(moment.value), phaseIn(before)];
+    if (phase !== former) changed(phase, former);
   }
 
   watch(state, look, { immediate: true, flush: 'sync' });
   onScopeDispose(() => {
     clearTimeout(timer);
   });
-  return readonly(moment) as Readonly<Ref<RoundMoment | null>>;
+  return moment;
+}
+
+function phaseIn(moment: RoundMoment | null): Phase | null {
+  return moment?.phase ?? null;
 }

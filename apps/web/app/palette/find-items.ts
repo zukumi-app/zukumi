@@ -7,7 +7,7 @@ export interface PaletteItem {
   readonly words: string;
 }
 
-const fold = (text: string) => foldText(text).folded;
+const fold = (text: string): string => foldText(text).folded;
 
 /** Items with every word of the search. Names count more than other words, then what was used last. */
 export function findItems<Item extends PaletteItem>(
@@ -25,13 +25,13 @@ export function findItems<Item extends PaletteItem>(
     const all = `${name} ${fold(words)}`;
     return wanted.every((word) => all.includes(word)) ? 2 : null;
   }
-  const age = ({ id }: Item) => (recent.includes(id) ? recent.indexOf(id) : recent.length);
+  const age = ({ id }: Item): number => (recent.includes(id) ? recent.indexOf(id) : recent.length);
 
   return items
     .flatMap((item) => {
       const rank = rankOf(item);
       return rank === null ? [] : [{ item, rank }];
     })
-    .toSorted((a, b) => a.rank - b.rank || age(a.item) - age(b.item))
+    .toSorted((a, b) => (a.rank === b.rank ? age(a.item) - age(b.item) : a.rank - b.rank))
     .map(({ item }) => item);
 }

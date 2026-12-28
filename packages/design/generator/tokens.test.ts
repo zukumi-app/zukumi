@@ -21,20 +21,20 @@ board-objects:
 it('with a colour in both schemes should render one variable per scheme', () => {
   const css = renderCss(readTokens(document));
 
-  expect(css).toMatch(/:root \{[^}]*--sr-color-ink: #111111;[^}]*\}/);
-  expect(css).toMatch(/\.dark \{[^}]*--sr-color-ink: #EEEEEE;[^}]*\}/);
+  expect(css).toMatch(/:root \{[^}]*--zk-color-ink: #111111;[^}]*\}/);
+  expect(css).toMatch(/\.dark \{[^}]*--zk-color-ink: #EEEEEE;[^}]*\}/);
 });
 
 it('with a reference should point to the variable of the role', () => {
   const css = renderCss(readTokens(document));
 
-  expect(css).toContain('--sr-component-button-text-color: var(--sr-color-on-ink);');
+  expect(css).toContain('--zk-component-button-text-color: var(--zk-color-on-ink);');
 });
 
 it('with a colour role should offer it as a Tailwind colour', () => {
   const theme = renderTailwindTheme(readTokens(document));
 
-  expect(theme).toContain('--color-ink: var(--sr-color-ink);');
+  expect(theme).toContain('--color-ink: var(--zk-color-ink);');
 });
 
 it('with a brand colour outside the schemes should offer no utility for it', () => {

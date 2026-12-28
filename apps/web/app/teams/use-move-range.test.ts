@@ -1,15 +1,17 @@
-import type { Me, Place, Team } from '@zukumi/model';
+import type { Me, Place, Team } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useMoveRange } from './use-move-range';
 import { useStanding } from './use-standing';
+import type * as useTeams from './use-teams';
 
-const state = vi.hoisted(() => ({
-  me: { value: null as { person: { id: string }; role: string } | null },
-  teams: { value: [] as { id: string; role: string | null }[] },
-}));
+interface State {
+  readonly me: { value: { person: { id: string }; role: string } | null };
+  readonly teams: { value: { id: string; role: string | null }[] };
+}
+const state = vi.hoisted((): State => ({ me: { value: null }, teams: { value: [] } }));
 vi.mock('~/session/session', () => ({ currentMe: state.me }));
 vi.mock('./use-teams', async (original) => ({
-  ...(await original<typeof import('./use-teams')>()),
+  ...(await original<typeof useTeams>()),
   knownTeams: state.teams,
 }));
 

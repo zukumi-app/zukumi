@@ -1,6 +1,6 @@
 import { orderRun } from './order-run.ts';
 import { compareLayer, type BoardObject } from './objects.ts';
-import { type Id } from './base.ts';
+import type { Id } from './base.ts';
 
 /** From this length on a key is replaced, long before there is no room left. */
 const longestKey = 48;
@@ -49,13 +49,22 @@ function isTight(orders: readonly string[], index: number): boolean {
   return order.length > longestKey || order === orders[index - 1] || order === orders[index + 1];
 }
 
+/** Whether no key repeats, not even one of the neighbours. */
+function hasDistinctKeys(
+  run: readonly string[],
+  below: string | null,
+  above: string | null,
+): boolean {
+  return new Set([...run, below ?? '', above ?? 'z'.repeat(7)]).size === run.length + 2;
+}
+
 function makeRoom(orders: string[], index: number): void {
   for (const reach of reaches) {
     const start = Math.max(0, index - reach);
     const count = Math.min(orders.length, index + reach + 1) - start;
     const [below = null, above = null] = [orders[start - 1], orders[start + count]];
     const run = orderRun(below, above, count);
-    const hasRoom = new Set([...run, below ?? '', above ?? 'z'.repeat(7)]).size === count + 2;
+    const hasRoom = hasDistinctKeys(run, below, above);
     const isRoomy = hasRoom && run.every((order) => order.length <= roomyKey);
     if (isRoomy || (hasRoom && reach === reaches.at(-1))) orders.splice(start, count, ...run);
     if (isRoomy) return;

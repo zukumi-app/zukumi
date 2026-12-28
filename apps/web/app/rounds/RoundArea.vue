@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { BoardView, Rect } from '@zukumi/model';
+import type { Rect } from '@zukumi/model';
+import type { BoardView } from '@zukumi/model/service';
 import { rectOnCanvas, type CanvasSize } from './visible-rect';
 
 /** Marks the part of the board in which everybody writes hidden notes. */
@@ -23,6 +24,6 @@ const place = computed(() => {
 
 <style scoped>
 .area {
-  border: 2px dashed var(--sr-color-ink-soft);
+  border: 2px dashed var(--zk-color-ink-soft);
 }
 </style>

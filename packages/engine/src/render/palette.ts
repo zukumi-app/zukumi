@@ -8,9 +8,9 @@ type Colors = Readonly<Record<string, string>>;
 export interface Palette {
   readonly theme: Theme;
   /** Value for style sheets and the canvas context. */
-  css(name: ColorName): string;
+  css: (name: ColorName) => string;
   /** Red, green, blue and alpha as the bytes of one number, red first in memory. */
-  packed(name: ColorName, opacity?: number): number;
+  packed: (name: ColorName, opacity?: number) => number;
   readonly gridDot: Rgba;
   readonly ground: Rgba;
   readonly shadowNear: Rgba;
@@ -25,7 +25,7 @@ export type Rgba = readonly [number, number, number, number];
 const INVISIBLE = 'transparent';
 
 export function createPalette(theme: Theme): Palette {
-  const { note, line, marker, person } = tokens.colors;
+  const { note, line, marker, markerPaper, person } = tokens.colors;
   const scheme = tokens.colors[theme];
   const behind = Object.entries(note[theme]).map(
     ([name, paper]) => [name, covered(paper, note[theme].backShade)] as const,
@@ -36,6 +36,7 @@ export function createPalette(theme: Theme): Palette {
     'note-text': note.text,
     line: line[theme],
     marker,
+    'marker-paper': theme === 'dark' ? markerPaper : marker,
     person,
   };
   /** Tokens whose names consist of two words. */
@@ -44,13 +45,14 @@ export function createPalette(theme: Theme): Palette {
     'frame-line': scheme.frameLine,
     'person-edge': theme === 'dark' ? scheme.ink : INVISIBLE,
   };
+  const own: Colors = scheme;
   const known = new Map<ColorName, Rgba>();
 
   function css(name: ColorName): string {
     const parts = name.split('-');
     const color = parts.pop() ?? '';
     const group = parts.join('-');
-    const value = named[name] ?? groups[group]?.[color] ?? (scheme as Colors)[name];
+    const value = named[name] ?? groups[group]?.[color] ?? own[name];
     if (value === undefined) throw new Error(`There is no colour "${name}".`);
     return value;
   }
@@ -91,10 +93,9 @@ export function parseColor(value: string): Rgba {
   if (value === INVISIBLE) return [0, 0, 0, 0];
   const digits = /^#([\da-f]{6})$/i.exec(value)?.[1];
   if (digits !== undefined) {
-    const [red, green, blue] = [0, 2, 4].map(
-      (start) => Number.parseInt(digits.slice(start, start + 2), 16) / 255,
-    );
-    return [red ?? 0, green ?? 0, blue ?? 0, 1];
+    const partAt = (start: number): number =>
+      Number.parseInt(digits.slice(start, start + 2), 16) / 255;
+    return [partAt(0), partAt(2), partAt(4), 1];
   }
   const [red, green, blue, alpha] = (value.match(/[\d.]+/g) ?? []).map(Number);
   if (red === undefined || green === undefined || blue === undefined) {

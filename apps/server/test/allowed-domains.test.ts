@@ -1,15 +1,14 @@
 import { randomUUID } from 'node:crypto';
+import type { Id, Right } from '@zukumi/model';
 import {
   accessListSchema,
   invitationSchema,
   meSchema,
   organizationSchema,
   teamMembersSchema,
-  type Id,
-  type Right,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import type { Answer, Client } from './support/client.ts';
+import { idIn, type Answer, type Client } from './support/client.ts';
 import { acceptLink, codeOf, createLink, joinedGuest } from './support/guests.ts';
 import { accountOf, startServer, type TestServer } from './support/server.ts';
 
@@ -51,14 +50,14 @@ async function createProject(team: Id): Promise<string> {
   const { body } = await aylin.request('POST', `/api/teams/${team}/projects`, {
     body: { name: 'Spring sale' },
   });
-  return `/api/projects/${(body as { id: Id }).id}/access/${emil}`;
+  return `/api/projects/${idIn({ body })}/access/${emil}`;
 }
 
 async function createTeam(): Promise<Id> {
   const { body } = await aylin.request('POST', '/api/teams', {
     body: { name: 'Repair corner', color: 'berry', sign: 'leaf' },
   });
-  return (body as { id: Id }).id;
+  return idIn({ body });
 }
 
 const invite = (whom: object): Promise<Answer> =>
@@ -91,7 +90,7 @@ it.each<[string, () => Promise<Answer>]>([
       const { body } = await aylin.request('POST', `/api/teams/${team}/projects`, {
         body: { name: 'Spring sale' },
       });
-      const { id } = body as { id: Id };
+      const id = idIn({ body });
       return aylin.request('PUT', `/api/projects/${id}/access/${emil}`, {
         body: { right: 'view' },
       });
@@ -293,7 +292,7 @@ it('VWC-02 AK1: with a guest of a team should keep its boards closed after the r
     headers: { 'idempotency-key': randomUUID() },
     body: { name: 'Plans', language: 'en', place: { type: 'team', team, project: null } },
   });
-  const { id } = body as { id: Id };
+  const id = idIn({ body });
   await allowOnly('example.org');
 
   await putMember(team, 'member');
@@ -331,7 +330,7 @@ it('ZUG-12 AK3: with access through the team as well should tell that it stays w
     headers: { 'idempotency-key': randomUUID() },
     body: { name: 'Plans', language: 'en', place: { type: 'team', team, project: null } },
   });
-  board = (body as { id: Id }).id;
+  board = idIn({ body });
   await give('view');
   await allowOnly('example.org');
   const { entries } = await aylin.get(`/api/boards/${board}/access`, accessListSchema);
@@ -350,7 +349,7 @@ it('ZUG-12 AK3, ZUG-10 AK5: with an entry and a reason given should not count th
     headers: { 'idempotency-key': randomUUID() },
     body: { name: 'Plans', language: 'en', place: { type: 'team', team, project: null } },
   });
-  board = (body as { id: Id }).id;
+  board = idIn({ body });
   await give('view');
   await server.database
     .updateTable('account')

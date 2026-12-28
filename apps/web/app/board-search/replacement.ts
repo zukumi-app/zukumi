@@ -1,3 +1,4 @@
+import { inTurns } from '@zukumi/engine/turns';
 import {
   isAllowedChange,
   limits,
@@ -6,6 +7,7 @@ import {
   textOf,
   type BoardObject,
   type DocumentView,
+  type Id,
   type Operation,
   type OwnText,
   type RichText,
@@ -31,42 +33,102 @@ export interface Replacement {
   readonly replaced: number;
 }
 
+/** One text or property with all of its hits. */
+interface Change {
+  readonly object: Id;
+  readonly field: string;
+  /** As it was when the change was worked out. */
+  readonly from: unknown;
+  readonly operation: Operation;
+  /** Null for a property. */
+  readonly content: TextChange | null;
+  readonly replaced: number;
+}
+
+interface ReplacingTools {
+  readonly view: Pick<DocumentView, 'get'>;
+  readonly replaceRanges: ReplaceRanges;
+}
+
 /**
- * Puts another text in the place of the hits. A text that would become too long, or a property that
- * would no longer be valid, stays as it is.
+ * Puts another text in the place of the hits while the board goes on. A text that would become too
+ * long, or a property that would no longer be valid, stays as it is. So does what somebody else changes
+ * meanwhile, because its hits are no longer where they were.
  */
-export function replaceHits(
+export async function replaceHits(
   hits: readonly SearchHit[],
   replacement: string,
-  { view, replaceRanges }: { view: Pick<DocumentView, 'get'>; replaceRanges: ReplaceRanges },
-): Replacement {
-  const operations: Operation[] = [];
-  const texts: OwnText[] = [];
-  const contents: TextChange[] = [];
-  let replaced = 0;
+  tools: ReplacingTools,
+): Promise<Replacement> {
+  const worked = await inTurns(changeSteps(hits, replacement, tools));
+  const changes = worked.filter(({ object: id, field, from }) => {
+    const object = tools.view.get(id);
+    return object !== undefined && valueOf(object, field) === from;
+  });
+  const contents = changes.flatMap(({ content }) => content ?? []);
+  return {
+    operations: changes.map(({ operation }) => operation),
+    texts: contents.map(({ object, field, after }) => ({ object, field, content: after })),
+    contents,
+    replaced: changes.reduce((sum, change) => sum + change.replaced, 0),
+  };
+}
+
+function* changeSteps(
+  hits: readonly SearchHit[],
+  replacement: string,
+  { view, replaceRanges }: ReplacingTools,
+): Generator<undefined, Change[]> {
+  const changes: Change[] = [];
   const found = hits.flatMap(({ object, place }) => (place === null ? [] : [{ object, place }]));
   for (const [id, inObject] of Map.groupBy(found, (hit) => hit.object)) {
     const object = view.get(id);
-    if (object === undefined) continue;
-    const places = inObject.map(({ place }) => place);
-    for (const [field, own] of Map.groupBy(places, (place) => place.field)) {
-      const text = textOf(object, field);
-      if (text === undefined) {
-        const operation = changedProperty(object, field, own, replacement);
-        if (operation === null) continue;
-        operations.push(operation);
-      } else {
-        const { update, after } = replaceRanges(text, own, replacement);
-        if (plainText(after).length > limits.textCharacters) continue;
-        const { generation, content: before } = text;
-        operations.push({ op: 'text', object: id, field, generation, update });
-        texts.push({ object: id, field, content: after });
-        contents.push({ object: id, field, before, after });
-      }
-      replaced += own.length;
+    const fields = Map.groupBy(
+      inObject.map(({ place }) => place),
+      ({ field }) => field,
+    );
+    if (object !== undefined) {
+      const changed = { object, replacement, replaceRanges };
+      changes.push(
+        ...[...fields].flatMap(([field, places]) => changeOf(changed, field, places) ?? []),
+      );
     }
+    yield;
   }
-  return { operations, texts, contents, replaced };
+  return changes;
+}
+
+interface ChangedObject extends Pick<ReplacingTools, 'replaceRanges'> {
+  readonly object: BoardObject;
+  readonly replacement: string;
+}
+
+/** Null for what has to stay as it is. */
+function changeOf(
+  { object, replacement, replaceRanges }: ChangedObject,
+  field: string,
+  hits: readonly SearchPlace[],
+): Change | null {
+  const { id } = object;
+  const common = { object: id, field, from: valueOf(object, field), replaced: hits.length };
+  const text = textOf(object, field);
+  if (text === undefined) {
+    const operation = changedProperty(object, field, hits, replacement);
+    return operation === null ? null : { ...common, operation, content: null };
+  }
+  const { update, after } = replaceRanges(text, hits, replacement);
+  if (plainText(after).length > limits.textCharacters) return null;
+  const { generation, content: before } = text;
+  return {
+    ...common,
+    operation: { op: 'text', object: id, field, generation, update },
+    content: { object: id, field, before, after },
+  };
+}
+
+/** Texts are replaced as a whole when they change, so the same one is still as it was. */
+function valueOf(object: BoardObject, field: string): unknown {
+  return object.texts[field] ?? propsOf(object)[field];
 }
 
 function changedProperty(

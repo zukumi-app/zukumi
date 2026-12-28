@@ -334,6 +334,23 @@ test('ZUG-03 AK1, ZUS-04 AK2: with the id of the tab forgotten should still have
   expect(await page.evaluate((person) => tested.countWaiting(person), mira)).toBe(2);
 });
 
+test('ZUS-04 AK2: with the storage of the tab full should still have every waiting change after a reload', async ({
+  openPage,
+}) => {
+  const page = await openPage();
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+  });
+  await page.reload();
+  await put(page, 1, 2);
+
+  await page.reload();
+
+  await expect.poll(() => load(page)).toEqual([1, 2]);
+});
+
 test('with a tab still open should leave its changes alone', async ({ openPage }) => {
   await put(await openPage(), 1);
 

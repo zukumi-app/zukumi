@@ -1,10 +1,16 @@
 import type { BoardObject, Id, Rect } from '@zukumi/model';
 import type { EngineLabels } from '../contract.ts';
 import { inReadingOrder, type Placed } from '../scene/reading-order.ts';
-import { createElement } from './elements.ts';
+import type { MovableSign, Sign, SignElement } from './sign.ts';
 
 export interface MirroredObject extends Placed {
   readonly object: BoardObject;
+}
+
+/** What an element says about its object, and where it lies. */
+export interface MirrorLook {
+  readonly labels: EngineLabels;
+  readonly toScreen: (rect: Rect) => Rect;
 }
 
 /** Up to here every visible object has an element. */
@@ -17,19 +23,19 @@ const VISUALLY_HIDDEN =
  * nothing else happens; only the focus does not wait.
  */
 export class Mirror {
-  readonly #root: HTMLElement;
-  readonly #list: HTMLElement;
-  readonly #total: HTMLElement;
-  readonly #elements = new Map<Id, HTMLElement>();
+  readonly #root: Sign;
+  readonly #list: Sign;
+  readonly #total: SignElement;
+  readonly #signs = new Map<Id, MovableSign>();
+  /** As they lie in the list. */
+  #order: MovableSign[] = [];
 
   /** Screen readers can move the focus to an object themselves, without any key the board hears. */
-  constructor(root: HTMLElement, onFocus: (object: Id) => void) {
+  constructor(root: Sign, onFocus: (object: Id) => void) {
     this.#root = root;
-    const document = root.ownerDocument;
-    this.#total = createElement(document, VISUALLY_HIDDEN);
-    this.#list = createElement(document, 'position:absolute;inset:0;pointer-events:none;');
-    root.append(this.#total, this.#list);
-    this.#list.addEventListener('focusin', ({ target }) => {
+    this.#total = root.add(VISUALLY_HIDDEN).element;
+    this.#list = root.add('position:absolute;inset:0;pointer-events:none;');
+    this.#list.element.addEventListener('focusin', ({ target }) => {
       const id = objectOf(target);
       if (id !== null) onFocus(id);
     });
@@ -40,85 +46,94 @@ export class Mirror {
     visible: readonly MirroredObject[],
     focus: MirroredObject | null,
     selection: ReadonlySet<Id>,
-    labels: EngineLabels,
-    toScreen: (rect: Rect) => Rect,
+    look: MirrorLook,
   ): void {
+    const { labels } = look;
     const listed = new Map([...visible, ...(focus === null ? [] : [focus])].map((o) => [o.id, o]));
     const ordered = inReadingOrder(listed.values());
     const shown = aroundFocus(ordered, focus?.id ?? null);
     const isPart = shown.length < ordered.length;
     this.#total.textContent = isPart ? labels.total(ordered.length) : '';
 
-    const kept = new Set(shown.map(({ id }) => id));
-    for (const [id, element] of this.#elements) {
+    this.#dropAllBut(new Set(shown.map(({ id }) => id)));
+    for (const [index, entry] of shown.entries()) {
+      const sign = this.#describe(entry, selection.has(entry.id), look);
+      this.#putAt(index, sign, entry.id === focus?.id);
+    }
+  }
+
+  #dropAllBut(kept: ReadonlySet<Id>): void {
+    for (const [id, sign] of this.#signs) {
       if (kept.has(id)) continue;
-      element.remove();
-      this.#elements.delete(id);
+      sign.element.remove();
+      this.#signs.delete(id);
+      this.#order = this.#order.filter((one) => one !== sign);
     }
-    let previous: Element | null = null;
-    for (const entry of shown) {
-      const element = this.#describe(entry, selection.has(entry.id), labels, toScreen);
-      const expected: Element | null =
-        previous === null ? this.#list.firstElementChild : previous.nextElementSibling;
-      // Moving an element takes the focus away from it, so only what is out of order moves.
-      if (entry.id === focus?.id && element.isConnected) this.#makeWay(expected, element);
-      else if (expected !== element) this.#list.insertBefore(element, expected);
-      previous = element;
-    }
+  }
+
+  /** Moving an element takes the focus away from it, so only what is out of order moves. */
+  #putAt(index: number, sign: MovableSign, hasFocus: boolean): void {
+    if (this.#order[index] === sign) return;
+    if (hasFocus && sign.element.isConnected) this.#makeWay(index, sign);
+    else this.#move(sign, index);
   }
 
   /** Takes everything before an element behind it, so that it does not move itself. */
-  #makeWay(first: Element | null, element: Element): void {
-    for (let next = first; next !== null && next !== element;) {
-      const following: Element | null = next.nextElementSibling;
-      this.#list.append(next);
-      next = following;
+  #makeWay(index: number, sign: MovableSign): void {
+    for (const before of this.#order.slice(index, this.#order.indexOf(sign))) {
+      this.#move(before, this.#order.length);
     }
   }
 
+  #move(sign: MovableSign, index: number): void {
+    sign.moveTo(index);
+    this.#order = this.#order.filter((one) => one !== sign);
+    this.#order.splice(index, 0, sign);
+  }
+
   /** Moves the focus of the document to an object, or to the canvas itself. */
-  focus(
-    entry: MirroredObject | null,
-    isSelected: boolean,
-    labels: EngineLabels,
-    toScreen: (rect: Rect) => Rect,
-  ): void {
+  focus(entry: MirroredObject | null, isSelected: boolean, look: MirrorLook): void {
     if (entry === null) {
-      this.#root.focus({ preventScroll: true });
+      this.#root.element.focus({ preventScroll: true });
       return;
     }
-    const element = this.#describe(entry, isSelected, labels, toScreen);
-    if (!element.isConnected) this.#list.append(element);
-    element.focus({ preventScroll: true });
+    const sign = this.#describe(entry, isSelected, look);
+    if (!sign.element.isConnected) this.#move(sign, this.#order.length);
+    sign.element.focus({ preventScroll: true });
   }
 
   #describe(
     entry: MirroredObject,
     isSelected: boolean,
-    labels: EngineLabels,
-    toScreen: (rect: Rect) => Rect,
-  ): HTMLElement {
-    const element =
-      this.#elements.get(entry.id) ??
-      createElement(this.#root.ownerDocument, 'position:absolute;outline:none;', {
+    { labels, toScreen }: MirrorLook,
+  ): MovableSign {
+    const sign =
+      this.#signs.get(entry.id) ??
+      this.#list.createMovable('position:absolute;outline:none;', {
         role: 'group',
         tabindex: '-1',
         'data-object': entry.id,
       });
-    this.#elements.set(entry.id, element);
+    this.#signs.set(entry.id, sign);
+    const { element } = sign;
     const label = labels.describe(entry.object);
     if (element.getAttribute('aria-label') !== label) element.setAttribute('aria-label', label);
     if (isSelected) element.setAttribute('aria-current', 'true');
     else element.removeAttribute('aria-current');
     place(element, toScreen(entry.rect));
-    return element;
+    return sign;
   }
 }
 
 /** The object an element stands for. */
-export function objectOf(target: EventTarget | null): Id | null {
-  // Only elements are the target of these events.
-  return (target as Element | null)?.getAttribute('data-object') ?? null;
+export function objectOf(target: object | null): Id | null {
+  return isElement(target) ? target.getAttribute('data-object') : null;
+}
+
+type Attributed = Pick<SignElement, 'getAttribute'>;
+
+function isElement(target: object | null): target is Attributed {
+  return target !== null && 'getAttribute' in target && typeof target.getAttribute === 'function';
 }
 
 function aroundFocus(
@@ -135,14 +150,14 @@ function aroundFocus(
   return ordered.slice(start, start + MOST_ELEMENTS + 1);
 }
 
-function place(element: HTMLElement, { x, y, width, height }: Rect): void {
+function place(element: SignElement, { x, y, width, height }: Rect): void {
   const style = [
     `left:${x.toFixed(0)}px`,
     `top:${y.toFixed(0)}px`,
     `width:${Math.max(1, width).toFixed(0)}px`,
     `height:${Math.max(1, height).toFixed(0)}px`,
   ].join(';');
-  if (element.dataset.place === style) return;
-  element.dataset.place = style;
+  if (element.dataset['place'] === style) return;
+  element.dataset['place'] = style;
   element.style.cssText = `position:absolute;outline:none;${style}`;
 }

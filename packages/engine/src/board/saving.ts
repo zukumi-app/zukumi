@@ -1,11 +1,12 @@
 import {
-  completeObject,
+  createdObject,
   newHolders,
   type BoardObject,
   type DocumentView,
   type Id,
   type Operation,
 } from '@zukumi/model';
+import { changedOperation, withSentProps } from '../assembled.ts';
 
 type Height = (id: Id) => number | undefined;
 
@@ -31,8 +32,7 @@ export function withHolders(
       return operation;
     }
     holders.delete(operation.object);
-    // The parent is a property of every kind.
-    return { ...operation, props: { ...operation.props, parent } } as Operation;
+    return changedOperation(operation, { parent });
   });
   const others = [...holders].map(([object, parent]): Operation => ({
     op: 'set',
@@ -48,20 +48,9 @@ function resultOf(
   earlier: BoardObject | undefined,
   document: DocumentView,
 ): BoardObject | null {
-  if (operation.op === 'create') {
-    const { object: id, kind, props } = operation;
-    // Kind and properties come from the same operation.
-    return completeObject({
-      id,
-      kind,
-      props,
-      texts: {},
-      createdSeq: 0,
-      changedSeqs: {},
-    } as unknown as BoardObject);
-  }
+  if (operation.op === 'create') return createdObject(operation);
   if (operation.op !== 'set') return null;
   const before = earlier ?? document.get(operation.object);
   if (before === undefined) return null;
-  return { ...before, props: { ...before.props, ...operation.props } } as BoardObject;
+  return withSentProps(before, operation.props);
 }

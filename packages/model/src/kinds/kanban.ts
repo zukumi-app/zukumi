@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { type Id } from '../base.ts';
+import type { Id } from '../base.ts';
 import {
   baseDefaults,
   baseShape,
@@ -27,8 +27,8 @@ const schema = z.strictObject({ ...baseShape, height: lengthSchema });
 const collections = {
   columns: { entry: z.strictObject({ ...rankedShape, width: lengthSchema }), most: 20 },
 };
-const complete = withEntries(schema, collections) as z.ZodType<KanbanProps>;
-const stored = withStoredEntries(schema, collections) as z.ZodType<KanbanProps>;
+const complete: z.ZodType<KanbanProps> = withEntries(schema, collections);
+const stored: z.ZodType<KanbanProps> = withStoredEntries(schema, collections);
 
 /** Starting width of a new column and the space around every column. */
 export const kanbanColumn = { width: 264, gap: 12 } as const;
@@ -63,7 +63,7 @@ export function columnTitleField(column: Id): string {
 
 /** From left to right. */
 export function kanbanColumnsOf(props: KanbanProps): { id: Id; value: KanbanColumn }[] {
-  return entriesOf(props, 'columns') as { id: Id; value: KanbanColumn }[];
+  return entriesOf(props, 'columns');
 }
 
 /** Whether the field is the title of an entry that is there. */

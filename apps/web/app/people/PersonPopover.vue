@@ -47,7 +47,7 @@ function openNotifications(): void {
 </script>
 
 <template>
-  <UPopover :open="true" :reference="at" :content="content" @update:open="emit('close')">
+  <UPopover open :reference="at" :content="content" @update:open="emit('close')">
     <template #content
       ><PersonPanel @settings="openSettings" @notifications="openNotifications"
     /></template>

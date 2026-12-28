@@ -1,5 +1,6 @@
-import type { Id, LinkRight, Notification } from '@zukumi/model';
-import { computed, readonly, shallowRef, type ComputedRef, type Ref } from 'vue';
+import type { Id } from '@zukumi/model';
+import type { LinkRight, Notification } from '@zukumi/model/service';
+import { computed, shallowRef, type ComputedRef, type Ref } from 'vue';
 import { failureCode } from '../api/request';
 import { answerRequest } from '../access/routes';
 import * as routes from './routes';
@@ -10,40 +11,60 @@ export interface Notifications {
   readonly items: Readonly<Ref<readonly Notification[] | null>>;
   readonly hasMore: ComputedRef<boolean>;
   /** Loads the first page, later the next one. Fails with the error of the request. */
-  loadMore(): Promise<void>;
-  markAsRead(id: Id): Promise<void>;
+  readonly loadMore: () => Promise<void>;
+  readonly markAsRead: (id: Id) => Promise<void>;
   /** `null` declines. Tells whether the request was still open. Fails with any other error. */
-  answer(notification: Notification, right: LinkRight | null): Promise<boolean>;
+  readonly answer: (notification: Notification, right: LinkRight | null) => Promise<boolean>;
   /** Everything up to the newest one that is shown. */
-  markAllAsRead(): Promise<void>;
+  readonly markAllAsRead: () => Promise<void>;
+}
+
+/** Everybody who decides has a notification, so another one may have been faster. */
+async function wasOpen(request: Id, right: LinkRight | null): Promise<boolean> {
+  try {
+    await answerRequest(request, right);
+    return true;
+  } catch (error) {
+    if (failureCode(error) !== 'not_found') throw error;
+    return false;
+  }
+}
+
+function withoutRequest(items: readonly Notification[], answered: Id): readonly Notification[] {
+  return items.map((item) => {
+    const { request, ...others } = item;
+    return request === answered ? others : item;
+  });
 }
 
 export function useNotifications(): Notifications {
   const items = shallowRef<readonly Notification[] | null>(null);
   const next = shallowRef<string | null>(null);
 
-  function show(isRead: (notification: Notification) => boolean): void {
+  function show(ids: ReadonlySet<Id>, isRead: boolean): void {
     items.value = (items.value ?? []).map((item) =>
-      isRead(item) ? { ...item, isRead: true } : item,
+      ids.has(item.id) ? { ...item, isRead } : item,
     );
   }
 
-  /** Everybody who decides has a notification, so another one may have been faster. */
-  function settle(answered: Id): void {
-    items.value = (items.value ?? []).map((item) => {
-      const { request, ...others } = item;
-      return request === answered ? others : item;
-    });
+  /** Shows it at once, and takes back only this if it fails. */
+  async function read(ids: ReadonlySet<Id>, save: () => Promise<number>): Promise<void> {
+    show(ids, true);
+    try {
+      setUnread(await save());
+    } catch (error) {
+      show(ids, false);
+      throw error;
+    }
   }
 
   async function markAsRead(id: Id): Promise<void> {
     if (items.value?.find((item) => item.id === id)?.isRead !== false) return;
-    setUnread(await routes.markAsRead({ ids: [id] }));
-    show((item) => item.id === id);
+    await read(new Set([id]), () => routes.markAsRead({ ids: [id] }));
   }
 
   return {
-    items: readonly(items) as Notifications['items'],
+    items: computed(() => items.value),
     hasMore: computed(() => next.value !== null),
     loadMore: async () => {
       const page = await routes.loadNotifications(next.value);
@@ -55,22 +76,18 @@ export function useNotifications(): Notifications {
     markAsRead,
     answer: async ({ id, request }, right) => {
       if (request === undefined) return false;
-      let isOpen = true;
-      try {
-        await answerRequest(request, right);
-      } catch (error) {
-        if (failureCode(error) !== 'not_found') throw error;
-        isOpen = false;
-      }
-      settle(request);
-      await markAsRead(id);
+      const isOpen = await wasOpen(request, right);
+      items.value = withoutRequest(items.value ?? [], request);
+      // It would only stay marked as new, while the answer has arrived.
+      markAsRead(id).catch(() => undefined);
       return isOpen;
     },
     markAllAsRead: async () => {
-      const newest = items.value?.[0]?.at;
+      const shown = items.value ?? [];
+      const newest = shown[0]?.at;
       if (newest === undefined) return;
-      setUnread(await routes.markAsRead({ until: newest }));
-      show(() => true);
+      const unread = shown.filter(({ isRead }) => !isRead).map(({ id }) => id);
+      await read(new Set(unread), () => routes.markAsRead({ until: newest }));
     },
   };
 }

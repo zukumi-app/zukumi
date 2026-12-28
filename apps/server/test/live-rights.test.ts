@@ -3,11 +3,12 @@ import { request as openRequest } from 'node:http';
 import {
   can,
   clientMessageSchema,
-  type BoardView,
   type ClientMessage,
   type Id,
   type Presence,
+  without,
 } from '@zukumi/model';
+import type { BoardView } from '@zukumi/model/service';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { note, round, type Parts, type Place } from './support/board-requests.ts';
 import { newNote, transaction } from './support/changes.ts';
@@ -129,7 +130,7 @@ const messages: Readonly<Record<ClientMessage['type'], MessageCase | readonly Me
     {
       ...{ what: 'that protect a note', needs: 'full', prepare: note },
       works: (meeting) => {
-        const object = meeting.parts.object ?? '';
+        const object = meeting.parts['object'] ?? '';
         return isAccepted(meeting, { op: 'set', object, props: { protected: true } });
       },
     },
@@ -142,14 +143,14 @@ const messages: Readonly<Record<ClientMessage['type'], MessageCase | readonly Me
     {
       ...{ what: 'with an object being moved', needs: 'edit', prepare: note },
       works: async (meeting) => {
-        const moving = { objects: [meeting.parts.object ?? ''], dx: 900, dy: 0 };
+        const moving = { objects: [meeting.parts['object'] ?? ''], dx: 900, dy: 0 };
         return (await shownBy(meeting, { moving }))?.moving?.dx === 900;
       },
     },
     {
       ...{ what: 'with a text being written', needs: 'edit', prepare: note },
       works: async (meeting) => {
-        const writing = meeting.parts.object ?? '';
+        const writing = meeting.parts['object'] ?? '';
         return (await shownBy(meeting, { writing }))?.writing === writing;
       },
     },
@@ -195,7 +196,7 @@ const messages: Readonly<Record<ClientMessage['type'], MessageCase | readonly Me
   hidden_note: {
     ...{ needs: 'edit', notFor: ['visit'], prepare: round },
     works: async ({ asker, parts }) => {
-      const draft = hiddenNote(parts.round ?? '');
+      const draft = hiddenNote(parts['round'] ?? '');
       asker.send({ type: 'hidden_note', note: draft });
       const { results } = await asker.next('hidden_results');
       const isSaved = results[0]?.status === 'saved';
@@ -239,12 +240,12 @@ function refusalOf(client: Client, board: Id): Promise<unknown> {
       },
     });
     request.on('error', reject);
-    request.on('upgrade', (_response, socket) => {
+    request.on('upgrade', (...[, socket]) => {
       socket.destroy();
       reject(new Error('The connection was opened'));
     });
     request.on('response', (response) => {
-      const { 'x-request-id': _id, ...headers } = response.headers;
+      const headers = without(response.headers, 'x-request-id');
       response.resume();
       response.on('end', () => {
         resolve({ status: response.statusCode, headers });
@@ -266,7 +267,7 @@ it.each([
   ['ZUG-10 AK5', 'the administration before a reason', 'before'],
 ] as const)(
   '%s: with %s should refuse a connection as if there was no board',
-  async (_id, _case, standing) => {
+  async (...[, , standing]) => {
     const { place } = await club.placeFor(standing);
 
     const refusal = await refusalOf(place.asker, place.board);
@@ -278,7 +279,7 @@ it.each([
 
 it.each(everyMessage)(
   'ZUG-11 AK1: with each right should follow the table for %s',
-  async (_name, message) => {
+  async (...[, message]) => {
     const outcomes = [];
     for (const standing of withRights) {
       outcomes.push([standing, await worksFor(standing, message)]);
@@ -292,7 +293,7 @@ it.each(everyMessage)(
 
 it.each(everyMessage)(
   'ZUG-10 AK5: with the administration after a reason should follow the table for %s',
-  async (_name, message) => {
+  async (...[, message]) => {
     expect(await worksFor('visit', message)).toBe(isAllowed('visit', message));
   },
 );
@@ -302,7 +303,7 @@ it('ZUG-11 AK1: with the right to edit lost in the middle of a drag should show 
   const owner = await LiveConnection.join(place.owner, place.board);
   const asker = await LiveConnection.join(place.asker, place.board);
   const { connection } = await asker.next('welcome');
-  const object = parts.object ?? '';
+  const object = parts['object'] ?? '';
   const pointer = { x: 4, y: 2 };
   const moving = { objects: [object], dx: 900, dy: 0 };
   const presence = { pointer, selection: [object], writing: object, moving };

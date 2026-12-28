@@ -1,4 +1,5 @@
-import { mayExport, type BoardDetails, type Right } from '@zukumi/model';
+import { mayExport, type Right } from '@zukumi/model';
+import type { BoardDetails } from '@zukumi/model/service';
 
 /**
  * Whether somebody with this right is offered to take the contents along as a file. Never during a

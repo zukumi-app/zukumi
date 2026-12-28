@@ -1,4 +1,5 @@
-import type { BoardSummary, Id, Place, PlaceChoice } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { Place } from '@zukumi/model/service';
 
 /** Whether a board belongs to one person alone, and this is the one. */
 export function isOwnPlace(place: Place, person: Id | undefined): boolean {
@@ -10,24 +11,3 @@ export function isOwnPlace(place: Place, person: Id | undefined): boolean {
  * board of a team, it can still change its project.
  */
 export type MoveRange = 'everywhere' | 'projects';
-
-export function moveRange(
-  { place, right }: Pick<BoardSummary, 'place' | 'right'>,
-  { person, managesTeam }: { person: Id | undefined; managesTeam: boolean },
-): MoveRange | null {
-  if (right !== 'full') return null;
-  if (place.type === 'personal') return isOwnPlace(place, person) ? 'everywhere' : null;
-  return managesTeam ? 'everywhere' : 'projects';
-}
-
-export function choiceOf(place: Place): PlaceChoice {
-  return place.type === 'personal'
-    ? { type: 'personal' }
-    : { type: 'team', team: place.team.id, project: place.project?.id ?? null };
-}
-
-/** Equal places have equal keys. */
-export function placeKey(choice: PlaceChoice): string {
-  if (choice.type === 'personal') return 'personal';
-  return choice.project === null ? choice.team : `${choice.team}/${choice.project}`;
-}

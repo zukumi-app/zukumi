@@ -133,8 +133,8 @@ if (needsServer) {
     const mira = await signIn('mira');
     const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Laser'));
     await writeNotes(page, 'Aside');
-    await drawFrame(page, 200, 120, 'Welcome');
-    await drawFrame(page, 200, 420, 'Ideas');
+    await drawFrame(page, { x: 200, y: 120, title: 'Welcome' });
+    await drawFrame(page, { x: 200, y: 420, title: 'Ideas' });
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Workshop', exact: true }).click();
     await page.getByRole('button', { name: 'Start presentation' }).click();

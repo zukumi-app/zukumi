@@ -1,24 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createTimeUpSound } from './time-up-sound';
+import { FakeNode, started } from './test-support/fake-audio-node';
 
-const started = vi.fn<(at: number) => void>();
 const resume = vi.fn<() => Promise<void>>();
 const close = vi.fn<() => Promise<void>>();
 const created = vi.fn<() => void>();
 let state: AudioContextState;
-
-class FakeNode {
-  readonly gain = {
-    setValueAtTime: () => undefined,
-    linearRampToValueAtTime: () => undefined,
-    exponentialRampToValueAtTime: () => undefined,
-  };
-  readonly start = started;
-  readonly stop = () => undefined;
-  connect<T>(target: T): T {
-    return target;
-  }
-}
 
 class FakeContext {
   readonly currentTime = 7;

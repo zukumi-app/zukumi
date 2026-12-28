@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
 import { limits } from './limits.ts';
 import { testId } from './test-support/factories.ts';
+import type { AgendaStep } from './workshop.ts';
 import {
   agendaSchema,
   presenterNoteSchema,
   timerStartSchema,
   workshopPatchSchema,
-  type AgendaStep,
-} from './workshop.ts';
+} from './workshop-control.ts';
 
 function step(changes: Partial<AgendaStep> = {}): AgendaStep {
   return {

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { DemoPerson, Id, Role } from '@zukumi/model';
+import type { Id, Role } from '@zukumi/model';
+import type { DemoPerson } from '@zukumi/model/service';
 
 export const demoIssuer = 'demo';
 

@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
 import {
   accessAnswerSchema,
   accessInvitationSchema,
@@ -7,22 +8,28 @@ import {
   type AccessInvitation,
   type AccessRequestCreate,
   type AccessRequests as OpenRequests,
-  type Id,
   type InvitedPerson,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { idPipe, SchemaPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { AccessRequests } from './access-requests.ts';
 import { BoardInvitations } from './board-invitations.ts';
+import { Inject } from '../inject.ts';
 
 @Controller('api')
 @UseGuards(SessionGuard)
 export class RequestsController {
+  private readonly requests: AccessRequests;
+  private readonly invitations: BoardInvitations;
+
   constructor(
-    @Inject(AccessRequests) private readonly requests: AccessRequests,
-    @Inject(BoardInvitations) private readonly invitations: BoardInvitations,
-  ) {}
+    @Inject(AccessRequests) requests: AccessRequests,
+    @Inject(BoardInvitations) invitations: BoardInvitations,
+  ) {
+    this.requests = requests;
+    this.invitations = invitations;
+  }
 
   @Post('access-requests')
   @HttpCode(202)

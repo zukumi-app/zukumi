@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TimeChange } from '@zukumi/model';
+import type { TimeChange } from '@zukumi/model/service';
 import { announce } from '~/announce/announcer';
 import AppIcon from '~/look/AppIcon.vue';
 import StripBar from '~/look/StripBar.vue';
@@ -22,7 +22,7 @@ const { workshop, mayControl, isAudible, isCounting } = defineProps<{
   /** The round counts down for everybody. Its seconds take the place of the time. */
   isCounting: boolean;
 }>();
-defineSlots<{ round?(): unknown }>();
+defineSlots<{ round?: () => unknown }>();
 
 const text = useText();
 const formats = useFormats();
@@ -30,7 +30,7 @@ const controls = useId();
 
 const { state } = workshop;
 const strip = useStrip(workshop.state, workshop.clock, tell);
-const { isBusy, attempt } = useAttempt();
+const { isBusy, attempt, attemptBeside } = useAttempt();
 /** Shows a long brief in full, and where the strip is narrow also what acts on the time. */
 const isOpen = shallowRef(false);
 const brief = useTemplateRef<HTMLElement>('brief');
@@ -74,24 +74,24 @@ function tell(moment: Moment): void {
     if (moment === 'over' && isAudible) sound.play();
     return;
   }
-  switch (moment) {
-    case 'started': {
-      const time = spokenDuration(strip.value?.time?.rest ?? 0, formats.value);
-      announce(text('workshop.said.started', { time }));
-      break;
-    }
-    case 'one_minute':
-      announce(text('workshop.said.oneMinute'));
-      break;
-    case 'over':
-      announce(text('workshop.said.over'));
-      if (isAudible) sound.play();
-      break;
-  }
+  announce(wordsFor(moment));
+  if (moment === 'over' && isAudible) sound.play();
+}
+
+function wordsFor(moment: Moment): string {
+  if (moment === 'one_minute') return text('workshop.said.oneMinute');
+  if (moment === 'over') return text('workshop.said.over');
+  const time = spokenDuration(strip.value?.time?.rest ?? 0, formats.value);
+  return text('workshop.said.started', { time });
 }
 
 function change(what: TimeChange): void {
   void attempt(() => workshop.changeTime(what));
+}
+
+/** Every click counts, however fast they follow each other. */
+function extend(what: TimeChange): void {
+  void attemptBeside(() => workshop.changeTime(what));
 }
 
 function remove(): void {
@@ -124,7 +124,7 @@ onBeforeUnmount(() => {
         <div
           v-if="strip.brief"
           class="brief min-w-0 py-1.5"
-          :class="{ beside: hasControls && !$slots.round }"
+          :class="{ beside: hasControls && !$slots['round'] }"
         >
           <p
             ref="brief"
@@ -158,9 +158,9 @@ onBeforeUnmount(() => {
     </div>
     <!-- One line for both, so that a round takes two at most where there is room. -->
     <div
-      v-if="hasActs || $slots.round"
-      class="flex flex-wrap items-center justify-center gap-x-4"
-      :class="{ 'on-demand': hasOnlyControls && !$slots.round }"
+      v-if="hasActs || $slots['round']"
+      class="flex flex-wrap items-center justify-center gap-x-3"
+      :class="{ 'on-demand': hasOnlyControls && !$slots['round'] }"
     >
       <div
         v-if="hasActs"
@@ -177,6 +177,7 @@ onBeforeUnmount(() => {
           :is-hidden="strip.activity === 'hidden'"
           :is-busy="isBusy"
           @change="change"
+          @extend="extend"
           @remove="remove"
         />
       </div>

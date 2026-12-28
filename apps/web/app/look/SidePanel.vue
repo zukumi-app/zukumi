@@ -5,8 +5,9 @@ import { useReturnFocus } from './return-focus';
 /** Content beside the board, which stays usable. */
 const { title } = defineProps<{ title: string }>();
 const emit = defineEmits<{ close: [] }>();
+defineSlots<{ default?: () => unknown; top?: () => unknown }>();
 const panel = useTemplateRef<HTMLElement>('panel');
-const head = useTemplateRef<InstanceType<typeof PanelHead>>('head');
+const head = useTemplateRef<{ focusTitle: () => void }>('head');
 useReturnFocus(panel);
 
 defineExpose({

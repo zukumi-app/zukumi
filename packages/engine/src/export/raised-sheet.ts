@@ -2,7 +2,9 @@ import type { Id, Point, Rect } from '@zukumi/model';
 import { clamp } from '../geometry.ts';
 import { type Curl, curlOf } from '../kinds/curl.ts';
 import type { DrawItem, Matrix, PathCommand } from '../kinds/draw-item.ts';
-import { heightAt, lightAt, paperLook, sheetLook } from '../render/paper-look.ts';
+import { paperLook, sheetLook } from '../render/paper-look.ts';
+import { heightAt, lightAt } from '../render/paper-light.ts';
+import { range } from '../range.ts';
 
 type Sheet = Extract<DrawItem, { type: 'paper' }>;
 
@@ -35,7 +37,7 @@ export function raisedSheet(object: Id, matrix: Matrix, sheet: Sheet): RaisedShe
   const down = { x: matrix[1], y: matrix[3] };
   return {
     outline: outlineOf(sheet, curl),
-    light: Array.from({ length: LIGHT_STEPS }, (_, step) => {
+    light: range(LIGHT_STEPS).map((step) => {
       const at = step / (LIGHT_STEPS - 1);
       return { at, factor: lightAt(curl, 0.5, at, paperLook) };
     }),
@@ -48,11 +50,8 @@ export function raisedSheet(object: Id, matrix: Matrix, sheet: Sheet): RaisedShe
 /** One curve through both ends and the middle of the lower edge. */
 function outlineOf({ width, height, scale }: Sheet, curl: Curl): PathCommand[] {
   const radius = Math.min(sheetLook.radius * scale, width / 2);
-  const [left, middle, right] = [0, 0.5, 1].map((across) => height * raisedEnd(curl, across)) as [
-    number,
-    number,
-    number,
-  ];
+  const endAt = (across: number): number => height * raisedEnd(curl, across);
+  const [left, middle, right] = [endAt(0), endAt(0.5), endAt(1)];
   const control = 2 * middle - (left + right) / 2;
   const bottomAt = (across: number): number =>
     (1 - across) ** 2 * left + 2 * across * (1 - across) * control + across ** 2 * right;

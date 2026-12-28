@@ -4,37 +4,40 @@ import {
   Delete,
   Get,
   HttpCode,
-  Inject,
   Param,
   Post,
   Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
 import {
   voteChoiceSchema,
   voteStartSchema,
-  type Id,
   type OwnVotes,
   type Page,
   type VoteChoice,
   type VoteInfo,
   type VoteStart,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { cursorSchema } from '../http/cursor.ts';
-import { idPipe, SchemaPipe } from '../http/schema.pipe.ts';
+import { idPipe, idsPipe, SchemaPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { Ballots } from './ballots.ts';
 import { Votes } from './votes.ts';
+import { Inject } from '../inject.ts';
 
 @Controller('api/boards/:board/votes')
 @UseGuards(SessionGuard)
 export class VotesController {
-  constructor(
-    @Inject(Votes) private readonly votes: Votes,
-    @Inject(Ballots) private readonly ballots: Ballots,
-  ) {}
+  private readonly votes: Votes;
+  private readonly ballots: Ballots;
+
+  constructor(@Inject(Votes) votes: Votes, @Inject(Ballots) ballots: Ballots) {
+    this.votes = votes;
+    this.ballots = ballots;
+  }
 
   @Get()
   list(
@@ -76,12 +79,11 @@ export class VotesController {
   @Put(':vote/choices/:object')
   choose(
     @CurrentSession() session: Session,
-    @Param('board', idPipe) board: Id,
-    @Param('vote', idPipe) vote: Id,
-    @Param('object', idPipe) object: Id,
+    @Param(idsPipe('board', 'vote', 'object'))
+    { board, vote, object }: Record<'board' | 'vote' | 'object', Id>,
     @Body(new SchemaPipe(voteChoiceSchema)) { votes }: VoteChoice,
   ): Promise<OwnVotes> {
-    return this.ballots.choose(board, vote, session, object, votes);
+    return this.ballots.choose(board, vote, session, { object, votes });
   }
 
   @Put(':vote/done')

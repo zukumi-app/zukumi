@@ -37,39 +37,13 @@ const sentTo = (api: MockApi, method: string, path: RegExp) =>
     .filter((request) => request.method === method && path.test(request.path))
     .map(({ body }) => body);
 
-/** What the server would answer on all of these pages. */
-function answerAll(api: MockApi): void {
+function answerOrganization(api: MockApi): void {
   const people = [
     { person: aylin, role: 'member' },
     { person: jonas, role: 'admin' },
     { person: mira, role: 'owner' },
   ];
   api
-    .boards(board(1, { name: 'Tool wall' }), board(2))
-    .on('GET /api/trash', () => ({
-      body: {
-        items: [
-          {
-            id: board(3).id,
-            name: 'Old plan',
-            place: personalPlace(mira),
-            trashedAt: '2026-12-20T10:00:00.000Z',
-            deletionAt: '2027-01-19T10:00:00.000Z',
-            isErasing: false,
-          },
-        ],
-        next: null,
-      },
-    }))
-    .on('GET /api/boards/*/access', () => ({
-      body: accessList({ person: persons.jonas, right: 'edit' }),
-    }))
-    .on('POST /api/boards/*/invitations', () => ({ body: { person: aylin, right: 'edit' } }))
-    .on('GET /api/boards/*', () => ({ body: detailsOf(board(1, { name: 'Tool wall' })) }))
-    .on('PATCH /api/boards/*', ({ body }) => ({ body: detailsOf(board(1, body)) }))
-    .on('GET /api/teams', () => ({ body: { teams: [team] } }))
-    .on('GET /api/teams/*', () => ({ body: team }))
-    .on('GET /api/teams/*/projects', () => ({ body: { projects: [] } }))
     .on('GET /api/organization/accounts', () => ({
       body: {
         items: people.map((each) => ({
@@ -90,6 +64,37 @@ function answerAll(api: MockApi): void {
         linksOnOtherBoards: 0,
       },
     }));
+}
+
+/** What the server would answer on all of these pages. */
+function answerAll(api: MockApi): void {
+  api
+    .boards(board(1, { name: 'Tool wall' }), board(2))
+    .on('GET /api/trash', () => ({
+      body: {
+        items: [
+          {
+            id: board(3)['id'],
+            name: 'Old plan',
+            place: personalPlace(mira),
+            trashedAt: '2026-12-20T10:00:00.000Z',
+            deletionAt: '2027-01-19T10:00:00.000Z',
+            isErasing: false,
+          },
+        ],
+        next: null,
+      },
+    }))
+    .on('GET /api/boards/*/access', () => ({
+      body: accessList({ person: persons.jonas, right: 'edit' }),
+    }))
+    .on('POST /api/boards/*/invitations', () => ({ body: { person: aylin, right: 'edit' } }))
+    .on('GET /api/boards/*', () => ({ body: detailsOf(board(1, { name: 'Tool wall' })) }))
+    .on('PATCH /api/boards/*', ({ body }) => ({ body: detailsOf(board(1, body)) }))
+    .on('GET /api/teams', () => ({ body: { teams: [team] } }))
+    .on('GET /api/teams/*', () => ({ body: team }))
+    .on('GET /api/teams/*/projects', () => ({ body: { projects: [] } }));
+  answerOrganization(api);
 }
 
 async function openMenu(page: Page): Promise<void> {
