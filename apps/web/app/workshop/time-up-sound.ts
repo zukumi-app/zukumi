@@ -8,9 +8,9 @@ const volume = 0.18;
 
 export interface TimeUpSound {
   /** Browsers stay silent until the person has clicked or typed once. */
-  unlock(): void;
-  play(): void;
-  close(): void;
+  unlock: () => void;
+  play: () => void;
+  close: () => void;
 }
 
 export function createTimeUpSound(): TimeUpSound {
@@ -24,7 +24,9 @@ export function createTimeUpSound(): TimeUpSound {
   }
 
   return {
-    unlock: wake,
+    unlock: () => {
+      wake();
+    },
     play: () => {
       const audio = wake();
       for (const { frequency, start } of tones) {

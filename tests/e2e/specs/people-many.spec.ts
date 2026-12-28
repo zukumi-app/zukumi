@@ -1,5 +1,6 @@
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import {
+  askWhoTakesCare,
   clickObject,
   drawFrame,
   objectOn,
@@ -40,10 +41,7 @@ async function openCrowded(
 
 async function openRow(page: Page): Promise<void> {
   await clickObject(page, /: Paint\b/);
-  await page
-    .getByRole('toolbar', { name: 'Selected objects' })
-    .getByRole('button', { name: 'Assigned to' })
-    .click();
+  await askWhoTakesCare(page);
   await expect(row(page)).toBeVisible();
 }
 
@@ -119,7 +117,7 @@ if (needsServer) {
     await expect(writingField(page)).toBeFocused();
     await page.keyboard.type('Brush');
     await page.keyboard.press('Escape');
-    await drawFrame(page, 200, 420, 'Kitchen');
+    await drawFrame(page, { x: 200, y: 420, title: 'Kitchen' });
     await page.keyboard.press('Escape');
     await page.keyboard.press('r');
     await page.mouse.click(700, 520);
@@ -139,12 +137,7 @@ if (needsServer) {
         .toBe(count * 2);
     }
     await page.keyboard.press('ControlOrMeta+a');
-    const open = (): Promise<void> =>
-      page
-        .getByRole('toolbar', { name: 'Selected objects' })
-        .getByRole('button', { name: 'Assigned to' })
-        .click();
-    await open();
+    await askWhoTakesCare(page);
 
     await row(page).getByRole('button', { name: 'Me, Mira Sandhoff' }).click();
 
@@ -154,7 +147,7 @@ if (needsServer) {
     await page.keyboard.press('ControlOrMeta+Shift+z');
     await expect(givenTo(page, 'Mira Sandhoff')).toHaveCount(24);
     await page.keyboard.press('ControlOrMeta+a');
-    await open();
+    await askWhoTakesCare(page);
     await row(page).getByRole('button', { name: 'Nobody' }).click();
     await expect(givenTo(page, 'Mira Sandhoff')).toHaveCount(0);
   });

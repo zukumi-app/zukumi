@@ -1,30 +1,29 @@
+import type { Me } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, type EffectScope } from 'vue';
 import { dismissNotice, dismissNotices, notices } from '../notice/notices';
 import { setAnonymousNotes } from '../rounds/anonymous-writing';
+import type * as Renew from './renew';
 import { signInBeside } from './renew';
-import { currentMe, refreshSessionEnd } from './session';
+import { refreshSessionEnd } from './session';
+import { signedIn, somebody } from './test-support';
 import { useSessionWarning } from './use-session-warning';
 
-vi.mock('./session', async () => {
-  const { shallowRef } = await import('vue');
-  return { currentMe: shallowRef(null), refreshSessionEnd: vi.fn(async () => undefined) };
+vi.mock(import('./session'), async () => {
+  const { signedIn: currentMe } = await import('./test-support');
+  return { currentMe, refreshSessionEnd: vi.fn(() => Promise.resolve()) };
 });
-vi.mock('./renew', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./renew')>()),
+vi.mock(import('./renew'), async (importOriginal) => ({
+  ...(await importOriginal<typeof Renew>()),
   signInBeside: vi.fn(() => () => undefined),
 }));
 
 const minute = 60_000;
 const start = Date.UTC(2026, 11, 26, 9);
-const me = (role: string, minutes = 60) => ({
-  person: { id: 'pia' },
-  role,
-  sessionExpiresAt: new Date(start + minutes * minute).toISOString(),
-});
-const signedIn = currentMe as unknown as { value: ReturnType<typeof me> | null };
-const translate = vi.fn((key: string, _named?: { time: string }) => key);
-const texts = () => notices.value.map(({ text }) => text);
+const me = (role: Me['role'], minutes = 60): Me =>
+  somebody('pia', { role, sessionExpiresAt: new Date(start + minutes * minute).toISOString() });
+const translate = vi.fn<(key: string, named?: { time: string }) => string>((key) => key);
+const texts = (): string[] => notices.value.map(({ text }) => text);
 let scope: EffectScope;
 
 beforeEach(() => {
@@ -56,11 +55,11 @@ it('ZUG-03 AK1: with ten minutes left should warn and leave the warning until so
 });
 
 it('ZUG-03 AK1: with the warning shown should name the time of day, which stays true', () => {
+  const timeOfDay: unknown = expect.stringMatching(/^\d\d:\d\d$/);
+
   vi.advanceTimersByTime(50 * minute);
 
-  expect(translate).toHaveBeenCalledWith('ended.soon', {
-    time: expect.stringMatching(/^\d\d:\d\d$/),
-  });
+  expect(translate).toHaveBeenCalledWith('ended.soon', { time: timeOfDay });
 });
 
 it('ZUG-03 AK1: with the board left meanwhile should still show the warning on the next page', () => {

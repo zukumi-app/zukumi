@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { compose, project } from '../stack.ts';
+import { isRecord, isText, listOf, parseJson } from '../../../scripts/json.ts';
 
 const mark = 'next-';
 
@@ -86,15 +87,19 @@ interface Container {
   readonly Image: string;
 }
 
+const isContainer = (value: unknown): value is Container =>
+  isRecord(value) && isText(value['Image']) && isRecord(value['State']);
+
 /** Containers of a service, also those that have ended. */
-function containersOf(service: string): Container[] {
+function containersOf(service: string): readonly Container[] {
   const filters = [`project=${project}`, `service=${service}`].flatMap((label) => [
     '--filter',
     `label=com.docker.compose.${label}`,
   ]);
   const listed = execFileSync('docker', ['ps', '--all', '--quiet', ...filters]).toString();
   const ids = listed.split(/\s+/).filter((id) => id !== '');
-  return JSON.parse(execFileSync('docker', ['inspect', ...ids]).toString()) as Container[];
+  const described = execFileSync('docker', ['inspect', ...ids]).toString();
+  return parseJson(described, listOf(isContainer), 'What Docker says');
 }
 
 /** Whether the setup has run once more after the last old server was gone. */

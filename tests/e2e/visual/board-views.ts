@@ -5,6 +5,7 @@ import { preferences } from '../mock-api.ts';
 import { ownPreferences } from '../preferences.ts';
 import { createBoard } from '../real-server.ts';
 import type { Look } from './picture.ts';
+import { messageIn } from '../answers.ts';
 
 export const boardViews = {
   'board-empty': async (page) => {
@@ -36,9 +37,9 @@ async function readEverything(page: Page): Promise<void> {
   );
   await page.routeWebSocket('**/live', (socket) => {
     socket.connectToServer().onMessage((data) => {
-      const message = JSON.parse(data.toString()) as { type: string };
+      const message = messageIn(data);
       // The page waits for this message before it loads the comments.
-      const isCount = message.type === 'notified';
+      const isCount = message['type'] === 'notified';
       socket.send(isCount ? JSON.stringify({ ...message, unread: 0 }) : data);
     });
   });

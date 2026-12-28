@@ -8,8 +8,8 @@ vi.mock('../connection/kept-work');
 vi.mock('./other-tabs');
 
 const history = 'zukumi-history/pia/board';
-const end = vi.fn(async () => true);
-const closeBoard = vi.fn(async () => undefined);
+const end = vi.fn(() => Promise.resolve(true));
+const closeBoard = vi.fn(() => Promise.resolve());
 
 function storageWith(entries: Record<string, string>): Record<string, unknown> {
   const storage: Record<string, unknown> = { ...entries };
@@ -42,13 +42,14 @@ it('ZUG-06 AK9, ZUG-03 AK1: with a board that writes until it closes should leav
   const storage = storageWith({ [history]: 'steps' });
   vi.stubGlobal('sessionStorage', storage);
   let queue = ['a change'];
-  vi.mocked(forgetPerson).mockImplementation(async () => {
+  vi.mocked(forgetPerson).mockImplementation(() => {
     queue = [];
-    return true;
+    return Promise.resolve(true);
   });
-  closeBoard.mockImplementation(async () => {
+  closeBoard.mockImplementation(() => {
     storage[history] = 'last steps';
     queue.push('the last change');
+    return Promise.resolve();
   });
 
   await leaveAndForget('pia', end, closeBoard);
@@ -71,11 +72,11 @@ it('ZUG-06 AK9, ZUG-03 AK1: with a next page that does not load should have forg
 
 it('ZUG-03 AK1: with a next page that does not load should have emptied the memory of the tab already', async () => {
   vi.stubGlobal('sessionStorage', storageWith({}));
-  const forget = vi.fn();
+  const forget = vi.fn<() => void>();
   const stop = whenPersonLeaves(forget);
-  closeBoard.mockImplementation(async () => {
+  closeBoard.mockImplementation(() => {
     expect(forget).toHaveBeenCalledOnce();
-    throw new Error('missing page');
+    return Promise.reject(new Error('missing page'));
   });
 
   await expect(leaveAndForget('pia', end, closeBoard)).rejects.toThrow('missing page');
@@ -87,8 +88,9 @@ it('ZUG-03 AK1: with a board that remembers habits until it closes should leave 
   const device = storageWith({ 'zukumi-palette': 'last used', 'zukumi-scheme': 'dark' });
   vi.stubGlobal('localStorage', device);
   vi.stubGlobal('sessionStorage', storageWith({}));
-  closeBoard.mockImplementation(async () => {
+  closeBoard.mockImplementation(() => {
     device['zukumi-seen-vote'] = 'vote';
+    return Promise.resolve();
   });
 
   await leaveAndForget('pia', end, closeBoard);
@@ -146,4 +148,20 @@ it('ZUG-03 AK1: with the session going on should tell the other tabs nothing', a
   await expect(leaveAndForget('pia', end, closeBoard)).rejects.toThrow('offline');
 
   expect(tellOtherTabs).not.toHaveBeenCalled();
+});
+
+it('ZUG-03 AK1: with a storage that never answers should close the board at once and say that something may be left', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('sessionStorage', storageWith({}));
+  end.mockResolvedValue(true);
+  vi.mocked(forgetPerson).mockReturnValue(Promise.withResolvers<never>().promise);
+
+  const leaving = leaveAndForget('pia', end, closeBoard);
+  await vi.advanceTimersByTimeAsync(0);
+  const closed = closeBoard.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(2_000);
+  vi.useRealTimers();
+
+  expect(closed).toBe(1);
+  expect(await leaving).toEqual({ answer: true, isForgotten: false });
 });

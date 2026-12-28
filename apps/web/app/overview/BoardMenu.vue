@@ -30,7 +30,7 @@ function returnFocus(event: Event): void {
 
 <template>
   <UDropdownMenu
-    :open="true"
+    open
     :modal="false"
     :items="items"
     :content="{ reference: at, align: 'end', onCloseAutoFocus: returnFocus }"

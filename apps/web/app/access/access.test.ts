@@ -1,4 +1,4 @@
-import type { PersonRef } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import {
   isFinal,

@@ -1,9 +1,10 @@
 import type { Point } from '@zukumi/model';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { PathCommand } from '../kinds/draw-item.ts';
 import { ellipsePath } from '../kinds/paths.ts';
 import { pathMesh, type MeshOptions, type MeshPiece } from './path-mesh.ts';
+import { range } from '../range.ts';
 
 const seed = 20_261_223;
 
@@ -65,7 +66,7 @@ function shade({ form, numbers, width, period, phase }: MeshPiece, place: Point)
   const length = Math.hypot(bx - ax, by - ay);
   const along = { x: (bx - ax) / length, y: (by - ay) / length };
   const left = { x: along.y, y: -along.x };
-  const reach = Math.max(width, width === 0 ? 0 : 1) / 2 + 1;
+  const reach = reachOf(width);
   const outwards = (at: Point, inner: Point): Point => {
     const share = reach / ((at.x - inner.x) * left.x + (at.y - inner.y) * left.y);
     return { x: at.x + (at.x - inner.x) * share, y: at.y + (at.y - inner.y) * share };
@@ -88,7 +89,7 @@ function shade({ form, numbers, width, period, phase }: MeshPiece, place: Point)
   const across = (place.x - ax) * left.x + (place.y - ay) * left.y;
   const onEdge = Math.min(length, Math.max(0, way));
   const distance = Math.hypot(way - onEdge, across);
-  const dash = Math.abs(((phase + onEdge / Math.abs(period || 1)) % 1) - 0.5) * Math.abs(period);
+  const dash = Math.abs(((phase + onEdge / patternOf(period)) % 1) - 0.5) * Math.abs(period);
   const solid = coverage(distance - Math.max(width, 1) / 2) * Math.min(width, 1);
   const line = period > 0 ? Math.min(solid, coverage(dash - 0.3 * period)) : solid;
   const dotted = coverage(Math.hypot(dash, distance) - Math.max(width, 1) / 2);
@@ -96,6 +97,16 @@ function shade({ form, numbers, width, period, phase }: MeshPiece, place: Point)
     line: period < 0 ? dotted : line,
     fill: form === 'rim' ? coverage(Math.sign(across) * distance) : 0,
   };
+}
+
+/** Up to where a line of this width can leave a trace. */
+function reachOf(width: number): number {
+  return Math.max(width, width === 0 ? 0 : 1) / 2 + 1;
+}
+
+/** Length of a dash together with its gap, any for a line without them. */
+function patternOf(period: number): number {
+  return period === 0 ? 1 : Math.abs(period);
 }
 
 function coverage(distance: number): number {
@@ -137,104 +148,102 @@ const anyPlace = fc
   .tuple(fc.integer({ min: -200, max: 2_200 }), fc.integer({ min: -200, max: 2_200 }))
   .map(([x, y]) => ({ x: x / 10 + 0.0137, y: y / 10 + 0.0271 }));
 
-describe('areas', () => {
-  it('OBJ-03: with any area should draw every place exactly once', () => {
-    fc.assert(
-      fc.property(anyArea, anyPlace, (path, place) => {
-        const shades = shadesAt(pathMesh(path, options()), place);
-        const distance = distanceTo(path, place);
-        fc.pre(distance < 2 || distance > 6);
-        expect(shades).toHaveLength(distance < 2 ? 1 : 0);
-      }),
-      { seed, numRuns: 500 },
-    );
-  });
+it('OBJ-03: with any area should draw every place exactly once', async () => {
+  await fc.assert(
+    fc.property(anyArea, anyPlace, (path, place) => {
+      const shades = shadesAt(pathMesh(path, options()), place);
+      const distance = distanceTo(path, place);
+      fc.pre(distance < 2 || distance > 6);
+      expect(shades).toHaveLength(distance < 2 ? 1 : 0);
+    }),
+    { seed, numRuns: 500 },
+  );
+});
 
-  it('OBJ-03: with any area should give line and fill their exact width', () => {
-    fc.assert(
-      fc.property(anyArea, anyPlace, fc.integer({ min: 0, max: 8 }), (path, place, width) => {
-        const stroke = { width, style: 'solid' } as const;
-        const shades = shadesAt(pathMesh(path, options({ stroke })), place);
-        const distance = distanceTo(path, place);
-        const expected = {
-          line: coverage(Math.abs(distance) - Math.max(width, 1) / 2) * Math.min(width, 1),
-          fill: coverage(distance),
-        };
-        const shown = shades[0] ?? { line: 0, fill: 0 };
-        expect(shown.line).toBeCloseTo(expected.line, 5);
-        expect(shown.fill).toBeCloseTo(expected.fill, 5);
-      }),
-      { seed, numRuns: 500 },
-    );
-  });
+it('OBJ-03: with any area should give line and fill their exact width', async () => {
+  await fc.assert(
+    fc.property(anyArea, anyPlace, fc.integer({ min: 0, max: 8 }), (path, place, width) => {
+      const stroke = { width, style: 'solid' } as const;
+      const shades = shadesAt(pathMesh(path, options({ stroke })), place);
+      const distance = distanceTo(path, place);
+      const expected = {
+        line: coverage(Math.abs(distance) - Math.max(width, 1) / 2) * Math.min(width, 1),
+        fill: coverage(distance),
+      };
+      const shown = shades[0] ?? { line: 0, fill: 0 };
+      expect(shown.line).toBeCloseTo(expected.line, 5);
+      expect(shown.fill).toBeCloseTo(expected.fill, 5);
+    }),
+    { seed, numRuns: 500 },
+  );
+});
 
-  it.each([
-    ['star', star, 11_166],
-    ['speech bubble', bubble, 17_369],
-    ['ellipse', ellipsePath({ x: 0, y: 0, width: 180, height: 120 }), 16_965],
-  ])('OBJ-03: with a %s should leave no hole and no overlap', (_name, path, area) => {
-    const pieces = pathMesh(path, options());
-    const places = Array.from({ length: 10_000 }, (_, index) => ({
-      x: (index % 100) * 2 + 0.0137,
-      y: Math.floor(index / 100) * 2 + 0.0271,
-    }));
+it.each([
+  ['star', star, 11_166],
+  ['speech bubble', bubble, 17_369],
+  ['ellipse', ellipsePath({ x: 0, y: 0, width: 180, height: 120 }), 16_965],
+])('OBJ-03: with a %s should leave no hole and no overlap', (...[, path, area]) => {
+  const pieces = pathMesh(path, options());
+  const places = range(10_000).map((index) => ({
+    x: (index % 100) * 2 + 0.0137,
+    y: Math.floor(index / 100) * 2 + 0.0271,
+  }));
 
-    const shades = places.map((place) => shadesAt(pieces, place));
+  const shades = places.map((place) => shadesAt(pieces, place));
 
-    const filled = shades.flat().reduce((sum, { fill }) => sum + fill * 4, 0);
-    expect(Math.max(...shades.map(({ length }) => length))).toBe(1);
-    expect(filled / area).toBeCloseTo(1, 1);
-  });
+  const filled = shades.flat().reduce((sum, { fill }) => sum + fill * 4, 0);
+  expect(Math.max(...shades.map(({ length }) => length))).toBe(1);
+  expect(filled / area).toBeCloseTo(1, 1);
+});
 
-  it('OBJ-03: with a notch almost through the area should keep the pieces apart', () => {
-    const notch = polygon([0, 0], [90, 0], [100, 90], [110, 0], [200, 0], [200, 100], [0, 100]);
-    const places = Array.from({ length: 2_000 }, (_, index) => ({
-      x: 80 + (index % 80) / 2 + 0.0137,
-      y: 88 + Math.floor(index / 80) / 2 + 0.0271,
-    }));
+it('OBJ-03: with a notch almost through the area should keep the pieces apart', () => {
+  const notch = polygon([0, 0], [90, 0], [100, 90], [110, 0], [200, 0], [200, 100], [0, 100]);
+  const places = range(2_000).map((index) => ({
+    x: 80 + (index % 80) / 2 + 0.0137,
+    y: 88 + Math.floor(index / 80) / 2 + 0.0271,
+  }));
 
-    const pieces = pathMesh(notch, options({ stroke: { width: 1, style: 'solid' } }));
+  const pieces = pathMesh(notch, options({ stroke: { width: 1, style: 'solid' } }));
 
-    const counts = places.map((place) => shadesAt(pieces, place).length);
-    expect(Math.max(...counts)).toBe(1);
-  });
+  const counts = places.map((place) => shadesAt(pieces, place).length);
+  expect(Math.max(...counts)).toBe(1);
+});
 
-  it('OBJ-03: with points in the other direction should draw the same area', () => {
-    const reversed = polygon([0, 100], [100, 100], [100, 0], [0, 0]);
+it('OBJ-03: with points in the other direction should draw the same area', () => {
+  const reversed = polygon([0, 100], [100, 100], [100, 0], [0, 0]);
 
-    const place = { x: 0.7, y: 50.3 };
+  const place = { x: 0.7, y: 50.3 };
 
-    expect(shadesAt(pathMesh(reversed, options()), place)).toEqual(
-      shadesAt(pathMesh(square, options()), place),
-    );
-  });
+  expect(shadesAt(pathMesh(reversed, options()), place)).toEqual(
+    shadesAt(pathMesh(square, options()), place),
+  );
+});
 
-  it('OBJ-03: with a line wider than the narrowest part should still show all of it', () => {
-    const narrow = polygon([0, 0], [100, 0], [100, 10], [0, 10]);
-    const wide = { width: 12, style: 'solid' } as const;
+it('OBJ-03: with a line wider than the narrowest part should still show all of it', () => {
+  const narrow = polygon([0, 0], [100, 0], [100, 10], [0, 10]);
+  const wide = { width: 12, style: 'solid' } as const;
 
-    const shades = shadesAt(pathMesh(narrow, options({ stroke: wide })), { x: 50.3, y: 5.1 });
+  const shades = shadesAt(pathMesh(narrow, options({ stroke: wide })), { x: 50.3, y: 5.1 });
 
-    expect(Math.max(...shades.map(({ line }) => line))).toBe(1);
-  });
+  expect(Math.max(...shades.map(({ line }) => line))).toBe(1);
+});
 
-  it('OBJ-03: with an inner line should draw it above the area', () => {
-    const process: PathCommand[] = [...square, ['M', 10, 0], ['L', 10, 100]];
+it('OBJ-03: with an inner line should draw it above the area', () => {
+  const process: PathCommand[] = [...square, ['M', 10, 0], ['L', 10, 100]];
 
-    const pieces = pathMesh(process, options());
+  const pieces = pathMesh(process, options());
 
-    expect(pieces.at(-1)).toMatchObject({ form: 'line', numbers: [10, 0, 10, 100, 0, 0, 0, 0] });
-  });
+  expect(pieces.at(-1)).toMatchObject({ form: 'line', numbers: [10, 0, 10, 100, 0, 0, 0, 0] });
+});
 
-  it('OBJ-03: without fill should leave the inside empty', () => {
-    const pieces = pathMesh(square, options({ isFilled: false }));
+it('OBJ-03: without fill should leave the inside empty', () => {
+  const pieces = pathMesh(square, options({ isFilled: false }));
 
-    expect(shadesAt(pieces, { x: 50.3, y: 40.1 })).toEqual([]);
-  });
+  expect(shadesAt(pieces, { x: 50.3, y: 40.1 })).toEqual([]);
+});
 
-  it('OBJ-03: without fill and line should need no pieces', () => {
-    expect(pathMesh(square, options({ isFilled: false, stroke: null }))).toEqual([]);
-  });
+it('OBJ-03: without fill and line should need no pieces', () => {
+  expect(pathMesh(square, options({ isFilled: false, stroke: null }))).toEqual([]);
 });
 
 describe('dashes', () => {
@@ -287,94 +296,90 @@ describe('dashes', () => {
   });
 });
 
-describe('lines', () => {
-  const corner: PathCommand[] = [
+const corner: PathCommand[] = [
+  ['M', 0, 0],
+  ['L', 90, 0],
+  ['C', 95.5, 0, 100, 4.5, 100, 10],
+  ['L', 100, 100],
+];
+
+it('OBJ-04 AK1: with a round corner should keep its width all along', () => {
+  const pieces = pathMesh(corner, options({ stroke: { width: 6, style: 'solid' } }));
+  // Rays from the middle of the corner across the line.
+  const widths = range(30).map((step) => {
+    const angle = ((step + 0.37) / 30) * (Math.PI / 2);
+    const ray = range(200).map((index) => {
+      const radius = 4 + index * 0.06;
+      const place = { x: 90 + radius * Math.sin(angle), y: 10 - radius * Math.cos(angle) };
+      return shadesAt(pieces, place).reduce((sum, { line }) => sum + line, 0) * 0.06;
+    });
+    return ray.reduce((sum, share) => sum + share, 0);
+  });
+
+  expect(Math.min(...widths)).toBeGreaterThan(5.8);
+  expect(Math.max(...widths)).toBeLessThan(6.2);
+});
+
+it('OBJ-04 AK1: with a curve with one control point should run through its middle', () => {
+  const pieces = pathMesh(
+    [
+      ['M', 0, 0],
+      ['Q', 50, 100, 100, 0],
+    ],
+    options(),
+  );
+
+  // Halfway a curve lies halfway between its control point and the line between its ends.
+  const [onCurve, atControl] = [50, 100].map((y) => shadesAt(pieces, { x: 50.1, y: y + 0.1 }));
+  expect(onCurve?.map(({ line }) => line)).toEqual([1]);
+  expect(atControl).toEqual([]);
+});
+
+it('OBJ-04 AK5: with an open end should be round', () => {
+  const pieces = pathMesh(corner, options({ stroke: { width: 10, style: 'solid' } }));
+
+  const [before, diagonal] = [
+    { x: -4.1, y: 0.1 },
+    { x: -4.1, y: 4.1 },
+  ].map((place) => shadesAt(pieces, place)[0]?.line);
+
+  expect([before, diagonal]).toEqual([1, 0]);
+});
+
+it('with a line back to where it came from should end round instead of far away', () => {
+  const back: PathCommand[] = [
     ['M', 0, 0],
-    ['L', 90, 0],
-    ['C', 95.5, 0, 100, 4.5, 100, 10],
-    ['L', 100, 100],
+    ['L', 100, 0],
+    ['L', 0, 0],
   ];
 
-  it('OBJ-04 AK1: with a round corner should keep its width all along', () => {
-    const pieces = pathMesh(corner, options({ stroke: { width: 6, style: 'solid' } }));
-    // Rays from the middle of the corner across the line.
-    const widths = Array.from({ length: 30 }, (_, step) => {
-      const angle = ((step + 0.37) / 30) * (Math.PI / 2);
-      const ray = Array.from({ length: 200 }, (_unused, index) => {
-        const radius = 4 + index * 0.06;
-        const place = { x: 90 + radius * Math.sin(angle), y: 10 - radius * Math.cos(angle) };
-        return shadesAt(pieces, place).reduce((sum, { line }) => sum + line, 0) * 0.06;
-      });
-      return ray.reduce((sum, share) => sum + share, 0);
-    });
+  const pieces = pathMesh(back, options());
 
-    expect(Math.min(...widths)).toBeGreaterThan(5.8);
-    expect(Math.max(...widths)).toBeLessThan(6.2);
-  });
+  expect(pieces.map(({ numbers }) => numbers.slice(4))).toEqual([
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+  ]);
+});
 
-  it('OBJ-04 AK1: with a curve with one control point should run through its middle', () => {
-    const pieces = pathMesh(
+it('with a finer tolerance should cut curves into more pieces', () => {
+  const counts = [1, 0.1, 0.01].map((tolerance) => pathMesh(corner, options({ tolerance })).length);
+
+  expect(counts).toEqual(counts.toSorted((a, b) => a - b));
+  expect(new Set(counts).size).toBe(3);
+});
+
+it('with a path that is only a point should need no pieces', () => {
+  expect(
+    pathMesh(
       [
-        ['M', 0, 0],
-        ['Q', 50, 100, 100, 0],
+        ['M', 5, 5],
+        ['L', 5, 5],
       ],
       options(),
-    );
+    ),
+  ).toEqual([]);
+});
 
-    // Halfway a curve lies halfway between its control point and the line between its ends.
-    const [onCurve, atControl] = [50, 100].map((y) => shadesAt(pieces, { x: 50.1, y: y + 0.1 }));
-    expect(onCurve?.map(({ line }) => line)).toEqual([1]);
-    expect(atControl).toEqual([]);
-  });
-
-  it('OBJ-04 AK5: with an open end should be round', () => {
-    const pieces = pathMesh(corner, options({ stroke: { width: 10, style: 'solid' } }));
-
-    const [before, diagonal] = [
-      { x: -4.1, y: 0.1 },
-      { x: -4.1, y: 4.1 },
-    ].map((place) => shadesAt(pieces, place)[0]?.line);
-
-    expect([before, diagonal]).toEqual([1, 0]);
-  });
-
-  it('with a line back to where it came from should end round instead of far away', () => {
-    const back: PathCommand[] = [
-      ['M', 0, 0],
-      ['L', 100, 0],
-      ['L', 0, 0],
-    ];
-
-    const pieces = pathMesh(back, options());
-
-    expect(pieces.map(({ numbers }) => numbers.slice(4))).toEqual([
-      [0, 0, 0, 0],
-      [0, 0, 0, 0],
-    ]);
-  });
-
-  it('with a finer tolerance should cut curves into more pieces', () => {
-    const counts = [1, 0.1, 0.01].map(
-      (tolerance) => pathMesh(corner, options({ tolerance })).length,
-    );
-
-    expect(counts).toEqual(counts.toSorted((a, b) => a - b));
-    expect(new Set(counts).size).toBe(3);
-  });
-
-  it('with a path that is only a point should need no pieces', () => {
-    expect(
-      pathMesh(
-        [
-          ['M', 5, 5],
-          ['L', 5, 5],
-        ],
-        options(),
-      ),
-    ).toEqual([]);
-  });
-
-  it('with a path without a beginning should throw', () => {
-    expect(() => pathMesh([['L', 5, 5]], options())).toThrow('begins');
-  });
+it('with a path without a beginning should throw', () => {
+  expect(() => pathMesh([['L', 5, 5]], options())).toThrow('begins');
 });

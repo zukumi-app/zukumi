@@ -1,16 +1,21 @@
 <script setup lang="ts">
-import type { BoardDetails, BoardSummary, PlaceChange } from '@zukumi/model';
+import type { BoardCopy, BoardSummary, PlaceChange } from '@zukumi/model/service';
+import { sayWhile } from '~/notice/in-background';
 import { showNotice } from '~/notice/notices';
-import { choiceOf, placeKey } from '~/teams/place';
+import { choiceOf, placeKey } from '~/teams/place-choices';
 import { previewPlace } from '~/teams/routes';
 import { useMoveRange } from '~/teams/use-move-range';
 import { mayCopy } from './may-copy';
 import { mayRename } from './may-rename';
+import { useBoardCopy } from './use-board-copy';
+import { useManyBoards } from './use-many-boards';
+import type { PickedBoards } from './use-picked';
 import type { BoardsState } from './useBoards';
 
 /** Carries out what the cards of a page ask for, with the menu and the dialogs this needs. */
 const { state } = defineProps<{ state: BoardsState }>();
 const emit = defineEmits<{ gone: [] }>();
+defineSlots<{ default?: (scope: { actions: typeof actions }) => unknown }>();
 
 const withTexts = useAreaLoader();
 const ShareDialog = defineAsyncComponent(
@@ -24,22 +29,30 @@ const RenameDialog = defineAsyncComponent(
 const MoveBoard = defineAsyncComponent(
   withTexts(['teams', 'sharing'], () => import('~/teams/MoveBoard.vue')),
 );
+const MoveBoards = defineAsyncComponent(
+  withTexts(['teams', 'sharing'], () => import('~/teams/MoveBoards.vue')),
+);
 
 const text = useText();
 const problemText = useProblemText();
+const copyInBackground = useBoardCopy();
 
 const shared = shallowRef<BoardSummary | null>(null);
 const copied = shallowRef<BoardSummary | null>(null);
 const renamed = shallowRef<BoardSummary | null>(null);
 /** With the place it was dropped on, or `null` if the person still has to choose one. */
 const moved = shallowRef<{ board: BoardSummary; to: PlaceChange | null } | null>(null);
+const movedTogether = shallowRef<PickedBoards | null>(null);
 const menu = shallowRef<{ board: BoardSummary; at: HTMLElement } | null>(null);
 
+const many = useManyBoards(state, () => {
+  emit('gone');
+});
 const rangeOf = useMoveRange();
 const commands = computed(() => [
-  ...(menu.value && mayRename(menu.value.board) ? (['rename'] as const) : []),
-  ...(menu.value && rangeOf(menu.value.board) !== null ? (['move'] as const) : []),
-  ...(menu.value && mayCopy(menu.value.board) ? (['duplicate'] as const) : []),
+  ...(menu.value !== null && mayRename(menu.value.board) ? (['rename'] as const) : []),
+  ...(menu.value !== null && rangeOf(menu.value.board) !== null ? (['move'] as const) : []),
+  ...(menu.value !== null && mayCopy(menu.value.board) ? (['duplicate'] as const) : []),
   ...(menu.value?.board.right === 'full' ? (['trash'] as const) : []),
 ]);
 
@@ -51,6 +64,10 @@ const actions = {
   menu: (board: BoardSummary, at: HTMLElement) => {
     menu.value = { board, at };
   },
+  moveAll: (picked: PickedBoards) => {
+    movedTogether.value = picked;
+  },
+  trashAll: (picked: PickedBoards) => void many.trashAll(picked),
 };
 
 async function attempt(action: () => Promise<void>): Promise<boolean> {
@@ -92,30 +109,40 @@ async function trash(board: BoardSummary): Promise<void> {
 async function drop(board: BoardSummary, to: PlaceChange): Promise<void> {
   if (placeKey(to) === placeKey(choiceOf(board.place))) return;
   await attempt(async () => {
-    const { gainCount, loseCount } = await previewPlace(board.id, to);
+    const { gainCount, loseCount } = await sayWhile(movingText(board), () =>
+      previewPlace(board.id, to),
+    );
     if (gainCount + loseCount > 0) moved.value = { board, to };
     else await move(board, to);
   });
 }
 
+const movingText = ({ name }: BoardSummary): string => text('overview.moving', { board: name });
+
 async function move(board: BoardSummary, place: PlaceChange): Promise<void> {
   moved.value = null;
-  if (!(await attempt(() => state.move(board, place)))) return;
+  const moving = (): Promise<void> => sayWhile(movingText(board), () => state.move(board, place));
+  if (!(await attempt(moving))) return;
   showNotice({ text: text('overview.moved', { board: board.name }) });
 }
 
-function showCopy({ id, name }: BoardDetails): void {
+async function moveAll(boards: readonly BoardSummary[], place: PlaceChange): Promise<void> {
+  const picked = movedTogether.value;
+  movedTogether.value = null;
+  if (picked !== null) await many.moveAll(picked, boards, place);
+}
+
+// Boards are also dropped on places outside of the list.
+defineExpose({ drop });
+
+function copy(board: BoardSummary, choice: BoardCopy): void {
   copied.value = null;
-  showNotice({
-    text: text('overview.copied', { board: name }),
-    action: { label: text('overview.open'), run: () => void navigateTo(`/boards/${id}`) },
-  });
-  void state.refresh();
+  void copyInBackground(board, choice, () => void state.refresh());
 }
 </script>
 
 <template>
-  <slot :actions="actions" :drop="drop" />
+  <slot :actions="actions" />
   <BoardMenu
     v-if="menu"
     :key="menu.board.id"
@@ -124,7 +151,7 @@ function showCopy({ id, name }: BoardDetails): void {
     @choose="carryOut"
     @close="menu = null"
   />
-  <CopyDialog v-if="copied" :board="copied" @created="showCopy" @close="copied = null" />
+  <CopyDialog v-if="copied" :board="copied" @copy="copy(copied, $event)" @close="copied = null" />
   <RenameDialog
     v-if="renamed"
     :board="renamed"
@@ -137,6 +164,12 @@ function showCopy({ id, name }: BoardDetails): void {
     :to="moved.to"
     @move="move(moved.board, $event)"
     @close="moved = null"
+  />
+  <MoveBoards
+    v-if="movedTogether"
+    :boards="movedTogether.boards.value"
+    @move="moveAll"
+    @close="movedTogether = null"
   />
   <ShareDialog v-if="shared" :key="shared.id" :board="shared" @close="shared = null" />
 </template>

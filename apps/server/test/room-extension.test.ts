@@ -18,19 +18,26 @@ class Recorder implements RoomExtension {
   readonly calls: string[] = [];
   readonly workshopVersions: number[] = [];
 
-  constructor(readonly room: ExtendedRoom) {}
+  readonly room: ExtendedRoom;
 
-  async greeted({ phase }: Connection): Promise<void> {
-    this.calls.push(`greeted while ${phase}`);
+  constructor(room: ExtendedRoom) {
+    this.room = room;
   }
-  async receive(_connection: Connection, { type }: ClientMessage): Promise<void> {
+
+  greeted({ phase }: Connection): Promise<void> {
+    this.calls.push(`greeted while ${phase}`);
+    return Promise.resolve();
+  }
+  receive(...[, { type }]: [Connection, ClientMessage]): Promise<void> {
     this.calls.push(`received ${type}`);
+    return Promise.resolve();
   }
   hint({ type }: { type: string }): void {
     this.calls.push(`hint ${type}`);
   }
-  async compare({ workshopVersion }: { workshopVersion: number }): Promise<void> {
+  compare({ workshopVersion }: { workshopVersion: number }): Promise<void> {
     this.workshopVersions.push(workshopVersion);
+    return Promise.resolve();
   }
   rightChanged({ right }: Connection): void {
     this.calls.push(`right ${right}`);

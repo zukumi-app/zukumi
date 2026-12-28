@@ -2,14 +2,16 @@ import { randomUUID } from 'node:crypto';
 import {
   emptyTextField,
   kinds,
-  meSchema,
   orderBetween,
+  transactionSchema,
   type BoardObject,
   type Id,
   type ObjectKind,
   type Operation,
   type Transaction,
+  type SentTransaction,
 } from '@zukumi/model';
+import { meSchema } from '@zukumi/model/service';
 import { textUpdateFrom } from '@zukumi/model/text';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Documents } from '../src/document/documents.ts';
@@ -35,7 +37,7 @@ afterAll(async () => {
 });
 
 /** Writes one after the other and returns why something was refused. */
-async function write(board: Id, instance: TestServer, ...transactions: Transaction[]) {
+async function write(board: Id, instance: TestServer, ...transactions: SentTransaction[]) {
   const { copy, leave } = await instance.app.get(Documents).follow(board, () => undefined);
   const results = await copy.submit(accountOf('aylin'), transactions);
   leave();
@@ -47,10 +49,16 @@ async function read(board: Id, instance: TestServer, id: Id): Promise<BoardObjec
   return objects.find((object) => object.id === id);
 }
 
-function create(kind: ObjectKind, props: Record<string, unknown> = {}, object: Id = randomUUID()) {
+/** Checked by the server only, so that a test may also name something wrong. */
+function create(
+  kind: ObjectKind,
+  props: Record<string, unknown> = {},
+  object: Id = randomUUID(),
+): SentTransaction {
   const place = { x: 0, y: 0, order: orderBetween(null, null) };
   const all = { ...kinds[kind].defaults(), ...place, ...props };
-  return { op: 'create', object, kind, props: all } as Operation;
+  const operations = [{ op: 'create', object, kind, props: all }];
+  return transactionSchema.parse({ id: randomUUID(), operations });
 }
 
 async function upload(board: Id): Promise<Id> {
@@ -71,19 +79,19 @@ it('OBJ-07 AK5: with a picture of the board should let an object show it', async
   const board = await aylin.createBoard();
   const media = await upload(board);
 
-  const results = await write(board, server, transaction(create('image', { media })));
+  const results = await write(board, server, create('image', { media }));
 
   expect(results).toEqual(['accepted']);
 });
 
 it.each([
   ['a picture of another board', async () => upload(await aylin.createBoard())],
-  ['a picture nobody has uploaded', async () => randomUUID()],
-] as const)('B16: with %s should refuse the object', async (_case, pictureOf) => {
+  ['a picture nobody has uploaded', () => Promise.resolve(randomUUID())],
+] as const)('B16: with %s should refuse the object', async (...[, pictureOf]) => {
   const board = await aylin.createBoard();
   const media = await pictureOf();
 
-  const results = await write(board, server, transaction(create('image', { media })));
+  const results = await write(board, server, create('image', { media }));
 
   expect(results).toEqual(['invalid']);
 });
@@ -92,7 +100,7 @@ it('B16: with a picture exchanged for one of another board should refuse the cha
   const [board, elsewhere] = [await aylin.createBoard(), await aylin.createBoard()];
   const [own, foreign] = [await upload(board), await upload(elsewhere)];
   const image = randomUUID();
-  await write(board, server, transaction(create('image', { media: own }, image)));
+  await write(board, server, create('image', { media: own }, image));
 
   const change = transaction({ op: 'set', object: image, props: { media: foreign } });
   const results = await write(board, server, change);
@@ -106,7 +114,7 @@ it('with something that is no id as picture should refuse only this change', asy
   const results = await write(
     board,
     server,
-    transaction(create('image', { media: 'no id' })),
+    create('image', { media: 'no id' }),
     transaction(newNote(randomUUID())),
   );
 
@@ -133,7 +141,7 @@ it.each(naming)(
       board,
       server,
       ...[accountOf('emil'), accountOf('aylin'), person.id].map((id) =>
-        transaction(create(kind, { [property]: id })),
+        create(kind, { [property]: id }),
       ),
     );
 
@@ -148,10 +156,10 @@ it.each(
   ]),
 )(
   'OBJ-09, WRK-09 AK1: with a %s and as its %s %s should refuse it',
-  async (kind, property, _case, id) => {
+  async (...[kind, property, , id]) => {
     const board = await aylin.createBoard();
 
-    const results = await write(board, server, transaction(create(kind, { [property]: id })));
+    const results = await write(board, server, create(kind, { [property]: id }));
 
     expect(results).toEqual(['invalid']);
   },
@@ -178,7 +186,7 @@ it('ZFL-13 AK1: with a removed row brought back on another instance should bring
   await write(
     board,
     server,
-    transaction(create('table', { ...columns, [`rows/${row}`]: height }, table)),
+    create('table', { ...columns, [`rows/${row}`]: height }, table),
     transaction(typed),
     set({ [`rows/${row}`]: null }),
   );

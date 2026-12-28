@@ -1,11 +1,5 @@
-import {
-  plainText,
-  type BoardObject,
-  type BoardView,
-  type DocumentView,
-  type Id,
-  type Rect,
-} from '@zukumi/model';
+import { plainText, type BoardObject, type DocumentView, type Id, type Rect } from '@zukumi/model';
+import type { BoardView } from '@zukumi/model/service';
 import { visibleRect, type CanvasSize } from './visible-rect';
 
 /** Where a round can take place, apart from the whole board. */

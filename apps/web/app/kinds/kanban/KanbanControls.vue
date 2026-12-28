@@ -44,7 +44,7 @@ function add(): void {
   const [first] = columns.value;
   if (first === undefined) return;
   const card = newId();
-  emit('add', [addCard(kanban, first.id, card, view)], card);
+  emit('add', [addCard(kanban, first.id, card, { view })], card);
 }
 
 function resize(id: Id, width: string): void {

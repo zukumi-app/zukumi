@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { limits, type VoteInfo } from '@zukumi/model';
+import { limits } from '@zukumi/model';
+import type { VoteInfo } from '@zukumi/model/service';
 import StripBar from '~/look/StripBar.vue';
+import StripButton from '~/look/StripButton.vue';
 import { useAttempt } from '~/workshop/use-attempt';
 import { endText } from './end-date';
 import type { Voting } from './use-voting';
@@ -44,11 +46,9 @@ const end = computed(() => {
       <p v-else class="text-small">{{ text('vote.ended') }}</p>
     </div>
     <template v-if="vote.result === null">
-      <div class="flex flex-wrap items-center justify-center gap-x-4">
-        <button
+      <div class="flex flex-wrap items-center justify-center gap-1">
+        <StripButton
           v-if="takesPart && own?.left !== 0"
-          type="button"
-          class="action"
           :class="{ invisible: !own }"
           :disabled="isBusy"
           @click="attempt(() => voting.report(!own?.isDone))"
@@ -58,42 +58,19 @@ const end = computed(() => {
             <span :class="{ invisible: own?.isDone }">{{ text('vote.done') }}</span>
             <span :class="{ invisible: !own?.isDone }">{{ text('vote.notDone') }}</span>
           </span>
-        </button>
-        <button
-          v-if="mayControl"
-          type="button"
-          class="action"
-          :disabled="isBusy"
-          @click="attempt(() => voting.close())"
-        >
+        </StripButton>
+        <StripButton v-if="mayControl" :disabled="isBusy" @click="attempt(() => voting.close())">
           {{ text('vote.end') }}
-        </button>
+        </StripButton>
       </div>
     </template>
     <template v-else>
-      <div class="flex items-center gap-x-4">
-        <button type="button" class="action" @click="emit('ranking')">
+      <div class="flex flex-wrap items-center justify-center gap-1">
+        <StripButton @click="emit('ranking')">
           {{ text('vote.ranking') }}
-        </button>
-        <button type="button" class="action" @click="emit('hide')">{{ text('vote.hide') }}</button>
+        </StripButton>
+        <StripButton @click="emit('hide')">{{ text('vote.hide') }}</StripButton>
       </div>
     </template>
   </StripBar>
 </template>
-
-<style scoped>
-.action {
-  border-radius: var(--sr-rounded-sm);
-  font-size: var(--sr-typography-label-font-size);
-  font-weight: var(--sr-typography-label-font-weight);
-  min-block-size: 36px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-@media (pointer: coarse) {
-  .action {
-    min-block-size: 44px;
-  }
-}
-</style>

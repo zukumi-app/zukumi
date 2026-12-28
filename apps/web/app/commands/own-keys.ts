@@ -1,4 +1,4 @@
-import type { KeyChord as OwnChord } from '@zukumi/model';
+import type { KeyChord as OwnChord } from '@zukumi/model/service';
 import { commandOf, commands, type Command, type CommandName } from '.';
 import { matchesChord, type KeyChord, type KeyInput } from './key-chord';
 

@@ -31,9 +31,9 @@ const boundaries: Readonly<Record<string, Boundary>> = {
 
 const entryPoints: Readonly<Record<string, RegExp>> = {
   design: /^@zukumi\/design(\/((tokens|tailwind)\.css|glyphs))?$/,
-  engine: /^@zukumi\/engine(\/export)?$/,
+  engine: /^@zukumi\/engine(\/(export|turns))?$/,
   // The testing entry is missing on purpose: product code must not depend on it.
-  model: /^@zukumi\/model(\/text)?$/,
+  model: /^@zukumi\/model(\/(service|text))?$/,
 };
 
 /** Lists forbidden imports of one file. The path is relative to the repository. */

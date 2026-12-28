@@ -1,16 +1,16 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
 import {
   auditValueSchema,
   settingNames,
   type AccountsOutside,
   type AuditValue,
   type DomainsCheck,
-  type Id,
   type Organization,
   type OrganizationPatch,
   type OrganizationSettings,
   type SettingName,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { sql, type Selectable } from 'kysely';
 import { raiseAccessVersions } from '../access/access-versions.ts';
 import { isInDomains } from '../access/allowed-domains.ts';
@@ -21,6 +21,7 @@ import { ProblemException } from '../http/problem.ts';
 import type { Session } from '../identity/sessions.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { AdministrativeChange } from './administrative-change.ts';
+import { Inject } from '../inject.ts';
 
 type OrganizationRow = Selectable<Tables['organization']>;
 
@@ -43,12 +44,22 @@ const columns = {
 
 @Injectable()
 export class OrganizationSettingsStore {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly changes: AdministrativeChange;
+  private readonly audit: AuditLog;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(AdministrativeChange) private readonly changes: AdministrativeChange,
-    @Inject(AuditLog) private readonly audit: AuditLog,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(CLOCK) clock: Clock,
+    @Inject(AdministrativeChange) changes: AdministrativeChange,
+    @Inject(AuditLog) audit: AuditLog,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.changes = changes;
+    this.audit = audit;
+  }
 
   async of(organization: Id, database: Database = this.database): Promise<Organization> {
     const row = await database

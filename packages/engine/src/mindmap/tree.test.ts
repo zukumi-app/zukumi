@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { intersects } from '../geometry.ts';
 import { arrangeTree, type Topic } from './tree.ts';
@@ -127,8 +127,8 @@ it('OBJ-11 AK1: with a new topic should keep the root in its place', () => {
   expect(rects.get('root')).toEqual({ x: 30, y: 50, width: 100, height: 40 });
 });
 
-it('OBJ-11 AK1: with any mind map should not let topics overlap', () => {
-  fc.assert(
+it('OBJ-11 AK1: with any mind map should not let topics overlap', async () => {
+  await fc.assert(
     fc.property(anyTopics, (topics) => {
       const rects = [...arrangeTree(root, place, topics).rects.values()];
       const overlaps = rects.flatMap((rect, index) =>

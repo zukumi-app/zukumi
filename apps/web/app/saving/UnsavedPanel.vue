@@ -2,19 +2,21 @@
 import { can, plainText, type Id, type QueuedTransaction } from '@zukumi/model';
 import LateNotes from '~/rounds/LateNotes.vue';
 import type { StoredHiddenNote } from '~/rounds/hidden-storage';
-import type { SessionState } from '~/connection/board-session';
-import type { StoredText } from '~/connection/queue-storage';
+import type { SessionState } from '~/connection/session-contract';
 import { keptReason } from './kept-reason';
+import { isSettling, settle } from './settling';
 
 /** Everything of the person that is not on the board as they left it. */
-const { state } = defineProps<{ state: SessionState }>();
+const { state, insert, adopt } = defineProps<{
+  state: SessionState;
+  insert: (id: Id) => Promise<void>;
+  adopt: (transaction: Id) => Promise<void>;
+}>();
 const emit = defineEmits<{
   close: [];
-  insert: [text: StoredText];
   forget: [id: Id];
   show: [objects: Id[]];
   understood: [];
-  adopt: [transaction: Id];
   discard: [transaction: Id];
   addLate: [note: StoredHiddenNote];
   forgetLate: [id: Id];
@@ -38,7 +40,7 @@ const overruledObjects = computed(() => [...new Set(state.overruled.map(({ objec
 </script>
 
 <template>
-  <USlideover :open="true" :title="text('saving.title')" @update:open="emit('close')">
+  <USlideover open :title="text('saving.title')" @update:open="emit('close')">
     <template #body>
       <div class="flex flex-col gap-6">
         <LateNotes
@@ -61,12 +63,14 @@ const overruledObjects = computed(() => [...new Set(state.overruled.map(({ objec
                 color="neutral"
                 variant="outline"
                 :label="text('saving.insert')"
-                @click="emit('insert', kept)"
+                :disabled="isSettling(kept.id)"
+                @click="settle(kept.id, () => insert(kept.id))"
               />
               <UButton
                 color="neutral"
                 variant="ghost"
                 :label="text('saving.discard')"
+                :disabled="isSettling(kept.id)"
                 @click="emit('forget', kept.id)"
               />
             </div>
@@ -110,12 +114,14 @@ const overruledObjects = computed(() => [...new Set(state.overruled.map(({ objec
                 color="neutral"
                 variant="outline"
                 :label="text('saving.adopt')"
-                @click="emit('adopt', queued.transaction.id)"
+                :disabled="isSettling(queued.transaction.id)"
+                @click="settle(queued.transaction.id, () => adopt(queued.transaction.id))"
               />
               <UButton
                 color="neutral"
                 variant="ghost"
                 :label="text('saving.discard')"
+                :disabled="isSettling(queued.transaction.id)"
                 @click="emit('discard', queued.transaction.id)"
               />
             </div>

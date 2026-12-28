@@ -24,22 +24,18 @@ export function nextField(
   key: WritingKey,
   newId: () => Id,
 ): NextField | null {
-  switch (object.kind) {
-    case 'table':
-      return nextCell(object, field, key, newId);
-    case 'card':
-      return nextOf(['text', 'description'], field, key);
-    case 'kanban':
-      return nextOf(
-        ['text', ...kanbanColumnsOf(object.props).map(({ id }) => `title/${id}`)],
-        field,
-        key,
-      );
-    case 'lanes':
-      return nextOf(['text', ...lanesOf(object.props).map(({ id }) => `title/${id}`)], field, key);
-    default:
-      return null;
+  if (object.kind === 'table') return nextCell(object, field, key, newId);
+  const fields = fieldsInOrder(object);
+  return fields === null ? null : nextOf(fields, field, key);
+}
+
+function fieldsInOrder(object: BoardObject): string[] | null {
+  if (object.kind === 'card') return ['text', 'description'];
+  if (object.kind === 'kanban') {
+    return ['text', ...kanbanColumnsOf(object.props).map(({ id }) => `title/${id}`)];
   }
+  if (object.kind !== 'lanes') return null;
+  return ['text', ...lanesOf(object.props).map(({ id }) => `title/${id}`)];
 }
 
 /** Tab goes through the fields one after the other and leaves the object behind the last. */
@@ -49,6 +45,15 @@ function nextOf(fields: readonly string[], field: string, key: WritingKey): Next
   const next = fields[fields.indexOf(field) + by];
   return next === undefined ? null : { field: next, operations: [] };
 }
+
+/** Keys that lead to the cell beside, or nowhere from the edge. */
+const steps: ReadonlyMap<WritingKey, { readonly down: number; readonly along: number }> = new Map([
+  ['next_below', { down: 1, along: 0 }],
+  ['down', { down: 1, along: 0 }],
+  ['up', { down: -1, along: 0 }],
+  ['left', { down: 0, along: -1 }],
+  ['right', { down: 0, along: 1 }],
+]);
 
 /** Behind the last cell a new row begins, as people know it from other programs. */
 function nextCell(
@@ -61,16 +66,17 @@ function nextCell(
   const [, row = '', column = ''] = field.split('/');
   const [down, along] = [rows.indexOf(row), columns.indexOf(column)];
   if (down < 0 || along < 0) return null;
-  if (key === 'next_below' || key === 'down') return cellAt(down + 1, along);
-  if (key === 'up') return cellAt(down - 1, along);
-  if (key === 'left') return cellAt(down, along - 1);
-  if (key === 'right') return cellAt(down, along + 1);
-  if (key === 'previous') return cellAt(down, along - 1) ?? cellAt(down - 1, columns.length - 1);
+  const step = steps.get(key);
+  if (step !== undefined) return cellAt(down + step.down, along + step.along);
+  if (key === 'previous') return cellBefore(down, along);
   if (key !== 'next_right') return null;
-  const next = cellAt(down, along + 1) ?? cellAt(down + 1, 0);
-  if (next !== null) return next;
-  return nextInNewLine(table, 'rows', row, newId());
+  return (
+    cellAt(down, along + 1) ?? cellAt(down + 1, 0) ?? nextInNewLine(table, 'rows', row, newId())
+  );
 
+  function cellBefore(rowAt: number, columnAt: number): NextField | null {
+    return cellAt(rowAt, columnAt - 1) ?? cellAt(rowAt - 1, columns.length - 1);
+  }
   function cellAt(rowAt: number, columnAt: number): NextField | null {
     const [toRow, toColumn] = [rows[rowAt], columns[columnAt]];
     if (toRow === undefined || toColumn === undefined) return null;

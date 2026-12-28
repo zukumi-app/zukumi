@@ -1,4 +1,5 @@
 import type { PathCommand } from '@zukumi/model';
+import { range } from '../range.ts';
 
 /** Straight pieces of the half circle at an end. Nobody sees more of them in a line this narrow. */
 const END_PIECES = 6;
@@ -24,11 +25,11 @@ export function outlineOf(points: Float32Array): PathCommand[] {
     return [x + Math.cos(angle) * half, y + Math.sin(angle) * half];
   };
   const end = (index: number, turn: number): [number, number][] =>
-    Array.from({ length: END_PIECES - 1 }, (_, piece) =>
+    range(END_PIECES - 1).map((piece) =>
       beside(index, turn + (Math.PI * (piece + 1)) / END_PIECES),
     );
 
-  const indices = Array.from({ length: count }, (_, index) => index);
+  const indices = range(count).map((index) => index);
   const [first, ...others] = [
     ...indices.map((index) => beside(index, -Math.PI / 2)),
     ...end(count - 1, -Math.PI / 2),

@@ -6,6 +6,11 @@ import { forgetMemory } from './tab-memory';
 /** Removes what this tab has kept for the person, which would otherwise stay until it is closed. */
 export function forgetTabData(person: Id): void {
   forgetMemory();
+  forgetStoredData(person);
+}
+
+/** The part of it that names the person. What is in memory may belong to somebody else by now. */
+export function forgetStoredData(person: Id): void {
   forgetHistories(person);
   for (const key of Object.keys(sessionStorage)) {
     if (key.includes(person)) sessionStorage.removeItem(key);

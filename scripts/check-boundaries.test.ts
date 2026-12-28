@@ -31,6 +31,7 @@ it.each([
   ['packages/model/src/a.ts', "import { tokens } from '@zukumi/design'; import { z } from 'zod';"],
   ['apps/web/app/b.ts', "import { x } from '@zukumi/model/text';"],
   ['apps/web/app/c.ts', "const { toPdf } = await import('@zukumi/engine/export');"],
+  ['apps/web/app/d.ts', "import { inTurns } from '@zukumi/engine/turns';"],
   ['packages/engine/src/export/a.ts', "import { loadGlyphs } from '@zukumi/design/glyphs';"],
   ['packages/engine/src/scene/a.ts', "import { x } from '../camera/b.ts';"],
   ['apps/server/src/a.ts', "import { x } from '@zukumi/model'; import { Pool } from 'pg';"],
@@ -42,10 +43,11 @@ it.each([
 /** Type-checks one additional file with the settings of the model package. */
 function checkInModel(source: string): string[] {
   const directory = fileURLToPath(new URL('../packages/model/', import.meta.url));
-  const { config } = ts.readConfigFile(join(directory, 'tsconfig.src.json'), (path) =>
-    ts.sys.readFile(path),
-  ) as { config: unknown };
-  const { options } = ts.parseJsonConfigFileContent(config, ts.sys, directory);
+  const read: { readonly config?: unknown } = ts.readConfigFile(
+    join(directory, 'tsconfig.src.json'),
+    (path) => ts.sys.readFile(path),
+  );
+  const { options } = ts.parseJsonConfigFileContent(read.config, ts.sys, directory);
   const path = join(directory, 'src/example.ts');
   const host = ts.createCompilerHost(options);
   const program = ts.createProgram([path], options, {

@@ -1,7 +1,8 @@
 import { emptyTextField, plainText, type Id, type RichText } from '@zukumi/model';
 import { expect, it, vi } from 'vitest';
 import { boardObject, viewOf } from '../board/test-support';
-import type { StoredHiddenNote } from './hidden-storage';
+import type { HiddenChange, StoredHiddenNote } from './hidden-storage';
+import { writableProps } from './changed-operation';
 import { HiddenWriting } from './hidden-writing';
 import { openRound } from './test-support';
 
@@ -17,11 +18,16 @@ it.each(['shown', 'anonymous'] as const)(
       ...note,
       texts: { text: { ...emptyTextField(note.id), content: richText('Saved') } },
     };
-    const [late, send] = [vi.fn<(note: StoredHiddenNote) => void>(), vi.fn()];
+    const [late, send] = [vi.fn<(note: StoredHiddenNote) => void>(), vi.fn<() => void>()];
     const writing = new HiddenWriting({
       ...{ board: viewOf(saved), clock: { at: (time) => time }, late, send },
-      ...{ store: vi.fn(), changed: vi.fn(), placed: vi.fn(), unnamed: vi.fn() },
-      ...{ refused: vi.fn(), rejected: vi.fn() },
+      ...{
+        store: vi.fn<() => void>(),
+        changed: vi.fn<() => void>(),
+        placed: vi.fn<() => void>(),
+        unnamed: vi.fn<() => void>(),
+      },
+      ...{ refused: vi.fn<() => void>(), rejected: vi.fn<() => void>() },
       newId: (): Id => crypto.randomUUID(),
     });
     const round = openRound({ names });
@@ -42,3 +48,52 @@ it.each(['shown', 'anonymous'] as const)(
     expect(plainText(kept?.draft.content ?? richText(''))).toBe('and more');
   },
 );
+
+it('WRK-04 AK8: with text going on hidden should be safe in the browser before the text format has loaded', () => {
+  const note = boardObject('note', { x: 5, y: 6 });
+  const store = vi.fn<(change: HiddenChange) => void>();
+  const writing = new HiddenWriting({
+    ...{
+      board: viewOf(note),
+      clock: { at: (time) => time },
+      late: vi.fn<() => void>(),
+      send: vi.fn<() => void>(),
+    },
+    ...{
+      store,
+      changed: vi.fn<() => void>(),
+      placed: vi.fn<() => void>(),
+      unnamed: vi.fn<() => void>(),
+    },
+    ...{ refused: vi.fn<() => void>(), rejected: vi.fn<() => void>() },
+    newId: (): Id => crypto.randomUUID(),
+  });
+  const round = openRound();
+  writing.setRound(round);
+
+  writing.continueText({ object: note.id, field: 'text', content: richText('Written') });
+
+  const [kept] = store.mock.lastCall?.[0].put ?? [];
+  expect(kept?.draft).toMatchObject({ round: round.id, place: { x: 5, y: 6 } });
+  expect(plainText(kept?.draft.content ?? richText(''))).toBe('Written');
+});
+
+it('Q-05: with only a hidden note changed should not look at the whole board', () => {
+  const board = { size: 0, get: vi.fn(), ids: vi.fn(() => []) };
+  const ignore = (): void => undefined;
+  const writing = new HiddenWriting({
+    ...{ board, clock: { at: (time: number) => time }, late: ignore, send: ignore },
+    ...{ store: ignore, changed: ignore, placed: ignore, unnamed: ignore },
+    ...{ refused: ignore, rejected: ignore },
+    newId: (): Id => crypto.randomUUID(),
+  });
+  writing.setRound(openRound());
+  const props = writableProps(boardObject('note').props);
+  const object = crypto.randomUUID();
+  writing.take([{ op: 'create', object, kind: 'note', props }], []);
+  board.ids.mockClear();
+
+  writing.take([{ op: 'set', object, props: { x: 5 } }], []);
+
+  expect(board.ids).not.toHaveBeenCalled();
+});

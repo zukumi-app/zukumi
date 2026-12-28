@@ -1,0 +1,104 @@
+import { readFile } from 'node:fs/promises';
+import { expect } from '@playwright/test';
+import { objectOn, openBoardPage, settledCenterOf, writeNotes } from '../board-page.ts';
+import { expectAccessible } from '../fixtures.ts';
+import { createBoard, test } from '../real-server.ts';
+import { needsServer } from '../stack.ts';
+import { dialogOf, pickerOf, openExport, openPicker, sizeOf } from '../support/export.ts';
+
+if (needsServer) {
+  test('SVE-05 AK4: with an area drawn should save exactly that part', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Area'));
+    await writeNotes(page, 'Holz');
+    await openExport(page);
+    await dialogOf(page).getByRole('radio', { name: 'Picture (PNG)' }).click();
+    await dialogOf(page).getByRole('combobox', { name: 'Size' }).click();
+    await page.getByRole('option', { name: /^1×/ }).click();
+    await dialogOf(page).getByRole('radio', { name: 'Draw an area' }).click();
+    await dialogOf(page).getByRole('button', { name: 'Draw an area' }).click();
+    const surface = pickerOf(page);
+    await expect(surface).toBeFocused();
+    const { x, y } = await settledCenterOf(objectOn(page, 'Note, Straw: Holz'));
+    await page.mouse.move(x - 60, y - 40);
+    await page.mouse.down();
+    await page.mouse.move(x, y);
+    await page.mouse.move(x + 60, y + 40);
+    await page.mouse.up();
+    await expect(surface.getByText('120 by 80')).toBeVisible();
+    const saved = page.waitForEvent('download');
+
+    await page.keyboard.press('Enter');
+
+    const bytes = await readFile(await (await saved).path());
+    expect(sizeOf(bytes)).toEqual({ width: 120, height: 80 });
+    await expect(dialogOf(page)).toHaveCount(0);
+  });
+
+  test('SVE-05 AK4: with the keyboard only should draw, change and give up an area', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'By key'));
+    await writeNotes(page, 'Holz');
+    await openExport(page);
+    await dialogOf(page).getByRole('radio', { name: 'Draw an area' }).click();
+    await dialogOf(page).getByRole('button', { name: 'Draw an area' }).press('Enter');
+    await expect(pickerOf(page)).toBeFocused();
+    await expectAccessible(page);
+    await page.keyboard.press('Enter');
+    const size = pickerOf(page).getByText(/^\d+ by \d+$/);
+    const before = await size.textContent();
+
+    await page.keyboard.press('Shift+ArrowRight');
+
+    await expect(size).not.toHaveText(before ?? '');
+    await page.keyboard.press('Escape');
+    await expect(dialogOf(page).getByRole('radio', { name: 'Draw an area' })).toBeChecked();
+  });
+
+  test('SVE-05 AK4: with two taps and a handle pulled should draw an area without dragging it open', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Taps'));
+    await writeNotes(page, 'Holz');
+    const { x, y } = await settledCenterOf(objectOn(page, 'Note, Straw: Holz'));
+    await openPicker(page);
+
+    await page.mouse.click(x - 60, y - 40);
+    await page.mouse.click(x + 60, y + 40);
+    await expect(pickerOf(page).getByText('120 by 80')).toBeVisible();
+    await page.mouse.move(x + 60, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 80, y, { steps: 2 });
+    await page.mouse.move(x + 100, y, { steps: 2 });
+    await page.mouse.up();
+
+    await expect(pickerOf(page).getByText('160 by 80')).toBeVisible();
+  });
+
+  test('SVE-05 AK4: with an arrow key should move the area and keep its size', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Move'));
+    await writeNotes(page, 'Holz');
+    await openPicker(page);
+    await page.keyboard.press('Enter');
+    const box = pickerOf(page).locator('.box');
+    const before = await box.boundingBox();
+
+    await page.keyboard.press('ArrowLeft');
+
+    await expect
+      .poll(async () => box.boundingBox())
+      .toEqual({ ...before, x: (before?.x ?? 0) - 10 });
+  });
+}

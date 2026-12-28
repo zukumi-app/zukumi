@@ -41,7 +41,7 @@ function change(name: MeasureName, value: number | null | undefined): void {
 
 <template>
   <UPopover
-    :open="true"
+    open
     :content="{
       align: 'start',
       side: 'bottom',
@@ -64,12 +64,12 @@ function change(name: MeasureName, value: number | null | undefined): void {
           :key="name"
           :label="text(`measures.${name}`)"
           :class="{ 'col-span-2': name === 'bend' }"
-          :help="name === 'bend' ? text('measures.bendHint') : undefined"
+          v-bind="name === 'bend' ? { help: text('measures.bendHint') } : {}"
         >
           <UInputNumber
             :locale="locale"
             :model-value="value"
-            :min="min"
+            v-bind="min === undefined ? {} : { min }"
             size="md"
             class="w-full"
             @update:model-value="change(name, $event)"

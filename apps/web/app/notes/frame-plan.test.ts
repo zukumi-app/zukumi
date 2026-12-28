@@ -1,19 +1,19 @@
 import { kinds, type ObjectOf } from '@zukumi/model';
-import { expect, it } from 'vitest';
-import { boardObject } from '../board/test-support';
+import { expect, it, vi } from 'vitest';
 import { newId } from '../connection/test-support';
 import type { Note } from './column-plan';
 import { filledFrames, framePlan } from './frame-plan';
+import { objectOf } from './test-support';
 
 const area = { x: 0, y: 0, width: 520, height: 300 };
 
 function frame(): ObjectOf<'frame'> {
   const props = { ...kinds.frame.defaults(), ...area };
-  return boardObject('frame', props, { id: newId() }) as ObjectOf<'frame'>;
+  return objectOf('frame', props, { id: newId() });
 }
 
 function note(): Note {
-  return boardObject('note', kinds.note.defaults(), { id: newId() }) as Note;
+  return objectOf('note', kinds.note.defaults(), { id: newId() });
 }
 
 it('NOT-12 AK1: with room in a frame should put the notes into it', () => {
@@ -41,23 +41,17 @@ it('with more notes than room should let the frame grow downwards', () => {
   const { moves } = framePlan([{ frame: target, taken: [], notes }]);
 
   const grown = moves.find(({ object }) => object === target.id);
-  const lowest = Math.max(...moves.map(({ props }) => Number(props.y ?? 0)));
+  const lowest = Math.max(...moves.map(({ props }) => props.y ?? 0));
   expect(Number(grown?.props.height)).toBeGreaterThan(lowest);
 });
 
 it('with notes that come from the frame itself should not count them as taken', () => {
   const target = frame();
   const own = note();
-  const asked: ReadonlySet<string>[] = [];
+  const takenIn = vi.fn<Parameters<typeof filledFrames>[2]>(() => []);
 
-  const [filled] = filledFrames(
-    new Map([[target, [own.id]]]),
-    () => own,
-    (_, without) => {
-      asked.push(without);
-      return [];
-    },
-  );
+  const [filled] = filledFrames(new Map([[target, [own.id]]]), () => own, takenIn);
+  const asked = takenIn.mock.calls.map(([, without]) => without);
 
   expect(asked).toEqual([new Set([own.id])]);
   expect(filled?.notes).toEqual([own]);

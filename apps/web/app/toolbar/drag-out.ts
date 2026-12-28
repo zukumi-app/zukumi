@@ -1,20 +1,32 @@
 /** Pixels the pointer has to move before a press on a tool becomes a drag. */
 const threshold = 5;
 
-export interface DragOutListeners {
-  onPointerdown(event: PointerEvent): void;
-  onPointermove(event: PointerEvent): void;
-  onPointerup(): void;
-  onPointercancel(): void;
+/** What a drag needs to know of an event. */
+export interface DragOutEvent extends Pick<
+  PointerEvent,
+  'button' | 'clientX' | 'clientY' | 'pointerId'
+> {
+  readonly target: unknown;
+}
+
+type CapturingElement = Pick<Element, 'setPointerCapture' | 'releasePointerCapture'> & {
+  readonly ownerDocument: EventTarget;
+};
+
+export interface DragOutListeners<Sent extends DragOutEvent = PointerEvent> {
+  onPointerdown: (event: Sent) => void;
+  onPointermove: (event: Sent) => void;
+  onPointerup: () => void;
+  onPointercancel: () => void;
 }
 
 /** Tells a click on a tool from a drag that takes an object out of the toolbar. */
-export class DragOut<Item> {
-  readonly #begin: (item: Item, event: PointerEvent) => void;
+export class DragOut<Item, Sent extends DragOutEvent = PointerEvent> {
+  readonly #begin: (item: Item, event: Sent) => void;
   #pressed: { readonly item: Item; readonly x: number; readonly y: number } | null = null;
   #hasDragged = false;
 
-  constructor(begin: (item: Item, event: PointerEvent) => void) {
+  constructor(begin: (item: Item, event: Sent) => void) {
     this.#begin = begin;
   }
 
@@ -23,7 +35,7 @@ export class DragOut<Item> {
     return this.#hasDragged;
   }
 
-  listenersFor(item: Item): DragOutListeners {
+  listenersFor(item: Item): DragOutListeners<Sent> {
     const release = (): void => {
       this.#pressed = null;
     };
@@ -43,7 +55,7 @@ export class DragOut<Item> {
     };
   }
 
-  #move(event: PointerEvent): void {
+  #move(event: Sent): void {
     const pressed = this.#pressed;
     if (pressed === null) return;
     const distance = Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y);
@@ -57,7 +69,7 @@ export class DragOut<Item> {
   }
 
   /** The pointer is let go anywhere, and the click that may follow belongs to the same task. */
-  #awaitEnd(document: Document): void {
+  #awaitEnd(document: EventTarget): void {
     const end = (): void => {
       setTimeout(() => {
         this.#hasDragged = false;
@@ -69,7 +81,20 @@ export class DragOut<Item> {
   }
 }
 
-function elementOf(event: PointerEvent): Element {
-  // Only elements receive these events.
-  return event.target as Element;
+function elementOf({ target }: DragOutEvent): CapturingElement {
+  if (isElement(target)) return target;
+  throw new Error('Only elements receive these events');
+}
+
+function isElement(target: unknown): target is CapturingElement {
+  return (
+    typeof target === 'object' &&
+    target !== null &&
+    'setPointerCapture' in target &&
+    typeof target.setPointerCapture === 'function' &&
+    'releasePointerCapture' in target &&
+    typeof target.releasePointerCapture === 'function' &&
+    'ownerDocument' in target &&
+    target.ownerDocument instanceof EventTarget
+  );
 }

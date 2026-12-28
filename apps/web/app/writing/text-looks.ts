@@ -59,8 +59,7 @@ export function looksBetween(before: readonly Run[], after: readonly Run[]): Loo
 
 function changedLook(before: TextAttributes, after: TextAttributes): ChangedLook {
   const ended = Object.keys(before).filter((name) => !(name in after));
-  const added = Object.entries(after).filter(
-    ([name, value]) => before[name as keyof TextAttributes] !== value,
-  );
+  const known = new Map<string, unknown>(Object.entries(before));
+  const added = Object.entries(after).filter(([name, value]) => known.get(name) !== value);
   return Object.fromEntries([...ended.map((name) => [name, null] as const), ...added]);
 }

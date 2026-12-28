@@ -1,9 +1,10 @@
 /// <reference lib="esnext.typedarrays" />
 import * as Y from 'yjs';
-import { type Base64, type Id } from '../base.ts';
+import type { Base64, Id } from '../base.ts';
 import {
   emptyTextField,
   type Paragraph,
+  type ParagraphAttrs,
   type RichText,
   type TextField,
   type TextNode,
@@ -83,6 +84,11 @@ export function readRichText(doc: Y.Doc): RichText {
   return { type: 'doc', content: paragraphs.length > 0 ? paragraphs : [{ type: 'paragraph' }] };
 }
 
+interface OpenParagraph {
+  attrs?: ParagraphAttrs;
+  readonly nodes: TextNode[];
+}
+
 /**
  * Line breaks are characters, so that nobody takes away what others write beside one. Deleting one
  * adds the paragraph it has begun to the one before.
@@ -91,7 +97,7 @@ function readParagraphs(node: unknown): Paragraph[] {
   if (!isParagraph(node)) throw new Error('Unknown node in a text field');
   const runs = node.toArray().flatMap(readRuns);
   const first = elementAttributesSchema.parse(node.getAttributes());
-  const paragraphs = [{ ...paragraphAttrsOf(first), nodes: [] as TextNode[] }];
+  const paragraphs: OpenParagraph[] = [{ ...paragraphAttrsOf(first), nodes: [] }];
   for (const { insert, attributes = {} } of runs) {
     const marks = marksOf(attributes);
     for (const [index, text] of insert.split('\n').entries()) {
@@ -185,10 +191,11 @@ export function runsOf({ content }: RichText): TextRun[] {
   return runs;
 }
 
-export function setAttributes(element: Y.XmlElement, attributes: TextAttributes): void {
-  // The types of Yjs only expect strings, unless the element says otherwise.
-  const typed = element as unknown as Y.XmlElement<Record<string, string | number | boolean>>;
-  for (const [name, value] of Object.entries(attributes)) typed.setAttribute(name, value);
+/** The types of Yjs only expect strings, unless the element says otherwise, but it stores these. */
+type ParagraphElement = Y.XmlElement<Record<string, string | number | boolean>>;
+
+export function setAttributes(element: ParagraphElement, attributes: TextAttributes): void {
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
 }
 
 /** Update that ticks an item of a check list or takes the tick away. */
@@ -206,30 +213,37 @@ export function checkedUpdate(field: TextField, paragraph: number, checked: bool
   });
 }
 
+interface LineBreak {
+  readonly text: Y.XmlText;
+  readonly index: number;
+}
+
 /** The line break that begins a paragraph, or the element if it is the first one there. */
-function beginningOf(
-  fragment: Y.XmlFragment,
-  paragraph: number,
-): Y.XmlElement | { text: Y.XmlText; index: number } | null {
+function beginningOf(fragment: Y.XmlFragment, paragraph: number): Y.XmlElement | LineBreak | null {
   let rest = paragraph;
   for (const element of fragment.toArray().filter(isParagraph)) {
     if (rest === 0) return element;
-    for (const text of element.toArray().filter((node) => node instanceof Y.XmlText)) {
-      const characters = readRuns(text)
-        .map(({ insert }) => insert)
-        .join('');
-      for (
-        let index = characters.indexOf('\n');
-        index !== -1;
-        index = characters.indexOf('\n', index + 1)
-      ) {
-        rest -= 1;
-        if (rest === 0) return { text, index };
-      }
+    for (const lineBreak of lineBreaksIn(element)) {
+      rest -= 1;
+      if (rest === 0) return lineBreak;
     }
     rest -= 1;
   }
   return null;
+}
+
+/** One after the other, so that nothing behind the wanted one is read. */
+function* lineBreaksIn(element: Y.XmlElement): Generator<LineBreak, void> {
+  for (const text of element.toArray().filter((node) => node instanceof Y.XmlText)) {
+    const characters = readRuns(text)
+      .map(({ insert }) => insert)
+      .join('');
+    let index = characters.indexOf('\n');
+    while (index !== -1) {
+      yield { text, index };
+      index = characters.indexOf('\n', index + 1);
+    }
+  }
 }
 
 /** Folds the received updates into the state, so that deleted characters leave the field. */

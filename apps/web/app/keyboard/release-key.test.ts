@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { ReleaseKey } from './release-key';
 
 it('ZFL-12: with a short press should act once the key is let go', () => {
-  const act = vi.fn();
+  const act = vi.fn<() => void>();
   const key = new ReleaseKey();
 
   key.press('KeyR', 0, act);
@@ -13,7 +13,7 @@ it('ZFL-12: with a short press should act once the key is let go', () => {
 });
 
 it('ZFL-12: with the key held and repeating should not act', () => {
-  const act = vi.fn();
+  const act = vi.fn<() => void>();
   const key = new ReleaseKey();
 
   key.press('KeyR', 0, act);
@@ -24,7 +24,7 @@ it('ZFL-12: with the key held and repeating should not act', () => {
 });
 
 it('ZFL-12: with another key in between should not act', () => {
-  const act = vi.fn();
+  const act = vi.fn<() => void>();
   const key = new ReleaseKey();
 
   key.press('KeyR', 0, act);

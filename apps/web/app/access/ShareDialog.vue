@@ -1,26 +1,11 @@
 <script setup lang="ts">
-import type {
-  AccessList,
-  AccessRequests,
-  Id,
-  InvitedPerson,
-  LinkRight,
-  PersonRef,
-  Place,
-  Right,
-} from '@zukumi/model';
+import type { Id, Right } from '@zukumi/model';
+import type { AccessRequests, LinkRight, PersonRef, Place } from '@zukumi/model/service';
 import { loadPersons } from '~/api/routes';
-import {
-  answerRequest,
-  changeMemberDefault,
-  giveAccess,
-  inviteToBoard,
-  loadAccess,
-  loadAccessRequests,
-  removeAccess,
-} from './routes';
+import { answerRequest, loadAccess, loadAccessRequests } from './routes';
 import DialogFrame from '~/look/DialogFrame.vue';
 import AppIcon from '~/look/AppIcon.vue';
+import SavingHint from '~/look/SavingHint.vue';
 import { showNotice } from '~/notice/notices';
 import PersonFigure from '~/people/PersonFigure.vue';
 import { usePersonName } from '~/people/use-person-name';
@@ -31,26 +16,16 @@ import TeamMark from '~/teams/TeamMark.vue';
 import {
   givenRights,
   invitedRights,
-  isFinal,
   isFixed,
   listedEntries,
   withoutAccess,
-  withoutEntry,
-  withRight,
   type AccessEntry,
 } from './access';
 import InviteByEmail from './InviteByEmail.vue';
 import RequestAnswer from './RequestAnswer.vue';
-import { useInvitationProblem } from './use-invitation-problem';
+import { everyMember, useAccessChanges } from './use-access-changes';
 
-const ShareLinks = defineAsyncComponent(() => import('~/sharing/ShareLinks.vue'));
-const LinkPeople = defineAsyncComponent(() => import('~/sharing/LinkPeople.vue'));
-
-const {
-  board,
-  isReadOnly = false,
-  isForWorkshop = false,
-} = defineProps<{
+const { board, isReadOnly, isForWorkshop } = defineProps<{
   board: { id: Id; name: string; place: Place };
   /** The administration sees who has access, but changes nothing during a visit. */
   isReadOnly?: boolean;
@@ -58,37 +33,38 @@ const {
   isForWorkshop?: boolean;
 }>();
 const emit = defineEmits<{ close: [] }>();
+const ShareLinks = defineAsyncComponent(() => import('~/sharing/ShareLinks.vue'));
+const LinkPeople = defineAsyncComponent(() => import('~/sharing/LinkPeople.vue'));
 
 const { locale } = useI18n();
 const text = useText();
-const problemText = useProblemText();
-const invitationProblem = useInvitationProblem();
 const personName = usePersonName();
 const linkState = useBoardSharing(board.id);
 const { sharing } = linkState;
 
-const access = shallowRef<AccessList | null>(null);
+const {
+  access,
+  take,
+  isSaving,
+  problem,
+  failure,
+  changed,
+  final,
+  invited,
+  inviting,
+  save,
+  setEntry,
+  choose,
+  setDefault,
+  invite,
+  showInvited,
+} = useAccessChanges(board.id);
 const persons = shallowRef<readonly PersonRef[]>([]);
 const requests = shallowRef<AccessRequests['requests']>([]);
-const problem = shallowRef<unknown>(null);
-/** Only this one is about inviting. The dialog can fail in other ways as well. */
-const failedInvitation = shallowRef<unknown>(null);
-/** The last change with what applied before, to take it back. */
-const changed = shallowRef<{
-  person: PersonRef;
-  before: Right | null;
-  now: Right | null;
-  canUndo: boolean;
-} | null>(null);
-/** Waits for a second click, because nobody could take it back. */
-const final = shallowRef<{ person: Id; right: 'none' | null } | null>(null);
 const chosen = shallowRef<string | undefined>();
 const choice = useTemplateRef<{ triggerRef: HTMLElement | undefined }>('choice');
 const list = useTemplateRef<HTMLElement>('list');
 const chosenRight = shallowRef<Exclude<Right, 'none'>>('edit');
-/** With the right the person has now, which need not be the chosen one. */
-const invited = shallowRef<InvitedPerson | null>(null);
-
 const owner = computed(() => (board.place.type === 'personal' ? board.place.owner : null));
 const team = computed(() => (board.place.type === 'team' ? board.place.team : null));
 const entries = computed(() =>
@@ -141,82 +117,17 @@ async function load(): Promise<void> {
   problem.value = null;
   try {
     if (isReadOnly) {
-      access.value = await loadAccess(board.id);
+      take(await loadAccess(board.id));
       return;
     }
     void linkState.load();
-    [access.value, persons.value, requests.value] = await Promise.all([
+    const [loaded, everybody, asked] = await Promise.all([
       loadAccess(board.id),
       loadPersons(),
       loadAccessRequests(board.id),
     ]);
-  } catch (error) {
-    problem.value = error;
-  }
-}
-
-/** Shows the change at once and then the state of the server, which knows where a right comes from. */
-async function save(
-  apply: (list: AccessList) => AccessList,
-  request: () => Promise<void>,
-): Promise<boolean> {
-  const before = access.value;
-  if (before === null) return false;
-  problem.value = null;
-  changed.value = null;
-  invited.value = null;
-  access.value = apply(before);
-  try {
-    await request();
-    access.value = await loadAccess(board.id);
-    return true;
-  } catch (error) {
-    access.value = before;
-    problem.value = error;
-    return false;
-  }
-}
-
-/** `null` takes the entry away, so that what applies without it counts again. */
-async function setEntry(person: PersonRef, right: Right | null): Promise<boolean> {
-  const former = access.value?.entries.find((entry) => entry.person.id === person.id);
-  const canUndo = former === undefined || !isFinal(former, right);
-  final.value = null;
-  const isSaved = await save(
-    (list) => ({
-      ...list,
-      entries:
-        right === null
-          ? withoutEntry(list.entries, person.id)
-          : withRight(list.entries, person, right),
-    }),
-    () =>
-      right === null ? removeAccess(board.id, person.id) : giveAccess(board.id, person.id, right),
-  );
-  if (isSaved) changed.value = { person, before: former?.entry ?? null, now: right, canUndo };
-  return isSaved;
-}
-
-/** Says first what cannot be undone. */
-function choose(entry: AccessEntry, right: Right | null): void {
-  if (isFinal(entry, right)) {
-    final.value = { person: entry.person.id, right: right === null ? null : 'none' };
-  } else void setEntry(entry.person, right);
-}
-
-function setDefault(memberDefault: Right): void {
-  void save(
-    (list) => ({ ...list, memberDefault }),
-    () => changeMemberDefault(board.id, memberDefault),
-  );
-}
-
-async function showInvited(now: InvitedPerson): Promise<void> {
-  problem.value = null;
-  changed.value = null;
-  invited.value = now;
-  try {
-    access.value = await loadAccess(board.id);
+    [persons.value, requests.value] = [everybody, asked];
+    take(loaded);
   } catch (error) {
     problem.value = error;
   }
@@ -234,35 +145,26 @@ async function copyAddress(): Promise<void> {
   });
 }
 
-const failure = computed(() => {
-  if (access.value === null) return text('share.failed');
-  const explain = problem.value === failedInvitation.value ? invitationProblem : problemText;
-  return explain(problem.value);
-});
-
 /** The button disappears with the choice, so the focus moves to the next one. */
 async function add(): Promise<void> {
   const person = chosenPerson.value;
-  if (person === undefined) return;
-  problem.value = null;
-  changed.value = null;
-  invited.value = null;
-  try {
-    invited.value = await inviteToBoard(board.id, { person: person.id, right: chosenRight.value });
-    access.value = await loadAccess(board.id);
-    chosen.value = undefined;
-    await nextTick();
-    (choice.value?.triggerRef ?? list.value)?.focus();
-  } catch (error) {
-    failedInvitation.value = error;
-    problem.value = error;
-  }
+  if (person === undefined || inviting.value !== null) return;
+  const now = await invite(person, chosenRight.value);
+  if (now === null) return;
+  const isNext = chosen.value === person.id;
+  if (isNext) chosen.value = undefined;
+  const showing = showInvited(now);
+  await nextTick();
+  // Somebody else may have been chosen meanwhile.
+  if (isNext) (choice.value?.triggerRef ?? list.value)?.focus();
+  await showing;
 }
 
 function answer(request: Id, right: LinkRight | null): void {
   requests.value = requests.value.filter(({ id }) => id !== request);
   void save(
-    (list) => list,
+    request,
+    (before) => before,
     () => answerRequest(request, right),
   );
 }
@@ -277,15 +179,17 @@ void load();
 <template>
   <DialogFrame :title="text('share.title', { board: board.name })" @close="emit('close')">
     <template v-if="access" #description>
-      <template v-for="sentence in summary" :key="sentence">{{ sentence }}{{ ' ' }}</template>
+      <template v-for="sentence in summary" :key="sentence">{{ sentence + ' ' }}</template>
       <template v-if="rightByLink">{{ text(`links.anyone.${rightByLink}`) }}</template>
     </template>
     <div class="flex flex-col gap-6">
-      <div v-if="problem && !access" role="alert" class="flex items-center gap-3">
-        <p class="flex-1">{{ failure }}</p>
+      <div v-if="problem && !access" role="alert" class="flex flex-col items-start gap-3">
+        <p>{{ failure }}</p>
         <UButton color="neutral" variant="outline" :label="text('common.retry')" @click="load" />
       </div>
-      <p v-else-if="!access" role="status">{{ text('share.loading') }}</p>
+      <p v-else-if="!access" role="status" class="late text-ink-soft">
+        {{ text('share.loading') }}
+      </p>
 
       <template v-if="access">
         <ul
@@ -314,12 +218,13 @@ void load();
             <UFormField :label="text('share.add')" class="min-w-48 flex-1">
               <USelectMenu
                 ref="choice"
-                v-model="chosen"
+                v-bind="chosen === undefined ? {} : { modelValue: chosen }"
                 value-key="value"
                 :items="personItems"
                 :placeholder="text('share.choose')"
                 :search-input="{ placeholder: text('share.search') }"
                 class="w-full"
+                @update:model-value="chosen = $event"
               >
                 <template #empty>{{ text('share.noMatch') }}</template>
               </USelectMenu>
@@ -336,24 +241,35 @@ void load();
             <p class="text-small text-ink-soft">
               {{ text(`share.preview.${chosenRight}`, { name: personName(chosenPerson) }) }}
             </p>
-            <div><UButton type="submit" :label="text('share.give')" /></div>
+            <div>
+              <UButton
+                type="submit"
+                :label="text('share.give')"
+                :aria-disabled="inviting !== null"
+              />
+            </div>
           </template>
         </form>
         <p v-else class="text-small text-ink-soft">
           {{ text(isReadOnly ? 'share.readOnly' : 'share.everyone') }}
         </p>
         <InviteByEmail v-if="!isReadOnly" :board="board.id" @invited="showInvited" />
-        <p role="status" class="-mt-3 empty:hidden">
-          {{
-            invited === null
-              ? ''
-              : invited.right === 'none'
-                ? text('share.stillBanned', { name: personName(invited.person) })
-                : text('share.changed', {
-                    name: personName(invited.person),
-                    right: text(`share.rights.${invited.right}`),
-                  })
-          }}
+        <p role="status" class="-mt-3 empty:sr-only">
+          <span v-if="inviting" class="late">
+            {{ text('share.inviting', { name: personName(inviting) }) }}
+          </span>
+          <template v-else>
+            {{
+              invited === null
+                ? ''
+                : invited.right === 'none'
+                  ? text('share.stillBanned', { name: personName(invited.person) })
+                  : text('share.changed', {
+                      name: personName(invited.person),
+                      right: text(`share.rights.${invited.right}`),
+                    })
+            }}
+          </template>
         </p>
         <div v-if="invited && invited.right !== 'none'" class="-mt-3 flex flex-col gap-2">
           <p class="text-small text-ink-soft">{{ text('share.tellYourself') }}</p>
@@ -387,9 +303,10 @@ void load();
           </li>
           <li v-if="team" class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
             <TeamMark :team="team" />
-            <span class="min-w-14 flex-1 break-words">
-              {{ text('share.members', { team: team.name }) }}
-            </span>
+            <div class="min-w-14 flex-1">
+              <p class="break-words">{{ text('share.members', { team: team.name }) }}</p>
+              <SavingHint :is-saving="isSaving(everyMember)" />
+            </div>
             <span v-if="isReadOnly" class="text-small text-ink-soft">
               {{ text(`share.rights.${access.memberDefault ?? 'none'}`) }}
             </span>
@@ -410,7 +327,10 @@ void load();
             <PersonFigure :id="entry.person.id" :color="entry.person.color" class="h-10" />
             <div class="min-w-14 flex-1 max-sm:min-w-40">
               <p class="break-words">{{ personName(entry.person) }}</p>
-              <p class="text-small text-ink-soft">{{ sourceOf(entry) }}</p>
+              <p v-if="!isSaving(entry.person.id)" class="text-small text-ink-soft">
+                {{ sourceOf(entry) }}
+              </p>
+              <SavingHint :is-saving="isSaving(entry.person.id)" />
             </div>
             <span v-if="isReadOnly || isFixed(entry)" class="text-small text-ink-soft">
               {{ text(`share.rights.${entry.right}`) }}

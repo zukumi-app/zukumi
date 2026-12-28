@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import DialogFrame from '~/look/DialogFrame.vue';
-import { isGuest, type Language, type OwnTemplate } from '@zukumi/model';
+import { isGuest, type Language } from '@zukumi/model';
+import type { OwnTemplate } from '@zukumi/model/service';
 import { currentMe } from '~/session/session';
 import { languages } from '~~/i18n/languages';
 import TemplateCard from './TemplateCard.vue';
@@ -23,6 +24,8 @@ const explain = useTemplateProblem();
 const { locale } = useI18n();
 
 const templates = shallowRef<readonly OfferedTemplate[] | null>(null);
+/** Whether some could not be loaded, although others are there. */
+const isPartial = shallowRef(false);
 const problem = shallowRef('');
 const search = shallowRef('');
 const category = shallowRef<Category | null>(null);
@@ -52,16 +55,32 @@ async function attempt(action: () => Promise<void>): Promise<void> {
 function load(): Promise<void> {
   return attempt(async () => {
     const language: Language = languages.find(({ code }) => code === locale.value)?.code ?? 'en';
-    const [own, builtIn] = await Promise.all([
+    const answers = await Promise.allSettled([
       hasOwn ? loadOwnTemplates() : [],
       loadTemplates(language),
     ]);
-    templates.value = [...own, ...builtIn];
+    const failure = answers.find((answer) => answer.status === 'rejected');
+    const loaded = answers.flatMap((answer): readonly OfferedTemplate[] =>
+      answer.status === 'fulfilled' ? answer.value : [],
+    );
+    isPartial.value = failure !== undefined;
+    if (loaded.length > 0 || failure === undefined) templates.value = loaded;
+    if (failure !== undefined) throw failure.reason;
   });
 }
 
+/** Until its contents are on the board. */
+const using = shallowRef<OfferedTemplate | null>(null);
+
 function choose(template: OfferedTemplate): Promise<void> {
-  return attempt(() => use(template));
+  return attempt(async () => {
+    using.value = template;
+    try {
+      await use(template);
+    } finally {
+      using.value = null;
+    }
+  });
 }
 
 function remove(template: OwnTemplate): Promise<void> {
@@ -78,17 +97,17 @@ void load();
 <template>
   <DialogFrame :title="text('templates.title')" is-wide @close="emit('close')">
     <div class="flex flex-col gap-6">
-      <div v-if="problem" role="alert" class="flex flex-wrap items-center gap-3">
-        <p class="min-w-0 flex-1 basis-56">{{ problem }}</p>
+      <div v-if="problem" role="alert" class="flex flex-col items-start gap-3">
+        <p>{{ problem }}</p>
         <UButton
-          v-if="templates === null"
+          v-if="templates === null || isPartial"
           color="neutral"
           variant="outline"
           :label="text('common.retry')"
           @click="load"
         />
       </div>
-      <p v-else-if="templates === null" role="status" class="late">
+      <p v-else-if="templates === null" role="status" class="late text-ink-soft">
         {{ text('templates.loading') }}
       </p>
       <template v-if="templates !== null">
@@ -111,7 +130,11 @@ void load();
             @click="category = name"
           />
         </div>
-        <p role="status" :class="found.length === 0 ? 'text-ink-soft' : 'sr-only'">
+        <p
+          v-if="found.length > 0 || !isPartial"
+          role="status"
+          :class="found.length === 0 ? 'text-ink-soft' : 'sr-only'"
+        >
           {{
             found.length === 0
               ? text(
@@ -160,13 +183,18 @@ void load();
         </ul>
       </template>
     </div>
+    <template #footer>
+      <p role="status">
+        <span v-if="using" class="late">{{ text('templates.using', { name: using.name }) }}</span>
+      </p>
+    </template>
   </DialogFrame>
 </template>
 
 <style scoped>
 .cards {
   display: grid;
-  gap: var(--sr-spacing-5);
+  gap: var(--zk-spacing-5);
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
 }
 </style>

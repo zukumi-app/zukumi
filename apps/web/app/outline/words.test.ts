@@ -1,7 +1,8 @@
 import { cellField, columnTitleField, tableOf, columnsOf, rowsOf } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { boardObject, withTexts } from '../board/test-support';
-import { fieldsOf, wordsOf } from './words';
+import { fieldsOf } from './words';
+import { wordsOf } from './object-words';
 
 it('BAR-02 AK1: with a long text should show all of it', () => {
   const text = 'Leim und Schrauben '.repeat(20).trim();
@@ -17,7 +18,6 @@ it('BAR-02 AK1: with a table should read it row by row', () => {
       return `line-${String(count)}`;
     }),
   });
-  if (table.kind !== 'table') throw new Error('Not a table');
   const [[first, second], [left, right]] = [rowsOf(table.props), columnsOf(table.props)];
   const field = (row = first, column = left) => cellField(row?.id ?? '', column?.id ?? '');
 

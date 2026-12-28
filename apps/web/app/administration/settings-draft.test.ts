@@ -1,4 +1,4 @@
-import type { Organization } from '@zukumi/model';
+import type { Organization } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { boundsOf, carryOver, changedSettings, draftOf, readDraft } from './settings-draft';
 

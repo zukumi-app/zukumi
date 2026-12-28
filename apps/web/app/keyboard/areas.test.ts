@@ -1,26 +1,29 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it, vi, beforeEach } from 'vitest';
 import { focusArea, focusKind, isEmptyField, nextArea, shownAreas, takesClipboard } from './areas';
+import { FakePart } from './test-support/fake-part';
 
-const area = (name: string) => ({ name, contains: (other: unknown) => other === name });
-const areas = ['canvas', 'toolbar', 'header'].map(area);
-const focusOn = (name: string | null) => name as unknown as Node | null;
+const areaOf = (name: string) => ({ name, contains: (other: unknown) => other === name });
+const areas = ['canvas', 'toolbar', 'header'].map(areaOf);
 
 it.each([
   ['the canvas', 'canvas', 'toolbar'],
   ['the toolbar', 'toolbar', 'header'],
   ['nothing', null, 'canvas'],
 ])('with F6 and the focus on %s should lead to the next area', (_case, focused, next) => {
-  expect(nextArea(areas, focusOn(focused))?.name).toBe(next);
+  expect(nextArea(areas, focused)?.name).toBe(next);
 });
 
 it('with F6 in the last area should leave the key to the browser', () => {
-  expect(nextArea(areas, focusOn('header'))).toBeNull();
+  expect(nextArea(areas, 'header')).toBeNull();
 });
 
-const control = ({ tabIndex = 0, isVisible = true } = {}) => ({
-  tabIndex,
-  checkVisibility: () => isVisible,
-  focus: vi.fn(),
+const control = (look: { tabIndex?: number; isVisible?: boolean } = {}) => new FakePart(look);
+
+beforeEach(() => {
+  vi.stubGlobal('HTMLElement', FakePart);
+  return () => {
+    vi.unstubAllGlobals();
+  };
 });
 
 it('BAR-04 AK2: with F6 should go through the areas with a control, from the canvas to the header', () => {
@@ -36,10 +39,10 @@ it('BAR-04 AK2: with F6 should go through the areas with a control, from the can
     querySelectorAll: (selector: string) =>
       [...controls]
         .filter(([name]) => selector === `[data-area="${name}"]`)
-        .map(([name, inside]) => ({ name, querySelectorAll: () => inside })),
-  } as unknown as ParentNode;
+        .map(([id, inside]) => new FakePart({ id, inside })),
+  };
 
-  const names = shownAreas(page).map((area) => (area as unknown as { name: string }).name);
+  const names = shownAreas(page).map(({ id }) => id);
 
   expect(names).toEqual(['canvas', 'toolbar', 'header']);
 });
@@ -52,7 +55,7 @@ it('BAR-04 AK2: with an area reached should focus the control that is its stop',
   ];
   const bar = { querySelectorAll: () => [other, hidden, stop] };
 
-  focusArea(bar as unknown as HTMLElement);
+  focusArea(bar);
 
   expect(stop.focus).toHaveBeenCalledTimes(1);
   expect(other.focus).not.toHaveBeenCalled();
@@ -69,6 +72,10 @@ class FakeElement {
     return this.#within.some((name) => selector.includes(name)) ? this : null;
   }
 }
+
+const canvas = {
+  contains: (other: unknown) => other instanceof FakeElement && other.closest('canvas') !== null,
+};
 
 it.each([
   ['nothing', null, 'canvas'],
@@ -87,12 +94,7 @@ it.each([
 ])('ZFL-12 AK1: with the focus on %s should know whose keys they are', (_case, target, kind) => {
   vi.stubGlobal('Element', FakeElement);
   vi.stubGlobal('document', { body: new FakeElement(), querySelector: () => null });
-  const canvas = { contains: (other: FakeElement) => other.closest('canvas') !== null };
-
-  const found = focusKind(
-    target as unknown as EventTarget | null,
-    canvas as unknown as HTMLElement,
-  );
+  const found = focusKind(target, canvas);
 
   expect(found).toBe(kind);
   vi.unstubAllGlobals();
@@ -107,10 +109,10 @@ it.each([
   (_case, content, isEmpty) => {
     vi.stubGlobal('Element', FakeElement);
     const field = Object.assign(new FakeElement('contenteditable="true"'), content);
-    const page = (holds: boolean) => ({ contains: () => holds }) as unknown as HTMLElement;
+    const page = (holds: boolean) => ({ contains: () => holds });
 
-    expect(isEmptyField(field as unknown as EventTarget, page(true))).toBe(isEmpty);
-    expect(isEmptyField(field as unknown as EventTarget, page(false))).toBe(false);
+    expect(isEmptyField(field, page(true))).toBe(isEmpty);
+    expect(isEmptyField(field, page(false))).toBe(false);
 
     vi.unstubAllGlobals();
   },
@@ -120,7 +122,7 @@ it('BAR-04 AK2: with the focus lost below an open menu should leave the keys to 
   vi.stubGlobal('Element', FakeElement);
   vi.stubGlobal('document', { body: new FakeElement(), querySelector: () => new FakeElement() });
 
-  expect(focusKind(null, {} as HTMLElement)).toBe('dialog');
+  expect(focusKind(null, canvas)).toBe('dialog');
 
   vi.unstubAllGlobals();
 });
@@ -136,7 +138,7 @@ it.each([
   ['paste', 'an open menu', new FakeElement('role="menu"'), true, false],
 ])(
   'ZFL-12 AK1: with %s and the focus on %s should know whether the board is meant',
-  (type, _case, activeElement, isCollapsed, isMeant) => {
+  (...[type, , activeElement, isCollapsed, isMeant]) => {
     vi.stubGlobal('Element', FakeElement);
     vi.stubGlobal('document', {
       activeElement,
@@ -144,9 +146,8 @@ it.each([
       querySelector: () => null,
       getSelection: () => ({ isCollapsed }),
     });
-    const canvas = { contains: (other: FakeElement) => other.closest('canvas') !== null };
 
-    const found = takesClipboard(type, canvas as unknown as HTMLElement);
+    const found = takesClipboard(type, canvas);
 
     expect(found).toBe(isMeant);
     vi.unstubAllGlobals();

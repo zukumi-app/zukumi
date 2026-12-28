@@ -12,7 +12,7 @@ const jonas: PresentPerson = {
   label: null,
   presence: { ...still, moving },
 };
-const changed = vi.fn();
+const changed = vi.fn<() => void>();
 let people: PresentPeople;
 
 beforeEach(() => {

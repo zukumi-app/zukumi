@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from '../coverage.ts';
-import type { BoardObject } from '../../../packages/model/src/index.ts';
+import { encodeStroke, markerColors, type BoardObject } from '../../../packages/model/src/index.ts';
+import { type Color, colorAt, difference } from '../../e2e/pixels.ts';
 import { sampleObject } from '../../../packages/engine/dev/sample.ts';
 import { drag, openPlayground, quiet, type Spot, state } from './playground.ts';
 
@@ -69,9 +70,9 @@ test('ZFL-06 AK2: with two notes selected should scale them together', async ({ 
 
   const [first, second] = [await propsOf(page, note.id), await propsOf(page, neighbour.id)];
   expect(first).toMatchObject({ x: 0, y: 0 });
-  expect(Number(first.scale)).toBeCloseTo(0.5, 1);
-  expect(second.scale).toBe(first.scale);
-  expect(Number(second.x)).toBeCloseTo(500 * Number(first.scale), 1);
+  expect(Number(first['scale'])).toBeCloseTo(0.5, 1);
+  expect(second['scale']).toBe(first['scale']);
+  expect(Number(second['x'])).toBeCloseTo(500 * Number(first['scale']), 1);
 });
 
 test('OBJ-04 AK10: with the middle of a connector dragged should bend it, and unbend it with a double click', async ({
@@ -108,4 +109,98 @@ test('ZFL-02 AK3: with a press on the overview map should look there', async ({ 
   await page.locator('#map').click({ position: { x: 225, y: 130 } });
 
   await expect.poll(async () => (await state(page))?.view.center.x ?? 0).toBeGreaterThan(3000);
+});
+
+const marker = sampleObject(
+  3,
+  'stroke',
+  {
+    ...{ x: 40, y: 40, order: 'V00003', tool: 'marker', color: 'yellow', width: 24 },
+    points: encodeStroke(
+      [0, 240].map((x) => ({ x, y: 0, pressure: 0.5 })),
+      { x: 0, y: 0 },
+    ),
+  },
+  '',
+);
+const long = sampleObject(
+  4,
+  'note',
+  { x: 0, y: 0, order: 'V00004' },
+  'Reparaturcafé mit dem Fahrradladen planen und alle Nachbarn einladen. '.repeat(8),
+);
+
+/** How far down paper of a colour reaches in one column of the page. */
+async function lowerEdge(page: Page, x: number, paper: Color): Promise<number> {
+  let y = 290;
+  while (y < 760 && difference(await colorAt(page, x, y), paper) < 50) y += 2;
+  return y;
+}
+
+const look = (page: Page, theme: 'light' | 'dark'): Promise<void> =>
+  page.evaluate((chosen) => {
+    window.playground.engine.update({ theme: chosen, notePaper: 'raised' });
+  }, theme);
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`OBJ-06 AK3: with a marker in the hand in ${theme} should look as on the board, and nothing around it turns black`, async ({
+    page,
+  }) => {
+    await open(page, marker);
+    await look(page, theme);
+    await quiet(page);
+    const beside = await colorAt(page, 260, 124);
+    const own = await colorAt(page, 260, 140);
+
+    await drag(page, on(100, 40), on(140, 240));
+    await quiet(page);
+
+    expect(difference(await colorAt(page, 300, 340), own)).toBeLessThan(4);
+    expect(difference(await colorAt(page, 300, 324), beside)).toBeLessThan(4);
+    await page.mouse.up();
+  });
+
+  test(`NOT-14 AK2: with a raised note under the pointer in ${theme} should stay raised while it shows all of its text`, async ({
+    page,
+  }) => {
+    await open(page, long);
+    await look(page, theme);
+    const paper = await colorAt(page, 104, 200);
+    await page.mouse.move(200, 200);
+    await quiet(page);
+
+    // Along two columns without letters. Raised corners never stand off equally far.
+    const [left, right] = [await lowerEdge(page, 108, paper), await lowerEdge(page, 292, paper)];
+
+    expect(Math.min(left, right)).toBeGreaterThan(320);
+    expect(Math.abs(left - right)).toBeGreaterThan(5);
+  });
+}
+
+test('OBJ-06 AK3: with markers on a dark board should stand out clearly, each in its own colour', async ({
+  page,
+}) => {
+  await open(
+    page,
+    ...markerColors.map((color, index) =>
+      sampleObject(
+        10 + index,
+        'stroke',
+        { ...marker.props, color, y: 40 + 40 * index, order: `V0001${String(index)}` },
+        '',
+      ),
+    ),
+  );
+  await look(page, 'dark');
+  await quiet(page);
+
+  const board = await colorAt(page, 260, 120);
+  const shown: Color[] = [];
+  for (const index of markerColors.keys()) shown.push(await colorAt(page, 260, 140 + 40 * index));
+
+  for (const [index, color] of shown.entries()) {
+    expect(difference(color, board)).toBeGreaterThan(70);
+    for (const other of shown.slice(index + 1))
+      expect(difference(color, other)).toBeGreaterThan(20);
+  }
 });

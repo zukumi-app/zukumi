@@ -48,12 +48,43 @@ test('SVE-02 AK1: with a text typed should group what is found by board', async 
   );
 });
 
+test('SVE-02 AK1: with the first character typed should say at once that it searches, until the answer is there', async ({
+  quietPage,
+  api,
+}) => {
+  const { promise: isWanted, resolve: letItCome } = Promise.withResolvers<undefined>();
+  answerSearch(api);
+  await quietPage.clock.install({ time: '2026-12-27T10:00:00Z' });
+  await quietPage.goto('/search?text=ladder');
+  const [status, match] = [
+    quietPage.getByRole('status').first(),
+    quietPage.getByRole('heading', { name: 'Tool wall' }),
+  ];
+  await expect(status).toHaveText('4 entries found');
+  await quietPage.route('**/api/search?*', async (route) => {
+    await isWanted;
+    await route.fallback();
+  });
+  await quietPage.clock.pauseAt('2026-12-27T10:10:00Z');
+
+  await quietPage.getByRole('searchbox', { name: 'Search all boards' }).fill('ladders');
+
+  await expect(status).toHaveText('Searching');
+  await expect(match).toBeVisible();
+  const asked = quietPage.waitForRequest('**/api/search?*');
+  await quietPage.clock.runFor(400);
+  await asked;
+  await expect(status).toHaveText('Searching');
+  letItCome(undefined);
+  await expect(status).toHaveText('4 entries found');
+});
+
 test('SVE-02 AK2: with a match on a board should link to its place', async ({ quietPage, api }) => {
   answerSearch(api);
 
   await quietPage.goto('/search?text=ladder');
 
-  const address = `/boards/${String(found.id)}`;
+  const address = `/boards/${String(found['id'])}`;
   await expect(quietPage.getByRole('link', { name: 'Lend ladders' })).toHaveAttribute(
     'href',
     `${address}#object=${object}`,
@@ -114,7 +145,7 @@ test('SVE-02 AK2: with an answer that arrives while a board opens should still o
   await answered;
   scripts.resolve(null);
 
-  await expect(quietPage).toHaveURL(`/boards/${String(found.id)}`);
+  await expect(quietPage).toHaveURL(`/boards/${String(found['id'])}`);
 });
 
 test('SVE-02 AK1: with nothing found should say so', async ({ quietPage, api }) => {
@@ -125,6 +156,24 @@ test('SVE-02 AK1: with nothing found should say so', async ({ quietPage, api }) 
   await quietPage.goto('/search?text=zeppelin');
 
   await expect(quietPage.getByRole('status').first()).toHaveText('Nothing found for “zeppelin”.');
+});
+
+test('BAR-05 AK1: with nothing found should say so in a place that screen readers already know', async ({
+  quietPage,
+  api,
+}) => {
+  api.on('GET /api/search', () => ({
+    body: { boards: [], teams: [], projects: [], next: null },
+  }));
+  await quietPage.goto('/search');
+  const main = quietPage.getByRole('main');
+  await main.getByRole('status').evaluate((place) => {
+    place.dataset['known'] = '';
+  });
+
+  await quietPage.getByRole('searchbox', { name: 'Search all boards' }).fill('zeppelin');
+
+  await expect(main.locator('[data-known]')).toHaveText('Nothing found for “zeppelin”.');
 });
 
 test('SVE-02: with too many searches should say what helps', async ({ quietPage, api }) => {

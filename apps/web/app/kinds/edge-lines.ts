@@ -50,15 +50,14 @@ function laneLines({ props }: ObjectOf<'lanes'>): TableGrid {
 /** The most rows or columns an object of this kind can have. */
 export function mostLines({ kind }: Lined, line: TableLine): number {
   const collections =
-    kind === 'lanes' ? kinds.lanes.collections.lanes : kinds[kind].collections[line];
+    kind === 'lanes' ? kinds.lanes.collections['lanes'] : kinds[kind].collections[line];
   return collections?.most ?? 0;
 }
 
 /** Adds an empty row or column, and says where writing goes on. `null` if there is no room for it. */
 export function addLine(
   object: Lined,
-  line: TableLine,
-  after: Id,
+  { line, after }: { readonly line: TableLine; readonly after: Id },
   added: Id,
   view: DocumentView,
 ): NextField | null {

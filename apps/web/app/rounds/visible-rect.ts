@@ -1,4 +1,5 @@
-import type { BoardView, Rect } from '@zukumi/model';
+import type { Rect } from '@zukumi/model';
+import type { BoardView } from '@zukumi/model/service';
 import { isWithin } from '../selection/bar-place';
 
 export interface CanvasSize {

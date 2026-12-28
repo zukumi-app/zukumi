@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import type { AccountRow, Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { AccountRow } from '@zukumi/model/service';
 import AccountDialog from '~/administration/AccountDialog.vue';
 import AccountEntry from '~/administration/AccountEntry.vue';
 import { findAccounts, useAccounts } from '~/administration/use-accounts';
+import LoadProblem from '~/look/LoadProblem.vue';
+
+defineOptions({ name: 'AdministrationStart' });
 
 definePageMeta({ areas: ['administration', 'account'] });
 
@@ -37,19 +41,15 @@ void accounts.load();
   <section class="flex flex-col gap-6" aria-labelledby="accounts">
     <h2 id="accounts" class="text-title">{{ text('administration.pages.accounts') }}</h2>
 
-    <p v-if="list.state === 'loading'" role="status" class="late">
+    <p v-if="list.state === 'loading'" role="status" class="late text-ink-soft">
       {{ text('administration.accounts.loading') }}
     </p>
-    <div v-else-if="list.state === 'failed'" role="alert" class="flex flex-col items-start gap-3">
-      <h3 class="text-label">{{ text('administration.accounts.failed') }}</h3>
-      <p>{{ problemText(list.error) }}</p>
-      <UButton
-        color="neutral"
-        variant="outline"
-        :label="text('common.retry')"
-        @click="accounts.load"
-      />
-    </div>
+    <LoadProblem
+      v-else-if="list.state === 'failed'"
+      :title="text('administration.accounts.failed')"
+      :reason="problemText(list.error)"
+      @retry="accounts.load"
+    />
     <template v-else>
       <p v-if="blockedForLong > 0" class="max-w-prose rounded-sm border border-line p-4">
         {{ text('administration.accounts.blockedForLong', { count: blockedForLong }) }}

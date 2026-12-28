@@ -1,17 +1,18 @@
 import { cpus, loadavg } from 'node:os';
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { connect, type Database } from '../../../apps/server/src/database/database.ts';
+import { pairsOf } from '../../../packages/model/src/index.ts';
 import { quiet } from '../engine/playground.ts';
 import { dragObject, measure, type Summary, turnWheel } from '../frames/acting.ts';
 import { referenceGoal, worstOf } from '../frames/goals.ts';
 import { type Measured, record } from '../record.ts';
 import { largeBoard, type MeasuredBoard, referenceObjects, smallBoard } from './boards.ts';
-import { hasSettled, observeOpening } from './opening.ts';
+import { hasSettled, observeOpening, observeSurroundings } from './opening.ts';
 import { address } from './stack.ts';
 
 /** The reference network of the quality requirements. */
 const network = { latency: 40, bytesPerSecond: 20_000_000 / 8 };
-const rounds = Number(process.env.MEASURED_ROUNDS ?? '3');
+const rounds = Number(process.env['MEASURED_ROUNDS'] ?? '3');
 
 interface Visit {
   readonly notes: number;
@@ -25,7 +26,7 @@ interface Visit {
 let database: Database;
 
 test.beforeAll(() => {
-  database = connect(process.env.MEASURED_DATABASE ?? '');
+  database = connect(process.env['MEASURED_DATABASE'] ?? '');
 });
 
 test.afterAll(async () => {
@@ -44,6 +45,7 @@ async function visit(page: Page, board: string, slowdown: number): Promise<Visit
   });
   await devtools.send('Emulation.setCPUThrottlingRate', { rate: slowdown });
   await page.addInitScript(observeOpening);
+  await page.addInitScript(observeSurroundings);
   const viewSaved = page.waitForResponse((response) => response.url().endsWith('/visit'));
 
   await page.goto(`/boards/${board}`);
@@ -87,7 +89,9 @@ function rendererOf(page: Page): Promise<string> {
   return page.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl2');
     const names = gl?.getExtension('WEBGL_debug_renderer_info');
-    return names ? String(gl?.getParameter(names.UNMASKED_RENDERER_WEBGL)) : 'unknown';
+    return names !== null && names !== undefined
+      ? String(gl?.getParameter(names.UNMASKED_RENDERER_WEBGL))
+      : 'unknown';
   });
 }
 
@@ -133,10 +137,10 @@ function recordVisit(
   visits: { readonly first: Visit; readonly second: Visit },
 ): void {
   const values = (['first', 'second'] as const).flatMap((which) =>
-    Object.entries(goals[which]).map(([key, limit]): Measured => ({
+    pairsOf(goals[which]).map(([key, limit = null]): Measured => ({
       ...{ requirement, unit: 'ms', limit, key: `${key}, ${which} visit` },
       subject: slowdown === 1 ? subject : `${subject}, processor ${String(slowdown)} times slower`,
-      value: visits[which][key as keyof Visit],
+      value: visits[which][key],
     })),
   );
   record(...values);
@@ -175,7 +179,7 @@ function describeMachine(browser: Browser, renderer: string, loadBefore: number)
   return [
     `  ${cpus()[0]?.model ?? ''}, ${String(cpus().length)} cores, load ${load}`,
     `  Chromium ${browser.version()}, ${renderer}`,
-    `  image ${process.env.MEASURED_IMAGE ?? ''}`,
+    `  image ${process.env['MEASURED_IMAGE'] ?? ''}`,
   ];
 }
 
@@ -240,12 +244,13 @@ test(`${referenceObjects.requirement}: ${referenceObjects.subject}`, async ({
   const second: Visit[] = [];
   const lines: string[] = [];
   let renderer = '';
+  const workAndLook = async (page: Page): ReturnType<typeof work> => {
+    renderer = await rendererOf(page);
+    return work(page);
+  };
 
   for (let round = 0; round < rounds; round += 1) {
-    const visits = await visitTwice(browser, board, 1, async (page) => {
-      renderer = await rendererOf(page);
-      return work(page);
-    });
+    const visits = await visitTwice(browser, board, 1, workAndLook);
     first.push(visits.first);
     second.push(visits.second);
     record(

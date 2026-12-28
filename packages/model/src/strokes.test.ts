@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { kinds } from './kinds/index.ts';
 import { decodeStroke, encodeStroke, isStroke, type StrokePoint } from './strokes.ts';
@@ -14,13 +14,13 @@ function furthestFrom(points: readonly StrokePoint[], others: readonly StrokePoi
   );
 }
 
-it('OBJ-06: with any line should find every place again within a tenth of a unit', () => {
+it('OBJ-06: with any line should find every place again within a tenth of a unit', async () => {
   const place = fc.record({
     x: fc.integer({ min: 0, max: 50_000 }),
     y: fc.integer({ min: 0, max: 50_000 }),
     pressure: fc.integer({ min: 0, max: 100 }).map((percent) => percent / 100),
   });
-  fc.assert(
+  await fc.assert(
     fc.property(fc.array(place, { minLength: 1, maxLength: 30 }), (points) => {
       const decoded = decodeStroke(encodeStroke(points, corner));
 

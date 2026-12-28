@@ -1,12 +1,21 @@
 <script setup lang="ts">
-import type { BoardDetails, BoardVersion, Id, VersionContents } from '@zukumi/model';
+import type { Aside, Id, Seq } from '@zukumi/model';
+import type {
+  BoardDetails,
+  BoardVersion,
+  RestoredVersion,
+  VersionContents,
+} from '@zukumi/model/service';
+import LoadProblem from '~/look/LoadProblem.vue';
 import { useReturnFocus } from '~/look/return-focus';
+import StripButton from '~/look/StripButton.vue';
 import { showNotice } from '~/notice/notices';
 import BoardStill from './BoardStill.vue';
 import * as routes from './routes';
 import { useHistoryAttempt } from './use-history-attempt';
 import { useMoment } from './use-moment';
 import { useVersionCopy } from './use-version-copy';
+import { wayBack } from './way-back';
 
 /** One earlier state, over the board of today. */
 const { board, version, mayCopy } = defineProps<{
@@ -15,7 +24,7 @@ const { board, version, mayCopy } = defineProps<{
   /** Whether a new board may come from it. */
   mayCopy: boolean;
 }>();
-const emit = defineEmits<{ close: []; restored: [] }>();
+const emit = defineEmits<{ close: []; restored: [step: Aside | null] }>();
 
 const text = useText();
 const problemText = useProblemText();
@@ -42,30 +51,40 @@ async function load(): Promise<void> {
 }
 
 async function restore(): Promise<void> {
-  let before: Id | null = null;
-  const isDone = await attempt(
-    async () => {
-      before = await routes.restoreVersion(board.id, version.id);
-    },
-    { forbidden: text('history.refused') },
-  );
-  if (!isDone) return;
-  emit('restored');
-  offerWayBack(before);
-}
-
-function offerWayBack(before: Id | null): void {
+  const done = await restored(version.id);
+  if (done === null) return;
+  const { before, seq } = done;
   if (before === null) {
+    emit('restored', null);
     showNotice({ text: text('history.same') });
     return;
   }
+  const step = seq === undefined ? null : wayBack({ before, restored: version.id, seq }, bringBack);
+  emit('restored', step);
   showNotice({
     text: text('history.restored'),
-    action: {
-      label: text('common.undo'),
-      run: () => void attempt(async () => void (await routes.restoreVersion(board.id, before))),
-    },
+    ...(step !== null && { action: { label: text('common.undo'), run: step.undo } }),
   });
+}
+
+/** `null` if it did not work, which the person knows by then. */
+async function restored(id: Id): Promise<RestoredVersion | null> {
+  const answers: RestoredVersion[] = [];
+  await attempt(
+    async () => {
+      answers.push(await routes.restoreVersion(board.id, id));
+    },
+    { forbidden: text('history.refused') },
+  );
+  return answers[0] ?? null;
+}
+
+async function bringBack(id: Id, ifUnchangedSince: Seq): Promise<Seq | null> {
+  const answers: RestoredVersion[] = [];
+  await attempt(async () => {
+    answers.push(await routes.restoreVersion(board.id, id, ifUnchangedSince));
+  });
+  return answers[0]?.seq ?? null;
 }
 
 void load();
@@ -89,27 +108,16 @@ void load();
         </p>
         <p class="text-small">{{ text('history.hint') }}</p>
       </div>
-      <div class="flex flex-wrap gap-2">
-        <button
-          type="button"
-          class="action"
-          :disabled="isBusy || isCopying || !contents"
-          @click="restore"
-        >
+      <div class="flex flex-wrap items-center gap-1">
+        <StripButton :disabled="isBusy || !contents" @click="restore">
           {{ text('history.restore') }}
-        </button>
-        <button
-          v-if="mayCopy"
-          type="button"
-          class="action"
-          :disabled="isBusy || isCopying || !contents"
-          @click="copy"
-        >
+        </StripButton>
+        <StripButton v-if="mayCopy" :disabled="isBusy || isCopying || !contents" @click="copy">
           {{ text('history.copy') }}
-        </button>
-        <button type="button" class="action" @click="emit('close')">
+        </StripButton>
+        <StripButton @click="emit('close')">
           {{ text('history.back') }}
-        </button>
+        </StripButton>
       </div>
     </header>
     <BoardStill
@@ -120,34 +128,17 @@ void load();
       class="min-h-0 flex-1"
       @failed="problem = $event"
     />
-    <div v-if="problem" role="alert" class="m-auto flex flex-col items-center gap-3 p-6">
-      <p>{{ problemText(problem) }}</p>
-      <UButton color="neutral" variant="outline" :label="text('common.retry')" @click="load" />
+    <div v-if="problem" class="m-auto p-6">
+      <LoadProblem :reason="problemText(problem)" @retry="load" />
     </div>
-    <p v-else-if="!contents" role="status" class="late m-auto">{{ text('history.opening') }}</p>
+    <p v-else-if="!contents" role="status" class="late m-auto text-ink-soft">
+      {{ text('history.opening') }}
+    </p>
   </section>
 </template>
 
 <style scoped>
-.action {
-  min-block-size: 40px;
-  border-radius: var(--sr-rounded-sm);
-  padding-inline: var(--sr-spacing-3);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.action:disabled {
-  text-decoration: none;
-}
-
 header :focus-visible {
-  outline-color: var(--sr-color-notice-focus);
-}
-
-@media (pointer: coarse) {
-  .action {
-    min-block-size: 44px;
-  }
+  outline-color: var(--zk-color-notice-focus);
 }
 </style>

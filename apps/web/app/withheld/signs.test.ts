@@ -1,9 +1,5 @@
-import {
-  orderBetween,
-  type BoardObject,
-  type PersonRef,
-  type WithheldContents,
-} from '@zukumi/model';
+import { orderBetween, type BoardObject, type WithheldContents } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { boardObject, viewOf } from '../board/test-support';
 import { countLyingOn, holdsProtected, namedHider, signsOf } from './signs';

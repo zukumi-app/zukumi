@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import {
-  Inject,
   Injectable,
   Logger,
   type BeforeApplicationShutdown,
@@ -31,6 +30,7 @@ import { CLOCK } from '../tokens.ts';
 import { Connection } from './connection.ts';
 import type { CreateRoomExtension } from './room-extension.ts';
 import { Room, type RoomContext } from './room.ts';
+import { needsOf } from '../needs.ts';
 
 const connectionsPerPerson = 10;
 /** Without the bus, the database is the only way to learn about changes. */
@@ -51,6 +51,27 @@ const unknownMessageSchema = z.object({
   type: z.string().refine((type) => !knownMessages.includes(type)),
 });
 
+interface LiveBoardsNeeds {
+  readonly bus: Bus;
+  readonly documents: Documents;
+  readonly sessions: Sessions;
+  readonly readiness: Readiness;
+  readonly metrics: Metrics;
+  readonly access: BoardAccess;
+  readonly presentPeople: PresentPeople;
+  readonly clock: Clock;
+}
+export const liveBoardsNeeds = needsOf<LiveBoardsNeeds>('LiveBoards', {
+  bus: Bus,
+  documents: Documents,
+  sessions: Sessions,
+  readiness: Readiness,
+  metrics: Metrics,
+  access: BoardAccess,
+  presentPeople: PresentPeople,
+  clock: CLOCK,
+});
+
 /** All connections of this instance and the rooms they are in. */
 @Injectable()
 export class LiveBoards implements OnApplicationBootstrap, BeforeApplicationShutdown {
@@ -63,16 +84,22 @@ export class LiveBoards implements OnApplicationBootstrap, BeforeApplicationShut
   private isComparing = false;
   private comparedAt = 0;
 
+  private readonly bus: Bus;
+  private readonly documents: Documents;
+  private readonly sessions: Sessions;
+  private readonly readiness: Readiness;
+  private readonly metrics: Metrics;
+
   constructor(
-    @Inject(Bus) private readonly bus: Bus,
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(Sessions) private readonly sessions: Sessions,
-    @Inject(Readiness) private readonly readiness: Readiness,
-    @Inject(Metrics) private readonly metrics: Metrics,
-    @Inject(BoardAccess) access: BoardAccess,
-    @Inject(PresentPeople) presentPeople: PresentPeople,
-    @Inject(CLOCK) clock: Clock,
+    @liveBoardsNeeds.injected
+    { bus, documents, sessions, readiness, metrics, access, presentPeople, clock }: LiveBoardsNeeds,
   ) {
+    this.bus = bus;
+    this.documents = documents;
+    this.sessions = sessions;
+    this.readiness = readiness;
+    this.metrics = metrics;
+
     this.context = {
       instance: randomUUID(),
       access,
@@ -141,9 +168,15 @@ export class LiveBoards implements OnApplicationBootstrap, BeforeApplicationShut
   connect(
     board: Id,
     socket: WebSocket,
-    session: Session,
-    right: Right,
-    reportedGuests: ReadonlySet<Id>,
+    {
+      session,
+      right,
+      reportedGuests,
+    }: {
+      readonly session: Session;
+      readonly right: Right;
+      readonly reportedGuests: ReadonlySet<Id>;
+    },
   ): void {
     const connection = new Connection(socket, session, right);
     socket.on('error', (error) => {
@@ -207,15 +240,23 @@ export class LiveBoards implements OnApplicationBootstrap, BeforeApplicationShut
     }
   }
 
+  private greet(
+    room: Room,
+    connection: Connection,
+    { protocol, stand }: Extract<ClientMessage, { type: 'hello' }>,
+  ): void {
+    if (protocol === PROTOCOL_VERSION) {
+      this.orDrop(connection, () => room.greet(connection, stand));
+    } else {
+      connection.end('protocol_unsupported', null);
+    }
+  }
+
   private handle(room: Room, connection: Connection, message: ClientMessage): void {
     const { phase } = connection;
     const extension = room.extensionFor(message.type);
     if (message.type === 'hello' && phase === 'waiting') {
-      if (message.protocol === PROTOCOL_VERSION) {
-        this.orDrop(connection, () => room.greet(connection, message.stand));
-      } else {
-        connection.end('protocol_unsupported', null);
-      }
+      this.greet(room, connection, message);
     } else if (message.type === 'transactions' && phase === 'live') {
       this.orDrop(connection, () => room.submit(connection, message.transactions));
     } else if (message.type === 'presence' && phase !== 'waiting') {

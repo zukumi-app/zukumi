@@ -2,7 +2,13 @@ import { objectKinds, type BoardObject, type Id, type Point } from '@zukumi/mode
 import { describe, expect, it } from 'vitest';
 import { referenceBoard } from '../../dev/reference.ts';
 import { Scene } from '../scene/scene.ts';
-import { TestDocument, testMeasure, testObject } from '../test-support.ts';
+import {
+  changedObject,
+  createSheet,
+  TestDocument,
+  testMeasure,
+  testObject,
+} from '../test-support.ts';
 import { INSTANCE_BYTES } from './instances.ts';
 import { Painter } from './painter.ts';
 import { createPalette } from './palette.ts';
@@ -62,15 +68,14 @@ class Canvas {
     const surface: Surface = {
       ...{ resize: ignore, putPicture: ignore, dropPicture: ignore, dropRectangles: ignore },
       ...{ putText: ignore, draw: ignore, destroy: ignore },
-      setRectangles: (_key, data) => {
+      setRectangles: (...[, data]) => {
         this.#data = data.slice();
       },
     };
-    const sheet = { getContext: () => ({ setTransform: ignore, clearRect: ignore }) };
-    const atlas = new TextAtlas(sheet as unknown as HTMLCanvasElement, testMeasure, 1, ignore);
+    const atlas = new TextAtlas(createSheet(), testMeasure, 1, ignore);
     const pictures = new Pictures(surface, {
       loadMedia: () => new Promise(ignore),
-      drawEmoji: () => ({}) as ImageBitmap,
+      drawEmoji: () => ({ width: 1, height: 1, close: ignore }),
       shrink: (source) => source,
       onArrival: ignore,
     });
@@ -101,7 +106,7 @@ class Canvas {
     return {
       ids: groups.map(({ object }) => object),
       numbers: [
-        ...[...floats].filter((_, index) => !isColor(index)),
+        ...[...floats].filter((...[, index]) => !isColor(index)),
         ...layers.flatMap(({ rect, extent, box, matrix }) =>
           [rect, extent, box].flatMap(({ x, y, width, height }) => [
             x,
@@ -112,7 +117,7 @@ class Canvas {
           ]),
         ),
       ],
-      colors: [...this.#data].filter((_, index) => isColor(index)),
+      colors: [...this.#data].filter((...[, index]) => isColor(index)),
     };
   }
 }
@@ -143,14 +148,16 @@ function moveSome(document: TestDocument, isMoved: (id: Id) => boolean, by: Poin
       x: place.x + by.x,
       y: place.y + by.y,
     });
-    const props =
-      object.kind === 'connector'
-        ? {
-            ...(object.props.start.object === null && { start: shifted(object.props.start) }),
-            ...(object.props.end.object === null && { end: shifted(object.props.end) }),
-          }
-        : shifted({ x: object.props.x, y: object.props.y });
-    document.put({ ...object, props: { ...object.props, ...props } } as BoardObject);
+    if (object.kind === 'connector') {
+      const { start, end } = object.props;
+      const ends = {
+        ...(start.object === null && { start: shifted(start) }),
+        ...(end.object === null && { end: shifted(end) }),
+      };
+      document.put(changedObject(object, ends));
+    } else {
+      document.put(changedObject(object, shifted({ x: object.props.x, y: object.props.y })));
+    }
     return id;
   });
 }
@@ -195,9 +202,9 @@ describe('drawings of objects that have only been moved', () => {
       const moved = moveSome(document, () => true, { x: 50, y: 50 });
       for (const id of moved) {
         const object = document.get(id);
-        if (object?.kind !== 'shape' && object?.kind !== 'note') continue;
-        const look = object.kind === 'shape' ? { fill: 'sky', width: 333 } : { color: 'sky' };
-        document.put({ ...object, props: { ...object.props, ...look } } as BoardObject);
+        if (object?.kind === 'shape')
+          document.put(changedObject(object, { fill: 'sky', width: 333 }));
+        if (object?.kind === 'note') document.put(changedObject(object, { color: 'sky' }));
       }
       return moved;
     });

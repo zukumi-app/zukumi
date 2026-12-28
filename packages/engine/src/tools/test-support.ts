@@ -2,7 +2,7 @@ import type { Id, Point, Rect } from '@zukumi/model';
 import { contains, grow, intersects } from '../geometry.ts';
 import type { Snap } from '../snapping/snap.ts';
 import { GestureRunner } from './gesture-runner.ts';
-import type { Begin, Effect, PointerInput, ToolContext } from './tool.ts';
+import type { Begin, Effect, Gesture, PointerInput, ToolContext } from './tool.ts';
 
 /** A board of plain rectangles at 100 %, with its corner in the corner of the canvas. */
 export interface TestBoard {
@@ -94,6 +94,11 @@ export class TestPointer {
 
   escape(): this {
     return this.#take(this.runner.abort(contextOf(this.#board)));
+  }
+
+  /** Takes over a gesture that has begun elsewhere. What it does at once is not recorded. */
+  adopt(gesture: Gesture): void {
+    this.runner.adopt(gesture, contextOf(this.#board));
   }
 
   /** The names of the effects so far. */

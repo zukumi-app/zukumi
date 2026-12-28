@@ -1,4 +1,5 @@
-import type { Id, StoredImage } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { StoredImage } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, type FailureCode } from '../api/request';
 import { PictureUploads, type PictureUpload, type UploadPorts } from './picture-uploads';
@@ -27,7 +28,7 @@ beforeEach(() => {
   storage.remember.mockResolvedValue();
   storage.remove.mockResolvedValue();
   send.mockImplementation(({ media }) => Promise.resolve(storedAs(media)));
-  place.mockReturnValue(true);
+  place.mockReturnValue({ isKept: Promise.resolve(true) });
   return () => {
     vi.useRealTimers();
   };
@@ -108,7 +109,12 @@ it('with a picture refused twice should give up', async () => {
 });
 
 it('with a picture an earlier visit has left should not send it twice', async () => {
-  send.mockImplementation(() => new Promise(() => undefined));
+  send.mockImplementation(
+    () =>
+      new Promise(() => {
+        // Never settles.
+      }),
+  );
   const uploads = open();
   await uploads.add(picture('a'));
 
@@ -176,7 +182,12 @@ it('OBJ-07: with the page closed while a lost picture is sent again should bring
   const [before, moved] = [open(), { ...box, x: 100 }];
   await before.add(picture('a'));
   await settle();
-  send.mockImplementationOnce(() => new Promise(() => undefined));
+  send.mockImplementationOnce(
+    () =>
+      new Promise(() => {
+        // Never settles.
+      }),
+  );
   await before.sendAgain({ media: 'a', object: 'object-a', box });
   await before.sendAgain({ media: 'a', object: 'copy', box: moved });
   before.stop();
@@ -208,6 +219,34 @@ it('OBJ-07: with every object back but not confirmed should not bring them back 
   expect(place).toHaveBeenCalledTimes(3);
   expect(place.mock.lastCall?.[2]).toEqual([]);
 });
+
+it.each([
+  [
+    'not stored yet',
+    () =>
+      new Promise<boolean>(() => {
+        // Never settles.
+      }),
+  ],
+  ['impossible to store', () => Promise.resolve(false)],
+])(
+  'OBJ-07: with the changes that bring an object back %s should still know the object on the next visit',
+  async (_case, isKept) => {
+    keepPictures();
+    const before = open();
+    await before.add(picture('a'));
+    await settle();
+    place.mockReturnValueOnce({ isKept: isKept() });
+    await before.sendAgain({ media: 'a', object: 'copy', box });
+    await settle();
+    before.stop();
+
+    await open().start();
+    await settle();
+
+    expect(place.mock.lastCall?.[2]).toEqual([{ type: 'new', object: 'copy', box }]);
+  },
+);
 
 it('OBJ-07: with an object refused before the picture is loaded should bring it back with those of the last visit', async () => {
   const earlier = { type: 'new' as const, object: 'object-a', box };
@@ -251,7 +290,9 @@ it('with a storage that cannot be read should say so and call the picture gone',
 it('OBJ-07 AK1: with bytes on their way should show how far they are', async () => {
   send.mockImplementation((_picture, { onProgress }) => {
     onProgress(0.4);
-    return new Promise(() => undefined);
+    return new Promise(() => {
+      // Never settles.
+    });
   });
 
   await open().add(picture('a'));
@@ -260,7 +301,12 @@ it('OBJ-07 AK1: with bytes on their way should show how far they are', async () 
 });
 
 it('with several pictures should send one after the other', async () => {
-  send.mockImplementation(() => new Promise(() => undefined));
+  send.mockImplementation(
+    () =>
+      new Promise(() => {
+        // Never settles.
+      }),
+  );
   const uploads = open();
 
   await uploads.add(picture('a'));
@@ -340,7 +386,7 @@ it('with a picture taken back should stop sending and forget it', async () => {
 });
 
 it('with the right gone in the meantime should keep the picture', async () => {
-  place.mockReturnValue(false);
+  place.mockReturnValue(null);
 
   await open().add(picture('a'));
   await settle();

@@ -4,6 +4,7 @@ import { selectOption } from '../fixtures.ts';
 import { createBoard, giveRight, idOf, openPage, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 import { expectMark } from '../team-mark.ts';
+import { textIn } from '../answers.ts';
 
 /** Creates a team with somebody as its owner and others as members. */
 async function createTeam(
@@ -18,7 +19,7 @@ async function createTeam(
     headers,
   });
   expect(response.status()).toBe(201);
-  const { id } = (await response.json()) as { id: string };
+  const id = await textIn(response, 'id');
   for (const member of members) {
     const path = `/api/teams/${id}/members/${await idOf(member)}`;
     const added = await owner.request.put(path, { data: { role: 'member' }, headers });
@@ -134,6 +135,39 @@ if (needsServer) {
     await expect(page.getByRole('banner')).toContainText(team);
   });
 
+  test('BRD-04 AK2: with the teams still loading should open the dialog at once, and say while the board is moving', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const aylin = await signIn('aylin');
+    const team = unique('Movers');
+    await createTeam(aylin, baseURL, team);
+    const page = await openPage(aylin, `/boards/${await createBoard(aylin, baseURL, 'Travel')}`);
+    const move = await inBoardMenu(page, 'Move to', { within: 'Board' });
+    const [teams, place] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()];
+    await page.route('**/api/teams', async (route) => {
+      await teams.promise;
+      await route.continue();
+    });
+    await page.route('**/api/boards/*/place', async (route) => {
+      await place.promise;
+      await route.continue();
+    });
+
+    await move.click();
+
+    const dialog = page.getByRole('dialog', { name: 'Move “Travel”' });
+    await expect(dialog.getByText('Loading teams …')).toBeVisible();
+    teams.resolve(undefined);
+    await expect(dialog.getByText('Loading teams …')).toHaveCount(0);
+    await selectOption(page, 'Place', team);
+    await page.getByRole('button', { name: 'Move board' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText('Moving “Travel” …')).toBeVisible();
+    place.resolve(undefined);
+    await expect(page.getByText('“Travel” was moved.')).toBeVisible();
+  });
+
   test('ZUG-10 AK5: with a reason given should let the administration edit but take nothing along', async ({
     signIn,
     baseURL,
@@ -167,7 +201,7 @@ if (needsServer) {
     const [aylin, emil] = [await signIn('aylin'), await signIn('emil')];
     const name = unique('Surprise party');
     const board = await createBoard(aylin, baseURL, name);
-    await giveRight(aylin, baseURL, board, await idOf(emil), 'edit');
+    await giveRight(aylin, { baseURL, board, person: await idOf(emil), right: 'edit' });
     await moveToTeam(aylin, baseURL, board, await createTeam(aylin, baseURL, 'Party', emil));
     const other = await openPage(emil, `/boards/${board}`);
     await expect(other.getByRole('toolbar', { name: 'Tools' })).toBeVisible({ timeout: 15_000 });

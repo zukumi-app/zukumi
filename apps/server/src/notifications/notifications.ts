@@ -1,25 +1,24 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { can, idSchema, limits, type Id } from '@zukumi/model';
 import {
-  can,
   completePreferences,
-  idSchema,
-  limits,
-  type Id,
   type Notification,
   type NotificationKind,
   type NotificationPage,
   type NotificationsRead,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { sql, type RawBuilder } from 'kysely';
 import { z } from 'zod';
 import { BoardAccess } from '../access/board-access.ts';
 import { hasRight } from '../access/may-read.ts';
 import type { Clock } from '../clock.ts';
+import { isBehind } from '../database/behind.ts';
 import type { Database } from '../database/database.ts';
 import { decodeCursor, toPage } from '../http/cursor.ts';
 import { knownPeople } from '../identity/people.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
+import { Inject } from '../inject.ts';
 
 export interface NewNotification {
   readonly person: Id;
@@ -40,11 +39,19 @@ const positionSchema = z.object({
 /** What each person should look at. Only the person itself ever reads it. */
 @Injectable()
 export class Notifications {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(CLOCK) clock: Clock,
+    @Inject(BoardAccess) access: BoardAccess,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+  }
 
   /** Has to run inside the transaction of what happened. Leaves out what a person has switched off. */
   async add(transaction: Database, wanted: readonly NewNotification[]): Promise<void> {
@@ -115,45 +122,22 @@ export class Notifications {
             .limit(1)
             .as('request'),
       ])
-      .$if(after !== null, (query) =>
-        query.where((builder) =>
-          builder.or([
-            builder('notification.created_at', '<', after?.at ?? null),
-            builder.and([
-              builder('notification.created_at', '=', after?.at ?? null),
-              builder('notification.id', '>', after?.id ?? ''),
-            ]),
-          ]),
-        ),
-      )
+      .where(isBehind(after, 'notification.created_at', 'notification.id'))
       .orderBy('notification.created_at', 'desc')
       .orderBy('notification.id')
       .limit(limits.notificationsPerPage + 1)
       .execute();
-    const people = await knownPeople(
-      this.database,
-      rows.flatMap(({ actor_id: actor }) => actor ?? []),
-      this.clock.now(),
-    );
+    const actors = rows.flatMap(({ actor_id: actor }) => actor ?? []);
+    const people = await knownPeople(this.database, actors, this.clock.now());
     const answerable = await this.answerableBy(person, rows);
     const page = toPage(
       rows,
       limits.notificationsPerPage,
-      (row): Notification => ({
-        id: row.id,
-        kind: row.kind,
-        at: row.created_at.toISOString(),
-        isRead: row.read_at !== null,
-        board: { id: row.boardId, name: row.boardName },
-        target: {
-          ...(row.object_id !== null && { object: row.object_id }),
-          ...(row.thread_id !== null && { thread: row.thread_id }),
-          ...(row.comment_id !== null && { comment: row.comment_id }),
-        },
-        by: people.get(row.actor_id ?? '')?.ref ?? null,
-        ...(row.request !== null && answerable.has(row.request) && { request: row.request }),
-        ...(!row.isReadable && row.team !== null && { teamWithoutOwner: row.team }),
-      }),
+      (row) =>
+        describe(row, {
+          by: people.get(row.actor_id ?? '')?.ref ?? null,
+          isAnswerable: row.request !== null && answerable.has(row.request),
+        }),
       ({ created_at: at, id }) => ({ at, id }),
     );
     return { ...page, unread: await this.unreadOf(person) };
@@ -167,20 +151,21 @@ export class Notifications {
     const open = rows.flatMap(({ request, boardId: board, actor_id: asking }) =>
       request === null || asking === null ? [] : [{ request, board, asking }],
     );
-    const answerable = new Set<Id>();
-    // One board after the other, because the connections to the database are few.
-    for (const board of new Set(open.map((each) => each.board))) {
-      const here = open.filter((each) => each.board === board);
-      const rights = await this.access.rightsOf(board, [
-        person,
-        ...here.map(({ asking }) => asking),
-      ]);
-      if (!can(rights.get(person)?.right ?? 'none', 'manage_access')) continue;
-      for (const { request, asking } of here) {
-        if (rights.get(asking)?.right === 'none') answerable.add(request);
-      }
-    }
-    return answerable;
+    const rightOf = await this.access.rightsOfPairs(
+      open.flatMap(({ board, asking }) => [
+        { board, person },
+        { board, person: asking },
+      ]),
+    );
+    return new Set(
+      open
+        .filter(
+          ({ board, asking }) =>
+            can(rightOf(board, person).right, 'manage_access') &&
+            rightOf(board, asking).right === 'none',
+        )
+        .map(({ request }) => request),
+    );
   }
 
   async unreadOf(person: Id): Promise<number> {
@@ -260,6 +245,43 @@ export class Notifications {
   }
 }
 
+interface NotificationRow {
+  readonly id: Id;
+  readonly kind: NotificationKind;
+  readonly created_at: Date;
+  readonly read_at: Date | null;
+  readonly object_id: Id | null;
+  readonly thread_id: Id | null;
+  readonly comment_id: Id | null;
+  readonly boardId: Id;
+  readonly boardName: string;
+  readonly team: Id | null;
+  readonly isReadable: boolean;
+  /** The open request it is about, if there is one. */
+  readonly request: Id | null;
+}
+
+function describe(
+  row: NotificationRow,
+  { by, isAnswerable }: { readonly by: Notification['by']; readonly isAnswerable: boolean },
+): Notification {
+  return {
+    id: row.id,
+    kind: row.kind,
+    at: row.created_at.toISOString(),
+    isRead: row.read_at !== null,
+    board: { id: row.boardId, name: row.boardName },
+    target: {
+      ...(row.object_id !== null && { object: row.object_id }),
+      ...(row.thread_id !== null && { thread: row.thread_id }),
+      ...(row.comment_id !== null && { comment: row.comment_id }),
+    },
+    by,
+    ...(row.request !== null && isAnswerable && { request: row.request }),
+    ...(!row.isReadable && row.team !== null && { teamWithoutOwner: row.team }),
+  };
+}
+
 /**
  * For the administration: an open request at a board of a team about which nobody can decide any more.
  * It is gone as soon as somebody can again.
@@ -276,6 +298,12 @@ function nobodyDecidesFor(person: Id, now: Date): RawBuilder<boolean> {
     and exists (
       select from access_request
       where board_id = board.id and account_id = notification.actor_id and answered_at is null
+    )
+    -- Settles most cases before every member has to be looked at.
+    and not exists (
+      select from team_member join account on account.id = team_member.account_id
+      where team_member.team_id = board.team_id and team_member.role in ('owner', 'admin')
+        and account.role <> 'guest' and account.blocked_at is null
     )
     and not exists (
       select from account as decider

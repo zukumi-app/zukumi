@@ -1,5 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import type { BoardObject, Entry, EntryOperation, Id, Seq } from '@zukumi/model';
+import {
+  boardObjectSchema,
+  kinds,
+  orderBetween,
+  type BoardObject,
+  type Entry,
+  type EntryOperation,
+  type Id,
+  type Seq,
+} from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { marksOf } from './marks.ts';
 
@@ -10,8 +19,12 @@ const actors = new Map<Seq, Id>([
 ]);
 
 function object(kind: BoardObject['kind'], props: object = {}, retained?: object): BoardObject {
-  const id = randomUUID();
-  return { id, kind, props, texts: {}, ...(retained && { retained }) } as unknown as BoardObject;
+  const place = { x: 0, y: 0, order: orderBetween(null, null) };
+  return boardObjectSchema.parse({
+    ...{ id: randomUUID(), kind, texts: {}, createdSeq: 0, changedSeqs: {} },
+    props: { ...kinds[kind].defaults(), ...place, ...props },
+    ...(retained !== undefined && { retained }),
+  });
 }
 const note = (author: Id | null = mira) => object('note', { author });
 const entry = (seq: Seq, ...operations: EntryOperation[]): Entry => ({
@@ -19,8 +32,12 @@ const entry = (seq: Seq, ...operations: EntryOperation[]): Entry => ({
   transaction: randomUUID(),
   operations,
 });
-const moved = ({ id }: BoardObject, props: Record<string, unknown> = { x: 5 }) =>
-  ({ op: 'set', object: id, props, previous: 0 }) as EntryOperation;
+const moved = ({ id }: BoardObject, props: Record<string, unknown> = { x: 5 }): EntryOperation => ({
+  op: 'set',
+  object: id,
+  props,
+  previous: 0,
+});
 const created = (added: BoardObject, createdSeq: Seq = 1): EntryOperation => ({
   op: 'create',
   object: { ...added, createdSeq },

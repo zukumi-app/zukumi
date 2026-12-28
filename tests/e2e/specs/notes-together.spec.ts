@@ -209,8 +209,8 @@ if (needsServer) {
     const mira = await signIn('mira');
     const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Dealing to frames'));
     await writeNotes(page, 'One', 'Two', 'Three');
-    await drawFrame(page, 60, 120, 'Kitchen');
-    await drawFrame(page, 60, 420, 'Garden');
+    await drawFrame(page, { x: 60, y: 120, title: 'Kitchen' });
+    await drawFrame(page, { x: 60, y: 420, title: 'Garden' });
     await selectAll(page);
     await openDealing(page);
     const numbers = panel(page, 'Deal notes').getByText(/^\d notes?$/);
@@ -252,7 +252,7 @@ if (needsServer) {
     const [mira, emil] = [await signIn('mira'), await signIn('emil')];
     const board = await createBoard(mira, baseURL, 'Only looking');
     await writeNotes(await openBoardPage(mira, board), 'Lanterns');
-    await giveRight(mira, baseURL, board, await idOf(emil), 'view');
+    await giveRight(mira, { baseURL, board, person: await idOf(emil), right: 'view' });
     const looking = await emil.newPage();
     await looking.goto(`/boards/${board}`);
     await expect(objectOn(looking, /Lanterns/)).toHaveCount(1);

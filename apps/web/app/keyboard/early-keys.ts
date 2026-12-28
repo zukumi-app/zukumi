@@ -1,5 +1,6 @@
 import { nextTick } from 'vue';
 import { isViewKey } from './shortcuts';
+import { eraseIn, typeInto } from './type-into';
 
 /** Keys pressed before a page could do anything with them. */
 export interface EarlyKeys {
@@ -16,7 +17,47 @@ export interface EarlyKeys {
 export interface EarlyKeysOptions {
   readonly isMac: boolean;
   /** Whether a key would mean the page right now, and no field, button or dialog. */
-  isFree(): boolean;
+  isFree: () => boolean;
+}
+
+/** The events of the keys that are kept back. */
+class HeldKeys {
+  readonly #events: KeyboardEvent[] = [];
+  /** Codes of the keys that went down here. One held since the page before means something else. */
+  readonly #down = new Set<string>();
+
+  get presses(): readonly KeyboardEvent[] {
+    return this.#events.filter(({ type }) => type === 'keydown');
+  }
+
+  isDown(code: string): boolean {
+    return this.#down.has(code);
+  }
+
+  press(event: KeyboardEvent): void {
+    this.#down.add(event.code);
+    this.#hold(event);
+  }
+
+  release(event: KeyboardEvent): void {
+    if (this.#down.delete(event.code)) this.#hold(event);
+  }
+
+  /** Hands them over, so that none of them is passed on twice. */
+  take(): KeyboardEvent[] {
+    return this.#events.splice(0);
+  }
+
+  clear(): void {
+    this.#events.length = 0;
+    this.#down.clear();
+  }
+
+  #hold(event: KeyboardEvent): void {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    this.#events.push(event);
+  }
 }
 
 /**
@@ -26,76 +67,53 @@ export interface EarlyKeysOptions {
 export function listenForEarlyKeys({ isMac, isFree }: EarlyKeysOptions): EarlyKeys {
   const listening = new AbortController();
   const options = { capture: true, signal: listening.signal } as const;
-  const held: KeyboardEvent[] = [];
-  /** Codes of the keys that went down here. One held since the page before means something else. */
-  const down = new Set<string>();
-  const presses = (): KeyboardEvent[] => held.filter(({ type }) => type === 'keydown');
+  const held = new HeldKeys();
 
-  function hold(event: KeyboardEvent): void {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    held.push(event);
+  function press(event: KeyboardEvent): void {
+    if (event.repeat && !held.isDown(event.code)) return;
+    const goesOn = held.presses.length > 0 && isEdit(event);
+    if ((isCharacter(event, isMac) || goesOn) && isFree()) held.press(event);
   }
-
-  function clear(): void {
-    held.length = 0;
-    down.clear();
+  function release(event: KeyboardEvent): void {
+    held.release(event);
   }
-
+  /** A single one chooses the tool for what the pointer does now. */
+  function chooseTool(): void {
+    if (held.presses.length !== 1) return;
+    const tool = held.take();
+    held.clear();
+    for (const event of tool) pass(event);
+  }
   async function replay(): Promise<void> {
     listening.abort();
-    for (const event of held.splice(0)) {
+    for (const event of held.take()) {
       pass(event);
       // A shortcut may open a field, where the rest belongs.
       await nextTick();
     }
   }
 
-  window.addEventListener(
-    'keydown',
-    (event) => {
-      if (event.repeat && !down.has(event.code)) return;
-      const isMeant = isCharacter(event, isMac) || (held.length > 0 && isEdit(event));
-      if (!isMeant || !isFree()) return;
-      down.add(event.code);
-      hold(event);
-    },
-    options,
-  );
-  window.addEventListener(
-    'keyup',
-    (event) => {
-      if (down.delete(event.code)) hold(event);
-    },
-    options,
-  );
-  window.addEventListener(
-    'pointerdown',
-    () => {
-      // A single one chooses the tool for what the pointer does now.
-      if (presses().length !== 1) return;
-      const [...tool] = held;
-      clear();
-      for (const event of tool) pass(event);
-    },
-    options,
-  );
+  window.addEventListener('keydown', press, options);
+  window.addEventListener('keyup', release, options);
+  window.addEventListener('pointerdown', chooseTool, options);
 
   return {
     get text() {
-      return presses().reduce(written, '');
+      return held.presses.reduce(written, '');
     },
     replay,
-    clear,
+    clear: () => {
+      held.clear();
+    },
     close: () => {
       listening.abort();
-      clear();
+      held.clear();
     },
   };
 }
 
 function isCharacter(event: KeyboardEvent, isMac: boolean): boolean {
-  if (event.isComposing || [...event.key].length !== 1 || isViewKey(event)) return false;
+  if (event.isComposing || Array.from(event.key).length !== 1 || isViewKey(event)) return false;
   if (event.getModifierState('AltGraph')) return true;
   return !event.ctrlKey && !event.metaKey && (isMac || !event.altKey);
 }
@@ -106,7 +124,7 @@ function isEdit({ key, ctrlKey, metaKey, altKey }: KeyboardEvent): boolean {
 }
 
 function written(text: string, { key }: KeyboardEvent): string {
-  if (key === 'Backspace') return [...text].slice(0, -1).join('');
+  if (key === 'Backspace') return Array.from(text).slice(0, -1).join('');
   return text + (key === 'Enter' ? '\n' : key);
 }
 
@@ -116,6 +134,6 @@ function pass(event: KeyboardEvent): void {
   const isLeft = target.dispatchEvent(new KeyboardEvent(event.type, event));
   if (!isLeft || event.type !== 'keydown') return;
   if (!target.matches('input, textarea, [contenteditable="true"]')) return;
-  if (event.key === 'Backspace') document.execCommand('delete');
-  else document.execCommand('insertText', false, written('', event));
+  if (event.key === 'Backspace') eraseIn(target);
+  else typeInto(target, written('', event));
 }

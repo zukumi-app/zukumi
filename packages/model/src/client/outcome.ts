@@ -1,12 +1,13 @@
-import { type Id } from '../base.ts';
-import {
-  type Overruled,
-  type RejectedResult,
-  type RejectReason,
-  type Transaction,
-  type TransactionResult,
+import { without } from '../typed-object.ts';
+import type { Id } from '../base.ts';
+import type {
+  Overruled,
+  RejectedResult,
+  RejectReason,
+  SentTransaction,
+  TransactionResult,
 } from '../operations.ts';
-import { type OwnText, type QueuedTransaction } from './queue.ts';
+import type { OwnText, QueuedTransaction } from './queue.ts';
 
 /** Own text the server did not take over. The person can insert it again. */
 export interface KeptText extends OwnText {
@@ -15,7 +16,7 @@ export interface KeptText extends OwnText {
 }
 
 export interface SettledTransaction {
-  transaction: Transaction;
+  transaction: SentTransaction;
   result: TransactionResult;
 }
 
@@ -60,7 +61,7 @@ export function mergeOverruled(parts: readonly Overruled[]): Overruled[] {
 }
 
 function joined(a: Overruled, b: Overruled): Overruled {
-  const { props: _, ...whole } = a;
+  const whole = without(a, 'props');
   // Without a list the whole object is meant.
   if (a.props === undefined || b.props === undefined) return whole;
   return { ...whole, props: [...new Set([...a.props, ...b.props])] };

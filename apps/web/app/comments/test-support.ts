@@ -1,4 +1,4 @@
-import type { Comment, CommentBody, PersonRef, Thread } from '@zukumi/model';
+import type { Comment, CommentBody, PersonRef, Thread } from '@zukumi/model/service';
 
 export const mira: PersonRef = { id: 'mira', name: 'Mira Beispiel', color: 'berry', label: null };
 export const jonas: PersonRef = { id: 'jonas', name: 'Jonas Muster', color: 'ocean', label: null };

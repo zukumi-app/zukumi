@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { boardDocumentSchema, type Id } from '@zukumi/model';
 import {
-  boardDocumentSchema,
   boardUsageSchema,
   organizationUsageSchema,
-  type Id,
   type OrganizationPatch,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { Documents } from '../src/document/documents.ts';
 import { newNote, transaction } from './support/changes.ts';

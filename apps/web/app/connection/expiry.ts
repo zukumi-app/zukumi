@@ -36,6 +36,7 @@ export class Expiry {
 /** Changes, texts and pictures write it down under different names. */
 function sinceOf(value: unknown): number | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
-  const { createdAt, at, addedAt } = value as Record<string, unknown>;
+  const held: { createdAt?: unknown; at?: unknown; addedAt?: unknown } = value;
+  const { createdAt, at, addedAt } = held;
   return [createdAt, at, addedAt].find((time) => typeof time === 'number');
 }

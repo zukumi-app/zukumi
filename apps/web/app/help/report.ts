@@ -1,4 +1,5 @@
-import { idSchema, type ProblemReport } from '@zukumi/model';
+import { idSchema } from '@zukumi/model';
+import type { ProblemReport } from '@zukumi/model/service';
 import { command } from '../api/request';
 
 /** Answers `undefined` for something that is no complete number. Leaving it out is fine. */

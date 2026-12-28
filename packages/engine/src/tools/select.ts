@@ -15,54 +15,67 @@ import {
   type Gesture,
   handleTolerance,
   hasMoved,
-  LONG_PRESS,
+  isLongPress,
   nextOnLine,
   objectTolerance,
   type PointerInput,
   type Step,
   type ToolContext,
+  type ToolInput,
 } from './tool.ts';
 
 /** Selecting, moving, resizing, and opening a text. */
 export const select: Begin = (press, context) => {
   if (press.device === 'touch' && context.penInUse) return continueWith(pan(press));
   if (context.picks) return continueWith(picking(press));
+  return onHandle(press, context) ?? onMark(press, context) ?? onObject(press, context);
+};
 
-  const found = context.readOnly ? null : context.gripAt(press.at, handleTolerance[press.device]);
-  if (found !== null) return reshape(press, found, context);
+/** A handle of what is selected, or a point where connectors begin. */
+function onHandle(press: PointerInput, context: ToolContext): Step | null {
+  if (context.readOnly) return null;
   const tolerance = handleTolerance[press.device];
-  const point = context.readOnly ? null : context.connectionPointAt(press.at, tolerance);
-  if (point !== null) return continueWith(connect(press, point));
-  // Whoever chooses several objects means the whole object.
-  const check = press.adds || context.multiSelect ? null : context.checkAt(press.at);
-  if (check !== null) return continueWith(ticking(press, check));
-  const assigned = press.adds || context.multiSelect ? null : context.assigneeAt(press.at);
-  if (assigned !== null) {
-    return continueWith(naming(press, assigned, context.selection.includes(assigned)));
-  }
+  const found = context.gripAt(press.at, tolerance);
+  if (found !== null) return reshape(press, found, context);
+  const point = context.connectionPointAt(press.at, tolerance);
+  return point === null ? null : continueWith(connect(press, point));
+}
 
+/** A box to tick, or the name of a person. Whoever chooses several objects means the whole object. */
+function onMark(press: PointerInput, context: ToolContext): Step | null {
+  if (press.adds || context.multiSelect) return null;
+  const check = context.checkAt(press.at);
+  if (check !== null) return continueWith(ticking(press, check));
+  const assigned = context.assigneeAt(press.at);
+  if (assigned === null) return null;
+  return continueWith(naming(press, assigned, context.selection.includes(assigned)));
+}
+
+function onObject(press: PointerInput, context: ToolContext): Step {
   // A drag with Ctrl or ⌘ takes the same along, only without snapping.
   const isWhole = press.shift || context.multiSelect;
   const caption = isWhole ? null : context.captionAt(press.at);
   const target = caption?.object ?? targetOf(press, context);
   const wasSelected = target !== null && context.selection.includes(target);
-  // Once it is selected, a pad moves like everything else, unless it is fixed.
-  const gives = target !== null && !isWhole;
-  const isTaking = gives && (!wasSelected || context.isFixed(target));
-  const taken = isTaking ? context.noteFrom(target) : null;
-  const gesture = pressed({ press, target, wasSelected, taken, caption });
-  // With the mouse the press already selects, so that a drag takes the object along at once.
-  const selectsNow =
-    press.device !== 'touch' &&
-    target !== null &&
-    taken === null &&
-    !wasSelected &&
-    !press.adds &&
-    !context.multiSelect;
-  return selectsNow
-    ? continueWith(gesture, { type: 'select', objects: unitAt(target, context) })
-    : continueWith(gesture);
-};
+  const taken = isWhole || target === null ? null : takenFrom(target, wasSelected, context);
+  const state = { press, target, wasSelected, taken, caption };
+  return target !== null && selectsAtOnce(state, context)
+    ? continueWith(pressed(state), { type: 'select', objects: unitAt(target, context) })
+    : continueWith(pressed(state));
+}
+
+/** Once it is selected, a pad moves like everything else, unless it is fixed. */
+function takenFrom(target: Id, wasSelected: boolean, context: ToolContext): Press['taken'] {
+  return !wasSelected || context.isFixed(target) ? context.noteFrom(target) : null;
+}
+
+/** With the mouse the press already selects, so that a drag takes the object along at once. */
+function selectsAtOnce(
+  { press, taken, wasSelected }: Press,
+  { multiSelect }: ToolContext,
+): boolean {
+  return press.device !== 'touch' && taken === null && !wasSelected && !press.adds && !multiSelect;
+}
 
 /** A click names an object, a drag moves the view. */
 function picking(press: PointerInput): Gesture {
@@ -86,27 +99,28 @@ function naming(press: PointerInput, object: Id, wasSelected: boolean): Gesture 
     waits: press.device !== 'mouse',
     next(input, context) {
       if (input.type === 'abort') return finish();
-      if (input.type === 'wait') {
-        const isLong = press.device !== 'mouse' && input.time - press.time >= LONG_PRESS;
-        if (!isLong) return continueWith(this);
-        return finish(...selectForMenu(press, context), { type: 'menu', at: press.at });
-      }
+      if (input.type === 'wait') return rested(this, press, input, context);
       if (input.pointer !== press.pointer) return continueWith(this);
-      if (input.type === 'up') {
-        if (!context.asksAssignee) {
-          const meant = { press, target: object, wasSelected, taken: null, caption: null };
-          return finish(...click(meant, context));
-        }
-        // Somebody else may have changed it meanwhile.
-        const isSame = context.assigneeAt(press.at) === object;
-        return isSame ? finish({ type: 'choose_assignee', object, at: press.at }) : finish();
-      }
+      if (input.type === 'up') return clickOnName({ press, object, wasSelected }, context);
       if (!hasMoved(press, input)) return continueWith(this);
       const pansView = press.device === 'touch' && !context.selection.includes(object);
       if (pansView) return pan(press).next(input, context);
       return finish({ type: 'take_assignee', object, pointer: press.pointer, at: input.at });
     },
   };
+}
+
+function clickOnName(
+  { press, object, wasSelected }: Pick<Press, 'press' | 'wasSelected'> & { readonly object: Id },
+  context: ToolContext,
+): Step {
+  if (!context.asksAssignee) {
+    const meant = { press, target: object, wasSelected, taken: null, caption: null };
+    return finish(...click(meant, context));
+  }
+  // Somebody else may have changed it meanwhile.
+  const isSame = context.assigneeAt(press.at) === object;
+  return isSame ? finish({ type: 'choose_assignee', object, at: press.at }) : finish();
 }
 
 /** A click on a box ticks it. It neither selects the object nor takes it along. */
@@ -116,20 +130,11 @@ function ticking(press: PointerInput, check: FoundCheck): Gesture {
     waits: press.device !== 'mouse',
     next(input, context) {
       if (input.type === 'abort') return finish();
-      if (input.type === 'wait') {
-        const isLong = press.device !== 'mouse' && input.time - press.time >= LONG_PRESS;
-        if (!isLong) return continueWith(this);
-        return finish(...selectForMenu(press, context), { type: 'menu', at: press.at });
-      }
+      if (input.type === 'wait') return rested(this, press, input, context);
       if (input.pointer !== press.pointer) return continueWith(this);
       if (input.type === 'up') {
         // Lines that others add or remove meanwhile put another item in its place.
-        const found = context.checkAt(press.at);
-        const isSame =
-          found?.object === check.object &&
-          found.field === check.field &&
-          found.paragraph === check.paragraph &&
-          found.paragraphs === check.paragraphs;
+        const isSame = isSameCheck(context.checkAt(press.at), check);
         return isSame ? finish({ type: 'check', ...check }) : finish();
       }
       if (!hasMoved(press, input)) return continueWith(this);
@@ -137,6 +142,15 @@ function ticking(press: PointerInput, check: FoundCheck): Gesture {
       return press.device === 'touch' ? pan(press).next(input, context) : finish();
     },
   };
+}
+
+function isSameCheck(found: FoundCheck | null, check: FoundCheck): boolean {
+  return (
+    found?.object === check.object &&
+    found.field === check.field &&
+    found.paragraph === check.paragraph &&
+    found.paragraphs === check.paragraphs
+  );
 }
 
 /** The right button moves the view, and opens the menu if the pointer stays in place. */
@@ -150,6 +164,17 @@ export const menuOrPan: Begin = (press) =>
       return finish(...selectForMenu(press, context), { type: 'menu', at: press.at });
     },
   });
+
+/** A finger or a pen that stays in place for a while opens the menu. */
+function rested(
+  gesture: Gesture,
+  press: PointerInput,
+  input: Extract<ToolInput, { type: 'wait' }>,
+  context: ToolContext,
+): Step {
+  if (!isLongPress(press, input)) return continueWith(gesture);
+  return finish(...selectForMenu(press, context), { type: 'menu', at: press.at });
+}
 
 /** The menu refers to what lies under the pointer. */
 function selectForMenu(press: PointerInput, context: ToolContext): Effect[] {
@@ -190,11 +215,8 @@ function pressed(state: Press): Gesture {
       switch (input.type) {
         case 'abort':
           return finish();
-        case 'wait': {
-          const isLong = press.device !== 'mouse' && input.time - press.time >= LONG_PRESS;
-          if (!isLong) return continueWith(this);
-          return finish(...selectForMenu(press, context), { type: 'menu', at: press.at });
-        }
+        case 'wait':
+          return rested(this, press, input, context);
         case 'down':
           return continueWith(this);
         case 'move':
@@ -208,65 +230,98 @@ function pressed(state: Press): Gesture {
   };
 }
 
-function click({ press, target, wasSelected, caption }: Press, context: ToolContext): Effect[] {
-  const { selection, multiSelect, readOnly } = context;
-  const unit = target === null ? [] : unitAt(target, context);
-  if (press.adds || multiSelect) {
-    if (target === null) return [];
-    const objects = wasSelected
-      ? selection.filter((id) => !unit.includes(id))
-      : [...selection, ...unit];
-    return [{ type: 'select', objects }];
-  }
+function click(state: Press, context: ToolContext): Effect[] {
+  const { press, target, wasSelected, caption } = state;
+  if (press.adds || context.multiSelect) return clickToAdd(state, context);
   if (target === null) return [{ type: 'select', objects: [] }];
 
-  const isAlone = wasSelected && selection.length === unit.length;
-  const isTouch = press.device === 'touch';
-  const goesOn = isAlone && unit.length === 1 && caption === null;
-  const next = goesOn && (isTouch || press.clicks === 1) ? nextOnLine(target, context) : null;
+  const unit = unitAt(target, context);
+  const isAlone = wasSelected && context.selection.length === unit.length;
+  const next = isAlone && caption === null ? nextBelow(target, unit, press, context) : null;
   if (next !== null) return [{ type: 'select', objects: unitAt(next, context) }];
-  const opens = isTouch ? isAlone : press.clicks === 2;
+  if (isOpening(press, isAlone)) return open(target, unit, press, context);
   // Also if it is selected already, because now it is selected with the pointer.
-  if (!opens) {
-    const chooses: Effect[] = caption === null ? [] : [{ type: 'choose_caption', ...caption }];
-    return [{ type: 'select', objects: unit }, ...chooses];
-  }
-  // A group opens first, and then the text of a single object.
-  const select: Effect = { type: 'select', objects: [target] };
-  const writes = unit.length === 1 && !readOnly;
-  return writes ? [select, { type: 'write', object: target, at: press.at }] : [select];
+  const selects: Effect = { type: 'select', objects: unit };
+  return caption === null ? [selects] : [selects, { type: 'choose_caption', ...caption }];
 }
 
-function beginDrag(
-  { press, target, wasSelected, taken, caption }: Press,
+/** A finger opens with the second tap, however long that takes. */
+function isOpening({ device, clicks }: PointerInput, isAlone: boolean): boolean {
+  return device === 'touch' ? isAlone : clicks === 2;
+}
+
+/** The next connector on the same line. A double click with the mouse opens this one instead. */
+function nextBelow(
+  target: Id,
+  unit: readonly Id[],
+  press: PointerInput,
+  context: ToolContext,
+): Id | null {
+  const goesOn = unit.length === 1 && (press.device === 'touch' || press.clicks === 1);
+  return goesOn ? nextOnLine(target, context) : null;
+}
+
+/** Adds to the selection, or takes out what is selected already. */
+function clickToAdd({ target, wasSelected }: Press, context: ToolContext): Effect[] {
+  if (target === null) return [];
+  const { selection } = context;
+  const unit = unitAt(target, context);
+  const objects = wasSelected
+    ? selection.filter((id) => !unit.includes(id))
+    : [...selection, ...unit];
+  return [{ type: 'select', objects }];
+}
+
+/** A group opens first, and then the text of a single object. */
+function open(
+  target: Id,
+  unit: readonly Id[],
+  press: PointerInput,
+  { readOnly }: ToolContext,
+): Effect[] {
+  const selects: Effect = { type: 'select', objects: [target] };
+  const writes = unit.length === 1 && !readOnly;
+  return writes ? [selects, { type: 'write', object: target, at: press.at }] : [selects];
+}
+
+function beginDrag(state: Press, input: PointerInput, context: ToolContext): Step {
+  const { press, target, taken } = state;
+  if (taken !== null) return carryNew(taken, press.pointer).next(input, context);
+  // What is locked or protected often is the ground for other objects.
+  if (target === null || (!context.readOnly && context.isFixed(target))) {
+    return dragGround(press, input, context);
+  }
+  return mayTake(state, context)
+    ? dragObject(state, target, input, context)
+    : pan(press).next(input, context);
+}
+
+/** A finger first has to select an object before it can move it, otherwise it moves the view. */
+function mayTake({ press, wasSelected }: Press, { readOnly }: ToolContext): boolean {
+  return !readOnly && (press.device !== 'touch' || wasSelected);
+}
+
+function dragGround(press: PointerInput, input: PointerInput, context: ToolContext): Step {
+  if (press.device === 'touch' && !context.multiSelect) return pan(press).next(input, context);
+  const adds = press.adds || context.multiSelect;
+  return marquee(press, context, adds ? context.selection : []).next(input, context);
+}
+
+function dragObject(
+  { press, wasSelected, caption }: Press,
+  target: Id,
   input: PointerInput,
   context: ToolContext,
 ): Step {
-  if (taken !== null) return carryNew(taken, press.pointer).next(input, context);
-  const { device } = press;
-  const isFixed = target !== null && !context.readOnly && context.isFixed(target);
-  // A finger first has to select an object before it can move it, otherwise it moves the view.
-  const moves =
-    target !== null && !isFixed && !context.readOnly && (device !== 'touch' || wasSelected);
-  if (moves && caption !== null) {
+  const unit = wasSelected ? [] : unitAt(target, context);
+  if (caption !== null) {
     const step = slide(press, caption, context).next(input, context);
-    const selects: Effect = { type: 'select', objects: unitAt(target, context) };
+    const selects: Effect = { type: 'select', objects: unit };
     return wasSelected ? step : { ...step, effects: [selects, ...step.effects] };
   }
-  if (moves) {
-    const unit = wasSelected ? [] : unitAt(target, context);
-    const objects = wasSelected || press.shift ? [...context.selection, ...unit] : unit;
-    const step = carry(press, context, objects).next(input, context);
-    return { ...step, effects: [{ type: 'lift', objects }, ...step.effects] };
-  }
-  // What is locked or protected often is the ground for other objects.
-  const isGround = target === null || isFixed;
-  const marks = isGround && (device !== 'touch' || context.multiSelect);
-  if (marks) {
-    const adds = press.adds || context.multiSelect;
-    return marquee(press, context, adds ? context.selection : []).next(input, context);
-  }
-  return pan(press).next(input, context);
+  const objects = wasSelected || press.shift ? [...context.selection, ...unit] : unit;
+  const step = carry(press, context, objects).next(input, context);
+  return { ...step, effects: [{ type: 'lift', objects }, ...step.effects] };
 }
 
 /** Offsets are measured on the board, so that they stay right if the view moves meanwhile. */

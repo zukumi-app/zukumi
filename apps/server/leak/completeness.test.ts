@@ -17,6 +17,7 @@ async function registeredRoutes(): Promise<string[]> {
     busUrl: inject('busUrl'),
     publicOrigin: new URL('http://127.0.0.1'),
     requestsPerMinute: 300,
+    settingsKey: Buffer.alloc(32),
     mediaDirectory: directory,
     webRoot: pathToFileURL(`${directory}/`),
   });

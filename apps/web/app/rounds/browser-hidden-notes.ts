@@ -1,7 +1,7 @@
-import { hiddenNoteDraftSchema, idSchema, type Id } from '@zukumi/model';
+import { idSchema, type Id } from '@zukumi/model';
+import { hiddenNoteDraftSchema, type HiddenNoteDraft } from '@zukumi/model/service';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { z } from 'zod';
-import type { Expiry } from '../connection/expiry';
 import {
   dropLastWrite,
   lastWrites,
@@ -10,7 +10,6 @@ import {
   type LastWrite,
   type WriteKey,
 } from '../connection/last-writes';
-import { withDatabase } from '../connection/with-database';
 import type { HiddenStorage, StoredHiddenNote } from './hidden-storage';
 
 /** Person, board and note. */
@@ -32,15 +31,15 @@ const storedSchema: z.ZodType<StoredHiddenNote> = z.object({
 export async function openBrowserHiddenNotes(person: Id, board: Id): Promise<HiddenStorage> {
   const database = await openDatabase();
   const last = new LastWrites();
-  /** Versions this tab knows. Another one may have saved newer ones. */
-  const versions = new Map<Id, number>();
+  /** Drafts this tab knows. Another one may have saved newer ones, or others under the same number. */
+  const known = new Map<Id, HiddenNoteDraft>();
 
   return {
     async load() {
       await takeOver(database, person, board);
       const stored = await database.getAll('notes', partOf(person, board));
       const notes = stored.filter((note) => storedSchema.safeParse(note).success);
-      for (const { draft } of notes) versions.set(draft.id, draft.version);
+      for (const { draft } of notes) known.set(draft.id, draft);
       return notes;
     },
 
@@ -48,17 +47,25 @@ export async function openBrowserHiddenNotes(person: Id, board: Id): Promise<Hid
       const change = database.transaction('notes', 'readwrite');
       const requests = [
         ...put.map((note) => change.store.put(note, [person, board, note.draft.id])),
-        ...remove.map((id) => change.store.delete([person, board, id])),
+        // Another tab may have gone on writing in the same note.
+        ...remove.map(async (id) => {
+          const place: NoteKey = [person, board, id];
+          if (isCovered(await change.store.get(place), known.get(id))) {
+            await change.store.delete(place);
+          }
+        }),
       ];
       const writes: LastWrite[] = [];
       for (const id of remove) {
-        const removed = versions.get(id);
-        if (removed === undefined) continue;
-        writes.push({ key: [person, board, 'hidden', id], value: { removed } });
+        const settled = known.get(id);
+        if (settled === undefined) continue;
+        // With the content, because another tab may have given another text the same number.
+        const { version: removed, content } = settled;
+        writes.push({ key: [person, board, 'hidden', id], value: { removed, content } });
       }
       for (const note of put) {
-        const { id, version } = note.draft;
-        versions.set(id, version);
+        const { id } = note.draft;
+        known.set(id, note.draft);
         writes.push({ key: [person, board, 'hidden', id], value: note });
       }
       last.begin(writes);
@@ -71,6 +78,17 @@ export async function openBrowserHiddenNotes(person: Id, board: Id): Promise<Hid
       database.close();
     },
   };
+}
+
+/** Whether nothing is lost by removing the stored note once the given draft is settled. */
+function isCovered(
+  stored: StoredHiddenNote | undefined,
+  settled: { readonly version: number; readonly content?: unknown } | undefined,
+): boolean {
+  if (stored === undefined || settled === undefined) return false;
+  const { draft } = stored;
+  if (draft.version !== settled.version) return draft.version < settled.version;
+  return JSON.stringify(draft.content) === JSON.stringify(settled.content);
 }
 
 /** Stores what earlier pages could only copy on their way out, unless a newer version is there. */
@@ -92,11 +110,11 @@ async function takeOver(database: IDBPDatabase<Database>, person: Id, board: Id)
   for (const { key } of left) dropLastWrite(key);
 }
 
-/** Takes a note away that a page has given up on its way out, unless somebody has gone on with it. */
-async function applyRemoval(
+/** Takes a note away up to the version that is meant, unless somebody has gone on with it. */
+export async function applyRemoval(
   store: {
-    get(key: NoteKey): Promise<StoredHiddenNote | undefined>;
-    delete(key: NoteKey): Promise<void>;
+    get: (key: NoteKey) => Promise<StoredHiddenNote | undefined>;
+    delete: (key: NoteKey) => Promise<void>;
   },
   [person, board, , id]: WriteKey,
   value: unknown,
@@ -105,70 +123,25 @@ async function applyRemoval(
   if (isRemoved(await store.get(place), value)) await store.delete(place);
 }
 
-function isRemoved(stored: StoredHiddenNote | undefined, value: unknown): boolean {
-  const removed = removalIn(value);
-  return typeof removed === 'number' && stored !== undefined && stored.draft.version <= removed;
+export function isRemoved(stored: StoredHiddenNote | undefined, value: unknown): boolean {
+  const version = removalIn(value);
+  if (typeof version !== 'number') return false;
+  // A copy without content only counts for earlier versions.
+  return isCovered(stored, { version, content: contentIn(value) });
 }
 
-function copiesOf(person?: Id, board?: Id): ReturnType<typeof lastWrites> {
+function contentIn(value: unknown): unknown {
+  return typeof value === 'object' && value !== null && 'content' in value
+    ? value.content
+    : undefined;
+}
+
+export function copiesOf(person?: Id, board?: Id): ReturnType<typeof lastWrites> {
   return lastWrites(person, board).filter(({ key }) => key[2] === 'hidden');
 }
 
-/** Number of hidden notes of a person that no server has, on all boards. */
-export function countHiddenNotes(person: Id): Promise<number> {
-  return withDatabase(
-    openDatabase,
-    async (database) => {
-      const keys = await database.getAllKeys('notes', partOf(person));
-      // A copy may have arrived in both places.
-      const notes = new Set(keys.map(([, board, note]) => `${board} ${note}`));
-      for (const { key, value } of copiesOf(person)) {
-        const [, board, , id] = key;
-        const name = `${board} ${String(id)}`;
-        if (removalIn(value) === undefined) notes.add(name);
-        else if (isRemoved(await database.get('notes', [person, board, String(id)]), value))
-          notes.delete(name);
-      }
-      return notes.size;
-    },
-    0,
-  );
-}
-
-export async function forgetHiddenNotes(person: Id): Promise<void> {
-  for (const { key } of copiesOf(person)) dropLastWrite(key);
-  await withDatabase(
-    openDatabase,
-    (database) => database.delete('notes', partOf(person)),
-    undefined,
-  );
-}
-
-/** Removes hidden notes of others that have been here for too long. */
-export function expireHiddenNotes(expiry: Expiry): Promise<void> {
-  return withDatabase(
-    openDatabase,
-    async (database) => {
-      const copies = copiesOf();
-      const change = database.transaction('notes', 'readwrite');
-      for (const { key, value } of copies) {
-        if (!expiry.isOwn(key[0])) await applyRemoval(change.store, key, value);
-      }
-      for await (const cursor of change.store) {
-        const [person, board] = cursor.key;
-        if (expiry.hasToGo(person, board, cursor.value)) await cursor.delete();
-      }
-      await change.done;
-      for (const { key, value } of copies) {
-        if (expiry.hasToGo(key[0], key[1], value)) dropLastWrite(key);
-      }
-    },
-    undefined,
-  );
-}
-
 /** Some browsers refuse with an exception instead of a rejected promise. */
-async function openDatabase(): Promise<IDBPDatabase<Database>> {
+export async function openDatabase(): Promise<IDBPDatabase<Database>> {
   return openDB<Database>('zukumi-hidden-notes', 1, {
     upgrade(database) {
       database.createObjectStore('notes');
@@ -177,6 +150,6 @@ async function openDatabase(): Promise<IDBPDatabase<Database>> {
 }
 
 /** All keys that begin with the given parts. An array sorts after every string. */
-function partOf(...parts: Id[]): IDBKeyRange {
+export function partOf(...parts: Id[]): IDBKeyRange {
   return IDBKeyRange.bound(parts, [...parts, []]);
 }

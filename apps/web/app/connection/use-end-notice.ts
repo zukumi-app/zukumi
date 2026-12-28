@@ -61,11 +61,15 @@ export function useEndNotice(
   };
 }
 
-export function isFieldInUse({ activeElement }: Pick<Document, 'activeElement'>): boolean {
+export function isFieldInUse({
+  activeElement,
+}: {
+  readonly activeElement: { closest: (selector: string) => unknown } | null;
+}): boolean {
   return (activeElement?.closest('input, textarea, [contenteditable="true"]') ?? null) !== null;
 }
 
 /** Whether something was written that is stored nowhere yet and would be lost with the page. */
-export function hasUnsentText(page: Pick<Document, 'querySelector'>): boolean {
+export function hasUnsentText(page: { querySelector: (selector: string) => unknown }): boolean {
   return page.querySelector('[data-unsent]') !== null;
 }

@@ -77,7 +77,8 @@ if (needsServer) {
     const owner = await signIn('mira');
     const other = await signIn('aylin');
     const board = await createBoard(owner, baseURL, 'Words', other);
-    const [mira, aylin] = (await openTogether(board, owner, [other])) as [Page, Page];
+    const [mira, aylin] = await openTogether(board, owner, [other]);
+    if (aylin === undefined) throw new Error('Two people have the board open');
 
     await Promise.all([
       mira.keyboard.type(' von Mira', { delay: 90 }),

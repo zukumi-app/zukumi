@@ -1,15 +1,13 @@
-import type { DBSchema, IDBPDatabase } from 'idb';
-
 /**
  * Works with a database of this browser and closes it. One that keeps nothing for the site has nothing in
  * there, which is no failure. Every other database that does not open may still hold something.
  */
-export async function withDatabase<S extends DBSchema, T>(
-  open: () => Promise<IDBPDatabase<S>>,
-  use: (database: IDBPDatabase<S>) => Promise<T>,
+export async function withDatabase<Database extends { close: () => void }, T>(
+  open: () => Promise<Database>,
+  use: (database: Database) => Promise<T>,
   otherwise: T,
 ): Promise<T> {
-  let database: IDBPDatabase<S>;
+  let database: Database;
   try {
     database = await open();
   } catch (error) {

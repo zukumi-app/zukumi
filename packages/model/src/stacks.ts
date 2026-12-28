@@ -1,7 +1,7 @@
-import { type Id } from './base.ts';
-import { type DocumentView } from './client/index.ts';
+import type { Id } from './base.ts';
+import type { DocumentView } from './client/index.ts';
 import { compareText } from './kinds/definition.ts';
-import { type ObjectOf } from './objects.ts';
+import type { ObjectOf } from './objects.ts';
 
 /** The notes of a stack, the top one first. */
 export function notesInStack(id: Id, objects: DocumentView): Id[] {
@@ -19,5 +19,6 @@ export function compareInStack(a: ObjectOf<'note'>, b: ObjectOf<'note'>): number
     if (first !== second) return first === null ? 1 : -1;
     return compareText(a.id, b.id);
   }
-  return compareText(first, second) || compareText(a.id, b.id);
+  const byRank = compareText(first, second);
+  return byRank === 0 ? compareText(a.id, b.id) : byRank;
 }

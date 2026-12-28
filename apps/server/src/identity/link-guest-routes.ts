@@ -84,6 +84,10 @@ export const linkGuestRoutes: Readonly<Record<string, Audience>> = {
   'GET /api/teams/:team': 'closed',
   'PATCH /api/teams/:team': 'closed',
   'DELETE /api/teams/:team': 'closed',
+  'PUT /api/teams/:team/logo': 'closed',
+  'DELETE /api/teams/:team/logo': 'closed',
+  // The header of the board shows it.
+  'GET /api/teams/:team/logo/:logo': 'open',
   'GET /api/teams/:team/members': 'closed',
   'PUT /api/teams/:team/members/:account': 'closed',
   'DELETE /api/teams/:team/members/:account': 'closed',
@@ -98,6 +102,7 @@ export const linkGuestRoutes: Readonly<Record<string, Audience>> = {
   'PATCH /api/boards/:board/access': 'closed',
   'POST /api/boards/:board/reason': 'closed',
   'POST /api/boards/:board/invitations': 'closed',
+  'POST /api/boards/place/preview': 'closed',
   'POST /api/boards/:board/place/preview': 'closed',
   'PUT /api/boards/:board/place': 'closed',
   'GET /api/boards/:board/access-requests': 'closed',

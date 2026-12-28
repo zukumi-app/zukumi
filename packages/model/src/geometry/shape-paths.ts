@@ -137,8 +137,8 @@ export function connectionPoints(variant: ShapeVariant, width: number, height: n
 function middlesOf(variant: ShapeVariant, width: number, height: number): Middles {
   const pairs = linesOf(shapePath(variant, width, height)).flatMap(pairsOf);
   const [x, y] = [width / 2, height / 2];
-  const level = pairs.flatMap(([a, b]) => crossingsAt(y, a.y, b.y, a.x, b.x));
-  const upright = pairs.flatMap(([a, b]) => crossingsAt(x, a.x, b.x, a.y, b.y));
+  const level = pairs.flatMap(([a, b]) => crossingsAt(y, [a.y, b.y], [a.x, b.x]));
+  const upright = pairs.flatMap(([a, b]) => crossingsAt(x, [a.x, b.x], [a.y, b.y]));
   return {
     top: { x, y: Math.min(...upright) },
     right: { x: Math.max(...level), y },
@@ -276,10 +276,11 @@ function linesOf(path: readonly PathCommand[]): Point[][] {
 }
 
 function pointsOf([, ...numbers]: PathCommand): Point[] {
-  return Array.from({ length: numbers.length / 2 }, (_, index) => ({
-    x: numbers[2 * index] ?? 0,
-    y: numbers[2 * index + 1] ?? 0,
-  }));
+  const points: Point[] = [];
+  for (let index = 0; index < numbers.length; index += 2) {
+    points.push({ x: numbers[index] ?? 0, y: numbers[index + 1] ?? 0 });
+  }
+  return points;
 }
 
 /** Points on a curve after its start, given start, control points and end. */
@@ -289,7 +290,9 @@ function curvePoints(controls: readonly Point[]): Point[] {
     0,
   );
   const steps = Math.ceil(2 * Math.sqrt(length)) + 1;
-  return Array.from({ length: steps }, (_, index) => pointOnCurve(controls, (index + 1) / steps));
+  const points: Point[] = [];
+  for (let step = 1; step <= steps; step += 1) points.push(pointOnCurve(controls, step / steps));
+  return points;
 }
 
 /** Every control point pulls with a weight of its own. All weights together are 1. */
@@ -339,10 +342,8 @@ function turnsAround(point: Point, line: readonly Point[]): number {
 /** Places along a segment where it meets a level. Both ends, if it runs along the level. */
 function crossingsAt(
   level: number,
-  fromLevel: number,
-  toLevel: number,
-  from: number,
-  to: number,
+  [fromLevel, toLevel]: readonly [number, number],
+  [from, to]: readonly [number, number],
 ): number[] {
   if ((fromLevel - level) * (toLevel - level) > 0) return [];
   if (fromLevel === toLevel) return [from, to];

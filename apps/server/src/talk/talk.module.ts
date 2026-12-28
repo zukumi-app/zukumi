@@ -1,4 +1,4 @@
-import { Inject, Module, type OnModuleInit } from '@nestjs/common';
+import { Module, type OnModuleInit } from '@nestjs/common';
 import { AccessModule } from '../access/access.module.ts';
 import { BusModule } from '../bus/bus.module.ts';
 import { DocumentModule } from '../document/document.module.ts';
@@ -8,8 +8,9 @@ import { LiveModule } from '../live/live.module.ts';
 import { NotificationsModule } from '../notifications/notifications.module.ts';
 import { Notifications } from '../notifications/notifications.ts';
 import { CommentsController } from './comments.controller.ts';
-import { Comments } from './comments.ts';
+import { Comments, commentsNeeds } from './comments.ts';
 import { TalkRoom } from './talk-room.ts';
+import { Inject } from '../inject.ts';
 
 @Module({
   imports: [
@@ -21,14 +22,22 @@ import { TalkRoom } from './talk-room.ts';
     NotificationsModule,
   ],
   controllers: [CommentsController],
-  providers: [Comments],
+  providers: [commentsNeeds, Comments],
 })
 export class TalkModule implements OnModuleInit {
+  private readonly live: LiveBoards;
+  private readonly comments: Comments;
+  private readonly notifications: Notifications;
+
   constructor(
-    @Inject(LiveBoards) private readonly live: LiveBoards,
-    @Inject(Comments) private readonly comments: Comments,
-    @Inject(Notifications) private readonly notifications: Notifications,
-  ) {}
+    @Inject(LiveBoards) live: LiveBoards,
+    @Inject(Comments) comments: Comments,
+    @Inject(Notifications) notifications: Notifications,
+  ) {
+    this.live = live;
+    this.comments = comments;
+    this.notifications = notifications;
+  }
 
   onModuleInit(): void {
     this.live.extendWith((room) => new TalkRoom(room, this.comments, this.notifications));

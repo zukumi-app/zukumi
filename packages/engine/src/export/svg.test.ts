@@ -40,13 +40,16 @@ function group(items: DrawItem[], values: Partial<DrawGroup> = {}): DrawGroup {
   };
 }
 
-function path(stroke: Outline | null, commands?: PathCommand[]): DrawItem {
+function path(
+  stroke: Outline | null,
+  commands?: PathCommand[],
+): Extract<DrawItem, { type: 'path' }> {
   const square = rectanglePath({ x: 0, y: 0, width: 100, height: 100 });
   return { type: 'path', path: commands ?? square, fill: 'note-straw', stroke };
 }
 
 /** Text of 20 units in a box, at twice its size. */
-function text(content: string, width = 100): DrawItem {
+function text(content: string, width = 100): Extract<DrawItem, { type: 'text' }> {
   const paragraphs = content.split('\n');
   const box = { width, height: null, align: 'start', attempts: fixedSize(20) } as const;
   const laidOut: LaidOutText = {
@@ -95,7 +98,7 @@ describe('document', () => {
       y: '0',
       width: '400',
       height: '300',
-      fill: 'var(--sr-color-canvas)',
+      fill: 'var(--zk-color-canvas)',
     });
   });
 
@@ -123,7 +126,7 @@ describe('colours', () => {
       const svg = toSvg([group([path(null)])], options({ colors }));
 
       const [shape] = attributesOf(svg, 'path');
-      expect(shape?.fill).toBe(tokens.colors.note[colors].straw.toLowerCase());
+      expect(shape?.['fill']).toBe(tokens.colors.note[colors].straw.toLowerCase());
       expect(svg).not.toContain('var(');
     },
   );
@@ -169,24 +172,24 @@ describe('lines', () => {
     const [shape] = attributesOf(toSvg([group([path(stroke, open)])], options()), 'path');
 
     expect(shape).toMatchObject({
-      stroke: 'var(--sr-color-line-brick)',
+      stroke: 'var(--zk-color-line-brick)',
       'stroke-dasharray': '0 10',
       'stroke-linecap': 'round',
     });
   });
 
   it('WRK-09 AK3: with a pale part should write how pale it is', () => {
-    const pale = { ...path(null), opacity: 0.45 } as DrawItem;
+    const pale: DrawItem = { ...path(null), opacity: 0.45 };
 
     const [first, second] = attributesOf(toSvg([group([pale, path(null)])], options()), 'path');
 
-    expect([first?.opacity, second?.opacity]).toEqual(['0.45', undefined]);
+    expect([first?.['opacity'], second?.['opacity']]).toEqual(['0.45', undefined]);
   });
 
   it('without a line should not name one', () => {
     const [shape] = attributesOf(toSvg([group([path(null)])], options()), 'path');
 
-    expect(shape).toEqual({ d: 'M0 0L100 0L100 100L0 100Z', fill: 'var(--sr-color-note-straw)' });
+    expect(shape).toEqual({ d: 'M0 0L100 0L100 100L0 100Z', fill: 'var(--zk-color-note-straw)' });
   });
 });
 
@@ -208,7 +211,7 @@ describe('pictures', () => {
 
     expect(attributesOf(svg, 'image')).toEqual([]);
     expect(attributesOf(svg, 'rect')).toEqual([
-      { width: '200', height: '100', fill: 'var(--sr-color-line)' },
+      { width: '200', height: '100', fill: 'var(--zk-color-line)' },
     ]);
   });
 
@@ -227,23 +230,36 @@ describe('ribbons', () => {
   it('OBJ-06 AK3: with a marker in a page should leave its look to the style sheet', () => {
     const shapes = attributesOf(toSvg([group([ribbon])], options()), 'path');
 
-    expect(shapes.map((shape) => shape.class)).toEqual(['sr-marker', 'sr-marker-shine']);
+    expect(shapes.map((shape) => shape['class'])).toEqual(['zk-marker', 'zk-marker-shine']);
   });
 
   it.each([
     { colors: 'light' as const, looks: ['mix-blend-mode:darken'] },
-    {
-      colors: 'dark' as const,
-      looks: ['mix-blend-mode:darken', 'mix-blend-mode:lighten;filter:brightness(0.28)'],
-    },
+    { colors: 'dark' as const, looks: ['mix-blend-mode:lighten'] },
   ])(
     'OBJ-06 AK3: with a marker in the $colors scheme should not cover text',
     ({ colors, looks }) => {
-      const shapes = attributesOf(toSvg([group([ribbon])], options({ colors })), 'path');
+      const shapes = attributesOf(toSvg([group([ribbon])], options({ colors })), 'g');
 
       expect(shapes.map(({ style }) => style)).toEqual(looks);
     },
   );
+
+  it('OBJ-06 AK3: with a marker over paper on a dark board should darken the paper and shine beside it', () => {
+    const paper = { type: 'paper', width: 50, height: 50, scale: 1, color: 'note-mint' } as const;
+
+    const svg = toSvg([group([paper]), group([ribbon])], options({ colors: 'dark' }));
+
+    expect(attributesOf(svg, 'mask').map(({ id }) => id)).toEqual(['bright-a', 'dark-a']);
+    const groups = attributesOf(svg, 'g').map(({ mask, style }) => mask ?? style);
+    expect(groups).toEqual([
+      undefined,
+      'mix-blend-mode:darken',
+      'url(#bright-a)',
+      'mix-blend-mode:lighten',
+      'url(#dark-a)',
+    ]);
+  });
 
   it('OBJ-06: with a pen should fill the outline in its colour and nothing else', () => {
     const pen = { ...ribbon, color: 'ink', isMarker: false } as const;
@@ -266,7 +282,7 @@ describe('text', () => {
   });
 
   it('OBJ-04 AK22: with a text at an angle should turn it around its corner', () => {
-    const turned = { ...text('eins'), turn: -Math.PI / 2 } as DrawItem;
+    const turned: DrawItem = { ...text('eins'), turn: -Math.PI / 2 };
 
     const svg = toSvg([group([turned])], options());
 
@@ -306,67 +322,65 @@ describe('text', () => {
   });
 });
 
-describe('looks and lists', () => {
-  function styled(attrs: ParagraphAttrs | null, ...parts: [string, ...Mark[]][]): string {
-    const content = parts.map(([part, ...marks]) => ({ type: 'text' as const, text: part, marks }));
-    const paragraphs = styledParagraphs({
-      type: 'doc',
-      content: [{ type: 'paragraph', content, ...(attrs !== null && { attrs }) }],
-    });
-    const box = { width: 400, height: null, align: 'start', attempts: fixedSize(20) } as const;
-    const laidOut: LaidOutText = {
-      paragraphs: paragraphs.map((paragraph) => paragraph.text),
-      layout: layoutText(paragraphs, box, testMeasure, splitWord),
-      boxWidth: 400,
-    };
-    const item = { type: 'text', text: laidOut, color: 'note-ink', x: 5, y: 7, scale: 2 } as const;
-    return toSvg([group([item])], options());
-  }
-
-  it('OBJ-01 AK3: with several looks in a line should keep it in one element', () => {
-    const svg = styled(
-      null,
-      ['Holz ', { type: 'bold' }],
-      ['da', { type: 'italic' }, { type: 'color', attrs: { color: 'brick' } }],
-    );
-
-    expect(attributesOf(svg, 'text')).toHaveLength(1);
-    expect(attributesOf(svg, 'tspan')).toEqual([
-      { x: '5', textLength: '100', lengthAdjust: 'spacing', 'font-weight': '700' },
-      {
-        ...{ x: '105', textLength: '40', lengthAdjust: 'spacing', 'font-style': 'italic' },
-        fill: 'var(--sr-color-note-text-brick)',
-      },
-    ]);
+function styled(attrs: ParagraphAttrs | null, ...parts: [string, ...Mark[]][]): string {
+  const content = parts.map(([part, ...marks]) => ({ type: 'text' as const, text: part, marks }));
+  const paragraphs = styledParagraphs({
+    type: 'doc',
+    content: [{ type: 'paragraph', content, ...(attrs !== null && { attrs }) }],
   });
+  const box = { width: 400, height: null, align: 'start', attempts: fixedSize(20) } as const;
+  const laidOut: LaidOutText = {
+    paragraphs: paragraphs.map((paragraph) => paragraph.text),
+    layout: layoutText(paragraphs, box, testMeasure, splitWord),
+    boxWidth: 400,
+  };
+  const item = { type: 'text', text: laidOut, color: 'note-ink', x: 5, y: 7, scale: 2 } as const;
+  return toSvg([group([item])], options());
+}
 
-  it('OBJ-01 AK3: with a link and struck text should draw their lines', () => {
-    const svg = styled(null, [
-      'Holz',
-      { type: 'strike' },
-      { type: 'link', attrs: { href: 'https://example.org/' } },
-    ]);
+it('OBJ-01 AK3: with several looks in a line should keep it in one element', () => {
+  const svg = styled(
+    null,
+    ['Holz ', { type: 'bold' }],
+    ['da', { type: 'italic' }, { type: 'color', attrs: { color: 'brick' } }],
+  );
 
-    expect(attributesOf(svg, 'text')[0]).toMatchObject({
-      'text-decoration': 'underline line-through',
-    });
+  expect(attributesOf(svg, 'text')).toHaveLength(1);
+  expect(attributesOf(svg, 'tspan')).toEqual([
+    { x: '5', textLength: '100', lengthAdjust: 'spacing', 'font-weight': '700' },
+    {
+      ...{ x: '105', textLength: '40', lengthAdjust: 'spacing', 'font-style': 'italic' },
+      fill: 'var(--zk-color-note-text-brick)',
+    },
+  ]);
+});
+
+it('OBJ-01 AK3: with a link and struck text should draw their lines', () => {
+  const svg = styled(null, [
+    'Holz',
+    { type: 'strike' },
+    { type: 'link', attrs: { href: 'https://example.org/' } },
+  ]);
+
+  expect(attributesOf(svg, 'text')[0]).toMatchObject({
+    'text-decoration': 'underline line-through',
   });
+});
 
-  it('OBJ-01 AK3: with an item of a list should draw its marker before the text', () => {
-    const [marker, content] = attributesOf(styled({ list: 'number', level: 0 }, ['Holz']), 'text');
+it('OBJ-01 AK3: with an item of a list should draw its marker before the text', () => {
+  const [marker, content] = attributesOf(styled({ list: 'number', level: 0 }, ['Holz']), 'text');
 
-    // With this font a number and its gap need 27 units, a little more than one step.
-    expect(marker).toMatchObject({ x: '5' });
-    expect(content).toMatchObject({ x: '59' });
-  });
+  // With this font a number and its gap need 27 units, a little more than one step.
+  expect(marker).toMatchObject({ x: '5' });
+  expect(content).toMatchObject({ x: '59' });
+});
 
-  it('OBJ-01 AK3: with a ticked item without text should still draw the box', () => {
-    const svg = styled({ list: 'check', level: 0, checked: true });
+it('OBJ-01 AK3: with a ticked item without text should still draw the box', () => {
+  const svg = styled({ list: 'check', level: 0, checked: true });
 
-    expect(attributesOf(svg, 'path')).toMatchObject([
-      { fill: 'none', stroke: 'var(--sr-color-note-ink)' },
-    ]);
-  });
+  expect(attributesOf(svg, 'path')).toMatchObject([
+    { fill: 'none', stroke: 'var(--zk-color-note-ink)' },
+  ]);
 });
 
 const kindsWithText = objectKinds.filter((kind) => {
@@ -398,64 +412,62 @@ it('WRK-04 AK2: with the sheet of a hidden note should contain no text', () => {
   expect(drawn('hidden_sheet')).not.toContain('<text');
 });
 
-describe('files', () => {
-  const file = { colors: 'light', title: 'Plan' } as const;
+const file = { colors: 'light', title: 'Plan' } as const;
 
-  it('SVE-05 AK3: with the board font at hand should put it into the file', () => {
-    const fonts =
-      "@font-face{font-family:Figtree;src:url(data:font/woff2;base64,AA==) format('woff2')}";
+it('SVE-05 AK3: with the board font at hand should put it into the file', () => {
+  const fonts =
+    "@font-face{font-family:Figtree;src:url(data:font/woff2;base64,AA==) format('woff2')}";
 
-    const svg = toSvg([], options({ ...file, fonts }));
+  const svg = toSvg([], options({ ...file, fonts }));
 
-    expect(svg).toContain(`<style>${fonts}</style>`);
+  expect(svg).toContain(`<style>${fonts}</style>`);
+});
+
+it('OBJ-01 AK3: with a link should lead there from a file, but not from a page', () => {
+  const [paragraph] = styledParagraphs({
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          {
+            type: 'text',
+            text: 'Mehr',
+            marks: [{ type: 'link', attrs: { href: 'https://example.org/?a=1&b=2' } }],
+          },
+        ],
+      },
+    ],
   });
+  if (paragraph === undefined) throw new Error('There is one paragraph.');
+  const box = { width: 400, height: null, align: 'start', attempts: fixedSize(20) } as const;
+  const layout = layoutText([paragraph], box, testMeasure, splitWord);
+  const laidOut: LaidOutText = { paragraphs: [paragraph.text], layout, boxWidth: 400 };
+  const item = { type: 'text', text: laidOut, color: 'ink', x: 0, y: 0, scale: 1 } as const;
 
-  it('OBJ-01 AK3: with a link should lead there from a file, but not from a page', () => {
-    const [paragraph] = styledParagraphs({
-      type: 'doc',
-      content: [
-        {
-          type: 'paragraph',
-          content: [
-            {
-              type: 'text',
-              text: 'Mehr',
-              marks: [{ type: 'link', attrs: { href: 'https://example.org/?a=1&b=2' } }],
-            },
-          ],
-        },
-      ],
-    });
-    if (paragraph === undefined) throw new Error('There is one paragraph.');
-    const box = { width: 400, height: null, align: 'start', attempts: fixedSize(20) } as const;
-    const layout = layoutText([paragraph], box, testMeasure, splitWord);
-    const laidOut: LaidOutText = { paragraphs: [paragraph.text], layout, boxWidth: 400 };
-    const item = { type: 'text', text: laidOut, color: 'ink', x: 0, y: 0, scale: 1 } as const;
+  const [inFile, inPage] = [
+    toSvg([group([item])], options(file)),
+    toSvg([group([item])], options()),
+  ];
 
-    const [inFile, inPage] = [
-      toSvg([group([item])], options(file)),
-      toSvg([group([item])], options()),
-    ];
+  expect(attributesOf(inFile, 'a')).toEqual([{ href: 'https://example.org/?a=1&amp;b=2' }]);
+  expect(attributesOf(inPage, 'a')).toEqual([]);
+});
 
-    expect(attributesOf(inFile, 'a')).toEqual([{ href: 'https://example.org/?a=1&amp;b=2' }]);
-    expect(attributesOf(inPage, 'a')).toEqual([]);
-  });
+it('NOT-14 AK5: with raised notes should bend and shade the sheet, without them neither', () => {
+  const paper = {
+    type: 'paper',
+    width: 200,
+    height: 200,
+    scale: 1,
+    color: 'note-straw',
+  } as const;
 
-  it('NOT-14 AK5: with raised notes should bend and shade the sheet, without them neither', () => {
-    const paper = {
-      type: 'paper',
-      width: 200,
-      height: 200,
-      scale: 1,
-      color: 'note-straw',
-    } as const;
+  const [flat, raised] = (['flat', 'raised'] as const).map((notePaper) =>
+    toSvg([group([paper])], options({ ...file, notePaper })),
+  );
 
-    const [flat, raised] = (['flat', 'raised'] as const).map((notePaper) =>
-      toSvg([group([paper])], options({ ...file, notePaper })),
-    );
-
-    expect(flat).not.toContain('<linearGradient');
-    expect(raised).toContain('<linearGradient');
-    expect(raised).toContain('<feGaussianBlur');
-  });
+  expect(flat).not.toContain('<linearGradient');
+  expect(raised).toContain('<linearGradient');
+  expect(raised).toContain('<feGaussianBlur');
 });

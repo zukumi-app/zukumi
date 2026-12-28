@@ -2,13 +2,14 @@
 import type { DropdownMenuItem } from '@nuxt/ui';
 import type { DocumentView, Id, Operation } from '@zukumi/model';
 import { announce } from '~/announce/announcer';
-import { shortText } from '~/announce/describe-change';
+import { shortTextOr } from '~/announce/describe-change';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 import PanelHead from '~/look/PanelHead.vue';
 import PreviewPicture from '~/overview/PreviewPicture.vue';
 import { DragOut } from '~/toolbar/drag-out';
-import { contentOf, framesInOrder, indexAt, moveFrame } from './frame-order';
+import { framesInOrder } from './frame-order';
+import { contentOf, indexAt, moveFrame } from './frame-moves';
 import { FramePictures } from './frame-pictures';
 
 /** All frames in their order, which is also that of a presentation. */
@@ -34,7 +35,7 @@ const entries = computed(() => {
   const byHolder = Map.groupBy(objects.value, ({ props }) => props.parent);
   return frames.value.map((frame) => ({
     id: frame.id,
-    title: shortText(frame) || text('frames.untitled'),
+    title: shortTextOr(frame, text('frames.untitled')),
     picture: pictures.of(frame, contentOf(frame.id, byHolder)),
   }));
 });
@@ -49,7 +50,11 @@ function move(from: number, to: number): void {
 
 function menuFor(index: number): DropdownMenuItem[] {
   const last = frames.value.length - 1;
-  const entry = (name: 'first' | 'earlier' | 'later' | 'last', to: number, disabled: boolean) => ({
+  const entry = (
+    name: 'first' | 'earlier' | 'later' | 'last',
+    to: number,
+    disabled: boolean,
+  ): DropdownMenuItem => ({
     label: text(`frames.${name}`),
     disabled,
     onSelect: () => {
@@ -157,7 +162,7 @@ function show(frame: Id): void {
 
 <style scoped>
 .picture {
-  border: 1px solid var(--sr-color-frame-line);
+  border: 1px solid var(--zk-color-frame-line);
   block-size: 54px;
   inline-size: 96px;
 }
@@ -168,10 +173,10 @@ function show(frame: Id): void {
 }
 
 .entry.before {
-  border-block-start-color: var(--sr-color-focus);
+  border-block-start-color: var(--zk-color-focus);
 }
 
 .entry.after {
-  border-block-end-color: var(--sr-color-focus);
+  border-block-end-color: var(--zk-color-focus);
 }
 </style>

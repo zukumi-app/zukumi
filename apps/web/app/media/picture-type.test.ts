@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { pictureTypeOf } from './picture-type';
+import { pictureTypeOf } from './picture-signature';
 
 const bytes = (...parts: (string | number[])[]) =>
   Uint8Array.from(
     parts.flatMap((part) =>
-      typeof part === 'string' ? [...part].map((character) => character.charCodeAt(0)) : part,
+      typeof part === 'string' ? Array.from(part, (character) => character.charCodeAt(0)) : part,
     ),
   );
 

@@ -1,4 +1,4 @@
-import type { TrashedBoard } from '@zukumi/model';
+import type { TrashedBoard } from '@zukumi/model/service';
 import { shallowRef, type ShallowRef } from 'vue';
 import { restoreFromTrash } from '../api/routes';
 import { eraseBoard, loadTrash } from './routes';
@@ -11,9 +11,9 @@ export type TrashList =
 /** Changes report a failure to the caller and leave the list as it was. */
 export interface TrashState {
   readonly list: Readonly<ShallowRef<TrashList>>;
-  load(): Promise<void>;
-  restore(board: TrashedBoard): Promise<void>;
-  erase(board: TrashedBoard): Promise<void>;
+  load: () => Promise<void>;
+  restore: (board: TrashedBoard) => Promise<void>;
+  erase: (board: TrashedBoard) => Promise<void>;
 }
 
 export function useTrash(): TrashState {

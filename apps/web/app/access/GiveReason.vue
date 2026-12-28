@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { accessReasonSchema, type AccessReason, type Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { accessReasonSchema, type AccessReason } from '@zukumi/model/service';
 import { giveReason } from './routes';
 
 /** The administration says why it opens a board of a team it does not belong to. */
@@ -36,10 +37,11 @@ async function give(): Promise<void> {
     <p>{{ text('access.reasonHint') }}</p>
     <UFormField :label="text('access.reasonLabel')" class="w-full">
       <USelect
-        v-model="reason"
+        v-bind="reason === undefined ? {} : { modelValue: reason }"
         :items="items"
         :placeholder="text('access.reasonChoose')"
         class="w-full"
+        @update:model-value="reason = $event"
       />
     </UFormField>
     <p v-if="problem" role="alert">{{ problemText(problem) }}</p>

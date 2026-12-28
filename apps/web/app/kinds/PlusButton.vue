@@ -4,21 +4,20 @@ import { vTip } from '~/look/tip';
 import { showNotice } from '~/notice/notices';
 
 /** Adds something right where it stands on the canvas. Locked, it stays and says why. */
-const {
-  label,
-  size,
-  reason = undefined,
-} = defineProps<{
-  label: string;
-  size: number;
-  /** Why nothing can be added. */
-  reason?: string | undefined;
-}>();
+const props = withDefaults(
+  defineProps<{
+    label: string;
+    size: number;
+    /** Why nothing can be added. */
+    reason?: string | undefined;
+  }>(),
+  { reason: undefined },
+);
 const emit = defineEmits<{ add: [] }>();
 
 function press(): void {
-  if (reason === undefined) emit('add');
-  else showNotice({ text: reason });
+  if (props.reason === undefined) emit('add');
+  else showNotice({ text: props.reason });
 }
 </script>
 
@@ -39,6 +38,6 @@ function press(): void {
 
 <style scoped>
 button[aria-disabled='false'] {
-  color: var(--sr-color-selection);
+  color: var(--zk-color-selection);
 }
 </style>

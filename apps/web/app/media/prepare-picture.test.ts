@@ -1,5 +1,5 @@
 import { limits } from '@zukumi/model';
-import { expect, it, vi } from 'vitest';
+import { expect, it, vi, type MockedObject } from 'vitest';
 import { preparePicture, type PictureCodec, type Size } from './prepare-picture';
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -8,7 +8,10 @@ const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]);
 const heic = Uint8Array.from([0, 0, 0, 16, ...new TextEncoder().encode('ftypheic')]);
 
 /** Decodes every file to the given size. `bytesOf` tells how large it becomes when written. */
-function codecFor(size: Size, bytesOf: (size: Size, type: string) => number = () => 100) {
+function codecFor(
+  size: Size,
+  bytesOf: (size: Size, type: string) => number = () => 100,
+): MockedObject<PictureCodec<Size>> {
   return {
     decode: vi.fn<PictureCodec<Size>['decode']>(() => Promise.resolve(size)),
     decodeVector: vi.fn<PictureCodec<Size>['decodeVector']>(() => Promise.resolve(size)),

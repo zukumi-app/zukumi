@@ -12,7 +12,6 @@ async function listen(page: Page): Promise<string[]> {
   const said: string[] = [];
   await page.exposeFunction('hear', (text: string) => said.push(text));
   await page.evaluate(() => {
-    const { hear } = globalThis as unknown as { hear: (text: string) => void };
     const region = document.querySelector('p[aria-live="polite"]');
     if (region === null) throw new Error('There is no live region');
     new MutationObserver(() => {
@@ -24,10 +23,16 @@ async function listen(page: Page): Promise<string[]> {
 
 async function ask(
   context: BrowserContext,
-  baseURL: string | undefined,
-  method: 'PATCH' | 'POST' | 'PUT',
   path: string,
-  data: unknown,
+  {
+    baseURL,
+    method,
+    data,
+  }: {
+    readonly baseURL: string | undefined;
+    readonly method: 'PATCH' | 'POST' | 'PUT';
+    readonly data: unknown;
+  },
 ): Promise<void> {
   const headers = { origin: baseURL ?? '' };
   const response = await context.request.fetch(path, { method, data, headers });
@@ -45,10 +50,18 @@ if (needsServer) {
     const page = await openBoardPage(jonas, board);
     const said = await listen(page);
     // Time that runs before the strip has loaded counts as past, which nobody hears about.
-    await ask(mira, baseURL, 'PATCH', `/api/boards/${board}/workshop`, { brief: 'Collect ideas' });
+    await ask(mira, `/api/boards/${board}/workshop`, {
+      baseURL,
+      method: 'PATCH',
+      data: { brief: 'Collect ideas' },
+    });
     await expect(page.getByRole('region', { name: 'Workshop' })).toContainText('Collect ideas');
 
-    await ask(mira, baseURL, 'PUT', `/api/boards/${board}/workshop/timer`, { durationMs });
+    await ask(mira, `/api/boards/${board}/workshop/timer`, {
+      baseURL,
+      method: 'PUT',
+      data: { durationMs },
+    });
     await expect.poll(() => said, longWait).toContain('One minute left.');
     await leading
       .getByRole('region', { name: 'Workshop' })
@@ -73,13 +86,17 @@ if (needsServer) {
     const leading = await openBoardPage(mira, board);
     const said = await listen(await openBoardPage(jonas, board));
 
-    await ask(mira, baseURL, 'POST', `/api/boards/${board}/rounds`, {
-      center: { x: 0, y: 0 },
-      area: { type: 'board' },
-      durationMs,
-      names: 'shown',
-      others: 'sheets',
-      look: null,
+    await ask(mira, `/api/boards/${board}/rounds`, {
+      baseURL,
+      method: 'POST',
+      data: {
+        center: { x: 0, y: 0 },
+        area: { type: 'board' },
+        durationMs,
+        names: 'shown',
+        others: 'sheets',
+        look: null,
+      },
     });
     await expect.poll(() => said, longWait).toContain('One minute left.');
     await leading

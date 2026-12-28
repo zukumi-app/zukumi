@@ -9,17 +9,19 @@ import {
   type Right,
   type Seq,
   type TextField,
-  type Transaction,
+  type SentTransaction,
   type TransactionResult,
 } from '@zukumi/model';
 import { yjsTextMerger } from '@zukumi/model/text';
 import type { BoardChanges, SavedTransaction } from './document-store.ts';
 import type { BoardRules } from './guards.ts';
 
+type AcceptedTransaction = Extract<AppliedTransaction, { readonly state: BoardState }>;
+
 /** Transactions of one message, in the order they were made. */
 export interface Submission {
   readonly actor: Id;
-  readonly transactions: readonly Transaction[];
+  readonly transactions: readonly SentTransaction[];
   /** Own writes of earlier transactions of the same message, if it is written in parts. */
   readonly chain?: ReadonlyMap<string, Seq>;
 }
@@ -63,73 +65,7 @@ export function applySubmissions(
   knowledge: Knowledge,
   hasTime: () => boolean = () => true,
 ): AppliedSubmissions {
-  const known = new Map(knowledge.saved);
-  const deletedObjects = new Map(knowledge.deleted);
-  const removedTexts = new Map(knowledge.removedTexts);
-  const newlyRemoved = new Map<string, TextField>();
-  const added: SavedTransaction[] = [];
-  const actors = new Map<Seq, Id>();
-  const restored = new Set<Id>();
-  const deleted = new Map<Id, { object: BoardObject; seq: Seq }>();
-  const failures: { transaction: Id; error: unknown }[] = [];
-  let state = before;
-
-  const attempt = (...input: Parameters<typeof applyTransaction>): AppliedTransaction => {
-    try {
-      return applyTransaction(...input);
-    } catch (error) {
-      const [, { id: transaction }] = input;
-      failures.push({ transaction, error });
-      return { result: { transaction, status: 'rejected', reason: 'invalid' } };
-    }
-  };
-
-  const apply = (
-    actor: Id,
-    transaction: Transaction,
-    chain: Map<string, Seq>,
-  ): TransactionResult => {
-    const repeated = known.get(transaction.id);
-    if (repeated !== undefined) {
-      extendChain(chain, repeated.entry);
-      return repeated.result;
-    }
-    const applied = attempt(state, transaction, {
-      right: knowledge.rights.get(actor) ?? 'none',
-      actor,
-      text: yjsTextMerger,
-      deleted: deletedObjects,
-      chain,
-      rules: knowledge.rulesFor(actor),
-      isUnnamed: knowledge.isUnnamed ?? false,
-      media: knowledge.media,
-      accounts: knowledge.accounts,
-      removedTexts,
-      objectLimit: knowledge.objectLimit,
-    });
-    if (!('state' in applied)) return applied.result;
-
-    const { entry, result } = applied;
-    state = applied.state;
-    known.set(transaction.id, { entry, result });
-    added.push({ entry, result });
-    actors.set(entry.seq, actor);
-    for (const operation of entry.operations) {
-      if (operation.op !== 'create') continue;
-      if (deletedObjects.delete(operation.object.id)) restored.add(operation.object.id);
-      deleted.delete(operation.object.id);
-    }
-    for (const [place, text] of applied.removedTexts) {
-      removedTexts.set(place, text);
-      newlyRemoved.set(place, text);
-    }
-    for (const object of applied.deleted) {
-      deletedObjects.set(object.id, object);
-      deleted.set(object.id, { object, seq: entry.seq });
-    }
-    return result;
-  };
-
+  const run = new Run(before, knowledge);
   let isFirst = true;
   const chains: ReadonlyMap<string, Seq>[] = [];
   const results = submissions.map(({ actor, transactions, chain }) => {
@@ -139,25 +75,103 @@ export function applySubmissions(
     for (const transaction of transactions) {
       if (!isFirst && !hasTime()) break;
       isFirst = false;
-      done.push(apply(actor, transaction, ownWrites));
+      done.push(run.apply(actor, transaction, ownWrites));
     }
     return done;
   });
+  return { ...run.outcome(), results, chains };
+}
 
-  return {
-    state,
-    changes: {
-      seq: state.seq,
-      saved: added,
-      restored: [...restored],
-      deleted: [...deleted.values()],
-      removedTexts: newlyRemoved,
-    },
-    results,
-    chains,
-    actors,
-    failures,
-  };
+/** What one transaction after the other has changed. */
+class Run {
+  private readonly knowledge: Knowledge;
+  private state: BoardState;
+  private readonly known: Map<Id, SavedTransaction>;
+  private readonly deletedObjects: Map<Id, BoardObject>;
+  private readonly removedTexts: Map<string, TextField>;
+  private readonly newlyRemoved = new Map<string, TextField>();
+  private readonly added: SavedTransaction[] = [];
+  private readonly actors = new Map<Seq, Id>();
+  private readonly restored = new Set<Id>();
+  private readonly deleted = new Map<Id, { object: BoardObject; seq: Seq }>();
+  private readonly failures: { transaction: Id; error: unknown }[] = [];
+
+  constructor(before: BoardState, knowledge: Knowledge) {
+    this.knowledge = knowledge;
+    this.state = before;
+    this.known = new Map(knowledge.saved);
+    this.deletedObjects = new Map(knowledge.deleted);
+    this.removedTexts = new Map(knowledge.removedTexts);
+  }
+
+  apply(actor: Id, transaction: SentTransaction, chain: Map<string, Seq>): TransactionResult {
+    const repeated = this.known.get(transaction.id);
+    if (repeated !== undefined) {
+      extendChain(chain, repeated.entry);
+      return repeated.result;
+    }
+    const applied = this.attempt(actor, transaction, chain);
+    if ('state' in applied) this.keep(actor, transaction.id, applied);
+    return applied.result;
+  }
+
+  outcome(): Omit<AppliedSubmissions, 'results' | 'chains'> {
+    return {
+      state: this.state,
+      changes: {
+        seq: this.state.seq,
+        saved: this.added,
+        restored: [...this.restored],
+        deleted: [...this.deleted.values()],
+        removedTexts: this.newlyRemoved,
+      },
+      actors: this.actors,
+      failures: this.failures,
+    };
+  }
+
+  private attempt(
+    actor: Id,
+    transaction: SentTransaction,
+    chain: Map<string, Seq>,
+  ): AppliedTransaction {
+    const { rights, rulesFor, isUnnamed = false, media, accounts, objectLimit } = this.knowledge;
+    try {
+      return applyTransaction(this.state, transaction, {
+        ...{ actor, chain, isUnnamed, media, accounts, objectLimit },
+        right: rights.get(actor) ?? 'none',
+        text: yjsTextMerger,
+        deleted: this.deletedObjects,
+        rules: rulesFor(actor),
+        removedTexts: this.removedTexts,
+      });
+    } catch (error) {
+      this.failures.push({ transaction: transaction.id, error });
+      return { result: { transaction: transaction.id, status: 'rejected', reason: 'invalid' } };
+    }
+  }
+
+  private keep(actor: Id, transaction: Id, applied: AcceptedTransaction): void {
+    const { entry, result } = applied;
+    this.state = applied.state;
+    this.known.set(transaction, { entry, result });
+    this.added.push({ entry, result });
+    this.actors.set(entry.seq, actor);
+    for (const operation of entry.operations) {
+      if (operation.op !== 'create') continue;
+      const { id } = operation.object;
+      if (this.deletedObjects.delete(id)) this.restored.add(id);
+      this.deleted.delete(id);
+    }
+    for (const [place, text] of applied.removedTexts) {
+      this.removedTexts.set(place, text);
+      this.newlyRemoved.set(place, text);
+    }
+    for (const object of applied.deleted) {
+      this.deletedObjects.set(object.id, object);
+      this.deleted.set(object.id, { object, seq: entry.seq });
+    }
+  }
 }
 
 /** Ids whose deleted version is needed to create or restore objects. */
@@ -178,7 +192,7 @@ export function idsNamedAs(
     .flatMap(({ operations }) => operations)
     .flatMap((operation) => {
       if (operation.op !== 'create' && operation.op !== 'set') return [];
-      const id = idSchema.safeParse((operation.props as Record<string, unknown>)[property]);
+      const id = idSchema.safeParse(Reflect.get(operation.props, property));
       return id.success ? [id.data] : [];
     });
 }

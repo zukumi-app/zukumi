@@ -1,4 +1,5 @@
-import { isGuest, mayExport, type BoardSummary } from '@zukumi/model';
+import { isGuest, mayExport } from '@zukumi/model';
+import type { BoardSummary } from '@zukumi/model/service';
 import { currentMe } from '~/session/session';
 
 /**

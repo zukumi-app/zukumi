@@ -1,4 +1,5 @@
-import type { Id, Rect, RoundPreview, RoundSettings } from '@zukumi/model';
+import type { Id, Rect } from '@zukumi/model';
+import type { RoundPreview, RoundSettings } from '@zukumi/model/service';
 
 /** Everywhere, or only in what the moderator sees right now. */
 export const [wholeBoard, wholeView] = ['board', 'view'] as const;
@@ -6,7 +7,7 @@ export const [wholeBoard, wholeView] = ['board', 'view'] as const;
 /** What the moderator chooses before a round starts. */
 export interface StartChoice {
   /** One of the two above, or a frame. */
-  readonly place: typeof wholeBoard | typeof wholeView | Id;
+  readonly place: Id;
   /** `null` without a limit. */
   readonly minutes: number | null;
   readonly names: RoundSettings['names'];

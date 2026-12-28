@@ -1,18 +1,12 @@
 <script setup lang="ts">
-import type { Id, PersonRef, Thread } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { PersonRef, Thread } from '@zukumi/model/service';
 import { pastTime } from '~/format/time';
 import AppIcon from '~/look/AppIcon.vue';
 import SidePanel from '~/look/SidePanel.vue';
 import PersonFigure from '~/people/PersonFigure.vue';
-import {
-  bodyText,
-  filterThreads,
-  isUnread,
-  threadFilters,
-  writtenIn,
-  type ReadUntil,
-  type ThreadFilter,
-} from './threads';
+import { threadFilters, writtenIn, type ReadUntil, type ThreadFilter } from './threads';
+import { bodyText, filterThreads, isUnread } from './thread-list';
 
 /** All comments of the board as a list. */
 const { threads, people, readUntil, own, opened, nameOf } = defineProps<{
@@ -24,9 +18,8 @@ const { threads, people, readUntil, own, opened, nameOf } = defineProps<{
   opened: Id | null;
   nameOf: (person: Id) => string;
 }>();
-const filter = defineModel<ThreadFilter>('filter', { required: true });
 const emit = defineEmits<{ close: []; open: [thread: Id] }>();
-
+const filter = defineModel<ThreadFilter>('filter', { required: true });
 const text = useText();
 const formats = useFormats();
 
@@ -73,7 +66,7 @@ const entries = computed(() =>
         </button>
       </div>
     </template>
-    <p v-if="threads === null" role="status" class="late px-2 py-4">
+    <p v-if="threads === null" role="status" class="late px-2 py-4 text-ink-soft">
       {{ text('comments.loading') }}
     </p>
     <p v-else-if="entries.length === 0" role="status" class="px-2 py-4 text-ink-soft">

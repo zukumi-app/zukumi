@@ -1,14 +1,14 @@
-import { type Id, type Point, type Rect } from './base.ts';
-import { type HiddenNoteDraft } from './round.ts';
+import type { Id, Point, Rect } from './base.ts';
+import type { HiddenNoteDraft } from './round.ts';
 import { toCoordinate } from './kinds/definition.ts';
 import { kinds } from './kinds/index.ts';
-import { type NoteProps } from './kinds/note.ts';
-import { type BoardObject, type BoardState, type ObjectOf } from './objects.ts';
+import type { NoteProps } from './kinds/note.ts';
+import type { BoardObject, BoardState, ObjectOf } from './objects.ts';
 import { orderRun } from './order-run.ts';
-import { type TextField } from './rich-text.ts';
+import type { TextField } from './rich-text.ts';
 import { fixedSizeOf, RoundLayout } from './round-layout.ts';
-import { type RoundArea } from './rules/round.ts';
-import { type ServerOperation } from './server-change.ts';
+import type { RoundArea } from './rules/round.ts';
+import type { ServerOperation } from './server-change.ts';
 import { isVeiled } from './veil.ts';
 
 /** A hidden note with everything it gets when others may read it. */

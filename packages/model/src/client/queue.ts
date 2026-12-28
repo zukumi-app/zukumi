@@ -1,6 +1,6 @@
-import { type Id, type Seq, type Stand } from '../base.ts';
+import type { Id, Seq, Stand } from '../base.ts';
 import { limits } from '../limits.ts';
-import { type Operation, type Transaction } from '../operations.ts';
+import type { SentOperation, SentTransaction } from '../operations.ts';
 import { plainText, type RichText } from '../rich-text.ts';
 import {
   everyProperty,
@@ -9,6 +9,7 @@ import {
   lastOwnWrite,
   ownUntil,
   raise,
+  textProperty,
   writeKey,
   type OwnWrites,
 } from '../writes.ts';
@@ -27,7 +28,7 @@ export interface OwnText {
 
 /** A transaction the server has not confirmed yet, as kept in the storage of the browser. */
 export interface QueuedTransaction {
-  transaction: Transaction;
+  transaction: SentTransaction;
   /** What the person saw when making the change. */
   base: Stand;
   createdAt: number;
@@ -49,12 +50,12 @@ export function needsDecision(queued: QueuedTransaction, epoch: Id, now: number)
   return queued.base.epoch !== epoch || now - queued.createdAt > limits.entryRetentionMs;
 }
 
-export function hasCondition(transaction: Transaction): boolean {
+export function hasCondition(transaction: SentTransaction): boolean {
   return transaction.operations.some((operation) => 'ifUnchangedSince' in operation);
 }
 
 /** The transaction as it is sent, with conditions raised by the own writes. */
-export function toSend(queued: QueuedTransaction): Transaction {
+export function toSend(queued: QueuedTransaction): SentTransaction {
   const own = new Map(Object.entries(queued.own));
   const base = queued.conditional ? queued.base.seq : undefined;
   return {
@@ -68,24 +69,49 @@ export function toSend(queued: QueuedTransaction): Transaction {
   };
 }
 
-/** Length of the transaction as JSON, with the longest conditions it can ever get. */
+/** What a value takes in a message. Most letters outside of English need more than one byte. */
+export function bytesOf(value: unknown): number {
+  const text = JSON.stringify(value);
+  let bytes = text.length;
+  for (let index = 0; index < text.length; index += 1) {
+    const unit = text.charCodeAt(index);
+    // The two halves of a rare character count four bytes together.
+    if (unit >= 0x80) bytes += unit < 0x800 || (unit >= 0xd800 && unit < 0xe000) ? 1 : 2;
+  }
+  return bytes;
+}
+
+/** Bytes of the transaction as JSON, with the longest conditions it can ever get. */
 export function longestToSend(queued: QueuedTransaction): number {
-  const operations = queued.transaction.operations.map((operation) => {
-    if (!('ifUnchangedSince' in operation)) return operation;
-    const { ifUnchangedSince: _, ...unconditional } = operation;
-    return unconditional;
-  });
+  const operations = queued.transaction.operations.map(withoutCondition);
   const base = { ...queued.base, seq: Number.MAX_SAFE_INTEGER };
   const transaction = { ...queued.transaction, operations };
-  return JSON.stringify(toSend({ ...queued, transaction, base, conditional: true })).length;
+  return bytesOf(toSend({ ...queued, transaction, base, conditional: true }));
+}
+
+function withoutCondition(operation: SentOperation): SentOperation {
+  switch (operation.op) {
+    case 'set':
+      return { op: operation.op, object: operation.object, props: operation.props };
+    case 'delete': {
+      const { op, object, onlyIfBlank } = operation;
+      return { op, object, ...(onlyIfBlank !== undefined && { onlyIfBlank }) };
+    }
+    case 'convert':
+      return { op: operation.op, object: operation.object, kind: operation.kind };
+    case 'create':
+    case 'restore':
+    case 'text':
+      return operation;
+  }
 }
 
 function conditionalSet(
-  operation: Extract<Operation, { op: 'set' }>,
+  operation: Extract<SentOperation, { op: 'set' }>,
   base: Seq | undefined,
   own: OwnWrites,
-): Operation {
-  const conditions = Object.keys(operation.props).flatMap((property): [string, Seq][] => {
+): SentOperation {
+  const conditions = namesIn(operation).flatMap((property): [string, Seq][] => {
     const condition = operation.ifUnchangedSince?.[property] ?? base;
     if (condition === undefined) return [];
     return [[property, Math.max(condition, lastOwnWrite(own, operation.object, property))]];
@@ -94,12 +120,21 @@ function conditionalSet(
   return { ...operation, ifUnchangedSince: Object.fromEntries(conditions) };
 }
 
+/** What the operation sets, and the texts that would go with removed entries. */
+function namesIn({
+  props,
+  ifUnchangedSince = {},
+}: Extract<SentOperation, { op: 'set' }>): string[] {
+  const texts = Object.keys(ifUnchangedSince).filter((name) => name.startsWith(textProperty('')));
+  return [...Object.keys(props), ...texts];
+}
+
 /** One number covers the whole object. It rises as far as only own changes follow it. */
 function conditionalDelete(
-  operation: Extract<Operation, { op: 'delete' }>,
+  operation: Extract<SentOperation, { op: 'delete' }>,
   base: Seq | undefined,
   own: OwnWrites,
-): Operation {
+): SentOperation {
   const condition = operation.ifUnchangedSince ?? base;
   if (condition === undefined) return operation;
   return {
@@ -109,10 +144,10 @@ function conditionalDelete(
 }
 
 function conditionalConversion(
-  operation: Extract<Operation, { op: 'convert' }>,
+  operation: Extract<SentOperation, { op: 'convert' }>,
   base: Seq | undefined,
   own: OwnWrites,
-): Operation {
+): SentOperation {
   const condition = operation.ifUnchangedSince ?? base;
   if (condition === undefined) return operation;
   const lastOwn = lastOwnWrite(own, operation.object, kindProperty);
@@ -129,7 +164,7 @@ export function withOwnWrites(queued: QueuedTransaction, saved: OwnWrites): Queu
   for (const operation of queued.transaction.operations) {
     if (operation.op === 'delete') joinRun(own, operation.object, saved);
     if (operation.op !== 'set' && operation.op !== 'convert') continue;
-    const properties = operation.op === 'set' ? Object.keys(operation.props) : [kindProperty];
+    const properties = operation.op === 'set' ? namesIn(operation) : [kindProperty];
     for (const property of [everyProperty, ...properties]) {
       const key = writeKey(operation.object, property);
       const seq = saved.get(key);

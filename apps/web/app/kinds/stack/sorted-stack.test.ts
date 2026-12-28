@@ -2,16 +2,15 @@ import type { Operation } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { boardObject } from '../../board/test-support';
 import { sortedStack } from './sorted-stack';
-import type { StackedNote } from './stacked-notes';
 
 const facts = { votes: new Map<string, number>(), authorDisplay: 'always' } as const;
-const note = (id: string, props: object = {}) => boardObject('note', props, { id }) as StackedNote;
+const note = (id: string, props: object = {}) => boardObject('note', props, { id });
 
 /** The notes as they lie afterwards, the top one first. */
 function fromTop(operations: readonly Operation[]): string[] {
   return operations
     .flatMap((each) =>
-      each.op === 'set' ? { id: each.object, rank: String(each.props.rank) } : [],
+      each.op === 'set' ? { id: each.object, rank: String(each.props['rank']) } : [],
     )
     .toSorted((a, b) => (a.rank < b.rank ? -1 : 1))
     .map(({ id }) => id);

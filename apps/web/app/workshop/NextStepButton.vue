@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { WorkshopState } from '@zukumi/model';
+import type { WorkshopState } from '@zukumi/model/service';
+import StripButton from '~/look/StripButton.vue';
 import { nextStepOf } from './agenda';
 import { useAttempt } from './use-attempt';
 import type { Workshop } from './use-workshop';
@@ -18,13 +19,11 @@ const label = computed(() => {
 </script>
 
 <template>
-  <button
+  <StripButton
     v-if="label !== null"
-    type="button"
-    class="next min-h-9 rounded-sm px-2.5 text-label underline underline-offset-4 pointer-coarse:min-h-11"
     :disabled="isBusy"
     @click="attempt(() => workshop.startNextStep(agenda.current))"
   >
     {{ label }}
-  </button>
+  </StripButton>
 </template>

@@ -1,4 +1,4 @@
-import type { BoardUsage } from '@zukumi/model';
+import type { BoardUsage } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { warningFor } from './warning';
 

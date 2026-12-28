@@ -1,10 +1,5 @@
-import {
-  agendaSchema,
-  boardObjectSchema,
-  type Language,
-  type Template,
-  type TemplateKey,
-} from '@zukumi/model';
+import type { Language } from '@zukumi/model';
+import { agendaSchema, type Template, type TemplateKey } from '@zukumi/model/service';
 import { z } from 'zod';
 import { readContent } from '../content.ts';
 import { catalogue } from './catalogue.ts';
@@ -28,10 +23,7 @@ export function buildTemplate(key: TemplateKey, language: Language): BuiltTempla
   definition.build(layout);
   const unused = Object.keys(texts).filter((text) => !layout.usedTexts.has(text));
   if (unused.length > 0) throw new Error(`Texts without a place: ${unused.join(', ')}`);
-  const objects = layout.objects.map((object) =>
-    boardObjectSchema.parse({ ...object, createdSeq: 0, changedSeqs: {} }),
-  );
   const { steps } = agendaSchema.parse({ steps: layout.steps });
   const { minutes, people } = definition;
-  return { key, name, purpose, minutes, people, objects, steps };
+  return { key, name, purpose, minutes, people, objects: layout.objects, steps };
 }

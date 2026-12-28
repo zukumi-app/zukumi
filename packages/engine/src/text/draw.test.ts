@@ -6,6 +6,7 @@ import { fixedSize, layoutText } from './layout.ts';
 import type { TextMeasure } from './measure.ts';
 import { plainParagraph, type StyledParagraph, styledParagraphs } from './styled.ts';
 import type { SplitWord } from './word-breaks.ts';
+import { quietPencil } from '../test-support.ts';
 
 function halfAsWideAsHigh(text: string, fontSize: number): number {
   return (graphemes(text).length * fontSize) / 2;
@@ -19,6 +20,15 @@ const measure: TextMeasure = {
   hasWholeBaselines: true,
   fontScale: 1,
 };
+
+/** Remembers what it was made of. */
+class OutlinedPath {
+  readonly outline: string;
+
+  constructor(outline: string) {
+    this.outline = outline;
+  }
+}
 
 interface Drawn {
   text: string;
@@ -38,7 +48,7 @@ function drawnRuns(
   splitWord: SplitWord = () => [],
   textMeasure: TextMeasure = measure,
 ): Drawn[] {
-  const { runs } = record([plainParagraph(text)], width, splitWord, textMeasure);
+  const { runs } = record([plainParagraph(text)], width, { splitWord, textMeasure });
   return runs.map(({ text: run, x, y }) => ({ text: run, x, y }));
 }
 
@@ -46,41 +56,36 @@ function drawnRuns(
 function record(
   paragraphs: readonly StyledParagraph[],
   width: number,
-  splitWord: SplitWord = () => [],
-  textMeasure: TextMeasure = measure,
-  hasLetters = true,
+  {
+    splitWord = () => [],
+    textMeasure = measure,
+    hasLetters = true,
+  }: {
+    readonly splitWord?: SplitWord;
+    readonly textMeasure?: TextMeasure;
+    readonly hasLetters?: boolean;
+  } = {},
 ): Recorded {
   const recorded: Recorded = { runs: [], lines: [], paths: [] };
-  vi.stubGlobal(
-    'Path2D',
-    class {
-      readonly outline: string;
-
-      constructor(outline: string) {
-        this.outline = outline;
-      }
-    },
-  );
+  vi.stubGlobal('Path2D', OutlinedPath);
   const context = {
+    ...quietPencil,
     fillStyle: 'ink',
     font: '',
-    translate: () => undefined,
-    stroke: ({ outline }: { outline: string }) => recorded.paths.push(outline),
+    stroke: (path?: Path2D) => {
+      if (path instanceof OutlinedPath) recorded.paths.push(path.outline);
+    },
     fillRect(x: number, y: number, lineWidth: number, height: number) {
       recorded.lines.push({ x, y, width: lineWidth, height, ink: this.fillStyle });
     },
-    save: () => undefined,
-    restore: () => undefined,
-    scale: () => undefined,
     fillText(run: string, x: number, y: number) {
       if (run === '') return;
       recorded.runs.push({ text: run, x, y, ink: this.fillStyle, font: this.font });
     },
   };
   const box = { width, height: null, align: 'start' as const, attempts: fixedSize(10) };
-  // Only these members are used for drawing.
   drawText(
-    context as unknown as CanvasRenderingContext2D,
+    context,
     paragraphs.map(({ text }) => text),
     layoutText(paragraphs, box, textMeasure, splitWord),
     { boxWidth: width, pixelRatio: 2, measure: textMeasure, inkOf: String, hasLetters },
@@ -203,7 +208,7 @@ describe('drawing beneath a writing field', () => {
     });
 
     const all = record(paragraphs, 200);
-    const beneath = record(paragraphs, 200, undefined, undefined, false);
+    const beneath = record(paragraphs, 200, { hasLetters: false });
 
     expect(beneath.lines).toEqual(all.lines);
     expect(beneath.lines).toHaveLength(1);

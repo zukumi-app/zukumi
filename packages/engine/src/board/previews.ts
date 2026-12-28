@@ -1,12 +1,27 @@
-import type { BoardObject, Id, Operation, Point, Rect, TurnedRect } from '@zukumi/model';
+import {
+  propsOf,
+  type BoardObject,
+  type Id,
+  type Operation,
+  type Point,
+  type Rect,
+  type TurnedRect,
+} from '@zukumi/model';
 import type { ObjectTemplate } from '../contract.ts';
 import type { DrawGroup } from '../kinds/draw-item.ts';
-import { propsFor, propsScaled } from '../kinds/reshaping.ts';
-import type { Scene, SceneObject } from '../scene/scene.ts';
-import { createObject, placeAround, rounded, topOrder } from './commands.ts';
+import type * as reshapes from '../kinds/reshapes.ts';
+import type { Scene } from '../scene/scene.ts';
+import type { SceneObject } from '../scene/scene-object.ts';
+import { createObject, placeAround, topOrder } from './commands.ts';
 
 /** Of things that are not on the board yet. */
 const GHOST_OPACITY = 0.5;
+
+/** The object with some other properties. */
+export type Change = (before: BoardObject) => BoardObject;
+
+/** What gives objects another size. */
+export type Fitting = Pick<typeof reshapes, 'fittedTo' | 'scaledWith'>;
 
 /** Objects as they would be after a step the person has not confirmed yet. */
 export interface Announced {
@@ -24,7 +39,7 @@ export class Previews {
   readonly #scene: Scene;
   readonly #newId: () => Id;
   #offered: { readonly object: BoardObject; readonly from: Point } | null = null;
-  readonly #reshaped = new Map<Id, { readonly before: BoardObject; readonly props: Changes }>();
+  readonly #reshaped = new Map<Id, { readonly before: BoardObject; readonly after: BoardObject }>();
   /** How large the object being reshaped was shown when the gesture began. */
   #shownBefore: TurnedRect | null = null;
   /** Objects that are scaled together, as they were before. */
@@ -137,40 +152,48 @@ export class Previews {
     return { ...drawing, opacity: drawing.opacity * GHOST_OPACITY };
   }
 
-  reshape(id: Id, box: TurnedRect): void {
+  reshape(id: Id, box: TurnedRect, { fittedTo }: Pick<Fitting, 'fittedTo'>): void {
     const before = this.#before(id);
-    const from = (this.#shownBefore ??= this.#scene.get(id)?.box ?? null);
+    this.#shownBefore ??= this.#scene.get(id)?.box ?? null;
+    const from = this.#shownBefore;
     if (before === undefined || from === null) return;
-    // A height that only follows from the text is not one the person has chosen.
-    const isChosen = before.kind !== 'shape' || box.height !== from.height;
-    const chosen = isChosen ? box : { ...box, height: before.props.height };
-    this.change(id, propsFor(before, chosen));
-    const missing = (this.#scene.get(id)?.box.height ?? 0) - box.height;
-    // With the upper edge taken, the lower one stays, also if the text needs more room than that.
-    if (missing > 0 && box.y !== from.y && box.rotation === 0) {
-      this.change(id, propsFor(before, { ...chosen, y: box.y - missing }));
-    }
+    const chosen = chosenBox(before, box, from);
+    this.change(id, (object) => fittedTo(object, chosen));
+    const isUpperEdgeTaken = box.y !== from.y && box.rotation === 0;
+    const missing = isUpperEdgeTaken ? this.#shownHeight(id) - box.height : 0;
+    // The lower edge stays then, also if the text needs more room than that.
+    if (missing <= 0) return;
+    this.change(id, (object) => fittedTo(object, { ...chosen, y: box.y - missing }));
+  }
+
+  #shownHeight(id: Id): number {
+    return this.#scene.get(id)?.box.height ?? 0;
   }
 
   /** Shows an object with other properties, for as long as the gesture goes on. */
-  change(id: Id, props: Changes): void {
+  change(id: Id, change: Change): void {
     const before = this.#before(id);
-    if (before !== undefined) this.#scene.overrideAll([this.#changed(before, props)]);
+    if (before !== undefined) this.#scene.overrideAll([this.#changed(before, change(before))]);
   }
 
   /** Shows several objects with other properties, and those as before that have none now. */
-  changeAll(changes: ReadonlyMap<Id, Changes>): void {
+  changeAll(changes: ReadonlyMap<Id, Change>): void {
     const ids = new Set([...this.#reshaped.keys(), ...changes.keys()]);
     this.#scene.overrideAll(
       [...ids].flatMap((id) => {
         const before = this.#before(id);
-        return before === undefined ? [] : this.#changed(before, changes.get(id) ?? {});
+        if (before === undefined) return [];
+        return this.#changed(before, changes.get(id)?.(before) ?? before);
       }),
     );
   }
 
   /** Shows objects larger or smaller, with their places in one rectangle brought to another. */
-  scale(ids: Iterable<Id>, from: Rect, to: Rect): void {
+  scale(
+    ids: Iterable<Id>,
+    { from, to }: { readonly from: Rect; readonly to: Rect },
+    { scaledWith }: Pick<Fitting, 'scaledWith'>,
+  ): void {
     this.#scaled ??= [...ids].flatMap((id) => this.#scene.get(id) ?? []);
     const factor = to.width / from.width;
     const place = ({ x, y }: Point): Point => ({
@@ -179,7 +202,7 @@ export class Previews {
     });
     this.#scene.overrideAll(
       this.#scaled.map(({ object, box }) =>
-        this.#changed(object, propsScaled(object, box, { factor, place })),
+        this.#changed(object, scaledWith(object, box, { factor, place })),
       ),
     );
   }
@@ -190,11 +213,12 @@ export class Previews {
     this.#reshaped.clear();
     this.#shownBefore = null;
     this.#scaled = null;
-    return reshaped.flatMap(({ before, props }): Operation[] => {
+    return reshaped.flatMap(({ before, after }): Operation[] => {
       this.#scene.override(before.id, null);
-      const known: Readonly<Record<string, unknown>> = { ...before.props };
-      const changed = Object.entries(props).filter(
-        ([name, value]) => JSON.stringify(known[name]) !== JSON.stringify(value),
+      const known = propsOf(before);
+      const changed = Object.entries(propsOf(after)).filter(
+        ([name, value]) =>
+          known[name] !== value && JSON.stringify(known[name]) !== JSON.stringify(value),
       );
       if (changed.length === 0) return [];
       return [{ op: 'set', object: before.id, props: Object.fromEntries(changed) }];
@@ -206,14 +230,16 @@ export class Previews {
     return this.#reshaped.get(id)?.before ?? this.#scene.get(id)?.object;
   }
 
-  #changed(before: BoardObject, wanted: Changes): BoardObject {
-    const props = Object.fromEntries(
-      Object.entries(wanted).map(([name, value]) => [name, saved(name, value)] as const),
-    );
-    this.#reshaped.set(before.id, { before, props });
-    // The properties were made for this very kind, which the compiler cannot see.
-    return { ...before, props: { ...before.props, ...props } } as BoardObject;
+  #changed(before: BoardObject, after: BoardObject): BoardObject {
+    this.#reshaped.set(before.id, { before, after });
+    return after;
   }
+}
+
+/** A height that only follows from the text is not one the person has chosen. */
+function chosenBox(before: BoardObject, box: TurnedRect, from: TurnedRect): TurnedRect {
+  const isChosen = before.kind !== 'shape' || box.height !== from.height;
+  return isChosen ? box : { ...box, height: before.props.height };
 }
 
 function together(one: Announced, other: Announced): Announced {
@@ -223,17 +249,4 @@ function together(one: Announced, other: Announced): Announced {
     places: new Map([...one.places, ...other.places]),
     groups: [...one.groups, ...other.groups],
   };
-}
-
-type Changes = Readonly<Record<string, unknown>>;
-
-/** Just below a full turn, rounding would leave the range of angles. */
-function saved(name: string, value: unknown): unknown {
-  if (isPlace(value)) return { ...value, x: rounded(value.x), y: rounded(value.y) };
-  if (typeof value !== 'number') return value;
-  return name === 'rotation' ? rounded(value) % 360 : rounded(value);
-}
-
-function isPlace(value: unknown): value is Point {
-  return typeof value === 'object' && value !== null && 'x' in value && 'y' in value;
 }

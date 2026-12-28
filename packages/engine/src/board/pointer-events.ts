@@ -6,18 +6,18 @@ import { objectOf } from './mirror.ts';
 
 export interface PointerHandlers {
   readonly settings: () => Pick<EngineSettings, 'wheel' | 'addKey'>;
-  pointer(input: PointerInput): void;
+  pointer: (input: PointerInput) => void;
   /** The browser has taken a pointer away. */
-  lose(pointer: number): void;
+  lose: (pointer: number) => void;
   /** Null when the pointer has left. */
-  hover(at: Point | null, device: Device, exact: boolean, time: number): void;
-  scroll(by: Point): void;
-  zoom(factor: number, anchor: Point): void;
+  hover: (at: Point | null, device: Device, exact: boolean, time: number) => void;
+  scroll: (by: Point) => void;
+  zoom: (factor: number, anchor: Point) => void;
   /**
    * Asked for with the keyboard, or in another way than with the right button. Without a place, but
    * with the object if it was asked for there.
    */
-  menu(at: Point | null, object: Id | null): void;
+  menu: (at: Point | null, object: Id | null) => void;
 }
 
 const WHEEL_ZOOM_RATE = 0.002;
@@ -30,207 +30,327 @@ const LONGEST_DOUBLE_CLICK = 500;
 const DOUBLE_CLICK_DISTANCE: Readonly<Record<Device, number>> = { mouse: 5, pen: 8, touch: 22 };
 
 /** Only Safari has these events for spreading two fingers on a trackpad. */
-interface TrackpadGesture extends UIEvent {
+interface TrackpadGesture {
   readonly scale: number;
   readonly clientX: number;
   readonly clientY: number;
 }
 
+type HeldKeys = Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>;
+type PlacedEvent = Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType' | 'pressure'>;
+
+/** What the board reads of a pointer. */
+export interface PressEvent
+  extends HeldKeys, PlacedEvent, Pick<PointerEvent, 'button' | 'pointerId' | 'timeStamp'> {
+  readonly target: object | null;
+  readonly preventDefault: () => void;
+  /** Missing in some browsers, and everywhere on pages without encryption. */
+  readonly getCoalescedEvents?: () => readonly PlacedEvent[];
+}
+
+/** What the board reads of anything that happens on the page. */
+export interface PageEvent extends HeldKeys {
+  readonly timeStamp: number;
+  readonly composedPath: () => readonly object[];
+  /** Only keys repeat. */
+  readonly repeat?: boolean;
+}
+
+export type WheelTurn = Omit<HeldKeys, 'altKey'> &
+  Pick<WheelEvent, 'clientX' | 'clientY' | 'deltaMode' | 'deltaX' | 'deltaY' | 'preventDefault'>;
+
+export type PressType =
+  'contextmenu' | 'pointercancel' | 'pointerdown' | 'pointerleave' | 'pointermove' | 'pointerup';
+
+type Listen<Type, Heard> = (
+  type: Type,
+  listener: (event: Heard) => void,
+  options: AddEventListenerOptions,
+) => void;
+
+/** The element of the canvas, as far as pointers are concerned. */
+export interface PointerRoot {
+  readonly ownerDocument: {
+    readonly addEventListener: Listen<'keydown' | 'keyup' | 'pointerdown', PageEvent>;
+  };
+  readonly style: { cursor: string };
+  readonly setPointerCapture: (pointer: number) => void;
+  readonly getBoundingClientRect: () => { readonly left: number; readonly top: number };
+  readonly addEventListener: Listen<PressType, PressEvent>;
+}
+
+/** The element around the canvas, on which scrolling is watched. */
+export interface WheelHost {
+  readonly clientHeight: number;
+  readonly addEventListener: Listen<'wheel', WheelTurn> &
+    Listen<'gesturechange' | 'gesturestart', Pick<Event, 'preventDefault'>>;
+}
+
+/** The keys that change what a pointer does. */
+type Keys = Pick<PointerInput, 'shift' | 'exact' | 'alt' | 'adds'>;
+
 /**
  * Translates the events of the browser. Scrolling is watched on the host, because a writing field
- * may lie over the canvas.
+ * may lie over the canvas. The result ends it.
  */
 export function listenToPointers(
-  host: HTMLElement,
-  root: HTMLElement,
+  host: WheelHost,
+  root: PointerRoot,
   handlers: PointerHandlers,
 ): () => void {
   const listening = new AbortController();
-  const { signal } = listening;
-  let lastPress: { at: Point; time: number; clicks: number } | null = null;
-  let pressedButton: number | null = null;
-  let lastScale = 1;
-  /** The key itself, as browsers also report two fingers on a trackpad as a wheel with Ctrl. */
-  let isControlHeld = false;
-  /** Where the pointer is, null while it is elsewhere. */
-  let lastPlace: PointerInput | null = null;
-
-  const pointOf = (event: { clientX: number; clientY: number }): Point => {
-    const { left, top } = root.getBoundingClientRect();
-    return { x: event.clientX - left, y: event.clientY - top };
-  };
-
-  const countClicks = (at: Point, time: number, device: Device): number => {
-    const isRepeated =
-      lastPress !== null &&
-      time - lastPress.time < LONGEST_DOUBLE_CLICK &&
-      Math.hypot(at.x - lastPress.at.x, at.y - lastPress.at.y) < DOUBLE_CLICK_DISTANCE[device];
-    const clicks = isRepeated ? (lastPress?.clicks ?? 0) + 1 : 1;
-    lastPress = { at, time, clicks };
-    return clicks;
-  };
-
-  /** Browsers report a quick pointer only once per picture, with all the places in between. */
-  const trailOf = (event: PointerEvent): PointerPlace[] => {
-    // Missing in some browsers, and everywhere on pages without encryption.
-    const events = 'getCoalescedEvents' in event ? event.getCoalescedEvents() : [];
-    return (events.length === 0 ? [event] : events).map((each) => ({
-      at: pointOf(each),
-      // Only a pen really knows.
-      pressure: each.pointerType === 'pen' ? each.pressure : USUAL_PRESSURE,
-    }));
-  };
-
-  const isExact = (event: PointerEvent | KeyboardEvent): boolean =>
-    handlers.settings().addKey === 'meta' ? event.metaKey : event.ctrlKey;
-
-  const inputOf = (event: PointerEvent, type: PointerInput['type']): PointerInput => {
-    const at = pointOf(event);
-    const device = deviceOf(event);
-    const clicks =
-      type === 'down' ? countClicks(at, event.timeStamp, device) : (lastPress?.clicks ?? 1);
-    return {
-      type,
-      device,
-      at,
-      trail: trailOf(event),
-      clicks,
-      pointer: event.pointerId,
-      button: event.button,
-      shift: event.shiftKey,
-      exact: isExact(event),
-      alt: event.altKey,
-      adds: event.shiftKey || isExact(event),
-      time: event.timeStamp,
-    };
-  };
-
-  /** A key counts at once, also while the pointer rests. */
-  const applyKeys = (event: KeyboardEvent): void => {
-    if (lastPlace === null) return;
-    const { shiftKey: shift, altKey: alt, timeStamp: time } = event;
-    const exact = isExact(event);
-    const { at, device } = lastPlace;
-    const isSame = shift === lastPlace.shift && exact === lastPlace.exact && alt === lastPlace.alt;
-    if (isSame) return;
-    const keys = { shift, exact, alt, adds: shift || exact };
-    lastPlace = { ...lastPlace, ...keys, type: 'move', trail: [], time };
-    handlers.hover(at, device, exact, time);
-    handlers.pointer(lastPlace);
-  };
-
-  const on = <K extends keyof HTMLElementEventMap>(
-    element: HTMLElement,
-    type: K,
-    listener: (event: HTMLElementEventMap[K]) => void,
-  ): void => {
-    element.addEventListener(type, listener, { signal, passive: false });
-  };
-
-  // Whatever the person does in between ends a double click.
-  root.ownerDocument.addEventListener(
-    'pointerdown',
-    (event) => {
-      if (!event.composedPath().includes(root)) lastPress = null;
-    },
-    { signal, capture: true },
-  );
-  root.ownerDocument.addEventListener(
-    'keydown',
-    (event) => {
-      isControlHeld = event.ctrlKey;
-      if (!event.repeat) lastPress = null;
-      applyKeys(event);
-    },
-    { signal, capture: true },
-  );
-  root.ownerDocument.addEventListener(
-    'keyup',
-    (event) => {
-      isControlHeld = event.ctrlKey;
-      applyKeys(event);
-    },
-    { signal, capture: true },
-  );
-  on(root, 'pointerdown', (event) => {
-    // Events of the canvas also arrive if the pointer leaves it during a gesture.
-    root.setPointerCapture(event.pointerId);
-    pressedButton = event.button;
-    lastPlace = inputOf(event, 'down');
-    handlers.pointer(lastPlace);
-  });
-  on(root, 'pointermove', (event) => {
-    // The key may have been pressed or released in another window.
-    isControlHeld = event.ctrlKey;
-    handlers.hover(pointOf(event), deviceOf(event), isExact(event), event.timeStamp);
-    lastPlace = inputOf(event, 'move');
-    handlers.pointer(lastPlace);
-  });
-  on(root, 'pointerup', (event) => {
-    pressedButton = null;
-    const input = inputOf(event, 'up');
-    // Only a mouse stays above the board.
-    lastPlace = input.device === 'mouse' ? input : null;
-    handlers.pointer(input);
-    if (lastPlace === null) handlers.hover(null, input.device, false, event.timeStamp);
-  });
-  on(root, 'pointercancel', (event) => {
-    pressedButton = null;
-    lastPlace = null;
-    handlers.lose(event.pointerId);
-    handlers.hover(null, deviceOf(event), false, event.timeStamp);
-  });
-  on(root, 'pointerleave', (event) => {
-    lastPlace = null;
-    handlers.hover(null, deviceOf(event), false, event.timeStamp);
-  });
-  on(root, 'contextmenu', (event) => {
-    event.preventDefault();
-    // The right button opens the menu on release, and a finger by resting.
-    const isHandled = pressedButton === 2 || event.pointerType === 'touch';
-    if (isHandled) return;
-    // Screen readers ask for the menu of an element without pressing anything.
-    if (pressedButton === null) handlers.menu(null, objectOf(event.target));
-    else handlers.menu(pointOf(event), null);
-  });
-  on(host, 'wheel', (event) => {
-    event.preventDefault();
-    const unit = [1, LINE, host.clientHeight][event.deltaMode] ?? 1;
-    const [x, y] = [event.deltaX * unit, event.deltaY * unit];
-    const isZooming = handlers.settings().wheel === 'zoom' && !event.shiftKey;
-    if (event.ctrlKey || event.metaKey || isZooming) {
-      const rate = event.ctrlKey && !isControlHeld ? PINCH_ZOOM_RATE : WHEEL_ZOOM_RATE;
-      handlers.zoom(limited(Math.exp(-y * rate)), pointOf(event));
-    } else {
-      const isSideways = event.shiftKey && x === 0;
-      handlers.scroll(isSideways ? { x: -y, y: 0 } : { x: -x, y: -y });
-    }
-  });
-
-  const onTrackpad = (type: string, listener: (event: TrackpadGesture) => void): void => {
-    host.addEventListener(
-      type,
-      (event) => {
-        event.preventDefault();
-        listener(event as TrackpadGesture);
-      },
-      { signal, passive: false },
-    );
-  };
-  onTrackpad('gesturestart', ({ scale }) => {
-    lastScale = scale;
-  });
-  onTrackpad('gesturechange', (event) => {
-    handlers.zoom(limited(event.scale / lastScale), pointOf(event));
-    lastScale = event.scale;
-  });
-
+  const listener = new PointerListener(root, handlers);
+  listener.watchKeys(root.ownerDocument, listening.signal);
+  listener.watchPointer(listening.signal);
+  listener.watchWheel(host, listening.signal);
+  listener.watchTrackpad(host, listening.signal);
   return () => {
     listening.abort();
   };
 }
 
-function deviceOf({ pointerType }: PointerEvent): Device {
+class PointerListener {
+  readonly #root: PointerRoot;
+  readonly #handlers: PointerHandlers;
+  #lastPress: { readonly at: Point; readonly time: number; readonly clicks: number } | null = null;
+  #pressedButton: number | null = null;
+  /** The key itself, as browsers also report two fingers on a trackpad as a wheel with Ctrl. */
+  #isControlHeld = false;
+  /** Where the pointer is, null while it is elsewhere. */
+  #lastPlace: PointerInput | null = null;
+
+  constructor(root: PointerRoot, handlers: PointerHandlers) {
+    this.#root = root;
+    this.#handlers = handlers;
+  }
+
+  watchKeys(document: PointerRoot['ownerDocument'], signal: AbortSignal): void {
+    const always = { signal, capture: true };
+    // Whatever the person does in between ends a double click.
+    document.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (!event.composedPath().includes(this.#root)) this.#lastPress = null;
+      },
+      always,
+    );
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        this.#isControlHeld = event.ctrlKey;
+        if (event.repeat !== true) this.#lastPress = null;
+        this.#applyKeys(event);
+      },
+      always,
+    );
+    document.addEventListener(
+      'keyup',
+      (event) => {
+        this.#isControlHeld = event.ctrlKey;
+        this.#applyKeys(event);
+      },
+      always,
+    );
+  }
+
+  watchPointer(signal: AbortSignal): void {
+    const root = this.#root;
+    const options = { signal, passive: false };
+    const on = (
+      type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel',
+      act: (event: PressEvent) => void,
+    ): void => {
+      root.addEventListener(type, act, options);
+    };
+    on('pointerdown', (event) => {
+      this.#press(event);
+    });
+    on('pointermove', (event) => {
+      this.#move(event);
+    });
+    on('pointerup', (event) => {
+      this.#release(event);
+    });
+    on('pointercancel', (event) => {
+      this.#pressedButton = null;
+      this.#lastPlace = null;
+      this.#handlers.lose(event.pointerId);
+      this.#handlers.hover(null, deviceOf(event), false, event.timeStamp);
+    });
+    root.addEventListener(
+      'pointerleave',
+      (event) => {
+        this.#lastPlace = null;
+        this.#handlers.hover(null, deviceOf(event), false, event.timeStamp);
+      },
+      options,
+    );
+    root.addEventListener(
+      'contextmenu',
+      (event) => {
+        this.#askForMenu(event);
+      },
+      options,
+    );
+  }
+
+  watchWheel(host: WheelHost, signal: AbortSignal): void {
+    host.addEventListener(
+      'wheel',
+      (event) => {
+        event.preventDefault();
+        const unit = [1, LINE, host.clientHeight][event.deltaMode] ?? 1;
+        this.#turnWheel(event, { x: event.deltaX * unit, y: event.deltaY * unit });
+      },
+      { signal, passive: false },
+    );
+  }
+
+  watchTrackpad(host: WheelHost, signal: AbortSignal): void {
+    let lastScale = 1;
+    const on = (
+      type: 'gesturechange' | 'gesturestart',
+      act: (event: TrackpadGesture) => void,
+    ): void => {
+      host.addEventListener(
+        type,
+        (event) => {
+          event.preventDefault();
+          if (isTrackpadGesture(event)) act(event);
+        },
+        { signal, passive: false },
+      );
+    };
+    on('gesturestart', ({ scale }) => {
+      lastScale = scale;
+    });
+    on('gesturechange', (event) => {
+      this.#handlers.zoom(limited(event.scale / lastScale), this.#pointOf(event));
+      lastScale = event.scale;
+    });
+  }
+
+  #press(event: PressEvent): void {
+    // Events of the canvas also arrive if the pointer leaves it during a gesture.
+    this.#root.setPointerCapture(event.pointerId);
+    this.#pressedButton = event.button;
+    this.#lastPlace = this.#inputOf(event, 'down');
+    this.#handlers.pointer(this.#lastPlace);
+  }
+
+  #move(event: PressEvent): void {
+    // The key may have been pressed or released in another window.
+    this.#isControlHeld = event.ctrlKey;
+    const { exact } = this.#keysOf(event);
+    this.#handlers.hover(this.#pointOf(event), deviceOf(event), exact, event.timeStamp);
+    this.#lastPlace = this.#inputOf(event, 'move');
+    this.#handlers.pointer(this.#lastPlace);
+  }
+
+  #release(event: PressEvent): void {
+    this.#pressedButton = null;
+    const input = this.#inputOf(event, 'up');
+    // Only a mouse stays above the board.
+    const isAbove = input.device === 'mouse';
+    this.#lastPlace = isAbove ? input : null;
+    this.#handlers.pointer(input);
+    if (!isAbove) this.#handlers.hover(null, input.device, false, event.timeStamp);
+  }
+
+  #askForMenu(event: PressEvent): void {
+    event.preventDefault();
+    // The right button opens the menu on release, and a finger by resting.
+    const isHandled = this.#pressedButton === 2 || event.pointerType === 'touch';
+    if (isHandled) return;
+    // Screen readers ask for the menu of an element without pressing anything.
+    if (this.#pressedButton === null) this.#handlers.menu(null, objectOf(event.target));
+    else this.#handlers.menu(this.#pointOf(event), null);
+  }
+
+  #turnWheel(event: WheelTurn, { x, y }: Point): void {
+    const isZooming = this.#handlers.settings().wheel === 'zoom' && !event.shiftKey;
+    if (event.ctrlKey || event.metaKey || isZooming) {
+      const isPinching = event.ctrlKey && !this.#isControlHeld;
+      const rate = isPinching ? PINCH_ZOOM_RATE : WHEEL_ZOOM_RATE;
+      this.#handlers.zoom(limited(Math.exp(-y * rate)), this.#pointOf(event));
+      return;
+    }
+    const isSideways = event.shiftKey && x === 0;
+    this.#handlers.scroll(isSideways ? { x: -y, y: 0 } : { x: -x, y: -y });
+  }
+
+  /** A key counts at once, also while the pointer rests. */
+  #applyKeys(event: PageEvent): void {
+    const last = this.#lastPlace;
+    if (last === null) return;
+    const keys = this.#keysOf(event);
+    if (keys.shift === last.shift && keys.exact === last.exact && keys.alt === last.alt) return;
+    const time = event.timeStamp;
+    const input: PointerInput = { ...last, ...keys, type: 'move', trail: [], time };
+    this.#lastPlace = input;
+    this.#handlers.hover(last.at, last.device, keys.exact, time);
+    this.#handlers.pointer(input);
+  }
+
+  #inputOf(event: PressEvent, type: PointerInput['type']): PointerInput {
+    const at = this.#pointOf(event);
+    const device = deviceOf(event);
+    const clicks =
+      type === 'down'
+        ? this.#countClicks(at, event.timeStamp, device)
+        : (this.#lastPress?.clicks ?? 1);
+    return {
+      type,
+      device,
+      at,
+      trail: this.#trailOf(event),
+      clicks,
+      pointer: event.pointerId,
+      button: event.button,
+      ...this.#keysOf(event),
+      time: event.timeStamp,
+    };
+  }
+
+  #keysOf(event: HeldKeys): Keys {
+    const { shiftKey: shift, altKey: alt } = event;
+    const exact = this.#handlers.settings().addKey === 'meta' ? event.metaKey : event.ctrlKey;
+    return { shift, exact, alt, adds: shift || exact };
+  }
+
+  #pointOf(event: { readonly clientX: number; readonly clientY: number }): Point {
+    const { left, top } = this.#root.getBoundingClientRect();
+    return { x: event.clientX - left, y: event.clientY - top };
+  }
+
+  #countClicks(at: Point, time: number, device: Device): number {
+    const last = this.#lastPress;
+    const isRepeated =
+      last !== null &&
+      time - last.time < LONGEST_DOUBLE_CLICK &&
+      Math.hypot(at.x - last.at.x, at.y - last.at.y) < DOUBLE_CLICK_DISTANCE[device];
+    const clicks = isRepeated ? last.clicks + 1 : 1;
+    this.#lastPress = { at, time, clicks };
+    return clicks;
+  }
+
+  /** Browsers report a quick pointer only once per picture, with all the places in between. */
+  #trailOf(event: PressEvent): PointerPlace[] {
+    const events = event.getCoalescedEvents?.() ?? [];
+    return (events.length === 0 ? [event] : events).map((each) => ({
+      at: this.#pointOf(each),
+      // Only a pen really knows.
+      pressure: each.pointerType === 'pen' ? each.pressure : USUAL_PRESSURE,
+    }));
+  }
+}
+
+function isTrackpadGesture(event: object): event is TrackpadGesture {
+  const { scale, clientX, clientY }: Partial<Record<keyof TrackpadGesture, unknown>> = event;
+  return [scale, clientX, clientY].every((value) => typeof value === 'number');
+}
+
+function deviceOf({ pointerType }: PlacedEvent): Device {
   return pointerType === 'touch' || pointerType === 'pen' ? pointerType : 'mouse';
 }
 

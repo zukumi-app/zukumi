@@ -3,47 +3,66 @@ import { browserCodec } from './browser-codec';
 
 // What a real browser makes of a picture is tested in browsers. Here it is only what they are asked for.
 class FakeBitmap {
-  readonly close = vi.fn();
-  constructor(
-    readonly width: number,
-    readonly height: number,
-  ) {}
+  readonly close = vi.fn<() => void>();
+  readonly width: number;
+  readonly height: number;
+
+  constructor(width: number, height: number) {
+    this.width = width;
+    this.height = height;
+  }
+}
+
+interface FakeElement {
+  readonly attributes: ReadonlyMap<string, string>;
+  getAttribute: (name: string) => string | null;
+  setAttribute: (name: string, value: string) => void;
 }
 
 /** Knows the attributes of the outermost element, which is all that is read and changed. */
-class FakeElement {
-  readonly attributes: Map<string, string>;
-  constructor(text: string) {
-    this.attributes = new Map(
-      [...text.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, name = '', value = '']) => [name, value]),
-    );
-  }
-  getAttribute(name: string): string | null {
-    return this.attributes.get(name) ?? null;
-  }
-  setAttribute(name: string, value: string): void {
-    this.attributes.set(name, value);
-  }
+function fakeElement(text: string): FakeElement {
+  const attributes = new Map(
+    [...text.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, name = '', value = '']) => [name, value]),
+  );
+  return {
+    attributes,
+    getAttribute: (name) => attributes.get(name) ?? null,
+    setAttribute: (name, value) => {
+      attributes.set(name, value);
+    },
+  };
 }
 
 const decodeImage = vi.fn(() => Promise.resolve());
 const revokeObjectURL = vi.fn();
 let given: Blob | null = null;
 
+// Called with `new`, each of them hands out the object it returns.
+function fakeImage(): object {
+  return { src: '', naturalWidth: 40, naturalHeight: 20, decode: decodeImage };
+}
+
+function fakeParser(): object {
+  return { parseFromString: (text: string) => ({ documentElement: fakeElement(text) }) };
+}
+
+function fakeSerializer(): object {
+  return {
+    serializeToString: ({ documentElement }: { documentElement: FakeElement }) =>
+      JSON.stringify(Object.fromEntries(documentElement.attributes)),
+  };
+}
+
+function fakeCanvas(): object {
+  return { getContext: () => null };
+}
+
 beforeEach(() => {
   given = null;
   decodeImage.mockReset().mockResolvedValue(undefined);
   revokeObjectURL.mockReset();
   vi.stubGlobal('ImageBitmap', FakeBitmap);
-  vi.stubGlobal(
-    'Image',
-    class {
-      src = '';
-      readonly naturalWidth = 40;
-      readonly naturalHeight = 20;
-      readonly decode = decodeImage;
-    },
-  );
+  vi.stubGlobal('Image', fakeImage);
   vi.stubGlobal('URL', {
     createObjectURL: (blob: Blob) => {
       given = blob;
@@ -51,30 +70,24 @@ beforeEach(() => {
     },
     revokeObjectURL,
   });
-  vi.stubGlobal(
-    'DOMParser',
-    class {
-      parseFromString = (text: string) => ({ documentElement: new FakeElement(text) });
-    },
-  );
-  vi.stubGlobal(
-    'XMLSerializer',
-    class {
-      serializeToString = ({ documentElement }: { documentElement: FakeElement }) =>
-        JSON.stringify(Object.fromEntries(documentElement.attributes));
-    },
-  );
+  vi.stubGlobal('DOMParser', fakeParser);
+  vi.stubGlobal('XMLSerializer', fakeSerializer);
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
 /** The size the browser is given to draw the vector picture in. */
 async function sizeGivenFor(attributes: string): Promise<unknown[]> {
   await browserCodec.decodeVector(new Blob([`<svg ${attributes}/>`]));
-  const { width, height } = JSON.parse((await given?.text()) ?? '{}') as Record<string, unknown>;
-  return [width, height];
+  const drawn: unknown = JSON.parse((await given?.text()) ?? '{}');
+  if (!isRecord(drawn)) throw new Error('The browser was given no picture');
+  return [drawn['width'], drawn['height']];
 }
 
 it.each([
@@ -87,7 +100,7 @@ it.each([
   ['a view box without an extent', 'viewBox="0 0 0 20"', [undefined, undefined]],
 ])(
   'OBJ-07 AK5: with a vector picture with %s should draw it in the right size',
-  async (_, attributes, size) => {
+  async (_case, attributes, size) => {
     expect(await sizeGivenFor(attributes)).toEqual(size);
   },
 );
@@ -115,14 +128,9 @@ it('OBJ-07 AK1: with a photo taken sideways should turn it as the camera says', 
 });
 
 it('OBJ-07 AK1: with a browser that offers no canvas should fail instead of losing the picture', async () => {
-  vi.stubGlobal(
-    'OffscreenCanvas',
-    class {
-      getContext = () => null;
-    },
-  );
+  vi.stubGlobal('OffscreenCanvas', fakeCanvas);
   const picture = {
-    source: new FakeBitmap(300, 150) as unknown as ImageBitmap,
+    source: new FakeBitmap(300, 150),
     width: 300,
     height: 150,
   };
@@ -135,7 +143,7 @@ it('OBJ-07 AK1: with a browser that offers no canvas should fail instead of losi
 it('OBJ-07 AK1: with a picture that is no longer needed should free its memory', () => {
   const source = new FakeBitmap(300, 150);
 
-  browserCodec.release({ source: source as unknown as ImageBitmap, width: 300, height: 150 });
+  browserCodec.release({ source, width: 300, height: 150 });
 
   expect(source.close).toHaveBeenCalledOnce();
 });

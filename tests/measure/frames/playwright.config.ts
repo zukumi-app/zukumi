@@ -8,7 +8,7 @@ import measure from '../playwright.config.ts';
  * Browsers without a window draw as fast as they can, so the time between pictures only means
  * something with HEADED=1 on a visible screen.
  */
-const isHeaded = process.env.HEADED === '1';
+const isHeaded = process.env['HEADED'] === '1';
 
 export default defineConfig({
   testDir: import.meta.dirname,

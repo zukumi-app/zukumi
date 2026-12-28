@@ -7,17 +7,12 @@ import { frameView } from './frame.ts';
 
 function frame(props: Partial<FrameProps> = {}, title = ''): ObjectOf<'frame'> {
   // The kind is known here, which the common helper cannot say.
-  return testObject(
-    'f',
-    'frame',
-    { width: 400, height: 300, ...props },
-    title,
-  ) as ObjectOf<'frame'>;
+  return testObject('f', 'frame', { width: 400, height: 300, ...props }, title);
 }
 
 function draw(object: ObjectOf<'frame'>, title = ''): DrawItem[] {
   const paragraphs = richText(title).content.map(({ content }) => content?.[0]?.text ?? '');
-  const place = frameView.textBox(object, 'text', [], nothingLaidOut);
+  const place = frameView.textBox(object, 'text', [], { sizeOf: nothingLaidOut });
   const laidOut: LaidOutText = {
     paragraphs,
     boxWidth: place.width,
@@ -67,7 +62,7 @@ describe('drawing', () => {
 
   it('ZFL-03 AK2: with the board far away should draw the title larger, right above the frame', () => {
     const object = frame({}, 'Rückblick');
-    const place = frameView.textBox(object, 'text', [], nothingLaidOut, 4);
+    const place = frameView.textBox(object, 'text', [], { sizeOf: nothingLaidOut, titleScale: 4 });
     const extent = frameView.extent?.(object, {
       width: 0,
       height: 300,

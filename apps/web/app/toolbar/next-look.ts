@@ -16,7 +16,7 @@ interface LastChoices {
   readonly shape: Pick<ToolDefaults['shape'], 'variant' | 'fill' | 'stroke'>;
 }
 
-const colorOf = (token: string) => `var(--sr-color-${token})`;
+const colorOf = (token: string) => `var(--zk-color-${token})`;
 
 /** Colours of the icons on the tools, so that they look like the next object. */
 export function nextLook({ note, text, shape }: LastChoices): {

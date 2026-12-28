@@ -1,4 +1,4 @@
-import type { OwnVotes, VoteInfo } from '@zukumi/model';
+import type { OwnVotes, VoteInfo } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, shallowRef, type EffectScope } from 'vue';
 import { ApiError } from '../api/request';
@@ -17,7 +17,10 @@ function own(changes: Partial<OwnVotes> = {}): OwnVotes {
   return { vote: 'vote', choices: [], left: 3, isDone: false, ...changes };
 }
 
-const settle = () => new Promise((resolve) => setImmediate(resolve));
+const settle = () =>
+  new Promise((resolve) => {
+    setImmediate(resolve);
+  });
 
 async function open(): Promise<Voting> {
   const voting = scope.run(() => useVoting('board', vote, mayVote, failed));
@@ -46,7 +49,7 @@ it('WRK-07 AK2: with the own votes still loading should know already who takes p
 });
 
 it('WRK-07 AK2: with a vote given should show it before the server has answered', async () => {
-  server.giveVotes.mockReturnValue(new Promise(() => undefined));
+  server.giveVotes.mockReturnValue(Promise.withResolvers<never>().promise);
   const voting = await open();
 
   void voting.give('note', 1);
@@ -57,7 +60,12 @@ it('WRK-07 AK2: with a vote given should show it before the server has answered'
 it('WRK-07 AK2: with two quick votes should send them in their order and keep the later one', async () => {
   vote.value = { ...openVote(minute), perObject: 2 };
   const answers: ((answer: OwnVotes) => void)[] = [];
-  server.giveVotes.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+  server.giveVotes.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        answers.push(resolve);
+      }),
+  );
   const voting = await open();
   const both = [voting.give('note', 1), voting.give('note', 1)];
   await settle();
@@ -150,7 +158,7 @@ it.each([
 });
 
 it('WRK-07 AK3: with somebody done should show it before the server has answered', async () => {
-  server.reportDone.mockReturnValue(new Promise(() => undefined));
+  server.reportDone.mockReturnValue(Promise.withResolvers<never>().promise);
   const voting = await open();
 
   void voting.report(true);
@@ -188,4 +196,47 @@ it('WRK-07 AK2: with votes given in another tab after the end should not load th
   await voting.reload();
 
   expect(server.loadOwnVotes).not.toHaveBeenCalled();
+});
+
+it('WRK-07 AK2: with no connection should take back a vote the server does not know', async () => {
+  server.loadOwnVotes.mockResolvedValueOnce(own({ left: 2 }));
+  const voting = await open();
+  server.giveVotes.mockRejectedValue(new ApiError('offline'));
+  server.loadOwnVotes.mockRejectedValue(new ApiError('offline'));
+
+  await expect(voting.give('note', 1)).rejects.toMatchObject({ code: 'offline' });
+
+  expect(voting.own.value).toEqual(own({ left: 2 }));
+});
+
+it('WRK-07 AK2: with the second of two votes lost should keep the first', async () => {
+  const first = own({ choices: [{ object: 'note', votes: 1 }], left: 2 });
+  const voting = await open();
+  server.giveVotes.mockResolvedValueOnce(first).mockRejectedValueOnce(new ApiError('offline'));
+  server.loadOwnVotes.mockRejectedValue(new ApiError('offline'));
+  const [, second] = [voting.give('note', 1), voting.give('other', 1)];
+
+  await expect(second).rejects.toMatchObject({ code: 'offline' });
+
+  expect(voting.own.value).toEqual(first);
+});
+
+it('WRK-07 AK2: with a vote lost and another one begun meanwhile should leave that one alone', async () => {
+  const voting = await open();
+  let refuse: (error: Error) => void = () => undefined;
+  server.giveVotes.mockReturnValue(
+    new Promise((_resolve, reject) => {
+      refuse = reject;
+    }),
+  );
+  const lost = voting.give('note', 1);
+  await settle();
+  server.loadOwnVotes.mockResolvedValue(own({ vote: 'next', left: 5 }));
+  vote.value = { ...openVote(minute), id: 'next' };
+  await settle();
+
+  refuse(new ApiError('offline'));
+
+  await expect(lost).rejects.toMatchObject({ code: 'offline' });
+  expect(voting.own.value).toEqual(own({ vote: 'next', left: 5 }));
 });

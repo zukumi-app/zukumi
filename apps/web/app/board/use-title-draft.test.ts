@@ -69,3 +69,16 @@ it('BRD-02 AK1: with a name the server refuses should show the former one', asyn
 
   expect(draft.value).toBe('Before');
 });
+
+it('BRD-02 AK1: with the board renamed by somebody else should keep what is being written', async () => {
+  const { draft, isUnsaved, discard } = useTitleDraft(() => name.value, rename);
+  draft.value = 'Mine';
+
+  name.value = 'Theirs';
+  await nextTick();
+
+  expect(draft.value).toBe('Mine');
+  expect(isUnsaved.value).toBe(true);
+  discard();
+  expect(draft.value).toBe('Theirs');
+});

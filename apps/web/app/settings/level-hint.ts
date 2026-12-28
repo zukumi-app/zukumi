@@ -13,7 +13,8 @@ export function suggestsLevel(
   storage: Pick<Storage, 'getItem' | 'setItem'>,
 ): boolean {
   if (isShown) return false;
-  const uses = (Number(storage.getItem(key)) || 0) + 1;
+  const stored = Number(storage.getItem(key));
+  const uses = (Number.isNaN(stored) ? 0 : stored) + 1;
   remember(storage, key, String(uses));
   return uses >= usesBeforeHint;
 }

@@ -5,6 +5,8 @@ import { expectAccessible, selectOption } from '../fixtures.ts';
 import { createBoard, openPage, test } from '../real-server.ts';
 import { endSoon } from '../session-end.ts';
 import { needsServer } from '../stack.ts';
+import { answerOf } from '../answers.ts';
+import { isRecord, isText } from '../../../scripts/json.ts';
 
 interface Link {
   readonly id: string;
@@ -21,8 +23,9 @@ async function createLink(
     headers: { origin: baseURL ?? '' },
   });
   expect(response.status()).toBe(201);
-  const { link, token } = (await response.json()) as { link: { id: string }; token: string };
-  return { id: link.id, path: `/join#${token}` };
+  const { link, token } = await answerOf(response, isRecord);
+  if (!isRecord(link) || !isText(link['id']) || !isText(token)) throw new Error('There is no link');
+  return { id: link['id'], path: `/join#${token}` };
 }
 
 async function revoke(
@@ -355,6 +358,36 @@ if (needsServer) {
     await expect(ended).toContainText('Ask Mira Sandhoff');
   });
 
+  test('ZUG-04 AK3: with the link revoked after the warning while the board opens should no longer name a later end', async ({
+    signIn,
+    openBrowser,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Tool wall');
+    const link = await createLink(mira, baseURL, board);
+    const browser = await openBrowser();
+    await endSoon(browser);
+    const guest = await openPage(browser, link.path);
+    const { promise: isWanted, resolve: letItCome } = Promise.withResolvers<undefined>();
+    await guest.route('**/document', async (route) => {
+      await isWanted;
+      await route.continue();
+    });
+    const isAsked = guest.waitForRequest('**/document');
+    await guest.getByLabel('What is your name?').fill('Pia Lindgren');
+    await guest.keyboard.press('Enter');
+    await isAsked;
+    const warning = guest.getByText(/^Your access as a guest ends at \d\d:\d\d\.$/);
+    await expect(warning).toBeVisible();
+
+    await revoke(mira, baseURL, board, link);
+    letItCome(undefined);
+
+    await expect(guest.getByRole('alertdialog')).toContainText('You no longer have access');
+    await expect(warning).toHaveCount(0);
+  });
+
   test('ZUG-06 AK9: with "Leave board" should end the session and forget the local data', async ({
     signIn,
     openBrowser,
@@ -370,9 +403,23 @@ if (needsServer) {
     await expect(guest.getByText('you need the link')).toBeVisible();
     const clearing = clearingAnswers(guest.context());
 
-    await guest.getByRole('button', { name: 'Leave board' }).click();
+    const { promise: isWanted, resolve: letCome } = Promise.withResolvers<undefined>();
+    let asked = 0;
+    await guest.route('**/auth/logout', async (route) => {
+      asked += 1;
+      await isWanted;
+      await route.continue();
+    });
 
+    const leave = guest.getByRole('button', { name: 'Leave board' });
+    await leave.click();
+
+    await expect(guest.getByText('Leaving the board …')).toBeVisible();
+    await expect(leave).toBeDisabled();
+    await leave.click({ force: true });
+    letCome(undefined);
     await expect(guest.getByRole('heading', { name: 'You have left the board' })).toBeVisible();
+    expect(asked).toBe(1);
     expect((await guest.context().request.get('/api/me')).status()).toBe(401);
     expect(clearing).toEqual([]);
     const kept = await guest.evaluate(() => Object.keys(sessionStorage).join());

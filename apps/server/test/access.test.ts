@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { keysOf, kinds, type Id } from '@zukumi/model';
 import {
   accessListSchema,
   boardDetailsSchema,
   boardPageSchema,
-  kinds,
   problemSchema,
-  type Id,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Documents } from '../src/document/documents.ts';
 import { transaction } from './support/changes.ts';
@@ -86,7 +85,7 @@ it.each(
   },
 );
 
-it.each(Object.keys(requests) as RequestName[])(
+it.each(keysOf(requests))(
   'ZUG-10 AK2: with the request "%s" and no access should answer as if there was no board',
   async (name) => {
     const board = await boardFor('none');
@@ -96,10 +95,10 @@ it.each(Object.keys(requests) as RequestName[])(
       send(jonas, name, randomUUID()),
     ]);
 
-    const withoutRequestId = ({ status, body }: typeof hidden) => {
-      const { requestId: _requestId, ...problem } = problemSchema.parse(body);
-      return { status, problem };
-    };
+    const withoutRequestId = ({ status, body }: typeof hidden) => ({
+      status,
+      problem: { ...problemSchema.parse(body), requestId: null },
+    });
     expect(hidden.status).toBe(404);
     expect(withoutRequestId(hidden)).toEqual(withoutRequestId(missing));
   },

@@ -1,11 +1,13 @@
 const mark = 'zukumi-start-texts-missing';
 
 export interface StartTextPorts {
-  hasTexts(): boolean;
+  hasTexts: () => boolean;
   /** Some browsers drop whatever still loads once the person goes to another page. */
-  isLeaving(): boolean;
+  isLeaving: () => boolean;
+  /** Whether the browser has just started the page again, for whatever reason. */
+  wasReloaded: () => boolean;
   readonly storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-  reload(): void;
+  reload: () => void;
 }
 
 /**
@@ -19,7 +21,17 @@ export async function ensureStartTexts(ports: StartTextPorts): Promise<void> {
     return;
   }
   if (ports.isLeaving() || storage.getItem(mark) !== null) return;
-  storage.setItem(mark, '');
+  if (!isMarked(storage) && ports.wasReloaded()) return;
   ports.reload();
-  await new Promise(() => undefined);
+  await Promise.withResolvers<never>().promise;
+}
+
+/** Without room for the mark, only the browser knows whether this is the second attempt. */
+function isMarked(storage: StartTextPorts['storage']): boolean {
+  try {
+    storage.setItem(mark, '');
+    return true;
+  } catch {
+    return false;
+  }
 }

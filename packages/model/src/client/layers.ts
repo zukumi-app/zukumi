@@ -1,9 +1,10 @@
-import { type Base64, type Id } from '../base.ts';
+import type { Base64, Id } from '../base.ts';
+import { isObjectKind } from '../kinds/index.ts';
 import { convertObject } from '../convert.ts';
 import { mayDelete, newObject, textOf, withProps, withText } from '../object-changes.ts';
-import { type BoardObject } from '../objects.ts';
-import { type Operation } from '../operations.ts';
-import { type RichText } from '../rich-text.ts';
+import type { BoardObject } from '../objects.ts';
+import type { SentOperation } from '../operations.ts';
+import type { RichText } from '../rich-text.ts';
 import { isTextOf, type OwnText, type QueuedTransaction } from './queue.ts';
 
 /** Successive updates of one field with the own text after the last one. */
@@ -14,7 +15,7 @@ interface WaitingText {
   readonly updates: Base64[];
   content: RichText;
 }
-type WaitingChange = Exclude<Operation, { op: 'text' }> | WaitingText;
+type WaitingChange = Exclude<SentOperation, { op: 'text' }> | WaitingText;
 
 /** Waiting changes of the given objects in the order they were made. */
 export function waitingChanges(
@@ -39,7 +40,7 @@ export function waitingChanges(
 
 function addText(
   changes: WaitingChange[],
-  { object, field, generation, update }: Extract<Operation, { op: 'text' }>,
+  { object, field, generation, update }: Extract<SentOperation, { op: 'text' }>,
   { texts }: { readonly texts: readonly OwnText[] },
 ): void {
   const content = texts.find((text) => isTextOf(text, object, field))?.content;
@@ -67,29 +68,43 @@ export function visibleObject(
   let beforeDeletion = lastDeleted;
   for (const change of waiting) {
     if (change.op === 'delete') beforeDeletion = object ?? beforeDeletion;
-    object = apply(object, beforeDeletion, change);
+    object = object === undefined ? broughtIn(beforeDeletion, change) : withChange(object, change);
   }
   return object;
 }
 
-function apply(
-  object: BoardObject | undefined,
+/** What a change makes of an object that is not there. */
+function broughtIn(
   beforeDeletion: BoardObject | undefined,
   change: WaitingChange,
 ): BoardObject | undefined {
   switch (change.op) {
     case 'create':
-      return object ?? newObject(change, null, 0) ?? undefined;
+      return newObject(change, null, 0) ?? undefined;
     case 'restore':
-      return object ?? beforeDeletion;
+      return beforeDeletion;
     case 'delete':
-      return object === undefined || mayDelete(object, change) ? undefined : object;
     case 'set':
-      return object && withProps(object, change.props);
     case 'text':
-      return object && withOwnText(object, change);
     case 'convert':
-      return object && (convertObject(object, change.kind, null) ?? object);
+      return undefined;
+  }
+}
+
+function withChange(object: BoardObject, change: WaitingChange): BoardObject | undefined {
+  switch (change.op) {
+    case 'create':
+    case 'restore':
+      return object;
+    case 'delete':
+      return mayDelete(object, change) ? undefined : object;
+    case 'set':
+      return withProps(object, change.props);
+    case 'text':
+      return withOwnText(object, change);
+    case 'convert':
+      if (!isObjectKind(change.kind)) return object;
+      return convertObject(object, change.kind, null) ?? object;
   }
 }
 

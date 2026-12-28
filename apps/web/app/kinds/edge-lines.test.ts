@@ -50,7 +50,7 @@ it.each([
   ['OBJ-10 AK3: with a kanban board', kanban('a', 'b'), 'columns/new'],
   ['OBJ-13 AK4: with swimlanes', lanes('rows', 'a', 'b'), 'lanes/new'],
 ])('%s should add a line and go on writing in its title', (_case, object, entry) => {
-  const next = addLine(object, 'rows', 'a', 'new', viewOf(object));
+  const next = addLine(object, { line: 'rows', after: 'a' }, 'new', viewOf(object));
 
   expect(changed(next?.operations)).toEqual([entry]);
   expect(next?.field).toBe('title/new');
@@ -64,14 +64,14 @@ it.each([
   const ids = Array.from({ length: most }, (_, index) => `line-${String(index)}`);
 
   expect(most).toBeGreaterThan(1);
-  expect(addLine(create(...ids), 'columns', 'line-0', 'new', nothing)).toBeNull();
+  expect(addLine(create(...ids), { line: 'columns', after: 'line-0' }, 'new', nothing)).toBeNull();
 });
 
 it('OBJ-13 AK4: with something in the lane behind should move it along in the same step', () => {
   const object = lanes('rows', 'a', 'b');
   const note = boardObject('note', { x: 300, y: 200, parent: object.id });
 
-  const next = addLine(object, 'rows', 'a', 'new', viewOf(object, note));
+  const next = addLine(object, { line: 'rows', after: 'a' }, 'new', viewOf(object, note));
 
   expect(next?.operations).toContainEqual({
     op: 'set',

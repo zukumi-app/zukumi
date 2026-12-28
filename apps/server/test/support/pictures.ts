@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { crc32 } from 'node:zlib';
+import type { Id } from '@zukumi/model';
+import type { Client } from './client.ts';
 
 /** Small pictures of 24 by 16 pixels, encoded by the canvas of a browser. */
 export const pictures = {
@@ -71,6 +74,18 @@ export const pictures = {
 
 function decode(lines: readonly string[]): Buffer {
   return Buffer.from(lines.join(''), 'base64');
+}
+
+/** Stores a picture for the board, as a browser does before any object shows it. */
+export async function uploadPicture({ url, cookie }: Client, board: Id): Promise<Id> {
+  const media = randomUUID();
+  const { status } = await fetch(new URL(`/api/boards/${board}/media/${media}`, url), {
+    method: 'PUT',
+    headers: { cookie, origin: new URL(url).origin, 'content-type': 'image/png' },
+    body: new Uint8Array(pictures.png),
+  });
+  if (status !== 201) throw new Error(`The server answered the picture with ${String(status)}`);
+  return media;
 }
 
 /** Part of a PNG with a valid checksum. */

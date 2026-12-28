@@ -1,4 +1,5 @@
-import type { Id, VoteResult } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { VoteResult } from '@zukumi/model/service';
 import type { ColumnType } from 'kysely';
 
 export interface VoteTables {

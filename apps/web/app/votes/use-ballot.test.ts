@@ -1,10 +1,11 @@
 import type { EngineState } from '@zukumi/engine';
-import type { BoardObject, OwnVotes, VoteInfo } from '@zukumi/model';
+import type { BoardObject } from '@zukumi/model';
+import type { OwnVotes, VoteInfo } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { computed, shallowRef } from 'vue';
 import { announcement } from '../announce/announcer';
 import { ApiError } from '../api/request';
-import { boardObject } from '../board/test-support';
+import { boardObject, calm } from '../board/test-support';
 import { dismissNotices, notices } from '../notice/notices';
 import { minute, openVote } from '../workshop/test-support';
 import { useBallot } from './use-ballot';
@@ -35,23 +36,23 @@ function select(...selection: string[]): void {
 }
 
 function look(more: Partial<EngineState>): void {
-  engineState.value = {
-    ...{ tool: 'select', gesture: 'none', focus: null, selection: [], selectionBounds: bounds },
-    ...more,
-  } as EngineState;
+  engineState.value = { ...calm, selectionBounds: bounds, ...more };
 }
 
 const open = () =>
   useBallot({
-    voting: { vote, own, give } as unknown as Voting,
+    voting: { vote, own, give },
     isResultShown: () => isResultShown,
     engineState,
     get: (id) => objects.get(id),
     isWriting: () => isWriting,
   });
 
-const key = (name: string, more: Partial<KeyboardEvent> = {}) =>
-  ({ key: name, ctrlKey: false, metaKey: false, altKey: false, ...more }) as KeyboardEvent;
+type Keys = Parameters<ReturnType<typeof useBallot>['press']>[0];
+const key = (name: string, more: Partial<Keys> = {}): Keys => ({
+  ...{ key: name, ctrlKey: false, metaKey: false, altKey: false },
+  ...more,
+});
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -135,7 +136,7 @@ it.each<[string, () => void]>([
   [
     'another tool',
     () => {
-      look({ selection: ['inside'], tool: 'text' as EngineState['tool'] });
+      look({ selection: ['inside'], tool: 'text' });
     },
   ],
   [

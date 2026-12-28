@@ -61,7 +61,7 @@ function largeUpdates(ids: readonly Id[]): Map<Id, Case> {
 /** Each change is a single character, but the text is as scattered as the server accepts. */
 function largeField(id: Id): Case {
   const isAccepted = ({ field, changes }: Case): boolean => {
-    const note = createNote(id, randomUUID(), place, 1, field);
+    const note = createNote(id, randomUUID(), place, { createdSeq: 1, text: field });
     return !timeAlone([note], changes).statuses.has('rejected');
   };
   for (let characters = limits.textCharacters - inARow; characters > 0; characters -= 500) {
@@ -85,7 +85,9 @@ it('B19: largest allowed changes to texts', { timeout: 280_000 }, async () => {
   const fieldId = randomUUID();
   cases.set(fieldId, largeField(fieldId));
   const objects = (owner: Id) =>
-    [...cases].map(([id, { field }], index) => createNote(id, owner, place, index + 1, field));
+    [...cases].map(([id, { field }], index) =>
+      createNote(id, owner, place, { createdSeq: index + 1, text: field }),
+    );
 
   for (const [name, ids] of [
     ['changes of almost 64 KiB', updateIds],

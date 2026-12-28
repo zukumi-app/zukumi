@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { RouteKeeper } from './route-keeper.ts';
-import { routeConnector, type RouteInput } from './route.ts';
+import type { RouteInput } from './route-input.ts';
+import { routeConnector } from './route.ts';
 
 const between = { x: 120, y: -30, width: 60, height: 60 };
 const farAway = { x: 5_000, y: 5_000, width: 60, height: 60 };
@@ -20,7 +21,10 @@ function input(values: Partial<RouteInput> = {}): RouteInput {
 /** A clock that advances with every look at it. */
 function clock(step: number): () => number {
   let time = 0;
-  return () => (time += step);
+  return () => {
+    time += step;
+    return time;
+  };
 }
 
 const straight = [

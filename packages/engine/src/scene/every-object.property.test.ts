@@ -1,4 +1,5 @@
 import {
+  acceptsField,
   encodeStroke,
   inkColors,
   kinds,
@@ -8,7 +9,7 @@ import {
   shapeVariants,
   type ObjectKind,
 } from '@zukumi/model';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it, vi } from 'vitest';
 import { encodeGroup } from '../render/encode.ts';
 import { InstanceList } from '../render/instances.ts';
@@ -85,11 +86,11 @@ const text = fc.constantFrom('', 'Bread', 'Bread and butter '.repeat(40), 'של�
 
 it.each(objectKinds)(
   'ZFL-15 AK3: with any %s that may be saved should draw it and what is beside it',
-  (kind) => {
-    fc.assert(
+  async (kind) => {
+    await fc.assert(
       fc.property(propsOf(kind), propsOf('shape'), text, (props, beside, content) => {
         const [first = '', second = ''] = ids;
-        const onError = vi.fn();
+        const onError = vi.fn<(...given: unknown[]) => void>();
         const scene = new Scene(onError);
         scene.setTextTools({ measure: testMeasure, splitWord: () => [] });
         const object = testObject(first, kind, props, content);
@@ -98,7 +99,7 @@ it.each(objectKinds)(
           : ids.map((id) => `${kind === 'connector' ? 'caption' : 'title'}/${id}`);
         const texts = Object.fromEntries(
           fields
-            .filter((field) => kinds[kind].acceptsField(object.props as never, field))
+            .filter((field) => acceptsField(object, field))
             .map((field) => [field, { generation: first, content: richText(content), state: '' }]),
         );
         scene.load(

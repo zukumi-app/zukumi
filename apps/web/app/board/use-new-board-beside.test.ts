@@ -1,16 +1,14 @@
-import type { Place, Team } from '@zukumi/model';
+import type { Place, Team } from '@zukumi/model/service';
 import { shallowRef } from 'vue';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useNewBoardBeside } from './use-new-board-beside';
 
-const mocked = vi.hoisted(() => ({
-  create: vi.fn(),
-  refreshTeams: vi.fn(),
-  showNotice: vi.fn(),
-  teams: { value: [] as Pick<Team, 'id' | 'role'>[] },
-}));
+const mocked = vi.hoisted(() => {
+  const teams: { value: Pick<Team, 'id' | 'role'>[] } = { value: [] };
+  return { create: vi.fn(), refreshTeams: vi.fn(), showNotice: vi.fn(), teams };
+});
 vi.mock('~/overview/use-new-board', () => ({ useNewBoard: () => ({ create: mocked.create }) }));
-vi.mock('~/notice/notices', () => ({ showNotice: mocked.showNotice }));
+vi.mock(import('~/notice/notices'), () => ({ showNotice: mocked.showNotice }));
 vi.mock('~/teams/use-standing', () => ({
   useStanding: () => (team: Pick<Team, 'role'>) => ({ mayWork: team.role !== 'guest' }),
 }));

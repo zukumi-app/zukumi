@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { languages, linkRightSchema, type Organization, type SettingName } from '@zukumi/model';
+import { languages } from '@zukumi/model';
+import {
+  linkRightSchema,
+  type Organization,
+  type OrganizationPatch,
+  type SettingName,
+} from '@zukumi/model/service';
 import { describeLanguage } from '~~/i18n/languages';
 import OrganizationUsage from '~/administration/OrganizationUsage.vue';
 import NumberField from '~/administration/NumberField.vue';
@@ -17,8 +23,11 @@ import {
 } from '~/administration/settings-draft';
 import { useAdministrationProblem } from '~/administration/use-administration-problem';
 import { failureCode } from '~/api/request';
+import LoadProblem from '~/look/LoadProblem.vue';
 import { showNotice } from '~/notice/notices';
 import { showOrganization } from '~/session/session';
+
+defineOptions({ name: 'SettingsPage' });
 
 definePageMeta({ areas: ['administration', 'sharing'] });
 
@@ -81,20 +90,35 @@ async function save(): Promise<void> {
     form.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
     return;
   }
+  await send(result.patch, saved.value, draft.value);
+}
+
+/** Answers whether accounts would be left outside, which the person has to know first. */
+async function hasToWarn(
+  domains: string[] | undefined,
+  { allowedDomains }: SettingsDraft,
+): Promise<boolean> {
+  if (warned.value !== 0 || domains === undefined) return false;
+  const count = await countAccountsOutside(domains);
+  outside.value = { domains: allowedDomains, count };
+  return count > 0;
+}
+
+async function send(
+  patch: OrganizationPatch,
+  base: Organization,
+  entered: SettingsDraft,
+): Promise<void> {
   isSaving.value = true;
   try {
-    if (warned.value === 0 && result.patch.allowedDomains !== undefined) {
-      const count = await countAccountsOutside(result.patch.allowedDomains);
-      outside.value = { domains: draft.value.allowedDomains, count };
-      if (count > 0) return;
-    }
-    const changed = await changeOrganization(result.patch, saved.value.version);
+    if (await hasToWarn(patch.allowedDomains, entered)) return;
+    const changed = await changeOrganization(patch, base.version);
     show(changed);
     showOrganization({ name: changed.name, defaultLanguage: changed.defaultLanguage });
     showNotice({ text: text('administration.settings.saved') });
   } catch (error) {
     problem.value = error;
-    if (failureCode(error) === 'version_mismatch') await catchUp(saved.value, draft.value);
+    if (failureCode(error) === 'version_mismatch') await catchUp(base, entered);
   } finally {
     isSaving.value = false;
   }
@@ -208,7 +232,7 @@ void load();
         <p v-if="warned > 0" role="alert">
           {{ text('administration.settings.outside', { count: warned }) }}
         </p>
-        <p role="status" class="text-small text-ink-soft empty:hidden">
+        <p role="status" class="text-small text-ink-soft empty:sr-only">
           {{
             changes.length > 0
               ? text('administration.settings.changed', { count: changes.length })
@@ -234,11 +258,14 @@ void load();
         </div>
       </div>
     </form>
-    <div v-else-if="problem" role="alert" class="flex flex-col items-start gap-3">
-      <h3 class="text-label">{{ text('administration.settings.failed') }}</h3>
-      <p>{{ problemText(problem) }}</p>
-      <UButton color="neutral" variant="outline" :label="text('common.retry')" @click="load" />
-    </div>
-    <p v-else role="status" class="late">{{ text('administration.settings.loading') }}</p>
+    <LoadProblem
+      v-else-if="problem"
+      :title="text('administration.settings.failed')"
+      :reason="problemText(problem)"
+      @retry="load"
+    />
+    <p v-else role="status" class="late text-ink-soft">
+      {{ text('administration.settings.loading') }}
+    </p>
   </section>
 </template>

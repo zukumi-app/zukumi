@@ -1,16 +1,16 @@
 import { expect, it } from 'vitest';
-import { type Id } from '../base.ts';
-import { type ConnectorEnd } from '../kinds/connector.ts';
+import type { Id } from '../base.ts';
+import type { ConnectorEnd } from '../kinds/connector.ts';
 import { withProps } from '../object-changes.ts';
-import { type BoardObject } from '../objects.ts';
+import type { BoardObject } from '../objects.ts';
 import { objectIdOf, type Operation } from '../operations.ts';
 import { emptyTextField } from '../rich-text.ts';
 import { acceptedBy, applyTo } from '../test-support/applying.ts';
 import { createNote, noteObject, objectOf, richText, testId } from '../test-support/factories.ts';
 import { textUpdateFrom } from '../text/index.ts';
-import { type ObjectEffect, type TransactionRule } from './rule.ts';
+import type { ObjectEffect, TransactionRule } from './rule.ts';
 
-const [note, other, frame, line] = [1, 2, 3, 4].map(testId) as [Id, Id, Id, Id];
+const [note, other, frame, line] = [testId(1), testId(2), testId(3), testId(4)];
 
 const noNewNotes: TransactionRule = ({ before, after }) =>
   before === undefined && after?.kind === 'note' ? 'locked_by_round' : null;
@@ -91,13 +91,16 @@ it.each<[string, BoardObject[], Operation[], Id[]]>([
     [note, line],
   ],
   ['a connector given another end', connected, [set(line, { start: to(null) })], [line]],
-])('with %s should show the rules every object it changes', (_, objects, operations, expected) => {
-  const { effects, changed } = effectsOf(objects, operations);
+])(
+  'with %s should show the rules every object it changes',
+  (_case, objects, operations, expected) => {
+    const { effects, changed } = effectsOf(objects, operations);
 
-  expect(effects.map(({ object }) => object).sort()).toEqual(expected);
-  expect([...changed].sort()).toEqual(expected);
-  expect(effects.some(({ isOnlyArranged }) => isOnlyArranged)).toBe(false);
-});
+    expect(effects.map(({ object }) => object).sort()).toEqual(expected);
+    expect([...changed].sort()).toEqual(expected);
+    expect(effects.some(({ isOnlyArranged }) => isOnlyArranged)).toBe(false);
+  },
+);
 
 it('with a restored object should show the rules that it was not there before', () => {
   const deleted = new Map([[note, noteObject(note)]]);
@@ -136,14 +139,14 @@ it.each<[string, Operation[]]>([
     'an object created and deleted again',
     [createNote(other, { order: 'V00001' }), { op: 'delete', object: other }],
   ],
-])('with %s should show the rules nothing', (_, operations) => {
+])('with %s should show the rules nothing', (_case, operations) => {
   expect(effectsOf([noteObject(note)], operations).effects).toEqual([]);
 });
 
 it.each<[string, Operation]>([
   ['take it out of its frame', set(note, { parent: null })],
   ['delete the frame that holds it', { op: 'delete', object: frame }],
-])('ZFL-09 AK2: with a protected note should not let anybody %s', (_, operation) => {
+])('ZFL-09 AK2: with a protected note should not let anybody %s', (_case, operation) => {
   expect(applyTo(framed, [operation], { rules: [protecting(note)] }).result).toMatchObject({
     reason: 'protected',
     object: note,

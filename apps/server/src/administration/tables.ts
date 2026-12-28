@@ -1,4 +1,5 @@
-import type { Id, OrganizationSettings } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { OrganizationSettings } from '@zukumi/model/service';
 import type { Generated } from 'kysely';
 
 /** Adds to the tables of the identity what only the administration changes. */

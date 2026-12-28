@@ -1,4 +1,4 @@
-import type { AccessList, PersonRef } from '@zukumi/model';
+import type { AccessList, PersonRef } from '@zukumi/model/service';
 import { afterEach, expect, it, vi } from 'vitest';
 import { answerRequests } from '../workshop/test-support';
 import {
@@ -79,7 +79,7 @@ it.each([
   ],
 ] as const)(
   'ZUG-10, ZUG-13: with %s should send exactly that',
-  async (_case, act, method, wanted, body) => {
+  async (...[, act, method, wanted, body]) => {
     const asked = answerRequests(null);
 
     await act();
@@ -125,10 +125,24 @@ it.each([
   'ZUG-05: with an invitation refused as "%s" should pass that on',
   async (code, status) => {
     const problem = { type: 'about:blank', status, code, requestId: request };
-    vi.stubGlobal('fetch', async () => Response.json(problem, { status }));
+    vi.stubGlobal('fetch', () => Promise.resolve(Response.json(problem, { status })));
 
     await expect(
       inviteToBoard(board, { email: 'a@example.org', right: 'view' }),
     ).rejects.toMatchObject({ code });
   },
 );
+
+it.each([
+  ['a right given', () => giveAccess(board, person, 'view')],
+  ['a right taken away', () => removeAccess(board, person)],
+  ['another default for the team', () => changeMemberDefault(board, 'none')],
+  ['a request answered', () => answerRequest(request, null)],
+])('ZUG-12 AK3: with %s just before the page closes should still arrive', async (_what, act) => {
+  const fetched = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetched);
+
+  await act();
+
+  expect(fetched.mock.lastCall?.[1]).toMatchObject({ keepalive: true });
+});

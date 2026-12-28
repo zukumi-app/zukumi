@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
-import { type Base64 } from '../base.ts';
-import { type RichText, type TextField } from '../rich-text.ts';
+import type { Base64 } from '../base.ts';
+import type { RichText, TextField } from '../rich-text.ts';
 import { isSameValue } from '../values.ts';
 import {
   isParagraph,
@@ -97,10 +97,7 @@ interface Unit {
 
 function unitsOf(content: RichText): Unit[] {
   return runsOf(content).flatMap(({ insert, attributes }) =>
-    Array.from({ length: insert.length }, (_, index) => ({
-      character: insert.charAt(index),
-      attributes,
-    })),
+    insert.split('').map((character) => ({ character, attributes })),
   );
 }
 
@@ -116,19 +113,31 @@ function runsFrom(units: readonly Unit[]): TextRun[] {
 
 /** How many units are the same at the start and at the end, without counting any of them twice. */
 function sameEnds(a: readonly Unit[], b: readonly Unit[]): { start: number; end: number } {
-  const isSame = (first: Unit | undefined, second: Unit | undefined): boolean =>
+  const shorter = Math.min(a.length, b.length);
+  const start = sameAtStart(a, b, shorter);
+  return { start, end: sameAtEnd(a, b, shorter - start) };
+}
+
+function sameAtStart(a: readonly Unit[], b: readonly Unit[], most: number): number {
+  let count = 0;
+  while (count < most && isSameUnit(a[count], b[count])) count += 1;
+  // Halves of an emoji mean nothing on their own.
+  return /[\uD800-\uDBFF]/.test(a[count - 1]?.character ?? '') ? count - 1 : count;
+}
+
+function sameAtEnd(a: readonly Unit[], b: readonly Unit[], most: number): number {
+  let count = 0;
+  while (count < most && isSameUnit(a.at(-1 - count), b.at(-1 - count))) count += 1;
+  const isHalved = count > 0 && /[\uDC00-\uDFFF]/.test(a.at(-count)?.character ?? '');
+  return isHalved ? count - 1 : count;
+}
+
+function isSameUnit(first: Unit | undefined, second: Unit | undefined): boolean {
+  return (
     first !== undefined &&
     first.character === second?.character &&
-    isSameValue(first.attributes, second.attributes);
-  const shorter = Math.min(a.length, b.length);
-  let start = 0;
-  while (start < shorter && isSame(a[start], b[start])) start += 1;
-  // Halves of an emoji mean nothing on their own.
-  if (/[\uD800-\uDBFF]/.test(a[start - 1]?.character ?? '')) start -= 1;
-  let end = 0;
-  while (end < shorter - start && isSame(a.at(-1 - end), b.at(-1 - end))) end += 1;
-  if (/[\uDC00-\uDFFF]/.test(a.at(-end)?.character ?? '') && end > 0) end -= 1;
-  return { start, end };
+    isSameValue(first.attributes, second.attributes)
+  );
 }
 
 /** The list of the first paragraph belongs to the element around the text. */

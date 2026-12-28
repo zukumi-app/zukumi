@@ -44,7 +44,7 @@ describe('frames and what lies in them', () => {
 
   it('OBJ-05, ZFL-10 AK4: with a new object in a frame should create it there', () => {
     const { props } = testObject('n', 'note', { x: 10, y: 10 });
-    const create = { op: 'create', object: 'n', kind: 'note', props } as Operation;
+    const create: Operation = { op: 'create', object: 'n', kind: 'note', props };
 
     const [operation] = withHolders([create], new TestDocument(frame), height);
 

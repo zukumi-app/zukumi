@@ -5,12 +5,12 @@ import {
   plainText,
   rowsOf,
   type DocumentView,
-  type TableProps,
+  without,
 } from '@zukumi/model';
 import { expect, it, vi } from 'vitest';
 import { ListInsertion, type ListBoard } from './list-insertion';
 
-const { author: _author, ...props } = kinds.note.defaults();
+const props = without(kinds.note.defaults(), 'author');
 const emptyBoard: DocumentView = { size: 0, get: () => undefined, ids: () => [] };
 const before = { center: { x: 5, y: 5 }, zoom: 2 };
 const elsewhere = { center: { x: 900, y: 5 }, zoom: 0.5 };
@@ -155,9 +155,10 @@ it('OBJ-08 AK3: with rows of different lengths should put every text into the ce
 
   const [, , texts = []] = board.perform.mock.lastCall ?? [];
   const [created] = board.perform.mock.lastCall?.[0] ?? [];
-  if (created?.op !== 'create') throw new Error('No table has been created');
-  const props = created.props as TableProps;
-  const [lines, columns] = [rowsOf(props), columnsOf(props)];
+  if (created?.op !== 'create' || created.kind !== 'table')
+    throw new Error('No table has been created');
+  const table = { ...kinds.table.defaults(), ...created.props };
+  const [lines, columns] = [rowsOf(table), columnsOf(table)];
   const cells = lines.map((row) =>
     columns.map((column) => {
       const field = cellField(row.id, column.id);

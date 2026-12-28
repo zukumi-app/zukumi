@@ -26,15 +26,14 @@ function oneOf<T>(values: readonly T[]): T {
 }
 const happens = (percent: number): boolean => random(100) < percent;
 
-beforeAll(async () => {
-  server = await startServer();
-  const { database } = server;
-  const now = Date.now();
-  const teams = Array.from({ length: 4 }, () => randomUUID());
-  const projects = teams.flatMap((team) => [0, 1].map(() => ({ id: randomUUID(), team })));
-  accounts.push(...Array.from({ length: people }, () => randomUUID()));
+interface Project {
+  readonly id: Id;
+  readonly team: Id;
+}
 
-  await database
+async function addAccounts(): Promise<void> {
+  accounts.push(...Array.from({ length: people }, () => randomUUID()));
+  await server.database
     .insertInto('account')
     .values(
       accounts.map((id) => ({
@@ -49,7 +48,10 @@ beforeAll(async () => {
       })),
     )
     .execute();
-  await database
+}
+
+async function addTeams(teams: readonly Id[]): Promise<void> {
+  await server.database
     .insertInto('team')
     .values(
       teams.map((id) => ({
@@ -62,11 +64,17 @@ beforeAll(async () => {
       })),
     )
     .execute();
-  await database
+}
+
+async function addProjects(projects: readonly Project[]): Promise<void> {
+  await server.database
     .insertInto('project')
     .values(projects.map(({ id, team }) => ({ id, team_id: team, name: 'Project' })))
     .execute();
-  await database
+}
+
+async function addMembers(teams: readonly Id[]): Promise<void> {
+  await server.database
     .insertInto('team_member')
     .values(
       teams.flatMap((team) =>
@@ -80,7 +88,10 @@ beforeAll(async () => {
       ),
     )
     .execute();
-  await database
+}
+
+async function addProjectAccess(projects: readonly Project[]): Promise<void> {
+  await server.database
     .insertInto('project_access')
     .values(
       projects.flatMap(({ id }) =>
@@ -90,66 +101,103 @@ beforeAll(async () => {
       ),
     )
     .execute();
+}
 
+async function addBoard(teams: readonly Id[], projects: readonly Project[]): Promise<Id> {
+  const board = randomUUID();
+  const team = happens(75) ? oneOf(teams) : null;
+  const project = projects.find((each) => each.team === team && happens(50));
+  const isInTrash = happens(15);
+  await server.database
+    .insertInto('board')
+    .values({
+      id: board,
+      organization_id: organization,
+      created_by: oneOf(accounts),
+      owner_id: team === null ? oneOf(accounts) : null,
+      team_id: team,
+      project_id: project?.id ?? null,
+      member_default: team === null ? null : oneOf<Right>(rights),
+      name: 'Board',
+      language: 'en',
+      epoch: randomUUID(),
+      creation_key: randomUUID(),
+      trashed_at: isInTrash ? new Date() : null,
+    })
+    .execute();
+  return board;
+}
+
+async function addEntries(board: Id): Promise<void> {
+  const entries = accounts
+    .filter(() => happens(20))
+    .map((account) => ({ board_id: board, account_id: account, access_right: oneOf(rights) }));
+  if (entries.length > 0)
+    await server.database.insertInto('board_access').values(entries).execute();
+}
+
+/** In the future or in the past. */
+const inOrBeforeAnHour = (now: number, percent: number): Date =>
+  new Date(now + (happens(percent) ? 1 : -1) * 3_600_000);
+
+async function addLink(board: Id, now: number): Promise<Id> {
+  const link = randomUUID();
+  await server.database
+    .insertInto('share_link')
+    .values({
+      id: link,
+      board_id: board,
+      token_hash: randomBytes(32),
+      access_right: oneOf(['view', 'comment', 'edit'] as const),
+      created_by: oneOf(accounts),
+      created_at: new Date(),
+      expires_at: inOrBeforeAnHour(now, 80),
+    })
+    .execute();
+  if (happens(15)) {
+    await server.database
+      .updateTable('share_link')
+      .set({ revoked_at: new Date() })
+      .where('id', '=', link)
+      .execute();
+  }
+  return link;
+}
+
+async function addUses(link: Id): Promise<void> {
+  const uses = accounts
+    .filter(() => happens(20))
+    .map((account) => ({ link_id: link, account_id: account, used_at: new Date() }));
+  if (uses.length > 0) await server.database.insertInto('share_link_use').values(uses).execute();
+}
+
+async function addVisits(board: Id, now: number): Promise<void> {
+  const visits = accounts
+    .filter(() => happens(20))
+    .map((account) => ({
+      board_id: board,
+      account_id: account,
+      reason: 'security' as const,
+      until: inOrBeforeAnHour(now, 70),
+    }));
+  if (visits.length > 0) await server.database.insertInto('admin_visit').values(visits).execute();
+}
+
+beforeAll(async () => {
+  server = await startServer();
+  const now = Date.now();
+  const teams = Array.from({ length: 4 }, () => randomUUID());
+  const projects = teams.flatMap((team) => [0, 1].map(() => ({ id: randomUUID(), team })));
+  await addAccounts();
+  await addTeams(teams);
+  await addProjects(projects);
+  await addMembers(teams);
+  await addProjectAccess(projects);
   for (let index = 0; index < boards; index += 1) {
-    const board = randomUUID();
-    const team = happens(75) ? oneOf(teams) : null;
-    const project = projects.find((each) => each.team === team && happens(50));
-    const isInTrash = happens(15);
-    await database
-      .insertInto('board')
-      .values({
-        id: board,
-        organization_id: organization,
-        created_by: oneOf(accounts),
-        owner_id: team === null ? oneOf(accounts) : null,
-        team_id: team,
-        project_id: project?.id ?? null,
-        member_default: team === null ? null : oneOf<Right>(rights),
-        name: 'Board',
-        language: 'en',
-        epoch: randomUUID(),
-        creation_key: randomUUID(),
-        trashed_at: isInTrash ? new Date() : null,
-      })
-      .execute();
-    const entries = accounts
-      .filter(() => happens(20))
-      .map((account) => ({ board_id: board, account_id: account, access_right: oneOf(rights) }));
-    if (entries.length > 0) await database.insertInto('board_access').values(entries).execute();
-    const link = randomUUID();
-    await database
-      .insertInto('share_link')
-      .values({
-        id: link,
-        board_id: board,
-        token_hash: randomBytes(32),
-        access_right: oneOf(['view', 'comment', 'edit'] as const),
-        created_by: oneOf(accounts),
-        created_at: new Date(),
-        expires_at: new Date(now + (happens(80) ? 1 : -1) * 3_600_000),
-      })
-      .execute();
-    if (happens(15)) {
-      await database
-        .updateTable('share_link')
-        .set({ revoked_at: new Date() })
-        .where('id', '=', link)
-        .execute();
-    }
-    const uses = accounts
-      .filter(() => happens(20))
-      .map((account) => ({ link_id: link, account_id: account, used_at: new Date() }));
-    if (uses.length > 0) await database.insertInto('share_link_use').values(uses).execute();
-    const visits = accounts
-      .filter(() => happens(20))
-      .map((account) => ({
-        board_id: board,
-        account_id: account,
-        reason: 'security' as const,
-        until: new Date(now + (happens(70) ? 1 : -1) * 3_600_000),
-      }));
-    if (visits.length > 0) await database.insertInto('admin_visit').values(visits).execute();
+    const board = await addBoard(teams, projects);
+    await addEntries(board);
+    await addUses(await addLink(board, now));
+    await addVisits(board, now);
   }
 });
 
@@ -157,37 +205,59 @@ afterAll(async () => {
   await server.close();
 });
 
-it('ZUG-10, ZUG-09 AK1: with 2,400 random pairs of people and boards should let lists and the rule say the same', async () => {
-  const access = server.app.get(BoardAccess);
-  const { database } = server;
-  const { rows } = await sql<{ id: Id; isInTrash: boolean }>`
-    select id, trashed_at is not null as "isInTrash" from board where name = 'Board'
-  `.execute(database);
-  const byRule = { readable: new Set<string>(), restorable: new Set<string>() };
-  const byList = { readable: new Set<string>(), restorable: new Set<string>() };
+interface ListedBoard {
+  readonly id: Id;
+  readonly isInTrash: boolean;
+}
 
+/** Board and account of everybody who may read or restore something. */
+interface Allowed {
+  readonly readable: Set<string>;
+  readonly restorable: Set<string>;
+}
+
+async function allowedByRule(access: BoardAccess, rows: readonly ListedBoard[]): Promise<Allowed> {
+  const allowed: Allowed = { readable: new Set(), restorable: new Set() };
   for (const { id, isInTrash } of rows) {
     const shelf = isInTrash ? 'in_trash' : 'in_use';
-    const found = await access.rightsOf(id, accounts, database, shelf);
+    const found = await access.rightsOf(id, accounts, server.database, shelf);
     for (const [account, { right }] of found) {
-      if (!isInTrash && right !== 'none') byRule.readable.add(`${id} ${account}`);
-      if (isInTrash && right === 'full') byRule.restorable.add(`${id} ${account}`);
+      if (!isInTrash && right !== 'none') allowed.readable.add(`${id} ${account}`);
+      if (isInTrash && right === 'full') allowed.restorable.add(`${id} ${account}`);
     }
   }
+  return allowed;
+}
+
+async function allowedByLists(access: BoardAccess): Promise<Allowed> {
+  const allowed: Allowed = { readable: new Set(), restorable: new Set() };
+  const lists = [
+    ['readable', access.isReadable.bind(access)],
+    ['restorable', access.isRestorable.bind(access)],
+  ] as const;
   for (const account of accounts) {
-    for (const [list, condition] of [
-      ['readable', access.isReadable.bind(access)],
-      ['restorable', access.isRestorable.bind(access)],
-    ] as const) {
-      const listed = await database
+    for (const [list, condition] of lists) {
+      const listed = await server.database
         .selectFrom('board')
         .select('board.id')
         .where('board.name', '=', 'Board')
         .where((builder) => condition(builder, account))
         .execute();
-      for (const { id } of listed) byList[list].add(`${id} ${account}`);
+      for (const { id } of listed) allowed[list].add(`${id} ${account}`);
     }
   }
+  return allowed;
+}
+
+it('ZUG-10, ZUG-09 AK1: with 2,400 random pairs of people and boards should let lists and the rule say the same', async () => {
+  const access = server.app.get(BoardAccess);
+  const { database } = server;
+  const { rows } = await sql<ListedBoard>`
+    select id, trashed_at is not null as "isInTrash" from board where name = 'Board'
+  `.execute(database);
+
+  const byRule = await allowedByRule(access, rows);
+  const byList = await allowedByLists(access);
 
   expect(rows).toHaveLength(boards);
   expect(byRule.readable.size).toBeGreaterThan(300);
@@ -240,8 +310,8 @@ it('BRD-01 AK2: with random personal boards should count the others whom the rul
 
   const byRule = await Promise.all(
     listed.map(async ({ id }) => {
-      const rights = await access.rightsOf(id, accounts.slice(1));
-      return { id, others: [...rights.values()].filter(({ right }) => right !== 'none').length };
+      const found = await access.rightsOf(id, accounts.slice(1));
+      return { id, others: [...found.values()].filter(({ right }) => right !== 'none').length };
     }),
   );
 

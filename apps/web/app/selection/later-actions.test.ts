@@ -1,46 +1,38 @@
 import type { EngineState } from '@zukumi/engine';
 import type { BoardObject } from '@zukumi/model';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { computed, effectScope, nextTick, shallowRef, type EffectScope } from 'vue';
+import {
+  computed,
+  effectScope,
+  nextTick,
+  shallowRef,
+  type EffectScope,
+  type ShallowRef,
+} from 'vue';
 import { loadEngineParts } from '../board/engine-parts';
-import { boardObject } from '../board/test-support';
+import { boardObject, calm, runIn } from '../board/test-support';
 import { useLaterActions } from './later-actions';
 import type { ObjectAction } from './object-action';
-import { useObjectActions, type ActionSurroundings } from './use-object-actions';
+import { useObjectActions } from './use-object-actions';
+import { surroundingsOf } from './test-support';
+import { FakeTransfer } from './test-support/fake-transfer';
 
 vi.mock(import('../board/engine-parts'));
 vi.mock(import('./use-object-actions'), () => ({ useObjectActions: vi.fn() }));
-vi.mock(
-  import('../keyboard/areas'),
-  () => ({ takesClipboard: () => focused === 'canvas' }) as never,
-);
+vi.mock(import('../keyboard/areas'), () => ({ takesClipboard: () => focused === 'canvas' }));
 vi.mock(import('../loading/use-ask-again'), () => ({ useAskAgain: () => () => Promise.resolve() }));
 
-class FakeTransfer {
-  readonly parts = new Map<string, string>();
-  readonly files: Blob[] = [];
-  readonly items = { add: (each: Blob) => this.files.push(each) };
-  get types(): string[] {
-    return [...this.parts.keys(), ...(this.files.length > 0 ? ['Files'] : [])];
-  }
-  getData(type: string): string {
-    return this.parts.get(type) ?? '';
-  }
-  setData(type: string, value: string): void {
-    this.parts.set(type, value);
-  }
-}
 /** Like Firefox, which leaves out data that is given to the constructor. */
 class FakeClipboardEvent extends Event {
   readonly clipboardData: FakeTransfer | null = null;
 }
 
-const act = vi.fn();
+const act = vi.fn<() => void>();
 const duplicate = vi.fn();
 let focused: string;
 let page: EventTarget & { activeElement: EventTarget };
 let scope: EffectScope;
-let engineState: ReturnType<typeof shallowRef<EngineState | null>>;
+let engineState: ShallowRef<EngineState | null>;
 let selected: BoardObject[];
 let later: ReturnType<typeof useLaterActions>;
 
@@ -64,13 +56,11 @@ beforeEach(() => {
   });
   engineState = shallowRef<EngineState | null>(null);
   scope = effectScope();
-  later = scope.run(() =>
-    useLaterActions({
-      host: shallowRef({}),
-      engineState,
-      selected: computed(() => selected),
-    } as unknown as ActionSurroundings),
-  ) as typeof later;
+  const host = shallowRef({ contains: () => false });
+  const surroundings = surroundingsOf({ host, engineState, selected: computed(() => selected) });
+  later = runIn(scope, () =>
+    useLaterActions(surroundings, () => Promise.resolve(() => surroundings)),
+  );
 });
 
 afterEach(() => {
@@ -80,7 +70,7 @@ afterEach(() => {
 });
 
 async function openBoard(): Promise<void> {
-  engineState.value = {} as EngineState;
+  engineState.value = calm;
   await nextTick();
   await vi.dynamicImportSettled();
   await later.there;
@@ -120,7 +110,9 @@ it('Q-08: with something done before the code is there should do it afterwards',
 it('Q-08: with something pasted before the code is there should paste it afterwards, with its files', async () => {
   const picture = new Blob(['x']);
   const pasted = vi.fn<(event: FakeClipboardEvent) => void>();
-  page.activeElement.addEventListener('paste', pasted as never);
+  page.activeElement.addEventListener('paste', (sent) => {
+    if (sent instanceof FakeClipboardEvent) pasted(sent);
+  });
 
   const event = press('paste', { 'text/plain': 'Glue' }, [picture]);
   await openBoard();
@@ -134,11 +126,11 @@ it('Q-08: with something pasted before the code is there should paste it afterwa
 it('Q-08: with a paste before the engine can show every object should wait for that as well', async () => {
   const parts = Promise.withResolvers<undefined>();
   vi.mocked(loadEngineParts).mockReturnValueOnce(parts.promise);
-  const pasted = vi.fn();
+  const pasted = vi.fn<() => void>();
   page.activeElement.addEventListener('paste', pasted);
   press('paste', { 'text/plain': 'Glue' });
 
-  engineState.value = {} as EngineState;
+  engineState.value = calm;
   await nextTick();
   await vi.dynamicImportSettled();
   const wasPastedBefore = pasted.mock.calls.length > 0;

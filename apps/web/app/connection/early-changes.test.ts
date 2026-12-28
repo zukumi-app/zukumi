@@ -2,7 +2,8 @@ import type { Id } from '@zukumi/model';
 import { beforeEach, expect, it, vi } from 'vitest';
 import * as hiding from '../rounds/hidden-writing';
 import { lockedByRound, openRound, RoundServer } from '../rounds/test-support';
-import type { BoardSession, SessionPorts } from './board-session';
+import type { BoardSession } from './board-session';
+import type { SessionPorts } from './session-contract';
 import {
   jonas,
   mira,

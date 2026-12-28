@@ -1,9 +1,9 @@
 import {
   isEmptyDraft,
-  plainText,
   type DocumentView,
   type KeptText,
   type ObjectOf,
+  type RichText,
 } from '@zukumi/model';
 import type { StoredHiddenNote } from './hidden-storage';
 
@@ -19,24 +19,30 @@ export type LateStep =
 
 /** What to do with a version that has reached the server after the reveal. */
 export function lateStep(note: StoredHiddenNote, board: DocumentView): LateStep {
-  const { draft, names, wasSaved, addedAs } = note;
-  // The answer to an earlier attempt to add it may have been lost.
-  if (addedAs !== null && board.get(addedAs) !== undefined) return { type: 'nothing' };
-  const isEmpty = isEmptyDraft(draft);
-  const isRevealed = wasSaved || board.get(draft.id) !== undefined;
-  if (isEmpty && !isRevealed) return { type: 'nothing' };
-  if (!isEmpty && isInView(note, board)) return { type: 'nothing' };
+  if (isSettled(note, board)) return { type: 'nothing' };
   // A change of a note right after somebody has come back would show who has written it.
-  if (names !== 'shown') return { type: 'ask' };
-  const revealed = board.get(draft.id);
-  if (revealed?.kind === 'note') {
-    if (Object.hasOwn(revealed.changedSeqs, 'text:text')) {
-      return isEmpty ? { type: 'nothing' } : { type: 'keep', cause: 'changed' };
-    }
-    return isEmpty ? { type: 'delete' } : { type: 'replace', note: revealed };
-  }
+  if (note.names !== 'shown') return { type: 'ask' };
+  const revealed = board.get(note.draft.id);
+  const isEmpty = isEmptyDraft(note.draft);
+  if (revealed?.kind === 'note') return stepFor(revealed, isEmpty);
   if (isEmpty) return { type: 'nothing' };
-  return wasSaved ? { type: 'keep', cause: 'deleted' } : { type: 'ask' };
+  return note.wasSaved ? { type: 'keep', cause: 'deleted' } : { type: 'ask' };
+}
+
+/** Everything the person wrote is in view, or there was nothing. */
+function isSettled(note: StoredHiddenNote, board: DocumentView): boolean {
+  const { draft, wasSaved, addedAs } = note;
+  // The answer to an earlier attempt to add it may have been lost.
+  if (addedAs !== null && board.get(addedAs) !== undefined) return true;
+  if (!isEmptyDraft(draft)) return isInView(note, board);
+  return !wasSaved && board.get(draft.id) === undefined;
+}
+
+function stepFor(revealed: ObjectOf<'note'>, isEmpty: boolean): LateStep {
+  if (Object.hasOwn(revealed.changedSeqs, 'text:text')) {
+    return isEmpty ? { type: 'nothing' } : { type: 'keep', cause: 'changed' };
+  }
+  return isEmpty ? { type: 'delete' } : { type: 'replace', note: revealed };
 }
 
 /**
@@ -45,12 +51,27 @@ export function lateStep(note: StoredHiddenNote, board: DocumentView): LateStep 
  */
 function isInView({ draft, names }: StoredHiddenNote, board: DocumentView): boolean {
   if (draft.content === null) return false;
-  const written = plainText(draft.content);
+  const written = runsOf(draft.content);
   const candidates = names === 'anonymous' ? board.ids() : [draft.id];
   for (const id of candidates) {
     const object = board.get(id);
-    const content = object?.kind === 'note' ? object.texts.text?.content : undefined;
-    if (content !== undefined && plainText(content) === written) return true;
+    const content = object?.kind === 'note' ? object.texts['text']?.content : undefined;
+    if (content !== undefined && runsOf(content) === written) return true;
   }
   return false;
+}
+
+/** Words with links, looks and check marks. How the characters are divided makes no difference. */
+function runsOf({ content }: RichText): string {
+  const paragraphs = content.map(({ attrs = null, content: nodes = [] }) => {
+    const runs: { text: string; look: string }[] = [];
+    for (const { text, marks = [] } of nodes) {
+      const look = JSON.stringify(marks);
+      const last = runs.at(-1);
+      if (last?.look === look) last.text += text;
+      else runs.push({ text, look });
+    }
+    return [attrs !== null && [attrs.list, attrs.level, attrs.checked ?? null], runs];
+  });
+  return JSON.stringify(paragraphs);
 }

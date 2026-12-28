@@ -1,4 +1,4 @@
-import { languages, type Language } from '@zukumi/model';
+import { languages } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { demoPersons } from '../identity/demo-persons.ts';
 import { demoBoard } from './demo-board.ts';
@@ -15,7 +15,8 @@ it.each(languages)('SPR-01 AK5: with "%s" in the list should find a complete boa
 });
 
 it('SPR-01 AK5: with a language that has no content should fail and name the file', () => {
-  const further = 'nl' as Language;
+  // The type checker would not let it through.
+  const read = (): unknown => Reflect.apply(demoBoard, undefined, ['nl']);
 
-  expect(() => demoBoard(further)).toThrow(/nl\/demo-board\.json/);
+  expect(read).toThrow(/nl\/demo-board\.json/);
 });

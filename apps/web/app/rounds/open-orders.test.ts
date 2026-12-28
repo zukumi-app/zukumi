@@ -1,4 +1,10 @@
-import type { BoardObject, DocumentView, Operation } from '@zukumi/model';
+import {
+  type BoardObject,
+  type DocumentView,
+  type Operation,
+  type SentOperation,
+  creationLike,
+} from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
 import { openOrders } from './open-orders';
@@ -13,15 +19,15 @@ function boardOf(...objects: BoardObject[]): DocumentView {
 }
 
 function create(object: string, order: string): Operation {
-  return { op: 'create', object, kind: 'shape', props: { x: 0, y: 0, order } } as Operation;
+  return creationLike(boardObject('shape', { order }), object);
 }
 
 function set(object: string, props: Record<string, unknown>): Operation {
-  return { op: 'set', object, props } as Operation;
+  return { op: 'set', object, props };
 }
 
-const ordersOf = (operations: readonly Operation[]) =>
-  operations.map((operation) => 'props' in operation && operation.props.order);
+const ordersOf = (operations: readonly SentOperation[]): unknown[] =>
+  operations.map((operation) => 'props' in operation && operation.props['order']);
 
 it('WRK-05 AK3: with an object made above own hidden notes should not count their layers', () => {
   // Three hidden notes lie between.

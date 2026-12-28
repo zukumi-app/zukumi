@@ -1,5 +1,5 @@
-import { type ObjectKind } from './kinds/index.ts';
-import { type BoardObject, type ObjectOf } from './objects.ts';
+import type { ObjectKind } from './kinds/index.ts';
+import type { BoardObject, ObjectOf } from './objects.ts';
 
 const assignableKinds = ['note', 'card', 'shape'] as const satisfies readonly ObjectKind[];
 type AssignableKind = (typeof assignableKinds)[number];

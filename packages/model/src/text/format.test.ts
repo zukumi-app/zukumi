@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { limits } from '../limits.ts';
@@ -14,6 +14,7 @@ import {
 } from '../rich-text.ts';
 import { testId } from '../test-support/factories.ts';
 import { anyText, looksOf } from '../test-support/formatted.ts';
+import { firstParagraph, firstText } from '../test-support/text-nodes.ts';
 import { paragraphName, runsOf, setAttributes } from './document.ts';
 import {
   applyTextUpdate,
@@ -75,8 +76,8 @@ function changed(
     changes = update;
   });
   doc.transact(() => {
-    const element = textFragment(doc).get(0) as Y.XmlElement;
-    change(element.get(0) as Y.XmlText, element);
+    const fragment = textFragment(doc);
+    change(firstText(fragment), firstParagraph(fragment));
   });
   return changes.toBase64();
 }
@@ -87,8 +88,8 @@ const done: ParagraphAttrs = { list: 'check', level: 0, checked: true };
 const bold: Mark = { type: 'bold' };
 const link: Mark = { type: 'link', attrs: { href: 'https://example.com/' } };
 
-it('OBJ-01 AK3: with any text of marks and lists should read the same again', () => {
-  fc.assert(
+it('OBJ-01 AK3: with any text of marks and lists should read the same again', async () => {
+  await fc.assert(
     fc.property(anyText, (content) => {
       const field = written(...content.content);
 
@@ -113,8 +114,8 @@ function writtenInPieces(content: RichText): RichText {
   return readRichText(doc);
 }
 
-it('OBJ-01 AK3: with marks, colours, links and lists over several paragraphs should read as if added piece by piece', () => {
-  fc.assert(
+it('OBJ-01 AK3: with marks, colours, links and lists over several paragraphs should read as if added piece by piece', async () => {
+  await fc.assert(
     fc.property(anyText, (content) => {
       const doc = openTextDoc({ ...empty, tail: [textUpdateFrom(content, empty)] });
 
@@ -139,9 +140,9 @@ it('OBJ-01 AK4: with two people marking overlapping parts at once should keep bo
 
   expect(results[0]?.content).toEqual(results[1]?.content);
   const nodes = results[0]?.content.content[0]?.content ?? [];
-  const linked = nodes.filter(({ marks }) => marks?.some(({ type }) => type === 'link'));
+  const linked = nodes.filter(({ marks }) => marks?.some(({ type }) => type === 'link') === true);
   expect(linked.map(({ text }) => text).join('')).toBe('one two');
-  const strong = nodes.filter(({ marks }) => marks?.some(({ type }) => type === 'bold'));
+  const strong = nodes.filter(({ marks }) => marks?.some(({ type }) => type === 'bold') === true);
   expect(strong.map(({ text }) => text).join('')).toBe('two three');
 });
 
@@ -188,7 +189,7 @@ it.each<[string, TextAttributes, ParagraphAttrs | undefined]>([
   ['a tick without a list', { checked: true }, undefined],
   ['a tick on a bullet', { list: 'bullet', checked: true }, bullet],
   ['a check list without a tick', { list: 'check' }, open],
-])('OBJ-01 AK3: with %s should read only what makes sense', (_, attributes, attrs) => {
+])('OBJ-01 AK3: with %s should read only what makes sense', (_case, attributes, attrs) => {
   const field = written(paragraph('one'), paragraph('two'));
 
   const update = changed(field, (text) => {
@@ -244,9 +245,9 @@ it.each([1, 2, 3])(
   'OBJ-01 AK3: with an older text in several elements should tick paragraph %d of it',
   (index) => {
     const doc = openTextDoc(empty);
-    const elements = ['b\nc', 'd'].map((text) => {
+    const elements = ['b\nc', 'd'].map((characters) => {
       const element = new Y.XmlElement('paragraph');
-      element.insert(0, [new Y.XmlText(text)]);
+      element.insert(0, [new Y.XmlText(characters)]);
       return element;
     });
     textFragment(doc).insert(1, elements);
@@ -285,14 +286,16 @@ it('with formatted text of someone else should not make a change of its own', ()
   });
   const doc = openTextDoc(field);
   const origins: unknown[] = [];
-  doc.on('update', (_: Uint8Array, origin: unknown) => origins.push(origin));
+  doc.on('update', (_update: Uint8Array, origin: unknown) => {
+    origins.push(origin);
+  });
 
   applyTextUpdate(doc, Uint8Array.fromBase64(update), 'board');
 
   expect(origins).toEqual(['board']);
 });
 
-it('B19: with damaged updates of formatted text should never throw nor return an unreadable field', () => {
+it('B19: with damaged updates of formatted text should never throw nor return an unreadable field', async () => {
   const field = written(paragraph('one two', bullet, bold), paragraph('three', done, link));
   const update = Uint8Array.fromBase64(
     changed(field, (text, element) => {
@@ -301,7 +304,7 @@ it('B19: with damaged updates of formatted text should never throw nor return an
       element.setAttribute('list', 'number');
     }),
   );
-  fc.assert(
+  await fc.assert(
     fc.property(
       fc.array(fc.tuple(fc.nat(update.length - 1), fc.nat(255)), { minLength: 1, maxLength: 4 }),
       (changes) => {
@@ -327,7 +330,7 @@ it('OBJ-01 AK4: with text of others received ahead of the caret should still del
     content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }],
   });
   const [own, other] = [openTextDoc(field), openTextDoc(field)];
-  const textIn = (doc: Y.Doc) => (textFragment(doc).get(0) as Y.XmlElement).get(0) as Y.XmlText;
+  const textIn = (doc: Y.Doc): Y.XmlText => firstText(textFragment(doc));
   // Yjs remembers where it has deleted last, to find places nearby sooner.
   textIn(own).delete(words.length - 1, 1);
   textIn(other).insert(0, 'zero and ', {});
@@ -343,7 +346,7 @@ it('B19: with a list changed by values that pretend not to know each other shoul
   applyTextUpdate(doc, Uint8Array.fromBase64(empty.state));
   doc.clientID = 77;
   const before = Y.encodeStateVector(doc);
-  const element = textFragment(doc).get(0) as Y.XmlElement;
+  const element = firstParagraph(textFragment(doc));
   doc.transact(() => {
     for (let index = 0; index < 2_000; index += 1) element.setAttribute('list', 'bullet');
     // Yjs would join them otherwise, and then there is nothing to compare.
@@ -356,7 +359,7 @@ it('B19: with a list changed by values that pretend not to know each other shoul
 });
 
 it('OBJ-01 AK3: with a long text in many looks should still be accepted', () => {
-  const nodes = Array.from({ length: 400 }, (_, index) => ({
+  const nodes = Array.from(Array.from({ length: 400 }).keys(), (index) => ({
     type: 'text' as const,
     text: 'twenty characters ab',
     ...(index % 2 === 0 && { marks: [bold] }),

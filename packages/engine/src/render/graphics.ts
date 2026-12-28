@@ -2,15 +2,14 @@ import type { EngineState } from '../contract.ts';
 import { clamp } from '../geometry.ts';
 import type { TextMeasure } from '../text/index.ts';
 import { Painter, type Picture } from './painter.ts';
-import { drawEmoji, shrink } from './picture-canvas.ts';
 import { type LoadMedia, Pictures } from './pictures.ts';
+import type { BoardCanvas, Stage } from './stage.ts';
 import type { Surface } from './surface.ts';
 import { PAGE_SIDE, TextAtlas, textContext } from './text-atlas.ts';
 import { createSurface, watchCanvas } from './webgl.ts';
 
 /** A canvas that does not get its context back by itself is replaced after this time. */
 const LONGEST_WAIT_FOR_CONTEXT = 500;
-const FILLING = 'position:absolute;inset:0;width:100%;height:100%;';
 /** Text pages for this many screens: after zooming, old and new pictures exist side by side. */
 const SCREENS_OF_TEXT = 2.5;
 
@@ -19,32 +18,26 @@ export class Graphics {
   status: EngineState['graphics'] = 'ok';
   /** Whether the browser can measure and draw text. Without it there is no canvas at all. */
   readonly hasText: boolean;
-  readonly #layer: HTMLElement;
-  readonly #textCanvas: HTMLCanvasElement;
+  readonly #stage: Stage;
   readonly #onChange: () => void;
   readonly #loadMedia: LoadMedia;
   readonly #pages: number;
-  #canvas: HTMLCanvasElement;
+  /** Null once nobody shows the board any more. */
+  #canvas: BoardCanvas | null;
   #surface: Surface | null = null;
   #painter: Painter | null = null;
+  /** As long as the surface, because it knows which pictures lie there. */
+  #pictures: Pictures | null = null;
   #measure: TextMeasure | null = null;
   #pixels = { width: 1, height: 1 };
   #timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(root: HTMLElement, loadMedia: LoadMedia, onChange: () => void) {
-    const document = root.ownerDocument;
+  constructor(stage: Stage, loadMedia: LoadMedia, onChange: () => void) {
+    this.#stage = stage;
     this.#onChange = onChange;
     this.#loadMedia = loadMedia;
-    // Letters look the same in the writing field and on the canvas only with the same smoothing.
-    this.#layer = document.createElement('div');
-    this.#layer.style.cssText = `${FILLING}-webkit-font-smoothing:antialiased;`;
-    this.#layer.setAttribute('aria-hidden', 'true');
-    this.#textCanvas = document.createElement('canvas');
-    this.#textCanvas.style.cssText = 'position:absolute;visibility:hidden;width:1px;height:1px;';
-    this.#layer.append(this.#textCanvas);
-    this.hasText = textContext(this.#textCanvas) !== null;
-    root.append(this.#layer);
-    this.#pages = pagesFor(document.defaultView);
+    this.hasText = textContext(stage.letters.canvas) !== null;
+    this.#pages = pagesFor(stage.window);
     this.#canvas = this.#createCanvas();
     this.#start();
   }
@@ -71,21 +64,29 @@ export class Graphics {
 
   destroy(): void {
     clearTimeout(this.#timer);
+    // Whatever the browser still tells about the canvas concerns nobody any more.
+    this.#canvas = null;
     this.#surface?.destroy();
-    this.#layer.remove();
+    this.#forget();
+    this.#stage.remove();
   }
 
-  #createCanvas(): HTMLCanvasElement {
-    const canvas = this.#layer.ownerDocument.createElement('canvas');
-    canvas.style.cssText = `${FILLING}display:block;`;
+  #forget(): void {
+    this.#pictures?.stop();
+    this.#surface = null;
+    this.#painter = null;
+    this.#pictures = null;
+  }
+
+  #createCanvas(): BoardCanvas {
+    const canvas = this.#stage.addCanvas();
     watchCanvas(canvas, {
       onLost: () => {
         if (canvas !== this.#canvas) return;
-        this.#surface = null;
-        this.#painter = null;
+        this.#forget();
         this.status = 'restoring';
         this.#timer = setTimeout(() => {
-          this.#canvas.remove();
+          canvas.remove();
           this.#canvas = this.#createCanvas();
           this.#start();
         }, LONGEST_WAIT_FOR_CONTEXT);
@@ -95,13 +96,14 @@ export class Graphics {
         if (canvas === this.#canvas) this.#start();
       },
     });
-    this.#layer.append(canvas);
     return canvas;
   }
 
   #start(): void {
     clearTimeout(this.#timer);
-    this.#surface = this.hasText ? createSurface(this.#canvas, this.#pages) : null;
+    this.#forget();
+    this.#surface =
+      this.hasText && this.#canvas !== null ? createSurface(this.#canvas, this.#pages) : null;
     if (this.#surface === null) {
       this.status = 'unavailable';
     } else {
@@ -115,28 +117,23 @@ export class Graphics {
   #prepare(): void {
     const surface = this.#surface;
     if (surface === null || this.#measure === null) return;
-    const atlas = new TextAtlas(
-      this.#textCanvas,
-      this.#measure,
-      this.#pages,
-      (page, spot, source, size) => {
-        surface.putText(page, spot, source, size);
-      },
-    );
-    const document = this.#layer.ownerDocument;
-    const pictures = new Pictures(surface, {
+    const { canvas, picture } = this.#stage.letters;
+    const atlas = new TextAtlas(canvas, this.#measure, this.#pages, (page, spot, size) => {
+      surface.putText(page, spot, picture, size);
+    });
+    this.#pictures ??= new Pictures(surface, {
       loadMedia: this.#loadMedia,
-      drawEmoji: (emoji) => drawEmoji(document, emoji),
-      shrink: (source, width, height) => shrink(document, source, width, height),
+      drawEmoji: this.#stage.drawEmoji,
+      shrink: this.#stage.shrink,
       onArrival: () => {
         this.#onChange();
       },
     });
-    this.#painter = new Painter(surface, atlas, pictures);
+    this.#painter = new Painter(surface, atlas, this.#pictures);
   }
 }
 
-function pagesFor(window: Window | null): number {
+function pagesFor(window: Stage['window']): number {
   if (window === null) return 3;
   const { width, height } = window.screen;
   const pixels = width * height * window.devicePixelRatio ** 2;

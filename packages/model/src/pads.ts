@@ -1,5 +1,5 @@
-import { type Id } from './base.ts';
-import { type BoardObject, type ObjectOf } from './objects.ts';
+import type { Id } from './base.ts';
+import type { BoardObject, ObjectOf } from './objects.ts';
 
 type Pad = ObjectOf<'pad'>;
 

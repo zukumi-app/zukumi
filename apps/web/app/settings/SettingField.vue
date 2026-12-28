@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { settings, type PreferencesPatch, type SettingKey } from '@zukumi/model';
+import { settings, type PreferencesPatch, type SettingKey } from '@zukumi/model/service';
 import { languages } from '~~/i18n/languages';
-import type { TextKey } from '~/composables/useText';
 import type { SettingValues } from './setting-list';
 import ShortcutEditor from './ShortcutEditor.vue';
 import ToolChoice from './ToolChoice.vue';
@@ -17,6 +16,7 @@ const { name, preferences, showsLevel } = defineProps<{
 const emit = defineEmits<{ change: [patch: PreferencesPatch] }>();
 
 const text = useText();
+const textFor = useComposedText();
 const { locale } = useI18n();
 const id = useId();
 const definition = computed(() => settings[name]);
@@ -32,12 +32,18 @@ const options = computed<{ value: string; label: string }[]>(() => {
   return setting.values.map((value) => ({
     value,
     // Every choice has a text for each of its values, which a test checks.
-    label: text(`settings.${name}.options.${value}` as TextKey),
+    label: textFor(`settings.${name}.options.${value}`),
   }));
 });
 const chosen = computed(() =>
-  definition.value.control === 'language' ? locale.value : String(preferences[name]),
+  definition.value.control === 'language' ? locale.value : plainValue(),
 );
+
+/** Only settings with a list of their own hold more than one word, and those have no choices. */
+function plainValue(): string {
+  const value = preferences[name];
+  return typeof value === 'object' ? '' : String(value);
+}
 
 /** What the control returns is checked like everything that comes from outside. */
 function change(value: unknown): void {
@@ -46,9 +52,10 @@ function change(value: unknown): void {
 }
 
 function changeNumber(event: Event): void {
-  const field = event.target as HTMLInputElement;
+  const field = event.target;
+  if (!(field instanceof HTMLInputElement)) return;
   change(field.valueAsNumber);
-  field.value = String(preferences[name]);
+  field.value = plainValue();
 }
 </script>
 

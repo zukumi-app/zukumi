@@ -72,7 +72,7 @@ export function turnWheel(
   isZooming = false,
 ): Promise<void> {
   return page.evaluate(
-    ([x, y, isZooming]) =>
+    ([x, y, zooms]) =>
       new Promise<void>((resolve) => {
         const canvas = document.querySelector('[role=application]');
         let left = 200;
@@ -82,7 +82,7 @@ export function turnWheel(
               deltaX: x,
               deltaY: y,
               // With Ctrl alone it would be two fingers on a trackpad, which zoom faster.
-              metaKey: isZooming,
+              metaKey: zooms,
               clientX: 960,
               clientY: 540,
               bubbles: true,

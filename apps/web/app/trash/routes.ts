@@ -1,4 +1,5 @@
-import { trashPageSchema, type Id, type TrashedBoard } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { trashPageSchema, type TrashedBoard } from '@zukumi/model/service';
 import { command, request } from '../api/request';
 import { collect, withCursor } from '../api/routes';
 

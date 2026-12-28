@@ -12,228 +12,226 @@ const withShift = { shift: true, adds: true };
 /** Ctrl, or Cmd on a Mac. */
 const withAddKey = { exact: true, adds: true };
 
-describe('select tool', () => {
-  it('with a click on an object should select it', () => {
-    const board = createBoard();
+it('with a click on an object should select it', () => {
+  const board = createBoard();
 
-    new TestPointer(board, select).click(onA);
+  new TestPointer(board, select).click(onA);
 
-    expect(board.selection).toEqual(['a']);
+  expect(board.selection).toEqual(['a']);
+});
+
+it('with a click on an empty place should select nothing', () => {
+  const board = createBoard({ selection: ['a'] });
+
+  new TestPointer(board, select).click(empty);
+
+  expect(board.selection).toEqual([]);
+});
+
+it('ZFL-04 AK2: with Shift and a click should extend the selection', () => {
+  const board = createBoard({ selection: ['a'] });
+
+  new TestPointer(board, select).click(onB, withShift);
+
+  expect(board.selection).toEqual(['a', 'b']);
+});
+
+it('ZFL-04 AK2: with Shift and a click on a selected object should take it out', () => {
+  const board = createBoard({ selection: ['a', 'b'] });
+
+  new TestPointer(board, select).click(onA, withShift);
+
+  expect(board.selection).toEqual(['b']);
+});
+
+it('ZFL-04 AK2: with Ctrl or Cmd and a click should extend the selection', () => {
+  const board = createBoard({ selection: ['a'] });
+
+  new TestPointer(board, select).click(onB, withAddKey);
+
+  expect(board.selection).toEqual(['a', 'b']);
+});
+
+it('with Ctrl or Cmd and a drag should move only the object below, as without a key', () => {
+  const pointer = new TestPointer(createBoard({ selection: ['a'] }), select);
+
+  pointer.down(onB, withAddKey).move({ x: 530, y: 200 }, withAddKey);
+
+  expect(pointer.last('lift')?.objects).toEqual(['b']);
+  expect(pointer.last('carry')?.by).toEqual({ x: 30, y: 0 });
+});
+
+it('with a click on the only selected object should select it again, now with the pointer', () => {
+  const pointer = new TestPointer(createBoard({ selection: ['a'] }), select);
+
+  pointer.click(onA);
+
+  expect(pointer.effects).toEqual([{ type: 'select', objects: ['a'] }]);
+});
+
+it('ZFL-04 AK2: with selecting several switched on should extend with every tap', () => {
+  const board = createBoard({ selection: ['a'], context: { multiSelect: true } });
+
+  new TestPointer(board, select, { device: 'touch' }).click(onB);
+
+  expect(board.selection).toEqual(['a', 'b']);
+});
+
+it('with a click on one of several selected objects should select only this one', () => {
+  const board = createBoard({ selection: ['a', 'b'] });
+
+  new TestPointer(board, select).click(onA);
+
+  expect(board.selection).toEqual(['a']);
+});
+
+describe('connectors that cover each other', () => {
+  /** Two of them lie at the same place, and "a" is on top. */
+  const covering = (selection: string[]) =>
+    createBoard({ selection, context: { onSameLine: () => ['a', 'under'] } });
+
+  it.each([
+    ['nothing', [], ['a']],
+    ['the upper one', ['a'], ['under']],
+    ['the lower one', ['under'], ['a']],
+    ['both', ['a', 'under'], ['a']],
+    ['something else', ['b'], ['a']],
+  ])(
+    'OBJ-04 AK12: with %s selected should choose the next one with a click',
+    (_, selection, chosen) => {
+      const board = covering(selection);
+
+      new TestPointer(board, select).click(onA);
+
+      expect(board.selection).toEqual(chosen);
+    },
+  );
+
+  it('OBJ-04 AK12: with a finger should choose the lower one with the second tap', () => {
+    const board = covering([]);
+
+    new TestPointer(board, select, { device: 'touch' }).click(onA).click(onA);
+
+    expect(board.selection).toEqual(['under']);
   });
 
-  it('with a click on an empty place should select nothing', () => {
-    const board = createBoard({ selection: ['a'] });
+  it('OBJ-04 AK12: with the lower one selected should drag, open and offer the menu for that one', () => {
+    const [dragging, opening, asking] = [
+      new TestPointer(covering(['under']), select),
+      new TestPointer(covering(['under']), select),
+      new TestPointer(covering(['under']), select, { button: 2 }),
+    ];
 
-    new TestPointer(board, select).click(empty);
+    dragging.down(onA).move({ x: 260, y: 200 });
+    opening.click(onA, { clicks: 2 });
+    asking.click(onA);
 
-    expect(board.selection).toEqual([]);
+    expect(dragging.last('lift')?.objects).toEqual(['under']);
+    expect(opening.last('write')?.object).toBe('under');
+    expect(asking.kinds).toEqual(['menu']);
   });
+});
 
-  it('ZFL-04 AK2: with Shift and a click should extend the selection', () => {
-    const board = createBoard({ selection: ['a'] });
+it('OBJ-14 AK3: with a double click should open the text where it was clicked', () => {
+  const pointer = new TestPointer(createBoard(), select);
 
-    new TestPointer(board, select).click(onB, withShift);
+  pointer.click(onA).click(onA, { clicks: 2 });
 
-    expect(board.selection).toEqual(['a', 'b']);
-  });
+  expect(pointer.last('write')).toEqual({ type: 'write', object: 'a', at: onA });
+});
 
-  it('ZFL-04 AK2: with Shift and a click on a selected object should take it out', () => {
-    const board = createBoard({ selection: ['a', 'b'] });
+it('with a double click and without the right to edit should not open the text', () => {
+  const pointer = new TestPointer(createBoard({ context: { readOnly: true } }), select);
 
-    new TestPointer(board, select).click(onA, withShift);
+  pointer.click(onA).click(onA, { clicks: 2 });
 
-    expect(board.selection).toEqual(['b']);
-  });
+  expect(pointer.kinds).not.toContain('write');
+});
 
-  it('ZFL-04 AK2: with Ctrl or Cmd and a click should extend the selection', () => {
-    const board = createBoard({ selection: ['a'] });
+it('ZFL-04 AK1: with a marquee should select every object it touches', () => {
+  const board = createBoard();
 
-    new TestPointer(board, select).click(onB, withAddKey);
+  new TestPointer(board, select).down(empty).move({ x: 101, y: 101 }).up({ x: 101, y: 101 });
 
-    expect(board.selection).toEqual(['a', 'b']);
-  });
+  expect(board.selection).toEqual(['a']);
+});
 
-  it('with Ctrl or Cmd and a drag should move only the object below, as without a key', () => {
-    const pointer = new TestPointer(createBoard({ selection: ['a'] }), select);
+it('ZFL-04 AK2: with a marquee and Shift should keep what was selected', () => {
+  const board = createBoard({ selection: ['b'] });
 
-    pointer.down(onB, withAddKey).move({ x: 530, y: 200 }, withAddKey);
+  new TestPointer(board, select).down(empty, withShift).move(onA, withShift).up(onA, withShift);
 
-    expect(pointer.last('lift')?.objects).toEqual(['b']);
-    expect(pointer.last('carry')?.by).toEqual({ x: 30, y: 0 });
-  });
+  expect(board.selection).toEqual(['b', 'a']);
+});
 
-  it('with a click on the only selected object should select it again, now with the pointer', () => {
-    const pointer = new TestPointer(createBoard({ selection: ['a'] }), select);
+it('ZFL-04 AK2: with a marquee and Ctrl or Cmd should keep what was selected', () => {
+  const board = createBoard({ selection: ['b'] });
 
-    pointer.click(onA);
+  new TestPointer(board, select).down(empty, withAddKey).move({ x: 150, y: 150 }, withAddKey);
 
-    expect(pointer.effects).toEqual([{ type: 'select', objects: ['a'] }]);
-  });
+  expect(board.selection).toEqual(['b', 'a']);
+});
 
-  it('ZFL-04 AK2: with selecting several switched on should extend with every tap', () => {
-    const board = createBoard({ selection: ['a'], context: { multiSelect: true } });
+it('with Escape during a marquee should restore the selection', () => {
+  const board = createBoard();
+  const pointer = new TestPointer(board, select);
 
-    new TestPointer(board, select, { device: 'touch' }).click(onB);
+  pointer.down(empty).move(onA).escape();
 
-    expect(board.selection).toEqual(['a', 'b']);
-  });
+  expect(board.selection).toEqual([]);
+  expect(pointer.last('marquee')?.area).toBeNull();
+});
 
-  it('with a click on one of several selected objects should select only this one', () => {
-    const board = createBoard({ selection: ['a', 'b'] });
+it('ZFL-05 AK1: with a drag should take the object along at once', () => {
+  const pointer = new TestPointer(createBoard(), select);
 
-    new TestPointer(board, select).click(onA);
+  pointer.down(onA).move({ x: 230, y: 215 });
 
-    expect(board.selection).toEqual(['a']);
-  });
+  expect(pointer.last('lift')?.objects).toEqual(['a']);
+  expect(pointer.last('carry')?.by).toEqual({ x: 30, y: 15 });
+});
 
-  describe('connectors that cover each other', () => {
-    /** Two of them lie at the same place, and "a" is on top. */
-    const covering = (selection: string[]) =>
-      createBoard({ selection, context: { onSameLine: () => ['a', 'under'] } });
+it('with a movement below the threshold should not move anything', () => {
+  const pointer = new TestPointer(createBoard(), select);
 
-    it.each([
-      ['nothing', [], ['a']],
-      ['the upper one', ['a'], ['under']],
-      ['the lower one', ['under'], ['a']],
-      ['both', ['a', 'under'], ['a']],
-      ['something else', ['b'], ['a']],
-    ])(
-      'OBJ-04 AK12: with %s selected should choose the next one with a click',
-      (_, selection, chosen) => {
-        const board = covering(selection);
+  pointer.down(onA).move({ x: 203, y: 201 }).up({ x: 203, y: 201 });
 
-        new TestPointer(board, select).click(onA);
+  expect(pointer.kinds).not.toContain('lift');
+  expect(pointer.kinds).not.toContain('pan');
+});
 
-        expect(board.selection).toEqual(chosen);
-      },
-    );
+it('with several selected objects should move all of them', () => {
+  const pointer = new TestPointer(createBoard({ selection: ['a', 'b'] }), select);
 
-    it('OBJ-04 AK12: with a finger should choose the lower one with the second tap', () => {
-      const board = covering([]);
+  pointer.down(onA).move({ x: 300, y: 200 });
 
-      new TestPointer(board, select, { device: 'touch' }).click(onA).click(onA);
+  expect(pointer.last('lift')?.objects).toEqual(['a', 'b']);
+});
 
-      expect(board.selection).toEqual(['under']);
-    });
+it('with Shift during a drag should stay on one axis', () => {
+  const pointer = new TestPointer(createBoard(), select);
 
-    it('OBJ-04 AK12: with the lower one selected should drag, open and offer the menu for that one', () => {
-      const [dragging, opening, asking] = [
-        new TestPointer(covering(['under']), select),
-        new TestPointer(covering(['under']), select),
-        new TestPointer(covering(['under']), select, { button: 2 }),
-      ];
+  pointer.down(onA).move({ x: 230, y: 290 }, { shift: true });
 
-      dragging.down(onA).move({ x: 260, y: 200 });
-      opening.click(onA, { clicks: 2 });
-      asking.click(onA);
+  expect(pointer.last('carry')?.by).toEqual({ x: 0, y: 90 });
+});
 
-      expect(dragging.last('lift')?.objects).toEqual(['under']);
-      expect(opening.last('write')?.object).toBe('under');
-      expect(asking.kinds).toEqual(['menu']);
-    });
-  });
+it('with Escape during a drag should put the objects back', () => {
+  const pointer = new TestPointer(createBoard(), select);
 
-  it('OBJ-14 AK3: with a double click should open the text where it was clicked', () => {
-    const pointer = new TestPointer(createBoard(), select);
+  pointer.down(onA).move(onB).escape().up(onB);
 
-    pointer.click(onA).click(onA, { clicks: 2 });
+  expect(pointer.kinds.at(-1)).toBe('put_back');
+  expect(pointer.kinds).not.toContain('lay_down');
+});
 
-    expect(pointer.last('write')).toEqual({ type: 'write', object: 'a', at: onA });
-  });
+it('with a drag and without the right to edit should move the view', () => {
+  const pointer = new TestPointer(createBoard({ context: { readOnly: true } }), select);
 
-  it('with a double click and without the right to edit should not open the text', () => {
-    const pointer = new TestPointer(createBoard({ context: { readOnly: true } }), select);
+  pointer.down(onA).move(onB);
 
-    pointer.click(onA).click(onA, { clicks: 2 });
-
-    expect(pointer.kinds).not.toContain('write');
-  });
-
-  it('ZFL-04 AK1: with a marquee should select every object it touches', () => {
-    const board = createBoard();
-
-    new TestPointer(board, select).down(empty).move({ x: 101, y: 101 }).up({ x: 101, y: 101 });
-
-    expect(board.selection).toEqual(['a']);
-  });
-
-  it('ZFL-04 AK2: with a marquee and Shift should keep what was selected', () => {
-    const board = createBoard({ selection: ['b'] });
-
-    new TestPointer(board, select).down(empty, withShift).move(onA, withShift).up(onA, withShift);
-
-    expect(board.selection).toEqual(['b', 'a']);
-  });
-
-  it('ZFL-04 AK2: with a marquee and Ctrl or Cmd should keep what was selected', () => {
-    const board = createBoard({ selection: ['b'] });
-
-    new TestPointer(board, select).down(empty, withAddKey).move({ x: 150, y: 150 }, withAddKey);
-
-    expect(board.selection).toEqual(['b', 'a']);
-  });
-
-  it('with Escape during a marquee should restore the selection', () => {
-    const board = createBoard();
-    const pointer = new TestPointer(board, select);
-
-    pointer.down(empty).move(onA).escape();
-
-    expect(board.selection).toEqual([]);
-    expect(pointer.last('marquee')?.area).toBeNull();
-  });
-
-  it('ZFL-05 AK1: with a drag should take the object along at once', () => {
-    const pointer = new TestPointer(createBoard(), select);
-
-    pointer.down(onA).move({ x: 230, y: 215 });
-
-    expect(pointer.last('lift')?.objects).toEqual(['a']);
-    expect(pointer.last('carry')?.by).toEqual({ x: 30, y: 15 });
-  });
-
-  it('with a movement below the threshold should not move anything', () => {
-    const pointer = new TestPointer(createBoard(), select);
-
-    pointer.down(onA).move({ x: 203, y: 201 }).up({ x: 203, y: 201 });
-
-    expect(pointer.kinds).not.toContain('lift');
-    expect(pointer.kinds).not.toContain('pan');
-  });
-
-  it('with several selected objects should move all of them', () => {
-    const pointer = new TestPointer(createBoard({ selection: ['a', 'b'] }), select);
-
-    pointer.down(onA).move({ x: 300, y: 200 });
-
-    expect(pointer.last('lift')?.objects).toEqual(['a', 'b']);
-  });
-
-  it('with Shift during a drag should stay on one axis', () => {
-    const pointer = new TestPointer(createBoard(), select);
-
-    pointer.down(onA).move({ x: 230, y: 290 }, { shift: true });
-
-    expect(pointer.last('carry')?.by).toEqual({ x: 0, y: 90 });
-  });
-
-  it('with Escape during a drag should put the objects back', () => {
-    const pointer = new TestPointer(createBoard(), select);
-
-    pointer.down(onA).move(onB).escape().up(onB);
-
-    expect(pointer.kinds.at(-1)).toBe('put_back');
-    expect(pointer.kinds).not.toContain('lay_down');
-  });
-
-  it('with a drag and without the right to edit should move the view', () => {
-    const pointer = new TestPointer(createBoard({ context: { readOnly: true } }), select);
-
-    pointer.down(onA).move(onB);
-
-    expect(pointer.kinds).not.toContain('lift');
-    expect(pointer.last('pan')?.by).toEqual({ x: 300, y: 0 });
-  });
+  expect(pointer.kinds).not.toContain('lift');
+  expect(pointer.last('pan')?.by).toEqual({ x: 300, y: 0 });
 });
 
 describe('select tool with a finger', () => {
@@ -287,9 +285,11 @@ describe('select tool with a finger', () => {
 });
 
 describe('groups', () => {
-  const unitOf: ToolContext['unitOf'] = (object, selected) =>
+  const unitOf: ToolContext['unitOf'] = (object, selected) => {
     // The group counts as open while only a part of it is selected.
-    selected.size === 1 && object !== 'c' ? [object] : object === 'c' ? ['c'] : ['a', 'b'];
+    const standsAlone = object === 'c' || selected.size === 1;
+    return standsAlone ? [object] : ['a', 'b'];
+  };
   const context = { unitOf };
 
   it('ZFL-04 AK3: with a click on a member should select the whole group', () => {

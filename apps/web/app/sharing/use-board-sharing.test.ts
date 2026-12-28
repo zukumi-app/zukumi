@@ -1,30 +1,45 @@
-import type { BoardSharing } from '@zukumi/model';
+import type { BoardSharing } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/request';
-import { currentMe } from '../session/session';
+import { signedIn, somebody, personOf } from '../session/test-support';
 import { copyWhenReady } from './clipboard';
 import * as routes from './routes';
 import { useBoardSharing, type LinkPerson } from './use-board-sharing';
 
 vi.mock('./routes');
 vi.mock('./clipboard');
-vi.mock('../session/session', async () => {
-  const { shallowRef } = await import('vue');
-  return { currentMe: shallowRef() };
+vi.mock(import('../session/session'), async () => {
+  const { signedIn: currentMe } = await import('../session/test-support');
+  return { currentMe };
 });
 
 const board = '3f0c2f5e-8a53-4b0e-9d6f-0d5a4c1f7b11';
 const link = '8d3f6a44-6f0e-4a53-9f3b-0c5a7d1e2b90';
-const sharing = { links: [], people: [] } as unknown as BoardSharing;
+const sharing: BoardSharing = {
+  links: [],
+  people: [],
+  limits: { right: 'edit', days: 90 },
+};
 const choice = { right: 'view', expiresAt: '2026-12-30T12:00:00Z' } as const;
-const made = { id: link, state: 'active', ...choice };
-const listed = (more = {}) => ({ ...sharing, links: [{ ...made, ...more }] }) as BoardSharing;
+type ActiveLink = BoardSharing['links'][number];
+const made: ActiveLink = {
+  ...{ id: link, state: 'active', createdBy: personOf(), usedBy: 0 },
+  ...choice,
+};
+const listed = (more: Partial<ActiveLink> = {}): BoardSharing => ({
+  ...sharing,
+  links: [{ ...made, ...more }],
+});
 /** What the browser gets to copy, or the failure it waits for. */
 const lastCopied = () => vi.mocked(copyWhenReady).mock.lastCall?.[0];
-const guest = { person: { id: 'guest-1', name: 'Pia' }, link } as LinkPerson;
+const guest: LinkPerson = {
+  person: personOf({ id: 'guest-1', name: 'Pia' }),
+  right: 'view',
+  link,
+};
 
 function signIn(id: string): void {
-  (currentMe as { value: unknown }).value = { person: { id } };
+  signedIn.value = somebody(id);
 }
 
 beforeEach(() => {
@@ -32,7 +47,7 @@ beforeEach(() => {
   vi.stubGlobal('location', { origin: 'https://zukumi.test' });
   signIn('mira');
   vi.mocked(routes.loadSharing).mockResolvedValue(sharing);
-  vi.mocked(routes.createLink).mockResolvedValue({ link: made, token: 'secret' } as never);
+  vi.mocked(routes.createLink).mockResolvedValue({ link: made, token: 'secret' });
   vi.mocked(copyWhenReady).mockResolvedValue(true);
   return () => {
     vi.unstubAllGlobals();
@@ -58,14 +73,14 @@ it('ZUG-04 AK4: with the next change should no longer show the secret of the las
 });
 
 it('with a second click while the first still runs should not create two links', async () => {
-  vi.mocked(routes.createLink).mockReturnValue(new Promise(() => undefined));
-  const { create, isBusy } = useBoardSharing(board);
+  vi.mocked(routes.createLink).mockReturnValue(Promise.withResolvers<never>().promise);
+  const { create, isCopying } = useBoardSharing(board);
   void create(choice);
 
   const isDone = await create(choice);
 
   expect(isDone).toBe(false);
-  expect(isBusy.value).toBe(true);
+  expect(isCopying.value).toBe(true);
   await vi.waitFor(() => {
     expect(routes.createLink).toHaveBeenCalledOnce();
   });
@@ -82,24 +97,30 @@ it('ZUG-04 AK1: with the same choice again should copy the same link, also in an
   expect(fresh.value).toEqual({ address: 'https://zukumi.test/join#secret', isCopied: true });
 });
 
-it.each([
+type Choice = Parameters<ReturnType<typeof useBoardSharing>['create']>[0];
+const unsuitable: readonly (readonly [string, Partial<ActiveLink>, Choice])[] = [
   ['revoked meanwhile', { state: 'revoked' }, choice],
   ['replaced meanwhile', { state: 'replaced' }, choice],
   ['that allows something else now', { right: 'comment' }, choice],
   ['that ends much sooner', {}, { ...choice, expiresAt: '2026-12-30T13:01:00Z' }],
   ['that lasts longer than wanted', {}, { ...choice, expiresAt: '2026-12-30T11:59:00Z' }],
-])('ZUG-04: with a link %s should make a new one', async (_case, change, wanted) => {
-  const { create } = useBoardSharing(board);
-  await create(choice);
-  vi.mocked(routes.loadSharing).mockResolvedValue(listed(change));
+];
 
-  await create(wanted);
+it.each(unsuitable)(
+  'ZUG-04: with a link %s should make a new one',
+  async (_case, change, wanted) => {
+    const { create } = useBoardSharing(board);
+    await create(choice);
+    vi.mocked(routes.loadSharing).mockResolvedValue(listed(change));
 
-  expect(routes.createLink).toHaveBeenCalledTimes(2);
-});
+    await create(wanted);
+
+    expect(routes.createLink).toHaveBeenCalledTimes(2);
+  },
+);
 
 it('ZUG-04: with a link replaced should copy the new one again', async () => {
-  vi.mocked(routes.replaceLink).mockResolvedValue({ link: made, token: 'next' } as never);
+  vi.mocked(routes.replaceLink).mockResolvedValue({ link: made, token: 'next' });
   const { create, replace, fresh } = useBoardSharing(board);
   await replace(link);
   vi.mocked(routes.loadSharing).mockResolvedValue(listed());
@@ -136,7 +157,7 @@ it('ZUG-04: with a list that cannot be read should copy nothing and say why', as
 });
 
 it('ZUG-04 AK1: with the list still on its way should already have asked the browser to copy', () => {
-  vi.mocked(routes.loadSharing).mockReturnValue(new Promise(() => undefined));
+  vi.mocked(routes.loadSharing).mockReturnValue(Promise.withResolvers<never>().promise);
 
   void useBoardSharing(board).create(choice);
 
@@ -152,7 +173,49 @@ it('with a refusal should keep the reason and allow another attempt', async () =
 
   expect(isDone).toBe(false);
   expect(problem.value).toBe(error);
-  expect(isBusy.value).toBe(false);
+  expect(isBusy(link)).toBe(false);
+});
+
+it('ZUG-04 AK4: with one link being revoked should still let the person copy and revoke others', async () => {
+  const other = '1c7e4c1e-52a5-4c8f-8a55-7f6f3f6f9d10';
+  vi.mocked(routes.revokeLink).mockReturnValueOnce(Promise.withResolvers<never>().promise);
+  vi.mocked(routes.revokeLink).mockResolvedValue(undefined);
+  const { create, revoke, isBusy } = useBoardSharing(board);
+  void revoke(link);
+
+  const done = await Promise.all([revoke(link), revoke(other), create(choice)]);
+
+  expect(done).toEqual([false, true, true]);
+  expect([isBusy(link), isBusy(other)]).toEqual([true, false]);
+});
+
+it('ZUG-04 AK4: with a link revoked should show that before the list has been loaded again', async () => {
+  vi.mocked(routes.loadSharing).mockResolvedValueOnce(listed());
+  vi.mocked(routes.revokeLink).mockResolvedValue(undefined);
+  const { load, revoke, isBusy, sharing: loaded } = useBoardSharing(board);
+  await load();
+  vi.mocked(routes.loadSharing).mockReturnValue(Promise.withResolvers<never>().promise);
+
+  void revoke(link);
+
+  await vi.waitFor(() => {
+    expect(loaded.value?.links[0]?.state).toBe('revoked');
+  });
+  expect(isBusy(link)).toBe(false);
+});
+
+it('with an older answer arriving last should keep the newer list', async () => {
+  const older = Promise.withResolvers<BoardSharing>();
+  vi.mocked(routes.loadSharing).mockReturnValueOnce(older.promise);
+  vi.mocked(routes.loadSharing).mockResolvedValueOnce(listed({ state: 'revoked' }));
+  const { load, sharing: loaded } = useBoardSharing(board);
+  const first = load();
+  await load();
+
+  older.resolve(listed());
+  await first;
+
+  expect(loaded.value?.links[0]?.state).toBe('revoked');
 });
 
 it('ZUG-06 AK7: with a guest removed should name them, so that the dialog can warn', async () => {

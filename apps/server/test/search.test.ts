@@ -1,93 +1,26 @@
 import { randomUUID } from 'node:crypto';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { idIn } from './support/client.ts';
+import { accountOf } from './support/server.ts';
 import {
-  acceptedResult,
-  emptyTextField,
-  kinds,
-  orderBetween,
-  searchResultsSchema,
-  type Entry,
-  type Id,
-  type Operation,
-  type SearchResults,
-  type Transaction,
-} from '@zukumi/model';
-import { textUpdateFrom } from '@zukumi/model/text';
-import { sql } from 'kysely';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createClock } from '../src/clock.ts';
-import {
-  saveChanges,
-  saveSnapshot,
-  type SavedTransaction,
-} from '../src/document/document-store.ts';
-import { Documents } from '../src/document/documents.ts';
-import { indexMissing } from '../src/search/index-boards.ts';
-import { newNote, newText, richText, transaction } from './support/changes.ts';
-import type { Client } from './support/client.ts';
-import { accountOf, startServer, type TestServer } from './support/server.ts';
-import { firstComment, pathOf, reply, saying, somewhere, startThread } from './support/talk.ts';
+  server,
+  mira,
+  aylin,
+  emil,
+  lotte,
+  search,
+  found,
+  change,
+  writeNote,
+  gardenClub,
+  deletionOf,
+  prepare,
+  reset,
+} from './support/search.ts';
 
-let server: TestServer;
-/** Owner of the organization. */
-let mira: Client;
-let aylin: Client;
-let emil: Client;
-/** Guest of the organization. */
-let lotte: Client;
+beforeEach(prepare);
 
-beforeEach(async () => {
-  server = await startServer();
-  [mira, aylin, emil, lotte] = await Promise.all([
-    server.signIn('mira'),
-    server.signIn('aylin'),
-    server.signIn('emil'),
-    server.signIn('lotte'),
-  ]);
-});
-
-afterEach(async () => {
-  vi.useRealTimers();
-  await server.close();
-});
-
-function search(client: Client, text: string, cursor?: string): Promise<SearchResults> {
-  const query = new URLSearchParams({ text, ...(cursor !== undefined && { cursor }) });
-  return client.get(`/api/search?${query.toString()}`, searchResultsSchema);
-}
-
-/** Texts that were found, by the name of the board. */
-async function found(client: Client, text: string): Promise<Record<string, string[]>> {
-  const { boards } = await search(client, text);
-  return Object.fromEntries(
-    boards.map(({ board, hits }) => [board.name, hits.map((hit) => hit.text).toSorted()]),
-  );
-}
-
-/** Saves the transactions together. Stays on the board, because leaving it would take a snapshot. */
-async function change(board: Id, ...transactions: Transaction[]): Promise<void> {
-  const { copy } = await server.app.get(Documents).follow(board, () => undefined);
-  const results = await copy.submit(accountOf('aylin'), transactions);
-  if (results.some(({ status }) => status !== 'accepted')) throw new Error('A change was refused');
-}
-
-/** The search finds changes with it. An instance does it by itself. */
-async function takeSnapshot(board: Id): Promise<void> {
-  const { copy } = await server.app.get(Documents).follow(board, () => undefined);
-  await copy.saveSnapshot();
-}
-
-async function writeNote(board: Id, text: string): Promise<Id> {
-  const note = randomUUID();
-  await change(board, transaction(newNote(note), newText(note, text)));
-  await takeSnapshot(board);
-  return note;
-}
-
-const commentOn = (note: Id, text: string, board: Id) =>
-  startThread(aylin, board, saying(text), { type: 'object', object: note });
-
-const deletionOf = (object: Id): Transaction => transaction({ op: 'delete', object });
-const restorationOf = (object: Id): Transaction => transaction({ op: 'restore', object });
+afterEach(reset);
 
 it('SVE-02 AK1: with text on several boards should find it, grouped by board', async () => {
   const [spring, autumn] = [await aylin.createBoard('Spring'), await aylin.createBoard('Autumn')];
@@ -117,11 +50,7 @@ it.each([
 });
 
 it('SVE-02 AK1: with the name of a board, a team and a project should find all of them', async () => {
-  const { body } = await aylin.request('POST', '/api/teams', {
-    body: { name: 'Garden club', color: 'ocean', sign: 'leaf' },
-  });
-  const team = (body as { id: Id }).id;
-  await aylin.request('POST', `/api/teams/${team}/projects`, { body: { name: 'Garden 2027' } });
+  const team = await gardenClub();
   await aylin.createBoard('Our garden');
 
   const { boards, teams, projects } = await search(aylin, 'garden');
@@ -160,7 +89,7 @@ it('SVE-02: with more texts than are shown should say so, but not because of hid
     hits.length,
     hasMoreHits,
   ]);
-  expect(shown.toSorted()).toEqual([
+  expect(shown.toSorted((a, b) => (String(a) < String(b) ? -1 : 1))).toEqual([
     ['Few', 5, false],
     ['Many', 5, true],
   ]);
@@ -177,7 +106,7 @@ it('with a long text should only show the part around the match', async () => {
   const board = await aylin.createBoard('Plans');
   await writeNote(board, `${'before '.repeat(60)}needle${' behind'.repeat(60)}`);
 
-  const [text = ''] = (await found(aylin, 'needle')).Plans ?? [];
+  const [text = ''] = (await found(aylin, 'needle'))['Plans'] ?? [];
 
   expect(text).toMatch(/^….*needle.*…$/);
   expect(text.length).toBeLessThan(150);
@@ -193,11 +122,7 @@ it('SVE-02 AK1: with a board of somebody else should find nothing on it', async 
 });
 
 it('SVE-02 AK1: with teams and projects of others should find neither, not even for the administration', async () => {
-  const { body } = await aylin.request('POST', '/api/teams', {
-    body: { name: 'Garden club', color: 'ocean', sign: 'leaf' },
-  });
-  const team = (body as { id: Id }).id;
-  await aylin.request('POST', `/api/teams/${team}/projects`, { body: { name: 'Garden 2027' } });
+  await gardenClub();
 
   const results = await Promise.all([aylin, emil, mira].map((client) => search(client, 'garden')));
 
@@ -209,11 +134,7 @@ it('SVE-02 AK1: with teams and projects of others should find neither, not even 
 });
 
 it('SVE-02 AK1: with a guest of the organization should find the own team, but not its projects', async () => {
-  const { body } = await aylin.request('POST', '/api/teams', {
-    body: { name: 'Garden club', color: 'ocean', sign: 'leaf' },
-  });
-  const team = (body as { id: Id }).id;
-  await aylin.request('POST', `/api/teams/${team}/projects`, { body: { name: 'Garden 2027' } });
+  const team = await gardenClub();
   await aylin.request('PUT', `/api/teams/${team}/members/${accountOf('lotte')}`, {
     body: { role: 'guest' },
   });
@@ -236,7 +157,7 @@ it('SVE-02 AK1: with the right withdrawn should find nothing any more', async ()
 });
 
 it('ZUG-10 AK5: with a board that needs a reason should find it only after the reason', async () => {
-  const { body } = await aylin.request('POST', '/api/teams', {
+  const made = await aylin.request('POST', '/api/teams', {
     body: { name: 'Club', color: 'ocean', sign: 'leaf' },
   });
   const created = await aylin.request('POST', '/api/boards', {
@@ -244,10 +165,10 @@ it('ZUG-10 AK5: with a board that needs a reason should find it only after the r
     body: {
       name: 'Plans',
       language: 'en',
-      place: { type: 'team', team: (body as { id: Id }).id, project: null },
+      place: { type: 'team', team: idIn(made), project: null },
     },
   });
-  const board = (created.body as { id: Id }).id;
+  const board = idIn(created);
   await writeNote(board, 'Surprise party');
   const before = await found(mira, 'surprise');
 
@@ -267,245 +188,8 @@ it('with a board in the trash should not find it until it comes back', async () 
   expect([during, await found(aylin, 'surprise')]).toEqual([{}, { Plans: ['Surprise party'] }]);
 });
 
-it('with a note deleted should not find it from that moment on, without a new snapshot', async () => {
-  const board = await aylin.createBoard('Plans');
-  const note = await writeNote(board, 'Surprise party');
-  const before = await found(aylin, 'surprise');
-
-  await change(board, deletionOf(note));
-
-  expect([before, await found(aylin, 'surprise')]).toEqual([{ Plans: ['Surprise party'] }, {}]);
-});
-
-it('with an older snapshot written after a deletion should not bring the text back', async () => {
-  const board = await aylin.createBoard('Plans');
-  const note = randomUUID();
-  await change(board, transaction(newNote(note), newText(note, 'Surprise party')));
-  const { objects, ...older } = await server.app.get(Documents).open(board);
-  await change(board, deletionOf(note));
-  const state = { ...older, objects: new Map(objects.map((object) => [object.id, object])) };
-
-  await saveSnapshot(server.database, board, state, new Date());
-
-  expect(await found(aylin, 'surprise')).toEqual({});
-});
-
-// What comes back or stays
-
-it.each<[string, (board: Id, note: Id) => Promise<void>]>([
-  ['at once', (board, note) => change(board, deletionOf(note), restorationOf(note))],
-  [
-    'before the next snapshot',
-    async (board, note) => {
-      await change(board, deletionOf(note));
-      await change(board, restorationOf(note));
-    },
-  ],
-  [
-    'after a snapshot',
-    async (board, note) => {
-      await change(board, deletionOf(note));
-      await takeSnapshot(board);
-      await change(board, restorationOf(note));
-    },
-  ],
-])(
-  'SVE-02 AK1: with a deletion undone %s should find the note and its comment again',
-  async (_case, deleteAndUndo) => {
-    const board = await aylin.createBoard('Plans');
-    const note = await writeNote(board, 'Surprise party');
-    await commentOn(note, 'Surprise!', board);
-    const before = await found(aylin, 'surprise');
-
-    await deleteAndUndo(board, note);
-
-    await takeSnapshot(board);
-    expect(before).toEqual({ Plans: ['Surprise party', 'Surprise!'].toSorted() });
-    expect(await found(aylin, 'surprise')).toEqual(before);
-  },
-);
-
-it('SVE-02 AK1: with a row removed from a table should still find the others, whatever follows', async () => {
-  const board = await aylin.createBoard('Plans');
-  const [table, column, kept, removed] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
-  const row = (rank: string) => ({ rank, height: 48 });
-  const props = {
-    ...kinds.table.defaults(),
-    ...{ x: 0, y: 0, order: orderBetween(null, null) },
-    [`columns/${column}`]: { rank: 'V00000', width: 160 },
-    [`rows/${kept}`]: row('V00000'),
-    [`rows/${removed}`]: row('W00000'),
-  };
-  const field = emptyTextField(table);
-  const typed = (inRow: Id, text: string): Operation => ({
-    op: 'text',
-    object: table,
-    field: `cell/${inRow}/${column}`,
-    generation: field.generation,
-    update: textUpdateFrom(richText(text), field),
-  });
-  await change(
-    board,
-    transaction({ op: 'create', object: table, kind: 'table', props }),
-    transaction(typed(kept, 'Party tent'), typed(removed, 'Party hats')),
-  );
-  await takeSnapshot(board);
-  const before = await search(aylin, 'party hats');
-
-  await change(
-    board,
-    transaction({ op: 'set', object: table, props: { [`rows/${removed}`]: null } }),
-    transaction(newNote(randomUUID())),
-  );
-
-  await takeSnapshot(board);
-  expect(before.boards).toHaveLength(1);
-  expect((await search(aylin, 'party hats')).boards).toEqual([]);
-  expect(await found(aylin, 'party')).toEqual({ Plans: ['Party tent'] });
-});
-
-it('SVE-02 AK4: with somebody still on the board should find a new note within a minute', async () => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-  const own = await startServer({ databaseUrl: server.databaseUrl });
-  const board = await aylin.createBoard('Plans');
-  const { copy } = await own.app.get(Documents).follow(board, () => undefined);
-  const note = randomUUID();
-  await copy.submit(accountOf('aylin'), [transaction(newNote(note), newText(note, 'Surprise'))]);
-  const before = await found(aylin, 'surprise');
-
-  own.advanceTime(50_000);
-  vi.advanceTimersByTime(10_000);
-
-  await expect.poll(() => found(aylin, 'surprise')).toEqual({ Plans: ['Surprise'] });
-  await own.close();
-  expect(before).toEqual({});
-});
-
-// Comments
-
-it('SVE-02 AK1: with comments at a place and about a note should find them at once', async () => {
-  const board = await aylin.createBoard('Plans');
-  const note = await writeNote(board, '');
-  const thread = await commentOn(note, 'Surprise for Mira', board);
-
-  await reply(aylin, board, thread.id, saying('No surprise, please'));
-  await startThread(aylin, board, saying('Surprise here'), somewhere);
-
-  expect(await found(aylin, 'surprise')).toEqual({
-    Plans: ['No surprise, please', 'Surprise for Mira', 'Surprise here'],
-  });
-});
-
-it('SVE-02 AK1: with a comment changed should find only what it says now', async () => {
-  const board = await aylin.createBoard('Plans');
-  const thread = await startThread(aylin, board, saying('Surprise party'));
-
-  await aylin.request('PATCH', pathOf(board, thread, firstComment(thread)), {
-    body: { body: saying('Garden party') },
-  });
-
-  expect([await found(aylin, 'surprise'), await found(aylin, 'garden')]).toEqual([
-    {},
-    { Plans: ['Garden party'] },
-  ]);
-});
-
-it('SVE-02 AK1: with a comment deleted should find it only after it has been brought back', async () => {
-  const board = await aylin.createBoard('Plans');
-  const thread = await startThread(aylin, board, saying('Surprise party'));
-  const path = pathOf(board, thread, firstComment(thread));
-  await aylin.request('DELETE', path);
-  const during = await found(aylin, 'surprise');
-
-  await aylin.request('POST', `${path}/restore`);
-
-  expect([during, await found(aylin, 'surprise')]).toEqual([{}, { Plans: ['Surprise party'] }]);
-});
-
-it('SVE-02: with somebody mentioned should not find the comment by the name', async () => {
-  const board = await aylin.createBoard('Plans');
-  await startThread(aylin, board, saying('Please look, ', accountOf('aylin')));
-
-  expect([await found(aylin, 'torun'), await found(aylin, 'please look')]).toEqual([
-    {},
-    { Plans: ['Please look,'] },
-  ]);
-});
-
-// What leaves the document
-
-it('WRK-06: with a change that is shown later should not find it before', async () => {
-  const board = await aylin.createBoard('Plans');
-  const note = await writeNote(board, 'Harmless');
-  const documents = server.app.get(Documents);
-  const { copy } = await documents.follow(board, () => undefined);
-  const later = randomUUID();
-  const { objects } = await documents.open(board);
-  const example = objects.find(({ id }) => id === note);
-  if (example === undefined) throw new Error('The note is there');
-  await copy.change(async () => ({
-    operations: [{ op: 'put', object: { ...example, id: later, texts: hiddenText(example) } }],
-    shownAt: new Date(Date.now() + 60_000),
-    result: null,
-  }));
-
-  await copy.saveSnapshot();
-
-  expect(await found(aylin, 'revealed')).toEqual({});
-});
-
-function hiddenText(example: { texts: Record<string, unknown> }) {
-  const content = {
-    type: 'doc',
-    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Revealed later' }] }],
-  };
-  return { text: { ...(example.texts.text as object), content } } as never;
-}
-
-it('WRK-13: with an object that leaves the document without being deleted should find nothing', async () => {
-  const board = await aylin.createBoard('Plans');
-  const note = await writeNote(board, 'Surprise party');
-  await commentOn(note, 'Surprise!', board);
-  const before = await search(aylin, 'surprise');
-  const seq = (await server.app.get(Documents).standOf(board)).seq + 1;
-  const entry = { seq, transaction: randomUUID(), operations: [{ op: 'delete', object: note }] };
-  const hidden = {
-    seq,
-    saved: [{ entry, result: acceptedResult(entry as Entry, []) }] as SavedTransaction[],
-    restored: [],
-    // This is how hiding differs from deleting.
-    deleted: [],
-    removedTexts: new Map(),
-  };
-
-  await server.database
-    .transaction()
-    .execute((hiding) => saveChanges(hiding, board, hidden, new Date()));
-
-  expect(before.boards[0]?.hits).toHaveLength(2);
-  expect((await search(aylin, 'surprise')).boards).toEqual([]);
-});
-
-it('with a comment about a deleted note should not find the comment', async () => {
-  const board = await aylin.createBoard('Plans');
-  const note = await writeNote(board, 'A note');
-  const thread = await commentOn(note, 'Surprise', board);
-  const before = await search(aylin, 'surprise');
-
-  await change(board, deletionOf(note));
-
-  expect(before.boards[0]?.hits).toEqual([
-    { type: 'comment', target: firstComment(thread), text: 'Surprise' },
-  ]);
-  expect((await search(aylin, 'surprise')).boards).toEqual([]);
-});
-
 it('ZUG-06 AK2: with a guest of the organization in a team should find the team but no projects', async () => {
-  const { body } = await aylin.request('POST', '/api/teams', {
-    body: { name: 'Garden club', color: 'ocean', sign: 'leaf' },
-  });
-  const team = (body as { id: Id }).id;
-  await aylin.request('POST', `/api/teams/${team}/projects`, { body: { name: 'Garden 2027' } });
+  const team = await gardenClub();
   await aylin.request('PUT', `/api/teams/${team}/members/${accountOf('lotte')}`, {
     body: { role: 'guest' },
   });
@@ -544,130 +228,4 @@ it('B8: with 30 searches in a minute should refuse more', async () => {
   }
 
   expect([statuses.at(29), statuses.at(30)]).toEqual([200, 429]);
-});
-
-it('with boards from before the search should index everything on them once', async () => {
-  const board = await aylin.createBoard('Plans');
-  await writeNote(board, 'Surprise party');
-  await startThread(aylin, board, saying('Surprise!'));
-  await sql`delete from board_text`.execute(server.database);
-  await sql`update board_snapshot set indexed_seq = null`.execute(server.database);
-  const before = await found(aylin, 'surprise');
-
-  const first = await indexMissing(server.database, createClock());
-  const second = await indexMissing(server.database, createClock());
-
-  expect(before).toEqual({});
-  // The two boards of the demo are from before as well.
-  expect(first).toEqual({ names: 3, comments: 1, boards: 3 });
-  expect(second).toEqual({ names: 0, comments: 0, boards: 0 });
-  expect(await found(aylin, 'surprise')).toEqual({
-    Plans: ['Surprise party', 'Surprise!'].toSorted(),
-  });
-});
-
-it('SVE-02: with a snapshot of a server that does not know the search should catch up with the next one', async () => {
-  const board = await aylin.createBoard('Plans');
-  await writeNote(board, 'Surprise party');
-  await sql`delete from board_text where source = 'object'`.execute(server.database);
-  await sql`update board_snapshot set indexed_seq = null`.execute(server.database);
-
-  await writeNote(board, 'Surprise cake');
-
-  expect(await found(aylin, 'surprise')).toEqual({ Plans: ['Surprise cake', 'Surprise party'] });
-});
-
-// Servers that do not know the search, during an update
-
-/** What such a server does not do. */
-const forgetNotes = () => sql`delete from board_text_outdated`.execute(server.database);
-
-it('SVE-02: with a note deleted by an older server should not find it after the last run', async () => {
-  const board = await aylin.createBoard('Plans');
-  const note = await writeNote(board, 'Surprise party');
-  await change(board, deletionOf(note));
-  await forgetNotes();
-  const before = await found(aylin, 'surprise');
-
-  await indexMissing(server.database, createClock());
-
-  expect([before, await found(aylin, 'surprise')]).toEqual([{ Plans: ['Surprise party'] }, {}]);
-});
-
-it('SVE-02: with a note brought back by an older server should find it again', async () => {
-  const board = await aylin.createBoard('Plans');
-  const note = await writeNote(board, 'Surprise party');
-  await change(board, deletionOf(note));
-  await takeSnapshot(board);
-  await change(board, restorationOf(note));
-  await forgetNotes();
-
-  await indexMissing(server.database, createClock());
-
-  expect(await found(aylin, 'surprise')).toEqual({ Plans: ['Surprise party'] });
-});
-
-it('SVE-02: with a comment changed by an older server should only find what it says now', async () => {
-  const board = await aylin.createBoard('Plans');
-  await startThread(aylin, board, saying('Surprise party'));
-  await startThread(aylin, board, saying('Look, ', accountOf('aylin')));
-  await server.database
-    .updateTable('comment')
-    .set({ body: JSON.stringify(saying('Garden party')) })
-    .where(sql<string>`body::text`, 'like', '%Surprise%')
-    .execute();
-  const before = await found(aylin, 'surprise');
-
-  const { comments } = await indexMissing(server.database, createClock());
-
-  expect(before).toEqual({ Plans: ['Surprise party'] });
-  // The other comment is as it was, also where somebody is mentioned.
-  expect(comments).toBe(1);
-  expect(await found(aylin, 'surprise')).toEqual({});
-  expect(await found(aylin, 'garden')).toEqual({ Plans: ['Garden party'] });
-});
-
-it('SVE-02: with a comment deleted by an older server should find nothing, also without another run', async () => {
-  const board = await aylin.createBoard('Plans');
-  const hidden = await startThread(aylin, board, saying('Surprise party'));
-  await startThread(aylin, board, saying('Surprise cake'));
-  const before = await found(aylin, 'surprise');
-  await server.database
-    .updateTable('comment')
-    .set({ deleted_at: new Date(), deleted_by: accountOf('aylin') })
-    .where('id', '=', firstComment(hidden))
-    .execute();
-
-  const deleted = await found(aylin, 'surprise');
-
-  expect(before).toEqual({ Plans: ['Surprise cake', 'Surprise party'] });
-  expect(deleted).toEqual({ Plans: ['Surprise cake'] });
-});
-
-it('SVE-04 AK4: with a comment erased for good should leave no entry behind', async () => {
-  const board = await aylin.createBoard('Plans');
-  const erased = await startThread(aylin, board, saying('Surprise party'));
-  await startThread(aylin, board, saying('Surprise cake'));
-
-  await sql`delete from comment where id = ${firstComment(erased)}::uuid`.execute(server.database);
-
-  const { rows } = await sql<{ text: string }>`
-    select text from board_text where source = 'comment'
-  `.execute(server.database);
-  expect(rows).toEqual([{ text: 'Surprise cake' }]);
-  expect(await indexMissing(server.database, createClock())).toMatchObject({ comments: 0 });
-});
-
-it('SVE-02: with a board renamed by an older server should only find the new name', async () => {
-  const board = await aylin.createBoard('Old name');
-  await sql`update board set name = 'New title' where id = ${board}::uuid`.execute(server.database);
-
-  const { names } = await indexMissing(server.database, createClock());
-
-  // The two boards of the demo have no name in the index yet.
-  expect(names).toBe(3);
-  expect([await found(aylin, 'old name'), await found(aylin, 'new title')]).toEqual([
-    {},
-    { 'New title': ['New title'] },
-  ]);
 });

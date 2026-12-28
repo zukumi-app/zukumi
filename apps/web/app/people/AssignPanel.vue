@@ -1,15 +1,10 @@
 <script setup lang="ts">
-import {
-  type Id,
-  type PeopleOnBoard,
-  type PersonRef,
-  type Point,
-  type Assignable,
-} from '@zukumi/model';
+import type { Id, Point, Assignable } from '@zukumi/model';
+import type { PeopleOnBoard, PersonRef } from '@zukumi/model/service';
 import AppIcon from '~/look/AppIcon.vue';
 import { useRovingFocus } from '~/look/roving-focus';
 import { vTip } from '~/look/tip';
-import { isInCharge, isMixed, peopleToChoose, suggestedPeople } from './assigning';
+import { isInCharge, isMixed, peopleToChoose, suggestedPeople } from './changing-assignee';
 import PeopleFinder from './PeopleFinder.vue';
 import PersonFigure from './PersonFigure.vue';
 import { mostAtOnce, ownFirst } from './present';
@@ -128,7 +123,7 @@ function spokenName(person: PersonRef): string {
 
 <template>
   <UPopover
-    :open="true"
+    open
     :content="{
       align: 'start',
       side: 'bottom',

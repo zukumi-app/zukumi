@@ -7,7 +7,12 @@ const delayMs = 500;
 /** Time to move the pointer onto the tooltip, and for the next one to follow at once. */
 const graceMs = 200;
 
-const shown = shallowRef<{ element: Element; tip: Tip } | null>(null);
+interface Found {
+  readonly element: Element;
+  readonly tip: Tip;
+}
+
+const shown = shallowRef<Found | null>(null);
 const box = useTemplateRef<HTMLElement>('box');
 const place = shallowRef({ x: 0, y: 0 });
 const id = useId();
@@ -23,14 +28,18 @@ function close(): void {
   closedAt = performance.now();
 }
 
-async function open(found: { element: Element; tip: Tip }): Promise<void> {
+async function open(found: Found): Promise<void> {
   close();
   if (!found.element.isConnected) return;
   shown.value = found;
   await nextTick();
   if (box.value === null) return;
   // The name is known already, and something else may describe the element for good.
-  if (found.tip.keys?.length && !found.element.hasAttribute('aria-describedby')) {
+  if (
+    found.tip.keys !== undefined &&
+    found.tip.keys.length > 0 &&
+    !found.element.hasAttribute('aria-describedby')
+  ) {
     found.element.setAttribute('aria-describedby', id);
   }
   const page = { width: innerWidth, height: innerHeight };
@@ -45,27 +54,22 @@ async function open(found: { element: Element; tip: Tip }): Promise<void> {
 
 function onPointerover({ target, pointerType }: PointerEvent): void {
   if (pointerType === 'touch') return;
-  if (target instanceof Node && box.value?.contains(target) === true) {
-    clearTimeout(timer);
-    return;
-  }
-  const found = tipAt(target);
-  if (found !== null && found.element === shown.value?.element) {
-    clearTimeout(timer);
-    return;
-  }
   clearTimeout(timer);
-  if (found === null) {
-    if (shown.value !== null) timer = setTimeout(close, graceMs);
-    return;
-  }
+  if (target instanceof Node && box.value?.contains(target) === true) return;
+  const found = tipAt(target);
+  if (found !== null) openSoon(found);
+  else if (shown.value !== null) timer = setTimeout(close, graceMs);
+}
+
+function openSoon(found: Found): void {
+  if (found.element === shown.value?.element) return;
   const isNext = shown.value !== null || performance.now() - closedAt < graceMs;
   timer = setTimeout(() => void open(found), isNext ? 0 : delayMs);
 }
 
 function onFocusin({ target }: FocusEvent): void {
   const found = tipAt(target);
-  if (found === null || !found.element.matches(':focus-visible')) close();
+  if (found?.element.matches(':focus-visible') !== true) close();
   else void open(found);
 }
 

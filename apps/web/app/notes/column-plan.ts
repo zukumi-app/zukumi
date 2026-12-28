@@ -1,5 +1,6 @@
 import { tokens } from '@zukumi/design';
 import {
+  changedObject,
   emptyTextField,
   kinds,
   newObject,
@@ -10,8 +11,8 @@ import {
   type DocumentView,
   type Id,
   type ObjectOf,
-  type Operation,
   type Point,
+  type RichText,
 } from '@zukumi/model';
 
 export type Note = ObjectOf<'note'>;
@@ -26,10 +27,17 @@ export interface TitledColumn {
   readonly notes: readonly Note[];
 }
 
+/** Another place for an object, or another height for a frame. */
+interface PlannedMove {
+  readonly op: 'set';
+  readonly object: Id;
+  readonly props: Readonly<{ x?: number; y?: number; parent?: Id | null; height?: number }>;
+}
+
 /** Changes that first show as a preview. Titles become texts when they are saved. */
 export interface ArrangementPlan {
   readonly frames: readonly { readonly operation: CreateOperation; readonly title: string }[];
-  readonly moves: readonly Extract<Operation, { op: 'set' }>[];
+  readonly moves: readonly PlannedMove[];
 }
 
 const { gap } = tokens.boardObjects.series;
@@ -75,7 +83,7 @@ function frameHeight({ height }: Size, rows: number): number {
 export function columnPlan(
   columns: readonly TitledColumn[],
   corner: Point,
-  { view, newId }: { readonly view: DocumentView; newId(): Id },
+  { view, newId }: { readonly view: DocumentView; newId: () => Id },
 ): ArrangementPlan {
   const { cell, rows, widths } = layoutOf(columns);
   const { lowest, lastPosition } = edgesOf(view);
@@ -106,12 +114,14 @@ export function columnPlan(
   };
 }
 
-export function moveTo(
-  { id }: Note,
-  parent: Id,
-  { x, y }: Point,
-): Extract<Operation, { op: 'set' }> {
+export function moveTo({ id }: Note, parent: Id, { x, y }: Point): PlannedMove {
   return { op: 'set', object: id, props: { x, y, parent } };
+}
+
+function moved(object: BoardObject, { height, ...place }: PlannedMove['props']): BoardObject {
+  const placed = changedObject(object, place);
+  if (placed.kind !== 'frame' || height === undefined) return placed;
+  return changedObject(placed, { height });
 }
 
 /** Everything the plan changes, as it will look. */
@@ -125,20 +135,18 @@ export function previewOf({ frames, moves }: ArrangementPlan, view: DocumentView
     }),
     ...moves.flatMap(({ object, props }) => {
       const before = view.get(object);
-      return before === undefined
-        ? []
-        : [{ ...before, props: { ...before.props, ...props } } as BoardObject];
+      return before === undefined ? [] : [moved(before, props)];
     }),
   ];
 }
 
-export function titleText(title: string) {
+export function titleText(title: string): RichText {
   return {
-    type: 'doc' as const,
+    type: 'doc',
     content: [
       title === ''
-        ? { type: 'paragraph' as const }
-        : { type: 'paragraph' as const, content: [{ type: 'text' as const, text: title }] },
+        ? { type: 'paragraph' }
+        : { type: 'paragraph', content: [{ type: 'text', text: title }] },
     ],
   };
 }

@@ -1,10 +1,10 @@
-import { kinds, type BoardObject, type DocumentView, type Id } from '@zukumi/model';
+import { kinds, type BoardObject, type DocumentView, type Id, without } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
 import { blockSize, newNotes, type NoteSurroundings } from './new-notes';
 import { creationsOf, previewOf } from './new-texts';
 
-const { author: _author, ...defaults } = kinds.note.defaults();
+const defaults = without(kinds.note.defaults(), 'author');
 const template = { kind: 'note', props: { ...defaults, color: 'mint' } } as const;
 const rows = [
   ['Bread', 'Milk'],
@@ -70,7 +70,7 @@ it('NOT-06 AK1: with a preview should show the texts without saving anything', (
   const preview = previewOf(notes);
 
   expect(preview.map(({ id }) => id)).toEqual(notes.map(({ operation }) => operation.object));
-  expect(preview[2]?.texts.text?.content.content).toHaveLength(2);
+  expect(preview[2]?.texts['text']?.content.content).toHaveLength(2);
 });
 
 it('NOT-06 AK2: with the list confirmed should create all notes with their texts', () => {

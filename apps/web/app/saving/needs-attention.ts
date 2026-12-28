@@ -1,4 +1,4 @@
-import type { SessionState } from '~/connection/board-session';
+import type { SessionState } from '~/connection/session-contract';
 
 /** Whether there is something about saving that only the person can decide. */
 export function needsAttention({

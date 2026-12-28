@@ -1,11 +1,11 @@
+import type { Id } from '@zukumi/model';
 import {
   createdLinkSchema,
   type CreatedLink,
-  type Id,
   type LinkRight,
   type Problem,
   problemSchema,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { Client, type Answer } from './client.ts';
 
 export const dayMs = 24 * 60 * 60 * 1000;

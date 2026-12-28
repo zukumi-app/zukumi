@@ -1,3 +1,4 @@
+import type { Id, Role } from '@zukumi/model';
 import {
   accountsOutsideSchema,
   accountPageSchema,
@@ -10,7 +11,6 @@ import {
   type AuditEvent,
   type Belongings,
   type Handover,
-  type Id,
   type DeletionOrder,
   type OrderedDeletion,
   type Organization,
@@ -18,8 +18,7 @@ import {
   type OrganizationUsage,
   type Page,
   type RecordedAction,
-  type Role,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { command, request, requestFile } from '../api/request';
 import { collect, withCursor } from '../api/routes';
 
@@ -56,7 +55,7 @@ export function loadAccounts(onPage?: (accounts: AccountRow[]) => void): Promise
 }
 
 export function changeRole(account: Id, role: Role): Promise<void> {
-  return command(pathOf(account), { method: 'PATCH', body: { role } });
+  return command(pathOf(account), { method: 'PATCH', body: { role }, outlivesPage: true });
 }
 
 export function blockAccount(account: Id): Promise<void> {

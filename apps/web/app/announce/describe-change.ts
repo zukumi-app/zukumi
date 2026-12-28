@@ -69,27 +69,23 @@ export function shortText(object: BoardObject): string {
   return text.length <= longestQuote ? text : `${text.slice(0, longestQuote).trimEnd()}…`;
 }
 
+/** The same, or other words for an object that says nothing. */
+export function shortTextOr(object: BoardObject, otherwise: string): string {
+  const text = shortText(object);
+  return text === '' ? otherwise : text;
+}
+
 /** What an object says, also if it does not say it with a text of its own. */
 function wholeText(object: BoardObject): string {
-  switch (object.kind) {
-    case 'image':
-      return object.props.alternative;
-    case 'link_card':
-      return object.props.title || targetOf(object.props.url);
-    case 'sticker':
-      return emojiOf(object.props.emoji);
-    // None of them stands for the others.
-    case 'connector':
-      return fieldsOf(object)
-        .map((field) => textIn(object, field))
-        .join(', ');
-    default:
-      return (
-        fieldsOf(object)
-          .map((field) => textIn(object, field))
-          .find((text) => text !== '') ?? ''
-      );
+  if (object.kind === 'image') return object.props.alternative;
+  if (object.kind === 'sticker') return emojiOf(object.props.emoji);
+  if (object.kind === 'link_card') {
+    const { title, url } = object.props;
+    return title === '' ? targetOf(url) : title;
   }
+  const texts = fieldsOf(object).map((field) => textIn(object, field));
+  // No text of a connector stands for the others.
+  return object.kind === 'connector' ? texts.join(', ') : (texts.find((text) => text !== '') ?? '');
 }
 
 /** Text of the nearest object that has any. */
@@ -100,17 +96,23 @@ function neighbourText(
 ): string | null {
   const own = boundsOf(id);
   if (own === null) return null;
-  let nearest: { text: string; distance: number } | null = null;
-  for (const other of view.ids()) {
+  const others = [...view.ids()].flatMap((other) => {
     const object = other === id ? undefined : view.get(other);
     const bounds = object === undefined ? null : boundsOf(other);
-    if (object === undefined || bounds === null) continue;
-    const distance = Math.hypot(middle(bounds).x - middle(own).x, middle(bounds).y - middle(own).y);
+    return object === undefined || bounds === null
+      ? []
+      : [{ object, distance: distanceBetween(bounds, own) }];
+  });
+  for (const { object } of others.toSorted((a, b) => a.distance - b.distance)) {
     const text = shortText(object);
-    if (text !== '' && (nearest === null || distance < nearest.distance))
-      nearest = { text, distance };
+    if (text !== '') return text;
   }
-  return nearest?.text ?? null;
+  return null;
+}
+
+function distanceBetween(first: Rect, second: Rect): number {
+  const [from, to] = [middle(first), middle(second)];
+  return Math.hypot(from.x - to.x, from.y - to.y);
 }
 
 function middle({ x, y, width, height }: Rect): { x: number; y: number } {

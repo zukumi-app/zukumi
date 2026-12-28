@@ -33,7 +33,9 @@ function load(path: string, encoding: string): Promise<Transfer> {
       { headers: { cookie: mira.cookie, 'accept-encoding': encoding } },
       (response) => {
         let bytes = 0;
-        response.on('data', (chunk: Buffer) => (bytes += chunk.length));
+        response.on('data', (chunk: Buffer) => {
+          bytes += chunk.length;
+        });
         response.on('end', () => {
           resolve({ bytes, milliseconds: performance.now() - startedAt });
         });

@@ -1,5 +1,6 @@
 import type { BoardObject, DocumentView, Id, ObjectOf, Point, Rect } from '@zukumi/model';
-import type { Scene, SceneObject } from './scene.ts';
+import type { Scene } from './scene.ts';
+import type { SceneObject } from './scene-object.ts';
 
 /** What changes of the board are worked out from. */
 export type SceneView = Pick<
@@ -28,7 +29,7 @@ interface Kept {
 
 /** Objects that only this person sees. */
 export interface Apart {
-  has(object: Id): boolean;
+  has: (object: Id) => boolean;
   /** Whether new notes belong to them. */
   readonly takesNotes: boolean;
 }

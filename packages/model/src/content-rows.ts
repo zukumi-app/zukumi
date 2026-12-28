@@ -1,10 +1,10 @@
 import { isAssignable } from './assignable.ts';
-import { type Id } from './base.ts';
+import type { Id } from './base.ts';
 import { captionsOf } from './captions.ts';
 import { cellField, columnsOf, rowsOf } from './kinds/table.ts';
-import { type ObjectKind } from './kinds/index.ts';
+import type { ObjectKind } from './kinds/index.ts';
 import { acceptsField } from './object-changes.ts';
-import { type BoardObject } from './objects.ts';
+import type { BoardObject, ObjectOf } from './objects.ts';
 import { plainText } from './rich-text.ts';
 import { colorOf, type SearchColor } from './search.ts';
 import { labelNamesOf } from './label-names.ts';
@@ -30,7 +30,7 @@ export interface ContentRow {
 }
 
 export interface ContentFacts {
-  get(id: Id): BoardObject | undefined;
+  get: (id: Id) => BoardObject | undefined;
   /** Result of a vote that has ended. */
   readonly votes: ReadonlyMap<Id, number>;
 }
@@ -62,38 +62,39 @@ type Texts = Pick<ContentRow, 'text' | 'description'>;
 
 /** One for most objects, one for each cell of a table and each text on a connector. */
 function textsOf(object: BoardObject): Texts[] {
-  const written = (field: string): string => {
-    // Texts of a former kind are kept, but nobody sees them.
-    const content = acceptsField(object, field) ? object.texts[field]?.content : undefined;
-    return content === undefined ? '' : plainText(content).trim();
-  };
-  switch (object.kind) {
-    case 'table': {
-      const { props } = object;
-      return rowsOf(props).flatMap((row) =>
-        columnsOf(props).flatMap((column) => {
-          const text = written(cellField(row.id, column.id));
-          return text === '' ? [] : [{ text, description: '' }];
-        }),
-      );
-    }
-    case 'connector':
-      return captionsOf(object).map(({ field }) => ({ text: written(field), description: '' }));
-    case 'card':
-      return [{ text: written('text'), description: written('description') }];
-    case 'link_card': {
-      const { title, url } = object.props;
-      return [{ text: title.trim() === '' ? url : title, description: url }];
-    }
-    case 'image': {
-      const { alternative } = object.props;
-      return alternative.trim() === '' ? [] : [{ text: alternative, description: '' }];
-    }
-    default: {
-      const text = written('text');
-      return text === '' ? [] : [{ text, description: '' }];
-    }
+  const written = (field: string): string => writtenIn(object, field);
+  if (object.kind === 'table') return cellTexts(object, written);
+  if (object.kind === 'connector') {
+    return captionsOf(object).map(({ field }) => ({ text: written(field), description: '' }));
   }
+  if (object.kind === 'card') {
+    return [{ text: written('text'), description: written('description') }];
+  }
+  if (object.kind === 'link_card') {
+    const { title, url } = object.props;
+    return [{ text: title.trim() === '' ? url : title, description: url }];
+  }
+  if (object.kind === 'image') {
+    const { alternative } = object.props;
+    return alternative.trim() === '' ? [] : [{ text: alternative, description: '' }];
+  }
+  const text = written('text');
+  return text === '' ? [] : [{ text, description: '' }];
+}
+
+/** Texts of a former kind are kept, but nobody sees them. */
+function writtenIn(object: BoardObject, field: string): string {
+  const content = acceptsField(object, field) ? object.texts[field]?.content : undefined;
+  return content === undefined ? '' : plainText(content).trim();
+}
+
+function cellTexts({ props }: ObjectOf<'table'>, written: (field: string) => string): Texts[] {
+  return rowsOf(props).flatMap((row) =>
+    columnsOf(props).flatMap((column) => {
+      const text = written(cellField(row.id, column.id));
+      return text === '' ? [] : [{ text, description: '' }];
+    }),
+  );
 }
 
 /** The nearest one, also around a kanban board or a stack that holds the object. */
@@ -101,6 +102,6 @@ function frameAround({ props }: BoardObject, facts: ContentFacts): string {
   const holder = props.parent === null ? undefined : facts.get(props.parent);
   if (holder === undefined) return '';
   if (holder.kind !== 'frame') return frameAround(holder, facts);
-  const title = holder.texts.text?.content;
+  const title = holder.texts['text']?.content;
   return title === undefined ? '' : plainText(title).trim();
 }

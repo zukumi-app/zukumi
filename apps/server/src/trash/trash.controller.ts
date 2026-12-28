@@ -4,31 +4,34 @@ import {
   Delete,
   Get,
   HttpCode,
-  Inject,
   Param,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { isGuest, type Id } from '@zukumi/model';
 import {
   boardEraseSchema,
-  isGuest,
   type BoardErase,
-  type Id,
   type Page,
   type TrashedBoard,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { cursorSchema } from '../http/cursor.ts';
 import { ProblemException } from '../http/problem.ts';
 import { idPipe, SchemaPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { Trash } from './trash.ts';
+import { Inject } from '../inject.ts';
 
 @Controller('api')
 @UseGuards(SessionGuard)
 export class TrashController {
-  constructor(@Inject(Trash) private readonly trash: Trash) {}
+  private readonly trash: Trash;
+
+  constructor(@Inject(Trash) trash: Trash) {
+    this.trash = trash;
+  }
 
   /** Guests never have the full right, so there is nothing they could find here. */
   @Get('trash')

@@ -14,7 +14,7 @@ export interface TransactionGuard {
    * Called under the lock of the board, so nothing it reads can change before the entry is saved. It
    * must not ask for the contents of the board, because reading them waits for this change.
    */
-  load(board: Id, actors: readonly Id[], transaction: Database): Promise<BoardRules>;
+  load: (board: Id, actors: readonly Id[], transaction: Database) => Promise<BoardRules>;
 }
 
 export async function loadRules(

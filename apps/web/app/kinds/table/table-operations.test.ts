@@ -23,7 +23,7 @@ function table(rows = 3, columns = 2): Table {
     next += 1;
     return id(next);
   });
-  return boardObject('table', props) as unknown as Table;
+  return boardObject('table', props);
 }
 
 function applied(before: Table, operation: Operation | null): Table {

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { type Id } from './base.ts';
+import type { Id } from './base.ts';
 import { withProps } from './object-changes.ts';
 import { RemovedTexts } from './removed-texts.ts';
 import { emptyTextField, plainText, type TextField } from './rich-text.ts';

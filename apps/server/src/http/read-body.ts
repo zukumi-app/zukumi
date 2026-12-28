@@ -17,13 +17,14 @@ export async function readBody(
     late.reject(new ProblemException('unavailable'));
   }, milliseconds);
   // Destroying the body would close the connection before the answer is out.
-  const parts = body.iterator({ destroyOnReturn: false }) as AsyncIterator<Buffer, undefined>;
+  const parts: AsyncIterator<unknown, unknown> = body.iterator({ destroyOnReturn: false });
   const chunks: Buffer[] = [];
   let size = 0;
   try {
     for (;;) {
       const { done, value } = await Promise.race([parts.next(), late.promise]);
       if (done === true) return Buffer.concat(chunks);
+      if (!Buffer.isBuffer(value)) throw new ProblemException('invalid_request');
       size += value.length;
       if (size > bytes) throw new ProblemException('payload_too_large');
       chunks.push(value);

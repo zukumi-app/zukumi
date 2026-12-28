@@ -4,7 +4,7 @@ import { isSignedIn } from '../session/session';
 
 /** Every page needs a session unless it says otherwise. */
 export default defineNuxtRouteMiddleware(async (to) => {
-  if (to.meta.isPublic === true) return;
+  if (to.meta['isPublic'] === true) return;
   if (!isSignedIn.value) {
     try {
       await usePreferences().start();

@@ -3,7 +3,8 @@ import { failureCode } from '../api/request';
 import { loadDocument } from '../api/board-content';
 import { loadBoard, loadMe } from '../api/routes';
 import { loadEngineParts } from '../board/engine-parts';
-import { BoardSession, type SessionEvents } from './board-session';
+import { BoardSession } from './board-session';
+import type { SessionEvents } from './session-contract';
 import { openBrowserQueue } from './browser-queue';
 import type { FinalReason, OpenSocket } from './live-connection';
 import type { AskAgain } from '../loading/retry';
@@ -27,6 +28,10 @@ export async function openBoard(
   { board, person, right, clock, askAgain }: BoardAddress,
   events: SessionEvents,
 ): Promise<BoardSession> {
+  // At once, because the storage can take a while.
+  let early: Promise<BoardDocument> | null = loadWithParts(board);
+  // Whoever waits for it hears about a failure.
+  early.catch(() => undefined);
   const storage = await openBrowserQueue(person, board).catch(() => {
     events.storageFailed();
     return noStorage;
@@ -44,7 +49,11 @@ export async function openBoard(
       storage,
       hiddenStorage,
       openSocket: socketTo(`/api/boards/${board}/live`),
-      loadDocument: () => loadWithParts(board),
+      loadDocument: () => {
+        const document = early ?? loadWithParts(board);
+        early = null;
+        return document;
+      },
       loadHiding: () => import('../rounds/hidden-writing'),
       askAgain,
       explainRefusal: () => explainRefusal(board, person),

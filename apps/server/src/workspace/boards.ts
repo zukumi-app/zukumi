@@ -1,27 +1,26 @@
-import { Inject, Injectable } from '@nestjs/common';
-import {
-  idSchema,
-  isGuest,
-  limits,
-  type BoardCreate,
-  type BoardDates,
-  type BoardDetails,
-  type BoardPatch,
-  type BoardSummary,
-  type BoardVisit,
-  type FoundBoard,
-  type Id,
-  type Page,
-} from '@zukumi/model';
-import { sql } from 'kysely';
-import { z } from 'zod';
-import { BoardAccess, type CurrentRight } from '../access/board-access.ts';
+import { Injectable } from '@nestjs/common';
+import { isGuest, limits, type ExportRight, type Id } from '@zukumi/model';
+import type {
+  BoardCreate,
+  BoardDates,
+  BoardDetails,
+  BoardFilter,
+  BoardOrder,
+  BoardPatch,
+  BoardSummary,
+  BoardVisit,
+  FoundBoard,
+  Page,
+} from '@zukumi/model/service';
+import { sql, type RawBuilder, type SqlBool, type Updateable } from 'kysely';
+import { BoardAccess } from '../access/board-access.ts';
+import type { CurrentRight } from '../access/current-right.ts';
 import { othersWithAccess } from '../access/others-with-access.ts';
 import { AuditLog } from '../audit/audit-log.ts';
 import { Bus } from '../bus/bus.ts';
 import { PresentPeople } from '../bus/present-people.ts';
 import type { Clock } from '../clock.ts';
-import type { Database } from '../database/database.ts';
+import type { Database, DatabaseTransaction, Tables } from '../database/database.ts';
 import { recordEvent } from '../events/record-event.ts';
 import { forgetMarks } from '../object-info/record-marks.ts';
 import { decodeCursor, toPage } from '../http/cursor.ts';
@@ -31,18 +30,21 @@ import { boardsWith, setName, type WantedText } from '../search/board-texts.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { createdBoard, insertBoard } from './new-board.ts';
 import { known, placesOf } from './places.ts';
+import { needsOf } from '../needs.ts';
+import {
+  namePositionSchema,
+  visitPositionSchema,
+  byName,
+  isBehindName,
+  isBehindVisit,
+} from './board-order.ts';
 
-const positionSchema = z.object({
-  visitedAt: z.iso
-    .datetime()
-    .transform((time) => new Date(time))
-    .nullable(),
-  id: idSchema,
-});
-
-export interface BoardFilter {
+export interface WantedBoards {
   readonly team?: Id | undefined;
   readonly project?: Id | undefined;
+  readonly show?: BoardFilter | undefined;
+  /** By last visit if nothing is said. */
+  readonly sort?: BoardOrder | undefined;
   /** Boards that contain a text, without case and accents. */
   readonly contains?: WantedText | undefined;
 }
@@ -54,69 +56,85 @@ const discardTime = sql<Date | null>`
   end
 `;
 
+const shownBoards: Readonly<Record<BoardFilter, (reader: Id) => RawBuilder<SqlBool>>> = {
+  all: () => sql`true`,
+  favorites: () => sql`favorite.board_id is not null`,
+  own: (reader) => sql`board.owner_id = ${reader}`,
+  shared: (reader) => sql`board.owner_id <> ${reader}`,
+};
+
+/** Columns for what is part of the change. */
+function columnsFor(patch: BoardPatch): Updateable<Tables['board']> {
+  const { name, language, authorDisplay, exportRight } = patch;
+  const { allowsAssigning, recordsChanges, startView } = patch;
+  return {
+    ...(name !== undefined && { name }),
+    ...(language !== undefined && { language }),
+    ...(authorDisplay !== undefined && { author_display: authorDisplay }),
+    ...(exportRight !== undefined && { export_right: exportRight }),
+    ...(allowsAssigning !== undefined && { allows_assigning: allowsAssigning }),
+    ...(recordsChanges !== undefined && { records_changes: recordsChanges }),
+    ...(startView !== undefined && {
+      start_view: startView === null ? null : JSON.stringify(startView),
+    }),
+  };
+}
+
+interface Changed {
+  readonly board: Id;
+  readonly account: Id;
+  readonly before: { readonly name: string; readonly exportRight: ExportRight };
+}
+
+interface BoardsNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly bus: Bus;
+  readonly presentPeople: PresentPeople;
+  readonly auditLog: AuditLog;
+}
+
+export const boardsNeeds = needsOf<BoardsNeeds>('Boards', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  bus: Bus,
+  presentPeople: PresentPeople,
+  auditLog: AuditLog,
+});
+
 @Injectable()
 export class Boards {
-  constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Bus) private readonly bus: Bus,
-    @Inject(PresentPeople) private readonly presentPeople: PresentPeople,
-    @Inject(AuditLog) private readonly auditLog: AuditLog,
-  ) {}
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly bus: Bus;
+  private readonly presentPeople: PresentPeople;
+  private readonly auditLog: AuditLog;
 
-  /** Last visited first, boards without a visit at the end. */
+  constructor(
+    @boardsNeeds.injected
+    { database, clock, access, bus, presentPeople, auditLog }: BoardsNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.bus = bus;
+    this.presentPeople = presentPeople;
+    this.auditLog = auditLog;
+  }
+
+  /**
+   * By name, or last visited first with those without a visit at the end. A position belongs to one
+   * order, so the other one refuses it.
+   */
   async list(
     account: Id,
-    { team, project, contains }: BoardFilter,
+    wanted: WantedBoards,
     cursor: string | undefined,
   ): Promise<Page<BoardSummary>> {
-    const after = decodeCursor(positionSchema, cursor);
-    const rows = await this.database
-      .selectFrom('board')
-      .leftJoin('board_visit as visit', (join) =>
-        join.onRef('visit.board_id', '=', 'board.id').on('visit.account_id', '=', account),
-      )
-      .leftJoin('favorite', (join) =>
-        join.onRef('favorite.board_id', '=', 'board.id').on('favorite.account_id', '=', account),
-      )
-      .select([
-        'board.id',
-        'board.name',
-        'board.export_right as exportRight',
-        'favorite.board_id as favorite',
-        'visit.visited_at as visitedAt',
-        discardTime.as('discardAt'),
-        sql<boolean>`board.seq = 0`.as('isUntouched'),
-        othersWithAccess(account, this.clock.now()).as('sharedWith'),
-      ])
-      .where((builder) => this.access.isReadable(builder, account))
-      .$if(team !== undefined, (query) => query.where('board.team_id', '=', team ?? null))
-      .$if(project !== undefined, (query) => query.where('board.project_id', '=', project ?? null))
-      .$if(contains !== undefined, (query) =>
-        query.where(
-          'board.id',
-          'in',
-          boardsWith(this.database, contains ?? { folded: '', isNameOnly: true }),
-        ),
-      )
-      .$if(after !== null, (query) =>
-        query.where((builder) => {
-          const visitedAt = after?.visitedAt ?? null;
-          const laterId = builder('board.id', '>', after?.id ?? '');
-          if (visitedAt === null)
-            return builder.and([builder('visit.visited_at', 'is', null), laterId]);
-          return builder.or([
-            builder('visit.visited_at', '<', visitedAt),
-            builder.and([builder('visit.visited_at', '=', visitedAt), laterId]),
-            builder('visit.visited_at', 'is', null),
-          ]);
-        }),
-      )
-      .orderBy('visit.visited_at', (order) => order.desc().nullsLast())
-      .orderBy('board.id')
-      .limit(limits.itemsPerPage + 1)
-      .execute();
+    const rows = await this.rowsFor(account, wanted, cursor);
     const ids = rows.map(({ id }) => id);
     const [present, rights, places] = await Promise.all([
       this.presentPeople.on(ids),
@@ -140,8 +158,60 @@ export class Boards {
         isUntouched,
         present: present.get(id) ?? [],
       }),
-      ({ id, visitedAt }) => ({ id, visitedAt }),
+      ({ id, name, visitedAt }) => (wanted.sort === 'name' ? { id, name } : { id, visitedAt }),
     );
+  }
+
+  private async rowsFor(
+    account: Id,
+    { team, project, show = 'all', sort = 'visited', contains }: WantedBoards,
+    cursor: string | undefined,
+  ) {
+    const isByName = sort === 'name';
+    const isNext = isByName
+      ? isBehindName(decodeCursor(namePositionSchema, cursor))
+      : isBehindVisit(decodeCursor(visitPositionSchema, cursor));
+    return this.shownTo(account)
+      .where(shownBoards[show](account))
+      .$if(team !== undefined, (query) => query.where('board.team_id', '=', team ?? null))
+      .$if(project !== undefined, (query) => query.where('board.project_id', '=', project ?? null))
+      .$if(contains !== undefined, (query) =>
+        query.where(
+          'board.id',
+          'in',
+          boardsWith(this.database, contains ?? { folded: '', isNameOnly: true }),
+        ),
+      )
+      .where(isNext)
+      .$if(isByName, (query) => query.orderBy(byName))
+      .$if(!isByName, (query) =>
+        query.orderBy('visit.visited_at', (order) => order.desc().nullsLast()),
+      )
+      .orderBy('board.id')
+      .limit(limits.itemsPerPage + 1)
+      .execute();
+  }
+
+  private shownTo(account: Id) {
+    return this.database
+      .selectFrom('board')
+      .leftJoin('board_visit as visit', (join) =>
+        join.onRef('visit.board_id', '=', 'board.id').on('visit.account_id', '=', account),
+      )
+      .leftJoin('favorite', (join) =>
+        join.onRef('favorite.board_id', '=', 'board.id').on('favorite.account_id', '=', account),
+      )
+      .select([
+        'board.id',
+        'board.name',
+        'board.export_right as exportRight',
+        'favorite.board_id as favorite',
+        'visit.visited_at as visitedAt',
+        discardTime.as('discardAt'),
+        sql<boolean>`board.seq = 0`.as('isUntouched'),
+        othersWithAccess(account, this.clock.now()).as('sharedWith'),
+      ])
+      .where((builder) => this.access.isReadable(builder, account));
   }
 
   async create(session: Session, key: Id, board: BoardCreate): Promise<BoardDetails> {
@@ -149,7 +219,7 @@ export class Boards {
     const id =
       (await this.database
         .transaction()
-        .execute((transaction) => insertBoard(transaction, session, key, board))) ??
+        .execute((transaction) => insertBoard(transaction, session, { key, board }))) ??
       (await createdBoard(this.database, person.id, key));
     if (id === null) throw new ProblemException('not_found');
     return this.details(id, person.id);
@@ -256,58 +326,52 @@ export class Boards {
     knownVersion: number,
     patch: BoardPatch,
   ): Promise<BoardDetails> {
-    const { name, ...settings } = patch;
-    const { language, authorDisplay, exportRight, allowsAssigning, recordsChanges, startView } =
-      settings;
-    const action = Object.keys(settings).length === 0 ? 'change_board' : 'change_settings';
+    const isOnlyName = Object.keys(patch).every((setting) => setting === 'name');
+    const action = isOnlyName ? 'change_board' : 'change_settings';
     const changed = await this.access.change(board, account, action, async (transaction) => {
       await this.access.requireLasting(board, account, action, transaction);
-      const stored = await transaction
+      const before = await transaction
         .selectFrom('board')
         .select(['name', 'export_right as exportRight'])
         .where('id', '=', board)
         .executeTakeFirstOrThrow();
       const saved = await transaction
         .updateTable('board')
-        .set((builder) => ({
-          ...(name !== undefined && { name }),
-          ...(language !== undefined && { language }),
-          ...(authorDisplay !== undefined && { author_display: authorDisplay }),
-          ...(exportRight !== undefined && { export_right: exportRight }),
-          ...(allowsAssigning !== undefined && { allows_assigning: allowsAssigning }),
-          ...(recordsChanges !== undefined && { records_changes: recordsChanges }),
-          ...(startView !== undefined && {
-            start_view: startView === null ? null : JSON.stringify(startView),
-          }),
-          version: builder('version', '+', 1),
-        }))
+        .set((builder) => ({ ...columnsFor(patch), version: builder('version', '+', 1) }))
         .where('id', '=', board)
         .where('version', '=', knownVersion)
         .returning('version')
         .executeTakeFirst();
-      // Nobody can want to keep what the board does not show any more.
-      if (saved !== undefined && recordsChanges === false) await forgetMarks(transaction, board);
-      if (saved !== undefined && name !== undefined) {
-        await setName(transaction, board, name);
-        if (name !== stored.name) {
-          const origin = { by: account, at: this.clock.now() };
-          await recordEvent(transaction, board, { kind: 'renamed', name }, origin);
-        }
-      }
-      if (saved !== undefined && exportRight !== undefined && exportRight !== stored.exportRight) {
-        await this.auditLog.record(transaction, {
-          actor: account,
-          action: 'board.export_changed',
-          target: { type: 'board', id: board },
-          before: stored.exportRight,
-          after: exportRight,
-        });
-      }
+      if (saved !== undefined) await this.follow(transaction, { board, account, before }, patch);
       return saved;
     });
     if (changed === undefined) throw new ProblemException('version_mismatch');
     this.bus.tellBoard(board, { type: 'changed', version: changed.version });
     return this.details(board, account);
+  }
+
+  /** What else a change of the settings brings with it. */
+  private async follow(
+    transaction: DatabaseTransaction,
+    { board, account, before }: Changed,
+    { name, recordsChanges, exportRight }: BoardPatch,
+  ): Promise<void> {
+    // Nobody can want to keep what the board does not show any more.
+    if (recordsChanges === false) await forgetMarks(transaction, board);
+    if (name !== undefined) await setName(transaction, board, name);
+    if (name !== undefined && name !== before.name) {
+      const origin = { by: account, at: this.clock.now() };
+      await recordEvent(transaction, board, { kind: 'renamed', name }, origin);
+    }
+    if (exportRight !== undefined && exportRight !== before.exportRight) {
+      await this.auditLog.record(transaction, {
+        actor: account,
+        action: 'board.export_changed',
+        target: { type: 'board', id: board },
+        before: before.exportRight,
+        after: exportRight,
+      });
+    }
   }
 
   async mark(board: Id, account: Id): Promise<void> {

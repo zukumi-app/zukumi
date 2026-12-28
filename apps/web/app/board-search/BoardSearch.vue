@@ -26,7 +26,7 @@ const emit = defineEmits<{ close: []; ask: [query: SearchQuery]; offerUndo: [mes
 
 const text = useText();
 const problemText = useWorkshopProblemText();
-const panel = useTemplateRef<InstanceType<typeof SearchPanel>>('panel');
+const panel = useTemplateRef<{ focus: () => void }>('panel');
 
 const search = useBoardSearch({
   board: () => desk,

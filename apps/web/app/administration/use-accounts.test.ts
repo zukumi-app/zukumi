@@ -1,4 +1,4 @@
-import type { AccountRow } from '@zukumi/model';
+import type { AccountRow } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/request';
 import * as routes from './routes';
@@ -87,6 +87,19 @@ it('VWC-03 AK3: with another role given should show it', async () => {
   expect(rowsOf(accounts)).toEqual([{ ...jonas, role: 'admin' }, zoe]);
 });
 
+it('VWC-03 AK1, AK3: with an account blocked while its role is being saved should show both', async () => {
+  const accounts = await loaded();
+  const saved = Promise.withResolvers<undefined>();
+  vi.mocked(routes.changeRole).mockReturnValue(saved.promise);
+  const change = accounts.changeRole(jonas, 'admin');
+  await accounts.block(jonas);
+
+  saved.resolve(undefined);
+  await change;
+
+  expect(rowsOf(accounts)).toEqual([{ ...jonas, role: 'admin', state: 'blocked' }, zoe]);
+});
+
 it('VWC-03 AK1: with a block of long ago lifted should no longer ask for a decision', async () => {
   const blocked = account('1', 'Jonas', { state: 'blocked', isBlockedForLong: true });
   vi.mocked(routes.loadAccounts).mockResolvedValue([blocked]);
@@ -102,7 +115,7 @@ it('VWC-03 AK1: with the list being loaded again meanwhile should leave it to th
   const blocked = Promise.withResolvers<undefined>();
   vi.mocked(routes.blockAccount).mockReturnValue(blocked.promise);
   const block = accounts.block(jonas);
-  vi.mocked(routes.loadAccounts).mockReturnValue(new Promise(() => undefined));
+  vi.mocked(routes.loadAccounts).mockReturnValue(Promise.withResolvers<never>().promise);
   void accounts.load();
 
   blocked.resolve(undefined);

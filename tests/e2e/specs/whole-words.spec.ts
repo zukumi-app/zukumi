@@ -8,6 +8,7 @@ import {
 } from '../board-page.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { objectsIn } from '../answers.ts';
 
 const words = 'Bring two ladders';
 
@@ -34,12 +35,8 @@ const fromMenu = (name: string) => async (page: Page) => {
 /** Everything written on the board, as the server has saved it. */
 async function savedWords(page: Page, board: string): Promise<string[]> {
   const response = await page.request.get(`/api/boards/${board}/document`);
-  const { objects } = (await response.json()) as {
-    objects: {
-      texts: Record<string, { content: { content: { content?: { text: string }[] }[] } }>;
-    }[];
-  };
-  return objects.flatMap(({ texts }) =>
+  const objects = await objectsIn(response);
+  return objects.flatMap(({ texts = {} }) =>
     Object.values(texts).flatMap(({ content }) =>
       content.content.map((line) => (line.content ?? []).map(({ text }) => text).join('')),
     ),

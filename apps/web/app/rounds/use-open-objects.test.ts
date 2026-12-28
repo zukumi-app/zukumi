@@ -1,3 +1,4 @@
+import { runIn } from '~/board/test-support';
 import type { Tool } from '@zukumi/engine';
 import { effectScope, nextTick, shallowRef, type EffectScope } from 'vue';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -13,11 +14,11 @@ function inPhase(phase: RoundMoment['phase'], id = 'round'): RoundMoment {
 }
 
 function open(first: RoundMoment | null) {
-  const [moment, tool, tell] = [shallowRef(first), shallowRef<Tool>('select'), vi.fn()];
+  const [moment, tool, tell] = [shallowRef(first), shallowRef<Tool>('select'), vi.fn<() => void>()];
   scope = effectScope();
-  const { added } = scope.run(() =>
+  const { added } = runIn(scope, () =>
     useOpenObjects({ moment: () => moment.value, tool: () => tool.value, tell }),
-  ) as ReturnType<typeof useOpenObjects>;
+  );
   return { moment, tool, tell, added };
 }
 

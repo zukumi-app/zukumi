@@ -1,9 +1,9 @@
-import { type Id } from './base.ts';
+import type { Id } from './base.ts';
 import { paperColors, type PaperColor } from './colors.ts';
 import { foldText } from './fold-text.ts';
-import { type AuthorDisplay } from './http.ts';
+import type { AuthorDisplay } from './http.ts';
 import { labelNamesOf } from './label-names.ts';
-import { type ObjectOf } from './objects.ts';
+import type { ObjectOf } from './objects.ts';
 import { plainText } from './rich-text.ts';
 
 const sortKeys = ['color', 'label', 'person', 'votes', 'keyword'] as const;
@@ -113,7 +113,7 @@ function byKeyword(notes: readonly Note[], commonWords: ReadonlySet<string>): So
   const spelled = new Map<string, string>();
   const features = new Map<Id, string[]>();
   for (const { id, texts } of notes) {
-    const text = texts.text === undefined ? '' : plainText(texts.text.content);
+    const text = texts['text'] === undefined ? '' : plainText(texts['text'].content);
     const words = new Set<string>();
     for (const word of text.match(/[\p{L}\p{N}]+/gu) ?? []) {
       const { folded } = foldText(word);
@@ -145,9 +145,11 @@ function grouped(
         groups.set(feature, [...(groups.get(feature) ?? []), note]);
       }
     }
-    const [largest] = [...groups].toSorted(
-      ([a, some], [b, others]) => others.length - some.length || (a < b ? -1 : 1),
-    );
+    const [largest] = [...groups].toSorted(([a, some], [b, others]) => {
+      const bySize = others.length - some.length;
+      if (bySize !== 0) return bySize;
+      return a < b ? -1 : 1;
+    });
     if (largest === undefined || largest[1].length < smallest) break;
     const [feature, chosen] = largest;
     columns.push(...column(titleOf(feature), chosen));
@@ -170,7 +172,10 @@ export function dealEvenly<T>(
   return new Map(
     targets.map((target) => {
       const position = order.indexOf(target);
-      return [target, mixed.filter((_, index) => index % order.length === position)];
+      return [
+        target,
+        mixed.flatMap((note, index) => (index % order.length === position ? [note] : [])),
+      ];
     }),
   );
 }

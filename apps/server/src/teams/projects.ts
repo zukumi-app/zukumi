@@ -1,14 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
-import {
-  limits,
-  type Id,
-  type Project,
-  type ProjectAccess,
-  type ProjectChange,
-  type Right,
-  type TeamRole,
-} from '@zukumi/model';
+import { Injectable } from '@nestjs/common';
+import { limits, type Id, type Right, type TeamRole } from '@zukumi/model';
+import type { Project, ProjectAccess, ProjectChange } from '@zukumi/model/service';
 import { raiseAccessVersions } from '../access/access-versions.ts';
 import { requireAllowedDomain } from '../access/allowed-domains.ts';
 import { AuditLog } from '../audit/audit-log.ts';
@@ -19,15 +12,24 @@ import { accountRef } from '../identity/people.ts';
 import type { Session } from '../identity/sessions.ts';
 import { DATABASE } from '../tokens.ts';
 import { TeamChange, type TeamAction } from './team-change.ts';
+import { Inject } from '../inject.ts';
 
 /** Projects bundle boards of a team. There is only one level. */
 @Injectable()
 export class Projects {
+  private readonly database: Database;
+  private readonly changes: TeamChange;
+  private readonly audit: AuditLog;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(TeamChange) private readonly changes: TeamChange,
-    @Inject(AuditLog) private readonly audit: AuditLog,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(TeamChange) changes: TeamChange,
+    @Inject(AuditLog) audit: AuditLog,
+  ) {
+    this.database = database;
+    this.changes = changes;
+    this.audit = audit;
+  }
 
   async list(session: Session, team: Id): Promise<Project[]> {
     await this.changes.requireInsider(session, team);
@@ -102,33 +104,24 @@ export class Projects {
         .where('project_id', '=', project)
         .where('account_id', '=', account)
         .executeTakeFirst();
-      if (before === undefined && right === null) throw new ProblemException('not_found');
-      if (before?.right === right) return;
+      const known = before?.right ?? null;
+      if (known === null && right === null) throw new ProblemException('not_found');
+      if (known === right) return;
       if (right === null) {
-        if (before?.right === 'none') await requireAllowedDomain(transaction, account);
-        await transaction
-          .deleteFrom('project_access')
-          .where('project_id', '=', project)
-          .where('account_id', '=', account)
-          .execute();
+        if (known === 'none') await requireAllowedDomain(transaction, account);
+        await removeEntry(transaction, project, account);
       } else {
         const teamRole = await requireAccountWithoutRole(transaction, session, team, account);
-        const hadAccess = before === undefined ? teamRole === 'member' : before.right !== 'none';
+        const hadAccess = hasAccessBy(known, teamRole);
         if (right !== 'none' && !hadAccess) await requireAllowedDomain(transaction, account);
-        await transaction
-          .insertInto('project_access')
-          .values({ project_id: project, account_id: account, access_right: right })
-          .onConflict((conflict) =>
-            conflict.columns(['project_id', 'account_id']).doUpdateSet({ access_right: right }),
-          )
-          .execute();
+        await putEntry(transaction, project, account, right);
       }
       await raiseAccessVersions(transaction, (board) => board('project_id', '=', project));
       await this.audit.record(transaction, {
         actor: session.person.id,
         action: 'project.access_changed',
         target: { type: 'project', id: project },
-        before: { person: account, value: before?.right ?? null },
+        before: { person: account, value: known },
         after: { person: account, value: right },
       });
     });
@@ -194,4 +187,36 @@ async function requireAccountWithoutRole(
     throw new ProblemException('invalid_request');
   }
   return found.teamRole;
+}
+
+/** An own entry counts before the role in the team. */
+function hasAccessBy(entry: Right | null, teamRole: TeamRole | null): boolean {
+  return entry === null ? teamRole === 'member' : entry !== 'none';
+}
+
+async function removeEntry(
+  transaction: DatabaseTransaction,
+  project: Id,
+  account: Id,
+): Promise<void> {
+  await transaction
+    .deleteFrom('project_access')
+    .where('project_id', '=', project)
+    .where('account_id', '=', account)
+    .execute();
+}
+
+async function putEntry(
+  transaction: DatabaseTransaction,
+  project: Id,
+  account: Id,
+  right: Right,
+): Promise<void> {
+  await transaction
+    .insertInto('project_access')
+    .values({ project_id: project, account_id: account, access_right: right })
+    .onConflict((conflict) =>
+      conflict.columns(['project_id', 'account_id']).doUpdateSet({ access_right: right }),
+    )
+    .execute();
 }

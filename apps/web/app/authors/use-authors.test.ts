@@ -1,4 +1,5 @@
-import type { AuthorDisplay, BoardObject, Id, PersonRef } from '@zukumi/model';
+import type { BoardObject, Id } from '@zukumi/model';
+import type { AuthorDisplay, PersonRef } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
 import { boardObject } from '../board/test-support';
@@ -8,7 +9,7 @@ const person = (id: Id, name: string): PersonRef => ({ id, name, color: 'ocean',
 const note = (author: Id | null): BoardObject => boardObject('note', { author });
 
 const load = vi.fn<() => Promise<PersonRef[]>>();
-const failed = vi.fn();
+const failed = vi.fn<() => void>();
 
 beforeEach(() => {
   vi.resetAllMocks();

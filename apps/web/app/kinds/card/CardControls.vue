@@ -61,7 +61,7 @@ function addBelow(): void {
   if (place.value === null) return;
   const { kanban, column } = place.value;
   const added = crypto.randomUUID();
-  emit('add', [addCard(kanban, column, added, view, card.id)], added);
+  emit('add', [addCard(kanban, column, added, { view, after: card.id })], added);
 }
 
 function moveTo(column: Id): void {

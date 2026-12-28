@@ -57,7 +57,7 @@ onBeforeUnmount(() => {
       :label="text('access.ask')"
       @click="ask"
     />
-    <p role="status" class="empty:hidden">{{ isSent ? text('access.asked') : '' }}</p>
+    <p role="status" class="empty:sr-only">{{ isSent ? text('access.asked') : '' }}</p>
     <p v-if="problem" role="alert">{{ problemText(problem) }}</p>
   </div>
 </template>

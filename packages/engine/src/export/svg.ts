@@ -10,15 +10,25 @@ import type {
 } from '../kinds/draw-item.ts';
 import { inkWithin } from '../kinds/ink-name.ts';
 import { pathData, rounded } from '../kinds/paths.ts';
-import { markerLook } from '../render/marker-look.ts';
 import { createPalette, parseColor } from '../render/palette.ts';
 import { paperLook, sheetLook } from '../render/paper-look.ts';
 import { outlineOf } from '../strokes/outline.ts';
 import { checkPaths, type ListMarker, type StyledRun } from '../text/index.ts';
 import { BOARD_FONT } from '../text/measure.ts';
+import { Grounds } from './grounds.ts';
 import { baselineIn, dashesOf, type Look } from './look.ts';
 import { raisedSheet } from './raised-sheet.ts';
 import { spansOf } from './spans.ts';
+import {
+  type Attributes,
+  element,
+  escaped,
+  hexOf,
+  type Paint,
+  type PaintName,
+  transformOf,
+} from './svg-element.ts';
+import { isMarkerLine, markerElements } from './svg-markers.ts';
 
 export interface SvgOptions {
   /** The part of the board to show. */
@@ -30,16 +40,13 @@ export interface SvgOptions {
   readonly title: string | null;
   readonly language: Language;
   /** Address of a stored picture, null if it cannot be shown. */
-  pictureOf(media: Id): string | null;
+  pictureOf: (media: Id) => string | null;
   /** Whether the lower corners of notes stand off the board. Flat if not given. */
   readonly notePaper?: Look['notePaper'];
   /** Style sheet with the board font, for a file that has to bring it along. */
   readonly fonts?: string | null;
 }
 
-/** A colour of the drawings, or one that only paper needs. */
-type PaintName = ColorName | 'shadow-near' | 'note-edge-shade';
-type Attributes = Readonly<Record<string, string | number>>;
 type TextItem = Extract<DrawItem, { type: 'text' }>;
 type PathItem = Extract<DrawItem, { type: 'path' }>;
 type PaperItem = Extract<DrawItem, { type: 'paper' }>;
@@ -49,22 +56,13 @@ type EmojiItem = Extract<DrawItem, { type: 'emoji' }>;
 /** Size of the letter in relation to the square around an emoji. */
 const EMOJI_SHARE = 0.8;
 const SHADOW_LAYERS = paperLook.shadowStrength;
-/** Characters that XML does not allow, not even escaped. */
-const FORBIDDEN = /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/gu;
-const escapes: Readonly<Record<string, string>> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-};
-
 /** Draws objects as an SVG document with real text, from bottom to top. */
 export function toSvg(list: readonly DrawGroup[], options: SvgOptions): string {
   const { view, title, language, fonts = null } = options;
   const paint = painterFor(options.colors);
   const looks: Looks = {
     paint,
-    markers: markerLooks(options.colors),
+    colors: options.colors,
     pictureOf: (media) => options.pictureOf(media),
     isRaised: options.notePaper === 'raised',
     // Within a page the element around the picture decides what happens on a click.
@@ -88,7 +86,7 @@ export function toSvg(list: readonly DrawGroup[], options: SvgOptions): string {
       ...(title === null ? [] : [element('title', {}, [escaped(title)])]),
       ...(fonts === null ? [] : [element('style', {}, [escaped(fonts)])]),
       ...(options.background ? [element('rect', { ...view, ...paint('fill', 'canvas') })] : []),
-      ...list.map((group) => groupElement(group, looks)),
+      ...groupElements(list, looks),
     ],
   );
 }
@@ -96,78 +94,75 @@ export function toSvg(list: readonly DrawGroup[], options: SvgOptions): string {
 /** How drawings turn into elements in this document. */
 interface Looks {
   readonly paint: Paint;
-  readonly markers: readonly Attributes[];
+  readonly colors: SvgOptions['colors'];
   readonly pictureOf: SvgOptions['pictureOf'];
   readonly isRaised: boolean;
   readonly hasLinks: boolean;
 }
 
-type Paint = (property: 'fill' | 'stroke', name: PaintName) => Attributes;
-
 function painterFor(colors: SvgOptions['colors']): Paint {
   if (colors === 'css_variables') {
-    return (property, name) => ({ [property]: `var(--sr-color-${name})` });
+    return (property, name) => ({ [property]: `var(--zk-color-${name})` });
   }
   const palette = createPalette(colors);
+  const valueOf = (name: PaintName): string => {
+    if (name === 'shadow-near') return tokens.colors[colors].shadowNear;
+    return name === 'note-edge-shade' ? tokens.colors.note[colors].edgeShade : palette.css(name);
+  };
   return (property, name) => {
-    const [red, green, blue, alpha] = parseColor(
-      name === 'shadow-near'
-        ? tokens.colors[colors].shadowNear
-        : name === 'note-edge-shade'
-          ? tokens.colors.note[colors].edgeShade
-          : palette.css(name),
-    );
-    const digits = [red, green, blue].map((part) =>
-      Math.round(part * 255)
-        .toString(16)
-        .padStart(2, '0'),
-    );
-    const color = { [property]: `#${digits.join('')}` };
+    const [red, green, blue, alpha] = parseColor(valueOf(name));
+    const color = { [property]: hexOf([red, green, blue, 1]) };
     return alpha === 1 ? color : { ...color, [`${property}-opacity`]: alpha };
   };
 }
 
-/**
- * Attributes for each time a marker is drawn, so that it lets through what lies below. Within a page
- * its style sheet says how, because attributes with styles are not allowed there.
- */
-function markerLooks(colors: SvgOptions['colors']): readonly Attributes[] {
-  if (colors === 'css_variables') return [{ class: 'sr-marker' }, { class: 'sr-marker-shine' }];
-  const { darkening, shine } = markerLook[colors];
-  return [
-    { style: 'mix-blend-mode:darken', 'fill-opacity': darkening },
-    ...(shine === 0
-      ? []
-      : [{ style: `mix-blend-mode:lighten;filter:brightness(${String(shine)})` }]),
-  ];
+function groupElements(list: readonly DrawGroup[], looks: Looks): string[] {
+  const { colors, isRaised, paint } = looks;
+  // Within a page its style sheet says how, because attributes with styles are not allowed there.
+  if (colors === 'css_variables') return list.map((group) => groupElement(group, looks));
+  const palette = createPalette(colors);
+  const known = new Grounds(palette, isRaised);
+  return list.flatMap((group) => {
+    const others = group.items.filter((item) => !isMarkerLine(item));
+    const markers = group.items
+      .filter(isMarkerLine)
+      .flatMap((item) =>
+        markerElements(item, group, { palette, paint, below: known.below(group) }),
+      );
+    known.add(group);
+    const rest = others.length === 0 && markers.length > 0 ? [] : [{ ...group, items: others }];
+    return [...rest.map((each) => groupElement(each, looks)), ...markers];
+  });
 }
 
 function groupElement(group: DrawGroup, looks: Looks): string {
   const { matrix, opacity, items } = group;
-  const { paint } = looks;
   return element(
     'g',
     {
-      transform: `matrix(${matrix.map(rounded).join(' ')})`,
+      transform: transformOf(matrix),
       ...(opacity === 1 ? {} : { opacity }),
     },
-    items.flatMap((item) => {
-      switch (item.type) {
-        case 'path':
-          return pathElement(item, paint);
-        case 'paper':
-          return looks.isRaised ? raisedElements(item, group, paint) : paperElements(item, paint);
-        case 'ribbon':
-          return ribbonElements(item, looks);
-        case 'image':
-          return imageElement(item, looks);
-        case 'emoji':
-          return emojiElement(item);
-        case 'text':
-          return textElements(item, looks);
-      }
-    }),
+    items.flatMap((item) => itemElements(item, group, looks)),
   );
+}
+
+function itemElements(item: DrawItem, group: DrawGroup, looks: Looks): string | string[] {
+  const { paint } = looks;
+  switch (item.type) {
+    case 'path':
+      return pathElement(item, paint);
+    case 'paper':
+      return looks.isRaised ? raisedElements(item, group, paint) : paperElements(item, paint);
+    case 'ribbon':
+      return ribbonElements(item, paint);
+    case 'image':
+      return imageElement(item, looks);
+    case 'emoji':
+      return emojiElement(item);
+    case 'text':
+      return textElements(item, looks);
+  }
 }
 
 function pathElement({ path, fill, stroke, opacity = 1 }: PathItem, paint: Paint): string {
@@ -188,12 +183,10 @@ function pathElement({ path, fill, stroke, opacity = 1 }: PathItem, paint: Paint
 }
 
 /** The usual rule for filling, which fills an outline that crosses itself completely. */
-function ribbonElements(
-  { points, color, isMarker }: RibbonItem,
-  { paint, markers }: Looks,
-): string[] {
+function ribbonElements({ points, color, isMarker }: RibbonItem, paint: Paint): string[] {
   const shape = { d: pathData(outlineOf(points)), ...paint('fill', color) };
-  return (isMarker ? markers : [{}]).map((look) => element('path', { ...shape, ...look }));
+  if (!isMarker) return [element('path', shape)];
+  return ['zk-marker', 'zk-marker-shine'].map((name) => element('path', { ...shape, class: name }));
 }
 
 /** The inner document cuts off what cropping has hidden. */
@@ -403,19 +396,4 @@ function markerElement(
     'stroke-linejoin': 'round',
     ...look,
   });
-}
-
-/** The content has to be markup or escaped already. */
-function element(name: string, attributes: Attributes, content: readonly string[] = []): string {
-  const list = Object.entries(attributes).map(
-    ([key, value]) => ` ${key}="${typeof value === 'number' ? rounded(value) : escaped(value)}"`,
-  );
-  const start = `<${name}${list.join('')}`;
-  return content.length === 0 ? `${start}/>` : `${start}>${content.join('')}</${name}>`;
-}
-
-function escaped(text: string): string {
-  return text
-    .replace(FORBIDDEN, '')
-    .replace(/[&<>"]/g, (character) => escapes[character] ?? character);
 }

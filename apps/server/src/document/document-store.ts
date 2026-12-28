@@ -118,7 +118,10 @@ function complete(operation: EntryOperation): EntryOperation {
       return { ...operation, object: completeObject(operation.object) };
     case 'convert':
       return completeObject(operation);
-    default:
+    case 'arrange':
+    case 'delete':
+    case 'set':
+    case 'text':
       return operation;
   }
 }
@@ -269,7 +272,7 @@ export async function saveChanges(
   { seq, saved, restored, deleted, removedTexts }: BoardChanges,
   now: Date,
 ): Promise<void> {
-  await insertEntries(transaction, board, seq, saved, now);
+  await insertEntries(transaction, { board, seq, saved, now });
   if (restored.length > 0) {
     await transaction
       .deleteFrom('deleted_object')
@@ -293,10 +296,17 @@ export async function saveChanges(
  */
 async function insertEntries(
   transaction: Database,
-  board: Id,
-  seq: Seq,
-  saved: readonly SavedTransaction[],
-  now: Date,
+  {
+    board,
+    seq,
+    saved,
+    now,
+  }: {
+    readonly board: Id;
+    readonly seq: Seq;
+    readonly saved: readonly SavedTransaction[];
+    readonly now: Date;
+  },
 ): Promise<void> {
   const rows = saved.map(({ entry, result }) => ({ ...entry, overruled: result.overruled }));
   await sql`

@@ -1,11 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import {
-  can,
-  type ClientMessage,
-  type Id,
-  type ServerMessage,
-  type WorkshopState,
-} from '@zukumi/model';
+import { can, type ClientMessage, type Id, type ServerMessage } from '@zukumi/model';
+import type { WorkshopState } from '@zukumi/model/service';
 import type { BoardHint } from '../bus/hints.ts';
 import type { Clock } from '../clock.ts';
 import type { BoardNumbers } from '../document/documents.ts';
@@ -28,7 +23,12 @@ export interface WorkshopRoomContext {
   readonly moderation: Moderation;
   readonly workshops: Workshops;
   /** Runs something nobody waits for. */
-  inBackground(task: () => Promise<void>): void;
+  inBackground: (task: () => Promise<void>) => void;
+}
+
+interface SentProgress {
+  readonly message: VoteProgress;
+  readonly at: number;
 }
 
 /** Shows everybody on one board the same workshop. */
@@ -43,12 +43,15 @@ export class WorkshopRoom implements RoomExtension {
   private lane: Promise<void> = Promise.resolve();
   private queued: Promise<void> | null = null;
   private signOfLife: { readonly person: Id; readonly at: number } | null = null;
-  private progress: { readonly message: VoteProgress; readonly at: number } | null = null;
+  private progress: SentProgress | null = null;
 
-  constructor(
-    private readonly room: ExtendedRoom,
-    private readonly context: WorkshopRoomContext,
-  ) {}
+  private readonly room: ExtendedRoom;
+  private readonly context: WorkshopRoomContext;
+
+  constructor(room: ExtendedRoom, context: WorkshopRoomContext) {
+    this.room = room;
+    this.context = context;
+  }
 
   async greeted(connection: Connection): Promise<void> {
     if (this.known === null) await this.refresh();
@@ -68,26 +71,18 @@ export class WorkshopRoom implements RoomExtension {
   }
 
   hint(hint: BoardHint): void {
-    switch (hint.type) {
-      case 'workshop':
-        if (this.known !== null && hint.version <= this.known.state.version) return;
-        this.context.inBackground(() => this.refresh());
-        break;
-      case 'summoned': {
-        const { instance, ...message } = hint;
-        if (instance !== this.instance) this.room.broadcast(message);
-        break;
+    if (hint.type === 'workshop') {
+      if (this.known !== null && hint.version <= this.known.state.version) return;
+      this.context.inBackground(() => this.refresh());
+    } else if (hint.type === 'summoned') {
+      const { instance, ...message } = hint;
+      if (instance !== this.instance) this.room.broadcast(message);
+    } else if (hint.type === 'moderation_requested') {
+      for (const connection of this.connectionsOfModerator()) connection.send(hint);
+    } else if (hint.type === 'own_votes') {
+      for (const connection of this.connectionsOf(hint.person)) {
+        connection.send({ type: 'changed', area: 'own_votes' });
       }
-      case 'moderation_requested':
-        for (const connection of this.connectionsOfModerator()) connection.send(hint);
-        break;
-      case 'own_votes':
-        for (const connection of this.connectionsOf(hint.person)) {
-          connection.send({ type: 'changed', area: 'own_votes' });
-        }
-        break;
-      default:
-        break;
     }
   }
 
@@ -133,7 +128,7 @@ export class WorkshopRoom implements RoomExtension {
     this.known = await this.context.workshops.lookAt(this.room.board);
     const { state } = this.known;
     // Whoever comes now should not hear about a vote that has ended.
-    if (!this.isOpen(this.progress?.message.vote)) this.progress = null;
+    if (this.openVote()?.id !== this.progress?.message.vote) this.progress = null;
     // Whoever is greeted gets the first one.
     if (before !== null && !isSame(before.state, state)) {
       this.room.broadcast(this.messageWith(state));
@@ -141,8 +136,8 @@ export class WorkshopRoom implements RoomExtension {
   }
 
   private async reportModerator(now: number): Promise<void> {
-    const moderator = this.known?.state.moderator;
-    if (!moderator || this.connectionsOfModerator().length === 0) return;
+    const moderator = this.known?.state.moderator ?? null;
+    if (moderator === null || this.connectionsOfModerator().length === 0) return;
     const { person, isAway } = moderator;
     const last = this.signOfLife?.person === person.id ? this.signOfLife.at : -Infinity;
     if (!isAway && now - last < signOfLifeMs) return;
@@ -151,33 +146,45 @@ export class WorkshopRoom implements RoomExtension {
   }
 
   private async reportProgress(now: number): Promise<void> {
-    const vote = this.known?.state.vote;
-    if (vote?.result !== null) {
+    const vote = this.openVote();
+    if (vote === null) {
       this.progress = null;
       return;
     }
-    const last = this.progress?.message.vote === vote.id ? this.progress : null;
+    const last = this.progressOf(vote.id);
     if (last !== null && now - last.at < progressMs) return;
-    const present = this.room
-      .everyone()
-      .filter(({ label }) => vote.guestsMayVote || label !== 'guest')
-      .map(({ account }) => account);
-    const { done, total } = await this.context.ballots.progress(this.room.board, vote, present);
+    const { done, total } = await this.context.ballots.progress(
+      this.room.board,
+      vote,
+      this.voters(vote.guestsMayVote),
+    );
     // It may have ended meanwhile.
-    if (!this.isOpen(vote.id)) return;
+    if (this.openVote()?.id !== vote.id) return;
     const message = { type: 'vote_progress', vote: vote.id, done, total } as const;
     this.progress = { message, at: now };
-    if (done !== last?.message.done || total !== last.message.total) this.room.broadcast(message);
+    const isKnown = last?.message.done === done && last.message.total === total;
+    if (!isKnown) this.room.broadcast(message);
   }
 
-  private isOpen(id: Id | undefined): boolean {
-    const vote = this.known?.state.vote;
-    return vote?.result === null && vote.id === id;
+  private progressOf(vote: Id): SentProgress | null {
+    return this.progress?.message.vote === vote ? this.progress : null;
+  }
+
+  private voters(guestsMayVote: boolean): Id[] {
+    return this.room
+      .everyone()
+      .filter(({ label }) => guestsMayVote || label !== 'guest')
+      .map(({ account }) => account);
+  }
+
+  private openVote(): WorkshopState['vote'] {
+    const vote = this.known?.state.vote ?? null;
+    return vote?.result === null ? vote : null;
   }
 
   private connectionsOfModerator(): Connection[] {
-    const moderator = this.known?.state.moderator;
-    return moderator ? this.connectionsOf(moderator.person.id) : [];
+    const moderator = this.known?.state.moderator ?? null;
+    return moderator === null ? [] : this.connectionsOf(moderator.person.id);
   }
 
   private connectionsOf(person: Id): Connection[] {

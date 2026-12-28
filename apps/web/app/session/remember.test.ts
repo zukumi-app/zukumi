@@ -31,7 +31,12 @@ it.each([
       rememberSeenResult(full, 'vote');
     },
   ],
-  ['something behind "More"', () => suggestsLevel(false, full)],
+  [
+    'something behind "More"',
+    () => {
+      suggestsLevel(false, full);
+    },
+  ],
 ])('Q-05: with the storage of the browser full should not stop %s', (_case, act) => {
   expect(act).not.toThrow();
 });

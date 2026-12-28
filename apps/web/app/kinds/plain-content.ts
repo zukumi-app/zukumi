@@ -1,9 +1,9 @@
 import type { ObjectTemplate } from '@zukumi/engine';
-import { kinds, type CreatableKind, type StickerName } from '@zukumi/model';
+import { kinds, type StickerName } from '@zukumi/model';
 
 /** A new object that needs more than the usual values of its kind. */
 export interface NewContent {
-  readonly template: ObjectTemplate<CreatableKind>;
+  readonly template: ObjectTemplate;
   /** By field. */
   readonly texts: Readonly<Record<string, string>>;
   /** The least free space it is put on, for what grows while people write. */

@@ -101,17 +101,25 @@ export class PictureSource {
       const { signal } = this.#asking;
       try {
         const picture = await requestFile(picturePath(this.#board, media), signal);
-        // The person has left on the way, or the picture may have been hidden.
-        if (signal !== this.#asking.signal) signal.throwIfAborted();
-        if (!signal.aborted && this.#shown()?.has(media) !== false) this.#kept.put(media, picture);
+        this.#keep(media, picture, signal);
         return picture;
       } catch (error) {
         // The canvas never asks again for what has failed, so what was forgotten waits instead.
-        if (this.#isStopped || !(signal.aborted || isPassing(failureCode(error)))) throw error;
+        if (!this.#mayGoOn() || !(signal.aborted || isPassing(failureCode(error)))) throw error;
         await this.#pause();
-        if (this.#isStopped) throw error;
+        if (!this.#mayGoOn()) throw error;
       }
     }
+  }
+
+  #keep(media: Id, picture: Blob, signal: AbortSignal): void {
+    // The person has left on the way, or the picture may have been hidden.
+    if (signal !== this.#asking.signal) signal.throwIfAborted();
+    if (!signal.aborted && this.#shown()?.has(media) !== false) this.#kept.put(media, picture);
+  }
+
+  #mayGoOn(): boolean {
+    return !this.#isStopped;
   }
 
   #pause(): Promise<void> {

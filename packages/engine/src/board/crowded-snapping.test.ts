@@ -6,6 +6,7 @@ import { Hand } from './hand.ts';
 import { Previews } from './previews.ts';
 import { Neighbourhood } from './snapping.ts';
 import { Viewport } from './viewport.ts';
+import { range } from '../range.ts';
 
 /** Shows the board from -500, -300 to 500, 300. */
 function setUp(...objects: BoardObject[]) {
@@ -27,7 +28,7 @@ const moving = testObject('a', 'note', { x: -400, y: -250 });
 describe('neighbours on a full board', () => {
   it('ZFL-07 AK1: with a crowded board should line up with the closest objects only', () => {
     // The far note is in line and the lowest layer, but enough others are closer.
-    const crowd = Array.from({ length: 200 }, (_, index) =>
+    const crowd = range(200).map((index) =>
       testObject(`c${String(index)}`, 'note', {
         x: -150 + index * 0.01,
         y: -190,

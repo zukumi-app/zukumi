@@ -5,6 +5,7 @@ import {
   limits,
   orderBetween,
   paperColors,
+  without,
   type BaseProps,
   type CreateOperation,
   type Id,
@@ -40,9 +41,11 @@ const notesPerRow = 2;
 const columnGap = 60;
 const rows = { title: 0, introduction: 70, steps: 140, columnTitles: 290, notes: 340 } as const;
 
-const { author: _author, ...note } = kinds.note.defaults();
+const note = without(kinds.note.defaults(), 'author');
 const { width: noteWidth } = kinds.note.size({ ...kinds.note.defaults(), x: 0, y: 0, order: '' });
 const columnWidth = notesPerRow * noteWidth + gap;
+
+const stepLook = { height: 96, fill: 'mist', stroke: 'none' } as const;
 
 type Place = Pick<BaseProps, 'x' | 'y' | 'order'>;
 
@@ -61,12 +64,12 @@ export function demoSteps(content: DemoBoardContent, editor: string): DemoStep[]
     order = orderBetween(order, null);
     return { x, y, order };
   };
-  const heading = (text: string, place: Place, fontSize: number, width: number): DemoStep =>
+  const heading = (text: string, at: Place, fontSize: number, width: number): DemoStep =>
     write(editor, text, (object) => ({
       op: 'create',
       object,
       kind: 'text',
-      props: { ...kinds.text.defaults(), ...place, fontSize, width, sizing: 'fixed' },
+      props: { ...kinds.text.defaults(), ...at, fontSize, width, sizing: 'fixed' },
     }));
 
   return [
@@ -80,10 +83,8 @@ export function demoSteps(content: DemoBoardContent, editor: string): DemoStep[]
         props: {
           ...kinds.shape.defaults(),
           ...place(index * (stepWidth + gap), rows.steps),
+          ...stepLook,
           width: stepWidth,
-          height: 96,
-          fill: 'mist',
-          stroke: 'none',
         },
       })),
     ),

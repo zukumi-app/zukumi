@@ -1,6 +1,5 @@
 import type { Intent, WritingSession } from '@zukumi/engine';
 import { plainText, textOf, type BoardObject } from '@zukumi/model';
-import type { Desk } from '../board/desk';
 import {
   listenForObject,
   openStartField,
@@ -11,6 +10,7 @@ import {
 import { draftOf, type BegunText } from './begun-texts';
 import type { WritingHost } from './writing-desk';
 import { writingKey } from './writing-keys';
+import type { WritingBoard } from './writing-contract';
 
 export type WriteIntent = Extract<Intent, { type: 'write' }>;
 
@@ -31,13 +31,13 @@ export interface EarlyText extends Pick<Beginning, 'intent' | 'isInvitation' | '
 }
 
 export interface EarlyWritingPorts {
-  readonly engine: Desk['engine'];
+  readonly engine: WritingBoard['engine'];
   readonly parent: HTMLElement;
-  labelFor(object: BoardObject): string;
+  labelFor: (object: BoardObject) => string;
   /** The object the person is writing in, `null` for none. */
-  changed(object: BoardObject | null): void;
+  changed: (object: BoardObject | null) => void;
   /** An input method has finished. */
-  composed(): void;
+  composed: () => void;
 }
 
 /** Writing on a board whose full field is still loading. Nothing typed there is lost. */
@@ -198,5 +198,5 @@ export class EarlyWriting {
 }
 
 function hasText(typed: StartedText | null): boolean {
-  return typed === null || typed.text !== '' || typed.held.length > 0;
+  return typed?.text !== '' || typed.held.length > 0;
 }

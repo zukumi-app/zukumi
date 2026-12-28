@@ -6,8 +6,8 @@ export type KeptDrafts = ReadonlyMap<string, CommentDraft>;
 
 /** Where begun comments of one person on one board survive a reload of the page. */
 export interface DraftStorage {
-  read(): KeptDrafts;
-  write(drafts: KeptDrafts): void;
+  read: () => KeptDrafts;
+  write: (drafts: KeptDrafts) => void;
 }
 
 const draftsSchema = z.array(

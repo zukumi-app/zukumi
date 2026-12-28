@@ -1,4 +1,4 @@
-import type { WorkshopState } from '@zukumi/model';
+import type { WorkshopState } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, shallowRef, type ComputedRef, type EffectScope } from 'vue';
 import type { Moment } from './current-time';

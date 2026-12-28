@@ -14,7 +14,7 @@ function heldBack() {
 
 it('with two choices in a row should show both at once and send them one by one', async () => {
   const { sent, save } = heldBack();
-  const { waiting, choose } = useChoices(save, vi.fn());
+  const { waiting, choose } = useChoices(save, vi.fn<() => void>());
 
   const first = choose('mira', 'edit');
   const second = choose('jonas', 'view');
@@ -33,7 +33,7 @@ it('with two choices in a row should show both at once and send them one by one'
 
 it('with one of two choices refused should take back only that one', async () => {
   const { sent, save } = heldBack();
-  const failed = vi.fn();
+  const failed = vi.fn<() => void>();
   const { waiting, choose } = useChoices(save, failed);
   const first = choose('mira', 'edit');
   void choose('jonas', 'view');
@@ -48,9 +48,30 @@ it('with one of two choices refused should take back only that one', async () =>
   expect([waiting('mira'), waiting('jonas')]).toEqual([undefined, 'view']);
 });
 
+it('with two choices waiting should count as settled only once both are answered', async () => {
+  const { sent, save } = heldBack();
+  const { isWaiting, settled, choose } = useChoices(save, vi.fn<() => void>());
+  const first = choose('mira', 'edit');
+  const second = choose('jonas', 'view');
+  const isSettled = vi.fn();
+  const settling = settled().then(isSettled);
+  await vi.waitFor(() => {
+    expect(sent).toHaveLength(1);
+  });
+
+  sent[0]?.answer.reject(new Error('refused'));
+  await first;
+  const between = [isWaiting(), isSettled.mock.calls.length];
+  sent[1]?.answer.resolve(undefined);
+  await Promise.all([second, settling]);
+
+  expect(between).toEqual([true, 0]);
+  expect(isWaiting()).toBe(false);
+});
+
 it('with another choice for the same person should keep showing the later one', async () => {
   const { sent, save } = heldBack();
-  const { waiting, choose } = useChoices(save, vi.fn());
+  const { waiting, choose } = useChoices(save, vi.fn<() => void>());
   const first = choose('mira', 'edit');
   void choose('mira', 'view');
   await vi.waitFor(() => {

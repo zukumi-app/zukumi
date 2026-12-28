@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { type Id } from './base.ts';
+import type { Id } from './base.ts';
 import { contentRows, type ContentRow } from './content-rows.ts';
 import { cellField, columnsOf, rowsOf, tableOf } from './kinds/table.ts';
-import { type BoardObject } from './objects.ts';
+import { kinds } from './kinds/index.ts';
+import type { BoardObject } from './objects.ts';
 import { emptyTextField } from './rich-text.ts';
 import { alice, idSource, objectOf, richText, testId } from './test-support/factories.ts';
 
@@ -69,7 +70,9 @@ describe('columns', () => {
       done: true,
     });
   });
+});
 
+describe('columns', () => {
   it.each(['note', 'shape'] as const)(
     'SVE-07 AK1, OBJ-14 AK12: with a %s should name who takes care of it',
     (kind) => {
@@ -94,7 +97,9 @@ describe('columns', () => {
     if (table.kind !== 'table') throw new Error('This is a table.');
     const [first, second] = rowsOf(table.props);
     const [left, right] = columnsOf(table.props);
-    if (!first || !second || !left || !right) throw new Error('It has four cells.');
+    if (first === undefined || second === undefined || left === undefined || right === undefined) {
+      throw new Error('It has four cells.');
+    }
 
     const rows = rowsIn([
       written(table, {
@@ -126,9 +131,16 @@ it('NOT-07 AK4: with a note somebody has written should say nothing about the wr
 
 it('WRK-04 AK2: with the sheet of a hidden note should have nothing to tell', () => {
   // Only the server creates it, so it is made from a note here.
-  const sheet = { ...objectOf('note', a), kind: 'hidden_sheet', texts: {} } as unknown;
+  const { props, ...note } = objectOf('note', a);
+  const place = { x: props.x, y: props.y, order: props.order };
+  const sheet: BoardObject = {
+    ...note,
+    kind: 'hidden_sheet',
+    props: { ...kinds.hidden_sheet.defaults(), ...place },
+    texts: {},
+  };
 
-  expect(rowsIn([sheet as BoardObject])).toEqual([]);
+  expect(rowsIn([sheet])).toEqual([]);
 });
 
 it('OBJ-04 AK22: with several texts on a connector should give each a row, along the way', () => {

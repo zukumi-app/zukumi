@@ -6,7 +6,7 @@ import BarButton from '~/look/BarButton.vue';
 import BarPopover from '~/selection/BarPopover.vue';
 import type { ObjectAction } from '~/selection/object-action';
 
-/** Lines up, spreads and joins several objects. */
+/** Lines up and spreads several objects. */
 const { offered, side } = defineProps<{
   offered: ReadonlySet<ObjectAction>;
   side: 'top' | 'bottom';
@@ -19,7 +19,7 @@ const rows = [
   { name: 'align', commands: ['align_left', 'align_center', 'align_right'] },
   { name: 'alignVertically', commands: ['align_top', 'align_middle', 'align_bottom'] },
   { name: 'distribute', commands: ['distribute_x', 'distribute_y'] },
-  { name: 'together', commands: ['grid', 'stack', 'frame_selection', 'group', 'ungroup'] },
+  { name: 'together', commands: ['grid', 'stack', 'frame_selection'] },
 ] as const satisfies readonly { name: string; commands: readonly (CommandName & ObjectAction)[] }[];
 
 const shown = computed(() =>

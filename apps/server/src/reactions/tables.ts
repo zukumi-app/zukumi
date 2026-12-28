@@ -1,4 +1,5 @@
-import type { Id, ReactionEmoji } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { ReactionEmoji } from '@zukumi/model/service';
 
 export interface ReactionTables {
   /** One for each person and note. */

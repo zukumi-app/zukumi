@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { Id, Report } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { Report } from '@zukumi/model/service';
 import DialogFrame from '~/look/DialogFrame.vue';
 import { showNotice } from '~/notice/notices';
 import { useAttempt } from '~/workshop/use-attempt';

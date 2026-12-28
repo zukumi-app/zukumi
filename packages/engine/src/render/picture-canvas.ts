@@ -1,3 +1,4 @@
+import type { CanvasMaker } from './pencil.ts';
 import type { PictureSource } from './surface.ts';
 
 const EMOJI_SIDE = 256;
@@ -6,7 +7,7 @@ const EMOJI_MARGIN = 8;
 const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 
 /** As large as fits into the square, and exactly in its middle, whatever the font of the system. */
-export function drawEmoji(document: Document, emoji: string): PictureSource {
+export function drawEmoji(document: CanvasMaker, emoji: string): PictureSource {
   const { canvas, context } = createCanvas(document, EMOJI_SIDE, EMOJI_SIDE);
   const room = EMOJI_SIDE - 2 * EMOJI_MARGIN;
   context.font = `${String(room)}px ${EMOJI_FONT}`;
@@ -25,7 +26,7 @@ export function drawEmoji(document: Document, emoji: string): PictureSource {
 }
 
 export function shrink(
-  document: Document,
+  document: CanvasMaker,
   source: PictureSource,
   width: number,
   height: number,
@@ -37,7 +38,7 @@ export function shrink(
 }
 
 function createCanvas(
-  document: Document,
+  document: CanvasMaker,
   width: number,
   height: number,
 ): { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D } {

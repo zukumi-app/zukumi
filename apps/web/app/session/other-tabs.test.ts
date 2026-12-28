@@ -10,7 +10,7 @@ afterEach(() => {
 
 it('ZUG-03 AK1: with somebody signed out here should tell the other tabs and not this one', async () => {
   const { onLeftElsewhere, tellOtherTabs } = await import('./other-tabs');
-  const [here, there] = [vi.fn(), vi.fn()];
+  const [here, there] = [vi.fn<() => void>(), vi.fn()];
   const stop = onLeftElsewhere(here);
   const otherTab = new BroadcastChannel('zukumi-left');
   otherTab.addEventListener('message', ({ data }) => {
@@ -27,14 +27,14 @@ it('ZUG-03 AK1: with somebody signed out here should tell the other tabs and not
 });
 
 it('ZUG-03 AK1: with a browser that refuses to connect tabs should go on without', async () => {
-  const refuse = vi.fn(function refuse() {
+  const refuse = vi.fn(() => {
     throw new DOMException('Forbidden', 'SecurityError');
   });
   vi.stubGlobal('BroadcastChannel', refuse);
   const { onLeftElsewhere, tellOtherTabs } = await import('./other-tabs');
 
   const act = (): void => {
-    onLeftElsewhere(vi.fn())();
+    onLeftElsewhere(vi.fn<() => void>())();
     tellOtherTabs('pia');
   };
 
@@ -44,7 +44,7 @@ it('ZUG-03 AK1: with a browser that refuses to connect tabs should go on without
 
 it('ZUG-03 AK1: with a message that names nobody should wait for one that does', async () => {
   const { onLeftElsewhere } = await import('./other-tabs');
-  const listener = vi.fn();
+  const listener = vi.fn<() => void>();
   const stop = onLeftElsewhere(listener);
   const otherTab = new BroadcastChannel('zukumi-left');
 

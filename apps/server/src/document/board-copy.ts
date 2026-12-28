@@ -12,7 +12,7 @@ import {
   type Seq,
   type ServerOperation,
   type Stand,
-  type Transaction,
+  type SentTransaction,
   type TransactionResult,
   type TransactionRule,
 } from '@zukumi/model';
@@ -58,7 +58,7 @@ export interface CopyContext {
   readonly guards: readonly TransactionGuard[];
   readonly observers: readonly EntryObserver[];
   /** Tells the other instances about new entries. */
-  announce(seq: Seq): void;
+  announce: (seq: Seq) => void;
 }
 
 type EntryListener = (entries: readonly Entry[]) => void;
@@ -93,7 +93,7 @@ export type Decide<T> = (
 export interface BoardContents {
   readonly state: BoardState;
   /** Difference between an older stand and now. It never tells what happened in between. */
-  catchUp(stand: Stand): CatchUpMessage | { type: 'reload' };
+  catchUp: (stand: Stand) => CatchUpMessage | { type: 'reload' };
 }
 
 interface Written extends Pick<ServerDecision<unknown>, 'onSaved' | 'onShownHere'> {
@@ -125,11 +125,13 @@ export class BoardCopy {
   private readonly queue = new WriteQueue();
   private readonly listeners = new Set<EntryListener>();
 
-  constructor(
-    private readonly board: Id,
-    loaded: LoadedBoard,
-    private readonly context: CopyContext,
-  ) {
+  private readonly board: Id;
+  private readonly context: CopyContext;
+
+  constructor(board: Id, loaded: LoadedBoard, context: CopyContext) {
+    this.board = board;
+    this.context = context;
+
     this.state = loaded.state;
     this.deletedSeqs = new Map(loaded.deleted);
     this.forgottenSeq = loaded.forgottenSeq;
@@ -219,7 +221,7 @@ export class BoardCopy {
   }
 
   /** Writes at once if nobody writes. Otherwise everything that arrives meanwhile goes together. */
-  async submit(actor: Id, transactions: readonly Transaction[]): Promise<TransactionResult[]> {
+  async submit(actor: Id, transactions: readonly SentTransaction[]): Promise<TransactionResult[]> {
     const receivedAt = performance.now();
     if (this.queue.isEmpty) void this.enqueue(() => this.writeStep());
     const results = await this.queue.add(actor, transactions);
@@ -235,7 +237,7 @@ export class BoardCopy {
    * Answers people who may not write, without the lock that others need. What was saved while they
    * still had the right stays confirmed.
    */
-  async refuse(transactions: readonly Transaction[]): Promise<TransactionResult[]> {
+  async refuse(transactions: readonly SentTransaction[]): Promise<TransactionResult[]> {
     const { database, metrics } = this.context;
     const ids = transactions.map(({ id }) => id);
     const saved = await savedTransactions(database, this.board, ids);
@@ -354,32 +356,32 @@ export class BoardCopy {
   ): Promise<T> {
     const { database, clock, metrics, observers } = this.context;
     let lockedAt = 0;
-    const { missed, written, followUps } = await database
-      .transaction()
-      .execute(async (transaction) => {
-        const startedAt = performance.now();
-        const seq = await lockBoard(transaction, this.board);
-        lockedAt = performance.now();
-        metrics.lockWait.observe(lockedAt - startedAt);
+    const done = await database.transaction().execute(async (transaction) => {
+      const startedAt = performance.now();
+      const seq = await lockBoard(transaction, this.board);
+      lockedAt = performance.now();
+      metrics.lockWait.observe(lockedAt - startedAt);
 
-        const missed =
-          seq > this.state.seq ? await entriesAfter(transaction, this.board, this.state.seq) : [];
-        this.held.add(missed);
-        const before = followEntries(this.state, missed);
-        const written = await decide(before, transaction);
-        const followUps: AfterSaving[] = [];
-        if (written.changes.saved.length > 0) {
-          await saveChanges(transaction, this.board, written.changes, clock.now());
-          const entries = written.changes.saved.map(({ entry }) => entry);
-          const actors = written.actors ?? new Map<Seq, Id>();
-          for (const observer of observers) {
-            const followUp = await observer.saved(this.board, entries, before, transaction, actors);
-            if (followUp !== null) followUps.push(followUp);
-          }
+      const missed =
+        seq > this.state.seq ? await entriesAfter(transaction, this.board, this.state.seq) : [];
+      this.held.add(missed);
+      const before = followEntries(this.state, missed);
+      const written = await decide(before, transaction);
+      const followUps: AfterSaving[] = [];
+      if (written.changes.saved.length > 0) {
+        await saveChanges(transaction, this.board, written.changes, clock.now());
+        const entries = written.changes.saved.map(({ entry }) => entry);
+        const actors = written.actors ?? new Map<Seq, Id>();
+        const saved = { board: this.board, entries, before, actors };
+        for (const observer of observers) {
+          const followUp = await observer.saved(saved, transaction);
+          if (followUp !== null) followUps.push(followUp);
         }
-        return { missed, written, followUps };
-      });
+      }
+      return { missed, written, followUps };
+    });
     metrics.lockHeld.observe(performance.now() - lockedAt);
+    const { missed, written, followUps } = done;
     const { state, changes, onSaved, onShownHere } = written;
     onSaved?.();
     this.take(state, [...missed, ...changes.saved.map(({ entry }) => entry)]);

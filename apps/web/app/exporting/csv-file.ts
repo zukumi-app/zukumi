@@ -29,6 +29,24 @@ type Translate = (
     | `color.${Color}`,
 ) => string;
 
+type Cells = Readonly<Record<Column, (row: ContentRow) => string>>;
+
+/** One entry for each column. Whatever is not set stays empty. */
+function cellsWith(text: Translate, nameOf: (person: Id) => string): Cells {
+  return {
+    kind: ({ kind }) => text(`kind.${kind}`),
+    text: ({ text: words }) => words,
+    description: ({ description }) => description,
+    frame: ({ frame }) => frame,
+    color: ({ color }) => (color === null ? '' : text(`color.${color}`)),
+    labels: ({ labels }) => labels.join(', '),
+    votes: ({ votes }) => (votes === null ? '' : String(votes)),
+    assignee: ({ assignee }) => (assignee === null ? '' : nameOf(assignee)),
+    due: ({ due }) => due ?? '',
+    done: ({ done }) => (done === null ? '' : text(`exporting.done.${done ? 'yes' : 'no'}`)),
+  };
+}
+
 /**
  * What stands on the board as a table for other programs. Its names are in the language of the
  * person. Numbers and days always look the same: digits only, and YYYY-MM-DD.
@@ -40,28 +58,9 @@ export function csvFile(
   /** Empty for somebody whose name is not known any more. */
   nameOf: (person: Id) => string,
 ): string {
-  const cellOf = (row: ContentRow, column: Column): string => {
-    switch (column) {
-      case 'kind':
-        return text(`kind.${row.kind}`);
-      case 'color':
-        return row.color === null ? '' : text(`color.${row.color}`);
-      case 'labels':
-        return row.labels.join(', ');
-      case 'votes':
-        return row.votes === null ? '' : String(row.votes);
-      case 'assignee':
-        return row.assignee === null ? '' : nameOf(row.assignee);
-      case 'due':
-        return row.due ?? '';
-      case 'done':
-        return row.done === null ? '' : text(`exporting.done.${row.done ? 'yes' : 'no'}`);
-      default:
-        return row[column];
-    }
-  };
+  const cells = cellsWith(text, nameOf);
   return toCsv([
     columns.map((column) => text(`exporting.columns.${column}`)),
-    ...contentRows(objects, facts).map((row) => columns.map((column) => cellOf(row, column))),
+    ...contentRows(objects, facts).map((row) => columns.map((column) => cells[column](row))),
   ]);
 }

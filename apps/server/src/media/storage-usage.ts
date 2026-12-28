@@ -1,8 +1,9 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { Id } from '@zukumi/model';
 import { sql } from 'kysely';
 import type { Database } from '../database/database.ts';
 import { DATABASE } from '../tokens.ts';
+import { Inject } from '../inject.ts';
 
 export const mebibyte = 1024 * 1024;
 
@@ -14,7 +15,11 @@ export interface Storage {
 /** How much space pictures take, and how much the administration allows. */
 @Injectable()
 export class StorageUsage {
-  constructor(@Inject(DATABASE) private readonly database: Database) {}
+  private readonly database: Database;
+
+  constructor(@Inject(DATABASE) database: Database) {
+    this.database = database;
+  }
 
   async ofBoard(board: Id, database: Database = this.database): Promise<Storage> {
     const { used, limit } = await database
@@ -42,6 +47,9 @@ export class StorageUsage {
             union all
             select bytes from template_media join template on template.id = template_id
             where template.organization_id = organization.id
+            union all
+            select bytes from team_logo join team on team.id = team_id
+            where team.organization_id = organization.id
           ) as stored
         )`.as('used'),
         'organization.organization_megabytes as limit',

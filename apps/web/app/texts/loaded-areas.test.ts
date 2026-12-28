@@ -2,8 +2,8 @@ import { expect, it, vi } from 'vitest';
 import { LoadedAreas } from './loaded-areas';
 
 function setUp() {
-  const fetch = vi.fn(async (language: string, area: string) => ({ [area]: language }));
-  const add = vi.fn();
+  const fetch = vi.fn((language: string, area: string) => Promise.resolve({ [area]: language }));
+  const add = vi.fn<() => void>();
   return { fetch, add, areas: new LoadedAreas({ fetch, add }) };
 }
 

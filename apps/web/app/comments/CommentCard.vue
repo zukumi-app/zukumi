@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { CommentBody, Id, PersonRef, Point, Rect, Thread } from '@zukumi/model';
+import type { Id, Point, Rect } from '@zukumi/model';
+import type { CommentBody, PersonRef, Thread } from '@zukumi/model/service';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 import { bringIntoSight } from '~/look/bring-into-sight';
@@ -9,6 +10,7 @@ import type { CommentDraft } from './comment-draft';
 import CommentEntry from './CommentEntry.vue';
 import CommentField from './CommentField.vue';
 import { writtenIn } from './threads';
+import { newKey } from './use-drafts';
 import { useHeight } from './use-height';
 import type { Mentionable } from './use-mentionable';
 
@@ -25,7 +27,7 @@ const {
   mayWrite,
   mayDelete,
   isPaused,
-  isBusy,
+  isSending,
 } = defineProps<{
   /** `null` for a new one. */
   thread: Thread | null;
@@ -43,9 +45,9 @@ const {
   mayDelete: boolean;
   /** Nobody can write comments during a hidden round. */
   isPaused: boolean;
-  isBusy: boolean;
+  /** Whether the text of this draft is on its way. */
+  isSending: (draft: string) => boolean;
 }>();
-const draft = defineModel<CommentDraft>('draft', { required: true });
 const emit = defineEmits<{
   close: [];
   send: [body: CommentBody];
@@ -57,7 +59,7 @@ const emit = defineEmits<{
   copyLink: [];
   invite: [person: PersonRef];
 }>();
-
+const draft = defineModel<CommentDraft>('draft', { required: true });
 const width = 320;
 /** Further than this, a press on the canvas was meant to move the view. */
 const stillness = 5;
@@ -69,9 +71,10 @@ useReturnFocus(card);
 
 const comments = computed(() => (thread === null ? [] : writtenIn(thread)));
 const canWrite = computed(() => mayWrite && !isPaused);
-const title = computed(() =>
-  text(thread === null ? 'comments.new' : thread.isResolved ? 'comments.resolved' : 'comments.one'),
-);
+const title = computed(() => {
+  if (thread === null) return text('comments.new');
+  return text(thread.isResolved ? 'comments.resolved' : 'comments.one');
+});
 const place = computed(() => {
   const middle = { x: area.x + area.width / 2, y: area.y + area.height / 2 };
   const { x, y } = cardPlace(tip ?? middle, { width, height: height.value }, area);
@@ -125,7 +128,6 @@ onBeforeUnmount(() => {
           v-if="canWrite"
           :label="text(thread.isResolved ? 'comments.reopen' : 'comments.resolve')"
           :pressed="thread.isResolved"
-          :disabled="isBusy"
           @click="emit('resolve', !thread.isResolved)"
         >
           <AppIcon name="check" />
@@ -156,7 +158,7 @@ onBeforeUnmount(() => {
         :mentionable="mentionable"
         :may-write="canWrite"
         :may-delete="mayDelete && canWrite"
-        :is-busy="isBusy"
+        :is-busy="isSending(comment.id)"
         @update:change="emit('change', comment.id, $event)"
         @edit="emit('edit', comment.id, $event)"
         @remove="emit('remove', comment.id)"
@@ -174,7 +176,7 @@ onBeforeUnmount(() => {
       :label="text(thread ? 'comments.reply' : 'comments.write')"
       :action="text('comments.send')"
       :mentionable="mentionable"
-      :is-busy="isBusy"
+      :is-busy="isSending(thread?.id ?? newKey)"
       :starts-here="thread === null"
       @send="emit('send', $event)"
       @invite="emit('invite', $event)"
@@ -194,7 +196,7 @@ onBeforeUnmount(() => {
 @media (width < 520px) {
   .card {
     inline-size: auto;
-    inset: auto var(--sr-spacing-3) var(--sr-spacing-3);
+    inset: auto var(--zk-spacing-3) var(--zk-spacing-3);
     max-block-size: 60%;
   }
 }
@@ -202,9 +204,9 @@ onBeforeUnmount(() => {
 /* What people write and send would have no room beside the comments. */
 @media (width < 520px) and (height < 400px) {
   .card {
-    max-block-size: calc(100% - 2 * var(--sr-spacing-3));
+    max-block-size: calc(100% - 2 * var(--zk-spacing-3));
     overflow-y: auto;
-    scroll-padding: var(--sr-spacing-2);
+    scroll-padding: var(--zk-spacing-2);
   }
 
   .card > * {

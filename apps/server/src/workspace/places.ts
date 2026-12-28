@@ -1,7 +1,9 @@
-import { isGuest, type Id, type PersonRole, type Place } from '@zukumi/model';
+import { isGuest, type Id, type PersonRole } from '@zukumi/model';
+import type { Place } from '@zukumi/model/service';
 import type { Database } from '../database/database.ts';
 import { ProblemException } from '../http/problem.ts';
 import { accountRef } from '../identity/people.ts';
+import { chosenLook } from '../teams/team-look.ts';
 
 /**
  * Where boards are: with a person, or in a team and maybe in one of its projects. Guests, with an
@@ -17,6 +19,7 @@ export async function placesOf(
     .selectFrom('board')
     .leftJoin('account as owner', 'owner.id', 'board.owner_id')
     .leftJoin('team', 'team.id', 'board.team_id')
+    .leftJoin('team_logo as logo', 'logo.team_id', 'team.id')
     .leftJoin('project', 'project.id', 'board.project_id')
     // Missing for guests without an account.
     .leftJoin('account as reader', (join) => join.on('reader.id', '=', reader))
@@ -29,6 +32,8 @@ export async function placesOf(
       'team.name as teamName',
       'team.color as teamColor',
       'team.sign as teamSign',
+      'team.icon as teamIcon',
+      'logo.id as teamLogo',
       'project.id as projectId',
       'project.name as projectName',
       'reader.role as readerRole',
@@ -50,6 +55,8 @@ type PlaceRow = Nullable<{
   teamName: string;
   teamColor: TeamPlace['team']['color'];
   teamSign: TeamPlace['team']['sign'];
+  teamIcon: string;
+  teamLogo: Id;
   projectId: Id;
   projectName: string;
   readerRole: PersonRole;
@@ -66,16 +73,23 @@ function placeOf(row: PlaceRow): Place {
   if (teamId === null || teamName === null || teamColor === null || teamSign === null) {
     throw new Error('The board belongs to nobody');
   }
-  const { projectId, projectName, readerRole } = row;
-  const seesProjects = readerRole !== null && !isGuest(readerRole);
   return {
     type: 'team',
-    team: { id: teamId, name: teamName, color: teamColor, sign: teamSign },
-    project:
-      seesProjects && projectId !== null && projectName !== null
-        ? { id: projectId, name: projectName }
-        : null,
+    team: {
+      id: teamId,
+      name: teamName,
+      color: teamColor,
+      sign: teamSign,
+      ...chosenLook({ icon: row.teamIcon, logo: row.teamLogo }),
+    },
+    project: projectOf(row),
   };
+}
+
+/** Guests of the organization do not get to know the projects. */
+function projectOf({ projectId, projectName, readerRole }: PlaceRow): TeamPlace['project'] {
+  if (readerRole === null || isGuest(readerRole)) return null;
+  return projectId === null || projectName === null ? null : { id: projectId, name: projectName };
 }
 
 /** A board can be deleted between two queries. */

@@ -1,4 +1,5 @@
-import { completePreferences, kinds } from '@zukumi/model';
+import { kinds } from '@zukumi/model';
+import { completePreferences } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { templatesFrom } from '../toolbar/templates';
 import { newContent, type ContentKind } from './new-content';

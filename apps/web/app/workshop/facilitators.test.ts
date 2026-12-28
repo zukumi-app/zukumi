@@ -1,4 +1,5 @@
-import type { AccessList, BoardSharing, PersonRef, Right } from '@zukumi/model';
+import type { Right } from '@zukumi/model';
+import type { AccessList, BoardSharing, PersonRef } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { candidatesFrom } from './facilitators';
 

@@ -14,7 +14,7 @@ function viewOf(...objects: BoardObject[]): DocumentView {
 it('with a corner given should lie there, above everything else', () => {
   const below = boardObject('note', { order: 'V00005' });
 
-  const { kind, props } = creationAt(template, object, { x: 10.4, y: 20 }, viewOf(below));
+  const { kind, props } = creationAt(template, object, { x: 10.4, y: 20 }, { view: viewOf(below) });
 
   expect(kind).toBe('sticker');
   expect(props).toMatchObject({ x: 10, y: 20, emoji: 'thumbs_up', parent: null });
@@ -24,22 +24,24 @@ it('with a corner given should lie there, above everything else', () => {
 it('OBJ-05 AK1: with a corner within a frame should belong to it', () => {
   const frame = boardObject('frame');
 
-  const { props } = creationAt(template, object, { x: 50, y: 50 }, viewOf(frame));
+  const { props } = creationAt(template, object, { x: 50, y: 50 }, { view: viewOf(frame) });
 
   expect(props.parent).toBe(frame.id);
 });
 
 it('ZFL-10 AK5: with a place wanted should ask for as much as the object needs', () => {
-  const { props } = creationOf(template, object, viewOf(), ({ width, height }) => ({
-    x: width,
-    y: -height,
-  }));
+  const { props } = creationOf(
+    template,
+    object,
+    ({ width, height }) => ({ x: width, y: -height }),
+    { view: viewOf() },
+  );
 
   expect(props).toMatchObject({ x: 96, y: -96 });
 });
 
 it('ZFL-16 AK2: with a point given should lie around it', () => {
-  const { props } = creationOf(template, object, viewOf(), around({ x: 100, y: 100 }));
+  const { props } = creationOf(template, object, around({ x: 100, y: 100 }), { view: viewOf() });
 
   expect(props).toMatchObject({ x: 52, y: 52 });
 });

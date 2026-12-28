@@ -1,5 +1,6 @@
 import {
   inkColors,
+  recordOf,
   type Id,
   type InkColor,
   type Language,
@@ -41,16 +42,23 @@ export class Writing implements WritingSession {
     { object, field, content }: { object: Id; field: string; content: RichText },
     scene: Scene,
     surroundings: () => WritingSurroundings,
-    handlers: { readonly onStart: () => void; readonly onEnd: () => void },
-    isWaiting = false,
+    {
+      onStart,
+      onEnd,
+      isWaiting = false,
+    }: {
+      readonly onStart: () => void;
+      readonly onEnd: () => void;
+      readonly isWaiting?: boolean;
+    },
   ) {
     this.object = object;
     this.field = field;
     this.#content = content;
     this.#scene = scene;
     this.#surroundings = surroundings;
-    this.#onStart = handlers.onStart;
-    this.#onEnd = handlers.onEnd;
+    this.#onStart = onStart;
+    this.#onEnd = onEnd;
     this.#isWaiting = isWaiting;
     scene.setWriting({ object, field, content });
   }
@@ -146,8 +154,7 @@ function inksOn(text: ColorName, palette: Palette): TextFrame['inks'] {
 }
 
 function inksFor(valueOf: (color: InkColor) => string): TextFrame['inks'] {
-  // All colours are there, which the compiler cannot see.
-  return Object.fromEntries(inkColors.map((color) => [color, valueOf(color)])) as TextFrame['inks'];
+  return recordOf(inkColors, valueOf);
 }
 
 function emptyFrame(language: Language): TextFrame {
@@ -178,15 +185,19 @@ function isSame(a: TextFrame, b: TextFrame): boolean {
     a.color === b.color &&
     inkColors.every((color) => a.inks[color] === b.inks[color]) &&
     a.language === b.language &&
-    a.lines.length === b.lines.length &&
-    a.lines.every((line, index) => {
-      const other = b.lines[index];
-      return (
-        line.start === other?.start &&
-        line.next === other.next &&
-        line.paragraph === other.paragraph &&
-        line.inset === other.inset
-      );
-    })
+    areSameLines(a.lines, b.lines)
   );
+}
+
+function areSameLines(lines: TextFrame['lines'], others: TextFrame['lines']): boolean {
+  if (lines.length !== others.length) return false;
+  return lines.every((line, index) => {
+    const other = others[index];
+    return (
+      line.start === other?.start &&
+      line.next === other.next &&
+      line.paragraph === other.paragraph &&
+      line.inset === other.inset
+    );
+  });
 }

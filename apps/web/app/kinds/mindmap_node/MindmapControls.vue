@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DocumentView, Id, ObjectOf, Operation } from '@zukumi/model';
-import { shortText } from '~/announce/describe-change';
+import { shortTextOr } from '~/announce/describe-change';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 import BarPopover from '~/selection/BarPopover.vue';
@@ -33,7 +33,7 @@ const hasTopics = computed(() => topicsOf(topic.id, view).length > 0);
 const targets = computed(() =>
   branchTargets(topic, view).map((target) => ({
     value: target.id,
-    label: shortText(target) || text('board.describe.empty'),
+    label: shortTextOr(target, text('board.describe.empty')),
   })),
 );
 
@@ -79,7 +79,6 @@ function setCollapsed(collapsed: boolean): void {
         value-key="value"
         :items="targets"
         :search-input="{ placeholder: text('move.search') }"
-        :model-value="undefined"
         @update:model-value="hang"
       />
     </UFormField>

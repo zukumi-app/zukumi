@@ -1,9 +1,9 @@
-import { type Id } from './base.ts';
-import { type InkColor, type PaperColor } from './colors.ts';
-import { foldText } from './fold-text.ts';
-import { type ObjectKind } from './kinds/index.ts';
+import type { Id } from './base.ts';
+import type { InkColor, PaperColor } from './colors.ts';
+import { foldText, type FoldedText } from './fold-text.ts';
+import type { ObjectKind } from './kinds/index.ts';
 import { acceptsField } from './object-changes.ts';
-import { propsOf, type BoardObject } from './objects.ts';
+import { propsOf, type BoardObject, type AnyObjectOf } from './objects.ts';
 import { plainText } from './rich-text.ts';
 import { labelNamesOf, uniqueLabels } from './label-names.ts';
 
@@ -96,28 +96,43 @@ function labelsOf(object: BoardObject): string[] {
   return object.kind === 'note' || object.kind === 'card' ? labelNamesOf(object) : [];
 }
 
+/** The one colour they have is the one people would name. */
+const coloredKinds = ['note', 'card', 'text', 'connector', 'mindmap_node'] as const;
+
+function hasOneColor(object: BoardObject): object is AnyObjectOf<(typeof coloredKinds)[number]> {
+  return coloredKinds.some((kind) => kind === object.kind);
+}
+
 /** Colour people would name: that of the paper or the fill, otherwise that of the line or the text. */
 export function colorOf(object: BoardObject): SearchColor | null {
-  switch (object.kind) {
-    case 'note':
-    case 'card':
-    case 'text':
-    case 'connector':
-    case 'mindmap_node':
-      return object.props.color;
-    case 'shape': {
-      const { fill, stroke } = object.props;
-      if (fill !== 'none') return fill;
-      return stroke === 'none' ? null : stroke;
-    }
-    case 'frame':
-      return object.props.fill === 'none' ? null : object.props.fill;
-    default:
-      return null;
+  if (hasOneColor(object)) return object.props.color;
+  if (object.kind === 'frame') return visibleOf(object.props.fill);
+  if (object.kind !== 'shape') return null;
+  return visibleOf(object.props.fill) ?? visibleOf(object.props.stroke);
+}
+
+function visibleOf<Color extends string>(color: Color | 'none'): Color | null {
+  return color === 'none' ? null : color;
+}
+
+/** A paragraph or property that people can search in. */
+interface SearchedText {
+  readonly field: string;
+  readonly paragraph: number;
+  readonly text: FoldedText;
+}
+/** Every character typed asks for the same texts again. Objects never change, they are replaced. */
+const searched = new WeakMap<BoardObject, readonly SearchedText[]>();
+
+function* placesIn(object: BoardObject, wanted: string): Generator<SearchPlace> {
+  const texts = searched.get(object) ?? [...searchedTexts(object)];
+  searched.set(object, texts);
+  for (const { field, paragraph, text } of texts) {
+    for (const range of rangesIn(text, wanted)) yield { field, paragraph, ...range };
   }
 }
 
-function* placesIn(object: BoardObject, wanted: string): Generator<SearchPlace> {
+function* searchedTexts(object: BoardObject): Generator<SearchedText> {
   for (const [field, { content }] of Object.entries(object.texts)) {
     // Texts of a former kind are kept, but nobody sees them.
     if (!acceptsField(object, field)) continue;
@@ -125,13 +140,13 @@ function* placesIn(object: BoardObject, wanted: string): Generator<SearchPlace> 
       const [only, ...others] = nodes;
       if (only === undefined) continue;
       const text = others.reduce((sum, node) => sum + node.text, only.text);
-      for (const range of rangesIn(text, wanted)) yield { field, paragraph, ...range };
+      yield { field, paragraph, text: foldText(text) };
     }
   }
   for (const [field, value] of Object.entries(propsOf(object))) {
     if (typeof value !== 'string') continue;
     if (!writtenProps.has(field) && !field.startsWith('labels/')) continue;
-    for (const range of rangesIn(value, wanted)) yield { field, paragraph: 0, ...range };
+    yield { field, paragraph: 0, text: foldText(value) };
   }
 }
 
@@ -156,14 +171,14 @@ export interface TextRange {
 /** Every match in a text regardless of case and accents, in order and without overlaps. */
 export function matchesOf(text: string, search: string): TextRange[] {
   const { folded } = foldText(search.trim());
-  return folded === '' ? [] : [...rangesIn(text, folded)];
+  return folded === '' ? [] : [...rangesIn(foldText(text), folded)];
 }
 
 /** The part of a text around the first match, or `null` without a match. */
 export function excerptAround(text: string, wanted: string, longest: number): string | null {
   const { folded } = foldText(wanted.trim());
   if (folded === '') return null;
-  const [range] = rangesIn(text, folded);
+  const [range] = rangesIn(foldText(text), folded);
   if (range === undefined) return null;
   const spare = Math.max(0, longest - (range.end - range.start));
   const latest = Math.max(0, text.length - longest);
@@ -174,8 +189,7 @@ export function excerptAround(text: string, wanted: string, longest: number): st
   return `${start > 0 ? '…' : ''}${part.trim()}${end < text.length ? '…' : ''}`;
 }
 
-function* rangesIn(text: string, wanted: string): Generator<TextRange> {
-  const { folded, originAt } = foldText(text);
+function* rangesIn({ folded, originAt }: FoldedText, wanted: string): Generator<TextRange> {
   let at = folded.indexOf(wanted);
   while (at !== -1) {
     let behind = at + wanted.length;

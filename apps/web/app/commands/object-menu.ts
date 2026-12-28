@@ -1,4 +1,4 @@
-import type { Level } from '@zukumi/model';
+import type { Level } from '@zukumi/model/service';
 import { isWithin } from '../settings/level';
 import { commands, type Command } from '.';
 import { isAvailable, type CommandContext, type MenuPart } from './command';
@@ -17,7 +17,7 @@ type Outline = readonly (MenuPart | { submenu: Submenu; parts: readonly MenuPart
 
 /** What people need often stands in the menu itself, everything else one step further. */
 const outline: readonly Outline[] = [
-  ['first', { submenu: 'edit', parts: ['clipboard', 'style'] }],
+  ['group', 'first', { submenu: 'edit', parts: ['clipboard', 'style'] }],
   [
     'connect',
     { submenu: 'assign', parts: ['assign'] },
@@ -42,8 +42,11 @@ export function objectMenu(context: CommandContext, level: Level): MenuEntry[][]
       isAvailable(command, context),
   );
   const isUsual = (command: Command) => isWithin(command.level, level);
-  const commandsIn = (part: MenuPart) =>
-    offered.filter((command) => command.menu === part && isUsual(command));
+  // Beside the command to join a group, the one to take it apart would make the menu too long.
+  const partOf = ({ name, menu }: Command): Command['menu'] =>
+    name === 'ungroup' && context.offered.has('group') ? 'arrange' : menu;
+  const commandsIn = (part: MenuPart): Command[] =>
+    offered.filter((command) => partOf(command) === part && isUsual(command));
   const further = offered.filter((command) => !isUsual(command));
 
   return outline

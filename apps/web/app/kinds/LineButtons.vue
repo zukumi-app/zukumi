@@ -5,6 +5,7 @@ import { addLine, linesOn, mostLines } from './edge-lines';
 import CardButtons from './kanban/CardButtons.vue';
 import { placeLineButtons, type LineButton } from './line-buttons';
 import type { Lined } from './lined';
+import type { NextField } from './next-field';
 import PlusButton from './PlusButton.vue';
 import { touchesProtected } from './protected';
 import { usePlusSize } from './use-plus-size';
@@ -37,14 +38,17 @@ function follow({ clientX, clientY, buttons, pointerType }: PointerEvent): void 
 /** The first tap reveals the button. Otherwise the canvas would open the neighbouring cell. */
 function touch(event: PointerEvent): void {
   if (event.pointerType !== 'touch' || !event.isPrimary) return;
-  if (event.target instanceof Element && event.target.closest('button')) return;
+  if (event.target instanceof Element && event.target.closest('button') !== null) return;
   follow(event);
-  const at = pointer.value;
+  if (isAtInserting(pointer.value)) event.stopPropagation();
+}
+
+/** Whether the button between two lines is there. */
+function isAtInserting(at: Point | null): boolean {
   const button = places.value.find((item) => !item.append);
-  if (!at || !button) return;
-  const x = at.x - button.x;
-  const y = at.y - button.y;
-  if (x >= 0 && y >= 0 && x < size.value && y < size.value) event.stopPropagation();
+  if (at === null || button === undefined) return false;
+  const [x, y] = [at.x - button.x, at.y - button.y];
+  return x >= 0 && y >= 0 && x < size.value && y < size.value;
 }
 
 function leave(event: PointerEvent): void {
@@ -58,11 +62,14 @@ onMounted(() => {
   host.addEventListener('pointerdown', touch, { signal, capture: true });
   document.addEventListener('pointerleave', leave, { signal });
 });
-onBeforeUnmount(() => listening.abort());
+onBeforeUnmount(() => {
+  listening.abort();
+});
 
 const places = computed(() => {
   if (grid.value === null) return [];
-  return placeLineButtons(bounds, grid.value, size.value, canvas, obstacles, pointer.value);
+  const room = { size: size.value, canvas, obstacles };
+  return placeLineButtons(bounds, grid.value, room, pointer.value);
 });
 const buttons = computed(() =>
   places.value.map((button) => ({
@@ -72,8 +79,8 @@ const buttons = computed(() =>
   })),
 );
 
-const nextFor = ({ line, after }: LineButton) =>
-  addLine(object, line, after, crypto.randomUUID(), view);
+const nextFor = (button: LineButton): NextField | null =>
+  addLine(object, button, crypto.randomUUID(), view);
 
 function reasonAgainst(button: LineButton): string | undefined {
   const next = nextFor(button);
@@ -95,6 +102,11 @@ function label({ line, append }: LineButton): string {
   return object.kind === 'lanes' ? text(`lanes.${command}`) : text(`table.${line}.${command}`);
 }
 
+/** The button between two lines stays while the pointer is on it. */
+function hold({ append }: LineButton, event: PointerEvent): void {
+  if (!append) event.stopPropagation();
+}
+
 function add(button: LineButton): void {
   const next = nextFor(button);
   if (next !== null) emit('add', next.operations, object.id, next.field);
@@ -107,7 +119,7 @@ function add(button: LineButton): void {
     :key="button.line + button.after"
     class="absolute"
     :style="{ left: `${button.x}px`, top: `${button.y}px` }"
-    @pointermove="!button.append && $event.stopPropagation()"
+    @pointermove="hold(button, $event)"
   >
     <PlusButton :label="button.label" :size="size" :reason="button.reason" @add="add(button)" />
   </div>

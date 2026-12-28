@@ -1,7 +1,7 @@
 import type { Sheet } from '@zukumi/engine/export';
 
 export interface PrintedSheet {
-  readonly sheet: Pick<Sheet, 'paper' | 'picture'>;
+  readonly sheet: Pick<Sheet, 'paper' | 'picture' | 'view'>;
   readonly content: Blob;
 }
 

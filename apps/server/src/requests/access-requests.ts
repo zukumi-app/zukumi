@@ -1,11 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import {
-  can,
-  type AccessAnswer,
-  type AccessRequests as OpenRequests,
-  type Id,
-} from '@zukumi/model';
+import { Injectable, Logger } from '@nestjs/common';
+import { can, type Id } from '@zukumi/model';
+import type { AccessAnswer, AccessRequests as OpenRequests } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { AccessEntries } from '../access/access-entries.ts';
 import { BoardAccess } from '../access/board-access.ts';
@@ -16,22 +12,47 @@ import { accountRef } from '../identity/people.ts';
 import { describeError } from '../log.ts';
 import { Notifications } from '../notifications/notifications.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
+import { needsOf } from '../needs.ts';
 
 const hourMs = 60 * 60 * 1000;
 const requestsPerHour = 20;
+
+interface AccessRequestsNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly entries: AccessEntries;
+  readonly notifications: Notifications;
+}
+export const accessRequestsNeeds = needsOf<AccessRequestsNeeds>('AccessRequests', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  entries: AccessEntries,
+  notifications: Notifications,
+});
 
 /** Asking for access to a board one cannot see. */
 @Injectable()
 export class AccessRequests {
   private readonly logger = new Logger(AccessRequests.name);
 
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly entries: AccessEntries;
+  private readonly notifications: Notifications;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(AccessEntries) private readonly entries: AccessEntries,
-    @Inject(Notifications) private readonly notifications: Notifications,
-  ) {}
+    @accessRequestsNeeds.injected
+    { database, clock, access, entries, notifications }: AccessRequestsNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.entries = entries;
+    this.notifications = notifications;
+  }
 
   /**
    * Does the same whether or not there is such a board, so that nobody can find out. That is why it does
@@ -159,7 +180,7 @@ export class AccessRequests {
       return;
     }
     await this.access.changeAccess(board, actor, 'manage_access', async (transaction) => {
-      await this.entries.write(transaction, board, actor, account, right);
+      await this.entries.write(transaction, { board, actor, account, right });
       await this.close(transaction, board, account);
       await this.notifications.add(transaction, [
         { person: account, kind: 'access_answered', board, actor },

@@ -12,6 +12,7 @@ import {
 import { cutOff, speak, untranslated } from '../language.ts';
 import { createBoard, test as realTest } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { textIn } from '../answers.ts';
 
 declare global {
   var shownTexts: string[];
@@ -27,7 +28,7 @@ async function recordTexts(page: Page): Promise<void> {
   await page.addInitScript(() => {
     globalThis.shownTexts = [];
     new MutationObserver(() => {
-      const text = (document.body as HTMLElement | null)?.innerText ?? '';
+      const text = document.querySelector('body')?.innerText ?? '';
       if (shownTexts.at(-1) !== text) shownTexts.push(text);
     }).observe(document, { subtree: true, childList: true, characterData: true });
   });
@@ -214,7 +215,7 @@ if (needsServer) {
         data: { name: 'Sprache', language: 'de' },
         headers: { origin: baseURL ?? '', 'idempotency-key': crypto.randomUUID() },
       });
-      const { id } = (await response.json()) as { id: string };
+      const id = await textIn(response, 'id');
       const page = await openBoardPage(mira, id);
 
       await expect(writingField(page)).toBeFocused();

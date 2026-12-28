@@ -6,7 +6,7 @@ import {
   loadBoardFont,
 } from '../text/index.ts';
 import type { Language } from '@zukumi/model';
-import type { TextTools } from '../scene/scene.ts';
+import type { TextTools } from '../scene/scene-object.ts';
 
 export type { CanvasTools } from './canvas-painter.ts';
 export {
@@ -33,7 +33,14 @@ export { type PdfOptions, toPdf } from './pdf/to-pdf.ts';
 export { type PictureScale, pictureScales, pictureSize, usefulScales } from './picture-size.ts';
 export { isHardToRead, smallestTextInPoints } from './readability.ts';
 export { type SvgOptions, toSvg } from './svg.ts';
-export { drawOn, type PictureOptions, type PngOptions, toPng, toSheetPicture } from './to-png.ts';
+export {
+  drawInTurns,
+  drawOn,
+  type PictureOptions,
+  type PngOptions,
+  toPng,
+  toSheetPicture,
+} from './to-png.ts';
 
 /** Measures and breaks texts exactly as the board does. The host has to be part of the page. */
 export async function createTextTools(

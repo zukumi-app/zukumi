@@ -1,11 +1,11 @@
+import type { Id } from '@zukumi/model';
 import {
   ownVotesSchema,
   voteInfoSchema,
-  type Id,
   type OwnVotes,
   type VoteInfo,
   type VoteStart,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { z } from 'zod';
 import { request } from '../api/request';
 import { whenSaved } from '../connection/saved-objects';
@@ -18,7 +18,8 @@ export async function loadVotes(board: Id): Promise<VoteInfo[]> {
   return (await request(votePageSchema, pathOf(board))).items;
 }
 
-export function startVote(board: Id, body: VoteStart): Promise<VoteInfo> {
+export async function startVote(board: Id, body: VoteStart): Promise<VoteInfo> {
+  if (body.frame !== null) await whenSaved(body.frame, 'fails');
   return request(voteInfoSchema, pathOf(board), { method: 'POST', body });
 }
 

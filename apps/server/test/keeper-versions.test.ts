@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { Id, VersionKind } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { VersionKind } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { connect, type Database } from '../src/database/database.ts';
@@ -60,7 +61,7 @@ it('VWC-05 AK1: with old versions should delete them, but none with a name', asy
   const result = await runRetentionIfDue(keeper, new Date());
 
   expect(result?.failures).toEqual([]);
-  expect(result?.counts.versions).toBe(2);
+  expect(result?.counts['versions']).toBe(2);
   expect(await versionsLeft()).toEqual([young, named]);
 });
 
@@ -85,7 +86,7 @@ it('SVE-03 AK1: with more than a hundred unnamed versions of people should delet
   const result = await runRetentionIfDue(keeper, new Date());
 
   const left = await versionsLeft();
-  expect(result?.counts.versions).toBe(1);
+  expect(result?.counts['versions']).toBe(1);
   expect(left).toHaveLength(102);
   expect(left).toEqual(expect.arrayContaining([named, madeByServer]));
   expect(left).not.toContain(oldest);
@@ -106,7 +107,7 @@ it('VWC-05 AK1: with a version named during the run should keep it', async () =>
     return { running: run };
   });
 
-  expect((await running)?.counts.versions).toBe(0);
+  expect((await running)?.counts['versions']).toBe(0);
   expect(await versionsLeft()).toEqual([id]);
 });
 

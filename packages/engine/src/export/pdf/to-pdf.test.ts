@@ -1,11 +1,12 @@
 import type { BoardObject, Mark, RichText } from '@zukumi/model';
 import { describe, expect, it, vi } from 'vitest';
-import { TestDocument, testMeasure, testObject } from '../../test-support.ts';
+import { looseObject, TestDocument, testMeasure, testObject } from '../../test-support.ts';
 import { BoardDrawing, type Drawing, type ExportTarget } from '../drawing.ts';
 import type { PictureTools } from './page-painter.ts';
 import type { PdfPicture } from './resources.ts';
 import { decoded, entry, PdfReader } from './test-support.ts';
 import { type PdfOptions, toPdf } from './to-pdf.ts';
+import { range } from '../../range.ts';
 
 const picture: PdfPicture = {
   width: 1,
@@ -70,7 +71,8 @@ function text(id: string, ...parts: [string, ...Mark[]][]): BoardObject {
     ],
   };
   const [field] = Object.values(object.texts);
-  return { ...object, texts: { text: { ...field, content } } } as BoardObject;
+  if (field === undefined) throw new Error('This kind has a text');
+  return { ...object, texts: { text: { ...field, content } } };
 }
 
 const frame = (id: string, x: number, title: string): BoardObject =>
@@ -126,98 +128,97 @@ describe('pages', () => {
   });
 });
 
-describe('text', () => {
-  it('SVE-06 AK1: with letters of several languages should yield the same characters', async () => {
-    const pdf = await write([text('a', ['Straße, Übung, Łódź: 5 €'])]);
+it('SVE-06 AK1: with letters of several languages should yield the same characters', async () => {
+  const pdf = await write([text('a', ['Straße, Übung, Łódź: 5 €'])]);
 
-    const [page = ''] = pdf.ofType('Page');
-    expect(await pdf.textOf(page)).toBe('Straße, Übung, Łódź: 5 €\n');
-  });
+  const [page = ''] = pdf.ofType('Page');
+  expect(await pdf.textOf(page)).toBe('Straße, Übung, Łódź: 5 €\n');
+});
 
-  it('OBJ-04 AK22: with several texts along a connector should write each at its angle', async () => {
-    const caption = '00000000-0000-4000-8000-000000000001';
-    const free = (y: number) => ({ object: null, anchor: null, x: 0, y });
-    const place = { [`captions/${caption}`]: { at: 0.2, offset: 0 } };
-    const ends = { start: free(400), end: free(0), route: 'straight', textDirection: 'along' };
-    const connector = testObject('c', 'connector', { ...ends, ...place } as object, 'Mitte');
-    const [main] = Object.values(connector.texts);
-    const [start] = Object.values(text('t', ['Anfang']).texts);
-    const texts = { text: main, [`caption/${caption}`]: start } as BoardObject['texts'];
+it('OBJ-04 AK22: with several texts along a connector should write each at its angle', async () => {
+  const caption = '00000000-0000-4000-8000-000000000001';
+  const free = (y: number) => ({ object: null, anchor: null, x: 0, y });
+  const place = { [`captions/${caption}`]: { at: 0.2, offset: 0 } };
+  const ends = { start: free(400), end: free(0), route: 'straight', textDirection: 'along' };
+  const connector = looseObject('c', 'connector', { ...ends, ...place }, 'Mitte');
+  const [main] = Object.values(connector.texts);
+  const [start] = Object.values(text('t', ['Anfang']).texts);
+  if (main === undefined || start === undefined) throw new Error('Both have a text');
+  const texts = { text: main, [`caption/${caption}`]: start };
 
-    const pdf = await write([{ ...connector, texts }]);
+  const pdf = await write([{ ...connector, texts }]);
 
-    const [page = ''] = pdf.ofType('Page');
-    expect(await pdf.textOf(page)).toBe('Anfang\nMitte\n');
-    const drawing = await pdf.stream(entry(page, 'Contents'));
-    expect(drawing.match(/^0 -1 1 0 \S+ \S+ cm$/gm)).toHaveLength(2);
-  });
+  const [page = ''] = pdf.ofType('Page');
+  expect(await pdf.textOf(page)).toBe('Anfang\nMitte\n');
+  const drawing = await pdf.stream(entry(page, 'Contents'));
+  expect(drawing.match(/^0 -1 1 0 \S+ \S+ cm$/gm)).toHaveLength(2);
+});
 
-  it('SVE-06 AK1: with more characters than one font may hold should keep them all', async () => {
-    const letters = Array.from({ length: 0x17f - 0xc0 }, (_, index) =>
-      String.fromCodePoint(0xc0 + index),
-    ).join('');
-    const ascii = Array.from({ length: 0x5e }, (_, index) =>
-      String.fromCodePoint(0x21 + index),
-    ).join('');
+it('SVE-06 AK1: with more characters than one font may hold should keep them all', async () => {
+  const letters = range(0x17f - 0xc0)
+    .map((index) => String.fromCodePoint(0xc0 + index))
+    .join('');
+  const ascii = range(0x5e)
+    .map((index) => String.fromCodePoint(0x21 + index))
+    .join('');
 
-    const pdf = await write([text('a', [ascii + letters])]);
+  const pdf = await write([text('a', [ascii + letters])]);
 
-    const [page = ''] = pdf.ofType('Page');
-    expect((await pdf.textOf(page)).replaceAll('\n', '')).toBe(ascii + letters);
-  });
+  const [page = ''] = pdf.ofType('Page');
+  expect((await pdf.textOf(page)).replaceAll('\n', '')).toBe(ascii + letters);
+});
 
-  it.each([
-    ['Arabic', 'مرحبا بالعالم'],
-    ['Hebrew', 'שלום עולם'],
-  ])('SVE-06 AK1: with %s should draw it and keep the text to be found', async (_, content) => {
-    const drawSnippet = vi.fn<PictureTools['drawSnippet']>(() => ({ picture, margin: 0 }));
+it.each([
+  ['Arabic', 'مرحبا بالعالم'],
+  ['Hebrew', 'שלום עולם'],
+])('SVE-06 AK1: with %s should draw it and keep the text to be found', async (...[, content]) => {
+  const drawSnippet = vi.fn<PictureTools['drawSnippet']>(() => ({ picture, margin: 0 }));
 
-    const pdf = await write([text('a', [content])], { tools: toolsWith({ drawSnippet }) });
+  const pdf = await write([text('a', [content])], { tools: toolsWith({ drawSnippet }) });
 
-    const [page = ''] = pdf.ofType('Page');
-    expect(await pdf.textOf(page)).toBe(`${content}\n`);
-    expect(drawSnippet).toHaveBeenCalledOnce();
-  });
+  const [page = ''] = pdf.ofType('Page');
+  expect(await pdf.textOf(page)).toBe(`${content}\n`);
+  expect(drawSnippet).toHaveBeenCalledOnce();
+});
 
-  it('SVE-06 AK1: with an emoji among words should draw nothing but the emoji', async () => {
-    const drawSnippet = vi.fn<PictureTools['drawSnippet']>(() => ({ picture, margin: 0 }));
+it('SVE-06 AK1: with an emoji among words should draw nothing but the emoji', async () => {
+  const drawSnippet = vi.fn<PictureTools['drawSnippet']>(() => ({ picture, margin: 0 }));
 
-    const pdf = await write([text('a', ['Los 🚀 geht es'])], { tools: toolsWith({ drawSnippet }) });
+  const pdf = await write([text('a', ['Los 🚀 geht es'])], { tools: toolsWith({ drawSnippet }) });
 
-    const [page = ''] = pdf.ofType('Page');
-    expect((await pdf.textOf(page)).replaceAll('\n', '')).toBe('Los 🚀 geht es');
-    expect(drawSnippet.mock.calls.map(([{ line }]) => line.end - line.start)).toEqual([2]);
-  });
+  const [page = ''] = pdf.ofType('Page');
+  expect((await pdf.textOf(page)).replaceAll('\n', '')).toBe('Los 🚀 geht es');
+  expect(drawSnippet.mock.calls.map(([{ line }]) => line.end - line.start)).toEqual([2]);
+});
 
-  it('OBJ-01 AK3: with an emoji in bold text should draw it in the regular face', async () => {
-    const drawSnippet = vi.fn<PictureTools['drawSnippet']>(() => ({ picture, margin: 0 }));
+it('OBJ-01 AK3: with an emoji in bold text should draw it in the regular face', async () => {
+  const drawSnippet = vi.fn<PictureTools['drawSnippet']>(() => ({ picture, margin: 0 }));
 
-    await write([text('a', ['Los 🚀', { type: 'bold' }])], { tools: toolsWith({ drawSnippet }) });
+  await write([text('a', ['Los 🚀', { type: 'bold' }])], { tools: toolsWith({ drawSnippet }) });
 
-    const faces = drawSnippet.mock.calls.flatMap(([{ line }]) =>
-      line.parts.map(({ look }) => look.face),
-    );
-    expect(faces).toEqual(['regular']);
-  });
+  const faces = drawSnippet.mock.calls.flatMap(([{ line }]) =>
+    line.parts.map(({ look }) => look.face),
+  );
+  expect(faces).toEqual(['regular']);
+});
 
-  it('OBJ-01 AK3: with bold and italic words should use a font for each', async () => {
-    const pdf = await write([
-      text('a', ['eins '], ['zwei ', { type: 'bold' }], ['drei', { type: 'italic' }]),
-    ]);
+it('OBJ-01 AK3: with bold and italic words should use a font for each', async () => {
+  const pdf = await write([
+    text('a', ['eins '], ['zwei ', { type: 'bold' }], ['drei', { type: 'italic' }]),
+  ]);
 
-    const names = pdf.ofType('Font').map((font) => pdf.object(entry(font, 'FontDescriptor')));
-    expect(names.map((name) => entry(name, 'FontWeight'))).toEqual(['450', '700', '450']);
-    expect(names.map((name) => entry(name, 'ItalicAngle'))).toEqual(['0', '0', '-12']);
-  });
+  const names = pdf.ofType('Font').map((font) => pdf.object(entry(font, 'FontDescriptor')));
+  expect(names.map((name) => entry(name, 'FontWeight'))).toEqual(['450', '700', '450']);
+  expect(names.map((name) => entry(name, 'ItalicAngle'))).toEqual(['0', '0', '-12']);
+});
 
-  it('OBJ-01 AK3: with a link should make its characters lead there', async () => {
-    const href = 'https://example.org/a?b=(1)';
-    const pdf = await write([text('a', ['Mehr ', { type: 'link', attrs: { href } }])]);
+it('OBJ-01 AK3: with a link should make its characters lead there', async () => {
+  const href = 'https://example.org/a?b=(1)';
+  const pdf = await write([text('a', ['Mehr ', { type: 'link', attrs: { href } }])]);
 
-    const digits = /\/URI <(\w+)>/.exec(pdf.ofType('Annot')[0] ?? '')?.[1];
-    const bytes = digits?.match(/../g)?.map((byte) => Number.parseInt(byte, 16)) ?? [];
-    expect(String.fromCharCode(...bytes)).toBe(href);
-  });
+  const digits = /\/URI <(\w+)>/.exec(pdf.ofType('Annot')[0] ?? '')?.[1];
+  const bytes = digits?.match(/../g)?.map((byte) => Number.parseInt(byte, 16)) ?? [];
+  expect(String.fromCharCode(...bytes)).toBe(href);
 });
 
 describe('structure', () => {
@@ -256,62 +257,64 @@ describe('structure', () => {
   });
 });
 
-describe('look', () => {
-  it('SVE-05 AK1: without a background should leave the page empty behind the objects', async () => {
-    const content = await contentOf(await write([testObject('a', 'note')], { background: false }));
+it('SVE-05 AK1: without a background should leave the page empty behind the objects', async () => {
+  const content = await contentOf(await write([testObject('a', 'note')], { background: false }));
 
-    expect(content).not.toContain('/Artifact');
-  });
+  expect(content).not.toContain('/Artifact');
+});
 
-  it('SVE-05 AK1: with the dark scheme should use other colours', async () => {
-    const note = testObject('a', 'note');
+it('SVE-05 AK1: with the dark scheme should use other colours', async () => {
+  const note = testObject('a', 'note');
 
-    const [light, dark] = await Promise.all(
-      (['light', 'dark'] as const).map(async (scheme) =>
-        contentOf(await write([note], { scheme })),
-      ),
-    );
+  const [light, dark] = await Promise.all(
+    (['light', 'dark'] as const).map(async (scheme) => contentOf(await write([note], { scheme }))),
+  );
 
-    expect(light).not.toBe(dark);
-  });
+  expect(light).not.toBe(dark);
+});
 
-  it('NOT-14 AK5: with raised notes should bend the sheet and shade it', async () => {
-    const note = testObject('a', 'note');
+it('NOT-14 AK5: with raised notes should bend the sheet and shade it', async () => {
+  const note = testObject('a', 'note');
 
-    const [flat, raised] = await Promise.all(
-      (['flat', 'raised'] as const).map(async (notePaper) =>
-        contentOf(await write([note], { notePaper })),
-      ),
-    );
+  const [flat, raised] = await Promise.all(
+    (['flat', 'raised'] as const).map(async (notePaper) =>
+      contentOf(await write([note], { notePaper })),
+    ),
+  );
 
-    expect(flat).not.toMatch(/ sh$/m);
-    expect(raised).toMatch(/^\/G1 sh$/m);
-  });
+  expect(flat).not.toMatch(/ sh$/m);
+  expect(raised).toMatch(/^\/G1 sh$/m);
+});
 
-  it('with a translucent object should let it shine through as a whole', async () => {
-    const pdf = await write([testObject('a', 'shape', { opacity: 0.5 }, 'Halb')]);
+it('with a translucent object should let it shine through as a whole', async () => {
+  const pdf = await write([testObject('a', 'shape', { opacity: 0.5 }, 'Halb')]);
 
-    expect(await contentOf(pdf)).toMatch(/\/S1 gs\n\/X1 Do/);
-    expect(pdf.object(entry(pdf.ofType('Page')[0] ?? '', 'Resources'))).toContain('/ca 0.5');
-  });
+  expect(await contentOf(pdf)).toMatch(/\/S1 gs\n\/X1 Do/);
+  expect(pdf.object(entry(pdf.ofType('Page')[0] ?? '', 'Resources'))).toContain('/ca 0.5');
+});
 
-  it('WRK-04 AK2: with the back of a hidden note should let its hatching shine through', async () => {
-    const pdf = await write([testObject('a', 'hidden_sheet')]);
+it('WRK-04 AK2: with the back of a hidden note should let its hatching shine through', async () => {
+  const pdf = await write([testObject('a', 'hidden_sheet')]);
 
-    expect(await contentOf(pdf)).toMatch(/^q\n\/S\d+ gs\n[^Q]*\nS\nQ$/m);
-    expect(pdf.object(entry(pdf.ofType('Page')[0] ?? '', 'Resources'))).toContain('/ca 0.22');
-  });
+  expect(await contentOf(pdf)).toMatch(/^q\n\/S\d+ gs\n[^Q]*\nS\nQ$/m);
+  expect(pdf.object(entry(pdf.ofType('Page')[0] ?? '', 'Resources'))).toContain('/ca 0.22');
+});
 
-  it('SVE-05: with an image that cannot be loaded should keep its place as an area', async () => {
-    const tools = toolsWith({ drawImage: () => Promise.resolve(null) });
+it('SVE-05: with an image that cannot be loaded should keep its place as an area', async () => {
+  const tools = toolsWith({ drawImage: () => Promise.resolve(null) });
 
-    const pdf = await write([testObject('a', 'image', { width: 30, height: 20 })], { tools });
+  const pdf = await write([testObject('a', 'image', { width: 30, height: 20 })], { tools });
 
-    expect(await contentOf(pdf)).toMatch(/^0 0 30 20 re$/m);
-    expect(pdf.ofType('XObject')).toEqual([]);
-  });
+  expect(await contentOf(pdf)).toMatch(/^0 0 30 20 re$/m);
+  expect(pdf.ofType('XObject')).toEqual([]);
+});
 
-  it('OBJ-06 AK3: with a marker should darken what lies below it', async () => {
+it.each([
+  ['light', ['/BM /Darken'], '/BM /Lighten'],
+  ['dark', ['/BM /Lighten'], '/ca 0'],
+] as const)(
+  'OBJ-06 AK3: with a marker on a %s board should let through what lies below it',
+  async (scheme, expected, unwanted) => {
     const stroke = { points: [0, 0, 1, 50, 0, 1], isMarker: true };
     const drawing: Drawing = {
       title: null,
@@ -335,15 +338,16 @@ describe('look', () => {
       reading: [],
       order: [],
     };
-    const look = { scheme: 'light', notePaper: 'flat', background: false } as const;
+    const look = { scheme, notePaper: 'flat', background: false } as const;
 
     const blob = await toPdf([drawing], { title: 'Plan', language: 'en', ...look }, toolsWith());
 
     const pdf = await PdfReader.open(blob);
     const resources = pdf.object(entry(pdf.ofType('Page')[0] ?? '', 'Resources'));
-    expect(resources).toContain('/BM /Darken');
-  });
-});
+    for (const part of expected) expect(resources).toContain(part);
+    expect(resources).not.toContain(unwanted);
+  },
+);
 
 it('WRK-04 AK2: with the sheet of a hidden note should contain no text at all', async () => {
   const pdf = await write([testObject('a', 'hidden_sheet')]);

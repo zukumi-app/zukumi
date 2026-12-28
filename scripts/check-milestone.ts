@@ -14,7 +14,7 @@ export interface Result {
   readonly seconds: number;
 }
 
-const steps: readonly Step[] = [
+export const steps: readonly Step[] = [
   { name: 'check', command: ['check'] },
   { name: 'test:server', command: ['test:server'] },
   { name: 'test:leak', command: ['test:leak'] },
@@ -22,6 +22,8 @@ const steps: readonly Step[] = [
   { name: 'test:measure', command: ['test:measure'] },
   { name: 'check:coverage', command: ['check:coverage'] },
   { name: 'check:requirements', command: ['check:requirements'] },
+  // After everything that keeps the machine busy.
+  { name: 'test:pace', command: ['test:pace'] },
   { name: 'audit', command: ['audit', '--audit-level', 'high'] },
 ];
 
@@ -67,7 +69,7 @@ if (import.meta.main) {
   // The browser tests write here what they have run, and the check after them reads it. Every run
   // gets a directory of its own, because counts of another build would be wrong.
   const counts = `../node_modules/.coverage/browser-${String(Date.now())}`;
-  process.env.ZUKUMI_COVERAGE ??= resolve(import.meta.dirname, counts);
+  process.env['ZUKUMI_COVERAGE'] ??= resolve(import.meta.dirname, counts);
   const results = runSteps(steps, runPnpm, () => performance.now());
   process.stdout.write(`\n${describeResults(results)}\n`);
   process.stdout.write(

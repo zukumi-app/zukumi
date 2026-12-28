@@ -29,11 +29,15 @@ const reasons = computed(() => {
 </script>
 
 <template>
+  <!-- Always there, because screen readers only announce what changes in a place they know. -->
   <div
-    v-if="state !== '' || failed.length > 0"
-    class="floating pointer-events-auto flex max-w-md flex-col gap-2 px-4 py-3 text-small"
+    :class="
+      state !== '' || failed.length > 0
+        ? 'floating pointer-events-auto flex max-w-md flex-col gap-2 px-4 py-3 text-small'
+        : 'sr-only'
+    "
   >
-    <p role="status" class="empty:hidden">{{ state }}</p>
+    <p role="status" class="empty:sr-only">{{ state }}</p>
     <progress
       v-if="current"
       class="h-1.5 w-full"
@@ -66,20 +70,20 @@ const reasons = computed(() => {
 progress {
   overflow: hidden;
   border: 0;
-  border-radius: var(--sr-rounded-full);
+  border-radius: var(--zk-rounded-full);
   appearance: none;
-  background: var(--sr-color-sunken);
+  background: var(--zk-color-sunken);
 }
 
 progress::-webkit-progress-bar {
-  background: var(--sr-color-sunken);
+  background: var(--zk-color-sunken);
 }
 
 progress::-webkit-progress-value {
-  background: var(--sr-color-fill);
+  background: var(--zk-color-fill);
 }
 
 progress::-moz-progress-bar {
-  background: var(--sr-color-fill);
+  background: var(--zk-color-fill);
 }
 </style>

@@ -1,4 +1,5 @@
-import { boardDetailsSchema, type Id, type LinkRight } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { boardDetailsSchema, type LinkRight } from '@zukumi/model/service';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { Client } from './support/client.ts';
 import { acceptLink, createLink, inTime, joinedGuest } from './support/guests.ts';

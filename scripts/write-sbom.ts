@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { isRecord, listOf, parseJson } from './json.ts';
 
 interface Component {
   readonly authors?: readonly { readonly name: string }[];
@@ -8,6 +9,10 @@ interface Component {
 
 export interface Sbom {
   readonly components: readonly Component[];
+}
+
+function isSbom(value: unknown): value is Sbom {
+  return isRecord(value) && listOf(isRecord)(value['components']);
 }
 
 const address = /<?[^\s<>()]+@[^\s<>()]+>?/g;
@@ -33,7 +38,7 @@ if (import.meta.main) {
     ['sbom', '--sbom-format', 'cyclonedx', '--sbom-type', 'application', '--prod'],
     { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
   );
-  const sbom = withoutAddresses(JSON.parse(output) as Sbom);
+  const sbom = withoutAddresses(parseJson(output, isSbom, 'The list of components'));
   writeFileSync('sbom.cdx.json', `${JSON.stringify(sbom, null, 2)}\n`);
   process.stdout.write(`sbom.cdx.json: ${String(sbom.components.length)} components\n`);
 }

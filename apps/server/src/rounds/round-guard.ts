@@ -1,4 +1,4 @@
-import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { personalPadRule, roundFrameRule, roundRule, sheetRule, type Id } from '@zukumi/model';
 import type { Clock } from '../clock.ts';
 import type { Database } from '../database/database.ts';
@@ -7,14 +7,18 @@ import type { BoardRules, TransactionGuard } from '../document/guards.ts';
 import { CLOCK } from '../tokens.ts';
 import { workshopOf } from '../workshop/workshop-store.ts';
 import { areaOf, incognitoMode, phaseAt } from './round-store.ts';
+import { Inject } from '../inject.ts';
 
 /** Keeps open changes from getting in the way of a round, and from telling something about it. */
 @Injectable()
 export class RoundGuard implements TransactionGuard, OnModuleInit {
-  constructor(
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(Documents) private readonly documents: Documents,
-  ) {}
+  private readonly clock: Clock;
+  private readonly documents: Documents;
+
+  constructor(@Inject(CLOCK) clock: Clock, @Inject(Documents) documents: Documents) {
+    this.clock = clock;
+    this.documents = documents;
+  }
 
   onModuleInit(): void {
     this.documents.guardWith(this);
@@ -23,7 +27,7 @@ export class RoundGuard implements TransactionGuard, OnModuleInit {
   async load(board: Id, _actors: readonly Id[], transaction: Database): Promise<BoardRules> {
     const now = this.clock.now();
     const { round = null, begun = null } = (await incognitoMode(transaction, board, now)) ?? {};
-    const phase = round && phaseAt(round, now);
+    const phase = round === null ? null : phaseAt(round, now);
     // Without names in the round, the notes that come after it have none either.
     const isUnnamed = begun !== null && begun.names !== 'shown';
     const throughout = begun === null ? [sheetRule] : [sheetRule, personalPadRule];

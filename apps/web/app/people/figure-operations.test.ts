@@ -16,7 +16,12 @@ function viewOf(...objects: BoardObject[]): DocumentView {
 }
 
 it('WRK-09 AK1: with a person dropped on free space should put a figure around the pointer', () => {
-  const { object, operation } = dropPerson('mira', undefined, { x: 500, y: 700 }, viewOf(), newId);
+  const { object, operation } = dropPerson(
+    'mira',
+    undefined,
+    { x: 500, y: 700 },
+    { view: viewOf(), newId },
+  );
 
   expect(object).toBe(id(99));
   expect(operation).toMatchObject({
@@ -32,7 +37,12 @@ it('WRK-09 AK1: with a person dropped on free space should put a figure around t
 });
 
 it('WRK-09 AK1: with a person dropped on a frame should put the figure into it', () => {
-  const { operation } = dropPerson('mira', frame, { x: 300, y: 200 }, viewOf(frame), newId);
+  const { operation } = dropPerson(
+    'mira',
+    frame,
+    { x: 300, y: 200 },
+    { view: viewOf(frame), newId },
+  );
 
   expect(operation).toMatchObject({ op: 'create', props: { parent: frame.id } });
 });
@@ -40,21 +50,20 @@ it('WRK-09 AK1: with a person dropped on a frame should put the figure into it',
 it('WRK-09 AK2: with a figure on the board already should move that one', () => {
   const view = viewOf(frame, figure);
 
-  const { object, operation } = dropPerson('mira', frame, { x: 300, y: 200 }, view, newId);
+  const { object, operation } = dropPerson('mira', frame, { x: 300, y: 200 }, { view, newId });
 
   expect(object).toBe(figure.id);
   expect(operation).toMatchObject({ op: 'set', props: { parent: frame.id } });
 });
 
 it('WRK-09 AK6: with a frame chosen from the menu should find a free place in it', () => {
-  if (frame.kind !== 'frame') throw new Error('It is a frame');
   const taken = [{ x: 0, y: 0, width: 300, height: 100 }];
 
-  const { operation } = figureInFrame('mira', frame, taken, viewOf(frame), newId);
+  const { operation } = figureInFrame('mira', frame, taken, { view: viewOf(frame), newId });
 
   expect(operation).toMatchObject({ op: 'create', props: { parent: frame.id } });
   const { x, y } = operation.op === 'create' ? operation.props : { x: 0, y: 0 };
-  expect(Number(x) >= 300 || Number(y) >= 100).toBe(true);
+  expect(x >= 300 || y >= 100).toBe(true);
 });
 
 it('WRK-10 AK1: with groups should make a titled frame for each and one figure per person', () => {
@@ -79,12 +88,11 @@ it('WRK-10 AK1: with two people in a group should leave room for both names side
 
   const { frames } = groupPlan(groups, { x: 0, y: 0 }, { view: viewOf(), newId: () => id(next++) });
 
-  const [tom, zoe] = frames.slice(1).map(({ operation }) => Number(operation.props.x));
+  const [tom, zoe] = frames.slice(1).map(({ operation }) => operation.props.x);
   expect(Number(zoe) - Number(tom)).toBeGreaterThanOrEqual(figureLabel.width);
 });
 
 it('WRK-10 AK1: with more people than a frame has room for should let it grow', () => {
-  if (frame.kind !== 'frame') throw new Error('It is a frame');
   let next = 10;
   const people = Array.from({ length: 40 }, (_, index) => `person-${String(index)}`);
   const surroundings = { view: viewOf(frame), newId: () => id(next++) };

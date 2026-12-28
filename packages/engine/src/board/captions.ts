@@ -18,11 +18,10 @@ import {
 import { BESIDE_GAP, captionMoved, nearestShare } from '../connectors/caption-moves.ts';
 import { captionBox, headingAt } from '../connectors/captions.ts';
 import { courseOf } from '../connectors/way.ts';
-import { centerOf, clamp, type Size } from '../geometry.ts';
+import { centerOf, clamp, rounded, type Size } from '../geometry.ts';
 import type { PlacedCaption } from '../kinds/connector.ts';
 import type { Way } from '../kinds/kind-view.ts';
-import type { SceneObject } from '../scene/scene.ts';
-import { rounded } from './commands.ts';
+import type { SceneObject } from '../scene/scene-object.ts';
 
 type Connector = ObjectOf<'connector'>;
 
@@ -80,12 +79,17 @@ export interface CaptionDrag {
   readonly zoom: number;
 }
 
+type CaptionPlaces = Readonly<{
+  textPlace?: CaptionPlace;
+  [caption: `captions/${string}`]: CaptionPlace;
+}>;
+
 /** What to set for a text that is dragged. Nothing if the connector does not have it any more. */
 export function captionDragged(
   { object, way }: SceneObject,
   { field, box }: PlacedCaption,
   { start, by, isExact, zoom }: CaptionDrag,
-): Record<string, CaptionPlace> {
+): CaptionPlaces {
   const property = captionProperty(field);
   const from = object.kind === 'connector' ? placeOfCaption(object.props, field) : null;
   if (object.kind !== 'connector' || property === null || from === null) return {};
@@ -94,7 +98,8 @@ export function captionDragged(
   const { x, y } = centerOf(captionBox(course, start, look));
   const to = { x: x + by.x, y: y + by.y };
   const { at, offset } = captionMoved(course, look, { from, to, snap: isExact ? 0 : SNAP / zoom });
-  return { [property]: { at, offset: rounded(offset) } };
+  const place = { at, offset: rounded(offset) };
+  return property === 'textPlace' ? { textPlace: place } : { [property]: place };
 }
 
 /**

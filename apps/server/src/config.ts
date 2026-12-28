@@ -32,6 +32,8 @@ const serverSchema = setupSchema.extend({
   VALKEY_PASSWORD_FILE: z.string().min(1).optional(),
   /** All instances have to share it. */
   MEDIA_DIRECTORY: z.string().min(1),
+  /** Holds 64 hexadecimal digits. All instances have to share it, and it is needed to restore a copy. */
+  SETTINGS_KEY_FILE: z.string().min(1),
   TEST_TIME_OFFSET_MS: z.coerce.number().int().optional(),
   TEST_STOP_AT: z.string().min(1).optional(),
 });
@@ -60,6 +62,8 @@ export interface Configuration {
   readonly publicOrigin: URL;
   /** Most requests of one person to one instance. */
   readonly requestsPerMinute: number;
+  /** Encrypts settings that can hint at somebody's health. */
+  readonly settingsKey: Buffer;
   /** Shifts the clock of the server in tests. */
   readonly timeOffsetMs: number;
   /** Place at which a test ends the process. */
@@ -84,11 +88,13 @@ export interface SetupConfiguration {
 export class ConfigurationError extends Error {
   override readonly name = 'ConfigurationError';
 
-  constructor(
-    readonly keys: readonly string[],
-    readonly reason = 'Invalid configuration',
-  ) {
+  readonly keys: readonly string[];
+  readonly reason: string;
+
+  constructor(keys: readonly string[], reason = 'Invalid configuration') {
     super(`${reason}: ${keys.join(', ')}`);
+    this.keys = keys;
+    this.reason = reason;
   }
 }
 
@@ -109,6 +115,7 @@ export function readConfiguration(environment: Environment): Configuration {
     ...webFilesOf(values),
     publicOrigin: PUBLIC_ORIGIN,
     requestsPerMinute: requestsPerMinute[ZUKUMI_ENV],
+    settingsKey: settingsKeyOf(values),
     timeOffsetMs: values.TEST_TIME_OFFSET_MS ?? 0,
     stopAt: values.TEST_STOP_AT ?? null,
   };
@@ -162,6 +169,12 @@ function withPassword(address: string, passwordFile: string | undefined, key: st
   const url = new URL(address);
   url.password = readSecret(passwordFile, key);
   return url.href;
+}
+
+function settingsKeyOf({ SETTINGS_KEY_FILE: path }: z.output<typeof serverSchema>): Buffer {
+  const key = readSecret(path, 'SETTINGS_KEY_FILE');
+  if (!/^[\da-f]{64}$/i.test(key)) throw new ConfigurationError(['SETTINGS_KEY_FILE']);
+  return Buffer.from(key, 'hex');
 }
 
 function readSecret(path: string, key: string): string {

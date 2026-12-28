@@ -4,13 +4,13 @@ import {
   Delete,
   Get,
   HttpCode,
-  Inject,
   Param,
   Patch,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
 import {
   deletedEraseSchema,
   versionCreateSchema,
@@ -18,13 +18,14 @@ import {
   type BoardVersion,
   type DeletedErase,
   type DeletedPage,
-  type Id,
   type Page,
   type RestoredVersion,
+  type VersionRestore,
+  versionRestoreSchema,
   type VersionContents,
   type VersionCreate,
   type VersionName,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { cursorSchema } from '../http/cursor.ts';
 import { ProblemException } from '../http/problem.ts';
 import { RequestLimits } from '../http/request-limits.ts';
@@ -33,15 +34,24 @@ import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { DeletedObjects } from './deleted-objects.ts';
 import { Versions } from './versions.ts';
+import { Inject } from '../inject.ts';
 
 @Controller('api/boards/:board')
 @UseGuards(SessionGuard)
 export class HistoryController {
+  private readonly deletedObjects: DeletedObjects;
+  private readonly limits: RequestLimits;
+  private readonly versions: Versions;
+
   constructor(
-    @Inject(DeletedObjects) private readonly deletedObjects: DeletedObjects,
-    @Inject(RequestLimits) private readonly limits: RequestLimits,
-    @Inject(Versions) private readonly versions: Versions,
-  ) {}
+    @Inject(DeletedObjects) deletedObjects: DeletedObjects,
+    @Inject(RequestLimits) limits: RequestLimits,
+    @Inject(Versions) versions: Versions,
+  ) {
+    this.deletedObjects = deletedObjects;
+    this.limits = limits;
+    this.versions = versions;
+  }
 
   @Get('versions')
   listVersions(
@@ -104,9 +114,10 @@ export class HistoryController {
     @CurrentSession() { person }: Session,
     @Param('board', idPipe) board: Id,
     @Param('version', idPipe) version: Id,
+    @Body(new SchemaPipe(versionRestoreSchema)) wish: VersionRestore,
   ): Promise<RestoredVersion> {
     this.countVersion(person.id);
-    return this.versions.restore(board, person.id, version);
+    return this.versions.restore(board, person.id, version, wish?.ifUnchangedSince);
   }
 
   @Get('deleted')

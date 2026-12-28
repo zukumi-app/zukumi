@@ -120,12 +120,23 @@ async function createBoard(
   return true;
 }
 
-/** With its entries for the demo persons. Returns its epoch, or `null` if it is there already. */
+/**
+ * With its entries for the demo persons. Returns its epoch, or `null` if it is there already or was
+ * deleted for good.
+ */
 async function insertDemoBoard(
   transaction: DatabaseTransaction,
   board: Id,
   { name, language }: { readonly name: string; readonly language: Language },
 ): Promise<Id | null> {
+  const erased = await transaction
+    .selectFrom('deletion_order')
+    .select('id')
+    .where('kind', '=', 'board')
+    .where('target', '=', board)
+    .limit(1)
+    .executeTakeFirst();
+  if (erased !== undefined) return null;
   const epoch = randomUUID();
   const created = await transaction
     .insertInto('board')

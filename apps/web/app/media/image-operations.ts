@@ -10,8 +10,8 @@ import {
   type ObjectOf,
   type Operation,
   type Rect,
-  type StoredImage,
 } from '@zukumi/model';
+import type { StoredImage } from '@zukumi/model/service';
 import { highestOrder } from '../connection/adoption';
 import { coveringPart } from './picture-place';
 import type { WaitingPicture } from './waiting-picture';

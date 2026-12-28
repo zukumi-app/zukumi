@@ -1,25 +1,17 @@
 import type { Operation } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
-import {
-  contentOf,
-  framesInOrder,
-  indexAt,
-  moveFrame,
-  withNewRanks,
-  type Frame,
-} from './frame-order';
+import { framesInOrder, withNewRanks, type Frame } from './frame-order';
+import { contentOf, indexAt, moveFrame } from './frame-moves';
 
-const frame = (id: string, position: string) => boardObject('frame', { position }, { id }) as Frame;
+const frame = (id: string, position: string) => boardObject('frame', { position }, { id });
 const frames = [frame('a', 'V00000'), frame('b', 'V00002'), frame('c', 'V00004')];
 
 /** Order of the frames after the operations. */
 function orderAfter(all: readonly Frame[], operations: readonly Operation[]): string[] {
   const changed = all.map((one) => {
     const operation = operations.find(({ object }) => object === one.id);
-    return operation?.op === 'set'
-      ? ({ ...one, props: { ...one.props, ...operation.props } } as Frame)
-      : one;
+    return operation?.op === 'set' ? { ...one, props: { ...one.props, ...operation.props } } : one;
   });
   return framesInOrder(changed).map(({ id }) => id);
 }
@@ -58,14 +50,14 @@ it('OBJ-05 AK2: with equal ranks from two people should give all of them new one
 it('OBJ-05 AK2: with new frames should put them last, in the order they bring along', () => {
   const create = (object: string, position: string): Operation => {
     const { props } = frame(object, position);
-    return { op: 'create', object, kind: 'frame', props } as Operation;
+    return { op: 'create', object, kind: 'frame', props };
   };
 
   const operations = withNewRanks([create('y', 'V2'), create('x', 'V1')], () => frames);
 
   const added = operations.map((operation) =>
-    operation.op === 'create'
-      ? frame(operation.object, (operation.props as { position: string }).position)
+    operation.op === 'create' && operation.kind === 'frame'
+      ? frame(operation.object, operation.props.position)
       : frame('none', ''),
   );
   expect(framesInOrder([...added, ...frames]).map(({ id }) => id)).toEqual([

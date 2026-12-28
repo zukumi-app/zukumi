@@ -1,11 +1,11 @@
+import type { Id } from '@zukumi/model';
 import {
   boardDetailsSchema,
   boardSharingSchema,
   organizationSchema,
   type BoardSharing,
-  type Id,
   type OrganizationPatch,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { Answer, Client } from './support/client.ts';
 import { codeOf, createLink, dayMs, inTime, joinedGuest } from './support/guests.ts';

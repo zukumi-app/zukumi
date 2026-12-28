@@ -54,7 +54,7 @@ function placeOfLaneTitle(lanes: Lanes, field: string): TextPlace {
 }
 
 export const lanesView: KindView<'lanes'> = {
-  textBox(lanes, field, _way, _sizeOf, titleScale) {
+  textBox(lanes, field, ...[, { titleScale }]) {
     return field === 'text'
       ? titlePlace(sizeOf(lanes).width, titleScale)
       : placeOfLaneTitle(lanes, field);
@@ -102,7 +102,7 @@ export const lanesView: KindView<'lanes'> = {
       const isAtLine = linesOf(lanes).some((line) => contains(grow(line, reach), point));
       return isWithin && !isAtLine ? null : { type: 'edge' };
     }
-    const isAtTitle = contains(titleArea(lanes.texts.text, width, titleScale), point);
+    const isAtTitle = contains(titleArea(lanes.texts['text'], width, titleScale), point);
     return isAtTitle ? { type: 'body', field: 'text' } : null;
   },
 

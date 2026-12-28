@@ -1,4 +1,5 @@
 import type { GlyphFace } from '@zukumi/design/glyphs';
+import type { CanvasMaker } from '../../render/pencil.ts';
 import { drawEmoji } from '../../render/picture-canvas.ts';
 import { prepareContext } from '../../text/measure.ts';
 import { CanvasPainter, type CanvasTools, contextOf } from '../canvas-painter.ts';
@@ -24,13 +25,6 @@ export function createPictureTools(look: Look, tools: CanvasTools): PictureTools
   const measuring = contextOf(document.createElement('canvas'));
   let measuredFace: GlyphFace | null = null;
 
-  function canvasOf(width: number, height: number): CanvasRenderingContext2D {
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.ceil(width));
-    canvas.height = Math.max(1, Math.ceil(height));
-    return contextOf(canvas);
-  }
-
   return {
     widthOf(characters, face) {
       if (measuredFace !== face) prepareContext(measuring, MEASURED_SIZE, face);
@@ -41,6 +35,7 @@ export function createPictureTools(look: Look, tools: CanvasTools): PictureTools
     drawSnippet({ text, line, fontSize, lineHeight, width, color }: TextSnippet) {
       const margin = SNIPPET_MARGIN * fontSize;
       const context = canvasOf(
+        document,
         (width + 2 * margin) * SHARPNESS,
         (lineHeight + 2 * margin) * SHARPNESS,
       );
@@ -55,45 +50,64 @@ export function createPictureTools(look: Look, tools: CanvasTools): PictureTools
       return { picture: pixelsOf(context), margin };
     },
 
-    async drawImage({ media, crop, width, height }) {
+    async drawImage({ media, ...place }) {
       const image = images.get(media) ?? null;
-      if (image === null) return null;
-      const [shownWidth, shownHeight] = [crop.width * image.width, crop.height * image.height];
-      const share = Math.min(
-        1,
-        Math.max((width * SHARPNESS) / shownWidth, (height * SHARPNESS) / shownHeight),
-        Math.sqrt(MOST_IMAGE_PIXELS / (shownWidth * shownHeight)),
-      );
-      const context = canvasOf(shownWidth * share, shownHeight * share);
-      const { canvas } = context;
-      context.imageSmoothingQuality = 'high';
-      context.drawImage(
-        image,
-        crop.x * image.width,
-        crop.y * image.height,
-        shownWidth,
-        shownHeight,
-        0,
-        0,
-        canvas.width,
-        canvas.height,
-      );
-      const { alpha, colors } = pixelsOf(context);
-      // The format knows nothing translucent, and browsers would darken it. The mask does the rest.
-      if (alpha !== null) paintOpaque(context, colors.bytes);
-      const blob = await blobOf(canvas, 'image/jpeg', JPEG_QUALITY);
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      const { width: columns, height: rows } = canvas;
-      return { width: columns, height: rows, colors: { type: 'jpeg', bytes }, alpha };
+      return image === null ? null : pictureOf(image, place, document);
     },
 
     drawEmoji(emoji) {
       const source = drawEmoji(document, emoji);
-      const context = canvasOf(source.width, source.height);
+      const context = canvasOf(document, source.width, source.height);
       context.drawImage(source, 0, 0);
       return pixelsOf(context);
     },
   };
+}
+
+function canvasOf(document: CanvasMaker, width: number, height: number): CanvasRenderingContext2D {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.ceil(width));
+  canvas.height = Math.max(1, Math.ceil(height));
+  const context = canvas.getContext('2d');
+  if (context === null) throw new Error('No canvas context for a picture.');
+  return context;
+}
+
+type ImagePlace = Omit<Parameters<PictureTools['drawImage']>[0], 'media'>;
+
+/** The part of an image that is to be seen, with no more pixels than print needs. */
+async function pictureOf(
+  image: ImageBitmap,
+  { crop, width, height }: ImagePlace,
+  document: CanvasMaker,
+): Promise<PdfPicture> {
+  const [shownWidth, shownHeight] = [crop.width * image.width, crop.height * image.height];
+  const share = Math.min(
+    1,
+    Math.max((width * SHARPNESS) / shownWidth, (height * SHARPNESS) / shownHeight),
+    Math.sqrt(MOST_IMAGE_PIXELS / (shownWidth * shownHeight)),
+  );
+  const context = canvasOf(document, shownWidth * share, shownHeight * share);
+  const { canvas } = context;
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(
+    image,
+    crop.x * image.width,
+    crop.y * image.height,
+    shownWidth,
+    shownHeight,
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+  );
+  const { alpha, colors } = pixelsOf(context);
+  // The format knows nothing translucent, and browsers would darken it. The mask does the rest.
+  if (alpha !== null) paintOpaque(context, colors.bytes);
+  const blob = await blobOf(canvas, 'image/jpeg', JPEG_QUALITY);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const { width: columns, height: rows } = canvas;
+  return { width: columns, height: rows, colors: { type: 'jpeg', bytes }, alpha };
 }
 
 /** Fills the canvas with three bytes for each pixel, and nothing shines through any more. */

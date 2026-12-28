@@ -3,7 +3,7 @@ import type { NoteProps } from '@zukumi/model';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 
-const { chosen = undefined } = defineProps<{ chosen?: NoteProps['format'] | undefined }>();
+withDefaults(defineProps<{ chosen?: NoteProps['format'] | undefined }>(), { chosen: undefined });
 const emit = defineEmits<{ choose: [value: NoteProps['format']] }>();
 const text = useText();
 

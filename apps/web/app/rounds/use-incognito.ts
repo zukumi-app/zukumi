@@ -1,5 +1,5 @@
-import type { Incognito, WorkshopState } from '@zukumi/model';
-import { onScopeDispose, readonly, shallowRef, watch, type Ref } from 'vue';
+import type { Incognito, WorkshopState } from '@zukumi/model/service';
+import { onScopeDispose, shallowRef, watch, type Ref } from 'vue';
 import type { ServerClock } from '../workshop/server-clock';
 
 /**
@@ -17,9 +17,7 @@ export function useIncognito(
     clearTimeout(timer);
     const incognito = state.value?.incognito ?? null;
     const now = clock.at(Date.now());
-    const [begins, ends] = [incognito?.startsAt, incognito?.endsAt].map((time) =>
-      typeof time === 'string' ? Date.parse(time) : Infinity,
-    ) as [number, number];
+    const [begins, ends] = [timeOf(incognito?.startsAt), timeOf(incognito?.endsAt)];
     const isOn = now >= begins && now < ends;
     // The same mode stays the same object, because the canvas compares.
     if (!isOn) shown.value = null;
@@ -32,5 +30,10 @@ export function useIncognito(
   onScopeDispose(() => {
     clearTimeout(timer);
   });
-  return readonly(shown) as Readonly<Ref<Incognito | null>>;
+  return shown;
+}
+
+/** Without a time it never comes. */
+function timeOf(time: string | null | undefined): number {
+  return typeof time === 'string' ? Date.parse(time) : Infinity;
 }

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import type { Page } from '@zukumi/model';
+import type { Page } from '@zukumi/model/service';
 import { ApiError } from '../api/request';
 import { usePages } from './use-pages';
 

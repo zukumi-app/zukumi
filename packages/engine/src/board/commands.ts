@@ -1,7 +1,5 @@
 import {
-  completeObject,
-  emptyTextField,
-  kinds,
+  createdObject,
   movedBy,
   objectSize,
   orderBetween,
@@ -14,10 +12,11 @@ import {
   type Operation,
   type Point,
 } from '@zukumi/model';
+import { creationOf } from '../assembled.ts';
 import type { ObjectTemplate } from '../contract.ts';
 import { intersects, moved, type Size } from '../geometry.ts';
 import type { SceneView } from '../scene/open-scene.ts';
-import type { SceneObject } from '../scene/scene.ts';
+import type { SceneObject } from '../scene/scene-object.ts';
 import { lineHeightOf } from '../text/index.ts';
 
 /** The object a template stands for, before the document knows it. */
@@ -26,20 +25,9 @@ export function createObject(
   id: Id,
   at: Point,
   order: string,
-): { object: BoardObject; operation: CreateOperation } {
-  const props = { ...template.props, x: at.x, y: at.y, order };
-  const fields = kinds[template.kind].textFields;
-  // Template and properties are of the same kind, which the compiler cannot follow through the copy.
-  const operation = { op: 'create', object: id, kind: template.kind, props } as CreateOperation;
-  const object = completeObject({
-    id,
-    kind: template.kind,
-    props: template.kind === 'note' ? { ...props, author: null } : props,
-    texts: Object.fromEntries(fields.map((field) => [field, emptyTextField(id)])),
-    createdSeq: 0,
-    changedSeqs: {},
-  } as BoardObject);
-  return { object, operation };
+): { readonly object: BoardObject; readonly operation: CreateOperation } {
+  const operation = creationOf(template, id, { x: at.x, y: at.y, order });
+  return { object: createdObject(operation), operation };
 }
 
 /** Width of an empty text that grows with its content, in em. */
@@ -98,27 +86,23 @@ export function layDownOperations(
   });
 }
 
-/** Fine enough for every zoom, and short in the document. */
-export function rounded(value: number): number {
-  return Math.round(value * 1000) / 1000;
-}
-
 const lyingOnTop: ReadonlySet<ObjectKind> = new Set(['note', 'stack', 'person_figure']);
 
 /**
- * A note or a figure laid down on other objects lies on top of them, as paper does. Other kinds keep their
- * layer, because a large shape often is the ground for something else.
+ * A note or a figure laid down on other objects lies on top of them, as paper does. Strokes stay above the
+ * paper they mark. Other kinds keep their layer, because a large shape often is the ground for something
+ * else. Only what lies on a held note goes along, or the note would cover it.
  */
 function raisedOrders(
   scene: SceneView,
   held: readonly SceneObject[],
   by: Point,
 ): ReadonlyMap<Id, string> {
+  // Asking for the layers also numbers them, which everything below relies on.
   const { layers } = scene;
   const heldIds = new Set(held.map(({ object }) => object.id));
-  const notes = held
-    .filter(({ object }) => lyingOnTop.has(object.kind))
-    .sort((a, b) => a.layer - b.layer);
+  const sorted = held.toSorted((a, b) => a.layer - b.layer);
+  const notes = sorted.filter(({ object }) => lyingOnTop.has(object.kind));
   const [lowest] = notes;
   if (lowest === undefined) return new Map();
 
@@ -126,16 +110,54 @@ function raisedOrders(
   const highest = layers.findLast(
     ({ object, rect, layer }) =>
       layer > lowest.layer &&
+      object.kind !== 'stroke' &&
       !heldIds.has(object.id) &&
       targets.some((target) => intersects(target, rect)),
   );
   if (highest === undefined) return new Map();
-  const above = layers.slice(highest.layer + 1).find(({ object }) => !heldIds.has(object.id));
-  let below = highest.object.props.order;
+  const liesOnNote = ({ rect, layer }: SceneObject): boolean =>
+    notes.some((note) => note.layer < layer && intersects(note.rect, rect));
+  const top = orderWithHolders(highest, scene);
+  const raised = sorted.filter(
+    (entry) =>
+      entry.layer >= lowest.layer &&
+      entry.object.props.order <= top &&
+      (lyingOnTop.has(entry.object.kind) || liesOnNote(entry)),
+  );
+  const next = nextOrder(top, scene);
+  let below = top;
   return new Map(
-    notes.map(({ object }) => {
-      below = orderBetween(below, above?.object.props.order ?? null);
+    raised.map(({ object }) => {
+      below = orderBetween(below, next);
       return [object.id, below] as const;
     }),
   );
+}
+
+/**
+ * The highest key of an object and of everything that holds it. Keys only count among objects with the
+ * same holder, and nobody knows yet whether a note will belong to the frame it is laid on.
+ */
+function orderWithHolders({ object }: SceneObject, scene: SceneView): string {
+  const seen = new Set<Id>();
+  let highest = object.props.order;
+  let holder = object.props.parent;
+  while (holder !== null && !seen.has(holder)) {
+    seen.add(holder);
+    const props = scene.get(holder)?.object.props;
+    if (props === undefined) break;
+    if (props.order > highest) highest = props.order;
+    holder = props.parent;
+  }
+  return highest;
+}
+
+/** The lowest key above another one, wherever its object lies. Null if there is none. */
+function nextOrder(below: string, { layers }: SceneView): string | null {
+  let next: string | null = null;
+  for (const { object } of layers) {
+    const { order } = object.props;
+    if (order > below && (next === null || order < next)) next = order;
+  }
+  return next;
 }

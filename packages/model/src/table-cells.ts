@@ -1,5 +1,5 @@
 import { cellField, columnsOf, rowsOf } from './kinds/table.ts';
-import { type ObjectOf } from './objects.ts';
+import type { ObjectOf } from './objects.ts';
 import { plainText } from './rich-text.ts';
 
 /** What a table says, row by row as it stands on the board, empty where nobody has written. */

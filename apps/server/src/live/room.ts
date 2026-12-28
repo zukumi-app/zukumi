@@ -8,7 +8,7 @@ import {
   type Seq,
   type ServerMessage,
   type Stand,
-  type Transaction,
+  type SentTransaction,
 } from '@zukumi/model';
 import type { BoardAccess } from '../access/board-access.ts';
 import { earliest } from '../access/earliest.ts';
@@ -33,9 +33,9 @@ export interface RoomContext {
   readonly presentPeople: PresentPeople;
   readonly extensions: readonly CreateRoomExtension[];
   /** Ends those of them whose session is over. */
-  endInvalidSessions(connections: readonly Connection[]): Promise<void>;
+  endInvalidSessions: (connections: readonly Connection[]) => Promise<void>;
   /** Runs something nobody waits for. A failure is noted, the regular comparison repairs it. */
-  inBackground(task: () => Promise<void>): void;
+  inBackground: (task: () => Promise<void>) => void;
 }
 
 /** Everyone connected to one board on this instance. */
@@ -54,10 +54,13 @@ export class Room {
   private nextExpiry: Date | null = null;
   private version: number | null = null;
 
-  constructor(
-    private readonly board: Id,
-    private readonly context: RoomContext,
-  ) {
+  private readonly board: Id;
+  private readonly context: RoomContext;
+
+  constructor(board: Id, context: RoomContext) {
+    this.board = board;
+    this.context = context;
+
     const { bus, instance } = context;
     const outlets = {
       broadcast: (message: ServerMessage) => {
@@ -160,7 +163,7 @@ export class Room {
    * Keeps the order of the messages, because nothing waits before the submission. The right shown to
    * the browser decides whether it may try at all. The one under the lock decides about the change.
    */
-  async submit(connection: Connection, transactions: readonly Transaction[]): Promise<void> {
+  async submit(connection: Connection, transactions: readonly SentTransaction[]): Promise<void> {
     if (this.copy === undefined) throw new Error('Nobody can write before the board is loaded');
     const results = can(connection.right, 'edit_objects')
       ? await this.copy.submit(connection.account, transactions)
@@ -208,21 +211,17 @@ export class Room {
   }
 
   private receiveHint(hint: BoardHint): void {
-    switch (hint.type) {
-      case 'entries':
-        this.context.inBackground(() => this.readSavedEntries(hint));
-        break;
-      case 'access':
-        this.context.inBackground(() => this.checkRights(null));
-        break;
-      case 'changed':
-        if (this.version !== null && hint.version <= this.version) return;
-        this.version = hint.version;
-        this.broadcastChange();
-        break;
-      default:
-        this.presence.receive(hint);
-        for (const extension of this.extensions) extension.hint(hint);
+    if (hint.type === 'entries') {
+      this.context.inBackground(() => this.readSavedEntries(hint));
+    } else if (hint.type === 'access') {
+      this.context.inBackground(() => this.checkRights(null));
+    } else if (hint.type === 'changed') {
+      if (this.version !== null && hint.version <= this.version) return;
+      this.version = hint.version;
+      this.broadcastChange();
+    } else {
+      this.presence.receive(hint);
+      for (const extension of this.extensions) extension.hint(hint);
     }
   }
 

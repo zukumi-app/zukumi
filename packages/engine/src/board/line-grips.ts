@@ -1,24 +1,28 @@
 import {
   cellField,
+  changedObject,
+  columnsOf,
   columnTitleField,
   entriesOf,
   kanbanColumn,
+  kanbanColumnsOf,
   lanePlaces,
   lanesChange,
+  lanesOf,
   leastKanbanColumn,
   leastLaneLength,
   leastLaneSize,
   leastTableCell,
   orderBetween,
   rowsOf,
+  withLanesStep,
   type BoardObject,
   type DocumentView,
   type Id,
-  type LanesChange,
-  type LanesProps,
   type ObjectOf,
   type Point,
 } from '@zukumi/model';
+import type { Size } from '../geometry.ts';
 import { widthForCard } from '../kinds/card.ts';
 import type { DrawGroup, DrawItem } from '../kinds/draw-item.ts';
 import { kanbanLayoutOf, widthForColumn } from '../kinds/kanban.ts';
@@ -29,6 +33,7 @@ import { gridOf, widthForTexts } from '../kinds/table.ts';
 import type { Mark } from '../render/encode.ts';
 import type { LineGrip, LineKind } from '../tools/tool.ts';
 import type { Lined } from './lined.ts';
+import type { Change } from './previews.ts';
 
 /** From the beginning of the lane, in front of its title. */
 const LANE_GRIP_DISTANCE = 12;
@@ -146,9 +151,12 @@ function laneGripsOf(lanes: ObjectOf<'lanes'>, least: number): PlacedLineGrip[] 
 export function lineEndAt(
   object: Lined,
   point: Point,
-  { reach, zoom }: { readonly reach: number; readonly zoom: number },
+  {
+    reach,
+    zoom,
+    box: { width, height },
+  }: { readonly reach: number; readonly zoom: number; readonly box: Size },
   sizeOf: SizeOf,
-  { width, height }: { readonly width: number; readonly height: number },
 ): LineGrip | null {
   if (object.kind === 'lanes') return null;
   const at = { x: point.x - object.props.x, y: point.y - object.props.y };
@@ -184,53 +192,51 @@ function partsOf(grip: LineGrip): { readonly kind: string; readonly id: Id } {
   return { kind, id: rest.join('/') };
 }
 
-type Change = Readonly<Record<string, unknown>>;
+const unchanged: Change = (before) => before;
 
 /** What a person changes by dragging a grip this far. */
 export function lineDragged(object: Lined, grip: LineGrip, by: Point, sizeOf: SizeOf): Change {
   const way = by[axisOf(object, grip)];
-  if (way === 0) return {};
-  if (grip === 'length') {
-    const { length } = object.props as LanesProps;
-    return { length: Math.max(leastLaneLength, Math.round(length + way)) };
+  if (way === 0) return unchanged;
+  if (object.kind === 'lanes' && grip === 'length') {
+    const length = Math.max(leastLaneLength, Math.round(object.props.length + way));
+    return (before) => (before.kind === 'lanes' ? changedObject(before, { length }) : before);
   }
   const { kind, id } = partsOf(grip);
   const found = linesOf(object, sizeOf).find((lines) => lines.kind === kind);
   const line = found?.lines.find((each) => each.id === id);
-  if (found === undefined || line === undefined) return {};
+  if (found === undefined || line === undefined) return unchanged;
   if (!isOrderGrip(grip)) {
     const gap = object.kind === 'kanban' ? kanbanColumn.gap : 0;
     return lineResized(object, grip, line.size - gap + way);
   }
   const rank = rankAfter(object, found, line, way);
-  return rank === null ? {} : entryChange(object, grip, { rank });
+  return rank === null ? unchanged : entryChange(object, grip, { rank });
 }
 
 /** The change that gives a row, a column or a lane this size, or the least one it may have. */
 export function lineResized(object: Lined, grip: LineGrip, size: number): Change {
-  const { kind } = partsOf(grip);
-  const [name, least] =
-    object.kind === 'lanes'
-      ? (['size', leastLaneSize] as const)
-      : object.kind === 'kanban'
-        ? (['width', leastKanbanColumn] as const)
-        : kind === 'rows'
-          ? (['height', leastTableCell.height] as const)
-          : (['width', leastTableCell.width] as const);
-  return entryChange(object, grip, { [name]: Math.max(least, Math.round(size)) });
+  const least = leastSizeOf(object, partsOf(grip).kind);
+  return entryChange(object, grip, { size: Math.max(least, Math.round(size)) });
+}
+
+function leastSizeOf(object: Lined, kind: string): number {
+  if (object.kind === 'lanes') return leastLaneSize;
+  if (object.kind === 'kanban') return leastKanbanColumn;
+  return kind === 'rows' ? leastTableCell.height : leastTableCell.width;
 }
 
 /** What tells how much room the content of a row or a column needs. */
 export interface Content {
   /** How wide a text is without any break. */
-  wholeWidthOf(object: BoardObject, field: string): number;
-  cardsIn(kanban: Id): readonly ObjectOf<'card'>[];
+  wholeWidthOf: (object: BoardObject, field: string) => number;
+  cardsIn: (kanban: Id) => readonly ObjectOf<'card'>[];
 }
 
 /** The change that makes a row or a column as large as its content. None without any content. */
 export function lineFitted(object: Lined, grip: LineGrip, content: Content): Change {
   const { kind, id } = partsOf(grip);
-  if (object.kind === 'lanes') return {};
+  if (object.kind === 'lanes') return unchanged;
   // Rows are never lower than their texts.
   if (kind === 'rows') return lineResized(object, grip, 0);
   const width =
@@ -246,7 +252,7 @@ export function lineFitted(object: Lined, grip: LineGrip, content: Content): Cha
       : widthForTexts(
           rowsOf(object.props).map((row) => content.wholeWidthOf(object, cellField(row.id, id))),
         );
-  return width === 0 ? {} : lineResized(object, grip, Math.min(width, WIDEST_FITTED));
+  return width === 0 ? unchanged : lineResized(object, grip, Math.min(width, WIDEST_FITTED));
 }
 
 /** The change of an object together with those of everything that lies in its lanes. */
@@ -256,15 +262,67 @@ export function withMoved(
   objects: DocumentView,
   height: (id: Id) => number | undefined,
 ): ReadonlyMap<Id, Change> {
-  if (object.kind !== 'lanes') return new Map([[object.id, change]]);
-  // The properties come from the lanes themselves, which the compiler cannot follow.
-  return lanesChange(object, change as LanesChange, objects, height);
+  const after = change(object);
+  if (after.kind !== 'lanes' || object.kind !== 'lanes') return new Map([[object.id, change]]);
+  const steps = lanesChange(object, after.props, objects, height);
+  const moving = [...steps].filter(([id]) => id !== object.id);
+  return new Map([
+    [object.id, change],
+    ...moving.map(([id, step]): [Id, Change] => [id, (before) => withLanesStep(before, step)]),
+  ]);
 }
 
-function entryChange(object: Lined, grip: LineGrip, change: Change): Change {
+interface EntryChange {
+  readonly rank?: string;
+  readonly size?: number;
+}
+
+/** Another place or size for one row, column or lane. Each kind keeps the size by a name of its own. */
+function entryChange(object: Lined, grip: LineGrip, change: EntryChange): Change {
   const { kind, id } = partsOf(grip);
-  const entry = entriesOf(object.props, kind).find((each) => each.id === id);
-  return entry === undefined ? {} : { [`${kind}/${id}`]: { ...entry.value, ...change } };
+  if (object.kind === 'lanes') return laneChange(object, id, change);
+  if (object.kind === 'table' && kind === 'rows') return rowChange(object, id, change);
+  return columnChange(object, id, change);
+}
+
+function laneChange({ props }: ObjectOf<'lanes'>, id: Id, { rank, size }: EntryChange): Change {
+  const lane = entryOf(lanesOf(props), id);
+  if (lane === undefined) return unchanged;
+  const next: Readonly<Record<`lanes/${string}`, typeof lane>> = {
+    [`lanes/${id}`]: { ...lane, rank: rank ?? lane.rank, size: size ?? lane.size },
+  };
+  return (before) => (before.kind === 'lanes' ? changedObject(before, next) : before);
+}
+
+function rowChange({ props }: ObjectOf<'table'>, id: Id, { rank, size }: EntryChange): Change {
+  const row = entryOf(rowsOf(props), id);
+  if (row === undefined) return unchanged;
+  const next: Readonly<Record<`rows/${string}`, typeof row>> = {
+    [`rows/${id}`]: { ...row, rank: rank ?? row.rank, height: size ?? row.height },
+  };
+  return (before) => (before.kind === 'table' ? changedObject(before, next) : before);
+}
+
+function columnChange(
+  object: Exclude<Lined, ObjectOf<'lanes'>>,
+  id: Id,
+  { rank, size }: EntryChange,
+): Change {
+  const columns = object.kind === 'table' ? columnsOf(object.props) : kanbanColumnsOf(object.props);
+  const column = entryOf(columns, id);
+  if (column === undefined) return unchanged;
+  const next: Readonly<Record<`columns/${string}`, typeof column>> = {
+    [`columns/${id}`]: { ...column, rank: rank ?? column.rank, width: size ?? column.width },
+  };
+  return (before) =>
+    before.kind === 'table' || before.kind === 'kanban' ? changedObject(before, next) : before;
+}
+
+function entryOf<Value>(
+  entries: readonly { readonly id: Id; readonly value: Value }[],
+  id: Id,
+): Value | undefined {
+  return entries.find((entry) => entry.id === id)?.value;
 }
 
 /** It changes places with another one once it covers half of it. Null if it stays. */

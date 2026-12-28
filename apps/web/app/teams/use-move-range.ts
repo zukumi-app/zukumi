@@ -1,6 +1,7 @@
-import type { BoardSummary } from '@zukumi/model';
+import type { BoardSummary } from '@zukumi/model/service';
 import { currentMe } from '~/session/session';
-import { moveRange, type MoveRange } from './place';
+import type { MoveRange } from './place';
+import { moveRange } from './place-choices';
 import { knownTeams } from './use-teams';
 
 /** Where the signed-in person may take a board, `null` if nowhere. */

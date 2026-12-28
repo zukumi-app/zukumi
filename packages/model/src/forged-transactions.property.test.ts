@@ -1,7 +1,7 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it, vi } from 'vitest';
-import { type Id } from './base.ts';
-import { type Operation, type Transaction, type TransactionResult } from './operations.ts';
+import type { Id } from './base.ts';
+import type { Operation, Transaction, TransactionResult } from './operations.ts';
 import { PROTOCOL_VERSION } from './protocol.ts';
 import { createSimulation, type BoardSimulation } from './testing.ts';
 import {
@@ -101,7 +101,11 @@ function save(transactions: Transaction[]): {
   while (connection.deliverToServer());
 
   const results: TransactionResult[] = [];
-  for (let next = connection.deliverToBrowser(); next; next = connection.deliverToBrowser()) {
+  for (
+    let next = connection.deliverToBrowser();
+    next !== null;
+    next = connection.deliverToBrowser()
+  ) {
     if (next.type === 'results') results.push(...next.results);
   }
   return { board, results: results.slice(1) };
@@ -111,8 +115,8 @@ function resultOf(results: readonly TransactionResult[], id: Id): TransactionRes
   return results.find((result) => result.transaction === id);
 }
 
-it('ZUS-05 AK1: with a forged transaction should save the others of the message as without it', () => {
-  fc.assert(
+it('ZUS-05 AK1: with a forged transaction should save the others of the message as without it', async () => {
+  await fc.assert(
     fc.property(message, ({ honest, before, forged, place }) => {
       const others = honest.map((operation, index) =>
         transaction(testId(0x100 + index), operation),
@@ -133,8 +137,8 @@ it('ZUS-05 AK1: with a forged transaction should save the others of the message 
   );
 });
 
-it('with a forged transaction should store nothing the database refuses', () => {
-  fc.assert(
+it('with a forged transaction should store nothing the database refuses', async () => {
+  await fc.assert(
     fc.property(message, ({ honest, before, forged }) => {
       const { board } = save([
         transaction(forgedId, ...before, forged),

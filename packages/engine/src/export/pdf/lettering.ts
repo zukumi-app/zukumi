@@ -1,5 +1,6 @@
 import type { GlyphFace, GlyphOutline, Glyphs } from '@zukumi/design/glyphs';
 import { array, decimal, dictionary, type PdfFile, type Ref, utf16 } from './pdf-file.ts';
+import { range } from '../../range.ts';
 
 /** One character within a font of the document. */
 export interface Letter {
@@ -119,7 +120,7 @@ async function addFont(file: PdfFile, { name, face, texts, outlines }: Font): Pr
       CharProcs: dictionary(shapes),
       Encoding: dictionary({
         Type: '/Encoding',
-        Differences: array([1, ...outlines.map((_, index) => `/${nameOf(index)}`)]),
+        Differences: array([1, ...range(outlines.length).map((index) => `/${nameOf(index)}`)]),
       }),
       FirstChar: 1,
       LastChar: outlines.length,
@@ -138,8 +139,9 @@ function nameOf(index: number): string {
 /** Without a colour of its own, so that it takes the one of the text. */
 function shapeOf([advance, outline]: GlyphOutline): string {
   const numbers = (outline.match(/-?\d+/g) ?? []).map(Number);
-  const xs = numbers.filter((_, index) => index % 2 === 0);
-  const ys = numbers.filter((_, index) => index % 2 === 1);
+  const pairs = range(numbers.length / 2);
+  const xs = pairs.map((index) => numbers[2 * index] ?? 0);
+  const ys = pairs.map((index) => numbers[2 * index + 1] ?? 0);
   const box =
     numbers.length === 0 ? [0, DESCENT, advance, ASCENT] : [min(xs), min(ys), max(xs), max(ys)];
   const size = `${[advance, 0, ...box].map(decimal).join(' ')} d1`;
@@ -151,20 +153,29 @@ const max = (values: readonly number[]): number => Math.max(...values);
 
 /** The format only knows curves with two points beside the line, the font has one. */
 function curvesOf(outline: string): string {
-  let [x, y] = [0, 0];
-  return [...outline.matchAll(/([MLQZ])([^MLQZ]*)/g)]
-    .map(([, command = '', list = '']) => {
-      const numbers = list.split(' ').map(Number);
-      const [a = 0, b = 0, c = 0, d = 0] = numbers;
-      if (command === 'Z') return 'h';
-      const isCurve = command === 'Q';
-      const line = isCurve
-        ? [...towards(x, y, a, b), ...towards(c, d, a, b), c, d, 'c']
-        : [a, b, command === 'M' ? 'm' : 'l'];
-      [x, y] = isCurve ? [c, d] : [a, b];
-      return line.map((part) => (typeof part === 'number' ? decimal(part) : part)).join(' ');
-    })
-    .join('\n');
+  let place: Place = [0, 0];
+  const commands: string[] = [];
+  for (const [, command = '', list = ''] of outline.matchAll(/([MLQZ])([^MLQZ]*)/g)) {
+    if (command === 'Z') {
+      commands.push('h');
+      continue;
+    }
+    const { parts, to } = drawn(command, place, list.split(' ').map(Number));
+    commands.push(parts.map((part) => (typeof part === 'number' ? decimal(part) : part)).join(' '));
+    place = to;
+  }
+  return commands.join('\n');
+}
+
+type Place = readonly [x: number, y: number];
+
+function drawn(
+  command: string,
+  [x, y]: Place,
+  [a = 0, b = 0, c = 0, d = 0]: readonly number[],
+): { readonly parts: readonly (number | string)[]; readonly to: Place } {
+  if (command !== 'Q') return { parts: [a, b, command === 'M' ? 'm' : 'l'], to: [a, b] };
+  return { parts: [...towards(x, y, a, b), ...towards(c, d, a, b), c, d, 'c'], to: [c, d] };
 }
 
 function towards(x: number, y: number, a: number, b: number): [number, number] {
@@ -179,7 +190,7 @@ function meaningOf(texts: readonly string[]): string {
   const entries = texts.map(
     (text, index) => `<${(index + 1).toString(16).padStart(2, '0')}> <${utf16(text)}>`,
   );
-  const blocks = Array.from({ length: Math.ceil(entries.length / MOST_IN_BLOCK) }, (_, block) =>
+  const blocks = range(Math.ceil(entries.length / MOST_IN_BLOCK)).map((block) =>
     entries.slice(block * MOST_IN_BLOCK, (block + 1) * MOST_IN_BLOCK),
   );
   return [

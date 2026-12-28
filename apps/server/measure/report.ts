@@ -23,7 +23,7 @@ export function times(name: string, values: readonly number[]): Record<string, n
 
 /** Adds something to the file the caller names, for a table of all measurements. */
 export function save(...values: readonly object[]): void {
-  const file = process.env.MEASURED_VALUES;
+  const file = process.env['MEASURED_VALUES'];
   if (file === undefined) return;
   appendFileSync(file, values.map((value) => `${JSON.stringify(value)}\n`).join(''));
 }

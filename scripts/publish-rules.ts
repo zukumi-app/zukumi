@@ -1,6 +1,7 @@
 import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { basename, extname } from 'node:path';
+import { isRecord } from './json.ts';
 
 /** Something that must not become public. It names the place, never the value. */
 export interface Finding {
@@ -116,6 +117,11 @@ export function findInName(path: string, words: readonly RegExp[] = []): Finding
   ];
 }
 
+/** For the log, which more people can read than a secret should ever reach. */
+export function shownName(name: string): string {
+  return findInText(name, name).length === 0 ? name : '(name with a secret)';
+}
+
 export function findInFile(
   { path, content }: PublishedFile,
   words: readonly RegExp[] = [],
@@ -203,7 +209,7 @@ export function findInCommit(
     ...strangers.slice(0, 1).map(({ mail }) => ({
       ...{ path, problem: privateAddress, mark: markOf(mail) },
     })),
-    ...(signatures.some((signature) => !isOwn(signature, signing))
+    ...(signatures.some((each) => !isOwn(each, signing))
       ? [{ path, problem: foreignKey, mark: markOf(id) }]
       : []),
     ...findInText(path, [...people.map(({ name }) => name), message].join('\n'), words),
@@ -214,9 +220,9 @@ export function findInCommit(
   );
 }
 
-function isOwn(signature: Signature, { ownKey, isKnown }: Signing): boolean {
-  if (signature.kind === 'other') return false;
-  return isKnown ? signature.key === ownKey : true;
+function isOwn(candidate: Signature, { ownKey, isKnown }: Signing): boolean {
+  if (candidate.kind === 'other') return false;
+  return isKnown ? candidate.key === ownKey : true;
 }
 
 /** One word or name in each line. Capital letters do not matter, parts of other words do not count. */
@@ -259,14 +265,21 @@ export function parseExceptions(json: string): Exception[] {
 }
 
 function isException(value: unknown): value is Exception {
-  if (typeof value !== 'object' || value === null) return false;
-  const { path, problem, mark, reason } = value as Record<string, unknown>;
+  if (!isRecord(value)) return false;
+  const { path, problem, mark, reason } = value;
   const hasPlace = [path, problem, mark].every((each) => typeof each === 'string' && each !== '');
   return hasPlace && typeof reason === 'string' && reason.trim().length >= 10;
 }
 
+interface Judgement {
+  readonly open: readonly Finding[];
+  readonly hints: readonly Finding[];
+  readonly allowed: readonly Exception[];
+  readonly unused: readonly Exception[];
+}
+
 /** Splits what was found by the exceptions, and names those that no longer cover anything. */
-export function judge(findings: readonly Finding[], exceptions: readonly Exception[]) {
+export function judge(findings: readonly Finding[], exceptions: readonly Exception[]): Judgement {
   const covers = (exception: Exception, finding: Finding): boolean =>
     exception.path === finding.path &&
     exception.problem === finding.problem &&

@@ -1,39 +1,38 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  HttpCode,
-  Inject,
-  Param,
-  Post,
-  Put,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Delete, HttpCode, Param, Post, Put, UseGuards } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
 import {
   lateNoteSchema,
   roundSettingsSchema,
-  type Id,
   type LateNote,
   type RoundPreview,
   type RoundSettings,
   type WorkshopState,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { idPipe, SchemaPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { LateNotes } from './late-notes.ts';
 import { Workshops } from '../workshop/workshops.ts';
 import { Rounds } from './rounds.ts';
+import { Inject } from '../inject.ts';
 
 /** Whoever steers a round gets the new state of the workshop, as with everything that belongs to it. */
 @Controller('api/boards/:board/rounds')
 @UseGuards(SessionGuard)
 export class RoundsController {
+  private readonly lateNotes: LateNotes;
+  private readonly rounds: Rounds;
+  private readonly workshops: Workshops;
+
   constructor(
-    @Inject(LateNotes) private readonly lateNotes: LateNotes,
-    @Inject(Rounds) private readonly rounds: Rounds,
-    @Inject(Workshops) private readonly workshops: Workshops,
-  ) {}
+    @Inject(LateNotes) lateNotes: LateNotes,
+    @Inject(Rounds) rounds: Rounds,
+    @Inject(Workshops) workshops: Workshops,
+  ) {
+    this.lateNotes = lateNotes;
+    this.rounds = rounds;
+    this.workshops = workshops;
+  }
 
   @Post('preview')
   @HttpCode(200)

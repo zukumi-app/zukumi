@@ -1,24 +1,20 @@
-import type { BoardDetails, BoardView } from '@zukumi/model';
+import type { BoardView } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { isSimilarCanvas, linkedObject, lyingIn, objectLink, openingOf } from './opening';
 
 const visited: BoardView = { center: { x: 1, y: 1 }, zoom: 1 };
 const start: BoardView = { center: { x: 9, y: 9 }, zoom: 2 };
 
-function board(views: Pick<BoardDetails, 'view' | 'startView'>): BoardDetails {
-  return views as BoardDetails;
-}
-
 it('ZFL-02 AK4: with an earlier visit should open where the person was', () => {
-  expect(openingOf(board({ view: visited, startView: start }))).toEqual(visited);
+  expect(openingOf({ view: visited, startView: start })).toEqual(visited);
 });
 
 it('ZFL-02 AK4: with the first visit should open at the start view', () => {
-  expect(openingOf(board({ view: null, startView: start }))).toEqual(start);
+  expect(openingOf({ view: null, startView: start })).toEqual(start);
 });
 
 it('ZFL-02 AK4: with neither should leave it to the whole content', () => {
-  expect(openingOf(board({ view: null, startView: null }))).toBeNull();
+  expect(openingOf({ view: null, startView: null })).toBeNull();
 });
 
 it('ZFL-02 AK5: with the link of an object should find the object again', () => {

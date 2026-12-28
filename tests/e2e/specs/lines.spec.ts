@@ -305,7 +305,7 @@ test('OBJ-08 AK4: with a person who may only read should offer no plus', async (
   await expect(page.getByRole('textbox', { name: /^Table/ })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(addRow(page)).toBeVisible();
-  await giveRight(mira, baseURL, board, await idOf(emil), 'view');
+  await giveRight(mira, { baseURL, board, person: await idOf(emil), right: 'view' });
   // Without the right to edit there are no tools to wait for.
   const reader = await openPage(emil, `/boards/${board}`);
 

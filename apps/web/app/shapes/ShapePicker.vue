@@ -6,20 +6,17 @@ import { shapeCommand } from './shape-command';
 import ShapeGrid from './ShapeGrid.vue';
 
 /** All shapes. Those used last come first in a row of their own, the others keep their place. */
-const {
-  label,
-  chosen = undefined,
-  recent = [],
-  hasConnectors = false,
-  listenersFor = undefined,
-} = defineProps<{
-  label: string;
-  chosen?: ShapeVariant | undefined;
-  recent?: readonly ShapeVariant[];
-  /** Offers connectors as well, for whoever is looking for a new object. */
-  hasConnectors?: boolean;
-  listenersFor?: ((variant: ShapeVariant) => DragOutListeners) | undefined;
-}>();
+const props = withDefaults(
+  defineProps<{
+    label: string;
+    chosen?: ShapeVariant | undefined;
+    recent?: readonly ShapeVariant[];
+    /** Offers connectors as well, for whoever is looking for a new object. */
+    hasConnectors?: boolean;
+    listenersFor?: ((variant: ShapeVariant) => DragOutListeners) | undefined;
+  }>(),
+  { chosen: undefined, recent: () => [], listenersFor: undefined },
+);
 const emit = defineEmits<{
   choose: [variant: ShapeVariant, event: MouseEvent];
   connect: [route: ConnectorProps['route'], event: MouseEvent];
@@ -29,7 +26,7 @@ const text = useText();
 const { keysOf } = useKeyNames();
 const panel = useTemplateRef<HTMLElement>('panel');
 const lookedAt = shallowRef<ShapeVariant | null>(null);
-const named = computed(() => lookedAt.value ?? chosen);
+const named = computed(() => lookedAt.value ?? props.chosen);
 const keys = computed(() => {
   const command = named.value === undefined ? undefined : shapeCommand(named.value);
   return command === undefined ? [] : keysOf(command);

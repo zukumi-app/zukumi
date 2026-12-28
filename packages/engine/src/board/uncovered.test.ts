@@ -22,7 +22,7 @@ it.each([
   ['a slide', 'slide', ['slide', 'on']],
   ['no slide', null, ['left', 'slide', 'on', 'right']],
   ['a slide that is gone', 'gone', ['left', 'slide', 'on', 'right']],
-])('WRK-11 AK1: with %s should tell what can be seen', (_case, slide, expected) => {
+])('WRK-11 AK1: with %s should tell what can be seen', (...[, slide, expected]) => {
   const { layers } = setUp();
   const isUncovered = uncovered(setUp(), slide);
 

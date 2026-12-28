@@ -14,6 +14,9 @@ export type CleaningResult =
 
 /** The only way for pictures into the store. */
 export interface ImageCleaner {
-  /** Checks type, size and structure and returns the picture without any metadata. */
-  clean(bytes: Uint8Array): Promise<CleaningResult>;
+  /**
+   * Checks type, size and structure and returns the picture without any metadata. With a side, it
+   * returns the middle of it as a square of this size.
+   */
+  clean: (bytes: Uint8Array, squareSide?: number) => Promise<CleaningResult>;
 }

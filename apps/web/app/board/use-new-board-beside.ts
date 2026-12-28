@@ -1,7 +1,7 @@
-import type { Place } from '@zukumi/model';
+import type { Place } from '@zukumi/model/service';
 import { showNotice } from '~/notice/notices';
 import { useNewBoard } from '~/overview/use-new-board';
-import { choiceOf } from '~/teams/place';
+import { choiceOf } from '~/teams/place-choices';
 import { useStanding } from '~/teams/use-standing';
 import { knownTeams, refreshTeams } from '~/teams/use-teams';
 

@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import type { Id, PersonRef, ToolName, WorkshopState } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { PersonRef, ToolName, WorkshopState } from '@zukumi/model/service';
 import { useChoices } from '~/api/use-choices';
 import AppIcon from '~/look/AppIcon.vue';
 import { showNotice } from '~/notice/notices';
 import PresentationStart from '~/presentation/PresentationStart.vue';
 import type { Presentation } from '~/presentation/use-presentation';
 import type { Voting } from '~/votes/use-voting';
-import VoteStart, { type VoteArea } from '~/votes/VoteStart.vue';
+import VoteStart from '~/votes/VoteStart.vue';
+import type { VoteArea } from '~/votes/vote-area';
 import ActionTile from './ActionTile.vue';
 import BriefField from './BriefField.vue';
 import type { Powers } from './control';
@@ -65,6 +67,9 @@ const prepared = shallowRef<'timer' | 'vote' | null>(null);
 /** Decided when the menu opens, so that a new report moves nothing below the pointer. */
 const hasReports = shallowRef(false);
 const frames = shallowRef<readonly VoteArea[]>([]);
+/** Typed but not sent yet. A click beside the menu must not take it away. */
+const brief = shallowRef<string | null>(null);
+const question = shallowRef('');
 const content = useTemplateRef<HTMLElement>('content');
 watch(isOpen, (opens) => {
   if (!opens) {
@@ -94,7 +99,7 @@ const tools = computed(() => {
 const further = computed(() => [
   { to: 'summon' as const, label: text('follow.summon'), isIdle: present.length === 0 },
   ...(offersTurns ? [{ to: 'turns' as const, label: text('workshop.turns') }] : []),
-  ...(state.vote && state.vote.result !== null
+  ...(state.vote !== null && state.vote.result !== null
     ? [{ to: 'ranking' as const, label: text('vote.ranking') }]
     : []),
   ...(hasSlides || presentation.presenter.value !== null
@@ -165,7 +170,13 @@ defineExpose({
             </h2>
           </div>
           <TimerStart v-if="prepared === 'timer'" :is-busy="isBusy" @start="startTimer" />
-          <VoteStart v-else :voting="voting" :frames="frames" @started="isOpen = false" />
+          <VoteStart
+            v-else
+            v-model:question="question"
+            :voting="voting"
+            :frames="frames"
+            @started="isOpen = false"
+          />
         </template>
         <template v-else>
           <div v-if="hasReports">
@@ -219,7 +230,7 @@ defineExpose({
           </template>
           <div class="flex flex-col gap-3 border-t border-line pt-4">
             <template v-if="powers.mayControl">
-              <BriefField :workshop="workshop" :brief="state.brief" />
+              <BriefField v-model:draft="brief" :workshop="workshop" :brief="state.brief" />
               <ToolChoice :tools="tools" @change="toolChoices.choose('tools', $event)" />
             </template>
             <section class="flex flex-wrap items-center justify-between gap-2">

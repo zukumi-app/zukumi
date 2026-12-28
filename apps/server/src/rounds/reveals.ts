@@ -1,9 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import {
-  countdownMs,
   isBlank,
-  longestRoundMs,
   plainText,
   revealBeside,
   revealOperations,
@@ -13,6 +11,7 @@ import {
   type RichText,
   type TextField,
 } from '@zukumi/model';
+import { countdownMs, longestRoundMs } from '@zukumi/model/service';
 import { newTextField } from '@zukumi/model/text';
 import { sql, type Selectable } from 'kysely';
 import type { Clock } from '../clock.ts';
@@ -30,6 +29,7 @@ import { countWorkshopChange } from '../workshop/workshop-store.ts';
 import { personFrom } from './owner.ts';
 import { areaOf, type StoredRound } from './round-store.ts';
 import type { RoundTables } from './tables.ts';
+import { needsOf } from '../needs.ts';
 
 /** Last versions can still arrive after everybody has counted down. */
 const graceMs = 1_000;
@@ -49,21 +49,51 @@ interface Claimed {
   readonly attempts: number;
 }
 
+interface RevealsNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly deadlines: Deadlines;
+  readonly documents: Documents;
+  readonly metrics: Metrics;
+  readonly moderation: Moderation;
+  readonly stopPoints: StopPoints;
+}
+export const revealsNeeds = needsOf<RevealsNeeds>('Reveals', {
+  database: DATABASE,
+  clock: CLOCK,
+  deadlines: Deadlines,
+  documents: Documents,
+  metrics: Metrics,
+  moderation: Moderation,
+  stopPoints: StopPoints,
+});
+
 /** Turns the hidden notes of a round into ordinary ones when its time is up, all of them or none. */
 @Injectable()
 export class Reveals implements DueTask, OnModuleInit {
   readonly name = 'reveal';
   private readonly logger = new Logger(Reveals.name);
 
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly deadlines: Deadlines;
+  private readonly documents: Documents;
+  private readonly metrics: Metrics;
+  private readonly moderation: Moderation;
+  private readonly stopPoints: StopPoints;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(Deadlines) private readonly deadlines: Deadlines,
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(Metrics) private readonly metrics: Metrics,
-    @Inject(Moderation) private readonly moderation: Moderation,
-    @Inject(StopPoints) private readonly stopPoints: StopPoints,
-  ) {}
+    @revealsNeeds.injected
+    { database, clock, deadlines, documents, metrics, moderation, stopPoints }: RevealsNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.deadlines = deadlines;
+    this.documents = documents;
+    this.metrics = metrics;
+    this.moderation = moderation;
+    this.stopPoints = stopPoints;
+  }
 
   onModuleInit(): void {
     this.deadlines.add(this);
@@ -133,7 +163,7 @@ export class Reveals implements DueTask, OnModuleInit {
     await transaction.deleteFrom('round_done').where('round_id', '=', id).execute();
     await transaction
       .updateTable('round')
-      .set({ shown_at: shownAt, rect: area.rect && JSON.stringify(area.rect) })
+      .set({ shown_at: shownAt, rect: area.rect === null ? null : JSON.stringify(area.rect) })
       .where('id', '=', id)
       .execute();
     const version = await countWorkshopChange(transaction, round.board_id);

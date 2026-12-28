@@ -15,7 +15,7 @@ export interface BoardWeights {
 }
 
 export function boardWeights({ typography }: ReturnType<typeof readTokens>): BoardWeights {
-  const board = typeof typography === 'object' ? typography.board : undefined;
+  const board = typeof typography === 'object' ? typography['board'] : undefined;
   const { fontWeight, boldWeight } = typeof board === 'object' ? board : {};
   if (typeof fontWeight !== 'number' || typeof boldWeight !== 'number') {
     throw new Error('The design document lacks the weights of the text on the board.');

@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import { limits, type Id, type StoredImage } from '@zukumi/model';
+import { Injectable, Logger } from '@nestjs/common';
+import { limits, without, type Id } from '@zukumi/model';
+import type { StoredImage } from '@zukumi/model/service';
 import { sql, type RawBuilder } from 'kysely';
 import { BoardAccess } from '../access/board-access.ts';
 import type { Clock } from '../clock.ts';
@@ -17,11 +18,12 @@ import type { CleanImage, ImageCleaner, ImageType } from './image-cleaner.ts';
 import type { MediaStore } from './media-store.ts';
 import { hasRoomFor, StorageUsage, type Storage } from './storage-usage.ts';
 import { UploadPlaces } from './upload-places.ts';
+import { needsOf } from '../needs.ts';
 
 /** Makes pictures known whose files are there already. Belongs into the transaction of their owner. */
 export type AddPictures = (transaction: Database) => Promise<void>;
 
-interface NewPicture extends CleanImage {
+export interface NewPicture extends CleanImage {
   readonly id: Id;
   readonly checksum: Buffer;
 }
@@ -32,41 +34,98 @@ const longestUploadMs = 5 * 60_000;
 /** Far more than any copy takes. */
 const longestCopyMs = 60 * 60_000;
 
+interface MediaNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly cleaner: ImageCleaner;
+  readonly store: MediaStore;
+  readonly usage: StorageUsage;
+  readonly withheld: WithheldParts;
+}
+export const mediaNeeds = needsOf<MediaNeeds>('Media', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  cleaner: IMAGE_CLEANER,
+  store: MEDIA_STORE,
+  usage: StorageUsage,
+  withheld: WithheldParts,
+});
+
 /** Pictures on boards. Whoever may see the board may see them, checked with every request. */
 @Injectable()
 export class Media {
   private readonly logger = new Logger(Media.name);
   private readonly places = new UploadPlaces();
 
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly cleaner: ImageCleaner;
+  private readonly store: MediaStore;
+  private readonly usage: StorageUsage;
+  private readonly withheld: WithheldParts;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(IMAGE_CLEANER) private readonly cleaner: ImageCleaner,
-    @Inject(MEDIA_STORE) private readonly store: MediaStore,
-    @Inject(StorageUsage) private readonly usage: StorageUsage,
-    @Inject(WithheldParts) private readonly withheld: WithheldParts,
-  ) {}
+    @mediaNeeds.injected
+    { database, clock, access, cleaner, store, usage, withheld }: MediaNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.cleaner = cleaner;
+    this.store = store;
+    this.usage = usage;
+    this.withheld = withheld;
+  }
 
   /** The same picture under the same id is no conflict, because the browser may have to repeat it. */
   async add(board: Id, person: Id, id: Id, body: Readable): Promise<StoredImage> {
     await this.access.require(board, person, 'edit_objects');
     // Before anything is read, because everything read stays in memory until the picture is stored.
     return this.places.during(person, async () => {
-      const cleaned = await this.cleaner.clean(
-        await readBody(body, { bytes: limits.imageBytes, milliseconds: longestUploadMs }),
-      );
+      const cleaned = await this.cleaner.clean(await readPicture(body));
       if (!cleaned.ok) throw new ProblemException(cleaned.code);
       const checksum = createHash('sha256').update(cleaned.image.bytes).digest();
       return this.keep(board, person, { ...cleaned.image, id, checksum });
     });
   }
 
+  /**
+   * A small square picture that belongs to no board. The work makes it known, and as long as it has not,
+   * the keeper deletes the file.
+   */
+  async addSquare<T>(
+    { person, organization }: Pick<Session, 'person' | 'organization'>,
+    body: Readable,
+    side: number,
+    work: (picture: NewPicture) => Promise<T>,
+  ): Promise<T> {
+    const picture = await this.places.during(person.id, async () => {
+      const cleaned = await this.cleaner.clean(await readPicture(body), side);
+      if (!cleaned.ok) throw new ProblemException(cleaned.code);
+      const checksum = createHash('sha256').update(cleaned.image.bytes).digest();
+      return { ...cleaned.image, id: randomUUID(), checksum };
+    });
+    requireRoom([{ bytes: picture.bytes.length }], [await this.usage.ofOrganization(organization)]);
+    const created = await this.withNew(picture.id, true, async () => {
+      await this.orderCleanup(picture.id, longestCopyMs);
+      await this.store.put(keyOf(picture.id, picture.checksum), picture.bytes);
+      return { result: await work(picture) };
+    });
+    if (created === null) throw new Error('The work has not made the picture known');
+    return created.result;
+  }
+
   private async keep(board: Id, person: Id, picture: NewPicture): Promise<StoredImage> {
     // Without a lock on the organization, each upload on another board at the same moment can exceed its
     // limit by one picture. With one, all uploads would have to wait for each other.
-    const organization = await this.usage.aroundBoard(board);
-    await this.isKnown(this.database, board, picture, organization);
+    // Sums up everything the organization has, so a picture that is there already does without it.
+    const isKnown = await this.isKnown(this.database, board, picture);
+    const organization = isKnown ? null : await this.usage.aroundBoard(board);
+    if (organization !== null)
+      await this.requireRoomFor(this.database, board, picture, organization);
     const key = keyOf(board, picture.checksum);
     const put = () => this.store.put(key, picture.bytes);
     return this.onBoard(board, [picture.checksum], async () => {
@@ -140,8 +199,9 @@ export class Media {
     return found;
   }
 
-  async read(board: Id, checksum: Buffer): Promise<Readable> {
-    const picture = await this.store.get(keyOf(board, checksum));
+  /** Of a board, or of something else that has pictures of its own. */
+  async read(owner: Id, checksum: Buffer): Promise<Readable> {
+    const picture = await this.store.get(keyOf(owner, checksum));
     if (picture === null) throw new ProblemException('unavailable');
     return picture;
   }
@@ -165,12 +225,14 @@ export class Media {
       .where('id', '=', anyOf([...images.keys()].filter((id) => !secret.has(id))))
       .execute();
     const now = this.clock.now();
-    const copies = rows.flatMap(({ id, unused_since: _, ...row }) => {
+    const copies = rows.flatMap(({ id, ...row }) => {
       const copy = images.get(id);
-      return copy === undefined ? [] : [{ ...row, id: copy, board_id: to, created_at: now }];
+      return copy === undefined
+        ? []
+        : [{ ...without(row, 'unused_since'), id: copy, board_id: to, created_at: now }];
     });
     return this.withNew(to, rows.length > 0, async () => {
-      await this.copyFiles(from, to, rows, [await this.usage.aroundBoard(from)]);
+      await this.copyFiles(from, to, rows, async () => [await this.usage.aroundBoard(from)]);
       return create(async (transaction) => {
         if (copies.length > 0) await transaction.insertInto('media').values(copies).execute();
       });
@@ -196,7 +258,9 @@ export class Media {
       return copy === undefined ? [] : [{ ...row, id: copy, template_id: template }];
     });
     return this.withNew(template, rows.length > 0, async () => {
-      await this.copyFiles(board, template, rows, [await this.usage.aroundBoard(board)]);
+      await this.copyFiles(board, template, rows, async () => [
+        await this.usage.aroundBoard(board),
+      ]);
       return create(async (transaction) => {
         if (copies.length > 0)
           await transaction.insertInto('template_media').values(copies).execute();
@@ -240,7 +304,7 @@ export class Media {
     };
     const checksums = rows.map(({ sha256 }) => sha256);
     return this.onBoard(board, checksums, async () => {
-      await this.copyFiles(template, board, rows, await storages(this.database));
+      await this.copyFiles(template, board, rows, () => storages(this.database));
       return insert(add);
     });
   }
@@ -250,10 +314,11 @@ export class Media {
     from: Id,
     to: Id,
     pictures: readonly { readonly bytes: number; readonly sha256: Buffer }[],
-    storages: readonly Storage[],
+    storages: () => Promise<readonly Storage[]>,
   ): Promise<void> {
-    requireRoom(pictures, storages);
-    if (pictures.length > 0) await this.orderCleanup(to, longestCopyMs);
+    if (pictures.length === 0) return;
+    requireRoom(pictures, await storages());
+    await this.orderCleanup(to, longestCopyMs);
     const checksums = new Map(pictures.map(({ sha256 }) => [sha256.toString('hex'), sha256]));
     for (const checksum of checksums.values()) {
       const isThere = await this.store.copy(keyOf(from, checksum), keyOf(to, checksum));
@@ -280,27 +345,30 @@ export class Media {
       .execute();
   }
 
-  /** Whether the board has the picture already. Fails if it cannot take it. */
+  /** Whether the board has the picture already. Fails if another one has its id. */
   private async isKnown(
     database: Database,
     board: Id,
-    { id, checksum, bytes }: NewPicture,
-    organization: Storage,
+    { id, checksum }: NewPicture,
   ): Promise<boolean> {
     const known = await database
       .selectFrom('media')
       .select(['board_id', 'sha256'])
       .where('id', '=', id)
       .executeTakeFirst();
-    if (known !== undefined) {
-      if (known.board_id === board && known.sha256.equals(checksum)) return true;
-      throw new ProblemException('id_taken');
-    }
-    requireRoom(
-      [{ bytes: bytes.length }],
-      [await this.usage.ofBoard(board, database), organization],
-    );
-    return false;
+    if (known === undefined) return false;
+    if (known.board_id === board && known.sha256.equals(checksum)) return true;
+    throw new ProblemException('id_taken');
+  }
+
+  private async requireRoomFor(
+    database: Database,
+    board: Id,
+    { bytes }: NewPicture,
+    organization: Storage,
+  ): Promise<void> {
+    const ofBoard = await this.usage.ofBoard(board, database);
+    requireRoom([{ bytes: bytes.length }], [ofBoard, organization]);
   }
 
   /** Needs the lock of the board, otherwise two uploads could share the last free space. */
@@ -308,10 +376,11 @@ export class Media {
     transaction: Database,
     board: Id,
     picture: NewPicture,
-    organization: Storage,
+    /** `null` if the picture was there a moment ago. */
+    organization: Storage | null,
   ): Promise<StoredImage> {
     const { id, type, width, height, bytes, checksum } = picture;
-    if (await this.isKnown(transaction, board, picture, organization)) {
+    if (await this.isKnown(transaction, board, picture)) {
       await transaction
         .updateTable('media')
         .set({ unused_since: null })
@@ -320,6 +389,8 @@ export class Media {
         .execute();
       return { id, width, height };
     }
+    const storage = organization ?? (await this.usage.aroundBoard(board, transaction));
+    await this.requireRoomFor(transaction, board, picture, storage);
     await transaction
       .insertInto('media')
       .values({
@@ -353,6 +424,10 @@ export class Media {
       if (other === undefined) await this.store.delete(keyOf(board, checksum));
     }
   }
+}
+
+function readPicture(body: Readable): Promise<Buffer> {
+  return readBody(body, { bytes: limits.imageBytes, milliseconds: longestUploadMs });
 }
 
 function requireRoom(

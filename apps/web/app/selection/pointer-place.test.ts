@@ -1,3 +1,4 @@
+import type { Rect } from '@zukumi/model';
 import type { EngineState } from '@zukumi/engine';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
@@ -9,7 +10,7 @@ class FakeNode {
   contains(other: unknown): boolean {
     return other === this;
   }
-  getBoundingClientRect(): object {
+  getBoundingClientRect(): Rect {
     return { x: 0, y: 0, width: 800, height: 600 };
   }
 }
@@ -27,11 +28,11 @@ afterEach(() => {
 });
 
 function open(isThere = true) {
-  const engine = new FakeEngine({ onIntent: vi.fn(), onState: vi.fn() });
+  const engine = new FakeEngine({ onIntent: vi.fn<() => void>(), onState: vi.fn<() => void>() });
   const state = shallowRef<EngineState | null>(
     isThere ? { ...engine.state, view: { center: { x: 1000, y: 0 }, zoom: 2 } } : null,
   );
-  return mountSetup(() => usePointerPlace(shallowRef(canvas as unknown as HTMLElement), state));
+  return mountSetup(() => usePointerPlace(shallowRef(canvas), state));
 }
 
 function moveTo(clientX: number, clientY: number, target: object): void {

@@ -1,4 +1,5 @@
-import type { Id, LinkRight, PersonColor, StoredPreferences, VisitedView } from '@zukumi/model';
+import type { Id, PersonColor } from '@zukumi/model';
+import type { LinkRight, StoredPreferences, VisitedView } from '@zukumi/model/service';
 import type { ColumnType } from 'kysely';
 
 export interface SharingTables {
@@ -26,6 +27,8 @@ export interface SharingTables {
     name: string | null;
     color: PersonColor;
     preferences: ColumnType<StoredPreferences, string, string>;
+    /** Choices that only the guest may know, encrypted. `null` until the first change. */
+    sealed: ColumnType<Buffer | null, Buffer | undefined, Buffer>;
     /** Last view of the board, like the visits of an account. */
     view: ColumnType<VisitedView | null, never, string>;
     created_at: Date;

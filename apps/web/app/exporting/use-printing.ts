@@ -1,5 +1,5 @@
 import type { Drawing, Paper, Sheet } from '@zukumi/engine/export';
-import type { ShallowRef } from 'vue';
+import type { ComputedRef, ShallowRef } from 'vue';
 import type { BoardExport } from './board-export';
 import type { Look } from './choices';
 import { printSheets, type PrintedSheet } from './print-sheets';
@@ -7,12 +7,23 @@ import { printSheets, type PrintedSheet } from './print-sheets';
 /** More would keep the browser busy for minutes, and hardly anybody means it. */
 export const MOST_SHEETS = 100;
 
+export interface Printing {
+  readonly paper: ShallowRef<Paper>;
+  readonly isSpread: ShallowRef<boolean>;
+  readonly isPreparing: Readonly<ShallowRef<boolean>>;
+  readonly hasFailed: Readonly<ShallowRef<boolean>>;
+  readonly sheets: ComputedRef<readonly Sheet[]>;
+  readonly isPossible: ComputedRef<boolean>;
+  /** Answers whether the dialog of the system has opened. */
+  readonly print: (look: Look) => Promise<boolean>;
+}
+
 /** Spreads drawings over sheets of paper and hands them to the printer. */
 export function usePrinting(
-  source: Readonly<ShallowRef<BoardExport | null>>,
+  source: Readonly<ShallowRef<Pick<BoardExport, 'sheetsOf' | 'drawSheet'> | null>>,
   drawings: Readonly<ShallowRef<readonly Drawing[] | null>>,
   start: { readonly paper: Paper; readonly isSpread: boolean },
-) {
+): Printing {
   const paper = shallowRef<Paper>(start.paper);
   const isSpread = shallowRef(start.isSpread);
   const isPreparing = shallowRef(false);

@@ -9,10 +9,16 @@ const eslint = new ESLint({
   cwd: fileURLToPath(new URL('..', import.meta.url)),
   // The examples exist in memory only, so the type service has to accept them.
   overrideConfig: {
-    files: ['packages/**/*.ts'],
+    files: ['{packages,apps}/**/*.{ts,vue}'],
     languageOptions: {
       parserOptions: {
-        projectService: { allowDefaultProject: ['packages/engine/src/example*.ts'] },
+        projectService: {
+          allowDefaultProject: [
+            'packages/engine/src/example*.ts',
+            'apps/web/app/example.ts',
+            'apps/web/app/components/ExampleText.vue',
+          ],
+        },
       },
     },
   },
@@ -22,6 +28,13 @@ async function rulesBrokenBy(filePath: string, source: string): Promise<(string 
   const [result] = await eslint.lintText(source, { filePath });
   return (result?.messages ?? []).map(({ ruleId }) => ruleId);
 }
+
+/** What the script of an example uses. Rules that know the types would complain about unknown names. */
+const known = `export declare const text: (key: string) => string;
+export declare const announce: (message: string) => void;
+export declare const showNotice: (notice: { text: string }) => void;
+export declare const name: string;
+`;
 
 function component(template: string): string {
   return `<script setup lang="ts">\nconst text = (key: string) => key;\n</script>\n\n<template>\n  ${template}\n</template>\n`;
@@ -38,6 +51,16 @@ it.each([
 });
 
 it.each([
+  ['apps/web/app/example.ts', 'Promise.resolve(1);\nexport {};\n'],
+  [
+    'apps/web/app/components/ExampleText.vue',
+    '<script setup lang="ts">\nPromise.resolve(1);\n</script>\n\n<template><p /></template>\n',
+  ],
+])('with a promise nobody waits for in %s should report it', async (path, source) => {
+  expect(await rulesBrokenBy(path, source)).toContain('@typescript-eslint/no-floating-promises');
+});
+
+it.each([
   'export const isLost = (gl: WebGL2RenderingContext) => gl.isContextLost();\n',
   "export const open = (canvas: HTMLCanvasElement) => canvas.getContext('webgl2');\n",
   'export const clear = (gl: { clear(): void }) => { gl.clear(); };\n',
@@ -48,7 +71,7 @@ it.each([
 });
 
 it('with WebGL in its place should report nothing', async () => {
-  const source = 'export const clear = (gl: WebGL2RenderingContext) => { gl.clear(0); };\n';
+  const source = 'export const clear = (gl: WebGL2RenderingContext): void => { gl.clear(0); };\n';
 
   expect(await rulesBrokenBy('packages/engine/src/render/webgl.ts', source)).toEqual([]);
 });
@@ -80,7 +103,7 @@ it.each([
   'showNotice({ text: `Deleted` });',
   "showNotice({ text: 'Deleted' });",
   "export const hint = 'Try it again';",
-  'export const hint = (name: string) => `Shared with ${name}`;',
+  'export const hint = (name: string) => `Shared with $'.concat('{name}`;'),
 ])('SPR-01 AK1: with fixed text in the script "%s" should report it', async (source) => {
   expect(await rulesBrokenBy('apps/web/app/example.ts', source)).toContain('no-restricted-syntax');
 });
@@ -90,14 +113,14 @@ it.each([
   "export const action = { label: 'common.undo' };",
   "export const failure = new Error('A board needs a person');",
   "export const style = 'flex items-center';",
-  "export const isEnd = (key: string) => key === 'Escape';",
+  "export const isEnd = (key: string): boolean => key === 'Escape';",
 ])('SPR-01 AK1: with no fixed text in the script "%s" should report nothing', async (source) => {
-  expect(await rulesBrokenBy('apps/web/app/example.ts', source)).toEqual([]);
+  expect(await rulesBrokenBy('apps/web/app/example.ts', known + source)).toEqual([]);
 });
 
 it.each([
   "export const line = text('board.shared') + name;",
-  "export const line = `${text('board.shared')} ${name}`;",
+  'export const line = `$'.concat("{text('board.shared')} $", '{name}`;'),
   "export const line = [text('board.shared'), text('board.by')].join(' ');",
 ])('SPR-01 AK3: with a sentence put together in "%s" should report it', async (source) => {
   expect(await rulesBrokenBy('apps/web/app/example.ts', source)).toContain('no-restricted-syntax');
@@ -127,6 +150,16 @@ it('SPR-06 AK3: with logical sides should report nothing', async () => {
   const rules = await rulesBrokenBy('apps/web/app/components/ExampleText.vue', component(template));
 
   expect(rules).toEqual([]);
+});
+
+it.each([
+  ['a place for messages that disappears', '<p role="status" class="mt-2 empty:hidden" />', true],
+  ['a place for messages that stays', '<p role="status" class="mt-2 empty:sr-only" />', false],
+  ['any other part that disappears', '<p class="mt-2 empty:hidden" />', false],
+])('BAR-05 AK1: with %s should report it: %s, %s', async (_case, template, isReported) => {
+  const rules = await rulesBrokenBy('apps/web/app/components/ExampleText.vue', component(template));
+
+  expect(rules.includes('vue/no-restricted-syntax')).toBe(isReported);
 });
 
 it.each(['<UDrawer />', '<LazyUDrawer />', '<u-drawer />'])(

@@ -1,8 +1,12 @@
 import { expect, it } from 'vitest';
-import english from '../../i18n/locales/en/objects.json';
-import german from '../../i18n/locales/de/objects.json';
+import enTexts from '../../i18n/locales/en.json';
+import deTexts from '../../i18n/locales/de.json';
 import { findItems } from '../palette/find-items';
-import { buildingBlocks, searchedTools } from './building-blocks';
+import { buildingBlocks } from './building-blocks';
+import { searchedTools } from './searched-tools';
+
+const { objects: english } = enTexts;
+const { objects: german } = deTexts;
 
 const tables = { en: english, de: german };
 

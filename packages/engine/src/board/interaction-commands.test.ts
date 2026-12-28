@@ -5,85 +5,83 @@ import { setUp } from './test-support.ts';
 // The first note reaches from 500, 300 to 700, 500 on the screen, which is 0, 0 to 200, 200.
 const second = testObject('b', 'note', { x: 300 });
 
-describe('selecting with commands', () => {
-  it('ZFL-04: with "select all" should select every object', () => {
-    const { interaction, selection } = setUp(second);
+it('ZFL-04: with "select all" should select every object', () => {
+  const { interaction, selection } = setUp(second);
 
-    interaction.run({ type: 'select_all' });
+  interaction.run({ type: 'select_all' });
 
-    expect(selection.ids).toEqual(['a', 'b']);
-  });
+  expect(selection.ids).toEqual(['a', 'b']);
+});
 
-  it('ZFL-04 AK2: with several being selected should add every clicked object', () => {
-    const { interaction, selection, send } = setUp(second);
-    selection.set(['a'], 'pointer');
-    interaction.run({ type: 'multi_select', on: true });
+it('ZFL-04 AK2: with several being selected should add every clicked object', () => {
+  const { interaction, selection, send } = setUp(second);
+  selection.set(['a'], 'pointer');
+  interaction.run({ type: 'multi_select', on: true });
 
-    send('pointerdown', 900, 400);
-    send('pointerup', 900, 400);
+  send('pointerdown', 900, 400);
+  send('pointerup', 900, 400);
 
-    expect(selection.ids).toEqual(['a', 'b']);
-  });
+  expect(selection.ids).toEqual(['a', 'b']);
+});
 
-  it('BAR-04 AK1: with the focus moved on should select nothing and bring the object into view', () => {
-    const { interaction, selection, surroundings } = setUp(second);
-    const [reveal, showFocus] = [vi.fn(), vi.fn()];
-    Object.assign(surroundings, { reveal, showFocus });
-    selection.focus = 'a';
+it('BAR-04 AK1: with the focus moved on should select nothing and bring the object into view', () => {
+  const { interaction, selection, surroundings } = setUp(second);
+  const [reveal, showFocus] = [vi.fn(), vi.fn()];
+  Object.assign(surroundings, { reveal, showFocus });
+  selection.focus = 'a';
 
-    const hasMoved = interaction.run({ type: 'focus_next' });
+  const hasMoved = interaction.run({ type: 'focus_next' });
 
-    expect(hasMoved).toBe(true);
-    expect([selection.shownFocus, selection.ids]).toEqual(['b', []]);
-    expect(reveal).toHaveBeenCalledExactlyOnceWith('b');
-    expect(showFocus).toHaveBeenCalledTimes(1);
-  });
+  expect(hasMoved).toBe(true);
+  expect([selection.shownFocus, selection.ids]).toEqual(['b', []]);
+  expect(reveal).toHaveBeenCalledExactlyOnceWith('b');
+  expect(showFocus).toHaveBeenCalledTimes(1);
+});
 
-  it('BAR-04 AK1: with the focus on the first object should leave the way back to the browser', () => {
-    const { interaction, selection } = setUp(second);
-    selection.focus = 'a';
+it('BAR-04 AK1: with the focus on the first object should leave the way back to the browser', () => {
+  const { interaction, selection } = setUp(second);
+  selection.focus = 'a';
 
-    expect(interaction.run({ type: 'focus_previous' })).toBe(false);
-  });
+  expect(interaction.run({ type: 'focus_previous' })).toBe(false);
+});
 
-  it.each([
-    { type: 'toggle_focused', selected: ['b'] },
-    { type: 'extend_focused', selected: ['a', 'b'] },
-  ] as const)('BAR-04 AK1: with $type should select $selected', ({ type, selected }) => {
-    const { interaction, selection } = setUp(second);
-    selection.set(['a'], 'keyboard');
-    selection.focus = 'b';
+it.each([
+  { type: 'toggle_focused', selected: ['b'] },
+  { type: 'extend_focused', selected: ['a', 'b'] },
+] as const)('BAR-04 AK1: with $type should select $selected', ({ type, selected }) => {
+  const { interaction, selection } = setUp(second);
+  selection.set(['a'], 'keyboard');
+  selection.focus = 'b';
 
-    interaction.run({ type });
+  interaction.run({ type });
 
-    expect(selection.ids).toEqual(selected);
-  });
+  expect(selection.ids).toEqual(selected);
+});
 
-  it('BAR-04 AK1: with the object in focus opened should select it and write at its end', () => {
-    const { interaction, selection, intents } = setUp(second);
-    selection.focus = 'b';
+it('BAR-04 AK1: with the object in focus opened should select it and write at its end', () => {
+  const { interaction, selection, intents } = setUp(second);
+  selection.focus = 'b';
+
+  interaction.run({ type: 'open_focused' });
+
+  expect(selection.ids).toEqual(['b']);
+  expect(intents).toMatchObject([
+    { type: 'write', object: { id: 'b' }, field: 'text', draft: false, caret: 'end' },
+  ]);
+});
+
+it.each([{ focus: null }, { focus: 'b', readOnly: true }])(
+  'with $focus in focus and readOnly: $readOnly should open nothing',
+  ({ focus, readOnly = false }) => {
+    const { interaction, selection, settings, intents } = setUp(second);
+    settings.readOnly = readOnly;
+    selection.focus = focus;
 
     interaction.run({ type: 'open_focused' });
 
-    expect(selection.ids).toEqual(['b']);
-    expect(intents).toMatchObject([
-      { type: 'write', object: { id: 'b' }, field: 'text', draft: false, caret: 'end' },
-    ]);
-  });
-
-  it.each([{ focus: null }, { focus: 'b', readOnly: true }])(
-    'with $focus in focus and readOnly: $readOnly should open nothing',
-    ({ focus, readOnly = false }) => {
-      const { interaction, selection, settings, intents } = setUp(second);
-      settings.readOnly = readOnly;
-      selection.focus = focus;
-
-      interaction.run({ type: 'open_focused' });
-
-      expect(intents).toEqual([]);
-    },
-  );
-});
+    expect(intents).toEqual([]);
+  },
+);
 
 describe('cancelling', () => {
   it('with a drag going on should put the object back and save nothing', () => {

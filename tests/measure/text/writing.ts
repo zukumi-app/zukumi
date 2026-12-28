@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { TextCase } from './cases.ts';
 import { openBench } from './compare.ts';
+import type { Bench, TypingReport } from './page/main.ts';
 
 export async function openNote(page: Page, ...paragraphs: string[]): Promise<void> {
   await openBench(page);
@@ -20,5 +21,7 @@ export function placeCursor(page: Page, paragraph: number, offset: number): Prom
   );
 }
 
-export const report = (page: Page) => page.evaluate(() => window.bench.typingReport());
-export const cursor = (page: Page) => page.evaluate(() => window.bench.cursor());
+export const report = (page: Page): Promise<TypingReport> =>
+  page.evaluate(() => window.bench.typingReport());
+export const cursor = (page: Page): Promise<ReturnType<Bench['cursor']>> =>
+  page.evaluate(() => window.bench.cursor());

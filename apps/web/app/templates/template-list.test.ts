@@ -1,4 +1,4 @@
-import { templateKeys, type OwnTemplate, type Template } from '@zukumi/model';
+import { templateKeys, type OwnTemplate, type Template } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { chooseTemplates } from './template-list';
 

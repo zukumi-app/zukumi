@@ -6,6 +6,12 @@ import { expect, it } from 'vitest';
 import { z } from '../packages/model/node_modules/zod/index.js';
 import { leanZod, placeholderFor } from '../apps/web/build/lean-zod.ts';
 
+function knowsLimits(
+  module: unknown,
+): module is { readonly aggregateChecks: (schema: unknown) => unknown } {
+  return typeof module === 'object' && module !== null && 'aggregateChecks' in module;
+}
+
 it('Q-08: with a module replaced should keep every name it offers', () => {
   const source =
     'export function finalize(a) {}\nconst inner = 1;\nexport const process = () => 1;';
@@ -46,9 +52,8 @@ it('Q-08, VWC-02 AK1: with a schema asked for its limits should still answer', a
     pathToFileURL(path.join(core, 'util.js')).href,
   );
 
-  const { aggregateChecks } = (await import(
-    `data:text/javascript,${encodeURIComponent(code)}`
-  )) as { aggregateChecks: (schema: unknown) => unknown };
+  const module: unknown = await import(`data:text/javascript,${encodeURIComponent(code)}`);
+  if (!knowsLimits(module)) throw new Error('The code for limits is gone');
 
-  expect(aggregateChecks(z.int().min(1).max(30))).toMatchObject({ minimum: 1, maximum: 30 });
+  expect(module.aggregateChecks(z.int().min(1).max(30))).toMatchObject({ minimum: 1, maximum: 30 });
 });

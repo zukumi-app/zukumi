@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { type Id } from '../base.ts';
+import type { Id } from '../base.ts';
 import { withProps } from '../object-changes.ts';
-import { type BoardObject } from '../objects.ts';
+import type { BoardObject } from '../objects.ts';
 import { emptyTextField, plainText } from '../rich-text.ts';
 import { acceptedBy } from '../test-support/applying.ts';
 import {
@@ -12,9 +12,9 @@ import {
   richText,
   testId,
 } from '../test-support/factories.ts';
-import { cloneOperations, textUpdateFrom } from './index.ts';
+import { cloneOperations, cloneSteps, textUpdateFrom } from './index.ts';
 
-const [frame, note, other, line, group] = [1, 2, 3, 4, 5].map(testId) as [Id, Id, Id, Id, Id];
+const [frame, note, other, line, group] = [testId(1), testId(2), testId(3), testId(4), testId(5)];
 
 /** The copies as the server creates them, in the order of their originals' layers. */
 function clonesOf(...objects: BoardObject[]): BoardObject[] {
@@ -62,7 +62,22 @@ it('ZFL-16 AK1: with a note should copy place, look and text under a new id', ()
 
   expect(copy?.id).not.toBe(note);
   expect(copy?.props).toMatchObject({ x: 20, y: 30, color: 'mint', order: 'V00006' });
-  expect(plainText(copy?.texts.text?.content ?? richText(''))).toBe('one\ntwo');
+  expect(plainText(copy?.texts['text']?.content ?? richText(''))).toBe('one\ntwo');
+});
+
+it('Q-05: with several objects should stop after each, so that others can go on in between', () => {
+  const objects = [noteObject(note), noteObject(other)];
+  const options = () => ({
+    newId: idSource(),
+    by: { x: 20, y: 30 },
+    order: { below: 'V00005', above: null },
+  });
+  const steps = cloneSteps(objects, options());
+
+  const taken = [steps.next(), steps.next(), steps.next()];
+
+  expect(taken.map(({ done }) => done)).toEqual([false, false, true]);
+  expect(taken[2]?.value).toEqual(cloneOperations(objects, options()));
 });
 
 it('ZFL-16 AK3: with a note of someone else should name who has copied it', () => {
@@ -123,5 +138,23 @@ it('OBJ-04 AK22, ZFL-16 AK1: with several texts on a connector should copy each 
 
   expect(copy?.props).toMatchObject({ [`captions/${other}`]: place });
   expect(copy?.texts[field]?.content).toEqual(richText(field));
-  expect(copy?.texts.text?.content).toEqual(richText('text'));
+  expect(copy?.texts['text']?.content).toEqual(richText('text'));
+});
+
+it('ZFL-16 AK1: with a card turned into a note should copy it without its former description', () => {
+  const card = objectOf('card', note);
+  const described: BoardObject = {
+    ...card,
+    texts: {
+      ...card.texts,
+      title: { ...emptyTextField(note), content: richText('Ladder') },
+      description: { ...emptyTextField(note), content: richText('Two metres') },
+    },
+  };
+  const { state } = acceptedBy([described], [{ op: 'convert', object: note, kind: 'note' }]);
+  const converted = [...state.objects.values()];
+
+  const copies = clonesOf(...converted);
+
+  expect(copies.map(({ kind }) => kind)).toEqual(['note']);
 });

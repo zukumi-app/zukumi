@@ -10,11 +10,15 @@ export class ModeratorRoom implements RoomExtension {
   readonly accepts = [] as const;
   private readonly logger = new Logger(ModeratorRoom.name);
 
-  constructor(
-    private readonly room: ExtendedRoom,
-    private readonly moderation: Moderation,
-    private readonly area: 'reports' | 'withheld',
-  ) {}
+  private readonly room: ExtendedRoom;
+  private readonly moderation: Moderation;
+  private readonly area: 'reports' | 'withheld';
+
+  constructor(room: ExtendedRoom, moderation: Moderation, area: 'reports' | 'withheld') {
+    this.room = room;
+    this.moderation = moderation;
+    this.area = area;
+  }
 
   hint({ type }: BoardHint): void {
     if (type !== this.area) return;

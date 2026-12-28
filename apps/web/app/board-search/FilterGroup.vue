@@ -33,8 +33,8 @@ const id = useId();
 <style scoped>
 .choice {
   align-items: center;
-  border: 1px solid var(--sr-color-edge);
-  border-radius: var(--sr-rounded-sm);
+  border: 1px solid var(--zk-color-edge);
+  border-radius: var(--zk-rounded-sm);
   display: flex;
   gap: 8px;
   max-inline-size: 100%;
@@ -43,12 +43,12 @@ const id = useId();
 }
 
 .choice:hover {
-  background: var(--sr-color-hover);
+  background: var(--zk-color-hover);
 }
 
 .choice[aria-pressed='true'] {
-  background: var(--sr-color-active);
-  color: var(--sr-color-on-active);
+  background: var(--zk-color-active);
+  color: var(--zk-color-on-active);
 }
 
 @media (pointer: coarse) {

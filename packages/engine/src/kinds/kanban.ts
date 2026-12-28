@@ -67,7 +67,7 @@ export function widthForColumn(
 }
 
 export const kanbanView: KindView<'kanban'> = {
-  textBox(kanban, field, _way, sizeOf) {
+  textBox(kanban, field, ...[, { sizeOf }]) {
     const { columns, top, width } = kanbanLayoutOf(kanban, sizeOf);
     const usual = { scale: 1, height: null, align: 'start', color: 'ink', growsTo: null } as const;
     if (field === 'text') {
@@ -112,7 +112,7 @@ export const kanbanView: KindView<'kanban'> = {
       ...fields.flatMap((field): DrawItem[] => {
         const text = context.text(field);
         if (text === null || text.layout.width === 0) return [];
-        const { x, y, color } = kanbanView.textBox(kanban, field, context.way, context.sizeOf);
+        const { x, y, color } = kanbanView.textBox(kanban, field, context.way, context);
         return [{ type: 'text', text, color, x, y, scale: 1 }];
       }),
     ];

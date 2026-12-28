@@ -1,5 +1,4 @@
 import {
-  Inject,
   Injectable,
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
@@ -7,6 +6,7 @@ import {
 import type { Clock } from '../clock.ts';
 import { CLOCK, REQUESTS_PER_MINUTE } from '../tokens.ts';
 import { RateLimiter } from './rate-limiter.ts';
+import { Inject } from '../inject.ts';
 
 const cleanupIntervalMs = 60_000;
 /** Counted by all instances together, and by each one in case they cannot. */

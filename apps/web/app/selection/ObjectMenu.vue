@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui';
-import type { Level, Point } from '@zukumi/model';
+import type { Point } from '@zukumi/model';
+import type { Level } from '@zukumi/model/service';
 import type { Command } from '~/commands';
 import { isIdle, type BoardAction, type CommandContext } from '~/commands/command';
 import { labelKeyOf } from '~/commands/label';
@@ -76,7 +77,7 @@ const items = computed(() => objectMenu(context, level).map((section) => section
 <template>
   <!-- Beside the pointer it can move up and down, so that all of it is visible near an edge. -->
   <UDropdownMenu
-    :open="true"
+    open
     :modal="false"
     :items="items"
     :ui="{ item: 'hover:before:bg-elevated/50' }"

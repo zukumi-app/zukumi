@@ -1,22 +1,22 @@
 import type { Badge } from '@zukumi/engine';
-import { reactionEmojis, type Id, type NoteReactions, type ReactionEmoji } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { reactionEmojis, type NoteReactions, type ReactionEmoji } from '@zukumi/model/service';
 import { computed, shallowRef, type ComputedRef, type Ref } from 'vue';
 import { failureCode } from '../api/request';
 import { reactionSigns } from './reaction-signs';
 import * as routes from './routes';
 
-/** Reactions to the notes of a board. Everybody sees the numbers, names only on request. */
-export function useReactions(
-  board: Id,
-  failed: (error: unknown) => void,
-): {
+interface Reactions {
   byNote: Readonly<Ref<ReadonlyMap<Id, NoteReactions>>>;
   badges: ComputedRef<Badge[]>;
   /** Somebody has reacted, or this browser may have missed it. */
   refresh: () => Promise<void>;
   /** The same reaction again takes it back. */
   toggle: (note: Id, emoji: ReactionEmoji) => Promise<void>;
-} {
+}
+
+/** Reactions to the notes of a board. Everybody sees the numbers, names only on request. */
+export function useReactions(board: Id, failed: (error: unknown) => void): Reactions {
   const byNote = shallowRef<ReadonlyMap<Id, NoteReactions>>(new Map());
   /** One request after the other for each note, so that the last choice counts. */
   const last = new Map<Id, Promise<unknown>>();

@@ -1,7 +1,7 @@
-import { commandOf, type CommandName } from '../commands';
+import { commandOf, type Command } from '../commands';
 import type { BoardAction } from '../commands/command';
-import { capsOf, isTyped, matchesChord, type KeyChord, type KeyInput } from '../commands/key-chord';
-import { commandFor, keysFor, type OwnKeys } from '../commands/own-keys';
+import { isTyped, matchesChord, type KeyChord, type KeyInput } from '../commands/key-chord';
+import { commandFor, type OwnKeys } from '../commands/own-keys';
 
 export interface KeySituation {
   readonly isMac: boolean;
@@ -46,57 +46,37 @@ export function holdsRoom(key: KeyInput, situation: KeySituation): boolean {
 }
 
 export function actionFor(key: KeyInput, situation: KeySituation): FoundAction | null {
-  const { canFollowFromField, focus, isMac, ownKeys, singleKeys, typesIntoSelection } = situation;
+  const { focus, isMac, ownKeys, singleKeys, typesIntoSelection } = situation;
   if (key.isComposing || focus === 'dialog') return null;
-  const arrow = arrows[key.key];
-  if (arrow !== undefined && !key.ctrlKey && !key.metaKey && !key.altKey) {
-    if (focus !== 'canvas') return null;
-    const step = key.shiftKey ? 10 : 1;
-    const action = { type: 'nudge', dx: arrow[0] * step, dy: arrow[1] * step } as const;
-    return { action, actsOnRelease: false };
-  }
-  const isInField = focus === 'field';
-  const takesTyped = singleKeys && !typesIntoSelection && !isInField;
+  const nudge = nudgeOf(key);
+  if (nudge !== null) return focus === 'canvas' ? { action: nudge, actsOnRelease: false } : null;
+  const takesTyped = singleKeys && !typesIntoSelection && focus !== 'field';
   const found = commandFor(
     key,
     ownKeys,
     isMac,
-    ({ action, scope, isLeftToBrowser }, chord) =>
-      isLeftToBrowser !== true &&
-      (scope === 'fields' ||
-        focus === 'canvas' ||
-        (scope === 'page' && !isInField) ||
-        (action.type === 'follow' && isInField && canFollowFromField)) &&
-      (takesTyped || !isTyped(chord)),
+    (command, chord) => isWithinReach(command, situation) && (takesTyped || !isTyped(chord)),
   );
   if (found === undefined) return null;
   return { action: found.action, actsOnRelease: matchesChord(heldKey, key, isMac) };
 }
 
-/** The first combination of a command. `Mod` is already the key of the system. */
-export function shownKeys(name: CommandName, own: OwnKeys, isMac: boolean): string[] {
-  const [first] = keysFor(name, own);
-  return first === undefined ? [] : capsOf(first).map((key) => systemKey(key, isMac));
+/** An arrow key without any key beside it but Shift, which goes further. */
+function nudgeOf({ key, ctrlKey, metaKey, altKey, shiftKey }: KeyInput): BoardAction | null {
+  const arrow = arrows[key];
+  if (arrow === undefined || ctrlKey || metaKey || altKey) return null;
+  const step = shiftKey ? 10 : 1;
+  return { type: 'nudge', dx: arrow[0] * step, dy: arrow[1] * step };
 }
 
-export function systemKey(key: string, isMac: boolean): string {
-  if (key === 'ArrowUp') return '↑';
-  if (key === 'ArrowDown') return '↓';
-  if (key === 'ArrowLeft') return '←';
-  if (key === 'ArrowRight') return '→';
-  if (key === 'Alt') return isMac ? '⌥' : 'Alt';
-  if (key === 'Shift') return isMac ? '⇧' : 'Shift';
-  if (key === 'Mod') return isMac ? '⌘' : 'Control';
-  return key;
-}
-
-/** Notation for `aria-keyshortcuts`. */
-export function announcedKeys(name: CommandName, own: OwnKeys, isMac: boolean): string | undefined {
-  const [first] = keysFor(name, own);
-  if (first === undefined) return undefined;
-  return capsOf(first)
-    .map((key) => (key === 'Mod' ? (isMac ? 'Meta' : 'Control') : key))
-    .join('+');
+/** Whether a command reacts to its keys where the focus is. */
+function isWithinReach(
+  { action, scope, isLeftToBrowser }: Command,
+  { focus, canFollowFromField }: KeySituation,
+): boolean {
+  if (isLeftToBrowser === true) return false;
+  if (scope === 'fields' || focus === 'canvas') return true;
+  return focus === 'field' ? action.type === 'follow' && canFollowFromField : scope === 'page';
 }
 
 /** Whether a key moves the view although it could also produce a character. */

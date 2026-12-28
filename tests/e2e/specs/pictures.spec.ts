@@ -167,6 +167,26 @@ for (const [kind, look, type] of [
   });
 }
 
+test('BAR-05 AK1: with a picture on its way should say so in a place that screen readers already know', async ({
+  signIn,
+  baseURL,
+}) => {
+  const mira = await signIn('mira');
+  const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Announced'));
+  await writeNotes(page, 'One');
+  const network = await networkOf(page);
+  await page.route('**/media/**', (route) => route.abort());
+  network.cut();
+  // Takes no room as long as no picture is on its way.
+  await page.locator('.sr-only > [role=status]').evaluate((place) => {
+    place.dataset['known'] = '';
+  });
+
+  await choosePicture(page);
+
+  await expect(page.locator('[data-known]')).toHaveText('1 image is waiting for the connection');
+});
+
 test('OBJ-07 AK1: with the server out of reach should keep the picture and send it after a reload', async ({
   signIn,
   baseURL,

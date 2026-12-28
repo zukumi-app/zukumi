@@ -2,6 +2,7 @@ import { expect, type Page, type WebSocket } from '@playwright/test';
 import { clickObject, objectOn, showBoard, statusLine, writeNotes } from '../board-page.ts';
 import { createBoard, openPage, test } from '../real-server.ts';
 import { killInstance, reviveInstances } from '../stack.ts';
+import { messageIn } from '../answers.ts';
 
 const instances = [1, 2] as const;
 /** Q-13 of the quality requirements. */
@@ -27,7 +28,7 @@ function nextGreeting(page: Page): Promise<number> {
   return new Promise((resolve) => {
     page.on('websocket', (socket) => {
       socket.on('framereceived', ({ payload }) => {
-        const { type } = JSON.parse(payload.toString()) as { type: string };
+        const { type } = messageIn(payload);
         if (type === 'welcome') resolve(performance.now());
       });
     });

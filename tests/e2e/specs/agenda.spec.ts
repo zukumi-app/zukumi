@@ -79,6 +79,56 @@ if (needsServer) {
     });
   });
 
+  test('WRK-02 AK3: with the agenda closed before it is saved should offer to go on with it', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Closed early'));
+    await openEditor(page);
+    await editor(page).getByRole('button', { name: 'Add step' }).click();
+    await editor(page).getByRole('textbox', { name: 'Brief' }).fill('Collect ideas');
+    await editor(page).getByRole('button', { name: 'Close' }).click();
+    await expect(editor(page)).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Go on editing' }).click();
+
+    await expect(editor(page).getByRole('textbox', { name: 'Brief' })).toHaveValue('Collect ideas');
+    await editor(page).getByRole('button', { name: 'Save agenda' }).click();
+    await expect(editor(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Go on editing' })).toHaveCount(0);
+  });
+
+  test('WRK-02 AK3: with the agenda changed by somebody else should keep the own one for a second try', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
+    const board = await createBoard(mira, baseURL, 'Two agendas', aylin);
+    const host = await openBoardPage(mira, board);
+    const other = await openBoardPage(aylin, board);
+    for (const [page, brief] of [
+      [host, 'Mine'],
+      [other, 'Theirs'],
+    ] as const) {
+      await openEditor(page);
+      await editor(page).getByRole('button', { name: 'Add step' }).click();
+      await editor(page).getByRole('textbox', { name: 'Brief' }).fill(brief);
+    }
+    await editor(other).getByRole('button', { name: 'Save agenda' }).click();
+    await expect(editor(other)).toHaveCount(0);
+    await editor(host).getByRole('button', { name: 'Save agenda' }).click();
+    await expect(host.getByText('Your agenda is still here.')).toBeVisible();
+    await expect(editor(host).getByRole('textbox', { name: 'Brief' })).toHaveValue('Mine');
+
+    await editor(host).getByRole('button', { name: 'Save agenda' }).click();
+
+    await expect(editor(host)).toHaveCount(0);
+    await other.getByRole('button', { name: 'Workshop', exact: true }).click();
+    await other.getByRole('button', { name: 'Edit agenda' }).click();
+    await expect(editor(other).getByRole('textbox', { name: 'Brief' })).toHaveValue('Mine');
+  });
+
   test('WRK-02 AK3: with a vote without a question should not be saved', async ({
     signIn,
     baseURL,

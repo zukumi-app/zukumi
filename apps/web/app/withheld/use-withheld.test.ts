@@ -6,7 +6,7 @@ import { useWithheld } from './use-withheld';
 
 vi.mock('./routes');
 const server = vi.mocked(routes);
-const failed = vi.fn();
+const failed = vi.fn<() => void>();
 
 const part = (id: string): WithheldContents => ({ id, type: 'frame', hiddenBy: null, objects: [] });
 

@@ -1,6 +1,7 @@
 import type { Rgba } from '../../render/palette.ts';
 import { array, decimal, dictionary, type PdfFile, type Ref } from './pdf-file.ts';
 import type { Lettering } from './lettering.ts';
+import { range } from '../../range.ts';
 
 /** Pixels from the top left to the bottom right. */
 export interface PdfPicture {
@@ -44,7 +45,7 @@ export class Resources {
   /** Name of a change of colour from the top to the bottom of a square with sides of one. */
   shading(stops: readonly { readonly at: number; readonly color: Rgba }[]): string {
     const colorAt = (index: number): string => array((stops[index]?.color ?? []).slice(0, 3));
-    const steps = stops.slice(1).map((_, index) =>
+    const steps = range(stops.length - 1).map((index) =>
       dictionary({
         FunctionType: 2,
         Domain: '[0 1]',

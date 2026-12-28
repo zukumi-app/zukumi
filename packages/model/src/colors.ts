@@ -1,4 +1,5 @@
 import { tokens } from '@zukumi/design';
+import { keysOf } from './typed-object.ts';
 
 const { note, line } = tokens.colors;
 
@@ -22,9 +23,4 @@ export const personColors: readonly PersonColor[] = keysOf(tokens.colors.person)
 
 function isPaperColor(tone: NoteTone): tone is PaperColor {
   return !noteInks.some((ink) => ink === tone);
-}
-
-function keysOf<T extends object>(palette: T): (keyof T)[] {
-  // The generated palettes are constants without further keys.
-  return Object.keys(palette) as (keyof T)[];
 }

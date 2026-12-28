@@ -1,14 +1,14 @@
-import type { Me, Preferences } from '@zukumi/model';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { announcement } from '../announce/announcer';
 import * as routes from '../api/routes';
 import { notices } from '../notice/notices';
 import { forgetSession, startSession } from '../session/session';
 import { useOtherPointers } from './use-other-pointers';
+import { preferencesOf, meOf } from '../session/test-support';
 
 vi.mock('../api/routes');
 
-const preferences = { language: 'en', showOtherPointers: true } as Preferences;
+const preferences = preferencesOf({ language: 'en', showOtherPointers: true });
 
 beforeEach(async () => {
   vi.resetAllMocks();
@@ -19,13 +19,14 @@ beforeEach(async () => {
   vi.stubGlobal('useNuxtApp', () => ({
     $areas: { prepare: () => Promise.resolve() },
     $i18n: {
+      localeCodes: { value: ['en', 'de'] },
       t: (key: string) => key,
       loadLocaleMessages: () => Promise.resolve(),
       setLocale: () => Promise.resolve(),
       te: () => true,
     },
   }));
-  vi.mocked(routes.loadMe).mockResolvedValue({ role: 'member', preferences } as Me);
+  vi.mocked(routes.loadMe).mockResolvedValue(meOf({ role: 'member', preferences }));
   await startSession({
     setLanguage: () => Promise.resolve(),
     setColorScheme: () => undefined,
@@ -37,7 +38,7 @@ beforeEach(async () => {
 });
 
 it('ZUS-02 AK3: with the pointers of others switched off should hide them at once and save it', async () => {
-  vi.mocked(routes.savePreferences).mockReturnValue(new Promise(() => undefined));
+  vi.mocked(routes.savePreferences).mockReturnValue(Promise.withResolvers<never>().promise);
   const { areShown, toggle } = useOtherPointers();
 
   toggle();
@@ -61,8 +62,8 @@ it('ZUS-02 AK3: with a choice that cannot be saved should show them again and sa
   expect(areShown.value).toBe(true);
 });
 
-it('ZUS-02 AK3: with the pointers of others switched on again should show them and say so', async () => {
-  vi.mocked(routes.savePreferences).mockReturnValue(new Promise(() => undefined));
+it('ZUS-02 AK3: with the pointers of others switched on again should show them and say so', () => {
+  vi.mocked(routes.savePreferences).mockReturnValue(Promise.withResolvers<never>().promise);
   const { areShown, toggle } = useOtherPointers();
   toggle();
 

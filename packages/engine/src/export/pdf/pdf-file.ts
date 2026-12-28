@@ -1,3 +1,5 @@
+import { range } from '../../range.ts';
+
 /** Points from one object of a file to another. */
 export type Ref = `${string} 0 R`;
 
@@ -18,7 +20,7 @@ export class PdfFile {
   }
 
   set(ref: Ref, body: string): void {
-    this.#objects[Number.parseInt(ref) - 1] = [encoder.encode(body)];
+    this.#objects[Number.parseInt(ref, 10) - 1] = [encoder.encode(body)];
   }
 
   add(body: string): Ref {
@@ -38,7 +40,7 @@ export class PdfFile {
       ...entries,
       Length: data.length,
     });
-    this.#objects[Number.parseInt(ref) - 1] = [
+    this.#objects[Number.parseInt(ref, 10) - 1] = [
       encoder.encode(`${head}\nstream\n`),
       data,
       encoder.encode('\nendstream'),
@@ -93,9 +95,9 @@ export function textString(text: string): string {
 
 /** Hexadecimal digits of the characters. */
 export function utf16(text: string): string {
-  return Array.from({ length: text.length }, (_, index) =>
-    text.charCodeAt(index).toString(16).toUpperCase().padStart(4, '0'),
-  ).join('');
+  return range(text.length)
+    .map((index) => text.charCodeAt(index).toString(16).toUpperCase().padStart(4, '0'))
+    .join('');
 }
 
 /** Never with an exponent, which the format does not know. */

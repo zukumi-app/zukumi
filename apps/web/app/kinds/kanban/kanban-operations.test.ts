@@ -6,9 +6,10 @@ import {
   type DocumentView,
   type ObjectOf,
   type Operation,
+  type Id,
 } from '@zukumi/model';
 import { expect, it } from 'vitest';
-import { boardObject } from '../../board/test-support';
+import { boardObject, savedWith } from '../../board/test-support';
 import {
   addCard,
   cardsIn,
@@ -26,34 +27,35 @@ const id = (number: number) => `00000000-0000-4000-8000-${String(number).padStar
 const [todo, doing, done] = [id(1), id(2), id(3)];
 const kanban = boardObject('kanban', kanbanTemplate([todo, doing, done]).props, {
   id: id(10),
-}) as unknown as ObjectOf<'kanban'>;
+});
 
 function card(number: number, column: string, rank: string): ObjectOf<'card'> {
   const props = { parent: kanban.id, slot: { column, rank } };
-  return boardObject('card', props, { id: id(number) }) as unknown as ObjectOf<'card'>;
+  return boardObject('card', props, { id: id(number) });
 }
 const [first, second, third] = [
   card(21, todo, 'V00001'),
   card(22, todo, 'V00002'),
   card(23, doing, 'V00001'),
 ];
-const cards = [first, second, third] as unknown as BoardObject[];
+const cards = [first, second, third];
 
 function viewOf(...objects: BoardObject[]): DocumentView {
   const byId = new Map(objects.map((object) => [object.id, object]));
   return { size: byId.size, get: (key) => byId.get(key), ids: () => byId.keys() };
 }
-const board = kanban as unknown as BoardObject;
+const board = kanban;
 const view = viewOf(board, ...cards);
 
 /** The board after the operations. */
 function after(...operations: (Operation | null)[]): DocumentView {
-  const objects = new Map([board, ...cards].map((object) => [object.id, object]));
+  const objects = new Map(
+    [board, ...cards].map<[Id, BoardObject]>((object) => [object.id, object]),
+  );
   for (const operation of operations) {
     const object = operation === null ? undefined : objects.get(operation.object);
     if (operation?.op !== 'set' || object === undefined) throw new Error('Nothing has changed');
-    const props = { ...object.props, ...operation.props };
-    objects.set(object.id, { ...object, props } as BoardObject);
+    objects.set(object.id, savedWith(object, operation.props));
   }
   return viewOf(...objects.values());
 }
@@ -97,7 +99,7 @@ it('OBJ-10 AK1: with a column removed should keep its cards in the one before', 
 });
 
 it('OBJ-10 AK1: with a single column left should not remove it', () => {
-  const small = { ...kanban, props: kanbanTemplate([todo]).props } as typeof kanban;
+  const small = boardObject('kanban', kanbanTemplate([todo]).props, { id: kanban.id });
 
   expect(removeColumn(small, todo, view)).toEqual([]);
 });
@@ -129,14 +131,17 @@ it.each([
   ['at the end', undefined, [first.id, second.id, id(30)]],
   ['behind the first one', first.id, [first.id, id(30), second.id]],
 ])('OBJ-10 AK4: with a card added %s should stand there', (_place, behind, expected) => {
-  const creation = addCard(kanban, todo, id(30), view, behind);
+  const creation = addCard(kanban, todo, id(30), {
+    view,
+    ...(behind !== undefined && { after: behind }),
+  });
 
   const added = boardObject('card', creation.props as object, { id: id(30) });
   expect(idsIn(todo, viewOf(board, ...cards, added))).toEqual(expected);
 });
 
 it('OBJ-10: with a card outside of a board should have no column', () => {
-  const free = boardObject('card') as unknown as ObjectOf<'card'>;
+  const free = boardObject('card');
 
   expect(columnOf(free, view)).toBeNull();
   expect(shiftCard(free, 1, view)).toBeNull();

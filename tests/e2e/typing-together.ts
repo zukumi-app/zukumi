@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { objectsIn, type SavedLine } from './answers.ts';
 
 const backspace = 'Backspace';
 const alphabets = ['abcdefgh', 'KLMNOPQR', '12345678'] as const;
@@ -45,18 +46,11 @@ export function lengthAfter(before: string, typings: readonly Typing[]): number 
   return before.length + keys.length - 2 * keys.filter((key) => key === backspace).length;
 }
 
-interface SavedLine {
-  attrs?: Record<string, unknown>;
-  content?: { text: string; marks?: { type: string; attrs?: Record<string, string> }[] }[];
-}
-
 /** The lines of the only text on the board, as the server has saved them. */
-export async function savedLines(page: Page, board: string): Promise<SavedLine[]> {
+export async function savedLines(page: Page, board: string): Promise<readonly SavedLine[]> {
   const response = await page.request.get(`/api/boards/${board}/document`);
-  const { objects } = (await response.json()) as {
-    objects: { texts: { text: { content: { content: SavedLine[] } } } }[];
-  };
-  return objects[0]?.texts.text.content.content ?? [];
+  const objects = await objectsIn(response);
+  return objects[0]?.texts?.['text']?.content.content ?? [];
 }
 
 export async function savedText(page: Page, board: string): Promise<string> {

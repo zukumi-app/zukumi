@@ -1,4 +1,6 @@
 import type { Page, Route } from '@playwright/test';
+import { isRecord } from '../../scripts/json.ts';
+import { without } from '../../packages/model/src/typed-object.ts';
 
 type Json = Record<string, unknown>;
 type Handler = (request: { body: Json; url: URL }) => { status?: number; body?: unknown };
@@ -11,6 +13,11 @@ export const persons = {
   aylin: { id: id(3), name: 'Aylin Torun', color: 'violet', label: null },
 } as const;
 
+// Tests fill these lists, so they need the type of what comes in.
+const noToolsets: { name: string; tools: string[] }[] = [];
+const noShapes: string[] = [];
+const noShortcuts: Json = {};
+
 export const preferences = {
   level: 'simple',
   language: null as string | null,
@@ -19,15 +26,20 @@ export const preferences = {
   toolbarSize: 'medium',
   toolbarLabels: 'by_level',
   tools: null as string[] | null,
-  toolsets: [] as { name: string; tools: string[] }[],
+  toolsets: noToolsets,
   handedness: 'right',
   toolbarHides: false,
   motion: 'system',
   snapping: 'soft',
   grid: 'off',
   nudgeStep: 1,
-  shortcuts: {} as Record<string, unknown>,
+  shortcuts: noShortcuts,
   levelHintShown: false,
+  overviewLayout: 'tiles',
+  settingsHintShown: true,
+  largerText: false,
+  strongerContrast: false,
+  largerTargets: false,
   showOwnPointer: true,
   showOtherPointers: true,
   showComments: true,
@@ -36,7 +48,7 @@ export const preferences = {
   timerSound: true,
   wheel: 'pan',
   notePaper: 'flat',
-  recentShapes: [] as string[],
+  recentShapes: noShapes,
   notifications: {
     mention: true,
     reply: true,
@@ -107,7 +119,7 @@ export const team = {
 export const project = { id: id(310), name: 'Spring sale' } as const;
 
 export function teamPlace(inProject: typeof project | null = null): Json {
-  const { role: _role, ...look } = team;
+  const look = without(team, 'role');
   return { type: 'team', team: look, project: inProject };
 }
 
@@ -140,10 +152,53 @@ export function board(number: number, more: Json = {}): Json {
   };
 }
 
-/** The same board as its own page asks for it. */
-export function detailsOf({ id, name, place }: Json): Json {
+const boardsPerPage = 100;
+const byName = new Intl.Collator('und', { numeric: true });
+
+/** The id of the team, project or owner a board belongs to. */
+function idAt(place: unknown, part: 'owner' | 'team' | 'project'): unknown {
+  const found = isRecord(place) ? place[part] : undefined;
+  return isRecord(found) ? found['id'] : undefined;
+}
+
+function isShown({ isFavorite, place }: Json, show: string | null): boolean {
+  const owner = idAt(place, 'owner');
+  const isMine = owner === persons.mira.id;
+  if (show === 'favorites') return isFavorite === true;
+  if (show === 'own') return isMine;
+  return show !== 'shared' || (owner !== undefined && !isMine);
+}
+
+function isIn({ place }: Json, part: 'team' | 'project', wanted: string | null): boolean {
+  return wanted === null || idAt(place, part) === wanted;
+}
+
+/** What the server answers to a request for boards. */
+function pageOf(boards: readonly Json[], wanted: URLSearchParams): Json {
+  const text = (wanted.get('text') ?? '').toLowerCase();
+  const matches = boards.filter(
+    (entry) =>
+      String(entry['name']).toLowerCase().includes(text) &&
+      isShown(entry, wanted.get('show')) &&
+      isIn(entry, 'team', wanted.get('team')) &&
+      isIn(entry, 'project', wanted.get('project')),
+  );
+  const sorted =
+    wanted.get('sort') === 'name'
+      ? matches.toSorted((a, b) => byName.compare(String(a['name']), String(b['name'])))
+      : matches;
+  const start = Number(wanted.get('cursor') ?? 0);
+  const end = start + boardsPerPage;
   return {
-    id,
+    items: sorted.slice(start, end),
+    next: end < sorted.length ? String(end) : null,
+  };
+}
+
+/** The same board as its own page asks for it. */
+export function detailsOf({ id: boardId, name, place }: Json): Json {
+  return {
+    id: boardId,
     name,
     place,
     needsReason: false,
@@ -204,7 +259,7 @@ export class MockApi {
     this.on('GET /auth/demo', () => ({ body: { persons: demoPersons } }))
       .on('POST /auth/demo', ({ body }) => {
         this.#isSignedIn = true;
-        return { body: { redirectTo: body.returnTo ?? '/' } };
+        return { body: { redirectTo: body['returnTo'] ?? '/' } };
       })
       .on('POST /auth/logout', () => {
         this.#isSignedIn = false;
@@ -249,13 +304,20 @@ export class MockApi {
     return this;
   }
 
+  /** The board visited last comes first. The answers are as the server would choose them. */
   boards(...items: Json[]): this {
-    return this.on('GET /api/boards', () => ({ body: { items, next: null } }));
+    return this.on('GET /api/boards', ({ url }) => ({ body: pageOf(items, url.searchParams) }));
   }
 
   /** The person who is signed in has this role instead of owning everything. */
   signedInAs(role: 'admin' | 'member' | 'guest'): this {
     this.#role = role;
+    return this;
+  }
+
+  /** What the person who is signed in has chosen earlier. */
+  prefers(chosen: Partial<Record<keyof typeof preferences, unknown>>): this {
+    Object.assign(this.#preferences, chosen);
     return this;
   }
 
@@ -273,7 +335,9 @@ export class MockApi {
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();
-    const body = (request.postDataJSON() ?? {}) as Json;
+    const isPicture = request.headers()['content-type']?.startsWith('image/') === true;
+    const sent: unknown = isPicture ? undefined : request.postDataJSON();
+    const body: Json = isRecord(sent) ? { ...sent } : {};
     this.requests.push({ method, path: url.pathname, body });
     const pattern = `${method} ${url.pathname.replaceAll(/[\da-f]{8}-[\da-f-]{27}/g, '*')}`;
     const answer = this.#handlers.get(pattern)?.({ body, url }) ?? problem(404, 'not_found');

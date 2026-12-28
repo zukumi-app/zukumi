@@ -1,26 +1,30 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
 import { announce } from '../announce/announcer';
-import type { TextKey } from '../composables/useText';
 import { showNotice } from '../notice/notices';
 import { useSwitch } from './use-switch';
 
 const change = vi.fn<(patch: object) => Promise<void>>();
-vi.mock(import('../announce/announcer'), () => ({ announce: vi.fn() }) as never);
-vi.mock(import('../notice/notices'), () => ({ showNotice: vi.fn() }) as never);
-vi.mock(
-  import('../composables/usePreferences'),
-  () => ({ usePreferences: () => ({ change }) }) as never,
-);
-vi.mock(import('../composables/useText'), () => ({ useText: () => (key: string) => key }) as never);
-vi.mock(
-  import('../composables/useProblemText'),
-  () => ({ useProblemText: () => (error: Error) => error.message }) as never,
-);
+vi.mock(import('../announce/announcer'), () => ({ announce: vi.fn<(text: string) => void>() }));
+vi.mock(import('../notice/notices'), () => ({ showNotice: vi.fn<typeof showNotice>() }));
+vi.mock(import('../composables/usePreferences'), () => ({
+  usePreferences: () => ({
+    change,
+    start: () => Promise.resolve(),
+    suggest: () => Promise.resolve(),
+  }),
+}));
+vi.mock(import('../composables/useText'), () => ({
+  useText: () => (key: string) => key.replace('board.pointers.', ''),
+}));
+vi.mock(import('../composables/useProblemText'), () => ({
+  useProblemText: () => (error: unknown) => (error instanceof Error ? error.message : ''),
+}));
 
 const saved = shallowRef(true);
-const said = { on: 'shown', off: 'hidden' } as unknown as { on: TextKey; off: TextKey };
-const open = () =>
+// The stand-in for the texts gives the end of the key.
+const said = { on: 'board.pointers.shown', off: 'board.pointers.hidden' } as const;
+const open = (): ReturnType<typeof useSwitch> =>
   useSwitch({ isOn: () => saved.value, change: (showComments) => ({ showComments }), said });
 
 beforeEach(() => {

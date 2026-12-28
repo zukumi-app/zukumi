@@ -1,11 +1,11 @@
-import { Controller, Get, Inject, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
 import {
   fillLevel,
   type BoardUsage,
-  type Id,
   type OrganizationUsage,
   type Usage,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
 import { Documents } from '../document/documents.ts';
 import { idPipe } from '../http/schema.pipe.ts';
@@ -14,17 +14,28 @@ import type { Session } from '../identity/sessions.ts';
 import { mebibyte, StorageUsage, type Storage } from '../media/storage-usage.ts';
 import { AdministratorGuard } from './administrator.guard.ts';
 import { OrganizationSettingsStore } from './organization-settings.ts';
+import { Inject } from '../inject.ts';
 
 /** How full boards and the organization are, so that the interface can warn in time. */
 @Controller('api')
 @UseGuards(SessionGuard)
 export class QuotasController {
+  private readonly access: BoardAccess;
+  private readonly documents: Documents;
+  private readonly storage: StorageUsage;
+  private readonly settings: OrganizationSettingsStore;
+
   constructor(
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(StorageUsage) private readonly storage: StorageUsage,
-    @Inject(OrganizationSettingsStore) private readonly settings: OrganizationSettingsStore,
-  ) {}
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(Documents) documents: Documents,
+    @Inject(StorageUsage) storage: StorageUsage,
+    @Inject(OrganizationSettingsStore) settings: OrganizationSettingsStore,
+  ) {
+    this.access = access;
+    this.documents = documents;
+    this.storage = storage;
+    this.settings = settings;
+  }
 
   @Get('boards/:board/usage')
   async ofBoard(

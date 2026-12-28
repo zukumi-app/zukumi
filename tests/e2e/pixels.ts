@@ -22,10 +22,11 @@ async function colorsIn(
       const [red = 0, green = 0, blue = 0] = data.subarray(index, index + 3);
       seen.add(red * 65_536 + green * 256 + blue);
     }
-    return Array.from(
-      seen,
-      (color) => [color >> 16, (color >> 8) & 255, color & 255] as [number, number, number],
-    );
+    return Array.from(seen, (color): [number, number, number] => [
+      color >> 16,
+      (color >> 8) & 255,
+      color & 255,
+    ]);
   }, png);
 }
 

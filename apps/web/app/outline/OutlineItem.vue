@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { BoardObject } from '@zukumi/model';
 import { aboutObject } from './about';
-import { wordsOf } from './words';
+import { wordsOf } from './object-words';
 
 /** One object of the list. Choosing it selects the same object on the board. */
 const {

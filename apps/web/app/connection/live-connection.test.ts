@@ -7,12 +7,14 @@ const catchUp: ServerMessage = { type: 'catch_up', stand, objects: [], deleted: 
 
 let sockets: { events: SocketEvents; sent: unknown[]; isClosed: boolean }[];
 let refusal: FinalReason | null;
+let explain: () => Promise<FinalReason | null>;
 const receive = vi.fn<(message: ServerMessage) => void>();
 
 beforeEach(() => {
   vi.useFakeTimers();
   sockets = [];
   refusal = null;
+  explain = () => Promise.resolve(refusal);
   receive.mockReset();
   return () => {
     vi.useRealTimers();
@@ -22,10 +24,13 @@ beforeEach(() => {
 function connect(): LiveConnection {
   const connection = new LiveConnection({
     openSocket: (events) => {
-      const socket = { events, sent: [] as unknown[], isClosed: false };
+      const sent: unknown[] = [];
+      const socket = { events, sent, isClosed: false };
       sockets.push(socket);
       return {
-        send: (text) => socket.sent.push(JSON.parse(text)),
+        send: (text) => {
+          socket.sent.push(JSON.parse(text));
+        },
         close: () => {
           socket.isClosed = true;
         },
@@ -34,7 +39,7 @@ function connect(): LiveConnection {
     stand: () => stand,
     receive,
     stateChanged: () => undefined,
-    explainRefusal: () => Promise.resolve(refusal),
+    explainRefusal: () => explain(),
     random: () => 1,
   });
   connection.connect();
@@ -237,4 +242,20 @@ it('ZUS-05 AK3: with a server that names no time to return should wait as after 
   vi.advanceTimersByTime(1);
 
   expect([before, sockets.length]).toEqual([1, 2]);
+});
+
+it('ZUS-04 AK3: with a late answer about an earlier attempt should go on with the present one', async () => {
+  const late = Promise.withResolvers<FinalReason | null>();
+  explain = () => late.promise;
+  const connection = connect();
+  sockets[0]?.events.closed();
+  await vi.advanceTimersByTimeAsync(60_000);
+  const attempts = sockets.length;
+
+  late.resolve('signed_out');
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(attempts).toBeGreaterThan(1);
+  expect(connection.state.type).toBe('connecting');
+  expect(sockets.at(-1)?.isClosed).toBe(false);
 });

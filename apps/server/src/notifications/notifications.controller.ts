@@ -1,20 +1,25 @@
-import { Body, Controller, Get, Inject, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Put, Query, UseGuards } from '@nestjs/common';
 import {
   notificationsReadSchema,
   type NotificationPage,
   type NotificationsRead,
   type Unread,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { cursorSchema } from '../http/cursor.ts';
 import { SchemaPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { Notifications } from './notifications.ts';
+import { Inject } from '../inject.ts';
 
 @Controller('api/me/notifications')
 @UseGuards(SessionGuard)
 export class NotificationsController {
-  constructor(@Inject(Notifications) private readonly notifications: Notifications) {}
+  private readonly notifications: Notifications;
+
+  constructor(@Inject(Notifications) notifications: Notifications) {
+    this.notifications = notifications;
+  }
 
   @Get()
   list(

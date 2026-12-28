@@ -1,4 +1,4 @@
-import { agendaSchema } from '@zukumi/model';
+import { agendaSchema } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import {
   isComplete,

@@ -58,7 +58,10 @@ it('with a new comment begun already should keep both texts and their mentions',
 
   const draft = drafts.all.value.get(newKey);
   expect(draft?.text).toBe('First\n\nAsk @Mira');
-  expect(draft && bodyOf(draft)).toContainEqual({ type: 'mention', person: 'mira' });
+  expect(draft === undefined ? undefined : bodyOf(draft)).toContainEqual({
+    type: 'mention',
+    person: 'mira',
+  });
 });
 
 it('with nothing but spaces should not speak of a rescue', () => {

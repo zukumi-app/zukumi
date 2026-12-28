@@ -1,7 +1,7 @@
 import { limits, readBoardFile } from '@zukumi/model';
 import { describe, expect, it, vi } from 'vitest';
-import { boardObject } from '../board/test-support';
-import { areaOf, offsetTo, openBoardFile, withStoredPictures } from './bring-in';
+import { boardObject, viewOf } from '../board/test-support';
+import { areaOf, arrangementOf, offsetTo, openBoardFile, withStoredPictures } from './bring-in';
 import { boardFileBlob, fileName } from './take-out';
 
 const board = { name: 'Tool wall', language: 'en' } as const;
@@ -13,14 +13,14 @@ const picture = () => new Blob([bytes], { type: 'image/png' });
 const photo = () => ({ ...boardObject('image', { media }), texts: {} });
 
 async function written(objects = [photo()]): Promise<Blob> {
-  const blob = await boardFileBlob(board, objects, async () => picture());
+  const blob = await boardFileBlob(board, objects, async () => Promise.resolve(picture()));
   if (blob === 'too_large') throw new Error('The file is too large');
   return blob;
 }
 
 describe('taking a board out', () => {
   it('SVE-07 AK2: with the same picture twice should fetch and keep it once', async () => {
-    const load = vi.fn(async () => picture());
+    const load = vi.fn(async () => Promise.resolve(picture()));
 
     const blob = await boardFileBlob(board, [photo(), photo()], load);
 
@@ -31,12 +31,11 @@ describe('taking a board out', () => {
 
   it('with more than a file may hold should say so instead of writing it', async () => {
     const large = {
-      size: 0,
       type: 'image/png',
-      arrayBuffer: async () => new ArrayBuffer(limits.boardFileBytes),
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(limits.boardFileBytes)),
     };
 
-    expect(await boardFileBlob(board, [photo()], async () => large as unknown as Blob)).toBe(
+    expect(await boardFileBlob(board, [photo()], async () => Promise.resolve(large))).toBe(
       'too_large',
     );
   });
@@ -74,7 +73,7 @@ describe('bringing a board in', () => {
   it('SVE-07 AK3: with a picture should store it under a new id and use this one', async () => {
     const read = await openBoardFile(await written());
     if (!read.ok) throw new Error(read.reason);
-    const store = vi.fn<(id: string, blob: Blob) => Promise<void>>(async () => undefined);
+    const store = vi.fn<(id: string, blob: Blob) => Promise<void>>(async () => Promise.resolve());
 
     const [object] = await withStoredPictures(read, { store, newId: () => newMedia });
 
@@ -82,6 +81,27 @@ describe('bringing a board in', () => {
     const [id, blob] = store.mock.calls[0] ?? [];
     expect(id).toBe(newMedia);
     expect(new Uint8Array((await blob?.arrayBuffer()) ?? [])).toEqual(bytes);
+  });
+});
+
+describe('bringing a board in', () => {
+  it('SVE-07 AK3: with objects ready should put new ones on free space above everything else', () => {
+    const original = boardObject('note', { x: 5_000, y: 800 }, { text: 'Tool wall' });
+    const view = viewOf(boardObject('note', { order: 'V00007' }));
+    const freePlace = vi.fn(() => ({ x: 100, y: 200 }));
+
+    const { operations, texts, created } = arrangementOf([original])({ view, freePlace });
+
+    const [creation, writing] = operations;
+    expect(creation).toMatchObject({
+      ...{ op: 'create', kind: 'note', origin: 'import', object: created[0] },
+      props: { x: 100, y: 200 },
+    });
+    const order = creation?.op === 'create' ? creation.props.order : '';
+    expect(order > 'V00007').toBe(true);
+    expect(writing).toMatchObject({ op: 'text', object: created[0] });
+    expect(texts).toHaveLength(1);
+    expect(created).not.toContain(original.id);
   });
 
   it('with objects far away should bring their corner to the free place', () => {

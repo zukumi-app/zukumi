@@ -22,6 +22,10 @@ async function ask(): Promise<void> {
   }
 }
 
+function stay(): void {
+  if (!isBusy.value) unsaved.value = null;
+}
+
 async function leave(): Promise<void> {
   const guest = currentMe.value?.person.id;
   if (guest === undefined || isBusy.value) return;
@@ -41,19 +45,28 @@ async function leave(): Promise<void> {
 </script>
 
 <template>
-  <div v-if="unsaved !== null" role="alert" class="flex flex-col gap-3">
-    <p>{{ text('guest.leaveHint') }}</p>
-    <p v-if="unsaved.count === null">{{ text('guest.unsavedUnknown') }}</p>
-    <p v-else-if="unsaved.count > 0">{{ text('guest.unsaved', { count: unsaved.count }) }}</p>
-    <div class="flex flex-wrap gap-2">
-      <UButton
-        color="neutral"
-        variant="outline"
-        :label="text('common.cancel')"
-        @click="unsaved = null"
-      />
-      <UButton color="error" :label="text('guest.leave')" :aria-disabled="isBusy" @click="leave" />
+  <div v-if="unsaved !== null" class="flex flex-col gap-3">
+    <div role="alert" class="flex flex-col gap-3">
+      <p>{{ text('guest.leaveHint') }}</p>
+      <p v-if="unsaved.count === null">{{ text('guest.unsavedUnknown') }}</p>
+      <p v-else-if="unsaved.count > 0">{{ text('guest.unsaved', { count: unsaved.count }) }}</p>
+      <div class="flex flex-wrap gap-2">
+        <UButton
+          color="neutral"
+          variant="outline"
+          :label="text('common.cancel')"
+          :aria-disabled="isBusy"
+          @click="stay"
+        />
+        <UButton
+          color="error"
+          :label="text('guest.leave')"
+          :aria-disabled="isBusy"
+          @click="leave"
+        />
+      </div>
     </div>
+    <p role="status" class="text-small empty:sr-only">{{ isBusy ? text('guest.leaving') : '' }}</p>
   </div>
   <UButton v-else color="neutral" variant="ghost" :label="text('guest.leave')" @click="ask">
     <template #leading><AppIcon name="leave" /></template>

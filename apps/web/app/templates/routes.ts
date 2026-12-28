@@ -1,15 +1,14 @@
+import type { Id, Language } from '@zukumi/model';
 import {
   insertedTemplateSchema,
   ownTemplatePageSchema,
   ownTemplateSchema,
   templateListSchema,
-  type Id,
   type InsertedTemplate,
-  type Language,
   type OwnTemplate,
   type Template,
   type TemplateSave,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { command, request } from '../api/request';
 import { collect } from '../api/routes';
 import { whenAllSaved } from '../connection/saved-objects';

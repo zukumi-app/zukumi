@@ -1,12 +1,12 @@
+import type { Id } from '@zukumi/model';
 import {
   boardReactionsSchema,
   noteReactionsSchema,
   reactingPeopleSchema,
-  type Id,
   type NoteReactions,
   type ReactingPeople,
   type ReactionEmoji,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { request } from '../api/request';
 import { whenSaved } from '../connection/saved-objects';
 

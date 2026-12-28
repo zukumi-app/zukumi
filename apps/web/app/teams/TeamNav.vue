@@ -1,17 +1,30 @@
 <script setup lang="ts">
+import type { Id } from '@zukumi/model';
+import type { BoardSummary, PlaceChoice, Project } from '@zukumi/model/service';
 import AppIcon from '~/look/AppIcon.vue';
-import { showNotice } from '~/notice/notices';
 import { currentMe } from '~/session/session';
+import { dragLeave, dragOver, isTarget, takeDropped } from './dragged-board';
 import TeamMark from './TeamMark.vue';
-import { knownTeams, refreshTeams } from './use-teams';
+import { knownTeams } from './use-teams';
 
-/** The way between the own boards and those of the teams. */
+/** The way between the own boards and those of the teams, with the projects of the open one. */
+const {
+  team = null,
+  projects = [],
+  project = null,
+} = defineProps<{
+  /** The open one, with its projects by name. */
+  team?: Id | null;
+  projects?: readonly Project[];
+  project?: Id | null;
+}>();
+const emit = defineEmits<{ drop: [board: BoardSummary, place: PlaceChoice] }>();
 const withTexts = useAreaLoader();
 const TeamForm = defineAsyncComponent(withTexts(['teams'], () => import('./TeamForm.vue')));
 
 const { locale } = useI18n();
 const text = useText();
-const problemText = useProblemText();
+const route = useRoute();
 
 const teams = computed(() => {
   const { compare } = new Intl.Collator(locale.value, { numeric: true });
@@ -20,28 +33,58 @@ const teams = computed(() => {
 const mayCreate = computed(() => currentMe.value?.role !== 'guest');
 const isCreating = shallowRef(false);
 
-async function load(): Promise<void> {
-  try {
-    await refreshTeams();
-  } catch (error) {
-    showNotice({ text: problemText(error) });
-  }
-}
+const placeOf = (id: Id, inProject: Id | null = null): PlaceChoice => ({
+  type: 'team',
+  team: id,
+  project: inProject,
+});
 
-void load();
+function drop(place: PlaceChoice): void {
+  const board = takeDropped();
+  if (board !== null) emit('drop', board, place);
+}
 </script>
 
 <template>
-  <nav v-if="teams.length > 0 || mayCreate" :aria-label="text('overview.places')">
-    <ul class="-mx-3 flex flex-wrap items-center gap-1">
+  <nav :aria-label="text('overview.places')">
+    <ul class="flex flex-col gap-1">
       <li>
-        <RouterLink to="/" class="place">{{ text('overview.myOverview') }}</RouterLink>
-      </li>
-      <li v-for="team in teams" :key="team.id" class="max-w-full">
-        <RouterLink :to="`/teams/${team.id}`" class="place">
-          <TeamMark :team="team" />
-          <span class="truncate">{{ team.name }}</span>
+        <RouterLink to="/" class="place" :aria-current="route.path === '/' ? 'page' : undefined">
+          {{ text('overview.myOverview') }}
         </RouterLink>
+      </li>
+      <li v-for="entry in teams" :key="entry.id" class="max-w-full">
+        <RouterLink
+          :to="`/teams/${entry.id}`"
+          class="place"
+          :class="{ target: isTarget(placeOf(entry.id)) }"
+          :aria-current="entry.id === team && project === null ? 'page' : undefined"
+          @dragover="dragOver($event, placeOf(entry.id))"
+          @dragleave="dragLeave"
+          @drop.prevent="drop(placeOf(entry.id))"
+        >
+          <TeamMark :team="entry" />
+          <span class="truncate">{{ entry.name }}</span>
+        </RouterLink>
+        <ul
+          v-if="entry.id === team && projects.length > 0"
+          class="ms-8 mt-1 flex flex-col gap-1"
+          :aria-label="text('overview.projectsOf', { team: entry.name })"
+        >
+          <li v-for="{ id, name } in projects" :key="id">
+            <RouterLink
+              :to="{ path: `/teams/${entry.id}`, query: { project: id } }"
+              class="place"
+              :class="{ target: isTarget(placeOf(entry.id, id)) }"
+              :aria-current="id === project ? 'page' : undefined"
+              @dragover="dragOver($event, placeOf(entry.id, id))"
+              @dragleave="dragLeave"
+              @drop.prevent="drop(placeOf(entry.id, id))"
+            >
+              <span class="truncate">{{ name }}</span>
+            </RouterLink>
+          </li>
+        </ul>
       </li>
       <li v-if="mayCreate">
         <UButton
@@ -53,10 +96,20 @@ void load();
           <template #leading><AppIcon name="add" /></template>
         </UButton>
       </li>
+      <li v-if="mayCreate" class="mt-2 border-t border-line pt-3">
+        <RouterLink
+          to="/trash"
+          class="place"
+          :aria-current="route.path === '/trash' ? 'page' : undefined"
+        >
+          <AppIcon name="trash" />
+          {{ text('overview.trash') }}
+        </RouterLink>
+      </li>
     </ul>
     <TeamForm
       v-if="isCreating"
-      @saved="(team) => navigateTo(`/teams/${team.id}`)"
+      @saved="(saved) => navigateTo(`/teams/${saved.id}`)"
       @close="isCreating = false"
     />
   </nav>
@@ -66,19 +119,23 @@ void load();
 .place {
   display: flex;
   align-items: center;
-  border-radius: var(--sr-rounded-sm);
-  gap: var(--sr-spacing-2);
+  border-radius: var(--zk-rounded-sm);
+  gap: var(--zk-spacing-2);
   min-block-size: 40px;
   padding-inline: 12px;
 }
 
 .place:hover {
-  background: var(--sr-color-hover);
+  background: var(--zk-color-hover);
 }
 
 .place[aria-current='page'] {
-  background: var(--sr-color-active);
-  color: var(--sr-color-on-active);
+  background: var(--zk-color-active);
+  color: var(--zk-color-on-active);
+}
+
+.place.target {
+  outline: 2px solid var(--zk-color-focus);
 }
 
 @media (pointer: coarse) {

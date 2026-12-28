@@ -4,17 +4,14 @@ import type { Surface } from './surface.ts';
 import { createTestContext, type TestContext } from './test-support.ts';
 import { createSurface } from './webgl.ts';
 
-const picture = {} as HTMLCanvasElement;
+const picture: ImageBitmap = { width: 1, height: 1, close: () => undefined };
 const view = { scale: 1, pixelRatio: 1, origin: { x: 0, y: 0 }, width: 800, height: 600 };
 
 function open(change: (context: TestContext) => void = () => undefined) {
   const canvas = { width: 0, height: 0 };
   const context = createTestContext(canvas);
   change(context);
-  const surface = createSurface(
-    Object.assign(canvas, { getContext: () => context.gl }) as unknown as HTMLCanvasElement,
-    3,
-  );
+  const surface = createSurface({ getContext: () => context.gl }, 3);
   if (surface === null) throw new Error('There is no surface.');
   return { surface, context, canvas };
 }
@@ -22,7 +19,7 @@ function open(change: (context: TestContext) => void = () => undefined) {
 const callsOf = ({ calls }: TestContext, wanted: string) =>
   calls.filter(({ name }) => name === wanted);
 
-function draw(surface: Surface): void {
+function draw(surface: Pick<Surface, 'draw'>): void {
   const pass = { key: 'notes', offset: { x: 0, y: 0 }, lift: 0 };
   surface.draw(view, createPalette('light'), [pass], 'flat');
 }
@@ -97,6 +94,31 @@ describe('drawing', () => {
     expect([before, hasPicture()]).toEqual([0, 1]);
   });
 
+  it.each([
+    ['light', [1], 0],
+    ['dark', [3, 1, 2], 1],
+  ] as const)(
+    'OBJ-06 AK3: with a marker over a note on a %s board should draw it as the ground asks for',
+    (theme, parts, clearings) => {
+      const { surface, context } = open();
+      surface.setRectangles('notes', new Uint32Array(8), [
+        { look: 'plain', count: 1 },
+        { look: 'marker', count: 1 },
+      ]);
+      const pass = { key: 'notes', offset: { x: 0, y: 0 }, lift: 0 };
+
+      surface.draw(view, createPalette(theme), [pass], 'flat');
+
+      const drawn = callsOf(context, 'uniform1i')
+        .filter(({ parameters: [name, part] }) => name === 'u_part' && part !== 0)
+        .map(({ parameters }) => parameters[1]);
+      expect(drawn).toEqual(parts);
+      expect(
+        callsOf(context, 'clear').filter(({ parameters }) => parameters[0] === 'DEPTH_BUFFER_BIT'),
+      ).toHaveLength(clearings);
+    },
+  );
+
   it('with a layer that has no rectangles should draw the others', () => {
     const { surface, context } = open();
 
@@ -109,7 +131,7 @@ describe('drawing', () => {
 
 describe('start', () => {
   it('with a browser that offers no graphics card should say so', () => {
-    const canvas = { getContext: () => null } as unknown as HTMLCanvasElement;
+    const canvas = { getContext: () => null };
 
     expect(createSurface(canvas, 3)).toBeNull();
   });

@@ -16,8 +16,12 @@ beforeEach(() => {
   published = [];
   gone = new Set();
   presence = new RoomPresence(randomUUID(), {
-    broadcast: (message) => sent.push(message),
-    publish: (hint) => published.push(hint),
+    broadcast: (message) => {
+      sent.push(message);
+    },
+    publish: (hint) => {
+      published.push(hint);
+    },
     isGone: (object) => gone.has(object),
   });
 });

@@ -1,6 +1,7 @@
 import { tokens } from '@zukumi/design';
 import { kinds, type BoardObject, type Id, type Point, type Rect } from '@zukumi/model';
 import { centerOf, encloses, grow, intersects, type Size } from '../geometry.ts';
+import { range } from '../range.ts';
 
 const { gap: GAP, perRow: PER_ROW } = tokens.boardObjects.series;
 /** Rows and columns next to a taken place that are tried before giving up. */
@@ -67,7 +68,7 @@ function pulled(rect: Rect, wanted: Point, axis: 'x' | 'y', taken: readonly Rect
 
 /** Steps around the start that are equally far away, nearest first. */
 function placesOfRing(ring: number): Point[] {
-  const steps = Array.from({ length: 2 * ring + 1 }, (_, index) => index - ring);
+  const steps = range(2 * ring + 1).map((index) => index - ring);
   return steps
     .flatMap((x) => steps.map((y) => ({ x, y })))
     .filter(({ x, y }) => Math.max(Math.abs(x), Math.abs(y)) === ring)
@@ -116,13 +117,9 @@ function liesOn(note: Rect, area: Rect): boolean {
 
 /** How many notes of the same series already stand to the left. */
 function neighboursBefore(from: Rect, step: number, taken: readonly Rect[]): number {
+  const isTaken = (place: Rect): boolean => taken.some((rect) => isAlmost(rect, place));
   let count = 0;
-  while (
-    count < PER_ROW - 1 &&
-    taken.some((rect) => isAlmost(rect, { ...from, x: from.x - (count + 1) * step }))
-  ) {
-    count += 1;
-  }
+  while (count < PER_ROW - 1 && isTaken({ ...from, x: from.x - (count + 1) * step })) count += 1;
   return count;
 }
 

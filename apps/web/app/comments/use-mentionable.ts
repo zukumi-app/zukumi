@@ -1,4 +1,5 @@
-import type { Id, PersonRef } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { readonly, shallowRef, type Ref } from 'vue';
 import { ApiError } from '../api/request';
 import { inviteToBoard } from '../access/routes';
@@ -6,19 +7,19 @@ import { loadPersons } from '../api/routes';
 import { loadMentionable } from './routes';
 
 export interface MentionablePorts {
-  own(): Id;
+  own: () => Id;
   /** Whether the person may give others access to the board. */
-  mayInvite(): boolean;
-  present(): readonly PersonRef[];
+  mayInvite: () => boolean;
+  present: () => readonly PersonRef[];
 }
 
 export interface Mentionable {
   readonly people: Readonly<Ref<readonly PersonRef[]>>;
   /** Without access. Only known to those who may give it. */
   readonly outsiders: Readonly<Ref<readonly PersonRef[]>>;
-  load(): Promise<void>;
+  load: () => Promise<void>;
   /** Gives the right to comment, unless the person has one already. Fails with the error of the request. */
-  invite(person: PersonRef): Promise<void>;
+  invite: (person: PersonRef) => Promise<void>;
 }
 
 /** Whom a comment can mention. */
@@ -27,8 +28,8 @@ export function useMentionable(board: Id, ports: MentionablePorts): Mentionable 
   const outsiders = shallowRef<readonly PersonRef[]>([]);
 
   return {
-    people: readonly(people) as Mentionable['people'],
-    outsiders: readonly(outsiders) as Mentionable['outsiders'],
+    people: readonly(people),
+    outsiders: readonly(outsiders),
     load: async () => {
       const answer = await loadMentionable(board).catch(() => null);
       // Without an answer, those who are here are better than nobody.

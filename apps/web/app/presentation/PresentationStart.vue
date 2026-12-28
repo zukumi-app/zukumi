@@ -32,7 +32,7 @@ function run(): void {
 
 <template>
   <ActionTile icon="present" :label="label" @click="run" />
-  <p role="status" class="col-span-2 text-small empty:hidden">
+  <p role="status" class="col-span-2 text-small empty:sr-only">
     {{ isHintShown ? text('presentation.noFrames') : '' }}
   </p>
 </template>

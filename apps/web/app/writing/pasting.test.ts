@@ -10,7 +10,7 @@ const bold = { type: 'bold' as const };
 
 const line = (text: string, attrs?: ParagraphAttrs): RichText['content'][number] => ({
   type: 'paragraph',
-  ...(attrs && { attrs }),
+  ...(attrs !== undefined && { attrs }),
   ...(text !== '' && { content: [{ type: 'text', text }] }),
 });
 const docOf = (...content: RichText['content']): RichText => ({ type: 'doc', content });

@@ -5,6 +5,7 @@ import {
   connectorRoutes,
   emptyTextField,
   encodeStroke,
+  keysOf,
   kinds,
   orderRun,
   paperColors,
@@ -15,11 +16,11 @@ import {
   type Id,
   type ObjectKind,
   type Point,
-  type TableProps,
 } from '@zukumi/model';
 import type { Figure } from '../src/index.ts';
 import { richText } from './local-document.ts';
 import { sampleObject, testId } from './sample.ts';
+import { range } from '../src/range.ts';
 
 type Props = Readonly<Record<string, unknown>>;
 /** Creates an object below the ones before. The place counts from the corner of the specimen. */
@@ -27,7 +28,7 @@ type Add = (kind: ObjectKind, props: Props, text?: string, more?: Props) => Id;
 
 interface Specimen {
   readonly height: number;
-  draw(add: Add, at: (x: number, y: number) => Point): void;
+  draw: (add: Add, at: (x: number, y: number) => Point) => void;
 }
 
 const ACCOUNTS = [testId(0x9001), testId(0x9002)] as const;
@@ -51,7 +52,7 @@ const pick = <T>(items: readonly T[], index: number): T => {
 };
 
 function wave(): string {
-  const points = Array.from({ length: 120 }, (_, index) => {
+  const points = range(120).map((index) => {
     const way = index / 119;
     const pressure = 0.2 + 0.8 * way;
     return { x: way * 260, y: 40 + 36 * Math.sin(way * 14), pressure };
@@ -183,16 +184,20 @@ const specimens: Readonly<Record<ObjectKind, Specimen>> = {
     height: 130,
     draw(add, at) {
       let last = 0x9200;
-      const entries = tableOf(2, 3, () => testId((last += 1)));
-      const props = { ...at(0, 0), ...entries };
-      const table = props as unknown as TableProps;
+      const newId = (): Id => {
+        last += 1;
+        return testId(last);
+      };
+      const props = { ...at(0, 0), ...tableOf(2, 3, newId) };
+      const { schema, defaults } = kinds.table;
+      const table = schema.parse({ ...defaults(), order: 'V00000', ...props });
       const cells = rowsOf(table).flatMap((row, down) =>
-        columnsOf(table).map((column, right) => [
-          cellField(row.id, column.id),
-          `Zelle ${String(down)}${String(right)}`,
-        ]),
+        columnsOf(table).map(
+          (column, right) =>
+            [cellField(row.id, column.id), `Zelle ${String(down)}${String(right)}`] as const,
+        ),
       );
-      add('table', props, '', Object.fromEntries(cells) as Props);
+      add('table', props, '', Object.fromEntries(cells));
     },
   },
   card: {
@@ -212,14 +217,18 @@ const specimens: Readonly<Record<ObjectKind, Specimen>> = {
     draw(add, at) {
       const ids = [testId(0x9301), testId(0x9302)];
       const ranks = orderRun(null, null, 2);
-      const columns = ids.map((id, index) => [`columns/${id}`, { rank: ranks[index], width: 264 }]);
-      const titles = ids.map((id, index) => [columnTitleField(id), `Spalte ${String(index + 1)}`]);
+      const columns = ids.map(
+        (id, index) => [`columns/${id}`, { rank: ranks[index], width: 264 }] as const,
+      );
+      const titles = ids.map(
+        (id, index) => [columnTitleField(id), `Spalte ${String(index + 1)}`] as const,
+      );
       const place = { ...at(0, 0), height: 240 };
       const parent = add(
         'kanban',
-        { ...place, ...(Object.fromEntries(columns) as Props) },
+        { ...place, ...Object.fromEntries(columns) },
         'Fest',
-        Object.fromEntries(titles) as Props,
+        Object.fromEntries(titles),
       );
       add('card', { parent, slot: { column: ids[0], rank: ranks[0] } }, 'Zelt leihen');
     },
@@ -261,14 +270,16 @@ const specimens: Readonly<Record<ObjectKind, Specimen>> = {
     draw(add, at) {
       const ids = [testId(0x9401), testId(0x9402)];
       const ranks = orderRun(null, null, 2);
-      const lanes = ids.map((id, index) => [`lanes/${id}`, { rank: ranks[index], size: 130 }]);
-      const titles = ids.map((id, index) => [`title/${id}`, `Bahn ${String(index + 1)}`]);
+      const lanes = ids.map(
+        (id, index) => [`lanes/${id}`, { rank: ranks[index], size: 130 }] as const,
+      );
+      const titles = ids.map((id, index) => [`title/${id}`, `Bahn ${String(index + 1)}`] as const);
       const place = { ...at(0, 40), length: 560 };
       add(
         'lanes',
-        { ...place, ...(Object.fromEntries(lanes) as Props) },
+        { ...place, ...Object.fromEntries(lanes) },
         'Ablauf',
-        Object.fromEntries(titles) as Props,
+        Object.fromEntries(titles),
       );
     },
   },
@@ -305,7 +316,7 @@ const specimens: Readonly<Record<ObjectKind, Specimen>> = {
   },
 };
 
-export const specimenKinds = Object.keys(specimens) as ObjectKind[];
+export const specimenKinds = keysOf(specimens);
 const MARGIN = 20;
 
 export interface SpecimenBoard {
@@ -333,11 +344,11 @@ export function specimenBoard(): SpecimenBoard {
           { x: 0, y: 0, order, ...props },
           text,
         );
-        const fields = Object.entries(more).map(([field, content]) => [
-          field,
-          { ...emptyTextField(object.id), content: richText(String(content)) },
-        ]);
-        const texts = { ...object.texts, ...(Object.fromEntries(fields) as BoardObject['texts']) };
+        const fields = Object.entries(more).map(
+          ([field, content]) =>
+            [field, { ...emptyTextField(object.id), content: richText(String(content)) }] as const,
+        );
+        const texts = { ...object.texts, ...Object.fromEntries(fields) };
         objects.push({ ...object, texts });
         return object.id;
       },

@@ -1,11 +1,11 @@
 import type { ObjectTemplate } from '@zukumi/engine';
 import {
+  creationOf as creationFrom,
   holderAt,
   newObject,
   objectSize,
   orderBetween,
   type BoardObject,
-  type CreatableKind,
   type CreateOperation,
   type DocumentView,
   type Id,
@@ -20,33 +20,36 @@ interface Size {
 
 type Measure = (object: BoardObject) => Size;
 
+/** What a new object has to fit into. */
+interface Surroundings {
+  readonly view: DocumentView;
+  readonly measure?: Measure;
+}
+
 /** A new object above everything else, held by the frame it lies in. */
 export function creationAt(
-  { kind, props }: ObjectTemplate,
+  template: ObjectTemplate,
   object: Id,
   corner: Point,
-  view: DocumentView,
-  measure: Measure = estimatedSize,
+  { view, measure = estimatedSize }: Surroundings,
 ): CreateOperation {
   const place = { x: Math.round(corner.x), y: Math.round(corner.y) };
   const order = orderBetween(highestOrder(view), null);
-  // Kind and properties come from the same template, only the compiler loses their connection.
-  const creation = { op: 'create', object, kind, props: { ...props, ...place, order } };
-  const box = { ...place, ...sizeOf(creation as CreateOperation, measure) };
-  const parent = holderAt(box, new Set([object]), view);
-  return { ...creation, props: { ...creation.props, parent } } as CreateOperation;
+  const size = sizeOf(creationFrom(template, object, { ...place, order }), measure);
+  const parent = holderAt({ ...place, ...size }, new Set([object]), view);
+  return creationFrom(template, object, { ...place, order, parent });
 }
 
 /** The same at a place that depends on how large the object is. */
 export function creationOf(
-  template: ObjectTemplate<CreatableKind>,
+  template: ObjectTemplate,
   object: Id,
-  view: DocumentView,
   placeFor: (size: Size) => Point,
-  measure: Measure = estimatedSize,
+  surroundings: Surroundings,
 ): CreateOperation {
-  const size = sizeOf(creationAt(template, object, { x: 0, y: 0 }, view), measure);
-  return creationAt(template, object, placeFor(size), view, measure);
+  const { view, measure = estimatedSize } = surroundings;
+  const size = sizeOf(creationAt(template, object, { x: 0, y: 0 }, { view }), measure);
+  return creationAt(template, object, placeFor(size), surroundings);
 }
 
 /** Where an object begins that lies around a point. */

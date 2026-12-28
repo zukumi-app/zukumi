@@ -10,6 +10,7 @@ import {
   type RichText,
   type TextField,
   type Transaction,
+  without,
 } from '@zukumi/model';
 import { textFragment, textUpdateFrom } from '@zukumi/model/text';
 import * as Y from 'yjs';
@@ -19,7 +20,7 @@ export function transaction(...operations: Operation[]): Transaction {
 }
 
 export function newNote(object: Id, props: Partial<Omit<NoteProps, 'author'>> = {}): Operation {
-  const { author: _author, ...defaults } = kinds.note.defaults();
+  const defaults = without(kinds.note.defaults(), 'author');
   const place = { x: 0, y: 0, order: orderBetween(null, null) };
   return { op: 'create', object, kind: 'note', props: { ...defaults, ...place, ...props } };
 }
@@ -43,7 +44,9 @@ export function textChange(object: Id, bytes: Uint8Array): Transaction {
 /** Types single characters at places all over the text, which costs Yjs the most per byte. */
 export function typeScattered(doc: Y.Doc, characters: number): Uint8Array {
   const updates: Uint8Array[] = [];
-  const collect = (update: Uint8Array): number => updates.push(update);
+  const collect = (update: Uint8Array): void => {
+    updates.push(update);
+  };
   doc.on('update', collect);
   const text = editableText(doc);
   for (let count = 0; count < characters; count += 1) {
@@ -71,7 +74,7 @@ export function richText(text: string): RichText {
 }
 
 export function textOf(object: BoardObject | undefined): TextField {
-  const field = object?.texts.text;
+  const field = object?.texts['text'];
   if (field === undefined) throw new Error('The object has no text');
   return field;
 }

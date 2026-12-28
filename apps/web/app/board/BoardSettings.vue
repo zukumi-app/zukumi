@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { BoardDetails, BoardPatch, Language } from '@zukumi/model';
+import type { Language } from '@zukumi/model';
+import type { BoardDetails, BoardPatch } from '@zukumi/model/service';
 import { languages } from '~~/i18n/languages';
 import DialogFrame from '~/look/DialogFrame.vue';
 import RecordingSwitch from './RecordingSwitch.vue';
@@ -23,7 +24,7 @@ const displays = computed(() =>
     value,
     label: text(`authors.${value}`),
     // Whoever switches the names off must not believe that they are gone.
-    description: value === 'never' ? text('authors.stored') : undefined,
+    ...(value === 'never' && { description: text('authors.stored') }),
   })),
 );
 const languageItems: { value: Language; label: string }[] = languages.map(({ code, name }) => ({
@@ -114,7 +115,7 @@ const readable = computed(() => [
         />
       </UFormField>
       <div role="group" aria-labelledby="board-start-view" class="flex flex-col gap-2">
-        <h3 id="board-start-view" class="text-label font-medium">
+        <h3 id="board-start-view" class="text-label">
           {{ text('boards.settings.start.label') }}
         </h3>
         <p role="status" class="text-small text-ink-soft">{{ startState }}</p>

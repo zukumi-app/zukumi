@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { creatableKinds } from './kinds/index.ts';
-import { isAllowedChange } from './object-changes.ts';
+import { isAllowedChange } from './known-names.ts';
 import { applyStyle, styleOf } from './style.ts';
 import { noteObject, objectOf, shapeObject, testId } from './test-support/factories.ts';
 

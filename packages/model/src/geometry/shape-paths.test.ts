@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 import type { Point } from '../base.ts';
 import {
@@ -49,8 +49,8 @@ it('OBJ-03: with a point off a corner should return the distance to the corner',
   expect(distanceToShape('rectangle', 100, 50, { x: 103, y: 54 })).toBe(5);
 });
 
-it('OBJ-03: with any point on a circle should be at most a tenth of a unit off', () => {
-  fc.assert(
+it('OBJ-03: with any point on a circle should be at most a tenth of a unit off', async () => {
+  await fc.assert(
     fc.property(fc.nat(3_600), (tenths) => {
       const angle = (tenths / 1_800) * Math.PI;
       const point = { x: 100 + 100 * Math.cos(angle), y: 100 + 100 * Math.sin(angle) };
@@ -90,8 +90,8 @@ it('OBJ-03: with a flat shape should keep the corners within the outline', () =>
   expect(points.every(({ x, y }) => x >= 0 && x <= 300 && y >= 0 && y <= 10)).toBe(true);
 });
 
-it('OBJ-04: with any shape, size and side should connect on the outline', () => {
-  fc.assert(
+it('OBJ-04: with any shape, size and side should connect on the outline', async () => {
+  await fc.assert(
     fc.property(
       fc.constantFrom(...shapeVariants),
       length,
@@ -114,9 +114,9 @@ it('OBJ-04 AK12: with a point near a line within the shape should still find the
   expect(nearestOnShape('process', 200, 100, { x: 22, y: 40 })).toEqual({ x: 0, y: 40 });
 });
 
-it('OBJ-04 AK12: with any point should find a place on the lines that no other is closer to', () => {
+it('OBJ-04 AK12: with any point should find a place on the lines that no other is closer to', async () => {
   const place = fc.integer({ min: -200, max: 900 });
-  fc.assert(
+  await fc.assert(
     fc.property(fc.constantFrom(...shapeVariants), place, place, (variant, x, y) => {
       const nearest = nearestOnShape(variant, 600, 400, { x, y });
       const distance = Math.hypot(nearest.x - x, nearest.y - y);

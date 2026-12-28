@@ -1,5 +1,5 @@
 import type { Rect } from '@zukumi/model';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { moved } from '../geometry.ts';
 import { snap, snapEdges, snapPixels } from './snap.ts';
@@ -206,8 +206,8 @@ describe('changing the size', () => {
 });
 
 describe('any board', () => {
-  it('ZFL-07 AK1: with any neighbours should move at most as far as the reach', () => {
-    fc.assert(
+  it('ZFL-07 AK1: with any neighbours should move at most as far as the reach', async () => {
+    await fc.assert(
       fc.property(rects, fc.array(rects, { maxLength: 30 }), (moving, neighbours) => {
         const { by } = snap(moving, neighbours, reach);
         expect(Math.max(Math.abs(by.x), Math.abs(by.y))).toBeLessThanOrEqual(reach);
@@ -216,8 +216,8 @@ describe('any board', () => {
     );
   });
 
-  it('ZFL-07 AK3: with any movement should show a guide on the same axis', () => {
-    fc.assert(
+  it('ZFL-07 AK3: with any movement should show a guide on the same axis', async () => {
+    await fc.assert(
       fc.property(rects, fc.array(rects, { maxLength: 30 }), (moving, neighbours) => {
         const { by, guides } = snap(moving, neighbours, reach);
         const axes = new Set(guides.map(({ axis }) => axis));
@@ -228,8 +228,8 @@ describe('any board', () => {
     );
   });
 
-  it('ZFL-07 AK1: with a rectangle that has snapped should not move again', () => {
-    fc.assert(
+  it('ZFL-07 AK1: with a rectangle that has snapped should not move again', async () => {
+    await fc.assert(
       fc.property(rects, rects, (moving, neighbour) => {
         const placed = moved(moving, snap(moving, [neighbour], reach).by);
         const { by } = snap(placed, [neighbour], reach);

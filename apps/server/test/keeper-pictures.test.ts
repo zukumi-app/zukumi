@@ -1,125 +1,41 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, rename, utimes, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import {
-  boardDetailsSchema,
-  boardVersionSchema,
-  deletedPageSchema,
-  kinds,
-  templateKeys,
-  type BoardObject,
-  type Id,
-} from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { boardDetailsSchema, boardVersionSchema, templateKeys } from '@zukumi/model/service';
 import { sql } from 'kysely';
-import { afterEach, beforeEach, expect, it } from 'vitest';
-import { connect, type Database } from '../src/database/database.ts';
+import { expect, it } from 'vitest';
+import { z } from 'zod';
 import { Documents } from '../src/document/documents.ts';
-import { BoardFiles } from '../src/keeper/board-files.ts';
-import { executeNextOrder } from '../src/keeper/execute-orders.ts';
-import { runRetentionIfDue } from '../src/keeper/retention-run.ts';
+import { noteUnusedPictures } from '../src/keeper/unused-pictures.ts';
 import {
-  eraseLeftFiles,
-  eraseUnusedPictures,
-  noteUnusedPictures,
-} from '../src/keeper/unused-pictures.ts';
-import type { Client } from './support/client.ts';
-import { asKeeper } from './support/keeper.ts';
-import { pictures } from './support/pictures.ts';
-import { startServer, type TestServer } from './support/server.ts';
+  aylin,
+  board,
+  daysFromNow,
+  erase,
+  fileOf,
+  goToNewBoard,
+  imageOf,
+  keeper,
+  pass,
+  prepareTests,
+  rowOf,
+  server,
+  show,
+  takeAway,
+  upload,
+} from './keeper-pictures-setup.ts';
 
-const dayMs = 24 * 60 * 60_000;
-let server: TestServer;
-let aylin: Client;
-let keeper: Database;
-let files: BoardFiles;
-let board: Id;
+prepareTests();
 
-beforeEach(async () => {
-  server = await startServer();
-  aylin = await server.signIn('aylin');
-  keeper = connect(asKeeper(server.databaseUrl));
-  files = new BoardFiles(server.mediaDirectory);
-  board = await aylin.createBoard('Plans');
+const shownTemplatesSchema = z.object({
+  templates: z.array(z.object({ objects: z.array(z.object({ kind: z.string() })) })),
 });
-
-afterEach(async () => {
-  await keeper.destroy();
-  await server.close();
-});
-
-const daysFromNow = (days: number) => new Date(Date.now() + days * dayMs);
-
-async function upload(picture: Id = randomUUID(), type: 'png' | 'jpeg' = 'png'): Promise<Id> {
-  const path = new URL(`/api/boards/${board}/media/${picture}`, server.url);
-  const { status } = await fetch(path, {
-    method: 'PUT',
-    headers: { cookie: aylin.cookie, origin: server.url, 'content-type': `image/${type}` },
-    body: new Uint8Array(pictures[type]),
-  });
-  expect(status).toBe(201);
-  return picture;
-}
-
-function imageOf(picture: Id): Pick<BoardObject, 'id'> & Record<string, unknown> {
-  const props = { ...kinds.image.defaults(), x: 0, y: 0, order: 'V00000', media: picture };
-  return { id: randomUUID(), kind: 'image', props, texts: {} };
-}
-
-/** Shows the picture on the board and returns the object. */
-async function show(picture: Id): Promise<Id> {
-  const { id, props } = imageOf(picture);
-  await server.app.get(Documents).change(board, async () => ({
-    operations: [{ op: 'put', object: { id, kind: 'image', props, texts: {} } as never }],
-    result: null,
-  }));
-  return id;
-}
-
-async function takeAway(object: Id): Promise<void> {
-  await server.app.get(Documents).change(board, async () => ({
-    operations: [{ op: 'delete', object }],
-    result: null,
-  }));
-}
 
 /** As after all periods: only what the board and its versions contain is left. */
 async function forgetPast(): Promise<void> {
   await server.app.get(Documents).renewSnapshot(board);
   await sql`delete from board_entry where board_id = ${board}::uuid`.execute(server.database);
   await sql`delete from deleted_object where board_id = ${board}::uuid`.execute(server.database);
-}
-
-async function rowOf(picture: Id): Promise<{ unused: boolean } | null> {
-  const row = await server.database
-    .selectFrom('media')
-    .select('unused_since')
-    .where('id', '=', picture)
-    .executeTakeFirst();
-  return row === undefined ? null : { unused: row.unused_since !== null };
-}
-
-async function fileOf(picture: Id): Promise<string> {
-  const { board_id: owner, sha256 } = await server.database
-    .selectFrom('media')
-    .select(['board_id', 'sha256'])
-    .where('id', '=', picture)
-    .executeTakeFirstOrThrow();
-  return join(server.mediaDirectory, owner, sha256.toString('hex'));
-}
-
-/** Deletes what is due, as the daily run does after it has taken note. */
-async function erase(now: Date): Promise<number> {
-  const pictures = await eraseUnusedPictures(keeper, now);
-  const left = await eraseLeftFiles(keeper, files, now);
-  expect([...pictures.failures, ...left.failures]).toEqual([]);
-  return pictures.count;
-}
-
-/** Notes unused pictures now and deletes them after the days. */
-async function pass(days: number): Promise<number> {
-  await noteUnusedPictures(keeper, new Date());
-  return erase(daysFromNow(days));
 }
 
 it.each([
@@ -268,7 +184,7 @@ it('BRD-05 AK3: with the original gone should keep the picture of the copy', asy
 it('VWC-05 AK1: with the built-in templates should find no picture nobody would know of', async () => {
   const { body } = await aylin.request('GET', '/api/templates?language=en');
 
-  const { templates } = body as { templates: { objects: BoardObject[] }[] };
+  const { templates } = shownTemplatesSchema.parse(body);
 
   expect(templates).toHaveLength(templateKeys.length);
   expect(
@@ -382,13 +298,13 @@ it.each([10, 50])(
 );
 
 it('VWC-05 AK1: with a board that cannot be searched should name the failure and still note the others', async () => {
-  const pictures = new Map([[board, await upload()]]);
-  board = await aylin.createBoard('More plans');
-  pictures.set(board, await upload());
+  const pictureOf = new Map([[board, await upload()]]);
+  await goToNewBoard('More plans');
+  pictureOf.set(board, await upload());
   const results: unknown[] = [];
 
   // Each of them once, because the order of the boards is not fixed.
-  for (const broken of pictures.keys()) {
+  for (const broken of pictureOf.keys()) {
     await server.database.updateTable('media').set({ unused_since: null }).execute();
     const failing = keeper.withPlugin({
       transformQuery: ({ node }) => {
@@ -403,9 +319,12 @@ it('VWC-05 AK1: with a board that cannot be searched should name the failure and
       (error: unknown) => error,
     );
     const noted = await Promise.all(
-      [...pictures].map(async ([owner, picture]) => [owner === broken, await rowOf(picture)]),
+      [...pictureOf].map(async ([owner, picture]): Promise<[boolean, unknown]> => [
+        owner === broken,
+        await rowOf(picture),
+      ]),
     );
-    results.push({ failure, noted: new Map(noted as [boolean, unknown][]) });
+    results.push({ failure, noted: new Map(noted) });
   }
 
   const expected = {
@@ -416,145 +335,4 @@ it('VWC-05 AK1: with a board that cannot be searched should name the failure and
     ]),
   };
   expect(results).toEqual([expected, expected]);
-});
-
-it('VWC-05 AK1: with a picture sent once more should give it the whole time again', async () => {
-  const picture = await upload();
-  await noteUnusedPictures(keeper, new Date());
-
-  await upload(picture);
-
-  expect(await rowOf(picture)).toEqual({ unused: false });
-});
-
-it('VWC-05 AK1: with the same picture twice and one in use should keep the file', async () => {
-  const [used, unused] = [await upload(), await upload()];
-  await show(used);
-  const file = await fileOf(used);
-
-  const erased = await pass(31);
-
-  expect(erased).toBe(1);
-  expect(await rowOf(unused)).toBeNull();
-  expect(existsSync(file)).toBe(true);
-});
-
-it('VWC-05 AK1: with the file just stored again should keep it for the picture to come', async () => {
-  const picture = await upload();
-  const file = await fileOf(picture);
-  await noteUnusedPictures(keeper, new Date());
-  const later = daysFromNow(31);
-  await utimes(file, later, later);
-
-  const erased = await erase(later);
-
-  expect(erased).toBe(1);
-  expect(existsSync(file)).toBe(true);
-});
-
-it('VWC-05 AK1: with a file that cannot be deleted should do the others and try again the next time', async () => {
-  const [first, second] = [await upload(), await upload(randomUUID(), 'jpeg')];
-  const [kept, gone] = [await fileOf(first), await fileOf(second)];
-  await noteUnusedPictures(keeper, new Date());
-  const later = daysFromNow(31);
-  await eraseUnusedPictures(keeper, later);
-  const discard = files.discard.bind(files);
-  files.discard = (owner, name, now) =>
-    kept.endsWith(name) ? Promise.reject(new Error('busy')) : discard(owner, name, now);
-
-  const interrupted = await eraseLeftFiles(keeper, files, later);
-  const isLeft = existsSync(kept);
-  files.discard = discard;
-  const repeated = await eraseLeftFiles(keeper, files, later);
-
-  expect(interrupted).toMatchObject({ count: 1, failures: [{ message: 'busy' }] });
-  expect(isLeft).toBe(true);
-  expect(repeated).toEqual({ count: 1, failures: [] });
-  expect([existsSync(kept), existsSync(gone)]).toEqual([false, false]);
-});
-
-it.each([
-  [59, true],
-  [61, false],
-])('with a file without a picture for %d minutes should keep it: %s', async (minutes, isKept) => {
-  const file = join(server.mediaDirectory, board, 'ab'.repeat(32));
-  await mkdir(join(server.mediaDirectory, board));
-  await writeFile(file, 'never finished');
-
-  await erase(new Date(Date.now() + minutes * 60_000));
-
-  expect(existsSync(file)).toBe(isKept);
-});
-
-it('with a file an interruption has put aside should bring it back for its picture', async () => {
-  const picture = await upload();
-  await show(picture);
-  const file = await fileOf(picture);
-  await rename(file, `${file}.gone`);
-
-  await erase(daysFromNow(1));
-
-  expect(existsSync(file)).toBe(true);
-});
-
-it('with files of a template or of a board the database does not know should leave them alone', async () => {
-  const file = join(server.mediaDirectory, randomUUID(), 'ab'.repeat(32));
-  await mkdir(dirname(file));
-  await writeFile(file, 'of a board being copied');
-
-  await erase(daysFromNow(400));
-
-  expect(existsSync(file)).toBe(true);
-});
-
-/** Orders to delete everything that is deleted on the board for good. */
-async function eraseForGood(): Promise<void> {
-  const { items } = await aylin.get(`/api/boards/${board}/deleted`, deletedPageSchema);
-  const { status } = await aylin.request('POST', `/api/boards/${board}/deleted/erase`, {
-    body: { steps: items.map(({ seq }) => seq) },
-  });
-  expect(status).toBe(202);
-  const executed = await executeNextOrder(keeper, files, new Date(Date.now() + 60_000));
-  expect(executed?.failure).toBeNull();
-}
-
-it('SVE-04 AK4: with a picture deleted for good should delete it at once, with its file', async () => {
-  const picture = await upload();
-  const file = await fileOf(picture);
-  await utimes(file, daysFromNow(-1), daysFromNow(-1));
-  await takeAway(await show(picture));
-  await eraseForGood();
-
-  const erased = await erase(new Date());
-
-  expect(erased).toBe(1);
-  expect(await rowOf(picture)).toBeNull();
-  expect(existsSync(file)).toBe(false);
-});
-
-it('SVE-04 AK4: with the same picture still shown elsewhere should keep it', async () => {
-  const picture = await upload();
-  await show(picture);
-  await takeAway(await show(picture));
-  await eraseForGood();
-
-  const erased = await erase(new Date());
-
-  expect(erased).toBe(0);
-  expect(await rowOf(picture)).toEqual({ unused: false });
-});
-
-it('VWC-05 AK2: with the period of its object over should not begin another one', async () => {
-  const picture = await upload();
-  await takeAway(await show(picture));
-  await server.app.get(Documents).renewSnapshot(board);
-  await sql`update deleted_object set deleted_at = now() - interval '31 days'`.execute(
-    server.database,
-  );
-
-  const result = await runRetentionIfDue(keeper, new Date());
-
-  expect(result?.failures).toEqual([]);
-  expect(await erase(new Date())).toBe(1);
-  expect(await rowOf(picture)).toBeNull();
 });

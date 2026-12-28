@@ -1,14 +1,8 @@
-import {
-  can,
-  isGuest,
-  type BoardDetails,
-  type Id,
-  type PersonRole,
-  type Right,
-} from '@zukumi/model';
+import { can, isGuest, type Id, type PersonRole, type Right } from '@zukumi/model';
+import type { BoardDetails } from '@zukumi/model/service';
 import { isExportOffered } from '../exporting/offered';
 import { mayCopy } from '../overview/may-copy';
-import { moveRange } from '../teams/place';
+import { moveRange } from '../teams/place-choices';
 import { mayKeepAsTemplate } from '../templates/may-keep';
 import type { MoreAction, OwnAction } from './more-action';
 

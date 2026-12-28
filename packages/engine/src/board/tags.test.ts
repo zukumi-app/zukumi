@@ -2,7 +2,7 @@ import type { Presence, PresentPerson } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import { createPalette } from '../render/palette.ts';
 import { ForeignTags } from './tags.ts';
-import { createTestElement } from './test-support.ts';
+import { createTestSign } from './test-support.ts';
 
 const palette = createPalette('light');
 
@@ -18,8 +18,8 @@ function person(connection: string, presence: Partial<Presence>): PresentPerson 
 }
 
 function setUp() {
-  const { element, seen } = createTestElement();
-  const tags = new ForeignTags(element);
+  const { sign, seen } = createTestSign();
+  const tags = new ForeignTags(sign);
   const names = () => seen.children.map(({ textContent }) => textContent);
   return { tags, shown: seen.children, names };
 }

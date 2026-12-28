@@ -1,57 +1,18 @@
-import type { Id, Presence, PresentPerson, ServerMessage } from '@zukumi/model';
+import type { Id, Presence, PresentPerson } from '@zukumi/model';
 import type { BoardHint } from '../bus/hints.ts';
 import { nothingShown } from './connection.ts';
+import { Bundle, type PresenceMessage } from './presence-bundle.ts';
 
 const bundleMs = 50;
 const silentInstanceMs = 10_000;
 
-type PresenceMessage = Extract<ServerMessage, { type: 'presence' }>;
-
 export interface PresenceOutlets {
   /** To everybody connected to this instance. */
-  broadcast(message: PresenceMessage): void;
+  broadcast: (message: PresenceMessage) => void;
   /** To the other instances. */
-  publish(hint: BoardHint): void;
+  publish: (hint: BoardHint) => void;
   /** Whether an object has left the board. Nobody may learn that somebody works on a hidden one. */
-  isGone(object: Id): boolean;
-}
-
-/** Changes that have not been sent yet, by connection. */
-class Bundle {
-  private readonly joined = new Set<Id>();
-  private readonly changed = new Set<Id>();
-  private readonly left = new Set<Id>();
-
-  join(connection: Id): void {
-    this.left.delete(connection);
-    this.joined.add(connection);
-  }
-
-  change(connection: Id): void {
-    this.changed.add(connection);
-  }
-
-  leave(connection: Id): void {
-    this.left.add(connection);
-  }
-
-  /** Reads the latest state of everyone and starts over. `null` if nothing has happened. */
-  take(people: ReadonlyMap<Id, PresentPerson>): Omit<PresenceMessage, 'type'> | null {
-    const find = (connection: Id): PresentPerson[] => {
-      const person = people.get(connection);
-      return person === undefined ? [] : [person];
-    };
-    const joined = [...this.joined].flatMap(find);
-    const changed = [...this.changed]
-      .filter((connection) => !this.joined.has(connection))
-      .flatMap(find)
-      .map(({ connection, presence }) => ({ connection, presence }));
-    const left = [...this.left];
-    this.joined.clear();
-    this.changed.clear();
-    this.left.clear();
-    return joined.length + changed.length + left.length > 0 ? { joined, changed, left } : null;
-  }
+  isGone: (object: Id) => boolean;
 }
 
 /**
@@ -68,11 +29,15 @@ export class RoomPresence {
   private sentAt = -bundleMs;
   private hasQuiet = false;
 
-  constructor(
-    private readonly instance: Id,
-    private readonly outlets: PresenceOutlets,
-    private readonly now: () => number = () => performance.now(),
-  ) {}
+  private readonly instance: Id;
+  private readonly outlets: PresenceOutlets;
+  private readonly now: () => number;
+
+  constructor(instance: Id, outlets: PresenceOutlets, now: () => number = () => performance.now()) {
+    this.instance = instance;
+    this.outlets = outlets;
+    this.now = now;
+  }
 
   /** Lets the other instances report their people at once. */
   askOthers(): void {
@@ -163,19 +128,11 @@ export class RoomPresence {
   }
 
   receive(hint: BoardHint): void {
-    switch (hint.type) {
-      case 'who':
-        this.publishOwn();
-        break;
-      case 'people':
-        if (hint.instance !== this.instance) this.replaceRemote(hint.instance, hint.people);
-        break;
-      case 'presence':
-        if (hint.instance !== this.instance) this.changeRemote(hint);
-        break;
-      default:
-        break;
+    if (hint.type === 'who') this.publishOwn();
+    if (hint.type === 'people' && hint.instance !== this.instance) {
+      this.replaceRemote(hint.instance, hint.people);
     }
+    if (hint.type === 'presence' && hint.instance !== this.instance) this.changeRemote(hint);
   }
 
   /** Has to be called regularly, more often than instances count as silent. */

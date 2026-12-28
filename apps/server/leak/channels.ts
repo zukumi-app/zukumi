@@ -1,14 +1,34 @@
 import { randomUUID } from 'node:crypto';
 import type { ServerMessage } from '@zukumi/model';
-import { sql } from 'kysely';
-import { accountOf, type Person } from '../test/support/server.ts';
 import { newNote, transaction } from '../test/support/changes.ts';
 import { pictures } from '../test/support/pictures.ts';
-import type { Observer } from './support/observer.ts';
-import { area, boardName, writingPerson, type Scene } from './support/scene.ts';
+import { accountOf } from '../test/support/server.ts';
+import {
+  agendaStep,
+  arrive,
+  ask,
+  askOwnData,
+  change,
+  choose,
+  clearReactions,
+  eraseBoard,
+  eraseDeleted,
+  everything,
+  goOn,
+  lookedAt,
+  report,
+  send,
+  settings,
+  startThread,
+  words,
+  type Exercise,
+  type Route,
+  lateNote,
+} from './support/exercises.ts';
+import { aboutTeams, noBoards } from './support/harmless.ts';
+import { boardName, writingPerson } from './support/scene.ts';
 
-/** Gets the server to use a channel. A refusal is an answer, too. */
-export type Exercise = (observer: Observer, scene: Scene) => Promise<unknown>;
+export type { Exercise };
 
 export type Channel =
   | Exercise
@@ -16,161 +36,6 @@ export type Channel =
   | { readonly atTheEnd: Exercise }
   /** Why nothing of a board can be in it. */
   | { readonly harmless: string };
-
-type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-type Route = `${Method} /${string}`;
-
-const lookedAt = { center: { x: 0, y: 0 }, zoom: 1 };
-const everything = (scene: Scene) => scene.stand().then(({ epoch }) => ({ epoch, seq: 0 }));
-
-function ask(
-  route: Route,
-  body?: unknown,
-  headers?: Record<string, string>,
-  account: Person = 'emil',
-): Exercise {
-  return (observer, scene) => {
-    const { board, openNote, picture, project, round, team, version, vote } = scene;
-    const path = route
-      .slice(route.indexOf('/'))
-      .replace(':board', board)
-      .replace(':account', accountOf(account))
-      .replace(':team', team)
-      .replace(':project', project)
-      .replace(':picture', picture)
-      .replace(':round', round)
-      .replace(':version', version)
-      .replace(':vote', vote)
-      .replace(':frame', scene.frame)
-      .replace(':link', scene.link)
-      .replace(':guest', scene.guest)
-      .replace(':thread', scene.thread)
-      .replace(':comment', scene.comment)
-      .replace(':object', openNote);
-    return observer.ask(route, path, {
-      ...(body !== undefined && { body }),
-      ...(headers !== undefined && { headers }),
-    });
-  };
-}
-
-/** Names the version the change is based on, or the server would refuse it whoever asks. */
-function change(route: Route, version: 'version' | 'workshop_version', body: unknown): Exercise {
-  return async (observer, scene) => {
-    const row = await scene.database
-      .selectFrom('board')
-      .select(version)
-      .where('id', '=', scene.board)
-      .executeTakeFirstOrThrow();
-    const headers = { 'if-match': `"${String(row[version])}"` };
-    return ask(route, body, headers)(observer, scene);
-  };
-}
-
-const agendaStep = {
-  ...{ id: randomUUID(), activity: { type: 'open' }, brief: 'Look around' },
-  ...{ frame: null, durationMs: null, tools: null },
-};
-
-/** From wherever the agenda is right now. */
-const goOn: Exercise = async (observer, scene) => {
-  const workshop = await scene.database
-    .selectFrom('workshop')
-    .select('current_step')
-    .where('board_id', '=', scene.board)
-    .executeTakeFirst();
-  const from = workshop?.current_step ?? null;
-  return ask('POST /api/boards/:board/workshop/agenda/next', { from })(observer, scene);
-};
-
-/** In the latest vote, because the first one is closed before a round allows any choice. */
-const choose: Exercise = async (observer, { database, board, openNote }) => {
-  const { id: vote } = await database
-    .selectFrom('vote')
-    .select('id')
-    .where('board_id', '=', board)
-    .orderBy('started_at', 'desc')
-    .executeTakeFirstOrThrow();
-  const route = 'PUT /api/boards/:board/votes/:vote/choices/:object';
-  const path = `/api/boards/${board}/votes/${vote}/choices/${openNote}`;
-  return observer.ask(route, path, { body: { votes: 1 } });
-};
-
-/** The server shows a report minutes later, at a moment chosen by chance. Scenes would differ by it. */
-const report: Exercise = async (observer, scene) => {
-  await ask('POST /api/boards/:board/reports', { object: scene.openNote })(observer, scene);
-  await sql`update report set shown_at = now() + interval '1 hour'`.execute(scene.database);
-};
-
-const eraseDeleted: Exercise = (observer, scene) =>
-  ask('POST /api/boards/:board/deleted/erase', { steps: [scene.deletion] })(observer, scene);
-
-const clearReactions: Exercise = (observer, scene) =>
-  ask('POST /api/boards/:board/reactions/clear', { objects: [scene.openNote] })(observer, scene);
-
-/** Only a board in the trash can be erased. */
-const eraseBoard: Exercise = async (observer, scene) => {
-  await ask('POST /api/boards/:board/trash')(observer, scene);
-  await ask('POST /api/boards/:board/erase', { name: boardName })(observer, scene);
-};
-
-/** Together with the files about others, more would be too many for one minute. */
-const ownDataAtMost = 4;
-
-const askOwnData: Exercise = async (observer, scene) => {
-  const route = 'GET /api/me/data';
-  const asked = observer.heard.filter(({ channel }) => channel === route);
-  if (asked.length < ownDataAtMost) await ask(route)(observer, scene);
-};
-
-/** Waits for the answer if the server gives one to everybody, whatever they may do. */
-function send(message: (scene: Scene) => object, answer: ServerMessage['type'] | null): Exercise {
-  return async (observer, scene) => {
-    const socket = await observer.speak(await scene.stand());
-    const heardBefore = observer.heard.length;
-    socket.send(JSON.stringify(message(scene)));
-    if (answer !== null) await observer.hears(answer, heardBefore);
-  };
-}
-
-/** Everybody who comes gets these messages. */
-const arrive: Exercise = async (observer, scene) => observer.connect(await scene.stand());
-
-const words = [{ type: 'text', text: 'Agreed' }];
-
-const startThread: Exercise = (observer, scene) =>
-  ask('POST /api/boards/:board/comments', {
-    id: randomUUID(),
-    comment: randomUUID(),
-    anchor: { type: 'object', object: scene.openNote },
-    body: words,
-  })(observer, scene);
-
-const lateNote = {
-  id: randomUUID(),
-  place: { x: 0, y: 0 },
-  look: { format: 'normal', scale: 1, color: 'straw' },
-  content: { type: 'doc', content: [{ type: 'paragraph' }] },
-};
-
-const settings = {
-  center: { x: 600, y: 400 },
-  area: { type: 'view', rect: area },
-  durationMs: null,
-  names: 'shown',
-  others: 'count',
-  look: null,
-};
-
-/** Reading the settings is among the exercises. */
-const noBoards = {
-  harmless: 'Answers with nothing, the time of a deletion or the settings.',
-} as const;
-
-/** Only knows members, projects and rights, and reading them is among the exercises. */
-const aboutTeams = {
-  harmless: 'Answers with nothing or the name and look that were just sent, never with a board.',
-} as const;
 
 /** Every way out of the server. A route or message without an entry here breaks the gate. */
 export const channels: {
@@ -224,6 +89,9 @@ export const channels: {
     'GET /api/teams/:team': ask('GET /api/teams/:team'),
     'PATCH /api/teams/:team': aboutTeams,
     'DELETE /api/teams/:team': aboutTeams,
+    'PUT /api/teams/:team/logo': aboutTeams,
+    'DELETE /api/teams/:team/logo': aboutTeams,
+    'GET /api/teams/:team/logo/:logo': ask('GET /api/teams/:team/logo/:logo'),
     'GET /api/teams/:team/members': ask('GET /api/teams/:team/members'),
     'PUT /api/teams/:team/members/:account': aboutTeams,
     'DELETE /api/teams/:team/members/:account': aboutTeams,
@@ -248,6 +116,11 @@ export const channels: {
     'POST /api/boards/:board/place/preview': ask('POST /api/boards/:board/place/preview', {
       type: 'personal',
     }),
+    'POST /api/boards/place/preview': (observer, scene) =>
+      ask('POST /api/boards/place/preview', {
+        boards: [scene.board],
+        place: { type: 'personal' },
+      })(observer, scene),
     'PUT /api/boards/:board/place': {
       atTheEnd: ask('PUT /api/boards/:board/place', { type: 'personal' }),
     },
@@ -530,17 +403,6 @@ export const channels: {
     bye: { harmless: 'Only a fixed reason and a time.' },
   },
 };
-
-/**
- * Refused as long as a round is on or announced. The mode is turned off last, so that the others happen
- * while it still hides who does something. Not for scenes that are compared: it depends on who is first.
- */
-export const afterReveal: readonly Exercise[] = [
-  ask('POST /api/boards/:board/rounds/:round/late', lateNote),
-  ask('POST /api/boards/:board/objects/:object/hide'),
-  ask('POST /api/boards/:board/objects/:object/show'),
-  ask('POST /api/boards/:board/rounds/:round/off'),
-];
 
 /** Asks about something in a board that has to be there for a real answer. */
 export const routesToThings: readonly string[] = Object.entries(channels.routes).flatMap(

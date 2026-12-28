@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { boardPeopleSchema, type Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { boardPeopleSchema } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { connect, type Database } from '../src/database/database.ts';
@@ -66,7 +67,7 @@ it('ZUG-06 AK5: with a link that ended 30 days ago should delete it with its gue
   const result = await runRetentionIfDue(keeper, daysFromNow(linkDays + 30.01));
 
   expect(result?.failures).toEqual([]);
-  expect(result?.counts.share_links).toBe(1);
+  expect(result?.counts['share_links']).toBe(1);
   expect(await countAll()).toEqual([0, 0, 0, 0]);
   expect(await tablesWith(server.database, 'Falkenried')).toEqual([]);
 });
@@ -88,7 +89,7 @@ it('VWC-05 AK1: with a link that ended less than 30 days ago should keep it and 
   const result = await runRetentionIfDue(keeper, daysFromNow(linkDays + 29.99));
 
   // Sessions have a period of their own.
-  expect(result?.counts.share_links).toBe(0);
+  expect(result?.counts['share_links']).toBe(0);
   expect((await countAll()).slice(0, 3)).toEqual([1, 1, 1]);
 });
 

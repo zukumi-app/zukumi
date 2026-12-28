@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import type { Id } from '@zukumi/model';
 import {
   voteInfoSchema,
   workshopStateSchema,
   type BoardView,
-  type Id,
   type WorkshopState,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
-import type { Client } from './support/client.ts';
+import type { Answer, Client } from './support/client.ts';
 import { createLink, joinedGuest } from './support/guests.ts';
 import { LiveConnection } from './support/live.ts';
 import { accountOf, startServer, type Person, type TestServer } from './support/server.ts';
@@ -61,10 +61,8 @@ async function leave({ socket, closed }: LiveConnection): Promise<void> {
   await closed;
 }
 
-function send(client: Client, board: Id, method: string, path: string, body?: unknown) {
-  return client.request(method, `/api/boards/${board}/workshop${path}`, {
-    ...(body !== undefined && { body }),
-  });
+function setTimer(client: Client, board: Id, durationMs: number): Promise<Answer> {
+  return client.request('PUT', `/api/boards/${board}/workshop/timer`, { body: { durationMs } });
 }
 
 async function startVote(
@@ -115,7 +113,9 @@ async function lastSignOfLife(board: Id): Promise<number> {
 
 it('with somebody arriving should tell them the state of the workshop', async () => {
   const board = await openBoard();
-  await send(aylin, board, 'PATCH', '', { brief: 'Collect ideas' });
+  await aylin.request('PATCH', `/api/boards/${board}/workshop`, {
+    body: { brief: 'Collect ideas' },
+  });
 
   const connection = await join(jonas, board);
 
@@ -127,7 +127,7 @@ it('WRK-03 AK2: with a timer started should show the same end on both instances'
   const board = await openBoard();
   const [here, there] = [await join(aylin, board), await join(jonas, board)];
 
-  await send(aylin, board, 'PUT', '/timer', { durationMs: 5 * minute });
+  await setTimer(aylin, board, 5 * minute);
 
   const [near, far] = await Promise.all(
     [here, there].map((connection) => stateWith(connection, ({ timer }) => timer !== null)),
@@ -154,10 +154,10 @@ it('WRK-01 AK4: with the moderator only listening should not take them for away'
   const board = await openBoard();
   const observer = await join(mira, board);
   await join(jonas, board);
-  await send(jonas, board, 'PUT', '/timer', { durationMs: 30 * minute });
+  await setTimer(jonas, board, 30 * minute);
   await stateWith(observer, moderatedBy('jonas'));
 
-  for (const _ of [1, 2, 3]) {
+  for (let count = 0; count < 3; count += 1) {
     const before = await lastSignOfLife(board);
     advanceTime(minute);
     // One from right before the clock was moved does not count.
@@ -166,14 +166,14 @@ it('WRK-01 AK4: with the moderator only listening should not take them for away'
 
   const { moderator } = await mira.get(`/api/boards/${board}/workshop`, workshopStateSchema);
   expect(moderator).toMatchObject({ person: { id: accountOf('jonas') }, isAway: false });
-  expect(observer.of('workshop').some(({ state }) => state.moderator?.isAway)).toBe(false);
+  expect(observer.of('workshop').some(({ state }) => state.moderator?.isAway === true)).toBe(false);
 });
 
 it('WRK-01 AK3: with the moderator gone for two minutes should tell everybody', async () => {
   const board = await openBoard();
   const observer = await join(mira, board);
   const moderator = await join(jonas, board);
-  await send(jonas, board, 'PUT', '/timer', { durationMs: 30 * minute });
+  await setTimer(jonas, board, 30 * minute);
   await stateWith(observer, moderatedBy('jonas'));
   await leave(moderator);
 
@@ -185,7 +185,7 @@ it('WRK-01 AK3: with the moderator gone for two minutes should tell everybody', 
 
 it('WRK-01 AK3: with the moderator still there but without the right should tell everybody', async () => {
   const board = await openBoard();
-  await send(jonas, board, 'PUT', '/timer', { durationMs: 5 * minute });
+  await setTimer(jonas, board, 5 * minute);
   const [observer, moderator] = [await join(mira, board), await join(jonas, board)];
   await stateWith(observer, moderatedBy('jonas'));
 
@@ -195,7 +195,7 @@ it('WRK-01 AK3: with the moderator still there but without the right should tell
   // Further signs of life must not bring the moderation back.
   advanceTime(minute);
   await moderator.next('access');
-  await send(mira, board, 'PUT', '/timer', { durationMs: minute });
+  await setTimer(mira, board, minute);
   const { moderator: next } = await stateWith(observer, moderatedBy('mira'));
   expect(next?.isAway).toBe(false);
 });
@@ -203,7 +203,7 @@ it('WRK-01 AK3: with the moderator still there but without the right should tell
 it('WRK-01 AK3: with the moderator back should tell everybody', async () => {
   const board = await openBoard();
   const observer = await join(mira, board);
-  await send(jonas, board, 'PUT', '/timer', { durationMs: 30 * minute });
+  await setTimer(jonas, board, 30 * minute);
   await stateWith(observer, moderatedBy('jonas'));
   advanceTime(2 * minute + 1);
   const { version } = await stateWith(observer, moderatedBy('jonas', true));
@@ -216,7 +216,7 @@ it('WRK-01 AK3: with the moderator back should tell everybody', async () => {
 it('ZUS-03 AK2: with everybody summoned should tell both instances at once', async () => {
   const board = await openBoard();
   const [observer, moderator] = [await join(mira, board), await join(jonas, board)];
-  await send(jonas, board, 'PUT', '/timer', { durationMs: minute });
+  await setTimer(jonas, board, minute);
   await stateWith(moderator, moderatedBy('jonas'));
 
   moderator.send({ type: 'summon', view });
@@ -229,7 +229,7 @@ it('ZUS-03 AK2: with everybody summoned should tell both instances at once', asy
 it('WRK-01 AK4: with somebody else moderating should summon nobody', async () => {
   const board = await openBoard();
   const [observer, moderator] = [await join(mira, board), await join(jonas, board)];
-  await send(jonas, board, 'PUT', '/timer', { durationMs: minute });
+  await setTimer(jonas, board, minute);
   observer.send({ type: 'summon', view: { ...view, zoom: 2 } });
   // The answer to a change proves that the server has handled the message before.
   observer.send({ type: 'transactions', transactions: [{ id: randomUUID(), operations: [] }] });
@@ -244,10 +244,10 @@ it('WRK-01 AK4: with somebody else moderating should summon nobody', async () =>
 it('WRK-01 AK4: with the moderation requested should ask the moderator only', async () => {
   const board = await openBoard();
   const [owner, moderator] = [await join(aylin, board), await join(jonas, board)];
-  await send(jonas, board, 'PUT', '/timer', { durationMs: minute });
+  await setTimer(jonas, board, minute);
   await Promise.all([owner, moderator].map((each) => stateWith(each, moderatedBy('jonas'))));
 
-  const { status } = await send(mira, board, 'POST', '/moderator/request');
+  const { status } = await mira.request('POST', `/api/boards/${board}/workshop/moderator/request`);
 
   const { by } = await moderator.next('moderation_requested');
   expect(status).toBe(204);
@@ -259,7 +259,7 @@ it('WRK-01 AK1: with somebody who may not moderate should refuse the request', a
   const board = await openBoard();
   await aylin.share(board, accountOf('mira'), 'comment');
 
-  const { status } = await send(mira, board, 'POST', '/moderator/request');
+  const { status } = await mira.request('POST', `/api/boards/${board}/workshop/moderator/request`);
 
   expect(status).toBe(403);
 });
@@ -302,7 +302,7 @@ it('WRK-07 AK3: with a vote just ended should tell newcomers nothing about its p
   const vote = await startVote(board);
   await observer.next('vote_progress');
   await aylin.request('POST', `/api/boards/${board}/votes/${vote}/close`);
-  await stateWith(observer, (state) => !!state.vote?.result);
+  await stateWith(observer, (state) => Boolean(state.vote?.result));
 
   const newcomer = await join(aylin, board);
 
@@ -333,7 +333,7 @@ it('WRK-07 AK10: with the time of a vote up should show the result to everybody'
   advanceTime(minute + 1);
 
   const states = await Promise.all(
-    [here, there].map((connection) => stateWith(connection, ({ vote }) => !!vote?.result)),
+    [here, there].map((connection) => stateWith(connection, ({ vote }) => Boolean(vote?.result))),
   );
   expect(states.map(({ vote }) => vote?.result)).toEqual([
     { ranking: [], voters: 0 },

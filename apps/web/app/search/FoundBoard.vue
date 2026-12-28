@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SearchResultHit, SearchResults } from '@zukumi/model';
+import type { SearchResultHit, SearchResults } from '@zukumi/model/service';
 import AppIcon from '~/look/AppIcon.vue';
 import TeamMark from '~/teams/TeamMark.vue';
 import { usePlaceText } from '~/teams/use-place-text';

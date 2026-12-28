@@ -29,8 +29,8 @@ export interface TextPicture {
 
 export interface TextTools {
   /** In em, with the distances between the letters that belong together. */
-  widthOf(characters: string, face: GlyphFace): number;
-  drawSnippet(snippet: TextSnippet): TextPicture;
+  widthOf: (characters: string, face: GlyphFace) => number;
+  drawSnippet: (snippet: TextSnippet) => TextPicture;
 }
 
 /** Where a line stands, in units of its text box. */
@@ -88,7 +88,11 @@ export class LinePainter {
   }
 
   /** Letters in the board font, also for the numbers and points of a list. */
-  writeAt(content: string, face: GlyphFace, x: number, y: number, fontSize: number): string[] {
+  writeAt(
+    content: string,
+    face: GlyphFace,
+    { x, y, fontSize }: { readonly x: number; readonly y: number; readonly fontSize: number },
+  ): string[] {
     const operators = ['BT', operator('Tm', fontSize, 0, 0, -fontSize, x, y)];
     let font: string | null = null;
     let row = '';
@@ -113,7 +117,7 @@ export class LinePainter {
   }
 
   #write({ content, look, x }: Piece, { text, baseline }: LinePlace): string[] {
-    return this.writeAt(content, look.face, x, baseline, text.layout.fontSize);
+    return this.writeAt(content, look.face, { x, y: baseline, fontSize: text.layout.fontSize });
   }
 
   /** What is missing or too much between two letters, in em. */

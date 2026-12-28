@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -8,14 +9,19 @@ import { migrations } from './database/migrations.ts';
 import { sendProblem } from './http/problem.ts';
 import { addRequestHooks, defaultHeaders } from './http/request-hooks.ts';
 import { serveWebApp } from './http/web-app.ts';
-import { createLogger } from './log.ts';
+import { frameworkLogger } from './log.ts';
 import { imageTypes } from './media/image-cleaner.ts';
 
 export interface AppOptions
   extends
     Pick<
       ModuleOptions,
-      'databaseUrl' | 'busUrl' | 'publicOrigin' | 'requestsPerMinute' | 'mediaDirectory'
+      | 'databaseUrl'
+      | 'busUrl'
+      | 'publicOrigin'
+      | 'requestsPerMinute'
+      | 'settingsKey'
+      | 'mediaDirectory'
     >,
     Partial<Pick<ModuleOptions, 'clock' | 'migrations' | 'stopAt'>> {
   /** Directory of the built web app, with a trailing slash. */
@@ -48,11 +54,10 @@ export async function createApp({
   });
   addRequestHooks(server, options.publicOrigin);
 
+  Logger.overrideLogger(frameworkLogger());
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule.with({ clock: createClock(), migrations, ...options }),
     adapter,
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- the framework expects a plain object here
-    { logger: createLogger() },
   );
   await serveWebApp(server, webRoot, webFilesDirectory);
   return app;

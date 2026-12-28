@@ -31,6 +31,8 @@ export type ColorName =
   | `note-text-${Exclude<InkColor, 'ink'>}`
   | `line-${Exclude<InkColor, 'ink'>}`
   | `marker-${MarkerColor}`
+  /** The same markers on paper. */
+  | `marker-paper-${MarkerColor}`
   | `person-${PersonColor}`
   /** Around these colours. Only visible on a dark board, where some of them are too dark. */
   | 'person-edge';

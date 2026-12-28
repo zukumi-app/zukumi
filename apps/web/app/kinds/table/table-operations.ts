@@ -67,11 +67,11 @@ export function leastSize(line: TableLine): number {
 export function resizeLine(table: Table, line: TableLine, id: Id, size: number): Operation {
   const length = Math.max(leastSize(line), Math.round(size));
   const entry = entryOf(table, line, id);
-  const change = line === 'rows' ? { height: length } : { width: length };
+  const measure = line === 'rows' ? { height: length } : { width: length };
   return {
     op: 'set',
     object: table.id,
-    props: { [`${line}/${id}`]: { ...entry, ...change } },
+    props: { [`${line}/${id}`]: { ...entry, ...measure } },
   };
 }
 
@@ -81,7 +81,7 @@ export function sizeOf(table: Table, line: TableLine, id: Id): number {
 }
 
 function entryOf({ props }: Table, line: TableLine, id: Id): object {
-  return props[`${line}/${id}` as `rows/${Id}`] ?? {};
+  return (line === 'rows' ? props[`rows/${id}`] : props[`columns/${id}`]) ?? {};
 }
 
 function entriesIn({ props }: Pick<ObjectTemplate, 'props'>, line: TableLine): Entry[] {

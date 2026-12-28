@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   completeObject,
   layerOrder,
@@ -8,11 +8,10 @@ import {
   standaloneCopies,
   withoutHidden,
   type BoardObject,
-  type DeletedPage,
-  type DeletedStep,
   type Id,
   type Seq,
 } from '@zukumi/model';
+import type { DeletedPage, DeletedStep } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { BoardAccess } from '../access/board-access.ts';
 import { AuditLog } from '../audit/audit-log.ts';
@@ -24,6 +23,7 @@ import { decodeCursor, toPage } from '../http/cursor.ts';
 import { ProblemException } from '../http/problem.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { deletedAmongHidden, hiddenIds } from '../withheld/withheld-store.ts';
+import { needsOf } from '../needs.ts';
 
 /** A single one can contain thousands of objects. */
 const stepsPerPage = 20;
@@ -34,16 +34,40 @@ interface StoredStep {
   readonly objects: readonly BoardObject[];
 }
 
+interface DeletedObjectsNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly auditLog: AuditLog;
+  readonly documents: Documents;
+}
+export const deletedObjectsNeeds = needsOf<DeletedObjectsNeeds>('DeletedObjects', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  auditLog: AuditLog,
+  documents: Documents,
+});
+
 /** Objects somebody has deleted, as long as they are kept. */
 @Injectable()
 export class DeletedObjects {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly auditLog: AuditLog;
+  private readonly documents: Documents;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(AuditLog) private readonly auditLog: AuditLog,
-    @Inject(Documents) private readonly documents: Documents,
-  ) {}
+    @deletedObjectsNeeds.injected
+    { database, clock, access, auditLog, documents }: DeletedObjectsNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.auditLog = auditLog;
+    this.documents = documents;
+  }
 
   /** Last deleted first. */
   async list(board: Id, person: Id, cursor: string | undefined): Promise<DeletedPage> {

@@ -7,6 +7,19 @@ updates:
     cooldown: { default-days: 7 }
     commit-message: { prefix: build }
     groups:
+      # Tools that only look at the code. Nothing that is part of the build belongs here.
+      check-tools:
+        patterns:
+          - eslint
+          - eslint-*
+          - '@vitest/eslint-plugin'
+          - typescript-eslint
+          - vue-eslint-parser
+          - prettier
+          - '@types/*'
+          - knip
+        update-types: [minor, patch]
+      # Whatever the group above has not taken.
       minor-and-patch:
         update-types: [minor, patch]
 

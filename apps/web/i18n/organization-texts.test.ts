@@ -1,7 +1,10 @@
-import { settingNames } from '@zukumi/model';
+import { settingNames } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
-import german from './locales/de/administration.json';
-import english from './locales/en/administration.json';
+import deTexts from './locales/de.json';
+import enTexts from './locales/en.json';
+
+const { administration: german } = deTexts;
+const { administration: english } = enTexts;
 
 const tables = [
   ['English', english],
@@ -18,9 +21,11 @@ it.each(
     settingNames.map((name) => [name, language, administration.settings] as const),
   ),
 )('VWC-02 AK2: with the setting %s in %s should explain what follows', (name, _language, table) => {
+  const label: unknown = expect.stringMatching(/./);
   // A whole sentence, not only another name for the setting.
+  const hint: unknown = expect.stringMatching(/^\p{Lu}.{15,}\.$/u);
   expect(textsOf(table, name)).toMatchObject({
-    label: expect.stringMatching(/./),
-    hint: expect.stringMatching(/^\p{Lu}.{15,}\.$/u),
+    label,
+    hint,
   });
 });

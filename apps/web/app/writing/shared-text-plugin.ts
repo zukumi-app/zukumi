@@ -1,8 +1,13 @@
 import { plainText, type RichText } from '@zukumi/model';
 import { marksOf, readRichText } from '@zukumi/model/text';
 import { Slice, type Node } from 'prosemirror-model';
-import { Plugin, PluginKey, TextSelection, type Transaction } from 'prosemirror-state';
-import type { EditorView } from 'prosemirror-view';
+import {
+  Plugin,
+  PluginKey,
+  TextSelection,
+  type EditorState,
+  type Transaction,
+} from 'prosemirror-state';
 import * as Y from 'yjs';
 import { contentOf, docFrom, editorMark, editorSchema, plainContent } from './editor-schema';
 import {
@@ -22,57 +27,92 @@ export function isFromShared(transaction: Transaction): boolean {
   return transaction.getMeta(fromShared) === true;
 }
 
+/** What the page knows about the element of an editor. `Part` is a node of the page. */
+export interface EditorPage<Part> {
+  contains: (other: Part | null) => boolean;
+  readonly ownerDocument: {
+    readonly activeElement: unknown;
+    getSelection: () => {
+      readonly anchorNode: Part | null;
+      readonly anchorOffset: number;
+      readonly focusNode: Part | null;
+      readonly focusOffset: number;
+    } | null;
+  };
+}
+
+/** The part of an editor that is needed to know where its caret is. */
+export interface CaretEditor<Part> {
+  readonly composing: boolean;
+  readonly state: EditorState;
+  readonly dom: EditorPage<Part>;
+  dispatch: (transaction: Transaction) => void;
+  posAtDOM: (node: Part, offset: number) => number;
+}
+
+interface Following {
+  readonly update: (before: EditorState) => void;
+  readonly destroy: () => void;
+}
+
 /** Keeps the editor and the shared text equal. Only what differs is touched on either side. */
 export function sharedTextPlugin(fragment: Y.XmlFragment): Plugin<Replaced | null> {
   return new Plugin<Replaced | null>({
     key: fromShared,
     state: { init: () => null, apply: replacedBy },
     view(view) {
-      let isShowing = false;
-      let anchors: (Y.RelativePosition | null)[] = [];
-
-      const remember = (): void => {
-        const [anchor, head] = selectionIn(view);
-        // What others write right beside the marked text does not become a part of it.
-        const first = anchor === head ? null : Math.min(anchor, head);
-        anchors = [anchor, head].map((position) =>
-          anchorAt(
-            fragment,
-            indexAt(view.state.doc, position),
-            position === first ? 'right' : 'left',
-          ),
-        );
-      };
-      const show = (events: Y.YEvent<Y.XmlElement>[], { origin }: Y.Transaction): void => {
-        if (origin === typing) return;
-        isShowing = true;
-        const undone = origin instanceof Y.UndoManager ? endOfChange(fragment, events) : null;
-        view.dispatch(shown(view, fragment, anchors, undone));
-        isShowing = false;
-      };
-
-      fragment.doc?.on('beforeTransaction', remember);
-      fragment.observeDeep(show);
+      const { update, destroy } = followShared(fragment, view);
       return {
-        update(_view, before) {
-          if (isShowing || before.doc.eq(view.state.doc)) return;
-          const { doc, selection } = view.state;
-          const caret = indexAt(doc, selection.head);
-          fragment.doc?.transact(() => {
-            writeContent(fragment, contentOf(doc), caret, fromShared.getState(view.state));
-          }, typing);
+        update: (_view, before) => {
+          update(before);
         },
-        destroy() {
-          fragment.doc?.off('beforeTransaction', remember);
-          fragment.unobserveDeep(show);
-        },
+        destroy,
       };
     },
   });
 }
 
+/** What the plugin does once an editor is there. */
+export function followShared<Part>(fragment: Y.XmlFragment, view: CaretEditor<Part>): Following {
+  let isShowing = false;
+  let anchors: (Y.RelativePosition | null)[] = [];
+
+  const remember = (): void => {
+    const [anchor, head] = selectionIn(view);
+    // What others write right beside the marked text does not become a part of it.
+    const first = anchor === head ? null : Math.min(anchor, head);
+    anchors = [anchor, head].map((position) =>
+      anchorAt(fragment, indexAt(view.state.doc, position), position === first ? 'right' : 'left'),
+    );
+  };
+  const show = (events: Y.YEvent<Y.XmlElement>[], { origin }: Y.Transaction): void => {
+    if (origin === typing) return;
+    isShowing = true;
+    const undone = origin instanceof Y.UndoManager ? endOfChange(fragment, events) : null;
+    view.dispatch(shown(view, fragment, anchors, undone));
+    isShowing = false;
+  };
+
+  fragment.doc?.on('beforeTransaction', remember);
+  fragment.observeDeep(show);
+  return {
+    update: (before) => {
+      if (isShowing || before.doc.eq(view.state.doc)) return;
+      const { doc, selection } = view.state;
+      const caret = indexAt(doc, selection.head);
+      fragment.doc?.transact(() => {
+        writeContent(fragment, contentOf(doc), caret, fromShared.getState(view.state));
+      }, typing);
+    },
+    destroy: () => {
+      fragment.doc?.off('beforeTransaction', remember);
+      fragment.unobserveDeep(show);
+    },
+  };
+}
+
 /** The browser reports a moved caret a little later, so the page itself knows best where it is. */
-export function selectionIn(view: EditorView): [anchor: number, head: number] {
+export function selectionIn<Part>(view: CaretEditor<Part>): [anchor: number, head: number] {
   const { anchor, head } = view.state.selection;
   const { activeElement } = view.dom.ownerDocument;
   const shownSelection = view.dom.ownerDocument.getSelection();
@@ -85,7 +125,7 @@ export function selectionIn(view: EditorView): [anchor: number, head: number] {
 }
 
 function shown(
-  { state }: EditorView,
+  { state }: Pick<CaretEditor<unknown>, 'state'>,
   fragment: Y.XmlFragment,
   anchors: readonly (Y.RelativePosition | null)[],
   undone: number | null,
@@ -102,18 +142,18 @@ function shown(
   for (const difference of looksBetween(runsOf(contentOf(tr.doc)), runsOf(content))) {
     changeLook(tr, difference);
   }
-  const [anchor = null, head = null] =
-    undone !== null
-      ? [undone, undone]
-      : anchors.map((place) => (place === null ? null : indexOf(fragment, place)));
-  // Without a place of its own the selection follows the change.
-  if (anchor !== null && head !== null) {
-    const [from, to] = [positionAt(tr.doc, anchor), positionAt(tr.doc, head)];
-    tr.setSelection(TextSelection.create(tr.doc, from, to));
-  }
+  const places = anchors.map((place) => (place === null ? null : indexOf(fragment, place)));
+  selectBetween(tr, undone === null ? places : [undone, undone]);
   // A look chosen for the next character is still meant.
   if (state.storedMarks !== null && tr.selection.empty) tr.setStoredMarks(state.storedMarks);
   return tr.setMeta(fromShared, true);
+}
+
+/** Without a place of its own the selection follows the change. */
+function selectBetween(tr: Transaction, [anchor, head]: readonly (number | null)[]): void {
+  if (anchor === undefined || anchor === null || head === undefined || head === null) return;
+  const [from, to] = [positionAt(tr.doc, anchor), positionAt(tr.doc, head)];
+  tr.setSelection(TextSelection.create(tr.doc, from, to));
 }
 
 /** Where the last characters came or went, `null` if only their look has changed. */
@@ -144,7 +184,9 @@ function replacedBy({ before, mapping }: Transaction): Replaced | null {
   const [first, ...others] = mapping.maps.flatMap((map, number) => {
     const back = mapping.slice(0, number).invert();
     const ranges: { from: number; to: number }[] = [];
-    map.forEach((from, to) => ranges.push({ from: back.map(from, -1), to: back.map(to, 1) }));
+    map.forEach((from, to) => {
+      ranges.push({ from: back.map(from, -1), to: back.map(to, 1) });
+    });
     return ranges;
   });
   if (first === undefined) return null;

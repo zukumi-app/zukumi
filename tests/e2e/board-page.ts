@@ -29,6 +29,15 @@ export async function openWithUsualTools(context: BrowserContext, board: string)
   return showBoard(page, board);
 }
 
+/** Shows a board in the overview. A long list loads only a part and has a filter for the rest. */
+export async function findInOverview(page: Page, name: string): Promise<void> {
+  const filter = page.getByLabel('Filter boards by name');
+  await expect(async () => {
+    if (await filter.isVisible()) await filter.fill(name);
+    await expect(page.getByRole('link', { name }).first()).toBeVisible({ timeout: 500 });
+  }).toPass();
+}
+
 /** The line about saving. A second one for narrow pages is hidden. */
 export function statusLine(page: Page, text: string | RegExp): Locator {
   return page.getByRole('banner').getByText(text, { exact: true }).filter({ visible: true });
@@ -102,9 +111,7 @@ export async function moveLikeAHand(page: Page, target: Locator): Promise<void> 
 /** Draws a frame with a title. */
 export async function drawFrame(
   page: Page,
-  x: number,
-  y: number,
-  title: string,
+  { x, y, title }: { readonly x: number; readonly y: number; readonly title: string },
   { width, height } = { width: 220, height: 140 },
 ): Promise<void> {
   await page.keyboard.press('f');
@@ -263,11 +270,17 @@ export async function tabThrough(
 /** Chooses from a menu within the open menu of an object. */
 export async function chooseWithin(
   page: Page,
-  submenu: 'Arrange' | 'Connector' | 'Edit' | 'More',
+  submenu: 'Arrange' | 'Assigned to' | 'Connector' | 'Edit' | 'More',
   name: string,
 ): Promise<void> {
   await page.getByRole('menuitem', { name: submenu, exact: true }).click();
   await page.getByRole('menuitem', { name }).click();
+}
+
+/** Opens the row of figures for whatever is selected, with the keys that open its menu. */
+export async function askWhoTakesCare(page: Page): Promise<void> {
+  await page.keyboard.press('Shift+F10');
+  await chooseWithin(page, 'Assigned to', 'Assign to …');
 }
 
 /** Names of the visible controls that are smaller than a finger or a pointer needs. */
@@ -277,13 +290,17 @@ export async function tooSmall(page: Page, least: number): Promise<string[]> {
       [
         ...document.querySelectorAll('button, a, input, [role^="menuitem"], [role="option"]'),
       ].flatMap((control) => {
-        // A switch is as large as its row, because its label switches as well.
-        const row =
-          control.getAttribute('role') === 'switch' ? control.closest('[data-slot="root"]') : null;
-        // A link can cover the whole card it stands on.
-        const covers = getComputedStyle(control, '::after').position === 'absolute';
-        const card = covers && control instanceof HTMLElement ? control.offsetParent : null;
-        const { width, height } = (row ?? card ?? control).getBoundingClientRect();
+        const touched = (): Element => {
+          // A switch is as large as its row, because its label switches as well.
+          if (control.getAttribute('role') === 'switch')
+            return control.closest('[data-slot="root"]') ?? control;
+          // A link can cover the whole card it stands on.
+          const covers = getComputedStyle(control, '::after').position === 'absolute';
+          return (
+            (covers && control instanceof HTMLElement ? control.offsetParent : null) ?? control
+          );
+        };
+        const { width, height } = touched().getBoundingClientRect();
         const isShown = width > 1 && control.checkVisibility({ visibilityProperty: true });
         // Fractions of a pixel come from rounding.
         const isLarge = width >= size - 0.5 && height >= size - 0.5;

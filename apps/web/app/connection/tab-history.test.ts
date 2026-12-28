@@ -24,7 +24,7 @@ beforeEach(() => {
     removeItem: (name: string) => Reflect.deleteProperty(stored, name),
   };
   const storage = new Proxy(stored, {
-    get: (_target, name) => methods[name as keyof typeof methods],
+    get: (_target, name): unknown => Reflect.get(methods, name),
   });
   page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
   vi.stubGlobal('sessionStorage', storage);

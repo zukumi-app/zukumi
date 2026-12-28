@@ -2,30 +2,21 @@ import type { Point } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import type { EngineSettings } from '../contract.ts';
 import type { PointerInput } from '../tools/tool.ts';
-import { listenToPointers } from './pointer-events.ts';
+import { listenToPointers, type PressType } from './pointer-events.ts';
+import { pressEvent, wheelEvent } from './test-support/events.ts';
+import { TestHost } from './test-support/host.ts';
+import { TestPage } from './test-support/page.ts';
+import { TestRoot } from './test-support/root.ts';
 
 type Reaction =
   | { readonly type: 'scroll'; readonly by: Point }
   | { readonly type: 'zoom'; readonly factor: number; readonly anchor: Point };
 
-/** Only what is read of the elements, so that no browser is needed. */
-function createElement(ownerDocument: EventTarget): HTMLElement {
-  return Object.assign(new EventTarget(), {
-    ownerDocument,
-    clientHeight: 600,
-    getBoundingClientRect: () => ({ left: 0, top: 0 }),
-    setPointerCapture: () => undefined,
-  }) as unknown as HTMLElement;
-}
-
-const pointer = {
-  ...{ shiftKey: false, ctrlKey: false, altKey: false, metaKey: false },
-  ...{ pointerId: 1, pointerType: 'mouse', button: 0, clientX: 30, clientY: 40 },
-};
+const middle = { clientX: 30, clientY: 40 };
 
 function setUp(settings: Partial<Pick<EngineSettings, 'wheel' | 'addKey'>> = {}) {
-  const page = new EventTarget();
-  const [host, root] = [createElement(page), createElement(page)];
+  const page = new TestPage();
+  const [host, root] = [new TestHost(), new TestRoot(page)];
   const reactions: Reaction[] = [];
   const inputs: PointerInput[] = [];
   const stop = listenToPointers(host, root, {
@@ -49,131 +40,127 @@ function setUp(settings: Partial<Pick<EngineSettings, 'wheel' | 'addKey'>> = {})
     inputs,
     stop,
     turnWheel: (event: Partial<WheelEvent>): void => {
-      const place = { deltaX: 0, deltaY: 0, deltaMode: 0, clientX: 30, clientY: 40 };
-      host.dispatchEvent(Object.assign(new Event('wheel'), place, event));
+      host.send('wheel', wheelEvent({ ...middle, ...event }));
     },
     press: (event: Partial<PointerEvent>): void => {
-      root.dispatchEvent(Object.assign(new Event('pointerdown'), pointer, event));
+      root.send('pointerdown', pressEvent('pointerdown', { ...middle, ...event }));
     },
     move: (event: Partial<PointerEvent>): void => {
-      root.dispatchEvent(Object.assign(new Event('pointermove'), pointer, event));
+      root.send('pointermove', pressEvent('pointermove', { ...middle, ...event }));
     },
-    end: (type: string, event: Partial<PointerEvent>): void => {
-      root.dispatchEvent(Object.assign(new Event(type), pointer, event));
+    end: (type: PressType, event: Partial<PointerEvent>): void => {
+      root.send(type, pressEvent(type, { ...middle, ...event }));
     },
     hold: (type: 'keydown' | 'keyup', keys: Partial<KeyboardEvent>): void => {
-      const none = { shiftKey: false, ctrlKey: false, altKey: false, metaKey: false };
-      page.dispatchEvent(Object.assign(new Event(type), none, { repeat: false }, keys));
+      page.dispatchEvent(Object.assign(new Event(type), { repeat: false }, keys));
     },
   };
 }
 
-describe('wheel', () => {
-  it('ZFL-01 AK5: with the wheel as delivered should move the view', () => {
+it('ZFL-01 AK5: with the wheel as delivered should move the view', () => {
+  const { turnWheel, reactions } = setUp();
+
+  turnWheel({ deltaX: 5, deltaY: 100 });
+
+  expect(reactions).toEqual([{ type: 'scroll', by: { x: -5, y: -100 } }]);
+});
+
+it('ZFL-01 AK5: with "wheel zooms" switched on should zoom at the pointer', () => {
+  const { turnWheel, reactions } = setUp({ wheel: 'zoom' });
+
+  turnWheel({ deltaY: -100 });
+
+  expect(reactions).toEqual([{ type: 'zoom', factor: Math.exp(0.2), anchor: { x: 30, y: 40 } }]);
+});
+
+it.each(['ctrlKey', 'metaKey'] as const)('with %s should always zoom', (key) => {
+  const { turnWheel, reactions } = setUp({ wheel: 'pan' });
+
+  turnWheel({ deltaY: -100, [key]: true });
+
+  expect(reactions.map(({ type }) => type)).toEqual(['zoom']);
+});
+
+it.each([
+  ['apart', 1.5],
+  ['together', 0.5],
+])(
+  'ZFL-01 AK3: with two fingers moved %s on a trackpad should zoom as far as they have moved',
+  (...[, scale]) => {
     const { turnWheel, reactions } = setUp();
+    const events = 20;
 
-    turnWheel({ deltaX: 5, deltaY: 100 });
+    // Browsers report them as a wheel with Ctrl, in hundredths of the logarithm.
+    for (let event = 0; event < events; event += 1) {
+      turnWheel({ deltaY: (-100 * Math.log(scale)) / events, ctrlKey: true });
+    }
 
-    expect(reactions).toEqual([{ type: 'scroll', by: { x: -5, y: -100 } }]);
-  });
+    const factors = reactions.map((each) => (each.type === 'zoom' ? each.factor : Number.NaN));
+    expect(factors.reduce((product, factor) => product * factor, 1)).toBeCloseTo(scale, 9);
+  },
+);
 
-  it('ZFL-01 AK5: with "wheel zooms" switched on should zoom at the pointer', () => {
-    const { turnWheel, reactions } = setUp({ wheel: 'zoom' });
+it.each([
+  ['Ctrl', { ctrlKey: true }],
+  ['⌘', { metaKey: true }],
+])('ZFL-01 AK3: with %s held should zoom by the usual step for each notch', (...[, keys]) => {
+  const { hold, turnWheel, reactions } = setUp();
 
-    turnWheel({ deltaY: -100 });
+  hold('keydown', keys);
+  turnWheel({ deltaY: -100, ...keys });
 
-    expect(reactions).toEqual([{ type: 'zoom', factor: Math.exp(0.2), anchor: { x: 30, y: 40 } }]);
-  });
+  expect(reactions).toMatchObject([{ type: 'zoom', factor: Math.exp(0.2) }]);
+});
 
-  it.each(['ctrlKey', 'metaKey'] as const)('with %s should always zoom', (key) => {
-    const { turnWheel, reactions } = setUp({ wheel: 'pan' });
+it('ZFL-01 AK3: with Ctrl let go again should follow the fingers', () => {
+  const { hold, turnWheel, reactions } = setUp();
+  hold('keydown', { ctrlKey: true });
+  hold('keyup', {});
 
-    turnWheel({ deltaY: -100, [key]: true });
+  turnWheel({ deltaY: -10, ctrlKey: true });
 
-    expect(reactions.map(({ type }) => type)).toEqual(['zoom']);
-  });
+  expect(reactions).toMatchObject([{ type: 'zoom', factor: Math.exp(0.1) }]);
+});
 
-  it.each([
-    ['apart', 1.5],
-    ['together', 0.5],
-  ])(
-    'ZFL-01 AK3: with two fingers moved %s on a trackpad should zoom as far as they have moved',
-    (_, scale) => {
-      const { turnWheel, reactions } = setUp();
-      const events = 20;
+it('ZFL-01 AK3: with Ctrl let go in another window should follow the fingers once the pointer has moved', () => {
+  const { hold, move, turnWheel, reactions } = setUp();
+  hold('keydown', { ctrlKey: true });
+  move({ ctrlKey: false });
 
-      // Browsers report them as a wheel with Ctrl, in hundredths of the logarithm.
-      for (let event = 0; event < events; event += 1) {
-        turnWheel({ deltaY: (-100 * Math.log(scale)) / events, ctrlKey: true });
-      }
+  turnWheel({ deltaY: -10, ctrlKey: true });
 
-      const factors = reactions.map((each) => (each.type === 'zoom' ? each.factor : Number.NaN));
-      expect(factors.reduce((product, factor) => product * factor, 1)).toBeCloseTo(scale, 9);
-    },
-  );
+  expect(reactions).toMatchObject([{ type: 'zoom', factor: Math.exp(0.1) }]);
+});
 
-  it.each([
-    ['Ctrl', { ctrlKey: true }],
-    ['⌘', { metaKey: true }],
-  ])('ZFL-01 AK3: with %s held should zoom by the usual step for each notch', (_, keys) => {
-    const { hold, turnWheel, reactions } = setUp();
+it.each(['pan', 'zoom'] as const)(
+  'with Shift and the wheel set to %s should move sideways',
+  (wheel) => {
+    const { turnWheel, reactions } = setUp({ wheel });
 
-    hold('keydown', keys);
-    turnWheel({ deltaY: -100, ...keys });
+    turnWheel({ deltaY: 100, shiftKey: true });
 
-    expect(reactions).toMatchObject([{ type: 'zoom', factor: Math.exp(0.2) }]);
-  });
+    expect(reactions).toEqual([{ type: 'scroll', by: { x: -100, y: 0 } }]);
+  },
+);
 
-  it('ZFL-01 AK3: with Ctrl let go again should follow the fingers', () => {
-    const { hold, turnWheel, reactions } = setUp();
-    hold('keydown', { ctrlKey: true });
-    hold('keyup', {});
+it.each([
+  ['a strong turn', { deltaY: -5000 }],
+  ['fingers spread at once', { deltaY: -100, ctrlKey: true }],
+])('with %s should limit the step', (...[, event]) => {
+  const { turnWheel, reactions } = setUp({ wheel: 'zoom' });
 
-    turnWheel({ deltaY: -10, ctrlKey: true });
+  turnWheel(event);
 
-    expect(reactions).toMatchObject([{ type: 'zoom', factor: Math.exp(0.1) }]);
-  });
+  expect(reactions).toMatchObject([{ type: 'zoom', factor: 1.35 }]);
+});
 
-  it('ZFL-01 AK3: with Ctrl let go in another window should follow the fingers once the pointer has moved', () => {
-    const { hold, move, turnWheel, reactions } = setUp();
-    hold('keydown', { ctrlKey: true });
-    move({ ctrlKey: false });
+it('with listening stopped should ignore the wheel', () => {
+  const { turnWheel, reactions, stop } = setUp();
 
-    turnWheel({ deltaY: -10, ctrlKey: true });
+  stop();
+  turnWheel({ deltaY: 100 });
 
-    expect(reactions).toMatchObject([{ type: 'zoom', factor: Math.exp(0.1) }]);
-  });
-
-  it.each(['pan', 'zoom'] as const)(
-    'with Shift and the wheel set to %s should move sideways',
-    (wheel) => {
-      const { turnWheel, reactions } = setUp({ wheel });
-
-      turnWheel({ deltaY: 100, shiftKey: true });
-
-      expect(reactions).toEqual([{ type: 'scroll', by: { x: -100, y: 0 } }]);
-    },
-  );
-
-  it.each([
-    ['a strong turn', { deltaY: -5000 }],
-    ['fingers spread at once', { deltaY: -100, ctrlKey: true }],
-  ])('with %s should limit the step', (_, event) => {
-    const { turnWheel, reactions } = setUp({ wheel: 'zoom' });
-
-    turnWheel(event);
-
-    expect(reactions).toMatchObject([{ type: 'zoom', factor: 1.35 }]);
-  });
-
-  it('with listening stopped should ignore the wheel', () => {
-    const { turnWheel, reactions, stop } = setUp();
-
-    stop();
-    turnWheel({ deltaY: 100 });
-
-    expect(reactions).toEqual([]);
-  });
+  expect(reactions).toEqual([]);
 });
 
 describe('double click', () => {
@@ -191,7 +178,7 @@ describe('double click', () => {
     ['a key', Object.assign(new Event('keydown'), { repeat: false }), 1],
     // Whoever holds a key while clicking does nothing in between.
     ['a key that is held', Object.assign(new Event('keydown'), { repeat: true }), 2],
-  ])('with %s in between should count %i', (_case, event, count) => {
+  ])('with %s in between should count %i', (...[, event, count]) => {
     const { page, press, inputs } = setUp();
     press({});
 
@@ -229,7 +216,7 @@ describe('keys while the pointer rests', () => {
     ['Alt', { altKey: true }, { shift: false, exact: false, alt: true, adds: false }],
   ])(
     'OBJ-04 AK23, OBJ-06 AK5: with %s pressed and let go should report both at the same place',
-    (_, keys, expected) => {
+    (...[, keys, expected]) => {
       const { press, move, hold, inputs } = setUp();
       press({});
       move({ clientX: 90, clientY: 70 });
@@ -261,7 +248,7 @@ describe('keys while the pointer rests', () => {
     ['the browser has taken the pointer away', 'pointercancel', 'mouse'],
     ['a pen has been lifted', 'pointerup', 'pen'],
     ['a finger has been lifted', 'pointerup', 'touch'],
-  ])('should report nothing when %s', (_, type, pointerType) => {
+  ] as const)('should report nothing when %s', (...[, type, pointerType]) => {
     const { press, hold, end, inputs } = setUp();
     press({ pointerType });
     end(type, { pointerType });

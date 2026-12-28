@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import DialogFrame from '~/look/DialogFrame.vue';
 import type { BoardObject, Id } from '@zukumi/model';
-import { shortText } from '~/announce/describe-change';
+import { shortTextOr } from '~/announce/describe-change';
 
 /** Connects two objects without dragging. */
 const { objects, start } = defineProps<{
@@ -19,7 +19,7 @@ const items = computed(() =>
     value: object.id,
     label: text('move.object', {
       kind: text(`kind.${object.kind}`),
-      text: shortText(object) || text('board.describe.empty'),
+      text: shortTextOr(object, text('board.describe.empty')),
     }),
   })),
 );
@@ -39,20 +39,22 @@ function confirm(): void {
     <form v-else class="flex flex-col gap-4" @submit.prevent="confirm">
       <UFormField :label="text('connector.from')">
         <USelectMenu
-          v-model="from"
+          v-bind="from === undefined ? {} : { modelValue: from }"
           value-key="value"
           :items="items"
           :search-input="{ placeholder: text('move.search') }"
           class="w-full"
+          @update:model-value="from = $event"
         />
       </UFormField>
       <UFormField :label="text('connector.to')">
         <USelectMenu
-          v-model="to"
+          v-bind="to === undefined ? {} : { modelValue: to }"
           value-key="value"
           :items="items"
           :search-input="{ placeholder: text('move.search') }"
           class="w-full"
+          @update:model-value="to = $event"
         />
       </UFormField>
       <div>

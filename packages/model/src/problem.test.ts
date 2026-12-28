@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { problemSchema } from './index.ts';
+import { problemSchema } from './service.ts';
 
 const problem = {
   type: 'about:blank',

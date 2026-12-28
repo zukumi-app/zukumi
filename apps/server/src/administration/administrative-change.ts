@@ -1,10 +1,11 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { Role } from '@zukumi/model';
 import type { Database, DatabaseTransaction } from '../database/database.ts';
 import { ProblemException } from '../http/problem.ts';
 import type { Session } from '../identity/sessions.ts';
 import { DATABASE } from '../tokens.ts';
 import { isAdministrator } from '../identity/roles.ts';
+import { Inject } from '../inject.ts';
 
 /**
  * The way for every change by the administration: lock the organization, check the role, write. One
@@ -12,7 +13,11 @@ import { isAdministrator } from '../identity/roles.ts';
  */
 @Injectable()
 export class AdministrativeChange {
-  constructor(@Inject(DATABASE) private readonly database: Database) {}
+  private readonly database: Database;
+
+  constructor(@Inject(DATABASE) database: Database) {
+    this.database = database;
+  }
 
   async run<T>(
     { person, organization }: Session,

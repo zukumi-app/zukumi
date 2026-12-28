@@ -48,7 +48,7 @@ async function threadOnNote(place: Place): Promise<Parts> {
 function ask(route: BoardRoute, place: Place, parts: Parts): Promise<PlainAnswer> {
   const [request] = [boardRequests[route]].flat();
   if (request === undefined) throw new Error('There is no request for this route');
-  return send(place.asker, route, request, place, parts);
+  return send(place.asker, route, request, { place, parts });
 }
 
 async function withdrawRight({ owner, board }: Place): Promise<void> {

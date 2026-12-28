@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { limits } from './limits.ts';
 import { orderRun } from './order-run.ts';
@@ -12,8 +12,8 @@ function isAscending(keys: readonly string[]): boolean {
   return keys.every((each, index) => index === 0 || (keys[index - 1] ?? '') < each);
 }
 
-it('ZFL-08 AK3: with any two neighbours should return valid ascending keys between them', () => {
-  fc.assert(
+it('ZFL-08 AK3: with any two neighbours should return valid ascending keys between them', async () => {
+  await fc.assert(
     fc.property(key, key, fc.integer({ min: 1, max: 200 }), (one, other, count) => {
       fc.pre(one !== other);
       const [below, above] = one < other ? [one, other] : [other, one];

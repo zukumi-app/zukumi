@@ -1,9 +1,8 @@
-import type { DBSchema, IDBPDatabase } from 'idb';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { withDatabase } from './with-database';
 
-const close = vi.fn();
-const database = { close } as unknown as IDBPDatabase<DBSchema>;
+const close = vi.fn<() => void>();
+const database = { close };
 const open = () => Promise.resolve(database);
 
 beforeEach(() => {

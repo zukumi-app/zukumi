@@ -1,4 +1,5 @@
-import type { AgendaStep, BoardObject, Id } from '@zukumi/model';
+import type { BoardObject, Id } from '@zukumi/model';
+import type { AgendaStep } from '@zukumi/model/service';
 import type { ColumnType } from 'kysely';
 import type { ImageType } from '../media/image-cleaner.ts';
 

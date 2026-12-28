@@ -1,17 +1,13 @@
 /// <reference lib="esnext.typedarrays" />
 import * as Y from 'yjs';
-import { type Id, type Seq } from '../base.ts';
+import type { Id, Seq } from '../base.ts';
 import { createBoardClient, type BoardClient } from '../client/index.ts';
-import { type KeptText, type Outcome, type SettledTransaction } from '../client/outcome.ts';
-import { type OwnText, type QueuedTransaction } from '../client/queue.ts';
+import type { KeptText, Outcome, SettledTransaction } from '../client/outcome.ts';
+import type { OwnText, QueuedTransaction } from '../client/queue.ts';
 import { createHistory, reverseOperations, type History } from '../history.ts';
-import { type Operation, type Transaction } from '../operations.ts';
+import type { Operation, Transaction } from '../operations.ts';
 import { PROTOCOL_VERSION, type ServerMessage } from '../protocol.ts';
-import {
-  type BoardSimulation,
-  type SimulatedConnection,
-  type SimulatedPerson,
-} from '../testing.ts';
+import type { BoardSimulation, SimulatedConnection, SimulatedPerson } from '../testing.ts';
 import { openTextDoc, readRichText, textFragment } from '../text/index.ts';
 
 const field = 'text';
@@ -136,27 +132,24 @@ export class Tab {
   }
 
   #handle(message: ServerMessage): void {
-    switch (message.type) {
-      case 'entries':
-      case 'results':
-      case 'catch_up': {
-        const outcome = this.client.receive(message);
-        this.#take(outcome);
-        // An open editor knows its own changes already, it only needs those of others.
-        for (const id of outcome.changed) this.#updateEditor(id);
-        if (message.type === 'catch_up') this.#isLive = true;
-        break;
-      }
-      case 'reload':
-        this.reload();
-        break;
-      case 'bye':
-        this.loseConnection();
-        break;
-      default:
-        break;
+    if (message.type === 'reload') this.reload();
+    else if (message.type === 'bye') this.loseConnection();
+    else if (
+      message.type === 'entries' ||
+      message.type === 'results' ||
+      message.type === 'catch_up'
+    ) {
+      this.#follow(message);
     }
     this.#send();
+  }
+
+  #follow(message: Extract<ServerMessage, { type: 'entries' | 'results' | 'catch_up' }>): void {
+    const outcome = this.client.receive(message);
+    this.#take(outcome);
+    // An open editor knows its own changes already, it only needs those of others.
+    for (const id of outcome.changed) this.#updateEditor(id);
+    if (message.type === 'catch_up') this.#isLive = true;
   }
 
   #load(pending: readonly QueuedTransaction[]): void {

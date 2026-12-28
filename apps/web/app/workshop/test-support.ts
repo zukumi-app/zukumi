@@ -4,7 +4,7 @@ import {
   type RoundInfo,
   type VoteInfo,
   type WorkshopState,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { vi } from 'vitest';
 
 export const noon = Date.parse('2026-12-23T12:00:00.000Z');
@@ -71,9 +71,9 @@ export function agendaStep(id: string, activity: AgendaStep['activity']): Agenda
 
 export interface Asked {
   readonly method: string;
-  readonly path: string;
+  readonly path: RequestInfo | URL;
   readonly body: unknown;
-  readonly headers: Readonly<Record<string, string>>;
+  readonly headers: HeadersInit;
 }
 
 /** Answers the next requests, `null` without content. Returns what the server has been asked for. */
@@ -87,8 +87,8 @@ export function answerRequests(...answers: unknown[]): () => Asked[] {
   return () =>
     fetched.mock.calls.map(([path, { method = 'GET', body, headers = {} } = {}]) => ({
       method,
-      path: path as string,
+      path,
       body: typeof body === 'string' ? (JSON.parse(body) as unknown) : null,
-      headers: headers as Record<string, string>,
+      headers,
     }));
 }

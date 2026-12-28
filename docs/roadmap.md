@@ -36,4 +36,4 @@ After that run, pictures of boards were taken out of the cache of the browser. A
 | browser, Chromium and Firefox | 2,822  |
 | drawing                       | 1,736  |
 
-Tests reach between 96 and 100 % of the lines in every part. `pnpm audit` knows no vulnerability in the packages used. One in `ws` that it does not list is described in [Privacy and security](privacy-and-security.md).
+Tests reach between 96 and 100 % of the lines in every part. `pnpm audit` knows no vulnerability in the packages used.

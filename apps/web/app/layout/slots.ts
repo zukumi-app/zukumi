@@ -1,4 +1,4 @@
-import type { Preferences } from '@zukumi/model';
+import type { Preferences } from '@zukumi/model/service';
 
 export type ToolbarSide = Preferences['toolbarSide'];
 
@@ -34,45 +34,68 @@ const narrow = 820;
 const wide = 1024;
 
 /** Gives every floating part a place of its own. A place is one rectangle of the grid. */
-export function slotsFor({ width, side: wanted, handedness }: LayoutInput): LayoutPlan {
+export function slotsFor({ width, side, handedness }: LayoutInput): LayoutPlan {
   if (width < narrow) return sheetPlan(handedness);
-  const side = wanted;
-  const zoom = side === 'right' ? 'left' : side === 'left' ? 'right' : handedness;
-  const panel = handedness;
+  const zoom = zoomSide(side, handedness);
   const isZoomUp = side === 'bottom' && width < wide;
+  const main = mainRows({ side, zoom, panel: handedness, isZoomUp });
+  return {
+    side,
+    zoom,
+    isZoomUp,
+    panel: handedness,
+    rows: withToolbar(main, side),
+    isBaseApart: side === 'bottom' && !isZoomUp,
+  };
+}
 
-  const isShared = panel === zoom;
-  const middle = (left: Area | null, center: Area | null, right: Area | null): Row => [
-    left,
-    center,
-    right,
-  ];
+/** Away from an upright toolbar. */
+function zoomSide(side: ToolbarSide, handedness: LayoutInput['handedness']): LayoutPlan['zoom'] {
+  if (side === 'right') return 'left';
+  return side === 'left' ? 'right' : handedness;
+}
+
+interface Sides {
+  readonly side: ToolbarSide;
+  readonly zoom: 'left' | 'right';
+  readonly panel: 'left' | 'right';
+  readonly isZoomUp: boolean;
+}
+
+function mainRows({ side, zoom, panel, isZoomUp }: Sides): readonly Row[] {
   /** The outer cells of a row: the view, and the panel unless the view takes its place. */
-  const outer = (hasZoom: boolean, hasPanel: boolean): Outer => ({
-    left: hasZoom && zoom === 'left' ? 'zoom' : hasPanel && panel === 'left' ? 'panel' : null,
-    right: hasZoom && zoom === 'right' ? 'zoom' : hasPanel && panel === 'right' ? 'panel' : null,
-  });
+  const outer = (hasZoom: boolean, hasPanel: boolean): Outer => {
+    const areaAt = (place: 'left' | 'right'): Area | null => {
+      if (hasZoom && zoom === place) return 'zoom';
+      return hasPanel && panel === place ? 'panel' : null;
+    };
+    return { left: areaAt('left'), right: areaAt('right') };
+  };
+  const row = (center: Area | null, { left, right }: Outer): Row => [left, center, right];
   // A panel on the side of the view begins below it or ends above it.
-  const cells: readonly (Outer & { readonly center: Area | null })[] = [
-    { center: 'strip', ...outer(false, !(isZoomUp && isShared)) },
-    { center: 'hints', ...outer(isZoomUp, !(isZoomUp && isShared)) },
-    { center: null, ...outer(false, true) },
+  const isPanelLower = isZoomUp && panel === zoom;
+  return [
+    row('strip', outer(false, !isPanelLower)),
+    row('hints', outer(isZoomUp, !isPanelLower)),
+    row(null, outer(false, true)),
     // With the toolbar below, a panel ends above it.
     side === 'bottom'
-      ? { center: 'toolbar', ...(isZoomUp ? across : outer(true, false)) }
-      : { center: 'invitation', ...outer(true, true) },
+      ? row('toolbar', isZoomUp ? across : outer(true, false))
+      : row('invitation', outer(true, true)),
   ];
-  const main = cells.map(({ left, center, right }) => middle(left, center, right));
+}
 
-  const rows: readonly Row[] =
-    side === 'top'
-      ? [middle('toolbar', 'toolbar', 'toolbar'), ...main]
-      : side === 'left'
-        ? main.map((row) => ['toolbar', ...row])
-        : side === 'right'
-          ? main.map((row) => [...row, 'toolbar'])
-          : main;
-  return { side, zoom, isZoomUp, panel, rows, isBaseApart: side === 'bottom' && !isZoomUp };
+function withToolbar(main: readonly Row[], side: ToolbarSide): readonly Row[] {
+  switch (side) {
+    case 'top':
+      return [['toolbar', 'toolbar', 'toolbar'], ...main];
+    case 'left':
+      return main.map((row) => ['toolbar', ...row]);
+    case 'right':
+      return main.map((row) => [...row, 'toolbar']);
+    case 'bottom':
+      return main;
+  }
 }
 
 function sheetPlan(handedness: Preferences['handedness']): LayoutPlan {
@@ -101,15 +124,19 @@ export function gridOf({
 }: LayoutPlan): Readonly<Record<string, string>> {
   const main = panel === 'sheet' ? 'auto minmax(0, 1fr) auto' : evenColumns;
   const shown = isBaseApart ? [...rows.slice(0, -1), ['base', 'base', 'base']] : rows;
-  const free = panel === 'sheet' ? 2 : side === 'top' ? 3 : 2;
+  const free = panel !== 'sheet' && side === 'top' ? 3 : 2;
   return {
     gridTemplateAreas: areasOf(shown),
-    gridTemplateColumns:
-      side === 'left' ? `auto ${main}` : side === 'right' ? `${main} auto` : main,
+    gridTemplateColumns: withToolbarColumn(main, side),
     gridTemplateRows: rows
-      .map((_, index) => (index === free ? 'minmax(0, 1fr)' : 'auto'))
+      .map((...[, index]) => (index === free ? 'minmax(0, 1fr)' : 'auto'))
       .join(' '),
   };
+}
+
+function withToolbarColumn(columns: string, side: ToolbarSide): string {
+  if (side === 'left') return `auto ${columns}`;
+  return side === 'right' ? `${columns} auto` : columns;
 }
 
 /** The last row on its own. Everything else about its parts follows from the plan. */

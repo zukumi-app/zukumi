@@ -1,4 +1,5 @@
-import type { Id, PersonRef, WorkshopPatch, WorkshopState } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { PersonRef, WorkshopPatch, WorkshopState } from '@zukumi/model/service';
 
 type Turns = NonNullable<WorkshopState['turns']>;
 type NewTurns = NonNullable<WorkshopPatch['turns']>;

@@ -4,30 +4,34 @@ import {
   Delete,
   Get,
   HttpCode,
-  Inject,
   Param,
   Patch,
   Put,
   UseGuards,
 } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
 import {
   accessChangeSchema,
   projectChangeSchema,
   type AccessChange,
-  type Id,
   type Project,
   type ProjectAccess,
   type ProjectChange,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { idPipe, SchemaPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { Projects } from './projects.ts';
+import { Inject } from '../inject.ts';
 
 @Controller('api/projects/:project')
 @UseGuards(SessionGuard)
 export class ProjectsController {
-  constructor(@Inject(Projects) private readonly projects: Projects) {}
+  private readonly projects: Projects;
+
+  constructor(@Inject(Projects) projects: Projects) {
+    this.projects = projects;
+  }
 
   @Patch()
   rename(

@@ -86,10 +86,24 @@ it('BAR-03 AK1: with a note should offer the usual at once and the rest one step
   ]);
 });
 
+it('ZFL-08 AK8: with several objects should offer to group them before everything else', () => {
+  expect(labels(onNotes)[0]).toEqual(['group', 'duplicate', 'edit >']);
+});
+
+it('ZFL-08 AK8: with a group should offer to take it apart before everything else', () => {
+  const offered = new Set<ObjectAction>([...everywhere, 'ungroup']);
+
+  expect(labels({ ...chosen, offered })[0]).toEqual(['ungroup', 'duplicate', 'edit >']);
+});
+
 it.each([
   ['the board', onBoard],
   ['a note', onNote],
   ['several notes', onNotes],
+  [
+    'a group and a note',
+    { ...onNotes, offered: new Set([...onNotes.offered, 'ungroup' as const]) },
+  ],
   ['a connector', onConnector],
 ])('BAR-03 AK1: with %s should stay short and leave nothing out', (_name, context) => {
   const entries = objectMenu(context, 'simple').flat();

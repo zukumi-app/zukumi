@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import type { Id } from '@zukumi/model';
 import {
   boardDetailsSchema,
   boardPageSchema,
   problemSchema,
   type BoardSummary,
-  type Id,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Documents } from '../src/document/documents.ts';

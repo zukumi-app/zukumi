@@ -1,125 +1,70 @@
 <script setup lang="ts">
-import {
-  rightSchema,
-  type BoardSummary,
-  type Id,
-  type PlaceChange,
-  type PlacePreview,
-  type Project,
-  type Right,
-} from '@zukumi/model';
+import { rightSchema, type Right } from '@zukumi/model';
+import type { BoardSummary, PlaceChange, PlacePreview } from '@zukumi/model/service';
 import DialogFrame from '~/look/DialogFrame.vue';
-import { usePersonName } from '~/people/use-person-name';
-import { choiceOf, placeKey } from './place';
-import { loadProjects, previewPlace } from './routes';
+import { choiceOf, placeKey } from './place-choices';
+import { previewPlace } from './routes';
+import { useMoveEffects } from './use-move-effects';
 import { useMoveRange } from './use-move-range';
-import { useStanding } from './use-standing';
-import { byProjectName, knownTeams } from './use-teams';
+import { usePlaceChoice } from './use-place-choice';
 
 /** Takes a board to another place and says before who gains access and who loses it. */
-const { board, to = null } = defineProps<{
+const {
+  board,
+  to = null,
+  areTeamsComing,
+} = defineProps<{
   board: Pick<BoardSummary, 'id' | 'name' | 'place' | 'right'>;
   /** Where the board has been dropped, chosen from the start. */
   to?: PlaceChange | null;
+  /** Not all places to choose from are known yet. */
+  areTeamsComing?: boolean;
 }>();
 const emit = defineEmits<{ move: [place: PlaceChange]; close: [] }>();
 
-const { locale } = useI18n();
 const text = useText();
 const problemText = useProblemText();
-const formats = useFormats();
-const personName = usePersonName();
-
-const standingOf = useStanding();
-const none = 'none';
-const namedPeople = 10;
+const effectsOf = useMoveEffects();
 
 const now = choiceOf(board.place);
-const first = to ?? now;
-const place = shallowRef<Id | 'personal'>(first.type === 'team' ? first.team : 'personal');
-const project = shallowRef<Id | typeof none>(
-  first.type === 'team' ? (first.project ?? none) : none,
-);
-/** `null` until they are loaded. */
-const projects = shallowRef<readonly Project[] | null>(null);
+const problem = shallowRef<unknown>(null);
+const {
+  place,
+  placeItems,
+  project,
+  projectItems,
+  projects,
+  choice: target,
+  choosePlace: chooseTarget,
+} = usePlaceChoice(to ?? now, (error) => {
+  problem.value = error;
+});
 /** Chosen here. Until then the server says what applies. */
 const memberDefault = shallowRef<Right | null>(null);
 const preview = shallowRef<PlacePreview | null>(null);
 /** Stays while the next preview is on its way, so that the field does not come and go. */
 const shownDefault = shallowRef<Right | null>(null);
-const problem = shallowRef<unknown>(null);
 
-const placeItems = computed(() => [
-  { value: 'personal', label: text('place.personal') },
-  ...knownTeams.value
-    .filter((team) => standingOf(team).mayWork)
-    .map(({ id, name }) => ({ value: id, label: name })),
-]);
-const projectItems = computed(() => [
-  { value: none, label: text('teams.move.noProject') },
-  ...(projects.value ?? [])
-    .toSorted(byProjectName(locale.value))
-    .map(({ id, name }) => ({ value: id, label: name })),
-]);
 const staysInTeam = computed(() => now.type === 'team' && place.value === now.team);
 const choice = computed<PlaceChange>(() =>
-  place.value === 'personal'
-    ? { type: 'personal' }
-    : {
-        type: 'team',
-        team: place.value,
-        project: project.value === none ? null : project.value,
-        ...(memberDefault.value !== null && { memberDefault: memberDefault.value }),
-      },
+  target.value.type === 'team' && memberDefault.value !== null
+    ? { ...target.value, memberDefault: memberDefault.value }
+    : target.value,
 );
 const rightItems = computed(() =>
   rightSchema.options.map((value) => ({ value, label: text(`share.rights.${value}`) })),
 );
-const range = useMoveRange()(board);
+const rangeOf = useMoveRange();
+const range = computed(() => rangeOf(board));
 const isElsewhere = computed(() => placeKey(choice.value) !== placeKey(now));
 
-const effects = computed(() => {
-  if (preview.value === null) return [];
-  const { gain, gainCount, lose, loseCount } = preview.value;
-  if (gainCount + loseCount === 0) return [text('teams.move.same')];
-  return [
-    ...(gainCount > 0
-      ? [text('teams.move.gain', { count: gainCount, names: namesOf(gain, gainCount) })]
-      : []),
-    ...(loseCount > 0
-      ? [text('teams.move.lose', { count: loseCount, names: namesOf(lose, loseCount) })]
-      : []),
-  ];
-});
-
-function namesOf(people: PlacePreview['gain'], count: number): string {
-  const names = people.slice(0, namedPeople).map(personName);
-  const more = count - names.length;
-  if (more > 0) names.push(text('teams.move.more', { count: more }));
-  return new Intl.ListFormat(formats.value).format(names);
-}
+const effects = computed(() => (preview.value === null ? [] : effectsOf(preview.value)));
 
 function choosePlace(chosen: string): void {
-  place.value = chosen;
-  project.value = none;
+  chooseTarget(chosen);
   memberDefault.value = null;
   shownDefault.value = null;
 }
-
-watch(
-  place,
-  async (team) => {
-    projects.value = null;
-    if (team === 'personal') return;
-    try {
-      const loaded = await loadProjects(team);
-      if (place.value === team) projects.value = loaded;
-    } catch (error) {
-      problem.value = error;
-    }
-  },
-  { immediate: true },
-);
 
 watch(
   choice,
@@ -151,10 +96,17 @@ watch(
           @update:model-value="choosePlace"
         />
       </UFormField>
+      <p role="status" class="empty:sr-only">
+        <span v-if="areTeamsComing" class="late text-ink-soft">{{
+          text('teams.move.loading')
+        }}</span>
+      </p>
       <UFormField v-if="projects && projects.length > 0" :label="text('teams.move.project')">
         <USelect v-model="project" :items="projectItems" class="w-full" />
       </UFormField>
-      <p v-else-if="projects && range === 'projects'">{{ text('teams.move.noProjects') }}</p>
+      <p v-else-if="projects && range === 'projects' && !areTeamsComing">
+        {{ text('teams.move.noProjects') }}
+      </p>
       <UFormField
         v-if="shownDefault !== null && !staysInTeam"
         :label="text('teams.move.memberDefault')"
@@ -168,7 +120,7 @@ watch(
         />
       </UFormField>
       <p v-if="problem" role="alert">{{ problemText(problem) }}</p>
-      <div role="status" class="flex flex-col gap-1 empty:hidden">
+      <div role="status" class="flex flex-col gap-1 empty:sr-only">
         <p v-for="effect in effects" :key="effect" class="break-words">{{ effect }}</p>
       </div>
       <p v-if="range === 'everywhere'" class="text-small text-ink-soft">

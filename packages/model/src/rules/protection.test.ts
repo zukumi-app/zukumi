@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest';
-import { type Id } from '../base.ts';
+import type { AppliedTransaction } from '../apply.ts';
+import type { Id } from '../base.ts';
 import { withProps } from '../object-changes.ts';
-import { type BoardObject } from '../objects.ts';
-import { type Operation } from '../operations.ts';
+import type { BoardObject } from '../objects.ts';
+import type { Operation } from '../operations.ts';
 import { emptyTextField } from '../rich-text.ts';
-import { type ServerOperation } from '../server-change.ts';
+import type { ServerOperation } from '../server-change.ts';
 import { applyTo } from '../test-support/applying.ts';
 import {
   boardState,
@@ -17,7 +18,13 @@ import {
 import { textUpdateFrom } from '../text/index.ts';
 import { changesProtected } from './protection.ts';
 
-const [frame, note, inside, other, deleted] = [1, 2, 3, 4, 5].map(testId) as [Id, Id, Id, Id, Id];
+const [frame, note, inside, other, deleted] = [
+  testId(1),
+  testId(2),
+  testId(3),
+  testId(4),
+  testId(5),
+];
 
 function protectedNote(id: Id): BoardObject {
   return withProps(noteObject(id), { protected: true });
@@ -30,7 +37,7 @@ const content = [
   noteObject(other),
 ];
 
-function resultOf(operation: Operation, right: 'edit' | 'full') {
+function resultOf(operation: Operation, right: 'edit' | 'full'): AppliedTransaction['result'] {
   const known = new Map([[deleted, protectedNote(deleted)]]);
   return applyTo(content, [operation], { right, deleted: known }).result;
 }
@@ -94,7 +101,7 @@ it.each<[string, boolean, ServerOperation]>([
   },
 );
 
-const [holder, held, beside] = [11, 12, 13].map(testId) as [Id, Id, Id];
+const [holder, held, beside] = [testId(11), testId(12), testId(13)];
 /** Anybody may change the frame, but not everything in it. */
 const mixedFrame = [
   objectOf('frame', holder),

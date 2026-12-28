@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import type { Id } from '@zukumi/model';
 import {
   boardPageSchema,
   createdLinkSchema,
   trashPageSchema,
-  type Id,
   type TrashedBoard,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { newNote, transaction } from './support/changes.ts';
@@ -87,14 +87,18 @@ it('BRD-05 AK1: with more boards in the trash than fit on a page should list eac
   const [client, stranger] = [await own.signIn('aylin'), await own.signIn('jonas')];
   const [example, foreign] = [await client.createBoard(), await stranger.createBoard()];
   // The page ends among boards that were thrown away at the same moment.
-  const at = (index: number) => new Date(Date.UTC(2026, 11, index < 90 ? 3 : index < 130 ? 2 : 1));
+  const dayOf = (index: number): number => {
+    if (index < 90) return 3;
+    return index < 130 ? 2 : 1;
+  };
+  const at = (index: number) => new Date(Date.UTC(2026, 11, dayOf(index)));
   const ids = Array.from({ length: 150 }, () => randomUUID());
   await sql`
     insert into board
       (id, organization_id, owner_id, created_by, creation_key, name, language, epoch, trashed_at)
     select new.id, organization_id, owner_id, created_by, gen_random_uuid(), 'Old', language,
       gen_random_uuid(), new.at
-    from board, unnest(${ids}::uuid[], ${ids.map((_, index) => at(index))}::timestamptz[]) as new (id, at)
+    from board, unnest(${ids}::uuid[], ${Array.from(ids.keys(), at)}::timestamptz[]) as new (id, at)
     where board.id = ${example}
   `.execute(own.database);
   await own.database

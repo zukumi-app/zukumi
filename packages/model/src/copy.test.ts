@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Id } from './base.ts';
+import type { Id } from './base.ts';
 import {
   copyObjects,
   restoreOperations,
@@ -7,10 +7,10 @@ import {
   withoutHidden,
   withoutLooseEnds,
 } from './copy.ts';
-import { type ConnectorEnd } from './kinds/connector.ts';
+import type { ConnectorEnd } from './kinds/connector.ts';
 import { kinds } from './kinds/index.ts';
 import { withProps } from './object-changes.ts';
-import { type BoardObject, type ObjectOf } from './objects.ts';
+import type { BoardObject, ObjectOf } from './objects.ts';
 import {
   alice,
   boardState,
@@ -20,6 +20,7 @@ import {
   richText,
   testId,
 } from './test-support/factories.ts';
+import { matchingText } from './test-support/matching.ts';
 import {
   contentsOf,
   expectNoLooseEnds,
@@ -30,7 +31,11 @@ import {
 } from './test-support/restoring.ts';
 import { newTextField } from './text/document.ts';
 
-const [frame, note, other, line, image] = [1, 2, 3, 4, 5].map(testId) as [Id, Id, Id, Id, Id];
+const frame = testId(1);
+const note = testId(2);
+const other = testId(3);
+const line = testId(4);
+const image = testId(5);
 
 function written(object: BoardObject, ...paragraphs: string[]): BoardObject {
   return { ...object, texts: { text: newTextField(object.id, richText(...paragraphs)) } };
@@ -111,7 +116,9 @@ describe('copyObjects', () => {
     ]);
     expect(objects[0]).not.toHaveProperty('retained');
   });
+});
 
+describe('copyObjects', () => {
   it.each([
     ['kept', alice],
     ['left_out', null],
@@ -165,10 +172,10 @@ describe('withNewTexts', () => {
 
     const { texts } = withNewTexts(copy, (id, _field, content) => newTextField(id, content));
 
-    expect(texts.text).toEqual({
+    expect(texts['text']).toEqual({
       generation: copy.id,
       content: richText('One', 'Two'),
-      state: expect.stringMatching(/.+/) as string,
+      state: matchingText(/.+/),
     });
   });
 });
@@ -225,13 +232,16 @@ describe('restoreOperations', () => {
   it.each([
     ['a frame that is still there', [frameObject(frame)]],
     ['a frame that was deleted', []],
-  ])('WRK-13 AK5: with a version in which %s was veiled should show it as it is now', (_, now) => {
-    const veiled = withProps(frameObject(frame), { isVeiled: true, x: 40 });
+  ])(
+    'WRK-13 AK5: with a version in which %s was veiled should show it as it is now',
+    (_case, now) => {
+      const veiled = withProps(frameObject(frame), { isVeiled: true, x: 40 });
 
-    const { state } = restored(boardState(now), [veiled]);
+      const { state } = restored(boardState(now), [veiled]);
 
-    expect(state.objects.get(frame)?.props).toMatchObject({ isVeiled: false, x: 40 });
-  });
+      expect(state.objects.get(frame)?.props).toMatchObject({ isVeiled: false, x: 40 });
+    },
+  );
 
   it('SVE-03 AK3: with another object changed should leave the numbers of the rest alone', () => {
     const same = written(noteObject(other, {}, { createdSeq: 3, changedSeqs: { x: 7 } }), 'Same');
@@ -242,13 +252,15 @@ describe('restoreOperations', () => {
     expect(state.objects.get(other)).toBe(same);
     expect(state.objects.get(note)).toMatchObject({ props: { x: 0 }, createdSeq: 11 });
   });
+});
 
+describe('restoreOperations', () => {
   it('SVE-03 AK3: with a text that differs should replace it by one of its own', () => {
     const now = written(noteObject(note), 'Later');
 
     const { state } = restored(boardState([now]), [written(noteObject(note), 'Then')]);
 
-    expect(state.objects.get(note)?.texts.text).toMatchObject({
+    expect(state.objects.get(note)?.texts['text']).toMatchObject({
       generation,
       content: richText('Then'),
     });

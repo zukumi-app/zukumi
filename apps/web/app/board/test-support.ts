@@ -1,53 +1,46 @@
 import type { Engine, EngineState, Intent } from '@zukumi/engine';
 import {
-  emptyTextField,
-  kinds,
+  type AnyObjectOf,
   type BoardObject,
   type DocumentView,
   type Id,
   type ObjectKind,
   type PropsByKind,
+  type TextField,
+  applyEntry,
 } from '@zukumi/model';
+import { exampleObject, exampleText } from '@zukumi/model/testing';
 import { vi } from 'vitest';
-import { createRenderer } from 'vue';
+import { createRenderer, type EffectScope, type RendererOptions } from 'vue';
 
 export function boardObject<K extends ObjectKind>(
   kind: K,
   props: Partial<PropsByKind[K]> = {},
-  { id = crypto.randomUUID() as Id, text = '' } = {},
-): BoardObject {
-  const content = {
-    type: 'doc',
-    content: [
-      text === ''
-        ? { type: 'paragraph' }
-        : { type: 'paragraph', content: [{ type: 'text', text }] },
-    ],
-  };
-  // Kind and properties belong together, which the compiler cannot see here.
-  return {
-    id,
-    kind,
-    props: { ...kinds[kind].defaults(), x: 0, y: 0, order: 'V00000', ...props },
-    texts: { text: { ...emptyTextField(id), content } },
-    createdSeq: 1,
-    changedSeqs: {},
-  } as unknown as BoardObject;
+  { id = crypto.randomUUID(), text = '' }: { id?: Id; text?: string } = {},
+): AnyObjectOf<K> {
+  return exampleObject(kind, id, props, { text: exampleText(id, text) });
 }
 
 /** The same object with these texts, by field. */
-export function withTexts(
-  object: BoardObject,
+export function withTexts<Whole extends BoardObject>(
+  object: Whole,
   texts: Readonly<Record<string, string>>,
-): BoardObject {
-  const fields = Object.entries(texts).map(([field, text]) => [
+): Whole {
+  const fields = Object.entries(texts).map(([field, text]): [string, TextField] => [
     field,
-    {
-      ...emptyTextField(object.id),
-      content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] },
-    },
+    exampleText(object.id, text),
   ]);
-  return { ...object, texts: { ...object.texts, ...Object.fromEntries(fields) } } as BoardObject;
+  return { ...object, texts: { ...object.texts, ...Object.fromEntries(fields) } };
+}
+
+/** The object once the server has saved these properties. */
+export function savedWith(object: BoardObject, props: Record<string, unknown>): BoardObject {
+  const change = { op: 'set' as const, object: object.id, props, previous: 0 };
+  const { objects } = applyEntry(
+    { epoch: '', seq: 0, objects: new Map([[object.id, object]]) },
+    { seq: 1, transaction: '', operations: [change] },
+  );
+  return objects.get(object.id) ?? object;
 }
 
 /** A board with these objects. */
@@ -61,7 +54,8 @@ interface Handlers {
   onState: (state: EngineState) => void;
 }
 
-const calm: EngineState = {
+/** Of a canvas on which nothing happens. */
+export const calm: EngineState = {
   tool: 'select',
   toolKept: false,
   selection: [],
@@ -98,6 +92,7 @@ export class FakeEngine {
   readonly beginPlacing = vi.fn<Engine['beginPlacing']>();
   readonly startConnecting = vi.fn<Engine['startConnecting']>();
   readonly makeRoom = vi.fn<Engine['makeRoom']>();
+  readonly afterLoading = vi.fn<Engine['afterLoading']>();
   readonly formGrid = vi.fn<Engine['formGrid']>(() => null);
   readonly arrangeAsGrid = vi.fn<Engine['arrangeAsGrid']>(() => ({ objects: [], operations: [] }));
   readonly dropTargetAt = vi.fn<Engine['dropTargetAt']>((at) => ({ object: null, at }));
@@ -144,28 +139,44 @@ export class FakeEngine {
   }
 }
 
+/** A page that shows nothing. */
+export const emptyPage: RendererOptions<object, object> = {
+  createElement: () => ({}),
+  createText: () => ({}),
+  createComment: () => ({}),
+  patchProp: () => undefined,
+  insert: () => undefined,
+  remove: () => undefined,
+  setText: () => undefined,
+  setElementText: () => undefined,
+  parentNode: () => null,
+  nextSibling: () => null,
+};
+
 /** Runs a composable in a component without a page, so that it hears of mounting and unmounting. */
 export function mountSetup<T>(setup: () => T): { result: T; unmount: () => void } {
-  const { createApp } = createRenderer({
-    createComment: () => ({}),
-    insert: () => undefined,
-    remove: () => undefined,
-    parentNode: () => null,
-    nextSibling: () => null,
-  } as never);
-  let result: { readonly value: T } | null = null;
+  const { createApp } = createRenderer(emptyPage);
+  const mounted: { result: { readonly value: T } | null } = { result: null };
   const app = createApp({
     setup() {
-      result = { value: setup() };
+      mounted.result = { value: setup() };
       return () => null;
     },
   });
-  app.mount({} as never);
+  app.mount({});
+  const { result } = mounted;
   if (result === null) throw new Error('The component was not set up');
   return {
-    result: (result as { readonly value: T }).value,
+    result: result.value,
     unmount: () => {
       app.unmount();
     },
   };
+}
+
+/** Runs a composable in a scope that a test can stop. */
+export function runIn<T>(scope: EffectScope, setup: () => T): T {
+  const held = scope.run(() => ({ value: setup() }));
+  if (held === undefined) throw new Error('The scope has already ended');
+  return held.value;
 }

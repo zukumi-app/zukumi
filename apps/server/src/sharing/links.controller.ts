@@ -1,36 +1,35 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  Inject,
-  Param,
-  Post,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
 import {
   shareLinkCreateSchema,
   type BoardSharing,
   type CreatedLink,
-  type Id,
   type ShareLinkCreate,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
 import { idPipe, SchemaPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { Guests } from './guests.ts';
 import { ShareLinks } from './share-links.ts';
+import { Inject } from '../inject.ts';
 
 @Controller('api/boards/:board')
 @UseGuards(SessionGuard)
 export class LinksController {
+  private readonly access: BoardAccess;
+  private readonly links: ShareLinks;
+  private readonly guests: Guests;
+
   constructor(
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(ShareLinks) private readonly links: ShareLinks,
-    @Inject(Guests) private readonly guests: Guests,
-  ) {}
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(ShareLinks) links: ShareLinks,
+    @Inject(Guests) guests: Guests,
+  ) {
+    this.access = access;
+    this.links = links;
+    this.guests = guests;
+  }
 
   @Get('links')
   async list(

@@ -1,4 +1,5 @@
-import type { Id, PersonRef, WorkshopState } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { PersonRef, WorkshopState } from '@zukumi/model/service';
 import type { Powers } from './control';
 
 /** How things stand for one person, and what they can do about it. */

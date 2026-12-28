@@ -1,12 +1,11 @@
+import type { Id, Point } from '@zukumi/model';
 import {
   workshopStateSchema,
   type AgendaStep,
-  type Id,
-  type Point,
   type TimeChange,
   type WorkshopPatch,
   type WorkshopState,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { command, request, type RequestOptions } from '../api/request';
 
 /** Every change answers with the new state. */

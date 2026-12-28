@@ -87,3 +87,20 @@ it('with files outside of the hashed ones should not keep them', async () => {
   expect((await readdir(kept)).toSorted()).toEqual(['_nuxt', 'current.json']);
   expect(await keptFiles()).not.toContain('latest.json');
 });
+
+it.each(['', '["a.1', '{}'])(
+  'with the list damaged to "%s" by an interrupted update should start and remove nothing yet',
+  async (damaged) => {
+    await keepWebFiles(await version('a.1.js'), kept, start);
+    await keepWebFiles(await version('a.2.js'), kept, start);
+    await writeFile(join(kept, 'current.json'), damaged);
+
+    const result = await keepWebFiles(await version('a.3.js'), kept, after(31));
+
+    expect(result).toEqual({ added: 1, removed: 0 });
+    expect(await keptFiles()).toEqual(['a.1.js', 'a.2.js', 'a.3.js']);
+    expect(await keepWebFiles(await version('a.3.js'), kept, after(62))).toMatchObject({
+      removed: 2,
+    });
+  },
+);

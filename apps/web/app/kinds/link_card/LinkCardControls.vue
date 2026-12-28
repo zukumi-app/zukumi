@@ -2,7 +2,7 @@
 import { limits, type ObjectOf, type Operation } from '@zukumi/model';
 import AppIcon from '~/look/AppIcon.vue';
 import BarPopover from '~/selection/BarPopover.vue';
-import { addressIn } from './link-address';
+import { addressIn } from './address-in-text';
 
 /** Opens the address of a link card and changes what it says. */
 const { card, side } = defineProps<{ card: ObjectOf<'link_card'>; side: 'top' | 'bottom' }>();

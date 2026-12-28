@@ -1,6 +1,7 @@
-import type { Me } from '@zukumi/model';
+import type { Me } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
-import { isWorkshop, powersOf } from './control';
+import { powersOf } from './control';
+import { isWorkshop } from './workshop-kind';
 import { agendaStep, runningTimer, workshopState } from './test-support';
 
 const jonas = { id: 'jonas', name: 'Jonas', color: 'ocean', label: null } as const;

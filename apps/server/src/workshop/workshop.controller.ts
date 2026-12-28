@@ -5,13 +5,13 @@ import {
   Get,
   Headers,
   HttpCode,
-  Inject,
   Param,
   Patch,
   Post,
   Put,
   UseGuards,
 } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
 import {
   agendaSchema,
   facilitatorsChangeSchema,
@@ -23,7 +23,6 @@ import {
   workshopPatchSchema,
   type Agenda,
   type FacilitatorsChange,
-  type Id,
   type ModeratorChange,
   type NextStep,
   type PresenterNote,
@@ -31,7 +30,7 @@ import {
   type TimerStart,
   type WorkshopPatch,
   type WorkshopState,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { z } from 'zod';
 import { BoardAccess } from '../access/board-access.ts';
 import { idPipe, SchemaPipe } from '../http/schema.pipe.ts';
@@ -39,6 +38,7 @@ import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { PresenterNotes } from './presenter-notes.ts';
 import { Workshops } from './workshops.ts';
+import { Inject } from '../inject.ts';
 
 /** Version in the form HTTP uses it. A workshop starts with `"0"`. */
 const versionTagSchema = z
@@ -50,11 +50,19 @@ const versionTagSchema = z
 @Controller('api/boards/:board/workshop')
 @UseGuards(SessionGuard)
 export class WorkshopController {
+  private readonly workshops: Workshops;
+  private readonly notes: PresenterNotes;
+  private readonly access: BoardAccess;
+
   constructor(
-    @Inject(Workshops) private readonly workshops: Workshops,
-    @Inject(PresenterNotes) private readonly notes: PresenterNotes,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-  ) {}
+    @Inject(Workshops) workshops: Workshops,
+    @Inject(PresenterNotes) notes: PresenterNotes,
+    @Inject(BoardAccess) access: BoardAccess,
+  ) {
+    this.workshops = workshops;
+    this.notes = notes;
+    this.access = access;
+  }
 
   @Get()
   async state(

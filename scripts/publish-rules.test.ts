@@ -7,6 +7,7 @@ import {
   parseExceptions,
   parseWords,
   type Finding,
+  shownName,
 } from './publish-rules.ts';
 
 // Everything that looks like a leak is put together at runtime, so that this file does not look like
@@ -304,9 +305,9 @@ it.each([
   ['another value', { ...found, mark: 'another' }],
   ['another file', { ...found, path: 'b.md' }],
   ['another problem', { ...found, problem: 'looks like a private key' }],
-])('with an exception and %s should still refuse it', (_case, other) => {
-  expect(judge([other], [exception])).toEqual({
-    ...{ open: [other], hints: [], allowed: [] },
+])('with an exception and %s should still refuse it', (_case, variant) => {
+  expect(judge([variant], [exception])).toEqual({
+    ...{ open: [variant], hints: [], allowed: [] },
     unused: [exception],
   });
 });
@@ -326,4 +327,9 @@ it.each([
   ['something else than a list', {}],
 ])('with exceptions that have %s should refuse the whole file', (_case, content) => {
   expect(() => parseExceptions(JSON.stringify(content))).toThrow('Each exception needs');
+});
+
+it('with a secret in a name should not show the name', () => {
+  expect(shownName(`docs/glpat-${filler}.md`)).not.toContain(filler);
+  expect(shownName('docs/roadmap.md')).toBe('docs/roadmap.md');
 });

@@ -1,11 +1,11 @@
+import type { Id } from '@zukumi/model';
 import {
   boardSharingSchema,
   createdLinkSchema,
   type BoardSharing,
   type CreatedLink,
-  type Id,
   type ShareLinkCreate,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { command, request } from '../api/request';
 
 export function loadSharing(board: Id): Promise<BoardSharing> {

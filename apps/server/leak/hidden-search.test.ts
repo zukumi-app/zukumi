@@ -1,11 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import {
-  kinds,
-  searchResultsSchema,
-  type Id,
-  type Operation,
-  type SearchResults,
-} from '@zukumi/model';
+import { kinds, type Id, type Operation } from '@zukumi/model';
+import { searchResultsSchema, type SearchResults } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Database } from '../src/database/database.ts';
 import { Documents } from '../src/document/documents.ts';
@@ -114,9 +109,9 @@ async function lookBeforeSnapshot(prepared: Prepared, look: Look): Promise<Searc
       .where('board_id', '=', board)
       .forUpdate()
       .executeTakeFirstOrThrow();
-    const hiding = ask(prepared, 'hide');
+    const answer = ask(prepared, 'hide');
     await vi.waitUntil(() => hasOutdated(server.database, board), 10_000);
-    return { hiding: { answer: hiding }, seen: await look() };
+    return { hiding: { answer }, seen: await look() };
   });
   await hiding.answer;
   return seen;

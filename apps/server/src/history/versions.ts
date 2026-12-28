@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   can,
   changesProtected,
@@ -7,12 +7,10 @@ import {
   restoreOperations,
   withoutHidden,
   type BoardState,
-  type BoardVersion,
   type Id,
-  type Page,
-  type RestoredVersion,
-  type VersionContents,
+  type Seq,
 } from '@zukumi/model';
+import type { BoardVersion, Page, RestoredVersion, VersionContents } from '@zukumi/model/service';
 import { z } from 'zod';
 import { BoardAccess } from '../access/board-access.ts';
 import { AuditLog } from '../audit/audit-log.ts';
@@ -25,7 +23,7 @@ import { ProblemException } from '../http/problem.ts';
 import { knownPeople, type KnownPerson } from '../identity/people.ts';
 import { refuseDuringRound } from '../rounds/round-store.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
-import { hiddenIds } from '../withheld/withheld-store.ts';
+import { hiddenFor } from '../withheld/withheld-store.ts';
 import { preparedTexts } from './new-texts.ts';
 import {
   countNamedVersions,
@@ -36,22 +34,46 @@ import {
   versionWithObjects,
   type StoredVersion,
 } from './version-store.ts';
+import { needsOf } from '../needs.ts';
 
 const positionSchema = z.object({
   at: z.iso.datetime().transform((time) => new Date(time)),
   id: idSchema,
 });
 
+interface VersionsNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly documents: Documents;
+  readonly auditLog: AuditLog;
+}
+export const versionsNeeds = needsOf<VersionsNeeds>('Versions', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  documents: Documents,
+  auditLog: AuditLog,
+});
+
 /** What a board was at certain moments. Nobody ever gets to see hidden contents in them. */
 @Injectable()
 export class Versions {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly documents: Documents;
+  private readonly auditLog: AuditLog;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(AuditLog) private readonly auditLog: AuditLog,
-  ) {}
+    @versionsNeeds.injected { database, clock, access, documents, auditLog }: VersionsNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.documents = documents;
+    this.auditLog = auditLog;
+  }
 
   /** Newest first. */
   async list(board: Id, person: Id, cursor: string | undefined): Promise<Page<BoardVersion>> {
@@ -112,7 +134,7 @@ export class Versions {
     await this.access.require(board, person, 'see_history');
     const found = await versionWithObjects(this.database, board, id);
     if (found === null) throw new ProblemException('not_found');
-    const hidden = await hiddenIds(this.database, board);
+    const hidden = await hiddenFor(this.database, board, found.objects);
     return {
       version: describe(found.version, await this.peopleBehind([found.version])),
       objects: withoutHidden(found.objects, hidden),
@@ -164,9 +186,9 @@ export class Versions {
 
   /**
    * Brings the version back as a new change, which everybody gets at once. What the board was before
-   * becomes a version of its own.
+   * becomes a version of its own. Whoever saves something while it is being prepared is not overruled.
    */
-  async restore(board: Id, person: Id, id: Id): Promise<RestoredVersion> {
+  async restore(board: Id, person: Id, id: Id, ifUnchangedSince?: Seq): Promise<RestoredVersion> {
     // Restoring keeps a version as well, which would name the administration for good.
     await this.access.requireLasting(board, person, 'see_history');
     const wanted = await versionWithObjects(this.database, board, id);
@@ -178,12 +200,15 @@ export class Versions {
       const right = await this.access.require(board, person, 'see_history', transaction);
       const now = this.clock.now();
       await refuseDuringRound(transaction, board, now);
+      if (state.seq !== (ifUnchangedSince ?? current.seq)) {
+        throw new ProblemException('version_mismatch');
+      }
       // Objects may have been deleted for good in the meantime.
       const latest = await versionWithObjects(transaction, board, id);
       if (latest === null) throw new ProblemException('not_found');
-      const hidden = await hiddenIds(transaction, board);
+      const hidden = await hiddenFor(transaction, board, latest.objects);
       const operations = restoreOperations(state, latest.objects, { hidden, newText });
-      if (operations.length === 0) return { operations, result: { before: null } };
+      if (operations.length === 0) return { operations, result: { before: null, seq: state.seq } };
       if (!can(right, 'protect') && changesProtected(state, operations)) {
         throw new ProblemException('forbidden');
       }
@@ -193,7 +218,7 @@ export class Versions {
       const madeAt = latest.version.created_at.toISOString();
       const origin = { by: person, at: now };
       await recordEvent(transaction, board, { kind: 'version_restored', madeAt }, origin);
-      return { operations, result: { before: before.id } };
+      return { operations, result: { before: before.id, seq: state.seq + 1 } };
     });
   }
 

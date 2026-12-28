@@ -18,7 +18,7 @@ export type LaterKind = (typeof laterKinds)[number];
 type LaterParts = typeof laterParts;
 
 export function isLaterKind(kind: ObjectKind): kind is LaterKind {
-  return (laterKinds as readonly ObjectKind[]).includes(kind);
+  return laterKinds.some((name) => name === kind);
 }
 
 /** Notes and shapes with somebody in charge need the figure of that person. */

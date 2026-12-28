@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import {
   can,
-  effectiveRight,
   mayControl,
   mayExport,
   mayModerate,
@@ -11,7 +10,9 @@ import {
   type PersonRole,
   type Right,
 } from './rights.ts';
+import { effectiveRight } from './access.ts';
 import { alice, bob } from './test-support/factories.ts';
+import { pairsOf } from './typed-object.ts';
 
 const place = { type: 'personal', owner: alice } as const;
 const links = [null, 'view', 'comment', 'edit'] as const;
@@ -127,7 +128,7 @@ const table: Record<BoardAction, readonly Right[]> = {
   save_template: ['full'],
 };
 
-it.each(Object.entries(table) as [BoardAction, readonly Right[]][])(
+it.each(pairsOf(table))(
   'ZUG-11 AK1: with the action %s should allow exactly the rights of the table',
   (action, allowed) => {
     const rights = ['none', 'view', 'comment', 'edit', 'full'] as const;

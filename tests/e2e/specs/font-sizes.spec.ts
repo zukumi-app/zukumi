@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { chooseWithin, openBoardPage, writeNotes } from '../board-page.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { objectsIn } from '../answers.ts';
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 
@@ -16,10 +17,8 @@ if (needsServer) {
     await writeNotes(page, 'Go', 'A much longer thought that needs several lines on its note');
     const limits = async (): Promise<unknown[]> => {
       const document = await mira.request.get(`/api/boards/${board}/document`);
-      const { objects } = (await document.json()) as { objects: { props: object }[] };
-      return objects.map(({ props }) =>
-        'fontSizeLimit' in props ? props.fontSizeLimit : undefined,
-      );
+      const objects = await objectsIn(document);
+      return objects.map(({ props }) => props['fontSizeLimit']);
     };
     await page.keyboard.press(`${mod}+a`);
 

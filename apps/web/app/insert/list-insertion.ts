@@ -16,13 +16,17 @@ export interface ListBoard {
     readonly camera: Pick<Engine['camera'], 'view' | 'include' | 'jumpTo'>;
   };
   readonly session: { readonly view: DocumentView } | null;
-  preview(source: 'list', objects: readonly BoardObject[]): void;
-  perform(operations: readonly Operation[], select: readonly Id[], texts: readonly OwnText[]): void;
+  preview: (source: 'list', objects: readonly BoardObject[]) => void;
+  perform: (
+    operations: readonly Operation[],
+    select: readonly Id[],
+    texts: readonly OwnText[],
+  ) => void;
 }
 
 export interface ListSurroundings {
-  board(): ListBoard | null;
-  templates(): Readonly<{
+  board: () => ListBoard | null;
+  templates: () => Readonly<{
     note: ObjectTemplate<'note'>;
     table: ObjectTemplate<'table'>;
   }>;
@@ -95,10 +99,10 @@ export class ListInsertion {
       return count > mostNotes ? [] : this.#notesAt(rows, corner, view);
     }
     const placeFor: Engine['freePlace'] = (size) => board.engine.freePlace(size);
-    const newId = () => crypto.randomUUID();
+    const newId = (): Id => crypto.randomUUID();
     const table = tableFrom(rows, look.props, newId);
     if (table === null) return [];
-    const operation = creationOf(table.template, newId(), view, placeFor);
+    const operation = creationOf(table.template, newId(), placeFor, { view });
     return [{ operation, texts: table.texts }];
   }
 

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { changeTime, phaseOf, restOf, type TimeBox, type TimeChange } from './time-box.ts';
+import { phaseOf, type TimeBox } from './time-box.ts';
+import { changeTime, restOf, type TimeChange } from './time-changes.ts';
 
 const now = Date.parse('2026-12-23T10:00:00.000Z');
 const unlimited: TimeBox = { endsAt: null, remainingMs: null };

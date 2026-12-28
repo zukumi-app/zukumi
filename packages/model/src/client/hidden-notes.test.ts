@@ -1,18 +1,25 @@
+import { without } from '../typed-object.ts';
 import { expect, it } from 'vitest';
-import { type Id } from '../base.ts';
-import { type ObjectOf } from '../objects.ts';
-import { type Operation } from '../operations.ts';
+import type { Id } from '../base.ts';
+import type { ObjectOf } from '../objects.ts';
+import type { Operation } from '../operations.ts';
 import { emptyTextField, plainText } from '../rich-text.ts';
-import { type HiddenNote, type HiddenResult } from '../round.ts';
-import { createNote, noteObject, richText, testId } from '../test-support/factories.ts';
+import type { HiddenNote, HiddenResult } from '../round.ts';
+import {
+  createNote,
+  noteObject,
+  richText,
+  testId,
+  createKindOf,
+} from '../test-support/factories.ts';
 import {
   createHiddenNotes,
   isEmptyDraft,
   type HiddenNotes,
   type HiddenNoteSurroundings,
 } from './hidden-notes.ts';
-import { type DocumentView } from './index.ts';
-import { type OwnText } from './queue.ts';
+import type { DocumentView } from './index.ts';
+import type { OwnText } from './queue.ts';
 
 const round = testId(0x501);
 const note = testId(1);
@@ -27,6 +34,12 @@ const surroundings: HiddenNoteSurroundings = {
 function boardWith(...ids: Id[]): DocumentView {
   const objects = new Map(ids.map((id) => [id, noteObject(id)]));
   return { size: objects.size, get: (id) => objects.get(id), ids: () => objects.keys() };
+}
+
+function noteAt(x: number): ObjectOf<'note'> {
+  const object = noteObject(note, { x });
+  if (object.kind !== 'note') throw new Error('The test asks for a note');
+  return object;
 }
 
 function savedNote(change: Partial<HiddenNote> = {}): HiddenNote {
@@ -66,7 +79,7 @@ function withNewNote(): HiddenNotes {
 }
 
 function textIn(notes: HiddenNotes): string {
-  const text = notes.over(boardWith()).get(note)?.texts.text;
+  const text = notes.over(boardWith()).get(note)?.texts['text'];
   return text === undefined ? '' : plainText(text.content);
 }
 
@@ -160,7 +173,7 @@ it('with a conversion should leave the note as it is', () => {
 });
 
 it('with an unknown note or invalid properties should make no version', () => {
-  const invalid = { ...createNote(other), props: { x: 'left' } } as unknown as Operation;
+  const invalid = createKindOf(other, 'note', { x: Number.NaN });
 
   const versions = createHiddenNotes().apply(round, [move, invalid], []);
 
@@ -186,7 +199,7 @@ it('WRK-04 AK7: with notes saved before a reload should show them again', () => 
 
 it('WRK-04 AK7: with a newer version waiting should keep it instead of the saved one', () => {
   const notes = createHiddenNotes();
-  const { frame: _, ...draft } = savedNote({ version: 2, content: richText('newer') });
+  const draft = without(savedNote({ version: 2, content: richText('newer') }), 'frame');
   notes.receiveWaiting([{ draft, wasSaved: false }], surroundings);
 
   notes.receiveSaved(round, [savedNote()], surroundings);
@@ -216,7 +229,7 @@ it('with a saved note missing in the list should take it away', () => {
 
 it('with a waiting deletion from before a reload should keep the note away', () => {
   const notes = createHiddenNotes();
-  const { frame: _, ...draft } = savedNote({ version: 2, content: null });
+  const draft = without(savedNote({ version: 2, content: null }), 'frame');
 
   notes.receiveWaiting([{ draft, wasSaved: true }], surroundings);
 
@@ -226,7 +239,7 @@ it('with a waiting deletion from before a reload should keep the note away', () 
 
 it('with a note the server did not show to everybody should hide it with all it contains', () => {
   const notes = createHiddenNotes();
-  const refused = noteObject(note, { x: 7 }) as ObjectOf<'note'>;
+  const refused = noteAt(7);
 
   const [version] = notes.adopt(round, [refused]);
 
@@ -347,19 +360,68 @@ it('with a note dropped should show what the board has', () => {
 });
 
 it('with only spaces should count as empty', () => {
-  const { frame: _, ...draft } = savedNote({ content: richText(' ') });
+  const draft = without(savedNote({ content: richText(' ') }), 'frame');
 
   expect(isEmptyDraft(draft)).toBe(true);
 });
 
 it('with a deletion should count as empty', () => {
-  const { frame: _, ...draft } = savedNote({ content: null });
+  const draft = without(savedNote({ content: null }), 'frame');
 
   expect(isEmptyDraft(draft)).toBe(true);
 });
 
 it('with text should not count as empty', () => {
-  const { frame: _, ...draft } = savedNote();
+  const draft = without(savedNote(), 'frame');
 
   expect(isEmptyDraft(draft)).toBe(false);
+});
+
+/** Two tabs have written under the same number, and the other one was faster. */
+function beaten(own: string): HiddenNotes {
+  const notes = createHiddenNotes();
+  notes.receiveSaved(round, [savedNote({ version: 4 })], surroundings);
+  notes.apply(round, [typing], [ownText(own)]);
+  notes.receiveResults([answer({ version: 5, status: 'outdated' })]);
+  return notes;
+}
+
+const theirs = savedNote({ version: 5, content: richText('theirs') });
+
+it('WRK-04 AK7: with another text saved under the same number should show that one and hand out the own', () => {
+  const notes = beaten('mine and more');
+  const before = notes.isBeaten(note);
+
+  notes.receiveSaved(round, [theirs], surroundings);
+
+  expect(before).toBe(true);
+  expect(notes.isBeaten(note)).toBe(false);
+  expect(textIn(notes)).toBe('theirs');
+  const lost = notes.takeLost();
+  expect(lost.map(({ texts }) => plainText(texts['text']?.content ?? richText('')))).toEqual([
+    'mine and more',
+  ]);
+  expect(notes.takeLost()).toEqual([]);
+});
+
+it('WRK-04 AK7: with the same text saved under the same number should lose nothing', () => {
+  const notes = beaten('theirs');
+
+  notes.receiveSaved(round, [theirs], surroundings);
+
+  expect(notes.takeLost()).toEqual([]);
+  expect(notes.isBeaten(note)).toBe(false);
+});
+
+it('WRK-04 AK7: with the person writing on after another tab was faster should hand out the other text', () => {
+  const notes = beaten('mine');
+  notes.apply(round, [typing], [ownText('mine and more')]);
+
+  notes.receiveSaved(round, [theirs], surroundings);
+
+  expect(textIn(notes)).toBe('mine and more');
+  expect(notes.waiting()).toHaveLength(1);
+  expect(
+    notes.takeLost().map(({ texts }) => plainText(texts['text']?.content ?? richText(''))),
+  ).toEqual(['theirs']);
 });

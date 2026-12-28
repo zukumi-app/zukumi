@@ -1,6 +1,7 @@
-import type { Place, PlaceChoice } from '@zukumi/model';
+import type { Place, PlaceChoice } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
-import { choiceOf, isOwnPlace, moveRange, placeKey } from './place';
+import { isOwnPlace } from './place';
+import { choiceOf, moveRange, placeKey } from './place-choices';
 
 const mira = { id: 'mira', name: 'Mira', color: 'ocean', label: null } as const;
 const team = { id: 'team', name: 'Product', color: 'berry', sign: 'leaf' } as const;

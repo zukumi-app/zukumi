@@ -1,4 +1,5 @@
-import type { AuditReference, AuditValue, EndedRight, Id, RecordedAction } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { AuditReference, AuditValue, EndedRight, RecordedAction } from '@zukumi/model/service';
 
 export interface AuditTarget {
   readonly type: 'account' | 'team' | 'project' | 'board' | 'link' | 'organization' | 'audit_log';

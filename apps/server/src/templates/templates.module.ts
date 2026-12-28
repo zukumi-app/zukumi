@@ -5,14 +5,20 @@ import { BusModule } from '../bus/bus.module.ts';
 import { DocumentModule } from '../document/document.module.ts';
 import { IdentityModule } from '../identity/identity.module.ts';
 import { ModerationModule } from '../workshop/moderation.module.ts';
-import { OwnTemplates } from './own-templates.ts';
-import { TemplateInsertion } from './template-insertion.ts';
+import { OwnTemplates, ownTemplatesNeeds } from './own-templates.ts';
+import { TemplateInsertion, templateInsertionNeeds } from './template-insertion.ts';
 import { TemplatesController } from './templates.controller.ts';
 import { Templates } from './templates.ts';
 
 @Module({
   imports: [AccessModule, AuditModule, BusModule, DocumentModule, IdentityModule, ModerationModule],
   controllers: [TemplatesController],
-  providers: [OwnTemplates, Templates, TemplateInsertion],
+  providers: [
+    templateInsertionNeeds,
+    ownTemplatesNeeds,
+    OwnTemplates,
+    Templates,
+    TemplateInsertion,
+  ],
 })
 export class TemplatesModule {}

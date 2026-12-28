@@ -31,8 +31,8 @@ function onKeydown(event: KeyboardEvent): void {
     roving.onKeydown(event);
     return;
   }
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  if (!(target instanceof HTMLButtonElement)) return;
+  const hasModifier = [event.altKey, event.ctrlKey, event.metaKey, event.shiftKey].includes(true);
+  if (hasModifier || !(target instanceof HTMLButtonElement)) return;
   const row = [...(target.closest('[role="group"]')?.querySelectorAll('button') ?? [])];
   const next = nextIndex(key, row.indexOf(target), row.length);
   if (next === null) return;

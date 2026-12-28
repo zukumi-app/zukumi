@@ -1,16 +1,16 @@
 import { setTimeout as wait } from 'node:timers/promises';
-import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import {
   limits,
   previewObjects,
   type BoardDocument,
-  type BoardPreview,
   type BoardState,
   type Entry,
   type Id,
   type Stand,
   type Seq,
 } from '@zukumi/model';
+import type { BoardPreview } from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
 import { Bus } from '../bus/bus.ts';
 import type { Clock } from '../clock.ts';
@@ -23,6 +23,7 @@ import { BoardCopy, type Decide } from './board-copy.ts';
 import { loadBoard } from './document-store.ts';
 import type { EntryObserver } from './entry-observer.ts';
 import type { TransactionGuard } from './guards.ts';
+import { needsOf } from '../needs.ts';
 
 const cleanupIntervalMs = 10_000;
 const unusedCopyLifetimeMs = 5 * 60_000;
@@ -36,6 +37,21 @@ export interface BoardNumbers {
   readonly talkVersion: number;
 }
 
+interface DocumentsNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly bus: Bus;
+  readonly metrics: Metrics;
+}
+export const documentsNeeds = needsOf<DocumentsNeeds>('Documents', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  bus: Bus,
+  metrics: Metrics,
+});
+
 /** Contents of the boards: reading, writing and catching up. */
 @Injectable()
 export class Documents implements OnApplicationBootstrap {
@@ -47,13 +63,19 @@ export class Documents implements OnApplicationBootstrap {
   private readonly observers: EntryObserver[] = [];
   private cleanup: NodeJS.Timeout | undefined;
 
-  constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Bus) private readonly bus: Bus,
-    @Inject(Metrics) private readonly metrics: Metrics,
-  ) {}
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly bus: Bus;
+  private readonly metrics: Metrics;
+
+  constructor(@documentsNeeds.injected { database, clock, access, bus, metrics }: DocumentsNeeds) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.bus = bus;
+    this.metrics = metrics;
+  }
 
   onApplicationBootstrap(): void {
     this.cleanup = setInterval(() => {

@@ -1,5 +1,5 @@
 import { HttpException } from '@nestjs/common';
-import type { Problem, ProblemCode } from '@zukumi/model';
+import type { Problem, ProblemCode } from '@zukumi/model/service';
 import type { FastifyReply } from 'fastify';
 import { isConnectionLoss } from '../database/connection-loss.ts';
 import { windowSeconds } from './rate-limiter.ts';
@@ -49,8 +49,11 @@ const codeByFrameworkStatus: Readonly<Record<number, ProblemCode>> = {
 
 /** An expected failure that the client can recognise by its code. */
 export class ProblemException extends HttpException {
-  constructor(readonly code: ProblemCode) {
+  readonly code: ProblemCode;
+
+  constructor(code: ProblemCode) {
     super(code, statusByCode[code]);
+    this.code = code;
   }
 }
 

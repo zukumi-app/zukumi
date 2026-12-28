@@ -1,5 +1,5 @@
-import type { PersonRef } from '@zukumi/model';
-import { onScopeDispose, readonly, shallowRef, type Ref } from 'vue';
+import type { PersonRef } from '@zukumi/model/service';
+import { onScopeDispose, shallowRef, type Ref } from 'vue';
 
 export type InvitationState =
   /** The person can still decide to stay. */
@@ -9,8 +9,8 @@ export type InvitationState =
 
 export interface InvitationPorts {
   /** Whether the person is writing or dragging. */
-  isBusy(): boolean;
-  join(): void;
+  isBusy: () => boolean;
+  join: () => void;
 }
 
 const second = 1000;
@@ -35,7 +35,8 @@ export function useInvitation({ isBusy, join }: InvitationPorts): {
     const rest = endsAt - Date.now();
     if (rest > 0) {
       state.value = { type: 'announced', by, seconds: Math.ceil(rest / second) };
-      timer = setTimeout(count, rest % second || second, by, endsAt);
+      const pause = rest % second;
+      timer = setTimeout(count, pause === 0 ? second : pause, by, endsAt);
     } else if (isBusy()) state.value = { type: 'missed', by };
     else {
       settle();
@@ -45,7 +46,7 @@ export function useInvitation({ isBusy, join }: InvitationPorts): {
 
   onScopeDispose(settle);
   return {
-    state: readonly(state) as Readonly<Ref<InvitationState | null>>,
+    state,
     invite: (by) => {
       settle();
       count(by, Date.now() + noticeMs);

@@ -1,3 +1,4 @@
+import type { Id, Right } from '@zukumi/model';
 import {
   accessListSchema,
   accessRequestsSchema,
@@ -8,10 +9,8 @@ import {
   type AccessList,
   type AccessReason,
   type AccessRequests,
-  type Id,
   type InvitedPerson,
-  type Right,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { command, request } from '../api/request';
 
 export function loadAccess(board: Id): Promise<AccessList> {
@@ -20,7 +19,8 @@ export function loadAccess(board: Id): Promise<AccessList> {
 
 /** What every member of the team may do on the board. */
 export function changeMemberDefault(board: Id, memberDefault: Right): Promise<void> {
-  return command(`/api/boards/${board}/access`, { method: 'PATCH', body: { memberDefault } });
+  const body = { memberDefault };
+  return command(`/api/boards/${board}/access`, { method: 'PATCH', body, outlivesPage: true });
 }
 
 export async function loadAccessRequests(board: Id): Promise<AccessRequests['requests']> {
@@ -28,7 +28,8 @@ export async function loadAccessRequests(board: Id): Promise<AccessRequests['req
 }
 
 export function answerRequest(id: Id, right: AccessAnswer['right']): Promise<void> {
-  return command(`/api/access-requests/${id}/answer`, { method: 'POST', body: { right } });
+  const path = `/api/access-requests/${id}/answer`;
+  return command(path, { method: 'POST', body: { right }, outlivesPage: true });
 }
 
 export function askForAccess(board: Id): Promise<void> {
@@ -40,14 +41,17 @@ export function giveReason(board: Id, reason: AccessReason): Promise<void> {
 }
 
 export function giveAccess(board: Id, person: Id, right: AccessChange['right']): Promise<void> {
-  return command(`/api/boards/${board}/access/${person}`, { method: 'PUT', body: { right } });
+  const path = `/api/boards/${board}/access/${person}`;
+  return command(path, { method: 'PUT', body: { right }, outlivesPage: true });
 }
 
 /** For somebody new. Never takes a right away and lifts no ban, so the answer may differ. */
 export function inviteToBoard(board: Id, body: AccessInvitation): Promise<InvitedPerson> {
-  return request(invitedPersonSchema, `/api/boards/${board}/invitations`, { method: 'POST', body });
+  const path = `/api/boards/${board}/invitations`;
+  return request(invitedPersonSchema, path, { method: 'POST', body, outlivesPage: true });
 }
 
 export function removeAccess(board: Id, person: Id): Promise<void> {
-  return command(`/api/boards/${board}/access/${person}`, { method: 'DELETE' });
+  const path = `/api/boards/${board}/access/${person}`;
+  return command(path, { method: 'DELETE', outlivesPage: true });
 }

@@ -41,7 +41,7 @@ const branchReference: ReferenceDefinition = {
   acyclic: true,
   targetOf: (value) => (typeof value === 'string' ? value : null),
   accepts: (target, kind) => target.kind === kind,
-  redirected: (_, target) => target,
+  redirected: (_value, target) => target,
   detached: () => null,
 };
 

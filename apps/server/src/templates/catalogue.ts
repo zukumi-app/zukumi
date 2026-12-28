@@ -1,8 +1,9 @@
-import type { PaperColor, Template, TemplateKey } from '@zukumi/model';
+import type { PaperColor } from '@zukumi/model';
+import type { Template, TemplateKey } from '@zukumi/model/service';
 import type { Layout, Place } from './layout.ts';
 
 interface TemplateDefinition extends Pick<Template, 'minutes' | 'people'> {
-  build(layout: Layout): void;
+  build: (layout: Layout) => void;
 }
 /** New notes are of the colour that is missing here, and have to stand out on every area. */
 type AreaColor = Exclude<PaperColor, 'straw'>;
@@ -198,7 +199,9 @@ export const catalogue: Readonly<Record<TemplateKey, TemplateDefinition>> = {
         layout.shape('carry_out', box(1_060, 1), { fill: 'white' }, lanes),
         layout.shape('done', box(1_340, 0), { variant: 'ellipse', fill: 'mint' }, lanes),
       ];
-      steps.slice(1).forEach((step, index) => layout.connector(steps[index] ?? step, step, flow));
+      steps.slice(1).forEach((step, index) => {
+        layout.connector(steps[index] ?? step, step, flow);
+      });
       const points = panels(layout, 'open_points', rightOf(first, { width: 1_060, height: 920 }), [
         ['unclear', 'salmon'],
         ['faster', 'sky'],

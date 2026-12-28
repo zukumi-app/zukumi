@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
-import { moved, toolCommands, toolsFor } from '~/toolbar/chosen-tools';
+import { toolCommands, toolsFor } from '~/toolbar/chosen-tools';
+import { moved } from '~/toolbar/moving-tools';
 import type { SettingValues } from './setting-list';
 
 /** Which tools the toolbar shows, and in which order. */
@@ -17,7 +18,7 @@ const entries = computed(() => {
   const isShown = (name: string) => chosen.value.includes(name);
   const place = (name: string) => (isShown(name) ? chosen.value.indexOf(name) : Infinity);
   return toolCommands
-    .toSorted((a, b) => place(a.name) - place(b.name) || 0)
+    .toSorted((a, b) => place(a.name) - place(b.name))
     .map(({ name }) => ({
       name,
       label: text(`commands.${name}`),

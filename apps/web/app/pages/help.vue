@@ -5,9 +5,12 @@ import { loadHelpTexts, type HelpTexts } from '~/help/texts';
 import { isLinkGuest } from '~/joining/link-guest';
 import ShortcutList from '~/keyboard/ShortcutList.vue';
 import BackToOverview from '~/look/BackToOverview.vue';
-import MascotRead from '~/look/MascotRead.vue';
+import LoadProblem from '~/look/LoadProblem.vue';
+import AppMascot from '~/look/AppMascot.vue';
 import PageHeader from '~/look/PageHeader.vue';
 import { currentMe, isSignedIn } from '~/session/session';
+
+defineOptions({ name: 'HelpPage' });
 
 definePageMeta({ isPublic: true, areas: ['board', 'boardParts', 'formatting'] });
 
@@ -50,9 +53,9 @@ useHead({ title: () => texts.value?.title ?? text('app.name') });
       <div class="mx-auto flex max-w-[70ch] flex-col gap-10">
         <BackToOverview v-if="isSignedIn && !isLinkGuest" />
         <template v-if="texts">
-          <div class="flex flex-col-reverse gap-8 sm:flex-row sm:items-center sm:justify-between">
+          <div class="flex flex-col-reverse gap-10 sm:flex-row sm:items-center sm:justify-between">
             <h1 class="text-display">{{ texts.title }}</h1>
-            <MascotRead />
+            <AppMascot pose="help" class="size-32" />
           </div>
           <section class="flex flex-col gap-6">
             <h2 class="text-title">{{ texts.guidesTitle }}</h2>
@@ -71,11 +74,20 @@ useHead({ title: () => texts.value?.title ?? text('app.name') });
             <h2 class="text-title">{{ texts.report.title }}</h2>
             <ProblemReport :texts="texts.report" />
           </section>
+          <section class="flex flex-col gap-2">
+            <h2 class="text-title">{{ texts.licenses.title }}</h2>
+            <p>{{ texts.licenses.own }}</p>
+            <!-- Written by the build, so it is a file and no page of the app. -->
+            <a
+              href="/licenses.txt"
+              target="_blank"
+              class="w-fit py-1.5 text-ink underline underline-offset-4 pointer-coarse:py-3"
+            >
+              {{ texts.licenses.others }}
+            </a>
+          </section>
         </template>
-        <div v-else-if="hasFailed" role="alert" class="flex flex-col items-start gap-4">
-          <p>{{ text('problem.offline') }}</p>
-          <UButton :label="text('common.retry')" @click="load" />
-        </div>
+        <LoadProblem v-else-if="hasFailed" :reason="text('problem.offline')" @retry="load" />
       </div>
     </main>
   </div>

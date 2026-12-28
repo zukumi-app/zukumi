@@ -35,7 +35,7 @@ function read(content: unknown): Extract<ReadBoardFile, { ok: true }> {
 }
 
 /** As if the file had been saved and opened again. */
-const reopened = (file: object): unknown => JSON.parse(JSON.stringify(file)) as unknown;
+const reopened = (file: object): unknown => JSON.parse(JSON.stringify(file));
 
 it('SVE-07 AK2: with a board written and read should have the same contents', () => {
   const objects = [
@@ -49,8 +49,8 @@ it('SVE-07 AK2: with a board written and read should have the same contents', ()
   expect(found.map(({ id, kind, props }) => ({ id, kind, props }))).toEqual(
     objects.map(({ id, kind, props }) => ({ id, kind, props: { ...props, author: null } })),
   );
-  expect(found.map(({ texts }) => texts.text?.content)).toEqual(
-    objects.map(({ texts }) => texts.text?.content),
+  expect(found.map(({ texts }) => texts['text']?.content)).toEqual(
+    objects.map(({ texts }) => texts['text']?.content),
   );
 });
 
@@ -193,7 +193,8 @@ it.each([
 ])('SVE-07 AK3, NOT-02 AK3: with %s should leave the object out and say so', (_case, change) => {
   const file = fileWith([noteObject(note)]);
   const [object] = file.objects;
-  const { props = {}, ...rest } = change as { props?: object };
+  const replaced: { [name: string]: unknown; props?: object } = change;
+  const { props = {}, ...rest } = replaced;
 
   const { objects, damaged } = read({
     ...file,
@@ -272,4 +273,15 @@ it('SVE-07 AK3: with objects taken over should give them new ids and nobody as a
     author: null,
     imported: true,
   });
+});
+
+it('SVE-07 AK2: with a card turned into a note should read the note again', () => {
+  const card = objectOf('card', note);
+  const { texts } = card;
+  const converted = { ...noteObject(note), texts: { ...noteObject(note).texts, ...texts } };
+
+  const { objects, damaged } = read(reopened(fileWith([converted])));
+
+  expect(objects.map(({ kind }) => kind)).toEqual(['note']);
+  expect(damaged).toEqual([]);
 });

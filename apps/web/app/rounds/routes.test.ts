@@ -1,4 +1,4 @@
-import type { HiddenNoteDraft } from '@zukumi/model';
+import type { HiddenNoteDraft } from '@zukumi/model/service';
 import { afterEach, expect, it, vi } from 'vitest';
 import { answerRequests } from '../workshop/test-support';
 import { addLateNote } from './routes';

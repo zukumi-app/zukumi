@@ -42,13 +42,33 @@ beforeEach(() => {
 });
 
 it.each([
-  ['a letter among equal ones', 'aa', 'aaa', 2, { at: 1, removed: 0, inserted: 'a' }],
-  ['a letter at the end', 'ab', 'abc', 3, { at: 2, removed: 0, inserted: 'c' }],
-  ['a deleted letter', 'abc', 'ac', 1, { at: 1, removed: 1, inserted: '' }],
-  ['a replaced word', 'one two', 'one six', 7, { at: 4, removed: 3, inserted: 'six' }],
-  ['an emoji with the same first half', '😀', '😁', 2, { at: 0, removed: 2, inserted: '😁' }],
-  ['nothing', 'abc', 'abc', 3, { at: 3, removed: 0, inserted: '' }],
-])('with %s should find exactly that', (_case, before, after, caret, change) => {
+  [
+    'a letter among equal ones',
+    { before: 'aa', after: 'aaa', caret: 2 },
+    { at: 1, removed: 0, inserted: 'a' },
+  ],
+  [
+    'a letter at the end',
+    { before: 'ab', after: 'abc', caret: 3 },
+    { at: 2, removed: 0, inserted: 'c' },
+  ],
+  [
+    'a deleted letter',
+    { before: 'abc', after: 'ac', caret: 1 },
+    { at: 1, removed: 1, inserted: '' },
+  ],
+  [
+    'a replaced word',
+    { before: 'one two', after: 'one six', caret: 7 },
+    { at: 4, removed: 3, inserted: 'six' },
+  ],
+  [
+    'an emoji with the same first half',
+    { before: '😀', after: '😁', caret: 2 },
+    { at: 0, removed: 2, inserted: '😁' },
+  ],
+  ['nothing', { before: 'abc', after: 'abc', caret: 3 }, { at: 3, removed: 0, inserted: '' }],
+])('with %s should find exactly that', (_case, { before, after, caret }, change) => {
   expect(changeBetween(before, after, caret)).toEqual(change);
 });
 
@@ -88,7 +108,7 @@ it('OBJ-01 AK4: with someone writing exactly at the caret should leave the caret
 
   exchange(mira, aylin);
 
-  expect(caret && indexOf(mira, caret)).toBe(3);
+  expect(caret === null ? null : indexOf(mira, caret)).toBe(3);
 });
 
 it('with an older text in paragraphs should write, split and join across them', () => {

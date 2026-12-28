@@ -1,9 +1,9 @@
-import { type Base64, type Id, type Seq } from './base.ts';
-import { type ObjectDraft } from './object-map.ts';
-import { type BoardObject } from './objects.ts';
-import { type EntryOperation, type Overruled, type RejectedResult } from './operations.ts';
-import { type RemovedTexts } from './removed-texts.ts';
-import { type TextField } from './rich-text.ts';
+import type { Base64, Id, Seq } from './base.ts';
+import type { ObjectDraft } from './object-map.ts';
+import type { BoardObject } from './objects.ts';
+import type { EntryOperation, Overruled, RejectedResult } from './operations.ts';
+import type { RemovedTexts } from './removed-texts.ts';
+import type { TextField } from './rich-text.ts';
 import {
   noteOwnChange,
   raise,
@@ -13,21 +13,23 @@ import {
   type OwnWrites,
 } from './writes.ts';
 
+type WritableOwnWrites = Pick<Map<string, Seq>, 'get' | 'set'>;
+
 export type TextRefusal = 'invalid' | 'limit_reached' | 'text_base_missing';
 
 export interface TextMerger {
   /** Begins a transaction. All its texts together have one limit for the work they may cause. */
-  begin(): { open(field: TextField): OpenText };
+  begin: () => { open: (field: TextField) => OpenText };
 }
 
 export interface OpenText {
   /** Applies an update to a copy of the field. */
-  add(update: Base64): TextRefusal | null;
+  add: (update: Base64) => TextRefusal | null;
   /**
    * The merged field and one update to distribute. It also contains the correction of a structure
    * that two valid updates have broken together.
    */
-  finish(): { ok: true; field: TextField; update: Base64 } | { ok: false; reason: TextRefusal };
+  finish: () => { ok: true; field: TextField; update: Base64 } | { ok: false; reason: TextRefusal };
 }
 
 export type Refusal = Pick<RejectedResult, 'reason' | 'object' | 'field'>;
@@ -71,7 +73,7 @@ export function save(draft: Draft, operation: EntryOperation): void {
 }
 
 export function noteOwnWrites(
-  writes: Pick<Map<string, Seq>, 'get' | 'set'>,
+  writes: WritableOwnWrites,
   operation: EntryOperation,
   seq: Seq,
 ): void {
@@ -85,30 +87,32 @@ export function noteOwnWrites(
       break;
     }
     case 'set':
-      for (const property of Object.keys(operation.props)) {
-        raise(writes, writeKey(operation.object, property), seq);
-      }
-      noteOwnChange(writes, operation.object, operation.previous, seq);
+      noteProperties(writes, operation, Object.keys(operation.props), seq);
       break;
     case 'text':
-      raise(writes, writeKey(operation.object, textProperty(operation.field)), seq);
-      noteOwnChange(writes, operation.object, operation.previous, seq);
+      noteProperties(writes, operation, [textProperty(operation.field)], seq);
       break;
     case 'convert':
-      for (const property of writtenByConverting(operation.kind)) {
-        raise(writes, writeKey(operation.object, property), seq);
-      }
-      noteOwnChange(writes, operation.object, operation.previous, seq);
+      noteProperties(writes, operation, writtenByConverting(operation.kind), seq);
       break;
     case 'replace': {
       const { id, changedSeqs } = operation.object;
       const written = Object.keys(changedSeqs).filter((name) => changedSeqs[name] === seq);
-      for (const property of written) raise(writes, writeKey(id, property), seq);
-      noteOwnChange(writes, id, operation.previous, seq);
+      noteProperties(writes, { object: id, previous: operation.previous }, written, seq);
       break;
     }
     case 'delete':
     case 'arrange':
       break;
   }
+}
+
+function noteProperties(
+  writes: WritableOwnWrites,
+  { object, previous }: { readonly object: Id; readonly previous: Seq },
+  properties: readonly string[],
+  seq: Seq,
+): void {
+  for (const property of properties) raise(writes, writeKey(object, property), seq);
+  noteOwnChange(writes, object, previous, seq);
 }

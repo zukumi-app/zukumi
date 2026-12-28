@@ -95,12 +95,12 @@ export interface Resized {
 /** How far things have to move so that they line up with their neighbours, and what shows it. */
 export interface Snapping {
   /** Copies leave the objects themselves where they are. */
-  move(objects: readonly Id[], by: Point, copies: boolean): Snap;
-  place(template: ObjectTemplate, middle: Point): Snap;
+  move: (objects: readonly Id[], by: Point, copies: boolean) => Snap;
+  place: (template: ObjectTemplate, middle: Point) => Snap;
   /** Where something new begins that is drawn from this point. */
-  corner(point: Point): Point;
+  corner: (point: Point) => Point;
   /** Only the dragged edges line up. */
-  resize(rect: Rect, dragged: DraggedEdges, resized: Resized): Snap;
+  resize: (rect: Rect, dragged: DraggedEdges, resized: Resized) => Snap;
 }
 
 /** What a gesture may know about the board. */
@@ -117,33 +117,33 @@ export interface ToolContext {
   /** A pen is in use, so fingers only move the view. */
   readonly penInUse: boolean;
   readonly snapping: Snapping;
-  toBoard(point: Point): Point;
-  objectAt(point: Point, tolerance: number): Id | null;
+  toBoard: (point: Point) => Point;
+  objectAt: (point: Point, tolerance: number) => Id | null;
   /** What a click on an object selects: itself, or the group around it. */
-  unitOf(object: Id, selected: ReadonlySet<Id>): readonly Id[];
+  unitOf: (object: Id, selected: ReadonlySet<Id>) => readonly Id[];
   /** Connectors that cover each other all the way, from top to bottom, with this one among them. */
-  onSameLine(connector: Id): readonly Id[];
-  isFixed(object: Id): boolean;
-  gripAt(point: Point, tolerance: number): FoundGrip | null;
+  onSameLine: (connector: Id) => readonly Id[];
+  isFixed: (object: Id) => boolean;
+  gripAt: (point: Point, tolerance: number) => FoundGrip | null;
   /** Null as well if the person may not change the object. */
-  checkAt(point: Point): FoundCheck | null;
+  checkAt: (point: Point) => FoundCheck | null;
   /** Null as well if the connector cannot be changed. */
-  captionAt(point: Point): FoundCaption | null;
+  captionAt: (point: Point) => FoundCaption | null;
   /** The object whose person in charge is named at a point. Null as well if it cannot be changed. */
-  assigneeAt(point: Point): Id | null;
+  assigneeAt: (point: Point) => Id | null;
   readonly scalable: Scalable | null;
   /** Where connectors begin, beside an object. */
-  connectionPointAt(
+  connectionPointAt: (
     point: Point,
     tolerance: number,
-  ): { readonly object: Id; readonly side: Side } | null;
-  objectsIn(area: Rect): Id[];
+  ) => { readonly object: Id; readonly side: Side } | null;
+  objectsIn: (area: Rect) => Id[];
   /** Place, size and angle of an object, and what may become of them. */
-  reshapingOf(object: Id): (Reshaping & { readonly box: TurnedRect }) | null;
+  reshapingOf: (object: Id) => (Reshaping & { readonly box: TurnedRect }) | null;
   /** The note a pad gives away right now, null for anything else. */
-  noteFrom(object: Id): ObjectTemplate<'note'> | null;
+  noteFrom: (object: Id) => ObjectTemplate<'note'> | null;
   /** Whether something else lies over the canvas at this point. */
-  isCovered(point: Point): boolean;
+  isCovered: (point: Point) => boolean;
 }
 
 /** What a gesture wants to happen. Carrying it out is not its business. */
@@ -289,7 +289,7 @@ export interface Gesture {
   readonly pansAtEdge?: boolean;
   /** Resting for a while means something. */
   readonly waits?: boolean;
-  next(input: ToolInput, context: ToolContext): Step;
+  next: (input: ToolInput, context: ToolContext) => Step;
 }
 
 export interface Step {
@@ -320,6 +320,14 @@ export const dragThreshold: Readonly<Record<Device, number>> = { mouse: 4, pen: 
 export const objectTolerance: Readonly<Record<Device, number>> = { mouse: 6, pen: 6, touch: 22 };
 export const handleTolerance: Readonly<Record<Device, number>> = { mouse: 12, pen: 12, touch: 22 };
 export const LONG_PRESS = 550;
+
+/** The mouse has a button of its own for the menu. */
+export function isLongPress(
+  { device, time }: PointerInput,
+  now: Extract<ToolInput, { type: 'wait' }>,
+): boolean {
+  return device !== 'mouse' && now.time - time >= LONG_PRESS;
+}
 
 export function isLineGrip(grip: Grip): grip is LineGrip {
   return grip === 'length' || grip.includes('/');

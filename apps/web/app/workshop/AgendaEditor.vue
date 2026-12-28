@@ -1,28 +1,37 @@
 <script setup lang="ts">
-import { limits, type AgendaStep, type WorkshopState } from '@zukumi/model';
+import { limits } from '@zukumi/model';
+import type { AgendaStep, WorkshopState } from '@zukumi/model/service';
+import { failureCode } from '~/api/request';
 import AppIcon from '~/look/AppIcon.vue';
 import { showNotice } from '~/notice/notices';
-import type { VoteArea } from '~/votes/VoteStart.vue';
-import { isComplete, moved, newStep, withStep } from './agenda';
+import type { VoteArea } from '~/votes/vote-area';
+import { isComplete, moved, newStep, withStep, type AgendaDraft } from './agenda';
 import AgendaStepForm from './AgendaStepForm.vue';
 import { useAttempt } from './use-attempt';
 import type { Workshop } from './use-workshop';
 
 /** Prepares the steps of a workshop. Nobody else sees anything before it is saved. */
-const { workshop, state, frames } = defineProps<{
+const { workshop, state, frames, draft } = defineProps<{
   workshop: Workshop;
   state: WorkshopState;
   frames: readonly VoteArea[];
+  /** To go on with, `null` for what is saved. */
+  draft: AgendaDraft | null;
 }>();
-const emit = defineEmits<{ close: [] }>();
+/** Names what has not been saved, `null` if there is nothing. */
+const emit = defineEmits<{ close: [unsaved: AgendaDraft | null] }>();
 const text = useText();
 const { isBusy, attempt } = useAttempt();
 
 /** What the draft is based on. */
-const { steps: saved } = state.agenda;
-const steps = shallowRef<readonly AgendaStep[]>(saved);
+let basis = draft?.basis ?? state.agenda.steps;
+const steps = shallowRef<readonly AgendaStep[]>(draft?.steps ?? basis);
 const list = useTemplateRef<HTMLElement>('list');
 const canSave = computed(() => steps.value.every(isComplete));
+
+function areSame(one: readonly AgendaStep[], other: readonly AgendaStep[]): boolean {
+  return JSON.stringify(one) === JSON.stringify(other);
+}
 
 async function add(): Promise<void> {
   steps.value = [...steps.value, newStep(crypto.randomUUID())];
@@ -34,20 +43,37 @@ function change(step: AgendaStep): void {
   steps.value = withStep(steps.value, step);
 }
 
+/** Whoever saves again after reading that somebody else was faster wants the own steps. */
+async function send(version: number): Promise<void> {
+  try {
+    await workshop.saveAgenda(steps.value, version);
+  } catch (error) {
+    if (failureCode(error) === 'version_mismatch')
+      basis = workshop.state.value?.agenda.steps ?? basis;
+    throw error;
+  }
+}
+
 async function save(): Promise<void> {
   // A timer started meanwhile does no harm, only other steps would be lost.
-  if (JSON.stringify(state.agenda.steps) !== JSON.stringify(saved)) {
+  if (!areSame(state.agenda.steps, basis)) {
+    basis = state.agenda.steps;
     showNotice({ text: text('agenda.changed') });
     return;
   }
   const refusal = { version_mismatch: text('agenda.changed') };
-  const { version } = state;
-  if (await attempt(() => workshop.saveAgenda(steps.value, version), refusal)) emit('close');
+  if (await attempt(() => send(state.version), refusal)) emit('close', null);
+}
+
+function close(): void {
+  // Saving closes it by itself, and if that fails the steps are still needed.
+  if (isBusy.value) return;
+  emit('close', areSame(steps.value, basis) ? null : { steps: steps.value, basis });
 }
 </script>
 
 <template>
-  <USlideover :open="true" :title="text('agenda.title')" @update:open="emit('close')">
+  <USlideover open :title="text('agenda.title')" @update:open="close">
     <template #body>
       <form class="flex flex-col gap-4" @submit.prevent="save">
         <p v-if="steps.length === 0" class="text-ink-soft">{{ text('agenda.empty') }}</p>

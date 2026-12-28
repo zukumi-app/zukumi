@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { gridOf } from './grid.ts';
 
@@ -10,11 +10,11 @@ const view = (scale: number, pixelRatio = 1, x = 0) => ({
   height: 600,
 });
 
-it('with any zoom should keep the dots between half and all of their usual distance', () => {
+it('with any zoom should keep the dots between half and all of their usual distance', async () => {
   const zoom = fc.double({ min: 0.02, max: 8, noNaN: true });
   const pixelRatio = fc.constantFrom(1, 1.25, 2, 3);
 
-  fc.assert(
+  await fc.assert(
     fc.property(zoom, pixelRatio, (at, ratio) => {
       const { spacing, finerDots } = gridOf(view(at * ratio, ratio));
 

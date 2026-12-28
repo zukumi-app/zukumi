@@ -1,18 +1,17 @@
 import { randomUUID } from 'node:crypto';
+import type { Id } from '@zukumi/model';
 import {
   boardDetailsSchema,
-  idSchema,
   voteInfoSchema,
   workshopStateSchema,
   type HiddenNoteDraft,
-  type Id,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { Documents } from '../src/document/documents.ts';
 import { HiddenNotes } from '../src/rounds/hidden-notes.ts';
 import { Ballots } from '../src/votes/ballots.ts';
 import { newNote, richText, transaction } from './support/changes.ts';
-import type { Client } from './support/client.ts';
+import { idIn, type Client } from './support/client.ts';
 import { LiveConnection } from './support/live.ts';
 import { accountOf, startServer, type TestServer } from './support/server.ts';
 
@@ -35,9 +34,7 @@ beforeEach(async () => {
     server.signIn('aylin'),
     server.signIn('emil'),
   ]);
-  const team = idSchema.parse(
-    await created(aylin, '/api/teams', { name: 'Club', color: 'ocean', sign: 'leaf' }),
-  );
+  const team = await created(aylin, '/api/teams', { name: 'Club', color: 'ocean', sign: 'leaf' });
   await aylin.request('PUT', `/api/teams/${team}/members/${accountOf('emil')}`, {
     body: { role: 'member' },
   });
@@ -60,9 +57,8 @@ afterEach(async () => {
   await server.close();
 });
 
-async function created(client: Client, path: string, body: unknown): Promise<unknown> {
-  const answer = await client.request('POST', path, { body });
-  return (answer.body as { id?: unknown }).id;
+async function created(client: Client, path: string, body: unknown): Promise<Id> {
+  return idIn(await client.request('POST', path, { body }));
 }
 
 async function startVote(): Promise<Id> {
@@ -131,9 +127,7 @@ it('ZUG-10 AK5: with a reason for an hour should not let the administration reve
 });
 
 it('ZUG-10 AK5, SVE-03 AK1: with a reason for an hour should leave no version and no event that names the administration', async () => {
-  const kept = idSchema.parse(
-    await created(aylin, `/api/boards/${board}/versions`, { name: 'Before' }),
-  );
+  const kept = await created(aylin, `/api/boards/${board}/versions`, { name: 'Before' });
   await emil.request('POST', `/api/boards/${board}/versions`, { body: { name: null } });
   const rename = { name: 'Audited' };
 

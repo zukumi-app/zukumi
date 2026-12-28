@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { shortestContentSearch } from '@zukumi/model';
+import { shortestContentSearch } from '@zukumi/model/service';
+import { failureCode } from '~/api/request';
 import AppIcon from '~/look/AppIcon.vue';
 import BackToOverview from '~/look/BackToOverview.vue';
-import MascotSearch from '~/look/MascotSearch.vue';
+import AppMascot from '~/look/AppMascot.vue';
 import PageHeader from '~/look/PageHeader.vue';
 import FoundBoard from '~/search/FoundBoard.vue';
 import MarkedText from '~/search/MarkedText.vue';
 import { useSearch } from '~/search/use-search';
 import TeamMark from '~/teams/TeamMark.vue';
+
+defineOptions({ name: 'SearchPage' });
 
 definePageMeta({ areas: ['search'] });
 
@@ -18,7 +21,7 @@ const router = useRouter();
 const search = useSearch();
 const { results, searched, isLoading, problem } = search;
 
-const entered = shallowRef(typeof route.query.text === 'string' ? route.query.text : '');
+const entered = shallowRef(typeof route.query['text'] === 'string' ? route.query['text'] : '');
 /** Every match counts, as each has a line of its own. */
 const count = computed(() => {
   if (results.value === null) return 0;
@@ -43,7 +46,7 @@ watch(searched, (now) => {
 });
 // The link in the header starts over.
 watch(
-  () => route.query.text,
+  () => route.query['text'],
   (now) => {
     if (now !== undefined || searched.value === '') return;
     entered.value = '';
@@ -63,7 +66,10 @@ void search.search(entered.value);
     <main class="mx-2 mb-2 flex-1 rounded-lg bg-surface px-4 py-6 md:mx-3 md:mb-3 md:p-10">
       <div class="mx-auto flex max-w-[860px] flex-col gap-6">
         <BackToOverview />
-        <h1 class="text-display">{{ text('search.title') }}</h1>
+        <div class="flex flex-wrap items-center gap-4">
+          <AppMascot v-if="!problem" pose="search" class="size-21" />
+          <h1 class="text-display">{{ text('search.title') }}</h1>
+        </div>
         <form role="search" @submit.prevent="search.search(entered)">
           <UFormField
             :label="text('search.label')"
@@ -80,9 +86,9 @@ void search.search(entered.value);
           </UFormField>
         </form>
 
-        <p role="status" class="text-small break-words text-ink-soft empty:hidden">{{ status }}</p>
-        <MascotSearch v-if="hasNoMatch" class="mt-2" />
+        <p role="status" class="text-small break-words text-ink-soft empty:sr-only">{{ status }}</p>
         <div v-if="problem" role="alert" class="flex flex-col items-start gap-3">
+          <AppMascot v-if="failureCode(problem) === 'offline'" pose="offline" class="size-25" />
           <p>{{ problemText(problem) }}</p>
           <UButton
             color="neutral"
@@ -154,13 +160,13 @@ void search.search(entered.value);
 .place {
   display: flex;
   align-items: center;
-  border-radius: var(--sr-rounded-sm);
-  gap: var(--sr-spacing-2);
+  border-radius: var(--zk-rounded-sm);
+  gap: var(--zk-spacing-2);
   min-block-size: 44px;
   padding: 4px 8px;
 }
 
 .place:hover {
-  background: var(--sr-color-hover);
+  background: var(--zk-color-hover);
 }
 </style>

@@ -2,14 +2,14 @@ import {
   limits,
   writeBoardFile,
   type Base64,
-  type BoardDetails,
   type BoardObject,
   type FileImage,
   type Id,
 } from '@zukumi/model';
+import type { BoardDetails } from '@zukumi/model/service';
 
 /** Fetches a stored picture of the board. */
-export type LoadPicture = (media: Id) => Promise<Blob>;
+export type LoadPicture = (media: Id) => Promise<Pick<Blob, 'type' | 'arrayBuffer'>>;
 
 /** The whole board with its pictures as one file, `too_large` if nobody could read it in again. */
 export async function boardFileBlob(
@@ -29,12 +29,20 @@ export async function boardFileBlob(
     const data = toBase64(new Uint8Array(await picture.arrayBuffer()));
     bytes += data.length;
     if (bytes > limits.boardFileBytes) return 'too_large';
-    // The server stores nothing but these types.
-    images[media] = { type: picture.type as FileImage['type'], data };
+    images[media] = { type: typeOf(picture), data };
   }
   const content = JSON.stringify(writeBoardFile({ name, language, objects, images }));
   const blob = new Blob([content], { type: 'application/json' });
   return blob.size > limits.boardFileBytes ? 'too_large' : blob;
+}
+
+/** The server stores nothing but these types. */
+const storedTypes = ['image/png', 'image/jpeg', 'image/webp'] as const;
+
+function typeOf({ type }: Pick<Blob, 'type'>): FileImage['type'] {
+  const known = storedTypes.find((each) => each === type);
+  if (known === undefined) throw new Error(`No board has pictures of the type "${type}"`);
+  return known;
 }
 
 /** Systems refuse some characters in names of files, and a leading dot hides the file. */

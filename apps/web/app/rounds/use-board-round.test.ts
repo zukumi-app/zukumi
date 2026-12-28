@@ -1,13 +1,11 @@
-import type { RoundInfo, WorkshopState } from '@zukumi/model';
+import type { RoundInfo, WorkshopState, RoundSettings } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { computed, shallowRef, watch, type Ref } from 'vue';
 import { announcement } from '../announce/announcer';
 import { mountSetup } from '../board/test-support';
-import type { WorkshopMessage } from '../connection/board-session';
 import { dismissNotices, notices } from '../notice/notices';
 import { ServerClock } from '../workshop/server-clock';
 import { workshopState } from '../workshop/test-support';
-import type { Workshop } from '../workshop/use-workshop';
 import type { StoredHiddenNote } from './hidden-storage';
 import * as routes from './routes';
 import { openRound } from './test-support';
@@ -16,6 +14,14 @@ import { useBoardRound } from './use-board-round';
 vi.mock('./routes');
 
 const board = 'board';
+const roundSettings: RoundSettings = {
+  center: { x: 0, y: 0 },
+  area: { type: 'board' },
+  durationMs: null,
+  names: 'shown',
+  others: 'sheets',
+  look: null,
+};
 const answer = workshopState({ version: 9 });
 let state: Ref<WorkshopState | null>;
 let received: WorkshopState[];
@@ -42,8 +48,7 @@ beforeEach(() => {
     clock: new ServerClock(),
     receive: (next: WorkshopState) => received.push(next),
   };
-  // Only what a round needs from the workshop.
-  opened = mountSetup(() => useBoardRound(board, workshop as unknown as Workshop));
+  opened = mountSetup(() => useBoardRound(board, workshop));
   const stop = watch(announcement, (text) => said.push(text.replace('\u200B', '')), {
     flush: 'sync',
   });
@@ -63,8 +68,15 @@ async function show(round: RoundInfo | null): Promise<void> {
   await vi.advanceTimersByTimeAsync(0);
 }
 
-function lateNote(addedAs: string | null): StoredHiddenNote {
-  return { draft: { id: 'note' }, addedAs } as unknown as StoredHiddenNote;
+function lateNote(addedAs: string | null, id = 'note'): StoredHiddenNote {
+  return {
+    draft: {
+      ...{ round: 'round', id, version: 1, place: { x: 0, y: 0 } },
+      look: { format: 'normal', scale: 1, color: 'straw' },
+      content: { type: 'doc', content: [{ type: 'paragraph' }] },
+    },
+    ...{ wasSaved: false, names: 'shown', createdAt: 0, addedAs },
+  };
 }
 
 it('BAR-05 AK3: with a round from its announcement to its end should say each step once', async () => {
@@ -103,8 +115,8 @@ it('WRK-06 AK5: with the notes shown should remember the round until another one
 it('WRK-04 AK9: with another round should forget who was done in the last one', async () => {
   const { progress, isDone, receive } = opened.result;
   await show(openRound());
-  receive({ type: 'round_progress', done: 1, total: 2 } as WorkshopMessage);
-  receive({ type: 'own_hidden_notes', isDone: true } as WorkshopMessage);
+  receive({ type: 'round_progress', round: 'round', notes: [], done: 1, total: 2 });
+  receive({ type: 'own_hidden_notes', round: 'round', notes: [], isDone: true });
   const before = [progress.value?.done, isDone.value];
 
   await show({ ...openRound(), id: 'next' });
@@ -160,7 +172,7 @@ it('WRK-04 AK16: with Incognito started and turned off should take over both ans
   vi.mocked(routes.startRound).mockResolvedValue(answer);
   vi.mocked(routes.turnOffIncognito).mockResolvedValue(answer);
 
-  await opened.result.start({} as Parameters<typeof routes.startRound>[1]);
+  await opened.result.start(roundSettings);
   opened.result.turnOff('round');
   await vi.advanceTimersByTimeAsync(0);
 
@@ -198,4 +210,41 @@ it('with a late note that could not be sent should say so and keep it for anothe
 
   expect(outcome).toBe('failed');
   expect(notices.value).toMatchObject([{ text: 'problem' }]);
+});
+
+it('WRK-06 AK2: with two late notes added at once should send both', async () => {
+  vi.mocked(routes.addLateNote).mockResolvedValue('added');
+  const other = lateNote('second', 'other');
+
+  const answers = await Promise.all([
+    opened.result.addLate(lateNote('first')),
+    opened.result.addLate(other),
+  ]);
+
+  expect(answers).toEqual(['added', 'added']);
+  expect(vi.mocked(routes.addLateNote).mock.calls.map(([, id]) => id)).toEqual(['first', 'second']);
+});
+
+it('WRK-06 AK2: with one late note added twice at once should send it once', async () => {
+  vi.mocked(routes.addLateNote).mockResolvedValue('added');
+
+  await Promise.all([
+    opened.result.addLate(lateNote('kept')),
+    opened.result.addLate(lateNote('kept')),
+  ]);
+
+  expect(routes.addLateNote).toHaveBeenCalledOnce();
+});
+
+it('WRK-04 AK9: with the next round begun before the answer should not show the person as done in it', async () => {
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  vi.mocked(routes.tellDone).mockReturnValue(promise);
+  await show(openRound());
+  opened.result.tellDone(true);
+  await show({ ...openRound(), id: 'next' });
+
+  resolve(undefined);
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(opened.result.isDone.value).toBe(false);
 });

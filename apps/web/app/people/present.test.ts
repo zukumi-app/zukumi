@@ -1,4 +1,5 @@
-import type { PersonRef, PresentPerson } from '@zukumi/model';
+import type { PresentPerson } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { figuresInHeader, ownFirst, presentPersons } from './present';
 

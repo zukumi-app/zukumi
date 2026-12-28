@@ -1,4 +1,4 @@
-import type { AuditEvent, Page } from '@zukumi/model';
+import type { AuditEvent, Page } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/request';
 import { loadAudit } from './routes';
@@ -7,7 +7,16 @@ import { useAudit } from './use-audit';
 vi.mock('./routes');
 
 const everything = { action: null, actor: null };
-const entry = (id: string) => ({ id }) as AuditEvent;
+const entry = (id: string): AuditEvent => ({
+  id,
+  at: '2026-12-01T12:00:00.000Z',
+  actor: null,
+  action: 'account.blocked',
+  target: { type: 'board', id: null, person: null },
+  about: null,
+  before: null,
+  after: null,
+});
 const page = (ids: string[], next: string | null = null): Page<AuditEvent> => ({
   items: ids.map(entry),
   next,
@@ -92,7 +101,7 @@ it('VWC-01 AK4: with a second click while a page is loading should not look into
   vi.mocked(loadAudit).mockResolvedValueOnce(page(['1'], 'second'));
   const audit = useAudit();
   await audit.show(everything);
-  vi.mocked(loadAudit).mockReturnValue(new Promise(() => undefined));
+  vi.mocked(loadAudit).mockReturnValue(Promise.withResolvers<never>().promise);
   void audit.loadMore();
 
   await audit.loadMore();

@@ -5,18 +5,23 @@ import {
   countHiddenNotes,
   expireHiddenNotes,
   forgetHiddenNotes,
-} from '../rounds/browser-hidden-notes';
+} from '../rounds/expiring-hidden-notes';
 import { openDatabase, partOf, type QueueDatabase } from './browser-queue';
 import { expireQueue } from './expire-queue';
 import { Expiry } from './expiry';
 import { dropLastWrite, lastWrites, removalIn } from './last-writes';
 import { withDatabase } from './with-database';
+import { withinTime } from './within-time';
 
 /**
  * Number of changes, kept texts, pictures and hidden notes of a person that no server has, on all boards.
- * `null` if this browser does not tell.
+ * `null` if this browser does not tell, or not soon enough.
  */
-export async function countWaiting(person: Id): Promise<number | null> {
+export function countWaiting(person: Id): Promise<number | null> {
+  return withinTime(countAll(person), null);
+}
+
+async function countAll(person: Id): Promise<number | null> {
   const counts = await Promise.allSettled([
     countChanges(person),
     countPictures(person),

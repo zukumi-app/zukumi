@@ -3,6 +3,7 @@ import type { EngineState } from '../contract.ts';
 import { Scene } from '../scene/scene.ts';
 import { TestDocument, testObject } from '../test-support.ts';
 import { directionOfContent, Reports } from './reports.ts';
+import { range } from '../range.ts';
 
 const state: EngineState = {
   tool: 'select',
@@ -19,8 +20,8 @@ const state: EngineState = {
 };
 
 function setUp() {
-  const onState = vi.fn();
-  const onIntent = vi.fn();
+  const onState = vi.fn<(...given: unknown[]) => void>();
+  const onIntent = vi.fn<(...given: unknown[]) => void>();
   return { onState, onIntent, reports: new Reports({ onState, onIntent }) };
 }
 
@@ -45,7 +46,7 @@ describe('reports', () => {
 
   it('ZFL-05 AK2: with a drag should tell the way and at most 500 objects', () => {
     const { reports, onIntent } = setUp();
-    const objects = Array.from({ length: 600 }, (_, index) => String(index));
+    const objects = range(600).map((index) => String(index));
 
     reports.presence({ x: 1.4, y: 2.6 }, { objects, by: { x: 5, y: 6 } }, false);
 

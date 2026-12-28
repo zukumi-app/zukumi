@@ -242,10 +242,11 @@ if (needsServer) {
     // Goes on by itself, however long the call takes.
     await other.evaluate(() => {
       const canvas = document.querySelector('[data-area="canvas"]');
-      const turn = () =>
+      const turn = (): void => {
         canvas?.dispatchEvent(
           new WheelEvent('wheel', { deltaY: 1, bubbles: true, cancelable: true }),
         );
+      };
       turn();
       setInterval(turn, 100);
     });

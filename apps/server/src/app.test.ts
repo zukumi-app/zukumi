@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { brotliCompressSync } from 'node:zlib';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { problemSchema } from '@zukumi/model';
+import { problemSchema } from '@zukumi/model/service';
 import type { InjectOptions } from 'fastify';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createApp } from './app.ts';
@@ -12,6 +12,7 @@ import { createApp } from './app.ts';
 const unreachable = (scheme: string): string => `${scheme}://127.0.0.1:1`;
 const ownOrigin = 'http://localhost:7440';
 const script = 'export const answer = 42;';
+const anyText: unknown = expect.any(String);
 let directory: string;
 let app: NestFastifyApplication;
 let logged: string[];
@@ -32,6 +33,7 @@ beforeAll(async () => {
     busUrl: unreachable('redis'),
     publicOrigin: new URL(ownOrigin),
     requestsPerMinute: 300,
+    settingsKey: Buffer.alloc(32),
     mediaDirectory: directory,
     webRoot: pathToFileURL(`${directory}/`),
     webFilesDirectory: join(directory, 'kept'),
@@ -123,7 +125,7 @@ it.each(['/', '/_nuxt/entry.js', '/health/live', '/api/unknown'])(
     const response = await ask({ url });
 
     expect(response.headers).toMatchObject({
-      'content-security-policy': expect.any(String) as string,
+      'content-security-policy': anyText,
       'permissions-policy': 'camera=(), microphone=(), geolocation=()',
       'referrer-policy': 'no-referrer',
       'strict-transport-security': 'max-age=31536000',
@@ -287,7 +289,7 @@ it('with an unexpected error should hide and not log its message', async () => {
 it('with a completed request should log route pattern and id but no path or address', async () => {
   const response = await ask({ url: '/boards/secret-name?token=secret-token' });
 
-  const entry = logged.map((line) => JSON.parse(line) as Record<string, unknown>).at(-1);
+  const entry: unknown = JSON.parse(logged.at(-1) ?? '');
   expect(entry).toMatchObject({
     message: 'request completed',
     requestId: response.headers['x-request-id'],

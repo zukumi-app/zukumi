@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { AuditEvent, AuditValue } from '@zukumi/model';
+import type { AuditEvent, AuditValue } from '@zukumi/model/service';
 import { usePersonName } from '~/people/use-person-name';
+import TeamMark from '~/teams/TeamMark.vue';
 import { useAuditValue } from './use-audit-value';
 import { useMoment } from './use-moment';
 
@@ -86,7 +87,10 @@ const change = computed(() => {
         {{ text(`administration.audit.action.${event.exactAction ?? event.action}`) }}
       </p>
       <p class="break-words">{{ actor }}</p>
-      <p v-if="target" class="text-small break-words text-ink-soft">{{ target }}</p>
+      <p v-if="target" class="flex items-center gap-1.5 text-small text-ink-soft">
+        <TeamMark v-if="event.target.named?.team" :team="event.target.named.team" class="size-5!" />
+        <span class="min-w-0 break-words">{{ target }}</span>
+      </p>
       <p v-if="about" class="text-small break-words text-ink-soft">{{ about }}</p>
       <p v-if="change" class="text-small break-words text-ink-soft">{{ change }}</p>
       <p v-for="right in ended" :key="right" class="text-small break-words text-ink-soft">

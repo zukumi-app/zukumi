@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Inject, Logger } from '@nestjs/common';
+import { Controller, Get, Header, Logger } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { Database } from '../database/database.ts';
 import type { Migrations } from '../database/migrations.ts';
@@ -8,6 +8,7 @@ import { describeError } from '../log.ts';
 import { Metrics } from '../metrics/metrics.ts';
 import { DATABASE, MIGRATIONS } from '../tokens.ts';
 import { Readiness } from './readiness.ts';
+import { Inject } from '../inject.ts';
 
 interface Health {
   readonly status: 'ok';
@@ -17,12 +18,22 @@ interface Health {
 export class HealthController {
   private readonly logger = new Logger(HealthController.name);
 
+  private readonly database: Database;
+  private readonly migrations: Migrations;
+  private readonly readiness: Readiness;
+  private readonly metricsOfInstance: Metrics;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(MIGRATIONS) private readonly migrations: Migrations,
-    @Inject(Readiness) private readonly readiness: Readiness,
-    @Inject(Metrics) private readonly metricsOfInstance: Metrics,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(MIGRATIONS) migrations: Migrations,
+    @Inject(Readiness) readiness: Readiness,
+    @Inject(Metrics) metricsOfInstance: Metrics,
+  ) {
+    this.database = database;
+    this.migrations = migrations;
+    this.readiness = readiness;
+    this.metricsOfInstance = metricsOfInstance;
+  }
 
   @Get('live')
   live(): Health {

@@ -1,4 +1,4 @@
-import type { RoundInfo } from '@zukumi/model';
+import type { RoundInfo } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { roundMoment, untilNextMoment } from './round-moment';
 import { openRound } from './test-support';
@@ -12,7 +12,7 @@ function round(change: Partial<RoundInfo> = {}): RoundInfo {
 
 function waitAt(info: RoundInfo, now: number): number | null {
   const moment = roundMoment(info, start + now);
-  return moment && untilNextMoment(moment, start + now);
+  return moment === null ? null : untilNextMoment(moment, start + now);
 }
 
 it('WRK-04 AK1: with a round about to start should count down to it', () => {

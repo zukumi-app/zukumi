@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
 import { aboutObject, titleOf } from './about';
-import { fieldsOf, wordsOf } from './words';
+import { fieldsOf } from './words';
+import { wordsOf } from './object-words';
 
 /** Shows keys and values instead of a language. */
 const text = (key: string, values: Record<string, string | number> = {}): string =>

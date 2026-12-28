@@ -38,8 +38,8 @@ test('BAR-01 AK1: with more than 300 objects should list those around the focus 
   // Notes of the same size lie in rows, in the order of their creation.
   const nearby = await page.evaluate(() => {
     const { engine, document, ids, loadObjects } = window.playground;
-    const objects = ids().flatMap((id) => document().get(id) ?? []);
-    loadObjects(objects.filter(({ kind }) => kind === 'note'));
+    const all = ids().flatMap((each) => document().get(each) ?? []);
+    loadObjects(all.filter(({ kind }) => kind === 'note'));
     engine.camera.show('all');
     engine.select([ids()[300] ?? '']);
     return ids().slice(150, 451);

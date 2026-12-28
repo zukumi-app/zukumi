@@ -1,5 +1,12 @@
 import { tokens } from '@zukumi/design';
-import { movedBy, type DocumentView, type Id, type Rect } from '@zukumi/model';
+import {
+  movedBy,
+  withPlace,
+  type BoardObject,
+  type DocumentView,
+  type Id,
+  type Rect,
+} from '@zukumi/model';
 import {
   arrangeInGrid,
   gridShapes,
@@ -10,6 +17,7 @@ import {
 } from '../arrange/grid.ts';
 import { boundsOf, type Unit } from '../arrange/units.ts';
 import type { GridParts } from './arranging.ts';
+import type { Change } from './previews.ts';
 
 const { gap } = tokens.boardObjects.series;
 
@@ -52,13 +60,15 @@ export class GridChoice {
   }
 
   /** What has another place in the grid. */
-  changes(document: DocumentView): Map<Id, Record<string, unknown>> {
+  changes(document: DocumentView): Map<Id, Change> {
     const moves = arrangeInGrid(this.#units, { columns: this.columns, gap }, this.#frame);
     return new Map(
       moves.flatMap(({ ids, by }) =>
         ids.flatMap((id) => {
           const object = document.get(id);
-          return object === undefined ? [] : [[id, movedBy(object, by)] as const];
+          if (object === undefined) return [];
+          const place = movedBy(object, by);
+          return [[id, (before: BoardObject) => withPlace(before, place)] as const];
         }),
       ),
     );

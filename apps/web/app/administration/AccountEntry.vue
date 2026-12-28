@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AccountRow } from '@zukumi/model';
+import type { AccountRow } from '@zukumi/model/service';
 import PersonFigure from '~/people/PersonFigure.vue';
 import { usePersonName } from '~/people/use-person-name';
 import AccountState from './AccountState.vue';

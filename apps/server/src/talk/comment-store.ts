@@ -1,11 +1,11 @@
+import type { Id } from '@zukumi/model';
 import {
   mentionedIn,
   type Comment,
   type CommentBody,
-  type Id,
   type Thread,
   type ThreadAnchor,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { sql } from 'kysely';
 import type { Selectable } from 'kysely';
 import type { Database } from '../database/database.ts';

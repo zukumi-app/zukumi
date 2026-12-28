@@ -5,11 +5,15 @@ import { connect, createServer, type Server, type Socket } from 'node:net';
 export class BreakableLink {
   private readonly sockets = new Set<Socket>();
 
-  private constructor(
-    readonly url: string,
-    private readonly target: URL,
-    private server: Server,
-  ) {
+  readonly url: string;
+  private readonly target: URL;
+  private server: Server;
+
+  private constructor(url: string, target: URL, server: Server) {
+    this.url = url;
+    this.target = target;
+    this.server = server;
+
     this.serve();
   }
 
@@ -42,7 +46,9 @@ export class BreakableLink {
       ] as const) {
         this.sockets.add(socket);
         socket.pipe(other);
-        socket.on('error', () => other.destroy());
+        socket.on('error', () => {
+          other.destroy();
+        });
         socket.on('close', () => {
           this.sockets.delete(socket);
           other.destroy();

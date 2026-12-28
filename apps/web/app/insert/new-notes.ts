@@ -23,7 +23,7 @@ export interface NoteSurroundings {
   readonly view: DocumentView;
   /** The notes lie above this layer. */
   readonly above: string | null;
-  newId(): Id;
+  newId: () => Id;
 }
 
 const { gap } = tokens.boardObjects.series;

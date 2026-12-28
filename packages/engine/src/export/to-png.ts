@@ -2,9 +2,10 @@ import { CanvasPainter, type CanvasTools, contextOf } from './canvas-painter.ts'
 import { intersects } from '../geometry.ts';
 import type { Drawing } from './drawing.ts';
 import type { Look } from './look.ts';
+import type { FlatCanvas } from '../render/pencil.ts';
 import { printScale, type Sheet } from './paper.ts';
 import { type PictureScale, pictureSize } from './picture-size.ts';
-import { Turns } from './turns.ts';
+import { Turns } from '../turns.ts';
 
 export interface PictureOptions extends Look {
   /** Without one, whatever lies behind the picture shines through. */
@@ -15,12 +16,14 @@ export interface PngOptions extends PictureOptions {
   readonly scale: PictureScale;
 }
 
+type FileCanvas = FlatCanvas & Pick<HTMLCanvasElement, 'toBlob'>;
+
 export async function toPng(
   drawing: Drawing,
   { scale, ...options }: PngOptions,
   tools: CanvasTools,
+  canvas: FileCanvas = tools.document.createElement('canvas'),
 ): Promise<Blob> {
-  const canvas = tools.document.createElement('canvas');
   const size = pictureSize(drawing.view, scale);
   await drawInTurns(canvas, drawing, { ...options, ...size }, tools);
   return blobOf(canvas, 'image/png');
@@ -48,8 +51,8 @@ type SizedOptions = PictureOptions & {
 };
 
 /** The same as below for large canvases, while the page goes on. */
-async function drawInTurns(
-  canvas: HTMLCanvasElement,
+export async function drawInTurns(
+  canvas: FlatCanvas,
   drawing: Drawing,
   options: SizedOptions,
   tools: CanvasTools,
@@ -68,7 +71,7 @@ async function drawInTurns(
 
 /** Fills a canvas with a drawing. */
 export function drawOn(
-  canvas: HTMLCanvasElement,
+  canvas: FlatCanvas,
   { view, groups }: Drawing,
   options: SizedOptions,
   tools: CanvasTools,
@@ -79,7 +82,11 @@ export function drawOn(
   new CanvasPainter(look, tools).paint(contextOf(canvas), groups, { view, scale, background });
 }
 
-export function blobOf(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
+export function blobOf(
+  canvas: Pick<HTMLCanvasElement, 'toBlob'>,
+  type: string,
+  quality?: number,
+): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) => {

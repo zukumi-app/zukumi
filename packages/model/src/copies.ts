@@ -1,9 +1,9 @@
-import { type Id } from './base.ts';
-import { type Lookup, type MeasuredHeight } from './geometry/object-geometry.ts';
+import type { Id } from './base.ts';
+import type { Lookup, MeasuredHeight } from './geometry/object-geometry.ts';
 import { withProps } from './object-changes.ts';
-import { type BoardObject } from './objects.ts';
+import type { BoardObject } from './objects.ts';
 import { detachedReferences } from './references.ts';
-import { type TextField } from './rich-text.ts';
+import type { TextField } from './rich-text.ts';
 
 /**
  * Copies that stand on their own, for the clipboard or a preview. References to other objects are
@@ -24,8 +24,15 @@ export function standaloneCopies(
 }
 
 function simplified(object: BoardObject): BoardObject {
-  const { retained: _, ...kept } = unveiled(withoutPeople(withoutEditingState(object)));
+  const kept = withoutRetained(unveiled(withoutPeople(withoutEditingState(object))));
   return { ...kept, changedSeqs: {} };
+}
+
+/** A copy without what the object has been before. */
+export function withoutRetained(object: BoardObject): BoardObject {
+  const copy = { ...object };
+  delete copy.retained;
+  return copy;
 }
 
 /** Neither who has written the object nor who has to do with it. */
@@ -44,8 +51,10 @@ export function unveiled(object: BoardObject): BoardObject {
 
 /** Enough to show the object, not to write in it. */
 export function withoutEditingState(object: BoardObject): BoardObject {
-  const texts = Object.entries(object.texts).map(([name, field]) => [name, withoutState(field)]);
-  return { ...object, texts: Object.fromEntries(texts) as BoardObject['texts'] };
+  const texts = Object.entries(object.texts).map(
+    ([name, field]) => [name, withoutState(field)] as const,
+  );
+  return { ...object, texts: Object.fromEntries(texts) };
 }
 
 function withoutState({ generation, content }: TextField): TextField {

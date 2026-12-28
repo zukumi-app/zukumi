@@ -1,38 +1,39 @@
 <script setup lang="ts">
-import type { TrashedBoard } from '@zukumi/model';
+import type { TrashedBoard } from '@zukumi/model/service';
+import { failureCode } from '~/api/request';
+import { useChoices } from '~/api/use-choices';
 import BackToOverview from '~/look/BackToOverview.vue';
-import MascotLook from '~/look/MascotLook.vue';
-import PageHeader from '~/look/PageHeader.vue';
+import AppMascot from '~/look/AppMascot.vue';
 import { showNotice } from '~/notice/notices';
+import PlaceLayout from '~/teams/PlaceLayout.vue';
 import TrashedEntry from '~/trash/TrashedEntry.vue';
 import { useTrash } from '~/trash/use-trash';
+
+defineOptions({ name: 'TrashPage' });
 
 definePageMeta({ areas: ['boards'] });
 
 const text = useText();
 const problemText = useProblemText();
 const { list, load, restore, erase } = useTrash();
-const isBusy = shallowRef(false);
+const changes = useChoices(
+  (_board, change: () => Promise<void>) => change(),
+  (error) => {
+    showNotice({ text: problemText(error) });
+  },
+);
 const title = useTemplateRef<HTMLElement>('title');
 
-/** The line changes or disappears, so the focus moves to the title. */
-async function attempt(action: () => Promise<void>): Promise<boolean> {
-  if (isBusy.value) return false;
-  isBusy.value = true;
-  try {
-    await action();
-    title.value?.focus();
-    return true;
-  } catch (error) {
-    showNotice({ text: problemText(error) });
-    return false;
-  } finally {
-    isBusy.value = false;
-  }
+async function attempt({ id }: TrashedBoard, change: () => Promise<void>): Promise<boolean> {
+  if (changes.waiting(id) !== undefined || !(await changes.choose(id, change))) return false;
+  await nextTick();
+  // The line may have taken the focus along. In another line it stays.
+  if (document.activeElement === document.body) title.value?.focus();
+  return true;
 }
 
 async function bringBack(board: TrashedBoard): Promise<void> {
-  if (await attempt(() => restore(board))) {
+  if (await attempt(board, () => restore(board))) {
     showNotice({ text: text('boards.trash.restored', { board: board.name }) });
   }
 }
@@ -42,39 +43,37 @@ void load();
 </script>
 
 <template>
-  <div class="flex min-h-dvh flex-col">
-    <PageHeader />
-    <main class="mx-2 mb-2 flex-1 rounded-lg bg-surface px-4 py-6 md:mx-3 md:mb-3 md:p-10">
-      <div class="mx-auto flex max-w-[860px] flex-col items-start gap-6">
-        <BackToOverview />
+  <PlaceLayout :name="text('boards.trash.title')">
+    <div class="flex w-full max-w-[860px] flex-col items-start gap-6">
+      <BackToOverview />
+      <div class="flex flex-wrap items-center gap-4">
+        <AppMascot v-if="list.state !== 'failed'" pose="trash" class="size-21" />
         <h1 ref="title" tabindex="-1" class="text-display">{{ text('boards.trash.title') }}</h1>
-        <p class="max-w-[70ch] text-ink-soft">{{ text('boards.trash.hint') }}</p>
-
-        <MascotLook v-if="list.state === 'ready' && list.boards.length === 0" />
-        <p v-if="list.state === 'loading'" role="status" class="late">
-          {{ text('boards.trash.loading') }}
-        </p>
-        <div
-          v-else-if="list.state === 'failed'"
-          role="alert"
-          class="flex flex-col items-start gap-3"
-        >
-          <h2 class="text-label">{{ text('boards.trash.failed') }}</h2>
-          <p>{{ problemText(list.error) }}</p>
-          <UButton color="neutral" variant="outline" :label="text('common.retry')" @click="load" />
-        </div>
-        <p v-else-if="list.boards.length === 0" role="status">{{ text('boards.trash.empty') }}</p>
-        <ul v-else :aria-label="text('boards.trash.list')" class="w-full divide-y divide-line">
-          <TrashedEntry
-            v-for="board in list.boards"
-            :key="board.id"
-            :board="board"
-            :is-busy="isBusy"
-            @restore="bringBack(board)"
-            @erase="attempt(() => erase(board))"
-          />
-        </ul>
       </div>
-    </main>
-  </div>
+      <p class="max-w-[70ch] text-ink-soft">{{ text('boards.trash.hint') }}</p>
+
+      <p v-if="list.state === 'loading'" role="status" class="late text-ink-soft">
+        {{ text('boards.trash.loading') }}
+      </p>
+      <div v-else-if="list.state === 'failed'" role="alert" class="flex flex-col items-start gap-3">
+        <AppMascot v-if="failureCode(list.error) === 'offline'" pose="offline" class="size-25" />
+        <h2 class="text-label">{{ text('boards.trash.failed') }}</h2>
+        <p>{{ problemText(list.error) }}</p>
+        <UButton color="neutral" variant="outline" :label="text('common.retry')" @click="load" />
+      </div>
+      <p v-else-if="list.boards.length === 0" role="status" class="text-ink-soft">
+        {{ text('boards.trash.empty') }}
+      </p>
+      <ul v-else :aria-label="text('boards.trash.list')" class="w-full divide-y divide-line">
+        <TrashedEntry
+          v-for="board in list.boards"
+          :key="board.id"
+          :board="board"
+          :is-busy="changes.waiting(board.id) !== undefined"
+          @restore="bringBack(board)"
+          @erase="attempt(board, () => erase(board))"
+        />
+      </ul>
+    </div>
+  </PlaceLayout>
 </template>

@@ -1,37 +1,45 @@
 import { expect, it } from 'vitest';
-import { type Id } from './base.ts';
+import type { AppliedTransaction } from './apply.ts';
+import { changedObject } from './objects.ts';
+import type { Id } from './base.ts';
 import { standaloneCopies } from './copies.ts';
 import { copyObjects } from './copy.ts';
-import { type ConnectorEnd } from './kinds/connector.ts';
+import type { ConnectorEnd } from './kinds/connector.ts';
 import { kinds } from './kinds/index.ts';
-import { type BoardObject, type BoardState, type ObjectOf } from './objects.ts';
-import { type Operation } from './operations.ts';
+import type { BoardObject, BoardState } from './objects.ts';
+import type { Operation } from './operations.ts';
 import { frameFinder } from './reveal.ts';
 import { applyServerChange } from './server-change.ts';
 import { acceptedBy, applyTo } from './test-support/applying.ts';
-import { alice, boardState, noteObject, objectOf, testId } from './test-support/factories.ts';
+import {
+  alice,
+  boardState,
+  createNote,
+  noteObject,
+  objectOf,
+  testId,
+} from './test-support/factories.ts';
 import {
   picturesIn,
   releaseContents,
   veiledSince,
   withholdContents,
   withholdObject,
+  type Withholding,
 } from './withheld.ts';
 
-const [frame, inner, first, second, outside, line] = [1, 2, 3, 4, 5, 6].map(testId) as [
-  Id,
-  Id,
-  Id,
-  Id,
-  Id,
-  Id,
-];
+const frame = testId(1);
+const inner = testId(2);
+const first = testId(3);
+const second = testId(4);
+const outside = testId(5);
+const line = testId(6);
 const change = { transaction: testId(0x101) };
 const free = { object: null, anchor: null };
 
 /** From 0, 0 to 400, 200. */
-function frameObject(id = frame, parent: Id | null = null): ObjectOf<'frame'> {
-  return objectOf('frame', id, { width: 400, height: 200, parent }) as ObjectOf<'frame'>;
+function frameObject(id = frame, parent: Id | null = null): BoardObject {
+  return objectOf('frame', id, { width: 400, height: 200, parent });
 }
 
 function connectorObject(start: ConnectorEnd, end: ConnectorEnd): BoardObject {
@@ -42,7 +50,7 @@ function at(object: Id, x = 0, y = 0): ConnectorEnd {
   return { object, anchor: null, x, y };
 }
 
-function hide(state: BoardState) {
+function hide(state: BoardState): Withholding & { state: BoardState } {
   const object = state.objects.get(frame);
   if (object?.kind !== 'frame') throw new Error('The test needs a frame');
   const withholding = withholdContents(state, object);
@@ -190,7 +198,7 @@ it('WRK-13 AK6: with the end moved meanwhile should leave it where it is', () =>
 
 it('with something deleted meanwhile should bring back nothing that refers to it', () => {
   const connector = connectorObject(at(outside), at(first));
-  const held = { ...connector, props: { ...connector.props, parent: frame } } as BoardObject;
+  const held = changedObject(connector, { parent: frame });
   const { state, ...withheld } = hide(boardState([...content, held]));
   const meanwhile = applyServerChange(state, [{ op: 'delete', object: outside }], change).state;
 
@@ -298,11 +306,8 @@ it('WRK-13 AK2: with contents hidden should know since when', () => {
   expect(veiledSince(state)).toBe(state.seq);
 });
 
-const { author: _, ...noteDefaults } = kinds.note.defaults();
-const newNoteProps = { ...noteDefaults, x: 0, y: 0, order: 'V00000' };
-
 /** Even full access does not help. The database still knows a note that was deleted in the frame. */
-function resultOf({ objects }: BoardState, operation: Operation) {
+function resultOf({ objects }: BoardState, operation: Operation): AppliedTransaction['result'] {
   return applyTo([...objects.values()], [operation], {
     right: 'full',
     deleted: new Map([[second, noteObject(second, { parent: frame })]]),
@@ -314,10 +319,7 @@ it.each<[string, Operation]>([
   ['put the frame into another one', { op: 'set', object: frame, props: { parent: inner } }],
   ['delete the frame', { op: 'delete', object: frame }],
   ['put an object into it', { op: 'set', object: outside, props: { parent: frame } }],
-  [
-    'create an object in it',
-    { op: 'create', object: line, kind: 'note', props: { ...newNoteProps, parent: frame } },
-  ],
+  ['create an object in it', createNote(line, { parent: frame })],
   ['bring back an object that was in it', { op: 'restore', object: second }],
 ])('WRK-13 AK4: with a hidden frame should let nobody %s', (_case, operation) => {
   const { state } = hide(boardState(content));

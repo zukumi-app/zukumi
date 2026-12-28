@@ -1,5 +1,5 @@
 import { foldText } from './fold-text.ts';
-import { type ObjectOf } from './objects.ts';
+import type { ObjectOf } from './objects.ts';
 
 /** Labels of an object, without regard to capitals or accents each of them once. */
 export function labelNamesOf({

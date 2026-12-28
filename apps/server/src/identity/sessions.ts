@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { Id, PersonRole } from '@zukumi/model';
 import { AuditLog } from '../audit/audit-log.ts';
 import { Bus } from '../bus/bus.ts';
@@ -11,6 +11,7 @@ import type { ExternalIdentity } from './identity-provider.ts';
 import { accountRef, type NamedPerson } from './people.ts';
 import { isAdministrator } from './roles.ts';
 import { createToken, hashOf } from './token.ts';
+import { Inject } from '../inject.ts';
 
 export const sessionLifetimeSeconds = 12 * 60 * 60;
 /** The session of a guest lasts as long as the link, but not if nobody uses it. */
@@ -38,12 +39,22 @@ type Holder = Omit<Session, 'hash' | 'secret'>;
 
 @Injectable()
 export class Sessions {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly bus: Bus;
+  private readonly auditLog: AuditLog;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(Bus) private readonly bus: Bus,
-    @Inject(AuditLog) private readonly auditLog: AuditLog,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(CLOCK) clock: Clock,
+    @Inject(Bus) bus: Bus,
+    @Inject(AuditLog) auditLog: AuditLog,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.bus = bus;
+    this.auditLog = auditLog;
+  }
 
   /**
    * Returns the token for the browser, or `null` if nobody may sign in with this identity. An account

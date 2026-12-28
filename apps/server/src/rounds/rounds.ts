@@ -1,13 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
-import {
-  besideContent,
-  can,
-  isGuest,
-  isVeiled,
-  type Id,
-  type RoundPreview,
-  type RoundSettings,
-} from '@zukumi/model';
+import { Injectable } from '@nestjs/common';
+import { can, isGuest, isVeiled, type Id } from '@zukumi/model';
+import { besideContent, type RoundPreview, type RoundSettings } from '@zukumi/model/service';
 import { followEntries } from '@zukumi/model/text';
 import { BoardAccess } from '../access/board-access.ts';
 import { PresentPeople } from '../bus/present-people.ts';
@@ -29,6 +22,7 @@ import {
   type RoundPlace,
   type StoredRound,
 } from './round-store.ts';
+import { needsOf } from '../needs.ts';
 
 /** Starts the prepared round under the lock of the board. */
 export type StartRound = (
@@ -36,16 +30,40 @@ export type StartRound = (
   start: { readonly by: Id; readonly at: Date },
 ) => Promise<void>;
 
+interface RoundsNeeds {
+  readonly database: Database;
+  readonly access: BoardAccess;
+  readonly documents: Documents;
+  readonly moderation: Moderation;
+  readonly presentPeople: PresentPeople;
+}
+export const roundsNeeds = needsOf<RoundsNeeds>('Rounds', {
+  database: DATABASE,
+  access: BoardAccess,
+  documents: Documents,
+  moderation: Moderation,
+  presentPeople: PresentPeople,
+});
+
 /** Steers the rounds of a board. */
 @Injectable()
 export class Rounds {
+  private readonly database: Database;
+  private readonly access: BoardAccess;
+  private readonly documents: Documents;
+  private readonly moderation: Moderation;
+  private readonly presentPeople: PresentPeople;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(Moderation) private readonly moderation: Moderation,
-    @Inject(PresentPeople) private readonly presentPeople: PresentPeople,
-  ) {}
+    @roundsNeeds.injected
+    { database, access, documents, moderation, presentPeople }: RoundsNeeds,
+  ) {
+    this.database = database;
+    this.access = access;
+    this.documents = documents;
+    this.moderation = moderation;
+    this.presentPeople = presentPeople;
+  }
 
   /** What the facilitator should know before the start. */
   async preview(
@@ -76,7 +94,7 @@ export class Rounds {
     return {
       present: rights.size,
       cannotWrite: [...rights.values()].filter(
-        ({ right, isVisit }) => !can(right, 'edit_objects') || isVisit,
+        ({ right: visitorRight, isVisit }) => !can(visitorRight, 'edit_objects') || isVisit,
       ).length,
       frames: frames.length,
     };
@@ -97,7 +115,11 @@ export class Rounds {
   async prepareStart(board: Id, settings: RoundSettings): Promise<StartRound> {
     const placeIn = await this.preparePlace(board, settings);
     return async (transaction, start) => {
-      await insertRound(transaction, board, settings, await placeIn(transaction), start.at);
+      await insertRound(transaction, board, {
+        settings,
+        place: await placeIn(transaction),
+        now: start.at,
+      });
       await recordEvent(transaction, board, { kind: 'round_started' }, start);
     };
   }

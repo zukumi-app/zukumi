@@ -1,98 +1,121 @@
-import type { BoardSummary, Id, PlaceChange } from '@zukumi/model';
-import { shallowRef, type ShallowRef } from 'vue';
+import type { Id } from '@zukumi/model';
+import type { BoardSummary, PlaceChange } from '@zukumi/model/service';
+import type { ShallowRef } from 'vue';
 import {
   changeBoard,
   changeFavorite,
   loadBoard,
-  loadBoards,
   moveToTrash,
   restoreFromTrash,
 } from '../api/routes';
 import { moveBoard } from '../teams/routes';
-
-export type BoardList =
-  | { readonly state: 'loading' }
-  | { readonly state: 'ready'; readonly boards: readonly BoardSummary[] }
-  | { readonly state: 'failed'; readonly error: unknown };
+import { withFavorite, withName, without, type BoardList, type Boards } from './board-list';
+import { boardPages, type BoardPlace } from './board-pages';
+import type { BoardChoice } from './choice';
+import { eachBoard, type Outcome, type Tell } from './each-board';
+import { holdList, type HeldList } from './held-list';
 
 /** Changes appear at once. If one cannot be saved, it is taken back and reported to the caller. */
 export interface BoardsState {
   readonly list: Readonly<ShallowRef<BoardList>>;
-  /** Shows the first page before the rest has arrived. */
-  load(): Promise<void>;
-  /** Keeps the list on the page until the new one is complete. */
-  refresh(): Promise<void>;
-  setFavorite(board: BoardSummary, isFavorite: boolean): Promise<void>;
-  rename(board: BoardSummary, name: string): Promise<void>;
-  trash(board: BoardSummary): Promise<void>;
-  move(board: BoardSummary, place: PlaceChange): Promise<void>;
-  restore(board: BoardSummary): Promise<void>;
+  /** Shows the boards visited last before the rest of a long list has arrived. */
+  readonly load: () => Promise<void>;
+  /** Keeps what is on the page until the new state is complete. */
+  readonly refresh: () => Promise<void>;
+  /** Only the part the person can choose, after a change of the choice or a failure. */
+  readonly loadChosen: () => Promise<void>;
+  /** Adds the next page to the chosen boards. Reports a failure to the caller. */
+  readonly loadMore: () => Promise<void>;
+  readonly setFavorite: (board: BoardSummary, isFavorite: boolean) => Promise<void>;
+  readonly rename: (board: BoardSummary, name: string) => Promise<void>;
+  readonly trash: (board: BoardSummary) => Promise<void>;
+  readonly move: (board: BoardSummary, place: PlaceChange) => Promise<void>;
+  readonly restore: (board: BoardSummary) => Promise<void>;
+  readonly moveAll: (boards: Boards, place: PlaceChange, tell?: Tell) => Promise<Outcome>;
+  /** Each board leaves the list when it is its turn. */
+  readonly trashAll: (boards: Boards, tell?: Tell) => Promise<Outcome>;
+  readonly restoreAll: (boards: Boards) => Promise<Outcome>;
 }
 
-export function useBoards(team: Id | null = null): BoardsState {
-  const list = shallowRef<BoardList>({ state: 'loading' });
+/** The overview does not know the version, which guards against overwriting others. */
+async function saveName(board: Id, name: string): Promise<void> {
+  const { version } = await loadBoard(board);
+  await changeBoard(board, { name }, version);
+}
 
-  function show(boards: readonly BoardSummary[]): void {
-    list.value = { state: 'ready', boards };
+/** What shows in the list before the server has it. */
+function changesAtOnce(
+  { change }: HeldList,
+  choice: () => BoardChoice,
+  refresh: () => Promise<void>,
+): Pick<BoardsState, 'setFavorite' | 'rename' | 'trash'> {
+  return {
+    setFavorite: (board, isFavorite) =>
+      change(
+        (before) => withFavorite(before, board, isFavorite, choice().show === 'favorites'),
+        () => changeFavorite(board.id, isFavorite),
+        refresh,
+      ),
+    rename: (board, name) =>
+      change(
+        (before) => withName(before, board, name, choice().sort === 'name'),
+        () => saveName(board.id, name),
+        refresh,
+      ),
+    trash: (board) =>
+      change(
+        (before) => without(before, board),
+        () => moveToTrash(board.id),
+        refresh,
+      ),
+  };
+}
+
+export function useBoards(place: () => BoardPlace, choice: () => BoardChoice): BoardsState {
+  const held = holdList();
+  const { list } = held;
+  const { read, loadChosen, loadMore } = boardPages(held, place, choice);
+  const refresh = (): Promise<void> => read(true);
+  const { setFavorite, rename, trash } = changesAtOnce(held, choice, refresh);
+
+  /** Who may do what depends on the place, so the server names it afterwards. */
+  async function andRefresh(work: Promise<unknown>): Promise<void> {
+    await work;
+    await refresh();
   }
 
-  async function read(onPage?: typeof show): Promise<void> {
-    try {
-      show(await loadBoards(onPage, team));
-    } catch (error) {
-      list.value = { state: 'failed', error };
-    }
+  /**
+   * Whatever was done shows the state of the server. Without a connection, the list stays as it is
+   * instead of making room for an error.
+   */
+  async function together(work: Promise<Outcome>): Promise<Outcome> {
+    const outcome = await work;
+    if (outcome.reason === null) await refresh();
+    else void read(true, 'keep');
+    return outcome;
   }
 
-  async function change(
-    apply: (boards: readonly BoardSummary[]) => readonly BoardSummary[],
-    save: () => Promise<void>,
-  ): Promise<void> {
-    const before = list.value;
-    if (before.state !== 'ready') return;
-    show(apply(before.boards));
-    try {
-      await save();
-    } catch (error) {
-      list.value = before;
-      throw error;
-    }
-  }
+  /** While the list loads anew there is nothing to take the board off. */
+  const trashNext = (board: BoardSummary): Promise<void> =>
+    list.value.state === 'ready' ? trash(board) : moveToTrash(board.id);
 
   return {
     list,
-    load: async () => {
+    load: () => {
       list.value = { state: 'loading' };
-      await read(show);
+      return read(false);
     },
-    refresh: read,
-    setFavorite: ({ id }, isFavorite) =>
-      change(
-        (boards) => boards.map((board) => (board.id === id ? { ...board, isFavorite } : board)),
-        () => changeFavorite(id, isFavorite),
-      ),
-    rename: ({ id }, name) =>
-      change(
-        (boards) => boards.map((board) => (board.id === id ? { ...board, name } : board)),
-        async () => {
-          // The overview does not know the version, which guards against overwriting others.
-          const { version } = await loadBoard(id);
-          await changeBoard(id, { name }, version);
-        },
-      ),
-    trash: ({ id }) =>
-      change(
-        (boards) => boards.filter((board) => board.id !== id),
-        () => moveToTrash(id),
-      ),
-    // Who may do what depends on the place, so the server names it.
-    move: async ({ id }, place) => {
-      await moveBoard(id, place);
-      await read();
-    },
-    restore: async ({ id }) => {
-      await restoreFromTrash(id);
-      await read();
-    },
+    refresh,
+    loadChosen,
+    loadMore,
+    setFavorite,
+    rename,
+    trash,
+    move: ({ id }, target) => andRefresh(moveBoard(id, target)),
+    restore: ({ id }) => andRefresh(restoreFromTrash(id)),
+    moveAll: (boards, target, tell) =>
+      together(eachBoard(boards, ({ id }) => moveBoard(id, target), tell)),
+    trashAll: (boards, tell) => together(eachBoard(boards, trashNext, tell)),
+    restoreAll: (boards) => together(eachBoard(boards, ({ id }) => restoreFromTrash(id))),
   };
 }

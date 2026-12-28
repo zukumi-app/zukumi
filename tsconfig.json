@@ -4,5 +4,11 @@
     "types": ["node"],
     "allowJs": true
   },
-  "include": ["scripts", "eslint.config.js", "vitest.config.ts", "vitest.server.config.ts"]
+  "include": [
+    "scripts",
+    "eslint.config.js",
+    "eslint.rules.js",
+    "vitest.config.ts",
+    "vitest.server.config.ts"
+  ]
 }

@@ -4,10 +4,11 @@ import { createFilledBoard } from '../../../apps/server/measure/prepare.ts';
 import { connect, type Database } from '../../../apps/server/src/database/database.ts';
 import { quiet } from '../engine/playground.ts';
 import { record } from '../record.ts';
-import { observeCalls } from './calling.ts';
+import { observeCalls, observePictures } from './calling.ts';
 import { address } from './stack.ts';
+import { idOf } from '../../e2e/real-server.ts';
 
-const rounds = Number(process.env.MEASURED_ROUNDS ?? '3');
+const rounds = Number(process.env['MEASURED_ROUNDS'] ?? '3');
 const callsPerRound = 5;
 /** Longest time from the click, or from coming back to the tab. */
 const limit = 300;
@@ -17,7 +18,7 @@ const restMs = 3_500;
 let database: Database;
 
 test.beforeAll(() => {
-  database = connect(process.env.MEASURED_DATABASE ?? '');
+  database = connect(process.env['MEASURED_DATABASE'] ?? '');
 });
 
 test.afterAll(async () => {
@@ -32,10 +33,11 @@ async function openAs(browser: Browser, person: string): Promise<{ page: Page; i
     headers: { origin: address },
   });
   expect(response.status()).toBe(200);
-  const me = (await (await context.request.get('/api/me')).json()) as { person: { id: string } };
+  const id = await idOf(context);
   const page = await context.newPage();
   await page.addInitScript(observeCalls);
-  return { page, id: me.person.id };
+  await page.addInitScript(observePictures);
+  return { page, id };
 }
 
 async function openBoard(page: Page, board: string): Promise<void> {

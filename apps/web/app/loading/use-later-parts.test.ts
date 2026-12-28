@@ -1,9 +1,11 @@
+import { runIn } from '~/board/test-support';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createRenderer, effectScope, h, type Component, type EffectScope } from 'vue';
 import { notices } from '../notice/notices';
 import { useLaterParts } from './use-later-parts';
+import { loaderOf } from './async-loader';
 
-vi.mock(import('./WaitingField.vue'), () => ({ default: {} as never }));
+vi.mock('./WaitingField.vue', () => ({ default: {} }));
 
 const need = vi.fn<(areas: readonly string[], language: string) => Promise<void>>();
 let scope: EffectScope;
@@ -21,7 +23,7 @@ beforeEach(() => {
     currentRoute: { value: { meta: { laterAreas: ['comments'] } } },
   }));
   scope = effectScope();
-  parts = scope.run(useLaterParts) as ReturnType<typeof useLaterParts>;
+  parts = runIn(scope, useLaterParts);
 });
 
 afterEach(() => {
@@ -34,8 +36,7 @@ afterEach(() => {
 const panel: Component = { name: 'Panel' };
 const file = { default: panel, [Symbol.toStringTag]: 'Module' };
 /** What the framework gets when the part appears on the page. */
-const shown = (part: Component): Promise<Component> =>
-  (part as { __asyncLoader(): Promise<Component> }).__asyncLoader();
+const shown = (part: Component): Promise<Component> => loaderOf(part)();
 
 it('Q-08: with a part shown should load it together with the later texts of the page', async () => {
   const part = parts.part(() => Promise.resolve(file));
@@ -45,15 +46,34 @@ it('Q-08: with a part shown should load it together with the later texts of the 
 });
 
 it('Q-08: with time to spare should load all parts but the rare ones', async () => {
-  const [usual, rare] = [vi.fn(), vi.fn()].map((load) => load.mockResolvedValue(file));
-  parts.part(usual as () => Promise<{ default: Component }>);
-  parts.rarePart(rare as () => Promise<{ default: Component }>);
+  const load = (): Promise<{ default: Component }> => Promise.resolve(file);
+  const [usual, rare] = [vi.fn(load), vi.fn(load)];
+  parts.part(usual);
+  parts.rarePart(rare);
 
   parts.loadAhead();
   await vi.runAllTimersAsync();
 
   expect(usual).toHaveBeenCalledTimes(1);
   expect(rare).not.toHaveBeenCalled();
+});
+
+it('Q-08: with the first picture there should load at once what people need first, together', () => {
+  const load = (): Promise<{ default: Component }> =>
+    new Promise(() => {
+      // It stays under way.
+    });
+  const [bar, menu, dialog] = [vi.fn(load), vi.fn(load), vi.fn(load)];
+  parts.soonPart(bar);
+  parts.soonPart(menu);
+  parts.part(dialog);
+
+  parts.loadSoon();
+
+  expect(bar).toHaveBeenCalledTimes(1);
+  expect(menu).toHaveBeenCalledTimes(1);
+  expect(need).toHaveBeenCalledExactlyOnceWith(['comments'], 'de');
+  expect(dialog).not.toHaveBeenCalled();
 });
 
 it('ZFL-15: with a part impossible to load should say so and show it after trying again', async () => {
@@ -87,9 +107,10 @@ const { render } = createRenderer<FakeNode, FakeNode>({
   parentNode: () => page,
   nextSibling: () => null,
   patchProp: (element, name, _before, value) => {
-    const listeners = [value].flat() as (() => void)[];
+    const listeners: unknown[] = [value].flat();
     element.props[name] = () => {
-      for (const listener of listeners) listener();
+      for (const listener of listeners)
+        if (typeof listener === 'function') Reflect.apply(listener, undefined, []);
     };
   },
   insert: (child, parent) => {
@@ -127,7 +148,7 @@ it.each(['onPointerdown', 'onFocus'] as const)(
     const { clicked, early, names } = await loadedDuring(use);
     expect(names()).toContain('early');
 
-    early?.props.onClick?.();
+    early?.props['onClick']?.();
     await vi.advanceTimersByTimeAsync(0);
 
     expect(clicked).toHaveBeenCalledOnce();
@@ -149,7 +170,7 @@ it('WRK-01: with the pointer released elsewhere should show the part without a c
 it('WRK-01: with the focus moved on should show the part', async () => {
   const { early, names } = await loadedDuring('onFocus');
 
-  early?.props.onBlur?.();
+  early?.props['onBlur']?.();
   await vi.advanceTimersByTimeAsync(0);
 
   expect(names()).toContain('menu');

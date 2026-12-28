@@ -32,7 +32,7 @@ If two goals collide, the upper one wins.
 - Code, comments, logs, commit messages and documentation are English.
 - Comments are short and explain what the code cannot. No history, no names of files or variables.
 - The board has no animations. The server sends codes, never sentences.
-- Add every text to all locale files. Keep texts with a promise as they are in `apps/web/i18n/key-texts.md`.
+- `apps/web/i18n/locales` has one file for each language, with all texts by area. Add every text to all of them. Keep texts with a promise as they are in `apps/web/i18n/key-texts.md`.
 - Do not add a package without asking. Do not weaken a test to make it pass.
 - Never touch data, containers or volumes that do not belong to this project.
 - Report what you have run and its result. Say so if you have not run a test.

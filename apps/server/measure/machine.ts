@@ -1,8 +1,16 @@
 import { execFile } from 'node:child_process';
 import { availableParallelism, loadavg } from 'node:os';
-import { promisify } from 'node:util';
+import { keysOf, pairsOf, recordOf } from '@zukumi/model';
 
-const run = promisify(execFile);
+function run(command: string, values: readonly string[]): Promise<{ readonly stdout: string }> {
+  return new Promise((resolve, reject) => {
+    execFile(command, values, (error, stdout) => {
+      if (error === null) resolve({ stdout });
+      else reject(new Error(`${command} failed`, { cause: error }));
+    });
+  });
+}
+
 const script = "process.stdout.write(require('node:fs').readFileSync('/sys/fs/cgroup/cpu.stat'))";
 /** The instances have no shell, only the runtime. */
 const readers = {
@@ -21,14 +29,27 @@ export interface ProcessorTime {
   readonly throttledMs: number;
 }
 
+function forAll<Value>(found: ReadonlyMap<Service, Value>): Record<Service, Value> {
+  return recordOf(keysOf(readers), (service) => {
+    const value = found.get(service);
+    if (value === undefined) throw new Error(`Nothing was read of ${service}`);
+    return value;
+  });
+}
+
 export async function readProcessorTimes(): Promise<Record<Service, ProcessorTime>> {
   const times = await Promise.all(
-    Object.entries(readers).map(async ([service, command]) => {
+    pairsOf(readers).map(async ([service, command]) => {
       const { stdout } = await run('docker', [
         ...['exec', `zukumi-measure-${service}-1`],
         ...command,
       ]);
-      const values = new Map(stdout.split('\n').map((line) => line.split(' ') as [string, string]));
+      const values = new Map(
+        stdout.split('\n').map((line) => {
+          const [name = '', value = ''] = line.split(' ');
+          return [name, value];
+        }),
+      );
       const inMs = (name: string): number => Number(values.get(name) ?? 0) / 1000;
       return [
         service,
@@ -36,7 +57,7 @@ export async function readProcessorTimes(): Promise<Record<Service, ProcessorTim
       ] as const;
     }),
   );
-  return Object.fromEntries(times) as Record<Service, ProcessorTime>;
+  return forAll(new Map(times));
 }
 
 /** The most memory each container has held since its start, in megabytes, with what it keeps of files. */
@@ -44,7 +65,7 @@ export async function readMemoryPeaks(): Promise<Record<Service, number>> {
   const path = '/sys/fs/cgroup/memory.peak';
   const print = `process.stdout.write(require('node:fs').readFileSync('${path}'))`;
   const peaks = await Promise.all(
-    Object.entries(readers).map(async ([service, [program]]) => {
+    pairsOf(readers).map(async ([service, [program]]) => {
       const command = program === 'cat' ? [program, path] : [program, '--eval', print];
       const { stdout } = await run('docker', [
         ...['exec', `zukumi-measure-${service}-1`],
@@ -53,7 +74,7 @@ export async function readMemoryPeaks(): Promise<Record<Service, number>> {
       return [service, Number(stdout) / 1_000_000] as const;
     }),
   );
-  return Object.fromEntries(peaks) as Record<Service, number>;
+  return forAll(new Map(peaks));
 }
 
 /** Percent of one core, over the whole time between two readings. */

@@ -4,6 +4,7 @@
  * enough room each gets a line of its own, and the bar becomes as wide as the widest.
  */
 defineProps<{ label?: string }>();
+defineSlots<{ default?: () => unknown }>();
 const bar = useTemplateRef<HTMLElement>('bar');
 
 /** Before the next picture, so that nobody sees the line break. */
@@ -37,7 +38,7 @@ onBeforeUnmount(() => {
   <section
     ref="bar"
     :aria-label="label"
-    class="strip-bar flex min-h-(--sr-component-notice-bar-height) w-fit max-w-full flex-wrap items-center justify-center gap-x-4 rounded-lg bg-notice px-4 py-1 text-center text-on-notice"
+    class="strip-bar flex min-h-(--zk-component-notice-bar-height) w-fit max-w-full flex-wrap items-center justify-center gap-x-4 rounded-lg bg-notice px-4 py-1 text-center text-on-notice"
   >
     <slot />
   </section>
@@ -49,6 +50,6 @@ onBeforeUnmount(() => {
 }
 
 .strip-bar :focus-visible {
-  outline-color: var(--sr-color-notice-focus);
+  outline-color: var(--zk-color-notice-focus);
 }
 </style>

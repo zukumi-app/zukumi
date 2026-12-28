@@ -3,7 +3,7 @@ import { onScopeDispose } from 'vue';
 import { isLinkGuest } from '../joining/link-guest';
 import { onLeftElsewhere } from './other-tabs';
 import { currentMe, forgetSession } from './session';
-import { forgetTabData } from './tab-data';
+import { forgetStoredData, forgetTabData } from './tab-data';
 
 /** Signs this tab out as well once the person has done so in another one. */
 export function useLeftElsewhere(): void {
@@ -14,9 +14,14 @@ export function useLeftElsewhere(): void {
   }
 
   const stop = onLeftElsewhere((person) => {
-    // Also in a tab that shows somebody else by now, or nobody.
+    const shown = currentMe.value?.person.id;
+    if (shown !== undefined && shown !== person) {
+      forgetStoredData(person);
+      return;
+    }
+    // Also in a tab that shows nobody by now.
     forgetTabData(person);
-    if (currentMe.value?.person.id !== person) return;
+    if (shown === undefined) return;
     const page = isLinkGuest.value ? '/join?left' : '/sign-in';
     follow(person, page).catch(() => {
       // Nothing of the person may stay on the page, even if its next part cannot be loaded.

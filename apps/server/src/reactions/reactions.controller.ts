@@ -4,32 +4,36 @@ import {
   Delete,
   Get,
   HttpCode,
-  Inject,
   Param,
   Post,
   Put,
   UseGuards,
 } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
 import {
   noteReactionSchema,
   reactionsClearSchema,
   type BoardReactions,
   type ClearedReactions,
-  type Id,
   type NoteReaction,
   type NoteReactions,
   type ReactingPeople,
   type ReactionsClear,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { idPipe, SchemaPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { Reactions } from './reactions.ts';
+import { Inject } from '../inject.ts';
 
 @Controller('api/boards/:board/reactions')
 @UseGuards(SessionGuard)
 export class ReactionsController {
-  constructor(@Inject(Reactions) private readonly reactions: Reactions) {}
+  private readonly reactions: Reactions;
+
+  constructor(@Inject(Reactions) reactions: Reactions) {
+    this.reactions = reactions;
+  }
 
   @Get()
   list(

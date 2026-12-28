@@ -84,8 +84,8 @@ function onKeydown(event: KeyboardEvent): void {
 .grip {
   block-size: 24px;
   inline-size: 24px;
-  border: 2px solid var(--sr-color-selection);
-  color: var(--sr-color-selection);
+  border: 2px solid var(--zk-color-selection);
+  color: var(--zk-color-selection);
 }
 
 /* Dots need more weight than the lines of other signs. */

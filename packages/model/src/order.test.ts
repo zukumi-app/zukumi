@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { limits } from './limits.ts';
 import { orderBetween, orderPattern } from './order.ts';
@@ -55,8 +55,8 @@ it.each(['', 'V', 'V000000', 'V0000-', `V00000${'1'.repeat(59)}`])(
   },
 );
 
-it('with any insertions should keep every key valid and in order', () => {
-  fc.assert(
+it('with any insertions should keep every key valid and in order', async () => {
+  await fc.assert(
     fc.property(fc.array(fc.nat(), { maxLength: 400, size: 'max' }), (places) => {
       const keys: string[] = [];
       for (const place of places) {

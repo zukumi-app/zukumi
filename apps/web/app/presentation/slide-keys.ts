@@ -35,13 +35,7 @@ function isTaken({ key, target }: KeyboardEvent): boolean {
 export function slideKeyOf(event: KeyboardEvent, canvas: HTMLElement): SlideKey | null {
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return null;
   const key = keys[event.key] ?? null;
-  switch (focusKind(event.target, canvas)) {
-    case 'canvas':
-      return key;
-    case 'control':
-      return isTaken(event) ? null : key;
-    case 'dialog':
-    case 'field':
-      return null;
-  }
+  const focus = focusKind(event.target, canvas);
+  if (focus === 'canvas') return key;
+  return focus === 'control' && !isTaken(event) ? key : null;
 }

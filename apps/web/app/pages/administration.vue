@@ -4,6 +4,8 @@ import BackToOverview from '~/look/BackToOverview.vue';
 import PageHeader from '~/look/PageHeader.vue';
 import { currentMe } from '~/session/session';
 
+defineOptions({ name: 'AdministrationPage' });
+
 definePageMeta({
   areas: ['administration'],
   middleware: () => (mayAdminister(currentMe.value?.role) ? undefined : navigateTo('/')),

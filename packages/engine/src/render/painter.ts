@@ -15,6 +15,7 @@ import {
   type TextPicture,
   type TextRequest,
 } from './text-atlas.ts';
+import { WaitingMarkers } from './waiting-markers.ts';
 
 /** Drawings that lie and move together, from bottom to top. */
 export interface Layer {
@@ -67,11 +68,15 @@ const FINEST_DETAIL = 8;
 /** Curves may be this much coarser while the zoom changes or texts are missing. Nobody sees it. */
 const COARSER_FOR_NOW = 2;
 
+type PainterSurface = Pick<Surface, 'draw' | 'dropRectangles' | 'setRectangles'>;
+type PainterAtlas = Pick<TextAtlas, 'beginFrame' | 'draw' | 'look' | 'pictureOf' | 'revision'>;
+type PainterPictures = Pick<Pictures, 'ask' | 'beginFrame' | 'endFrame' | 'revision'>;
+
 /** Turns drawings into rectangles and decides which texts need a new picture. */
 export class Painter {
-  readonly #surface: Surface;
-  readonly #atlas: TextAtlas;
-  readonly #pictures: Pictures;
+  readonly #surface: PainterSurface;
+  readonly #atlas: PainterAtlas;
+  readonly #pictures: PainterPictures;
   readonly #list = new InstanceList();
   readonly #uploaded = new Map<string, Uploaded>();
   #encoded = new WeakMap<DrawGroup, Encoded>();
@@ -82,7 +87,7 @@ export class Painter {
   /** Everything the last picture consisted of. */
   #painted: readonly unknown[] = [];
 
-  constructor(surface: Surface, atlas: TextAtlas, pictures: Pictures) {
+  constructor(surface: PainterSurface, atlas: PainterAtlas, pictures: PainterPictures) {
     this.#surface = surface;
     this.#atlas = atlas;
     this.#pictures = pictures;
@@ -193,6 +198,7 @@ export class Painter {
       // While the zoom still changes, whatever is there is good enough.
       this.#pictures.ask(item, sharpen ? side * view.scale : 1);
     }
+    this.#pictures.endFrame();
   }
 
   /**
@@ -207,11 +213,11 @@ export class Painter {
     const start = performance.now();
     const detail = detailOf(view);
     const context = this.#contextFor(palette, detail);
+    const isRough = !sharpen || isTextWaiting;
     let hasCut = false;
     for (const { group } of visible) {
       const cut = this.#encoded.get(group)?.detail ?? null;
-      if (cut === null || cut === detail) continue;
-      if ((!sharpen || isTextWaiting) && cut * COARSER_FOR_NOW >= detail) continue;
+      if (isCutWell(cut, detail, isRough)) continue;
       if (hasCut && performance.now() - start > textBudget) return true;
       this.#encodeGroup(group, context, detail);
       this.#cuts += 1;
@@ -228,29 +234,35 @@ export class Painter {
       this.#surface.dropRectangles(key);
       this.#uploaded.delete(key);
     }
-    for (const layer of layers) {
-      const before = this.#uploaded.get(layer.key);
-      const isSame =
-        before?.revision === layer.revision &&
-        before.palette === palette &&
-        before.origin === this.#origin;
-      const { revision: atlasRevision } = this.#atlas;
-      const cuts = this.#cuts;
-      const isCut = before?.cuts === cuts;
-      const isFresh = isSame && isCut && before.atlasRevision === atlasRevision;
-      if (isFresh || (isSame && layer.groups.length === 0)) continue;
-      const context = this.#contextFor(palette, detail);
-      const encoded = this.#encode(layer, context, detail, isSame && isCut ? before.encoded : null);
-      this.#surface.setRectangles(layer.key, this.#list.bytes, this.#list.runs);
-      this.#uploaded.set(layer.key, {
-        revision: layer.revision,
-        atlasRevision,
-        palette,
-        origin: this.#origin,
-        cuts,
-        encoded,
-      });
-    }
+    for (const layer of layers) this.#uploadLayer(layer, palette, detail);
+  }
+
+  #uploadLayer(layer: Layer, palette: Palette, detail: number): void {
+    const before = this.#sameAs(layer, palette);
+    const { revision: atlasRevision } = this.#atlas;
+    const cuts = this.#cuts;
+    const isCut = before?.cuts === cuts;
+    const isFresh = isCut && before.atlasRevision === atlasRevision;
+    if (isFresh || (before !== null && layer.groups.length === 0)) return;
+    const context = this.#contextFor(palette, detail);
+    const encoded = this.#encode(layer, context, detail, isCut ? before.encoded : null);
+    this.#surface.setRectangles(layer.key, this.#list.bytes, this.#list.runs);
+    this.#uploaded.set(layer.key, {
+      revision: layer.revision,
+      atlasRevision,
+      palette,
+      origin: this.#origin,
+      cuts,
+      encoded,
+    });
+  }
+
+  /** What the surface has of a layer, null if the layer has changed since then. */
+  #sameAs({ key, revision }: Layer, palette: Palette): Uploaded | null {
+    const before = this.#uploaded.get(key);
+    const isSame =
+      before?.revision === revision && before.palette === palette && before.origin === this.#origin;
+    return isSame ? before : null;
   }
 
   /**
@@ -264,15 +276,19 @@ export class Painter {
     before: readonly Encoded[] | null,
   ): readonly Encoded[] {
     this.#list.clear();
+    const waiting = new WaitingMarkers(this.#list);
     const encoded = layer.groups.map((group, index) => {
       const known = before === null ? this.#encoded.get(group) : before[index];
       const current =
         known !== undefined && isCurrent(known)
           ? known
           : (this.#movedAlong(group) ?? this.#encodeGroup(group, context, detail));
-      this.#list.append(current.data, current.runs);
+      waiting.append(current, group.bounds);
       return current;
     });
+    waiting.release();
+    // A layer may end with a marker, whose blending would turn marks into black boxes.
+    this.#list.beginRun('plain');
     for (const mark of layer.marks) encodeMark(mark, this.#list, context);
     return encoded;
   }
@@ -280,8 +296,9 @@ export class Painter {
   /** What a group needs that has only been moved, null if it has to be encoded from scratch. */
   #movedAlong(group: DrawGroup): Encoded | null {
     const origin = originOf(group);
-    const known = origin && this.#encoded.get(origin);
-    if (origin === undefined || known === undefined || !isCurrent(known)) return null;
+    if (origin === undefined) return null;
+    const known = this.#encoded.get(origin);
+    if (known === undefined || !isCurrent(known)) return null;
     const [, , , , x, y] = group.matrix;
     const [, , , , fromX, fromY] = origin.matrix;
     const encoded = { ...known, data: movedInstances(known.data, { x: x - fromX, y: y - fromY }) };
@@ -325,6 +342,12 @@ export class Painter {
 /** What curves are cut for. It only changes when the size on the screen has doubled or halved. */
 function detailOf({ scale }: PixelView): number {
   return Math.min(FINEST_DETAIL, 2 ** Math.ceil(Math.log2(scale)));
+}
+
+/** Whether pieces of curves suit a detail, or are at least good enough for a rough picture. */
+function isCutWell(cut: number | null, detail: number, isRough: boolean): boolean {
+  if (cut === null || cut === detail) return true;
+  return isRough && cut * COARSER_FOR_NOW >= detail;
 }
 
 function isCurrent({ pictures, versions }: Encoded): boolean {

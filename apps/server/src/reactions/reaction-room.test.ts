@@ -13,10 +13,10 @@ beforeEach(() => {
     connections: new Set(),
     everyone: () => [],
     broadcast,
-    publish: vi.fn(),
-    setQuiet: vi.fn(),
+    publish: vi.fn<() => void>(),
+    setQuiet: vi.fn<() => void>(),
     isQuiet: () => false,
-    changeHand: vi.fn(),
+    changeHand: vi.fn<() => void>(),
   });
 });
 

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 import type { Point } from '../base.ts';
 import {
@@ -62,8 +62,8 @@ it('ZFL-06: with a quarter turn should move a point clockwise', () => {
   expect(turned.y).toBeCloseTo(1);
 });
 
-it('ZFL-06: with any turn there and back should return to the same point', () => {
-  fc.assert(
+it('ZFL-06: with any turn there and back should return to the same point', async () => {
+  await fc.assert(
     fc.property(point, point, angle, (start, around, degrees) => {
       const back = turnPoint(turnPoint(start, around, degrees), around, -degrees);
       expect(distance(back, start)).toBeLessThan(1e-6);
@@ -92,9 +92,9 @@ it('ZFL-06: with a corner of the box before turning should not hit the turned re
   expect(isInTurnedRect(rect({ rotation: 45 }), { x: 1, y: 1 })).toBe(false);
 });
 
-it('ZFL-06: with any point of a turned rectangle should hit it and lie in the outer one', () => {
+it('ZFL-06: with any point of a turned rectangle should hit it and lie in the outer one', async () => {
   const share = fc.integer({ min: 1, max: 999 }).map((value) => value / 1_000);
-  fc.assert(
+  await fc.assert(
     fc.property(turnedRect, share, share, (turned, shareX, shareY) => {
       const [origin, right, , below] = cornersOf(turned);
       const inside = {
@@ -130,8 +130,8 @@ it('ZFL-06 AK1: with a turned rectangle should measure along its own edges', () 
   expect(resized.height).toBe(100);
 });
 
-it('ZFL-06 AK1: with any corner, angle and target should keep the opposite corner in place', () => {
-  fc.assert(
+it('ZFL-06 AK1: with any corner, angle and target should keep the opposite corner in place', async () => {
+  await fc.assert(
     fc.property(turnedRect, corner, point, fc.boolean(), (turned, handle, to, keepsRatio) => {
       const resized = resizedTo(turned, handle, to, limits({ keepsRatio }));
       const index = oppositeCorner[handle];
@@ -141,8 +141,8 @@ it('ZFL-06 AK1: with any corner, angle and target should keep the opposite corne
   );
 });
 
-it('ZFL-06 AK1: with a corner dragged to its own place should change nothing', () => {
-  fc.assert(
+it('ZFL-06 AK1: with a corner dragged to its own place should change nothing', async () => {
+  await fc.assert(
     fc.property(turnedRect, corner, (turned, handle) => {
       const own = cornersOf(turned)[(oppositeCorner[handle] + 2) % 4] ?? { x: NaN, y: NaN };
       const resized = resizedTo(turned, handle, own, limits({ least: { width: 0, height: 0 } }));

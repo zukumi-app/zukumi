@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { boardDetailsSchema, boardDocumentSchema, kinds, type Id } from '@zukumi/model';
+import { boardDocumentSchema, kinds, type Id } from '@zukumi/model';
+import { boardDetailsSchema } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { connect, type Database } from '../src/database/database.ts';
 import { Documents } from '../src/document/documents.ts';
@@ -50,10 +51,12 @@ async function boardWithPicture(): Promise<{ board: Id; picture: Id }> {
   });
   expect(status).toBe(201);
   const props = { ...kinds.image.defaults(), x: 0, y: 0, order: 'V00000', media: picture };
-  await server.app.get(Documents).change(board, async () => ({
-    operations: [{ op: 'put', object: { id: randomUUID(), kind: 'image', props, texts: {} } }],
-    result: null,
-  }));
+  await server.app.get(Documents).change(board, () =>
+    Promise.resolve({
+      operations: [{ op: 'put', object: { id: randomUUID(), kind: 'image', props, texts: {} } }],
+      result: null,
+    }),
+  );
   return { board, picture };
 }
 
@@ -87,7 +90,7 @@ it('BRD-05 AK1: with a board restored just before its time should keep it with i
   const executed = await executeNextOrder(keeper, files, later);
   await signInAgain();
 
-  expect(result?.counts.boards).toBe(0);
+  expect(result?.counts['boards']).toBe(0);
   expect(executed).toBeNull();
   expect((await pictureOn(board, picture)).status).toBe(200);
 });

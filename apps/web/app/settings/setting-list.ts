@@ -1,5 +1,5 @@
+import { foldText } from '@zukumi/model';
 import {
-  foldText,
   settingKeys,
   settings,
   type Level,
@@ -7,13 +7,14 @@ import {
   type PreferencesPatch,
   type Section,
   type SettingKey,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import type { DeepReadonly } from 'vue';
 import { isWithin } from './level';
 
 export type SettingValues = DeepReadonly<Pick<Preferences, SettingKey>>;
 
-export const isShownOn = (key: SettingKey, level: Level) => isWithin(settings[key].level, level);
+export const isShownOn = (key: SettingKey, level: Level): boolean =>
+  isWithin(settings[key].level, level);
 
 export function settingsIn(section: Section): SettingKey[] {
   return settingKeys.filter((key) => settings[key].section === section);

@@ -1,0 +1,218 @@
+import type { Engine } from '@zukumi/engine';
+import { saveVisit } from '~/api/routes';
+import { openBoard } from '~/connection/open-board';
+import { isMac } from '~/keyboard/platform';
+import { useAskAgain } from '~/loading/use-ask-again';
+import { untilLoaded } from '~/loading/retry';
+import { showNotice } from '~/notice/notices';
+import { currentMe, refreshSessionEnd } from '~/session/session';
+import { templatesFrom, type ToolDefaults } from '~/toolbar/templates';
+import { Desk, type DeskOptions } from '../desk';
+import { linkedObject, openingOf } from '../opening';
+import type { Pictures } from '~/media/use-pictures';
+import type { CreateEngine, EngineLook, EngineRules } from '~/board/view/types';
+import type { BoardCore } from './core';
+
+export interface BoardConnectionPart {
+  readonly requiredDefaults: () => ToolDefaults;
+  readonly askAgainForParts: ReturnType<typeof useAskAgain>;
+  readonly sendPictureAgain: (picture: Parameters<Pictures['sendAgain']>[0]) => Promise<void>;
+  readonly applyLanguage: () => Promise<void>;
+  readonly reconnect: () => void;
+  readonly onVisibilityChange: () => void;
+}
+
+/** Goes on after an interruption. */
+export function useBoardConnection(core: BoardCore): BoardConnectionPart {
+  const { props } = core;
+
+  function reconnect(): void {
+    // After signing in again, the new session has an end of its own.
+    if (core.phase.ended.value === 'signed_out') void refreshSessionEnd();
+    core.desk?.session?.reconnect();
+  }
+
+  /** The person may have signed in again in the other window. */
+  function onVisibilityChange(): void {
+    // Whoever closes or reloads the page also hides it, and keeps the last characters.
+    if (document.visibilityState === 'hidden') core.writing.writing.save();
+    else if (core.phase.ended.value === 'signed_out') reconnect();
+  }
+
+  const askAgainForParts = useAskAgain();
+
+  async function sendPictureAgain(picture: Parameters<Pictures['sendAgain']>[0]): Promise<void> {
+    if (!(await core.contents.pictures.sendAgain(picture)))
+      showNotice({ text: core.tellers.text('picture.gone') });
+  }
+
+  /** The language and its patterns change together, or people would see different lines. */
+  async function applyLanguage(): Promise<void> {
+    const boardLanguage = props.board.language;
+    const { loadHyphenate } = await import('@zukumi/engine');
+    const hyphenate = await loadHyphenate(boardLanguage);
+    // Another language may have been chosen while the patterns were loading.
+    if (boardLanguage === props.board.language)
+      core.desk?.engine.update({ boardLanguage, hyphenate });
+  }
+
+  function requiredDefaults(): ToolDefaults {
+    if (core.habits.defaults.value === null) throw new Error('A board needs a signed-in person');
+    return core.habits.defaults.value;
+  }
+
+  return {
+    requiredDefaults,
+    askAgainForParts,
+    sendPictureAgain,
+    applyLanguage,
+    reconnect,
+    onVisibilityChange,
+  };
+}
+
+export interface BoardLookPart {
+  readonly engineLook: () => EngineLook;
+  readonly engineRules: () => EngineRules;
+}
+
+/** How the canvas looks and works from the start. */
+export function useBoardLook(core: BoardCore): BoardLookPart {
+  const { props } = core;
+
+  function engineLook(): EngineLook {
+    return {
+      load: (load) => untilLoaded(load, core.connection.askAgainForParts)(),
+      loadMedia: core.contents.pictures.load,
+      theme: core.tellers.colorMode.value === 'dark' ? 'dark' : 'light',
+      reducedMotion: core.habits.isMotionReduced.value,
+      laser: core.pointers.laserColor.value,
+      wheel: core.habits.wheel.value,
+      notePaper: core.habits.notePaper.value,
+      authors: core.authorship.shownAuthors.value,
+      figures: core.figures.figures.value,
+      mayProtect: core.habits.mayProtect.value,
+      ...core.toolbar.snapping.value,
+    };
+  }
+
+  function engineRules(): EngineRules {
+    return {
+      addKey: isMac ? 'meta' : 'control',
+      eraser: core.state.eraser.value,
+      asksAssignee: core.naming.assigningState.value === 'on',
+      isFixed: core.search.wouldBeRefused,
+      closedPads: core.pads.closed.value,
+      apart: core.objects.apart,
+      slide: props.slide,
+      readOnly: !core.phase.mayEdit.value,
+      boardLanguage: props.board.language,
+      hyphenate: null,
+      templates: templatesFrom(core.connection.requiredDefaults()),
+      labels: core.labels.labels.value,
+      newId: () => crypto.randomUUID(),
+    };
+  }
+
+  return { engineLook, engineRules };
+}
+
+export interface BoardOpeningPart {
+  readonly deskOptions: (element: HTMLElement, createEngine: CreateEngine) => DeskOptions;
+}
+
+/** Joins the canvas with its board. */
+export function useBoardOpening(core: BoardCore): BoardOpeningPart {
+  const { props } = core;
+
+  function deskOptions(element: HTMLElement, createEngine: CreateEngine): DeskOptions {
+    return {
+      createEngine: (handlers): Engine =>
+        createEngine({
+          host: element,
+          ...core.look.engineLook(),
+          ...core.look.engineRules(),
+          ...handlers,
+        }),
+      openSession: (events) =>
+        openBoard(
+          {
+            board: props.board.id,
+            person: currentMe.value?.person.id ?? '',
+            right: props.board.right,
+            clock: props.clock,
+            askAgain: core.contents.askAgain,
+          },
+          events,
+        ),
+      nameOf: core.tellers.personName,
+      linked: linkedObject(core.links.route.hash),
+      lastView: openingOf(props.board),
+      canvasSize: () => ({ width: element.clientWidth, height: element.clientHeight }),
+      // The next visit starts elsewhere if this fails, nothing else is lost.
+      saveView: (view) => {
+        const size = { width: element.clientWidth, height: element.clientHeight };
+        // A canvas that is not laid out has no size worth keeping.
+        const visited = size.width > 0 && size.height > 0 ? { ...view, size } : view;
+        void saveVisit(props.board.id, visited).catch(() => undefined);
+      },
+      listener: {
+        ...core.changeEvents.changeEvents(),
+        ...core.textEvents.textEvents(),
+        ...core.textEvents.personEvents(),
+        ...core.othersEvents.othersEvents(),
+      },
+    };
+  }
+
+  return { deskOptions };
+}
+
+export interface BoardStartPart {
+  readonly start: (element: HTMLElement) => Promise<void>;
+}
+
+/** Opens the board. */
+export function useBoardStart(core: BoardCore): BoardStartPart {
+  const { props, later } = core;
+  // It reports for the first time once there is a picture.
+  watch(core.state.engineState, later.loadSoon, { once: true });
+
+  async function start(element: HTMLElement): Promise<void> {
+    // The canvas measures text, which only is right once the typeface is there.
+    const [{ createEngine }] = await Promise.all([
+      import('@zukumi/engine'),
+      document.fonts.load('16px Figtree'),
+      document.fonts.load('italic 16px Figtree'),
+    ]);
+    // The page may have been left meanwhile, and then nobody would end what begins here.
+    if (core.elements.host.value !== element) return;
+    core.desk = new Desk(core.opening.deskOptions(element, createEngine));
+    core.desk.setQuiet(props.incognito !== null);
+    await core.desk.open();
+    if (core.elements.host.value !== element) return;
+    core.authorship.authors.notice(core.desk.session?.view.ids() ?? []);
+    core.links.forgetLink();
+    void core.contents.pictures.begin(core.desk);
+    core.desk.engine.setPins(props.pins);
+    core.desk.setObstacles(core.elements.obstacles.value);
+    core.desk.engine.setBadges(core.pads.badges.value);
+    core.desk.choosePointers(core.pointers.pointers.value);
+    await finishOpening(core.desk);
+  }
+
+  async function finishOpening(opened: Desk): Promise<void> {
+    const prepared = core.writing.writing.prepare(opened);
+    try {
+      await core.connection.applyLanguage();
+    } catch {
+      // Without the patterns the board stays of use. A missing text field is told about first.
+      void prepared.then(untilLoaded(core.connection.applyLanguage, core.contents.askAgain));
+    }
+    await prepared;
+    later.loadAhead();
+    void core.figures.prepareFigures();
+  }
+
+  return { start };
+}

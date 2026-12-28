@@ -2,8 +2,6 @@
 import { useLaterParts } from '~/loading/use-later-parts';
 import type { DropdownMenuItem } from '@nuxt/ui';
 
-/** A button with a menu, which only loads when somebody wants it. */
-defineOptions({ inheritAttrs: false });
 const {
   items,
   side = 'bottom',
@@ -13,8 +11,13 @@ const {
   side?: 'top' | 'bottom' | 'left' | 'right';
   align?: 'start' | 'center' | 'end';
 }>();
+/** A button with a menu, which only loads when somebody wants it. */
+defineOptions({ inheritAttrs: false });
 /** All others go to the menu. */
-const slots = defineSlots<Record<string, () => unknown>>();
+const slots = defineSlots<{
+  default?: () => unknown;
+  [name: string]: (() => unknown) | undefined;
+}>();
 const inMenu = computed(() => Object.keys(slots).filter((name) => name !== 'default'));
 
 const { rarePart } = useLaterParts();

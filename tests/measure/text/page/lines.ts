@@ -69,7 +69,8 @@ function locate(paragraph: HTMLElement, offset: number, side: 'before' | 'after'
   const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
   let start = 0;
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    const text = node as Text;
+    if (!(node instanceof Text)) continue;
+    const text = node;
     const end = start + text.length;
     if (offset < end || (offset === end && side === 'before')) return [text, offset - start];
     start = end;

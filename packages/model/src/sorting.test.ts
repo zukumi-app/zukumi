@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { type Id } from './base.ts';
-import { type ObjectOf } from './objects.ts';
+import type { Id } from './base.ts';
+import type { ObjectOf } from './objects.ts';
 import { labelNamesOf, uniqueLabels } from './label-names.ts';
 import { arrangeInColumns, dealEvenly, offeredSortKeys, type SortFacts } from './sorting.ts';
 import { noteObject, richText, testId } from './test-support/factories.ts';
@@ -11,8 +11,9 @@ const [first, second, third, fourth] = [testId(1), testId(2), testId(3), testId(
 const facts: SortFacts = { votes: new Map(), commonWords: new Set(), authorDisplay: 'always' };
 
 function note(id: Id, props: Partial<Record<string, unknown>> = {}, text = ''): Note {
-  const object = noteObject(id) as Note;
-  const field = object.texts.text;
+  const object = noteObject(id);
+  if (object.kind !== 'note') throw new Error('The factory has to make a note');
+  const field = object.texts['text'];
   if (field === undefined) throw new Error('A note has a text');
   return {
     ...object,
@@ -123,11 +124,13 @@ it('NOT-08 AK1: with the same label twice should keep the first way of writing i
 });
 
 it('NOT-12 AK1: with seven notes for three targets should deal them as evenly as possible', () => {
-  const notes = Array.from({ length: 7 }, (_, index) => testId(index));
+  const notes = Array.from({ length: 7 }, (_empty, index) => testId(index));
 
   const dealt = dealEvenly(notes, ['a', 'b', 'c'], (items) => [...items].reverse());
 
-  expect([...dealt.values()].map(({ length }) => length).toSorted()).toEqual([2, 2, 3]);
+  expect([...dealt.values()].map(({ length }) => length).toSorted((a, b) => a - b)).toEqual([
+    2, 2, 3,
+  ]);
   expect([...dealt.values()].flat().toSorted()).toEqual(notes);
   expect([...dealt.keys()]).toEqual(['a', 'b', 'c']);
 });

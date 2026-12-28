@@ -1,5 +1,5 @@
-import { type z } from 'zod';
-import { entryFieldPattern, idSchema } from '../base.ts';
+import type { z } from 'zod';
+import { idSchema } from '../base.ts';
 import { card } from './card.ts';
 import { connector } from './connector.ts';
 import { baseShape, turnableShape, type KindDefinition } from './definition.ts';
@@ -43,10 +43,15 @@ export const kinds = {
 } as const;
 
 export type ObjectKind = keyof typeof kinds;
+
 /** Kinds that people create. All others only come from the server. */
 export type CreatableKind = Exclude<ObjectKind, 'hidden_sheet'>;
+
+/** Written out, so that code for all kinds can also read them by name. */
+type WrittenOut<Props> = { [Name in keyof Props]: Props[Name] };
+
 export type PropsByKind = {
-  [K in ObjectKind]: z.infer<(typeof kinds)[K]['schema']>;
+  [K in ObjectKind]: WrittenOut<z.infer<(typeof kinds)[K]['schema']>>;
 };
 
 export const objectKinds = Object.keys(kinds).filter(isObjectKind);
@@ -66,19 +71,7 @@ export function kindDefinition<K extends ObjectKind>(kind: K): KindDefinition<Pr
   return definitions[kind];
 }
 
-const writableProperties = new Set(objectKinds.flatMap(writablePropertiesOf));
 const collections = new Set(objectKinds.flatMap((kind) => Object.keys(kinds[kind].collections)));
-const textFields = new Set<string>(objectKinds.flatMap((kind) => kinds[kind].textFields));
-
-/** Whether any kind lets a browser write the property. Also answers for objects that are gone. */
-export function isWritableProperty(name: string): boolean {
-  return writableProperties.has(name) || isEntry(name);
-}
-
-/** Whether any kind has the text field. */
-export function isTextField(name: string): boolean {
-  return textFields.has(name) || entryFieldPattern.test(name);
-}
 
 /** Whether the property is an entry of a collection some kind has. */
 export function isEntry(name: string): boolean {
@@ -101,9 +94,4 @@ export function propertyNames(kind: ObjectKind): string[] {
 export function ownPropertyNames(kind: ObjectKind): string[] {
   const common = { ...baseShape, ...turnableShape };
   return propertyNames(kind).filter((name) => !Object.hasOwn(common, name));
-}
-
-function writablePropertiesOf(kind: ObjectKind): string[] {
-  const reserved: readonly string[] = kinds[kind].serverProps;
-  return propertyNames(kind).filter((name) => !reserved.includes(name));
 }

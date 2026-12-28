@@ -114,6 +114,10 @@ const measurements: readonly Measurement[] = [
   },
 ];
 
+function verdictOn(missed: readonly string[]): string {
+  return missed.length === 0 ? 'met' : `MISSED: ${missed.join(', ')}`;
+}
+
 function tableOf(results: readonly Summary[], goal: Goal, hasWindow: boolean): string[] {
   const head = ['', 'frames', 'pictures', 'median', 'p95', 'most', 'apart p95', 'slow', 'goal'];
   const rows = results.map((result) => {
@@ -127,11 +131,7 @@ function tableOf(results: readonly Summary[], goal: Goal, hasWindow: boolean): s
       result.computingMost.toFixed(1),
       result.interval95.toFixed(1),
       `${(100 * result.slowShare).toFixed(1)} %`,
-      result.name === OPENING
-        ? 'none'
-        : missed.length === 0
-          ? 'met'
-          : `MISSED: ${missed.join(', ')}`,
+      result.name === OPENING ? 'none' : verdictOn(missed),
     ];
   });
   return [head, ...rows].map(([name = '', ...values]) =>
@@ -143,7 +143,9 @@ function rendererOf(page: Page): Promise<string> {
   return page.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl2');
     const names = gl?.getExtension('WEBGL_debug_renderer_info');
-    return names ? String(gl?.getParameter(names.UNMASKED_RENDERER_WEBGL)) : 'unknown';
+    return names !== null && names !== undefined
+      ? String(gl?.getParameter(names.UNMASKED_RENDERER_WEBGL))
+      : 'unknown';
   });
 }
 

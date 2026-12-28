@@ -7,6 +7,7 @@ import {
   type Point,
   type TurnedRect,
 } from '@zukumi/model';
+import type { Size } from '../geometry.ts';
 import { placeOfHandle, type Reshaping } from '../kinds/reshaping.ts';
 import { reconnect } from './connect.ts';
 import type { DraggedEdges, Guide } from '../snapping/snap.ts';
@@ -58,7 +59,7 @@ export function reshape(
   return continueWith(
     grip === 'turn'
       ? turning(press, start, object, before.box)
-      : resizing(press, start, object, grip, before),
+      : resizing(press, start, { object, handle: grip }, before),
   );
 }
 
@@ -66,8 +67,7 @@ export function reshape(
 function resizing(
   press: PointerInput,
   start: Point,
-  object: Id,
-  handle: Handle,
+  { object, handle }: { readonly object: Id; readonly handle: Handle },
   { box, limits, heights }: Reshaping & { readonly box: TurnedRect },
 ): Gesture {
   const at = placeOfHandle(box, handle);
@@ -103,17 +103,27 @@ function turning(press: PointerInput, start: Point, object: Id, box: TurnedRect)
   const angleOf = ({ x, y }: Point): number => Math.atan2(y - pivot.y, x - pivot.x);
   return following(press, 'turn', showing(object), (input, context) => {
     const way = angleOf(context.toBoard(input.at)) - angleOf(start);
-    const wanted = box.rotation + (way * 180) / Math.PI;
-    const rotation = input.shift ? stepAngle(wanted) : input.exact ? wanted : snapAngle(wanted);
+    const rotation = angleFor(box.rotation + (way * 180) / Math.PI, input);
     return { box: { ...box, rotation }, guides: [] };
   });
 }
 
+function angleFor(wanted: number, { shift, exact }: PointerInput): number {
+  if (shift) return stepAngle(wanted);
+  return exact ? wanted : snapAngle(wanted);
+}
+
 function edgesAt(handle: Handle): DraggedEdges {
-  return {
-    x: handle.includes('right') ? 1 : handle.includes('left') ? -1 : 0,
-    y: handle.includes('bottom') ? 1 : handle.includes('top') ? -1 : 0,
-  };
+  return { x: sideAt(handle, 'left', 'right'), y: sideAt(handle, 'top', 'bottom') };
+}
+
+function sideAt(
+  handle: Handle,
+  before: 'left' | 'top',
+  after: 'right' | 'bottom',
+): DraggedEdges['x'] {
+  if (handle.includes(after)) return 1;
+  return handle.includes(before) ? -1 : 0;
 }
 
 function nearest(values: readonly number[], to: number): number | null {
@@ -129,7 +139,7 @@ function scale(press: PointerInput, grip: Grip, context: ToolContext): Step {
   if (scalable === null || !isCorner(grip)) return finish();
   const { rect, least, most } = scalable;
   const box: TurnedRect = { ...rect, rotation: 0, turnsAround: 'center' };
-  const sizeAt = (factor: number) => ({
+  const sizeAt = (factor: number): Size => ({
     width: rect.width * factor,
     height: rect.height * factor,
   });

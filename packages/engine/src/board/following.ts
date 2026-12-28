@@ -1,12 +1,13 @@
 import type { BoardObject, CreateOperation, Id, Point, Side } from '@zukumi/model';
 import { followingPlace } from '../arrange/follow.ts';
+import { templateLike } from '../assembled.ts';
 import type { ObjectTemplate } from '../contract.ts';
-import { centerOf } from '../geometry.ts';
+import { centerOf, rounded } from '../geometry.ts';
 import { oppositeOf } from '../kinds/connecting.ts';
 import type { SceneView } from '../scene/open-scene.ts';
 import { takenPlaces } from '../scene/placement.ts';
-import type { SceneObject } from '../scene/scene.ts';
-import { createObject, rounded } from './commands.ts';
+import type { SceneObject } from '../scene/scene-object.ts';
+import { createObject } from './commands.ts';
 import { type ConnectorTemplate, endAt, saved } from './linking.ts';
 
 export interface Following {
@@ -20,8 +21,16 @@ export function followingObject(
   scene: SceneView,
   from: SceneObject,
   side: Side,
-  template: ConnectorTemplate,
-  { newId, orders }: { newId: () => Id; orders: readonly [string, string] },
+  {
+    template,
+    newId,
+    orders,
+  }: {
+    /** Of the connector between both. */
+    readonly template: ConnectorTemplate;
+    readonly newId: () => Id;
+    readonly orders: readonly [string, string];
+  },
 ): Following | null {
   const { object } = from;
   if (object.kind !== 'note' && object.kind !== 'shape') return null;
@@ -64,14 +73,10 @@ function connectedWith(scene: SceneView, id: Id): SceneObject[] {
   });
 }
 
-/** Place, layer, people and what ties an object to others do not go on to the next one. */
-const PERSONAL = new Set([
-  ...['x', 'y', 'order', 'parent', 'groups', 'locked', 'protected'],
-  ...['author', 'assignee'],
-]);
-
-export function lookOf({ kind, props }: BoardObject): ObjectTemplate {
-  const look = Object.entries(props).filter(([name]) => !PERSONAL.has(name));
-  // What is left are the properties of a template of this kind, which the compiler cannot see.
-  return { kind, props: Object.fromEntries(look) } as ObjectTemplate;
+/** The same look for another object, which nobody is in charge of yet. */
+export function lookOf(object: BoardObject): ObjectTemplate {
+  if (object.kind === 'hidden_sheet') throw new RangeError('Only the server creates this kind');
+  const look = templateLike(object);
+  if ('assignee' in look.props) delete look.props.assignee;
+  return look;
 }

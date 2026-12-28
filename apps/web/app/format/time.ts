@@ -28,9 +28,10 @@ export function pastTime(time: string, now: number, language: string): PastTime 
   return { type: 'relative', text: format.format(-amount, step.unit) };
 }
 
-export type PartOfDay = 'morning' | 'day' | 'evening';
+export type PartOfDay = 'morning' | 'day' | 'evening' | 'night';
 
 export function partOfDay(hour: number): PartOfDay {
-  if (hour >= 5 && hour < 11) return 'morning';
-  return hour >= 11 && hour < 18 ? 'day' : 'evening';
+  if (hour < 5 || hour >= 22) return 'night';
+  if (hour < 11) return 'morning';
+  return hour < 18 ? 'day' : 'evening';
 }

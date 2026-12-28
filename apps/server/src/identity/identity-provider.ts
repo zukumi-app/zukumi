@@ -8,5 +8,5 @@ export interface ExternalIdentity {
 /** One way to sign in. Accounts, sessions and rights do not know which one was used. */
 export interface IdentityProvider {
   /** `null` if the input proves no identity. */
-  identify(input: unknown): Promise<ExternalIdentity | null>;
+  identify: (input: unknown) => Promise<ExternalIdentity | null>;
 }

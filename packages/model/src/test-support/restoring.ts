@@ -1,15 +1,15 @@
 import { expect } from 'vitest';
-import { type Id } from '../base.ts';
+import type { Id } from '../base.ts';
 import { restoreOperations, type NewText } from '../copy.ts';
 import { kindDefinition } from '../kinds/index.ts';
-import { type BoardObject, type BoardState } from '../objects.ts';
+import type { BoardObject, BoardState } from '../objects.ts';
 import { referenceValue } from '../references.ts';
-import { applyServerChange } from '../server-change.ts';
+import { applyServerChange, type ServerChange } from '../server-change.ts';
 import { newTextField } from '../text/document.ts';
 import { testId } from './factories.ts';
 
 export const generation = testId(0x99);
-export const newText: NewText = (_object, _field, content) => newTextField(generation, content);
+export const newText: NewText = (_id, _field, content) => newTextField(generation, content);
 export const nothingHidden = { hidden: new Set<Id>(), newText };
 
 /** What people see of the objects, by id. */
@@ -28,7 +28,7 @@ export function restored(
   state: BoardState,
   version: readonly BoardObject[],
   options = nothingHidden,
-) {
+): ServerChange {
   const operations = restoreOperations(state, version, options);
   return applyServerChange(state, operations, { transaction: testId(0x101) });
 }

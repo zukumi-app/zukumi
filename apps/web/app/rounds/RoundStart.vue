@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import DialogFrame from '~/look/DialogFrame.vue';
-import type { Id, RoundPreview, RoundSettings } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { RoundPreview, RoundSettings } from '@zukumi/model/service';
 import { timerSuggestions } from '~/workshop/duration';
 import { useAttempt } from '~/workshop/use-attempt';
 import { previewRound } from './routes';
@@ -77,13 +78,16 @@ const warnings = computed(() =>
   preview.value === null ? [] : startWarnings({ names: names.value }, preview.value),
 );
 
+let lastAsked = 0;
+
 /** The warnings help to decide. Without them the round can start all the same. */
 watch(
   [settings, () => isOpenForAll, () => present],
   async () => {
-    const asked = settings.value;
-    const answer = await previewRound(board, asked).catch(() => null);
-    if (asked === settings.value) preview.value = answer;
+    const asked = ++lastAsked;
+    const answer = await previewRound(board, settings.value).catch(() => null);
+    // An older answer does not know who has come or may write since.
+    if (asked === lastAsked) preview.value = answer;
   },
   { immediate: true },
 );
@@ -157,9 +161,9 @@ async function begin(): Promise<void> {
 
 <style scoped>
 .warning {
-  background: var(--sr-color-signal-soft);
-  border-radius: var(--sr-rounded-sm);
-  color: var(--sr-color-on-signal-soft);
+  background: var(--zk-color-signal-soft);
+  border-radius: var(--zk-rounded-sm);
+  color: var(--zk-color-on-signal-soft);
   padding: 8px 12px;
 }
 </style>

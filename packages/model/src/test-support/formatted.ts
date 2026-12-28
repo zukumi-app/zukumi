@@ -1,6 +1,6 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { inkColors } from '../colors.ts';
-import { type Mark, type Paragraph, type ParagraphAttrs, type RichText } from '../rich-text.ts';
+import type { Mark, Paragraph, ParagraphAttrs, RichText } from '../rich-text.ts';
 
 const anyMarks = fc
   .record({
@@ -18,13 +18,13 @@ const anyMarks = fc
     ...(color === null ? [] : [{ type: 'color', attrs: { color } } as const]),
     ...(href === null ? [] : [{ type: 'link', attrs: { href } } as const]),
   ]);
-const anyList = fc.option(
+const anyList: fc.Arbitrary<ParagraphAttrs | undefined> = fc.option(
   fc.oneof(
     fc.record({ list: fc.constantFrom('bullet', 'number'), level: fc.nat(4) }),
     fc.record({ list: fc.constant('check'), level: fc.nat(4), checked: fc.boolean() }),
   ),
   { nil: undefined },
-) as fc.Arbitrary<ParagraphAttrs | undefined>;
+);
 /** Texts of up to six paragraphs with every kind of mark and list. */
 export const anyText = fc
   .array(
@@ -53,8 +53,6 @@ export const anyText = fc
 export function looksOf({ content }: RichText): unknown[] {
   return content.map(({ attrs, content: nodes = [] }) => [
     attrs,
-    nodes.flatMap(({ text, marks = [] }) =>
-      Array.from({ length: text.length }, (_, index) => [text[index], marks]),
-    ),
+    nodes.flatMap(({ text, marks = [] }) => text.split('').map((character) => [character, marks])),
   ]);
 }

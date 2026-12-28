@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Thread } from '@zukumi/model';
+import type { Thread } from '@zukumi/model/service';
 import { ApiError } from '../api/request';
 import * as routes from './routes';
 import { at, comment, jonas, mira, thread, words } from './test-support';
@@ -91,7 +91,7 @@ describe('loading and live messages', () => {
 describe('writing', () => {
   it('ZUS-07 AK1: with a first comment should show the new thread', async () => {
     const comments = await loaded();
-    server.startThread.mockImplementation(async (_board, { id }) => thread({ id }));
+    server.startThread.mockImplementation((_board, { id }) => Promise.resolve(thread({ id })));
 
     const id = await comments.start(anchor, words('Hello'));
 
@@ -109,6 +109,18 @@ describe('writing', () => {
     expect(second).toBe(first);
   });
 
+  it('with another reply sent in between should still use the same ids for the repeated one', async () => {
+    const comments = await loaded(thread(), thread({ id: 'other' }));
+    server.reply.mockRejectedValueOnce(new ApiError('offline')).mockResolvedValue(thread());
+    await comments.reply('thread', words('Hello')).catch(() => undefined);
+    await comments.reply('other', words('Bye'));
+
+    await comments.reply('thread', words('Hello'));
+
+    const [first, , third] = server.reply.mock.calls.map(([, , { id }]) => id);
+    expect(third).toBe(first);
+  });
+
   it('with the same words sent twice on purpose should save two comments', async () => {
     const comments = await loaded(thread());
     server.reply.mockResolvedValue(thread());
@@ -119,7 +131,9 @@ describe('writing', () => {
     const [first, second] = server.reply.mock.calls.map(([, , { id }]) => id);
     expect(second).not.toBe(first);
   });
+});
 
+describe('writing', () => {
   it('ZUS-07 AK3: with one of two comments deleted should keep the other', async () => {
     const comments = await loaded(
       thread({ comments: [comment(), comment({ id: 'answer', author: mira.id })] }),

@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Language } from '@zukumi/model';
 import { createWordSplitter, loadHyphenate } from './word-breaks.ts';
 
 /** The word with "-" at every good break and "|" at every joint. */
-async function marked(word: string, language: Language = 'de'): Promise<string> {
+async function marked(word: string, language = 'de'): Promise<string> {
   const split = createWordSplitter(language, await loadHyphenate(language));
   let start = 0;
   const good = split(word).filter(({ poor }) => !poor);
@@ -67,7 +66,7 @@ describe('word breaks', () => {
   });
 
   it('SPR-03 AK2, SPR-01 AK5: with a language without patterns should not separate words', async () => {
-    const further = 'nl' as Language;
+    const further = 'nl';
 
     const result = await marked('Verantwoordelijkheid', further);
 

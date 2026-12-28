@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { accountDeletion, type AccountRow } from '@zukumi/model';
+import { accountDeletion, type AccountRow } from '@zukumi/model/service';
 import { useMoment } from './use-moment';
 
 const { account } = defineProps<{

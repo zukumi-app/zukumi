@@ -1,4 +1,4 @@
-import type { OwnVotes } from '@zukumi/model';
+import type { OwnVotes } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { votesFor, withVote } from './own-votes';
 

@@ -11,6 +11,7 @@ import {
 import { expectAccessible } from '../fixtures.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { numberIn, textIn } from '../answers.ts';
 
 const recording = (page: Page): Locator =>
   page.getByRole('switch', { name: 'Record who creates and changes objects' });
@@ -18,7 +19,7 @@ const entry = (page: Page): Locator => page.getByRole('menuitem', { name: 'Info'
 
 async function turnOn(owner: BrowserContext, baseURL: string | undefined, board: string) {
   const details = await owner.request.get(`/api/boards/${board}`);
-  const { version } = (await details.json()) as { version: number };
+  const version = await numberIn(details, 'version');
   const response = await owner.request.patch(`/api/boards/${board}`, {
     data: { recordsChanges: true },
     headers: { origin: baseURL ?? '', 'if-match': `"${String(version)}"` },
@@ -178,7 +179,7 @@ if (needsServer) {
       headers: headers(),
     });
     expect(saved.status()).toBe(201);
-    const { id: template } = (await saved.json()) as { id: string };
+    const template = await textIn(saved, 'id');
     const board = await createBoard(mira, baseURL, 'Next time');
     await mira.request.post(`/api/boards/${board}/own-templates/${template}`, {
       headers: headers(),

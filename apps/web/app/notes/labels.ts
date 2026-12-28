@@ -1,5 +1,4 @@
 import {
-  compareNames,
   foldText,
   uniqueLabels,
   type BoardObject,
@@ -7,6 +6,7 @@ import {
   type Id,
   type Operation,
 } from '@zukumi/model';
+import { compareNames } from '@zukumi/model/service';
 import type { Note } from './column-plan';
 
 export const mostLabels = 10;
@@ -32,7 +32,10 @@ export function labelsOnBoard(view: DocumentView): string[] {
     }
   }
   const countOf = (label: string) => counts.get(foldText(label).folded) ?? 0;
-  return uniqueLabels(spelled).toSorted((a, b) => countOf(b) - countOf(a) || compareNames(a, b));
+  return uniqueLabels(spelled).toSorted((a, b) => {
+    const difference = countOf(b) - countOf(a);
+    return difference === 0 ? compareNames(a, b) : difference;
+  });
 }
 
 /** Suggestions for what has been typed, without those the notes already have. */

@@ -90,7 +90,7 @@ export const icons = {
   distributeY: 'M4 3.8h12M4 16.2h12M6.8 10h6.4',
   fourDots: 'M7 7h.01M13 7h.01M7 13h.01M13 13h.01',
   grid: 'M4 4h4.4v4.4H4zM11.6 4H16v4.4h-4.4zM4 11.6h4.4V16H4zM16 13.6v-2h-4.4V16H14',
-  group: 'M4 7V4h3M13 4h3v3M16 13v3h-3M7 16H4v-3M7.4 7.4h5.2v5.2H9.4',
+  group: 'M4 7V4h3M13 4h3v3M16 13v3h-3M7 16H4v-3M6.8 6.8h3.4v3.4H6.8zM10.2 10.2h3v3h-3z',
   ungroup: 'M4 8V4h4M12 16h4v-4M7.2 7.2h3M12.8 12.8h-3M4.4 15.6l3-3M12.6 7.4l3-3',
   objectsBottom: 'M3.5 16.2h13M7 12.8V4M13 12.8V8',
   objectsCenter: 'M10 3.5v13M5 7.2h10M7.2 12.8h5.6',

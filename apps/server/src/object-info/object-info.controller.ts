@@ -1,19 +1,24 @@
-import { Controller, Get, Inject, Param, UseGuards } from '@nestjs/common';
-import type { Id, ObjectInfo } from '@zukumi/model';
+import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
+import type { ObjectInfo } from '@zukumi/model/service';
 import { ProblemException } from '../http/problem.ts';
 import { idPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { AskingLimit } from './asking-limit.ts';
 import { ObjectInfos } from './object-info.ts';
+import { Inject } from '../inject.ts';
 
 @Controller('api/boards/:board/objects/:object/info')
 @UseGuards(SessionGuard)
 export class ObjectInfoController {
-  constructor(
-    @Inject(ObjectInfos) private readonly infos: ObjectInfos,
-    @Inject(AskingLimit) private readonly limit: AskingLimit,
-  ) {}
+  private readonly infos: ObjectInfos;
+  private readonly limit: AskingLimit;
+
+  constructor(@Inject(ObjectInfos) infos: ObjectInfos, @Inject(AskingLimit) limit: AskingLimit) {
+    this.infos = infos;
+    this.limit = limit;
+  }
 
   @Get()
   async of(

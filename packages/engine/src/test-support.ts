@@ -1,16 +1,21 @@
 import {
   emptyTextField,
   kinds,
+  type AnyObjectOf,
   type BoardObject,
   type DocumentView,
   type Id,
   type ObjectKind,
+  type PropsByKind,
   type RichText,
+  type TextField,
 } from '@zukumi/model';
+import { exampleObject, objectFromParts } from '@zukumi/model/testing';
 import type { SizeOf } from './kinds/kind-view.ts';
 import { provideLaterParts } from './later/index.ts';
 import * as laterParts from './later/parts.ts';
 import { graphemes } from './text/characters.ts';
+import type { FlatCanvas, Pencil } from './render/pencil.ts';
 import type { TextMeasure } from './text/index.ts';
 
 // Only tests about loading go without them.
@@ -24,7 +29,7 @@ export const testMeasure: TextMeasure = {
   width: halfAsWideAsHigh,
   advance: halfAsWideAsHigh,
   snap: (distance) => distance,
-  baseline: (_fontSize, lineHeight) => lineHeight * 0.75,
+  baseline: (...[, lineHeight]) => lineHeight * 0.75,
   hasWholeBaselines: true,
   fontScale: 1,
 };
@@ -50,23 +55,76 @@ export function richText(text: string): RichText {
 export function testObject<K extends ObjectKind>(
   id: Id,
   kind: K,
-  props: Partial<Extract<BoardObject, { kind: K }>['props']> = {},
+  props: Partial<PropsByKind[K]> = {},
   text = '',
-): BoardObject {
-  // Kind and properties belong together, which the compiler cannot follow through the defaults.
-  return {
-    id,
-    kind,
-    props: { x: 0, y: 0, order: 'V00000', ...kinds[kind].defaults(), ...props },
-    texts: Object.fromEntries(
-      kinds[kind].textFields.map((field) => [
-        field,
-        { ...emptyTextField(id), content: richText(field === 'text' ? text : '') },
-      ]),
-    ),
-    createdSeq: 1,
-    changedSeqs: {},
-  } as unknown as BoardObject;
+): AnyObjectOf<K> {
+  return exampleObject(kind, id, props, textsFor(id, kind, text));
+}
+
+/** The same with properties that a test puts together, so that their type does not say what they are. */
+export function looseObject(id: Id, kind: ObjectKind, props: object, text = ''): BoardObject {
+  return objectFromParts(kind, id, props, textsFor(id, kind, text));
+}
+
+function textsFor(id: Id, kind: ObjectKind, text: string): Record<string, TextField> {
+  return Object.fromEntries(
+    kinds[kind].textFields.map((field) => [
+      field,
+      { ...emptyTextField(id), content: richText(field === 'text' ? text : '') },
+    ]),
+  );
+}
+
+export { changedObject } from './assembled.ts';
+
+/** One property of something a change has saved, whose type nobody knows. */
+export function valueIn(whole: unknown, name: string): unknown {
+  return typeof whole === 'object' && whole !== null ? Reflect.get(whole, name) : undefined;
+}
+
+const quiet = (): void => undefined;
+
+/** Draws nothing, and answers as an empty canvas does. */
+export const quietPencil: Pencil = {
+  ...{ fillStyle: '', strokeStyle: '', globalAlpha: 1, globalCompositeOperation: 'source-over' },
+  ...{ lineCap: 'butt', lineDashOffset: 0, lineJoin: 'miter', lineWidth: 1 },
+  ...{ direction: 'ltr', font: '', fontKerning: 'auto', textBaseline: 'alphabetic' },
+  ...{ textRendering: 'auto', imageSmoothingQuality: 'low' },
+  ...{
+    clearRect: quiet,
+    beginPath: quiet,
+    clip: quiet,
+    fill: quiet,
+    fillRect: quiet,
+    fillText: quiet,
+  },
+  ...{ putImageData: quiet, rect: quiet, restore: quiet, rotate: quiet, save: quiet },
+  ...{ scale: quiet, setLineDash: quiet, setTransform: quiet, stroke: quiet },
+  ...{ transform: quiet, translate: quiet, drawImage: quiet },
+  createImageData: emptyImage,
+  createLinearGradient: () => ({ addColorStop: quiet }),
+  getTransform: () => ({ a: 1, e: 0, f: 0 }),
+  measureText: () => ({
+    ...{ actualBoundingBoxAscent: 0, actualBoundingBoxDescent: 0 },
+    ...{ actualBoundingBoxLeft: 0, actualBoundingBoxRight: 0, width: 0 },
+  }),
+};
+
+function emptyImage(size: number | ImageData, rows?: number): ImageData {
+  const { width, height } = typeof size === 'number' ? { width: size, height: rows ?? 0 } : size;
+  const data = new Uint8ClampedArray(4 * width * height);
+  return { colorSpace: 'srgb', data, height, width };
+}
+
+/** A canvas without a page around it. */
+/** For drawings that need no canvas of their own. */
+export function noCanvas(): never {
+  throw new Error('There is no page to create a canvas on.');
+}
+
+export function createSheet(): FlatCanvas {
+  const pencil = { ...quietPencil };
+  return { width: 0, height: 0, getContext: () => pencil };
 }
 
 /** A document that a test can change directly. */

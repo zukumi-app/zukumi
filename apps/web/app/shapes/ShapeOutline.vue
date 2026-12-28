@@ -2,7 +2,7 @@
 import type { ShapeVariant } from '@zukumi/model';
 import { iconOutline } from './outline';
 
-const { variant, isLarge = false } = defineProps<{ variant: ShapeVariant; isLarge?: boolean }>();
+const { variant, isLarge } = defineProps<{ variant: ShapeVariant; isLarge?: boolean }>();
 </script>
 
 <template>

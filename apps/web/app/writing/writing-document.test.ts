@@ -28,18 +28,26 @@ function merge(field: TextField, update: string): TextField {
 /** Types at the end of the first paragraph, as the editor does it. */
 function type(document: WritingDocument, text: string): void {
   document.fragment.doc?.transact(() => {
-    const paragraph = document.fragment.get(0) as Y.XmlElement;
+    const paragraph = document.fragment.get(0);
+    if (!(paragraph instanceof Y.XmlElement)) throw new Error('The text has no paragraph');
     const node = paragraph.get(0);
     if (node instanceof Y.XmlText) node.insert(node.length, text);
     else paragraph.insert(0, [new Y.XmlText(text)]);
   }, typing);
 }
 
-const textOf = (document: WritingDocument) => plainText(document.content);
+function firstText({ fragment }: WritingDocument): Y.XmlText {
+  const paragraph = fragment.get(0);
+  const text = paragraph instanceof Y.XmlElement ? paragraph.get(0) : undefined;
+  if (!(text instanceof Y.XmlText)) throw new Error('Nothing is written yet');
+  return text;
+}
+
+const textOf = (document: WritingDocument): string => plainText(document.content);
 
 it('with typing should hand over everything since the last time as one update', () => {
   const before = fieldWith('Lend');
-  const onChange = vi.fn();
+  const onChange = vi.fn<() => void>();
   const document = new WritingDocument(place, before, 'phase', onChange);
   type(document, ' a');
   type(document, ' ladder');
@@ -170,7 +178,7 @@ it('ZFL-13 AK2: with undo of the first characters should keep what others have w
 it('ZFL-13 AK2: with a deletion taken back in the field and again on the board should keep the text', () => {
   const field = fieldWith('ax');
   const document = new WritingDocument(place, field, 'phase', () => undefined);
-  const text = (document.fragment.get(0) as Y.XmlElement).get(0) as Y.XmlText;
+  const text = firstText(document);
   document.fragment.doc?.transact(() => {
     text.delete(1, 1);
   }, typing);
@@ -184,7 +192,7 @@ it('ZFL-13 AK2: with a deletion taken back in the field and again on the board s
 it('ZFL-13 AK2: with text taken back and repeated in the field should still take all of it back on the board', () => {
   const field = fieldWith('ax');
   const document = new WritingDocument(place, field, 'phase', () => undefined);
-  const text = (document.fragment.get(0) as Y.XmlElement).get(0) as Y.XmlText;
+  const text = firstText(document);
   document.fragment.doc?.transact(() => {
     text.insert(2, 'yz');
   }, typing);

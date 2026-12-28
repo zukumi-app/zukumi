@@ -20,7 +20,7 @@ const grid = {
 it.each([24, 44])(
   'OBJ-08 AK4: with %i px targets should centre both beyond the connection points',
   (size) => {
-    const buttons = placeLineButtons(bounds, grid, size, canvas, [], null);
+    const buttons = placeLineButtons(bounds, grid, { size, canvas, obstacles: [] }, null);
 
     expect(buttons).toHaveLength(2);
     const [row, column] = buttons;
@@ -36,15 +36,20 @@ it.each([
   ['columns', { x: 295, y: 118 }, 'd', 290, 120],
 ] as const)(
   'OBJ-08 AK4: with the pointer between %s should follow the measured divider at half zoom',
-  (line, point, after, x, y) => {
-    const buttons = placeLineButtons(bounds, grid, 24, canvas, [], point);
+  (...[line, point, after, x, y]) => {
+    const buttons = placeLineButtons(bounds, grid, { size: 24, canvas, obstacles: [] }, point);
 
     expect(buttons[2]).toMatchObject({ line, after, x: x - 12, y: y - 12 });
   },
 );
 
 it('OBJ-08 AK4: with a finger near the middle should leave the left connection point free', () => {
-  const buttons = placeLineButtons(bounds, grid, 44, canvas, [], { x: 203, y: 170 });
+  const buttons = placeLineButtons(
+    bounds,
+    grid,
+    { size: 44, canvas, obstacles: [] },
+    { x: 203, y: 170 },
+  );
 
   expect(buttons[2]?.x).toBeGreaterThanOrEqual(180 + 22);
 });
@@ -56,14 +61,16 @@ it.each([
 ])(
   'OBJ-08 AK4: with the pointer at %o away from inner edge divisions should offer only the ends',
   (point) => {
-    expect(placeLineButtons(bounds, grid, 24, canvas, [], point)).toHaveLength(2);
+    expect(placeLineButtons(bounds, grid, { size: 24, canvas, obstacles: [] }, point)).toHaveLength(
+      2,
+    );
   },
 );
 
 it('OBJ-08 AK4: with a toolbar right below should move closer, beside the connection point', () => {
   const toolbar = { x: 100, y: 314, width: 600, height: 60 };
 
-  const [row] = placeLineButtons(bounds, grid, 24, canvas, [toolbar], null);
+  const [row] = placeLineButtons(bounds, grid, { size: 24, canvas, obstacles: [toolbar] }, null);
 
   expect(row).toMatchObject({ line: 'rows', y: 278 });
   expect(row?.x).toBeGreaterThanOrEqual(350 + 20);
@@ -72,19 +79,33 @@ it('OBJ-08 AK4: with a toolbar right below should move closer, beside the connec
 it('OBJ-08 AK4: with a bar below and no room on the right should omit covered buttons', () => {
   const bar = { x: 150, y: 280, width: 400, height: 48 };
 
-  expect(placeLineButtons(bounds, grid, 24, { ...canvas, width: 525 }, [bar], null)).toEqual([]);
+  expect(
+    placeLineButtons(
+      bounds,
+      grid,
+      { size: 24, canvas: { ...canvas, width: 525 }, obstacles: [bar] },
+      null,
+    ),
+  ).toEqual([]);
 });
 
 it('OBJ-08 AK4: with a tiny table should hide every button', () => {
   const tiny = { ...bounds, height: 20 };
 
-  expect(placeLineButtons(tiny, grid, 24, canvas, [], { x: 200, y: 126 })).toEqual([]);
+  expect(
+    placeLineButtons(tiny, grid, { size: 24, canvas, obstacles: [] }, { x: 200, y: 126 }),
+  ).toEqual([]);
 });
 
 it('OBJ-13 AK4: with rows alone should offer nothing for columns', () => {
   const lanes = { ...grid, columns: [] };
 
-  const buttons = placeLineButtons(bounds, lanes, 24, canvas, [], { x: 290, y: 118 });
+  const buttons = placeLineButtons(
+    bounds,
+    lanes,
+    { size: 24, canvas, obstacles: [] },
+    { x: 290, y: 118 },
+  );
 
   expect(buttons).toMatchObject([{ line: 'rows', after: 'c', append: true }]);
 });

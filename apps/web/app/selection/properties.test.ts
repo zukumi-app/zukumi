@@ -1,14 +1,13 @@
 import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
+import { ofKind, sharedValue } from './properties';
 import {
   changeObjects,
   commonKind,
   noteScaleOf,
-  ofKind,
-  sharedValue,
   sizeStepOf,
   sizeSteps,
-} from './properties';
+} from './changing-properties';
 
 const straw = boardObject('note', { color: 'straw' }, { id: 'a' });
 const mint = boardObject('note', { color: 'mint' }, { id: 'b' });

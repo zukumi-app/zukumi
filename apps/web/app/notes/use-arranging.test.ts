@@ -1,18 +1,16 @@
-import type { BoardObject, Id, ObjectOf, Rect } from '@zukumi/model';
+import type { BoardObject, Id, Rect } from '@zukumi/model';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
-import { boardObject } from '../board/test-support';
 import { newId } from '../connection/test-support';
 import type { ArrangingBoard } from './arranging';
-import type { Note } from './column-plan';
+import { objectOf } from './test-support';
 import { useArranging } from './use-arranging';
 
 const home = { center: { x: 0, y: 0 }, zoom: 1 };
 const faraway = { center: { x: 5000, y: 0 }, zoom: 0.5 };
 
-const note = () => boardObject('note', {}, { id: newId(), text: 'Ladder' }) as Note;
-const frame = () =>
-  boardObject('frame', { x: 1000, y: 0, width: 800, height: 600 }, { id: newId() });
+const note = () => objectOf('note', {}, { id: newId(), text: 'Ladder' });
+const frame = () => objectOf('frame', { x: 1000, y: 0, width: 800, height: 600 }, { id: newId() });
 
 let objects: Map<Id, BoardObject>;
 const perform = vi.fn<ArrangingBoard['perform']>();
@@ -24,7 +22,7 @@ beforeEach(() => {
   vi.resetAllMocks();
 });
 
-function open(all: BoardObject[], mayEdit = true) {
+function open(all: BoardObject[], mayEdit = true): ReturnType<typeof useArranging> {
   objects = new Map(all.map((object) => [object.id, object]));
   const camera = {
     view: home,
@@ -117,7 +115,7 @@ it('NOT-12 AK1: with notes dealt to a frame should show them inside it', async (
   const { open: start, showDeal } = open([first, second, target]);
   start('deal');
 
-  showDeal(new Map([[target as ObjectOf<'frame'>, [first.id, second.id]]]));
+  showDeal(new Map([[target, [first.id, second.id]]]));
   await vi.dynamicImportSettled();
 
   const parents = shown().map(({ props }) => props.parent);

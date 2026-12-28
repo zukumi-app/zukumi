@@ -59,10 +59,17 @@ async function pictureOf(page: Page): Promise<string> {
 
 function compare(
   page: Page,
-  written: string,
-  drawn: string,
-  lines: Line[],
-  ratio: number,
+  {
+    written,
+    drawn,
+    lines,
+    ratio,
+  }: {
+    readonly written: string;
+    readonly drawn: string;
+    readonly lines: Line[];
+    readonly ratio: number;
+  },
 ): Promise<Difference> {
   return page.evaluate(
     async ([before, after, areas, scale]) => {
@@ -75,7 +82,7 @@ function compare(
           bottom: bottom * scale,
         };
         const [x, y] = (['x', 'y'] as const).map((axis) =>
-          Math.abs(tested.shiftBetween(first, second, area, axis, 4)),
+          Math.abs(tested.shiftBetween(first, second, { area, axis, reach: 4 })),
         );
         const ink = tested.inkWithin(second, area) / tested.inkWithin(first, area);
         return { shift: Math.max(x ?? 0, y ?? 0) / scale, ink: Math.abs(ink - 1) };
@@ -119,7 +126,7 @@ if (needsServer) {
       // The canvas draws the text sharply a moment after the field has gone.
       await expect(async () => {
         const drawn = await pictureOf(page);
-        const { shift, ink } = await compare(comparison, written, drawn, lines, ratio);
+        const { shift, ink } = await compare(comparison, { written, drawn, lines, ratio });
         expect(shift).toBeLessThanOrEqual(largestShift);
         expect(ink).toBeLessThanOrEqual(largestInkDeviation);
       }).toPass({ timeout: 5_000 });

@@ -1,18 +1,8 @@
 import { EditorState, TextSelection } from 'prosemirror-state';
-import type { EditorView } from 'prosemirror-view';
 import { expect, it } from 'vitest';
 import { docFrom, plainContent } from './editor-schema';
-import {
-  caretStep,
-  edgeKey,
-  isUndo,
-  joinLines,
-  lookKey,
-  marksAll,
-  plainEdgeKey,
-  startsWriting,
-  writingKey,
-} from './writing-keys';
+import { caretStep, lookKey, marksAll, plainEdgeKey, writingKey } from './writing-keys';
+import { edgeKey, isUndo, joinLines, startsWriting } from './written-keys';
 
 function press(key: string, change: Partial<KeyboardEvent> = {}, altGraph = false) {
   return {
@@ -142,8 +132,8 @@ it.each([
 });
 
 /** The browser says whether the caret stands in the outermost line on the screen. */
-function viewAt(state: EditorState, isAtEdge = true): EditorView {
-  return { state, endOfTextblock: () => isAtEdge } as unknown as EditorView;
+function viewAt(state: EditorState, isAtEdge = true): Parameters<typeof edgeKey>[1] {
+  return { state, endOfTextblock: () => isAtEdge };
 }
 
 it.each([
@@ -180,7 +170,12 @@ it.each([
 ])('OBJ-01 AK4: with %s should know what the caret does', (_name, key, expected) => {
   const step = caretStep(key);
 
-  const words = [step?.alter, step?.direction, step?.granularity, step?.erases && 'erases'];
+  const words = [
+    step?.alter,
+    step?.direction,
+    step?.granularity,
+    step?.erases === true ? 'erases' : step?.erases,
+  ];
   expect(words.filter(Boolean).join(' ')).toBe(expected);
 });
 
@@ -198,16 +193,16 @@ it('with a letter should leave the caret alone', () => {
 });
 
 it.each([
-  ['down at the only line', 'ArrowDown', 'One', 1, 'down'],
-  ['down with another line below', 'ArrowDown', 'One\nTwo', 1, null],
-  ['up with another line above', 'ArrowUp', 'One\nTwo', 5, null],
-  ['right behind the last character', 'ArrowRight', 'One', 3, 'right'],
-  ['right before it', 'ArrowRight', 'One', 2, null],
-  ['left before the first character', 'ArrowLeft', 'One', 0, 'left'],
+  ['down at the only line', 'ArrowDown', { value: 'One', at: 1 }, 'down'],
+  ['down with another line below', 'ArrowDown', { value: 'One\nTwo', at: 1 }, null],
+  ['up with another line above', 'ArrowUp', { value: 'One\nTwo', at: 5 }, null],
+  ['right behind the last character', 'ArrowRight', { value: 'One', at: 3 }, 'right'],
+  ['right before it', 'ArrowRight', { value: 'One', at: 2 }, null],
+  ['left before the first character', 'ArrowLeft', { value: 'One', at: 0 }, 'left'],
 ])(
   'OBJ-08: with an arrow %s should know the edge of a plain field',
-  (_case, key, value, at, edge) => {
-    const field = { value, selectionStart: at, selectionEnd: at } as HTMLTextAreaElement;
+  (_case, key, { value, at }, edge) => {
+    const field = { value, selectionStart: at, selectionEnd: at };
 
     expect(plainEdgeKey(press(key), field)).toBe(edge);
   },

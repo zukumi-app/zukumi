@@ -1,18 +1,20 @@
 import {
   PROTOCOL_VERSION,
+  idSchema,
   serverMessageSchema,
   type ClientMessage,
   type Id,
   type ServerMessage,
-  type Stand,
 } from '@zukumi/model';
 import { WebSocket } from 'ws';
+import { z } from 'zod';
 import type { Client } from './client.ts';
 
 type MessageType = ServerMessage['type'];
 export type MessageOf<T extends MessageType> = Extract<ServerMessage, { type: T }>;
 
 const usualPatienceMs = 10_000;
+const standSchema = z.object({ epoch: idSchema, seq: z.number() });
 
 export interface OpenOptions {
   /** `null` sends no header. */
@@ -27,7 +29,11 @@ export class LiveConnection {
   readonly closed: Promise<number>;
   private readonly watchers = new Set<() => void>();
 
-  private constructor(readonly socket: WebSocket) {
+  readonly socket: WebSocket;
+
+  private constructor(socket: WebSocket) {
+    this.socket = socket;
+
     this.closed = new Promise((resolve) => {
       socket.on('close', resolve);
     });
@@ -55,7 +61,7 @@ export class LiveConnection {
       socket.on('open', () => {
         resolve(connection);
       });
-      socket.on('unexpected-response', (_request, response) => {
+      socket.on('unexpected-response', (...[, response]) => {
         socket.terminate();
         const seconds = response.headers['retry-after'];
         const pause = seconds === undefined ? '' : ` for ${seconds} s`;
@@ -68,8 +74,8 @@ export class LiveConnection {
   static async join(client: Client, board: Id): Promise<LiveConnection> {
     const connection = await LiveConnection.open(client, board);
     const { body } = await client.request('GET', `/api/boards/${board}/document`);
-    const { epoch, seq } = body as Stand;
-    connection.send({ type: 'hello', protocol: PROTOCOL_VERSION, stand: { epoch, seq } });
+    const stand = standSchema.parse(body);
+    connection.send({ type: 'hello', protocol: PROTOCOL_VERSION, stand });
     await connection.next('catch_up');
     return connection;
   }

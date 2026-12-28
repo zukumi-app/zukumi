@@ -45,7 +45,10 @@ const rest = computed(() => ({
 function placeOf(sides: readonly CutSide[]): Record<string, string> {
   const across = sides.find((side) => side === 'left' || side === 'right');
   const down = sides.find((side) => side === 'top' || side === 'bottom');
-  return { [across ?? 'left']: across ? '0' : '50%', [down ?? 'top']: down ? '0' : '50%' };
+  return {
+    [across ?? 'left']: across === undefined ? '50%' : '0',
+    [down ?? 'top']: down === undefined ? '50%' : '0',
+  };
 }
 
 function drag(sides: readonly CutSide[], event: PointerEvent): void {
@@ -118,9 +121,9 @@ function save(): void {
 <style scoped>
 .rest {
   /* Covers what is cut off, wherever the sides are. */
-  box-shadow: 0 0 0 100vmax var(--sr-color-scrim);
+  box-shadow: 0 0 0 100vmax var(--zk-color-scrim);
   clip-path: none;
-  outline: 2px solid var(--sr-color-selection);
+  outline: 2px solid var(--zk-color-selection);
 }
 
 [aria-hidden] {
@@ -137,9 +140,9 @@ function save(): void {
 
 .grip::after {
   position: absolute;
-  border: 2px solid var(--sr-color-selection);
-  border-radius: var(--sr-rounded-note);
-  background: var(--sr-color-raised);
+  border: 2px solid var(--zk-color-selection);
+  border-radius: var(--zk-rounded-note);
+  background: var(--zk-color-raised);
   content: '';
   inset: 6px;
 }

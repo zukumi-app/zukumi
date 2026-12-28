@@ -1,17 +1,27 @@
 import { expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
-import { type Id, type Seq } from './base.ts';
-import { ownPropertyNames } from './kinds/index.ts';
-import { objectIdOf, type EntryOperation, type Overruled } from './operations.ts';
+import { applyEntryTo } from './apply.ts';
+import type { Id } from './base.ts';
+import type { SettledTransaction } from './client/outcome.ts';
+import type { BoardObject } from './objects.ts';
+import {
+  objectIdOf,
+  type AcceptedResult,
+  type Entry,
+  type EntryOperation,
+  type Overruled,
+} from './operations.ts';
+import { targetsOf } from './references.ts';
 import { plainText } from './rich-text.ts';
-import { type Tab } from './test-support/tab.ts';
-import { byId, holds, visibleObjects, type World } from './test-support/world.ts';
-import { type BoardSimulation } from './testing.ts';
+import { lastRestoration, replacements } from './test-support/replacements.ts';
+import type { Tab } from './test-support/tab.ts';
+import { byId, holds, visibleObjects } from './test-support/world.ts';
+import type { BoardSimulation } from './testing.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
 
-it('ZUS-01 AK3: with lost, late and repeated messages should show everyone the saved board', () => {
-  holds(({ board, tabs }) => {
+it('ZUS-01 AK3: with lost, late and repeated messages should show everyone the saved board', async () => {
+  await holds(({ board, tabs }) => {
     const saved = byId(board.document().objects);
     for (const each of tabs) {
       expect(each.client.stand).toEqual({ epoch: board.state.epoch, seq: board.state.seq });
@@ -21,8 +31,8 @@ it('ZUS-01 AK3: with lost, late and repeated messages should show everyone the s
   });
 });
 
-it('ZUS-04 AK3: with repeated transactions should save each of them at most once', () => {
-  holds(({ board, tabs }) => {
+it('ZUS-04 AK3: with repeated transactions should save each of them at most once', async () => {
+  await holds(({ board, tabs }) => {
     const saved = board.entries.map((entry) => entry.transaction);
     expect(new Set(saved).size).toBe(saved.length);
     const submitted = new Set(tabs.flatMap((each) => [...each.submitted.keys()]));
@@ -30,8 +40,8 @@ it('ZUS-04 AK3: with repeated transactions should save each of them at most once
   });
 });
 
-it('ZUS-05 AK1: with any course of events should report the result of every transaction once', () => {
-  holds(({ board, tabs }) => {
+it('ZUS-05 AK1: with any course of events should report the result of every transaction once', async () => {
+  await holds(({ board, tabs }) => {
     for (const { settled, submitted } of tabs) {
       expect(settled.map(({ transaction }) => transaction.id).sort()).toEqual(
         [...submitted.keys()].sort(),
@@ -45,67 +55,175 @@ it('ZUS-05 AK1: with any course of events should report the result of every tran
   });
 });
 
-it('ZUS-04 AK4: with an overruled property should find the newer write of another tab', () => {
-  holds(({ board, tabs }) => {
-    for (const { settled, submitted, undone, redone } of tabs) {
-      const foreign = board.entries.filter((entry) => !submitted.has(entry.transaction));
-      const earlier: Overruled[] = [];
-      for (const { transaction, result } of settled) {
-        if (result.status === 'rejected') {
-          for (const { object } of transaction.operations)
-            earlier.push({ object, cause: 'changed' });
-          continue;
-        }
-        const isReverting = undone.has(transaction.id) || redone.has(transaction.id);
-        for (const part of result.overruled) {
-          if (part.cause !== 'changed') continue;
-          const hasNewer = foreign.some((entry) => entry.seq < result.seq && writes(entry, part));
-          // Undo only applies on top of the own change it takes back. If that one was refused, undo
-          // has nothing to do and is overruled as well, although nobody has written a newer value.
-          // The same goes for converting back an object that never became another kind.
-          const isTakingBack = isReverting || part.props?.includes('kind') === true;
-          const hadNoEffect = isTakingBack && earlier.some((each) => overlaps(each, part));
-          // The own deletion has detached a reference that someone else had just made.
-          const isDetached = board.entries.some(
-            (entry) =>
-              entry.seq < result.seq &&
-              submitted.has(entry.transaction) &&
-              entry.operations.some(({ op }) => op === 'delete') &&
-              writes(entry, part),
-          );
-          expect(hasNewer || hadNoEffect || isDetached).toBe(true);
-        }
-        earlier.push(...result.overruled);
+it('ZUS-04 AK4: with an overruled property should find the newer write of another tab', async () => {
+  await holds(({ board, tabs }) => {
+    for (const tab of tabs) {
+      const { settled, submitted } = tab;
+      const course: Course = {
+        entries: board.entries,
+        foreign: board.entries.filter((entry) => !submitted.has(entry.transaction)),
+        ownDeletions: board.entries.filter(
+          (entry) =>
+            submitted.has(entry.transaction) && entry.operations.some(({ op }) => op === 'delete'),
+        ),
+        earlier: [],
+      };
+      for (const each of settled) {
+        expectReasons(each, tab, course);
+        course.earlier.push(...lostParts(each));
       }
     }
   });
 });
 
+/** What may be the reason that a transaction of a tab was overruled. */
+interface Course {
+  readonly entries: readonly Entry[];
+  readonly foreign: readonly Entry[];
+  readonly ownDeletions: readonly Entry[];
+  /** What the tab has lost before. */
+  readonly earlier: Overruled[];
+}
+
+function expectReasons(
+  { transaction, result }: SettledTransaction,
+  { undone, redone }: Pick<Tab, 'undone' | 'redone'>,
+  { entries, foreign, ownDeletions, earlier }: Course,
+): void {
+  if (result.status === 'rejected') return;
+  const isReverting = undone.has(transaction.id) || redone.has(transaction.id);
+  for (const part of result.overruled.filter(({ cause }) => cause === 'changed')) {
+    const isBefore = (entry: Entry): boolean => entry.seq < result.seq && writes(entry, part);
+    const hasNewer = foreign.some(isBefore);
+    // Undo only applies on top of the own change it takes back. If that one was refused, undo
+    // has nothing to do and is overruled as well, although nobody has written a newer value.
+    // The same goes for converting back an object that never became another kind.
+    const isTakingBack = isReverting || part.props?.includes('kind') === true;
+    const hadNoEffect = isTakingBack && earlier.some((each) => overlaps(each, part));
+    // The own deletion has detached a reference that someone else had just made.
+    const isDetached = ownDeletions.some(isBefore);
+    // An object that others have worked on or attached something to is not deleted, and then
+    // nothing lets go of it either.
+    const isExplained =
+      hasNewer || hadNoEffect || isDetached || isHeld(part, result, { entries, foreign });
+    expect(isExplained).toBe(true);
+  }
+}
+
+function lostParts({ transaction, result }: SettledTransaction): Overruled[] {
+  if (result.status !== 'rejected') return result.overruled;
+  return transaction.operations.map(({ object }) => ({ object, cause: 'changed' }));
+}
+
 function overlaps(a: Overruled, b: Overruled): boolean {
   if (a.object !== b.object) return false;
-  return a.props === undefined || (b.props?.some((name) => a.props?.includes(name)) ?? true);
+  return (
+    a.props === undefined || (b.props?.some((name) => a.props?.includes(name) === true) ?? true)
+  );
 }
 
-function writes({ operations }: BoardSimulation['entries'][number], part: Overruled): boolean {
-  return operations.some((operation) => {
-    // Any other object put elsewhere may be what closes a circle.
-    if (operation.op === 'set' && part.props?.includes('parent') && 'parent' in operation.props) {
-      return true;
-    }
-    if (operation.op === 'create') {
-      // Restoring an object changes none of its properties.
-      return operation.object.id === part.object && part.props === undefined;
-    }
-    if (objectIdOf(operation) !== part.object) return false;
-    // Another kind has other properties, and a removed entry takes its texts along.
-    if (operation.op === 'convert' || operation.op === 'replace') return true;
-    if (operation.op !== 'set') return part.props === undefined;
-    return part.props?.some((name) => Object.hasOwn(operation.props, name)) ?? true;
-  });
+/**
+ * Whether the part concerns an object that stays because of what others have done, or a reference to
+ * an object that stays.
+ */
+function isHeld(
+  { object: id, props, field }: Overruled,
+  { seq, overruled }: AcceptedResult,
+  { entries, foreign }: Pick<Course, 'entries' | 'foreign'>,
+): boolean {
+  if (field !== undefined) return false;
+  const before = new Map<Id, BoardObject>();
+  for (const entry of entries) if (entry.seq < seq) applyEntryTo(before, entry);
+  const newer = foreign.filter((entry) => entry.seq < seq);
+  const kept = new Set(
+    overruled
+      .filter((each) => each.props === undefined && each.field === undefined)
+      .map(({ object }) => object),
+  );
+  if (props !== undefined) {
+    const object = before.get(id);
+    const targets = object === undefined ? undefined : targetsOf(object);
+    return props.every((name) => kept.has(targets?.get(name) ?? ''));
+  }
+  return isHeldBy(id, { before, newer, kept });
 }
 
-it('ZUS-04 AK4: with changes made without connection should never replace a newer value', () => {
-  holds(({ board, tabs }) => {
+/** Whatever holds on to an object that others have attached or changed leads there step by step. */
+function isHeldBy(
+  id: Id,
+  {
+    before,
+    newer,
+    kept,
+  }: {
+    readonly before: ReadonlyMap<Id, BoardObject>;
+    readonly newer: readonly Entry[];
+    readonly kept: ReadonlySet<Id>;
+  },
+): boolean {
+  const links = [...before.values()].flatMap((object) =>
+    [...targetsOf(object)].map(([property, target]) => ({ from: object.id, property, target })),
+  );
+  const holding = new Set([id]);
+  for (const each of holding) {
+    if (newer.some((entry) => writes(entry, { object: each, cause: 'changed' }))) return true;
+    for (const { from, property, target } of links) {
+      if (target !== each) continue;
+      if (newer.some((entry) => attaches(entry, from, property))) return true;
+      if (kept.has(from)) holding.add(from);
+    }
+  }
+  return false;
+}
+
+/** Whether the entry has given the object this reference, also by creating it. */
+function attaches({ operations }: Entry, id: Id, property: string): boolean {
+  return operations.some(
+    (operation) =>
+      objectIdOf(operation) === id &&
+      (operation.op === 'create' ||
+        ('props' in operation && Object.hasOwn(operation.props, property))),
+  );
+}
+
+function writes({ operations }: Entry, part: Overruled): boolean {
+  return operations.some((operation) => mayOverrule(operation, part));
+}
+
+function mayOverrule(operation: EntryOperation, part: Overruled): boolean {
+  // Any other object put elsewhere may be what closes a circle.
+  if (isPutElsewhere(operation, part)) return true;
+  if (operation.op === 'create') {
+    // Restoring an object changes none of its properties.
+    return operation.object.id === part.object && part.props === undefined;
+  }
+  if (objectIdOf(operation) !== part.object) return false;
+  // Another kind has other properties, and a removed entry takes its texts along.
+  if (operation.op === 'convert' || operation.op === 'replace') return true;
+  if (operation.op !== 'set') return part.props === undefined;
+  return part.props?.some((name) => Object.hasOwn(operation.props, name)) ?? true;
+}
+
+function isPutElsewhere(operation: EntryOperation, { props }: Overruled): boolean {
+  return (
+    operation.op === 'set' && props?.includes('parent') === true && 'parent' in operation.props
+  );
+}
+
+interface Change {
+  transaction: Id;
+  operation: EntryOperation;
+}
+
+/** Everything that was saved, in this order. */
+function changesOf({ entries }: BoardSimulation): Change[] {
+  return entries.flatMap(({ transaction, operations }) =>
+    operations.map((operation) => ({ transaction, operation })),
+  );
+}
+
+it('ZUS-04 AK4: with changes made without connection should never replace a newer value', async () => {
+  await holds(({ board, tabs }) => {
     for (const { basesWithoutConnection, submitted } of tabs) {
       for (const { transaction, previous } of replacements({ board, tabs })) {
         const base = basesWithoutConnection.get(transaction);
@@ -116,70 +234,77 @@ it('ZUS-04 AK4: with changes made without connection should never replace a newe
   });
 });
 
-it('ZFL-13 AK2: with undo should never delete an object another tab has changed', () => {
-  holds(({ board, tabs }) => {
+it('ZFL-13 AK2: with undo should never delete an object another tab has changed', async () => {
+  await holds(({ board, tabs }) => {
+    const changes = changesOf(board);
     for (const { undone, submitted } of tabs) {
       const changedByOthers = new Set<Id>();
-      for (const { transaction, operations } of board.entries) {
-        for (const operation of operations) {
-          if (operation.op === 'delete' && undone.has(transaction)) {
-            expect(changedByOthers).not.toContain(operation.object);
-          }
-          if (operation.op === 'create' || operation.op === 'delete') continue;
-          if (operation.op === 'arrange' || submitted.has(transaction)) continue;
-          changedByOthers.add(objectIdOf(operation));
+      for (const { transaction, operation } of changes) {
+        if (operation.op === 'delete' && undone.has(transaction)) {
+          expect(changedByOthers).not.toContain(operation.object);
         }
+        if (operation.op === 'create' || operation.op === 'delete') continue;
+        if (operation.op === 'arrange' || submitted.has(transaction)) continue;
+        changedByOthers.add(objectIdOf(operation));
       }
     }
   });
 });
 
-it('ZFL-13 AK2: with undo and redo should only bring back objects the tab has deleted itself', () => {
-  holds(({ board, tabs }) => {
+it('ZFL-13 AK2: with undo and redo should only bring back objects the tab has deleted itself', async () => {
+  await holds(({ board, tabs }) => {
+    const changes = changesOf(board);
     for (const { undone, redone, submitted } of tabs) {
       const deletedBy = new Map<Id, Id>();
-      for (const { transaction, operations } of board.entries) {
-        for (const operation of operations) {
-          if (operation.op === 'delete') deletedBy.set(operation.object, transaction);
-          if (operation.op !== 'create') continue;
-          const deletion = deletedBy.get(operation.object.id);
-          if (deletion === undefined) continue;
-          if (undone.has(transaction) || redone.has(transaction)) {
-            expect(submitted.has(deletion)).toBe(true);
-          }
+      for (const { transaction, operation } of changes) {
+        if (operation.op === 'delete') deletedBy.set(operation.object, transaction);
+        if (operation.op !== 'create') continue;
+        const deletion = deletedBy.get(operation.object.id);
+        if (deletion === undefined) continue;
+        if (undone.has(transaction) || redone.has(transaction)) {
+          expect(submitted.has(deletion)).toBe(true);
         }
       }
     }
   });
 });
 
-it('ZFL-13 AK2: with undo should only take back places the tab has chosen itself', () => {
-  holds(({ board, tabs }) => {
-    for (const { undone, submitted } of tabs) {
-      const chosenBy = new Map<unknown, Id>();
-      const place = new Map<Id, unknown>();
-      for (const { transaction, operations } of board.entries) {
-        for (const operation of operations) {
-          if (operation.op === 'create') {
-            const { id, props } = operation.object;
-            place.set(id, props.x);
-            if (!chosenBy.has(props.x)) chosenBy.set(props.x, transaction);
-          }
-          if (operation.op !== 'set' || !Object.hasOwn(operation.props, 'x')) continue;
-          const { object, props } = operation;
-          if (undone.has(transaction) && place.get(object) !== props.x) {
-            expect(submitted.has(chosenBy.get(place.get(object)) ?? '')).toBe(true);
-          }
-          if (!chosenBy.has(props.x)) chosenBy.set(props.x, transaction);
-          place.set(object, props.x);
-        }
-      }
-    }
+it('ZFL-13 AK2: with undo should only take back places the tab has chosen itself', async () => {
+  await holds(({ board, tabs }) => {
+    const changes = changesOf(board);
+    for (const each of tabs) expectOwnPlaces(changes, each);
   });
 });
 
-it('ZFL-13 AK2: with undo and redo should never replace a later value of another tab', () => {
-  holds(({ board, tabs }) => {
+function expectOwnPlaces(
+  changes: readonly Change[],
+  { undone, submitted }: Pick<Tab, 'undone' | 'submitted'>,
+): void {
+  const chosenBy = new Map<unknown, Id>();
+  const place = new Map<Id, unknown>();
+  for (const { transaction, operation } of changes) {
+    const chosen = chosenPlace(operation);
+    if (chosen === undefined) continue;
+    const { object, x } = chosen;
+    if (operation.op === 'set' && undone.has(transaction) && place.get(object) !== x) {
+      expect(submitted.has(chosenBy.get(place.get(object)) ?? '')).toBe(true);
+    }
+    if (!chosenBy.has(x)) chosenBy.set(x, transaction);
+    place.set(object, x);
+  }
+}
+
+function chosenPlace(operation: EntryOperation): { object: Id; x: unknown } | undefined {
+  if (operation.op === 'create') {
+    const { id, props } = operation.object;
+    return { object: id, x: props.x };
+  }
+  if (operation.op !== 'set' || !Object.hasOwn(operation.props, 'x')) return undefined;
+  return { object: operation.object, x: operation.props['x'] };
+}
+
+it('ZFL-13 AK2: with undo and redo should never replace a later value of another tab', async () => {
+  await holds(({ board, tabs }) => {
     for (const { undone, redone, submitted } of tabs) {
       for (const { transaction, object, isDeletion, previous } of replacements({ board, tabs })) {
         if (!undone.has(transaction) && !redone.has(transaction)) continue;
@@ -194,172 +319,64 @@ it('ZFL-13 AK2: with undo and redo should never replace a later value of another
   });
 });
 
-/** Its number, or what the person saw if the object had never been away. */
-function lastRestoration(
-  board: BoardSimulation,
-  { undone, submitted }: Pick<Tab, 'undone' | 'submitted'>,
-  object: Id,
-  repeated: Id,
-): Seq {
-  const order = [...submitted.keys()];
-  const requests = order.slice(0, order.indexOf(repeated)).filter((id) => {
-    const operations = submitted.get(id)?.operations ?? [];
-    return (
-      undone.has(id) && operations.some((each) => each.op === 'restore' && each.object === object)
-    );
-  });
-  const saved = restorations(board).filter(({ transaction }) => requests.includes(transaction));
-  return Math.max(0, ...requests.map((id) => undone.get(id) ?? 0), ...saved.map(({ seq }) => seq));
-}
-
-interface Write {
-  transaction: Id;
-  seq: Seq;
-}
-interface Replacement extends Write {
-  object: Id;
-  isDeletion: boolean;
-  previous: Write;
-}
-
-/**
- * Every saved write of a property together with the write before it, and every deletion together with
- * all the work on the object. Deleting and restoring an object writes none of its properties. What the
- * server adds to a transaction to keep references whole is left out.
- */
-function replacements({ board, tabs }: Pick<World, 'board' | 'tabs'>): Replacement[] {
-  const requested = new Set(
-    tabs.flatMap(({ submitted }) =>
-      [...submitted.values()].flatMap(({ id, operations }) =>
-        operations.flatMap((each) => {
-          if (each.op !== 'set') return [];
-          const late = board.results
-            .get(id)
-            ?.overruled.filter(({ object }) => object === each.object);
-          return Object.keys(each.props)
-            .filter((name) => !late?.some(({ props }) => props?.includes(name)))
-            .map((name) => `${id}/${each.object}/${name}`);
-        }),
-      ),
-    ),
-  );
-  const last = new Map<string, Write>();
-  const work = new Map<Id, Write[]>();
-  const restored = new Set(restorations(board).map(({ transaction }) => transaction));
-  return board.entries.flatMap(({ seq, transaction, operations }) =>
-    operations.flatMap((operation): Replacement[] => {
-      if (operation.op === 'create' && restored.has(transaction)) return [];
-      if (operation.op === 'arrange') return [];
-      const object = objectIdOf(operation);
-      const before = work.get(object) ?? [];
-      if (operation.op === 'delete') {
-        return before.map((previous) => ({
-          transaction,
-          seq,
-          object,
-          isDeletion: true,
-          previous,
-        }));
-      }
-      work.set(object, [...before, { transaction, seq }]);
-      const keys = keysOf(operation).map((name) => `${object}/${name}`);
-      const replaced = keys
-        .filter((key) =>
-          operation.op === 'convert'
-            ? key.endsWith('/kind')
-            : requested.has(`${transaction}/${key}`),
-        )
-        .flatMap((key) => last.get(key) ?? []);
-      for (const key of keys) last.set(key, { transaction, seq });
-      if (operation.op !== 'set' && operation.op !== 'convert') return [];
-      return replaced.map((previous) => ({
-        transaction,
-        seq,
-        object,
-        isDeletion: false,
-        previous,
-      }));
-    }),
-  );
-}
-
-function restorations({ entries }: BoardSimulation): (Write & { object: Id })[] {
-  const seen = new Set<Id>();
-  return entries.flatMap(({ seq, transaction, operations }) =>
-    operations.flatMap((operation) => {
-      if (operation.op !== 'create') return [];
-      const object = operation.object.id;
-      if (seen.has(object)) return [{ transaction, seq, object }];
-      seen.add(object);
-      return [];
-    }),
-  );
-}
-
-function keysOf(operation: Exclude<EntryOperation, { op: 'delete' | 'arrange' }>): string[] {
-  switch (operation.op) {
-    case 'create':
-      return [...Object.keys(operation.object.props), 'text:text', 'kind'];
-    case 'set':
-      return Object.keys(operation.props);
-    case 'text':
-      return [`text:${operation.field}`];
-    case 'convert':
-      return ['kind', ...ownPropertyNames(operation.kind)];
-    case 'replace':
-      return Object.keys(operation.object.props).filter((name) => name.includes('/'));
-  }
-}
-
-it('with a missing text base should have refused an earlier text of the tab', () => {
-  holds(({ tabs }) => {
+it('with a missing text base should have refused an earlier text of the tab', async () => {
+  await holds(({ tabs }) => {
     for (const { settled } of tabs) {
       const refused = new Set<Id>();
       for (const { transaction, result } of settled) {
         const texts = transaction.operations.filter(({ op }) => op === 'text');
-        if (result.status === 'accepted') {
-          for (const { object, field } of result.overruled) if (field) refused.add(object);
-          continue;
-        }
-        if (result.reason === 'text_base_missing') {
+        if (result.status === 'rejected' && result.reason === 'text_base_missing') {
           expect(texts.every(({ object }) => refused.has(object))).toBe(true);
         }
-        for (const { object } of texts) refused.add(object);
+        const lost =
+          result.status === 'accepted' ? refusedTexts(result) : texts.map(({ object }) => object);
+        for (const object of lost) refused.add(object);
       }
     }
   });
 });
 
-it('OBJ-01 AK4: with several people in one text should keep every saved character', () => {
-  holds(({ board, tabs, erased }) => {
+/** The objects with a text that did not apply, although the rest of the transaction did. */
+function refusedTexts({ overruled }: AcceptedResult): Id[] {
+  return overruled
+    .filter(({ field }) => field !== undefined && field !== '')
+    .map(({ object }) => object);
+}
+
+it('OBJ-01 AK4: with several people in one text should keep every saved character', async () => {
+  await holds(({ board, tabs, erased }) => {
     const texts = new Map(
       board
         .document()
         .objects.map((object) => [
           object.id,
-          plainText(object.texts.text?.content ?? { type: 'doc', content: [] }),
+          plainText(object.texts['text']?.content ?? { type: 'doc', content: [] }),
         ]),
     );
     for (const { settled } of tabs) {
-      const typed = new Map<Id, string[]>();
-      for (const { transaction, result } of settled) {
-        if (result.status === 'rejected' || result.overruled.length > 0) continue;
-        for (const operation of transaction.operations) {
-          if (operation.op !== 'text') continue;
-          const characters = typed.get(operation.object) ?? [];
-          typed.set(operation.object, [...characters, ...charactersOf(operation.update)]);
-        }
-      }
-      for (const [object, characters] of typed) {
+      for (const [object, characters] of typedCharacters(settled)) {
         const text = texts.get(object);
         if (text === undefined) continue;
-        for (const character of characters) {
-          if (!erased.has(character)) expect(text.split(character)).toHaveLength(2);
-        }
+        const remaining = characters.filter((each) => !erased.has(each));
+        for (const character of remaining) expect(text.split(character)).toHaveLength(2);
       }
     }
   });
 });
+
+/** By object, only from transactions that applied as a whole. */
+function typedCharacters(settled: readonly SettledTransaction[]): Map<Id, string[]> {
+  const typed = new Map<Id, string[]>();
+  for (const { transaction, result } of settled) {
+    if (result.status === 'rejected' || result.overruled.length > 0) continue;
+    for (const operation of transaction.operations) {
+      if (operation.op !== 'text') continue;
+      const characters = typed.get(operation.object) ?? [];
+      typed.set(operation.object, [...characters, ...charactersOf(operation.update)]);
+    }
+  }
+  return typed;
+}
 
 /** The characters the simulated people type are all from one block of Unicode. */
 function charactersOf(update: string): string[] {
@@ -372,22 +389,29 @@ function charactersOf(update: string): string[] {
   );
 }
 
-it('with a refused text should keep the own text', () => {
-  holds(({ tabs, erased }) => {
+it('with a refused text should keep the own text', async () => {
+  await holds(({ tabs, erased }) => {
     for (const { settled, keptTexts } of tabs) {
       const kept = new Set(keptTexts.map(({ object }) => object));
-      const lost = settled.flatMap(({ transaction, result }) =>
-        transaction.operations.flatMap((operation) => {
-          if (operation.op !== 'text') return [];
-          const remaining = charactersOf(operation.update).filter((each) => !erased.has(each));
-          if (remaining.length === 0) return [];
-          const isRefused =
-            result.status === 'rejected' ||
-            result.overruled.some(({ object, field }) => object === operation.object && field);
-          return isRefused && !kept.has(operation.object) ? [operation.object] : [];
-        }),
-      );
+      const lost = settled
+        .flatMap((each) => refusedOwnTexts(each, erased))
+        .filter((object) => !kept.has(object));
       expect(lost).toEqual([]);
     }
   });
 });
+
+/** The objects with a refused text of which somebody can still miss a character. */
+function refusedOwnTexts(
+  { transaction, result }: SettledTransaction,
+  erased: ReadonlySet<string>,
+): Id[] {
+  return transaction.operations.flatMap((operation) => {
+    if (operation.op !== 'text') return [];
+    const remaining = charactersOf(operation.update).filter((each) => !erased.has(each));
+    if (remaining.length === 0) return [];
+    const isRefused =
+      result.status === 'rejected' || refusedTexts(result).includes(operation.object);
+    return isRefused ? [operation.object] : [];
+  });
+}

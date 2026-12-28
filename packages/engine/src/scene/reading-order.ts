@@ -24,9 +24,10 @@ export function inReadingOrder<T extends Placed>(objects: Iterable<T>): T[] {
  * middles are at most half an object's height apart.
  */
 function inLines<T extends Placed>(objects: readonly T[]): T[] {
-  const rest = [...objects].sort(
-    (a, b) => middleOf(a) - middleOf(b) || a.rect.x - b.rect.x || compareIds(a, b),
-  );
+  const rest = [...objects].sort((a, b) => {
+    const down = middleOf(a) - middleOf(b);
+    return down === 0 ? comparePlaces(a, b) : down;
+  });
   const lines: T[][] = [];
   for (const object of rest) {
     const line = lines.at(-1);
@@ -42,7 +43,13 @@ function inLines<T extends Placed>(objects: readonly T[]): T[] {
       lines.push([object]);
     }
   }
-  return lines.flatMap((line) => line.sort((a, b) => a.rect.x - b.rect.x || compareIds(a, b)));
+  return lines.flatMap((line) => line.sort(comparePlaces));
+}
+
+/** From left to right. The id decides between objects that begin at the same place. */
+function comparePlaces(a: Placed, b: Placed): number {
+  const across = a.rect.x - b.rect.x;
+  return across === 0 ? compareIds(a, b) : across;
 }
 
 function middleOf({ rect }: Placed): number {

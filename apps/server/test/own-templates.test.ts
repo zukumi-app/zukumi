@@ -1,171 +1,50 @@
 import { randomUUID } from 'node:crypto';
-import { access, readdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { limits, plainText, type Id } from '@zukumi/model';
 import {
-  boardDocumentSchema,
   boardVersionSchema,
-  emptyTextField,
   insertedTemplateSchema,
-  kinds,
-  limits,
-  ownTemplatePageSchema,
-  ownTemplateSchema,
-  plainText,
   problemSchema,
   voteInfoSchema,
-  type BoardObject,
-  type Id,
-  type NewObject,
-  type NoteProps,
-  type OwnTemplate,
   type TemplateAudience,
-} from '@zukumi/model';
-import { newTextField } from '@zukumi/model/text';
+} from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { connect } from '../src/database/database.ts';
+import { StorageUsage } from '../src/media/storage-usage.ts';
 import { Documents } from '../src/document/documents.ts';
-import { BoardFiles } from '../src/keeper/board-files.ts';
-import { executeNextOrder } from '../src/keeper/execute-orders.ts';
-import { Media } from '../src/media/media.ts';
-import { mebibyte } from '../src/media/storage-usage.ts';
 import { insertPart } from '../src/withheld/withheld-store.ts';
-import { richText, textOf } from './support/changes.ts';
-import type { Client } from './support/client.ts';
-import { asKeeper, tablesWith } from './support/keeper.ts';
-import { pictures } from './support/pictures.ts';
+import { textOf } from './support/changes.ts';
+import { idIn } from './support/client.ts';
+import { tablesWith } from './support/keeper.ts';
 import { beginRound } from './support/running-round.ts';
-import { accountOf, startServer, type Person, type TestServer } from './support/server.ts';
+import { accountOf } from './support/server.ts';
 import { commentsOf, saying, startThread } from './support/talk.ts';
+import {
+  server,
+  aylin,
+  emil,
+  mira,
+  lotte,
+  put,
+  note,
+  frame,
+  boardWith,
+  save,
+  saved,
+  namesFor,
+  insert,
+  objectsOn,
+  textsOn,
+  createTeam,
+  setUp,
+  prepare,
+  tearDown,
+} from './support/own-templates.ts';
 
-const personal: TemplateAudience = { type: 'personal' };
-let server: TestServer;
-/** Owns the boards. */
-let aylin: Client;
-/** A member like Aylin. */
-let emil: Client;
-/** Owns the organization. */
-let mira: Client;
-/** Guest of the organization. */
-let lotte: Client;
+beforeAll(setUp);
 
-beforeAll(async () => {
-  server = await startServer();
-  [aylin, emil, mira, lotte] = await Promise.all([
-    server.signIn('aylin'),
-    server.signIn('emil'),
-    server.signIn('mira'),
-    server.signIn('lotte'),
-  ]);
-});
+beforeEach(prepare);
 
-beforeEach(() => {
-  // Otherwise all tests together would save too often within one minute.
-  server.advanceTime(60_000);
-});
-
-afterAll(async () => {
-  await server.close();
-});
-
-async function put(board: Id, ...objects: NewObject[]): Promise<void> {
-  await server.app.get(Documents).change(board, async () => ({
-    operations: objects.map((object) => ({ op: 'put', object })),
-    result: null,
-  }));
-}
-
-function note(id: Id, text: string, more: Partial<NoteProps> = {}): NewObject {
-  const place = { x: 0, y: 0, order: 'V00001', author: accountOf('aylin') };
-  const props = { ...kinds.note.defaults(), ...place, ...more };
-  return { id, kind: 'note', props, texts: { text: newTextField(id, richText(text)) } };
-}
-
-function frame(id: Id): NewObject {
-  const props = { ...kinds.frame.defaults(), x: 0, y: 0, order: 'V00000' };
-  return { id, kind: 'frame', props, texts: { text: emptyTextField(id) } };
-}
-
-async function boardWith(...texts: string[]): Promise<Id> {
-  const board = await aylin.createBoard();
-  await put(board, ...texts.map((text) => note(randomUUID(), text)));
-  return board;
-}
-
-interface Choice {
-  readonly frame?: Id;
-  readonly name?: string;
-  readonly audience?: TemplateAudience;
-  readonly key?: Id;
-}
-
-function save(
-  client: Client,
-  board: Id,
-  { frame: only, name = 'Plans', audience = personal, key = randomUUID() }: Choice = {},
-) {
-  return client.request('POST', '/api/own-templates', {
-    headers: { 'idempotency-key': key },
-    body: { board, frame: only ?? null, name, audience },
-  });
-}
-
-async function saved(client: Client, board: Id, choice?: Choice): Promise<OwnTemplate> {
-  return ownTemplateSchema.parse((await save(client, board, choice)).body);
-}
-
-async function namesFor(client: Client): Promise<string[]> {
-  const { items } = await client.get('/api/own-templates', ownTemplatePageSchema);
-  return items.map(({ name }) => name);
-}
-
-function insert(client: Client, board: Id, template: Id, key: Id = randomUUID()) {
-  return client.request('POST', `/api/boards/${board}/own-templates/${template}`, {
-    headers: { 'idempotency-key': key },
-  });
-}
-
-async function objectsOn(board: Id): Promise<BoardObject[]> {
-  return (await aylin.get(`/api/boards/${board}/document`, boardDocumentSchema)).objects;
-}
-
-async function textsOn(board: Id): Promise<string[]> {
-  return (await objectsOn(board)).map((object) => plainText(textOf(object).content)).toSorted();
-}
-
-async function createTeam(...members: Person[]): Promise<Id> {
-  const { body } = await aylin.request('POST', '/api/teams', {
-    body: { name: 'Club', color: 'ocean', sign: 'leaf' },
-  });
-  const { id } = body as { id: Id };
-  for (const member of members) {
-    const path = `/api/teams/${id}/members/${accountOf(member)}`;
-    await aylin.request('PUT', path, { body: { role: 'member' } });
-  }
-  return id;
-}
-
-async function addPicture(
-  board: Id,
-  [format, content]: readonly ['png' | 'jpeg', Buffer] = ['png', pictures.png],
-): Promise<Id> {
-  const media = randomUUID();
-  await fetch(new URL(`/api/boards/${board}/media/${media}`, server.url), {
-    method: 'PUT',
-    headers: { cookie: aylin.cookie, origin: server.url, 'content-type': `image/${format}` },
-    body: new Uint8Array(content),
-  });
-  const props = { ...kinds.image.defaults(), x: 0, y: 0, order: 'V00002', media };
-  await put(board, { id: randomUUID(), kind: 'image', props, texts: {} });
-  return media;
-}
-
-async function hasFilesOf(place: Id): Promise<boolean> {
-  return access(join(server.mediaDirectory, place)).then(
-    () => true,
-    () => false,
-  );
-}
+afterAll(tearDown);
 
 it('BRD-06 AK3: with a board saved for oneself should put the same contents on another board', async () => {
   const template = await saved(aylin, await boardWith('Wood', 'Glue'));
@@ -241,10 +120,11 @@ it('BRD-06 AK4: with something deleted or hidden should not take it along', asyn
   const board = await boardWith('Open');
   const [deleted, hidden] = [randomUUID(), randomUUID()];
   await put(board, note(deleted, 'Zwirbelkranz'), note(hidden, 'Quandelbirne'));
-  await server.app.get(Documents).change(board, async () => ({
-    operations: [{ op: 'delete', object: deleted }],
-    result: null,
-  }));
+  await server.app
+    .get(Documents)
+    .change(board, () =>
+      Promise.resolve({ operations: [{ op: 'delete', object: deleted }], result: null }),
+    );
   // As if hiding had only just begun: known as hidden, but still in the document.
   await insertPart(server.database, board, {
     ...{ id: hidden, type: 'object', hiddenBy: accountOf('aylin'), seq: 2 },
@@ -293,11 +173,11 @@ it('BRD-06 AK3: with full access should let somebody save the board of another',
 
 it('ZUG-10 AK5: with a reason for an hour should not let the administration save the board', async () => {
   const team = await createTeam();
-  const { body } = await aylin.request('POST', '/api/boards', {
+  const made = await aylin.request('POST', '/api/boards', {
     headers: { 'idempotency-key': randomUUID() },
     body: { name: 'Plans', language: 'en', place: { type: 'team', team, project: null } },
   });
-  const board = (body as { id: Id }).id;
+  const board = idIn(made);
   await put(board, note(randomUUID(), 'Wood'));
   await mira.request('POST', `/api/boards/${board}/reason`, { body: { reason: 'security' } });
 
@@ -373,7 +253,7 @@ it.each([
   ['somebody else', 'mira', 404],
 ] as const)(
   'BRD-06 AK3: with %s deleting a template of the team should answer as it is due',
-  async (_case, person, expected) => {
+  async (...[, person, expected]) => {
     const team = await createTeam('emil', 'jonas');
     const board = await emil.createBoard();
     await put(board, note(randomUUID(), 'Wood'));
@@ -393,7 +273,7 @@ it.each([
   ['a guest', 'lotte', 404, true],
 ] as const)(
   'BRD-06 AK3: with %s deleting a template of the organization should answer as it is due',
-  async (_case, person, expected, isLeft) => {
+  async (...[, person, expected, isLeft]) => {
     const [board, name] = [await mira.createBoard(), randomUUID()];
     await put(board, note(randomUUID(), 'Wood'));
     const { id } = await saved(mira, board, { name, audience: { type: 'organization' } });
@@ -486,373 +366,6 @@ it('BRD-06 AK3: with as many templates as somebody can have should say so', asyn
   expect([status, problemSchema.parse(body).code]).toEqual([409, 'too_many_templates']);
 });
 
-it('BRD-06 AK3: with a picture should give template and board files of their own', async () => {
-  const board = await aylin.createBoard();
-  const media = await addPicture(board);
-  const template = await saved(aylin, board);
-  const other = await aylin.createBoard();
-
-  await insert(aylin, other, template.id);
-
-  const [image] = await objectsOn(other);
-  const own = image?.kind === 'image' ? image.props.media : media;
-  const answer = await fetch(new URL(`/api/boards/${other}/media/${own}`, server.url), {
-    headers: { cookie: aylin.cookie },
-  });
-  expect(own).not.toBe(media);
-  expect(answer.status).toBe(200);
-  expect(await hasFilesOf(template.id)).toBe(true);
-});
-
-/** Pretends that pictures take all the space the organization has, as long as the action runs. */
-async function withFullStorage<T>(board: Id, action: () => Promise<T>): Promise<T> {
-  const id = randomUUID();
-  const limitTo = (organization_megabytes: number) =>
-    server.database.updateTable('organization').set({ organization_megabytes }).execute();
-  await limitTo(1);
-  await server.database
-    .insertInto('media')
-    .values({
-      ...{ id, board_id: board, type: 'image/png', width: 1, height: 1, bytes: mebibyte },
-      ...{ sha256: Buffer.alloc(32), created_at: new Date() },
-    })
-    .execute();
-  try {
-    return await action();
-  } finally {
-    await server.database.deleteFrom('media').where('id', '=', id).execute();
-    await limitTo(20_480);
-  }
-}
-
-/** Names of the files of a board, whether a picture knows them or not. */
-function filesOf(board: Id): Promise<string[]> {
-  return readdir(join(server.mediaDirectory, board)).catch(() => []);
-}
-
-it.each([
-  ['a round going on', 409, 'round_running', (board: Id) => beginRound(server, board)],
-  ['no room for its objects', 507, 'quota_exceeded', () => limitObjects(1)],
-] as const)(
-  'B8: with %s should leave no picture of a refused template',
-  async (_case, status, code, prepare) => {
-    const source = await boardWith('Wood');
-    await addPicture(source);
-    const template = await saved(aylin, source);
-    const board = await aylin.createBoard();
-    await prepare(board);
-
-    const answer = await insert(aylin, board, template.id);
-
-    await limitObjects(20_000);
-    expect([answer.status, problemSchema.parse(answer.body).code]).toEqual([status, code]);
-    expect(await filesOf(board)).toEqual([]);
-  },
-);
-
-async function limitObjects(board_objects: number): Promise<void> {
-  await server.database.updateTable('organization').set({ board_objects }).execute();
-}
-
-it('B8: with two templates at once and room for one should take one and leave no file of the other', async () => {
-  const templates: Id[] = [];
-  for (const picture of [
-    ['png', pictures.png],
-    ['jpeg', pictures.jpeg],
-  ] as const) {
-    const source = await aylin.createBoard();
-    await addPicture(source, picture);
-    templates.push((await saved(aylin, source)).id);
-  }
-  const sizes = await server.database
-    .selectFrom('template_media')
-    .select('bytes')
-    .where('template_id', 'in', templates)
-    .execute();
-  const room = Math.max(...sizes.map(({ bytes }) => bytes));
-  const board = await aylin.createBoard();
-  await server.database
-    .insertInto('media')
-    .values({
-      ...{ id: randomUUID(), board_id: board, type: 'image/png', width: 1, height: 1 },
-      ...{ bytes: 500 * mebibyte - room, sha256: Buffer.alloc(32), created_at: new Date() },
-    })
-    .execute();
-
-  const answers = await Promise.all(templates.map((template) => insert(aylin, board, template)));
-
-  expect(answers.map(({ status }) => status).toSorted()).toEqual([201, 507]);
-  expect(await filesOf(board)).toHaveLength(1);
-});
-
-it('BRD-06 AK3: with the file gone before the pictures are on the board should bring it once more', async () => {
-  const source = await aylin.createBoard();
-  await addPicture(source);
-  const template = await saved(aylin, source);
-  const board = await aylin.createBoard();
-  const { id: picture } = await server.database
-    .selectFrom('template_media')
-    .select('id')
-    .where('template_id', '=', template.id)
-    .executeTakeFirstOrThrow();
-  const copy = randomUUID();
-
-  await server.app
-    .get(Media)
-    .copyFromTemplate(template.id, board, new Map([[picture, copy]]), async (add) => {
-      // This is what a refused upload of the same picture does.
-      await rm(join(server.mediaDirectory, board), { recursive: true });
-      await server.database.transaction().execute(add);
-    });
-
-  const answer = await fetch(new URL(`/api/boards/${board}/media/${copy}`, server.url), {
-    headers: { cookie: aylin.cookie },
-  });
-  await answer.arrayBuffer();
-  expect(answer.status).toBe(200);
-});
-
-it('BRD-06 AK3: with a repeated insertion after the storage has run full should answer as before', async () => {
-  const source = await aylin.createBoard();
-  await addPicture(source);
-  const template = await saved(aylin, source);
-  const board = await aylin.createBoard();
-  const key = randomUUID();
-  const first = await insert(aylin, board, template.id, key);
-
-  const second = await withFullStorage(source, () => insert(aylin, board, template.id, key));
-
-  expect([second.status, second.body]).toEqual([201, first.body]);
-  expect(await objectsOn(board)).toHaveLength(1);
-});
-
-it('BRD-06 AK3: with no room for the pictures should save nothing at all', async () => {
-  const board = await aylin.createBoard();
-  await addPicture(board);
-  const name = randomUUID();
-
-  const { status, body } = await withFullStorage(board, () => save(aylin, board, { name }));
-
-  expect([status, problemSchema.parse(body).code]).toEqual([507, 'quota_exceeded']);
-  expect(await namesFor(aylin)).not.toContain(name);
-});
-
-/** Lets the keeper do what is due by then, and names what still has pictures. */
-async function placesAfter(hours: number): Promise<string[]> {
-  const then = new Date(Date.now() + hours * 60 * 60_000);
-  const files = new BoardFiles(server.mediaDirectory);
-  const keeper = connect(asKeeper(server.databaseUrl));
-  const failures: unknown[] = [];
-  for (;;) {
-    const executed = await executeNextOrder(keeper, files, then);
-    if (executed === null) break;
-    failures.push(executed.failure);
-  }
-  await keeper.destroy();
-  expect(failures.filter((failure) => failure !== null)).toEqual([]);
-  return files.boards();
-}
-
-it('BRD-06 AK3: with a saved template should still have its pictures a day later', async () => {
-  const board = await aylin.createBoard();
-  await addPicture(board);
-  const { id } = await saved(aylin, board);
-
-  const places = await placesAfter(24);
-
-  expect(places).toContain(id);
-});
-
-it('BRD-06 AK3: with a failure after the pictures were copied should leave none of them', async () => {
-  const board = await aylin.createBoard();
-  await addPicture(board);
-  const before = await placesAfter(24);
-  await sql`
-    create function refuse_template() returns trigger language plpgsql as $$
-    begin raise exception 'interrupted'; end $$
-  `.execute(server.database);
-  await sql`
-    create trigger refuse_template before insert on template_media
-    for each row execute function refuse_template()
-  `.execute(server.database);
-
-  const { status } = await save(aylin, board);
-
-  await sql`drop trigger refuse_template on template_media`.execute(server.database);
-  await sql`drop function refuse_template`.execute(server.database);
-  const [early, late] = [await placesAfter(0), await placesAfter(24)];
-  expect(status).toBe(500);
-  expect(early).toHaveLength(before.length + 1);
-  expect(late.toSorted()).toEqual(before.toSorted());
-});
-
-it('B8: with the right gone after the pictures were copied should have them deleted at once', async () => {
-  const board = await aylin.createBoard();
-  await addPicture(board);
-  await aylin.share(board, accountOf('emil'), 'full');
-  const before = await placesAfter(0);
-  const media = server.app.get(Media);
-  const copyPictures = media.copyToTemplate.bind(media);
-  const copying = vi
-    .spyOn(media, 'copyToTemplate')
-    .mockImplementationOnce((from, to, images, create) =>
-      copyPictures(from, to, images, async (add) => {
-        await aylin.request('DELETE', `/api/boards/${board}/access/${accountOf('emil')}`);
-        return create(add);
-      }),
-    );
-
-  const { status } = await save(emil, board);
-
-  copying.mockRestore();
-  const orders = await server.database
-    .selectFrom('deletion_order')
-    .select(['ordered_at', 'next_attempt_at'])
-    .where('finished_at', 'is', null)
-    .where((order) => order('next_attempt_at', '=', order.ref('ordered_at')))
-    .execute();
-  expect(status).toBe(404);
-  expect(orders).toHaveLength(1);
-  expect((await placesAfter(24)).toSorted()).toEqual(before.toSorted());
-});
-
-it('B8: with an insertion that breaks off at the very end should leave no picture on the board', async () => {
-  const source = await aylin.createBoard();
-  await addPicture(source);
-  const template = await saved(aylin, source);
-  const board = await aylin.createBoard();
-  await sql`
-    create function refuse_entry() returns trigger language plpgsql as $$
-    begin raise exception 'interrupted'; end $$
-  `.execute(server.database);
-  await sql`
-    create trigger refuse_entry before insert on board_entry
-    for each row execute function refuse_entry()
-  `.execute(server.database);
-
-  const { status } = await insert(aylin, board, template.id);
-
-  await sql`drop trigger refuse_entry on board_entry`.execute(server.database);
-  await sql`drop function refuse_entry`.execute(server.database);
-  expect(status).toBe(500);
-  expect(await filesOf(board)).toEqual([]);
-});
-
-it('WRK-13 AK2: with a picture that is hidden elsewhere on the board should not take it into a template', async () => {
-  const board = await aylin.createBoard();
-  const media = await addPicture(board);
-  await insertPart(server.database, board, {
-    ...{ id: randomUUID(), type: 'object', hiddenBy: accountOf('aylin'), seq: 2 },
-    ...{ objects: [], detached: [], secretPictures: [media] },
-  });
-
-  const { id } = await saved(aylin, board);
-
-  const pictures = await server.database
-    .selectFrom('template_media')
-    .select('id')
-    .where('template_id', '=', id)
-    .execute();
-  expect(pictures).toEqual([]);
-  expect(await hasFilesOf(id)).toBe(false);
-});
-
-interface Target {
-  readonly audience: TemplateAudience;
-  /** Takes away the right to give templates to these people. */
-  readonly lose: () => Promise<unknown>;
-}
-
-const targets: [string, number, () => Promise<Target>][] = [
-  [
-    'removed from the team',
-    404,
-    async () => {
-      const team = await createTeam('emil');
-      const path = `/api/teams/${team}/members/${accountOf('emil')}`;
-      return { audience: { type: 'team', team }, lose: () => aylin.request('DELETE', path) };
-    },
-  ],
-  [
-    'no longer an administrator',
-    403,
-    async () => {
-      const path = `/api/organization/accounts/${accountOf('emil')}`;
-      await mira.request('PATCH', path, { body: { role: 'admin' } });
-      const lose = () => mira.request('PATCH', path, { body: { role: 'member' } });
-      return { audience: { type: 'organization' }, lose };
-    },
-  ],
-];
-
-it.each(targets)(
-  'BRD-06 AK3: with somebody %s while the pictures are copied should not save the template there',
-  async (_case, expected, arrange) => {
-    const { audience, lose } = await arrange();
-    const board = await aylin.createBoard();
-    await addPicture(board);
-    await aylin.share(board, accountOf('emil'), 'full');
-    const name = randomUUID();
-    const media = server.app.get(Media);
-    const copyPictures = media.copyToTemplate.bind(media);
-    const copying = vi
-      .spyOn(media, 'copyToTemplate')
-      .mockImplementationOnce((from, to, images, create) =>
-        copyPictures(from, to, images, async (add) => {
-          await lose();
-          return create(add);
-        }),
-      );
-
-    const { status } = await save(emil, board, { name, audience });
-
-    copying.mockRestore();
-    const templates = await server.database
-      .selectFrom('template')
-      .select('id')
-      .where('name', '=', name)
-      .execute();
-    expect(status).toBe(expected);
-    expect(templates).toEqual([]);
-  },
-);
-
-it('B8: with one key three times at once should copy the pictures only once', async () => {
-  const board = await aylin.createBoard();
-  await addPicture(board);
-  const files = new BoardFiles(server.mediaDirectory);
-  const before = await files.boards();
-  const key = randomUUID();
-
-  await Promise.all([1, 2, 3].map(() => save(aylin, board, { key })));
-
-  expect(await files.boards()).toHaveLength(before.length + 1);
-});
-
-it('BRD-06 AK3: with the same key at the same time should keep the pictures of the one template only', async () => {
-  const board = await aylin.createBoard();
-  await addPicture(board);
-  const before = await placesAfter(24);
-  const key = randomUUID();
-
-  const templates = await Promise.all([1, 2, 3].map(() => saved(aylin, board, { key })));
-
-  const [id = ''] = new Set(templates.map((template) => template.id));
-  expect((await placesAfter(24)).toSorted()).toEqual([...before, id].toSorted());
-});
-
-it('BRD-06 AK3: with a template deleted should have the keeper delete its pictures', async () => {
-  const board = await aylin.createBoard();
-  await addPicture(board);
-  const { id } = await saved(aylin, board);
-  await aylin.request('DELETE', `/api/own-templates/${id}`);
-
-  const places = await placesAfter(0);
-
-  expect(places).not.toContain(id);
-  expect(places).toContain(board);
-});
-
 it('SVE-03 AK1: with a template inserted should keep the board as a version like after any change', async () => {
   const template = await saved(aylin, await boardWith('Wood'));
   const board = await aylin.createBoard();
@@ -863,4 +376,20 @@ it('SVE-03 AK1: with a template inserted should keep the board as a version like
   });
 
   expect(boardVersionSchema.parse(body).name).toBe('With the template');
+});
+
+it('with a board without pictures should neither copy nor save it with a sum of all pictures', async () => {
+  const board = await aylin.createBoard();
+  await put(board, note(randomUUID(), 'Plans'));
+  const summing = vi.spyOn(StorageUsage.prototype, 'aroundBoard');
+
+  const template = await save(aylin, board);
+  const copy = await aylin.request('POST', `/api/boards/${board}/copies`, {
+    headers: { 'idempotency-key': randomUUID() },
+    body: { name: 'Copy', withVoteResults: false },
+  });
+
+  expect([template.status, copy.status]).toEqual([201, 201]);
+  expect(summing).not.toHaveBeenCalled();
+  summing.mockRestore();
 });

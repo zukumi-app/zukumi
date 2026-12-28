@@ -1,8 +1,13 @@
-import { problemSchema, type Id, type ProblemCode } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { problemSchema, type ProblemCode } from '@zukumi/model/service';
 import type { z } from 'zod';
 
-/** `offline`: no answer arrived. `unexpected`: the answer does not follow the contract. */
-export type FailureCode = ProblemCode | 'offline' | 'unexpected';
+/**
+ * `offline`: no answer arrived. `timed_out`: it took longer than anybody should wait, which says nothing
+ * about the connection. `board_closed`: the board was closed before everything was saved that this needs.
+ * `unexpected`: the answer does not follow the contract.
+ */
+export type FailureCode = ProblemCode | 'board_closed' | 'offline' | 'timed_out' | 'unexpected';
 
 export class ApiError extends Error {
   override readonly name = 'ApiError';
@@ -19,6 +24,7 @@ export class ApiError extends Error {
 
 export interface RequestOptions {
   readonly method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+  /** A picture goes as it is, everything else as JSON. */
   readonly body?: unknown;
   readonly headers?: Readonly<Record<string, string>>;
   /** Takes the place of the usual time limit. */
@@ -32,6 +38,7 @@ const timeoutMs = 15_000;
 interface Sender {
   readonly person: { readonly id: Id };
 }
+
 let sender: Sender | null = null;
 
 /** Names the person this tab was loaded for, or nobody. */
@@ -53,23 +60,11 @@ export async function request<T>(
   return checked(schema, await send(path, options));
 }
 
-/** Names the version that is already known, so that the server can save itself the answer. */
-export async function requestTagged<T>(
-  schema: z.ZodType<T>,
-  path: string,
-  known: string | undefined,
-): Promise<{ body: T; tag: string | null } | 'unchanged'> {
-  const headers: Record<string, string> = known === undefined ? {} : { 'if-none-match': known };
-  const response = await send(path, { headers });
-  if (response.status === 304) return 'unchanged';
-  return { body: await checked(schema, response), tag: response.headers.get('etag') };
-}
-
 /** Loads a file. It may take as long as it keeps arriving. */
 export async function requestFile(path: string, signal: AbortSignal): Promise<Blob> {
   const response = await send(path, { signal });
-  return response.blob().catch(() => {
-    throw new ApiError('offline');
+  return response.blob().catch((error: unknown) => {
+    throw withoutAnswer(error);
   });
 }
 
@@ -82,7 +77,7 @@ export function failureCode(error: unknown): FailureCode {
   return error instanceof ApiError ? error.code : 'unexpected';
 }
 
-async function send(
+export async function send(
   path: string,
   {
     method = 'GET',
@@ -95,18 +90,28 @@ async function send(
   const response = await fetch(path, {
     method,
     headers: {
-      ...(body !== undefined && { 'content-type': 'application/json' }),
+      ...(body !== undefined && {
+        'content-type': body instanceof Blob ? body.type : 'application/json',
+      }),
       ...senderHeaders(),
       ...headers,
     },
-    ...(body !== undefined && { body: JSON.stringify(body) }),
+    ...(body !== undefined && { body: body instanceof Blob ? body : JSON.stringify(body) }),
     signal,
     keepalive: outlivesPage,
-  }).catch(() => {
-    throw new ApiError('offline');
+  }).catch((error: unknown) => {
+    throw withoutAnswer(error);
   });
   if (response.ok || response.status === 304) return response;
   throw refusal(response.status, await readJson(response));
+}
+
+function isTimeout(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'TimeoutError';
+}
+
+function withoutAnswer(error: unknown): ApiError {
+  return new ApiError(isTimeout(error) ? 'timed_out' : 'offline');
 }
 
 /** What an answer other than the expected one means. */
@@ -117,7 +122,7 @@ export function refusal(status: number, body: unknown): ApiError {
   return new ApiError(status >= 502 ? 'unavailable' : 'unexpected');
 }
 
-async function checked<T>(schema: z.ZodType<T>, response: Response): Promise<T> {
+export async function checked<T>(schema: z.ZodType<T>, response: Response): Promise<T> {
   const result = schema.safeParse(await readJson(response));
   if (!result.success) throw new ApiError('unexpected', response.headers.get('x-request-id'));
   return result.data;
@@ -126,7 +131,9 @@ async function checked<T>(schema: z.ZodType<T>, response: Response): Promise<T> 
 async function readJson(response: Response): Promise<unknown> {
   try {
     return await response.json();
-  } catch {
+  } catch (error) {
+    // It had begun to arrive.
+    if (isTimeout(error)) throw withoutAnswer(error);
     return undefined;
   }
 }

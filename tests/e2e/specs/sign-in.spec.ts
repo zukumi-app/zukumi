@@ -12,7 +12,31 @@ test('ZUG-02 AK1: with one click on a person should be signed in', async ({ quie
   await quietPage.getByRole('button', { name: 'Aylin Torun' }).click();
 
   await expect(quietPage.getByRole('link', { name: 'Board 1' })).toBeVisible();
-  expect(api.requests.find(({ method }) => method === 'POST')?.body.person).toBe('aylin');
+  expect(api.requests.find(({ method }) => method === 'POST')?.body['person']).toBe('aylin');
+});
+
+test('ZUG-02 AK1: with a server that takes long should show who is being signed in', async ({
+  quietPage,
+  api,
+}) => {
+  api.signedOut().boards(board(1));
+  await quietPage.goto('/');
+  const { promise: isWanted, resolve: letCome } = Promise.withResolvers<undefined>();
+  await quietPage.route('**/auth/demo', async (route) => {
+    if (route.request().method() === 'POST') await isWanted;
+    await route.fallback();
+  });
+  const aylin = quietPage.getByRole('button', { name: 'Aylin Torun' });
+
+  await aylin.click();
+
+  await expect(aylin).toContainText('Signing you in …');
+  await expect(quietPage.getByRole('button', { name: 'Jonas Perlich' })).toBeDisabled();
+  await expect(quietPage.getByRole('button', { name: 'Jonas Perlich' })).not.toContainText(
+    'Signing',
+  );
+  letCome(undefined);
+  await expect(quietPage.getByRole('link', { name: 'Board 1' })).toBeVisible();
 });
 
 test('ZUG-02 AK5: with a board address opened while signed out should lead back to it', async ({
@@ -21,11 +45,11 @@ test('ZUG-02 AK5: with a board address opened while signed out should lead back 
 }) => {
   const opened = board(7);
   api.signedOut().on('GET /api/boards/*', () => ({ body: detailsOf(opened) }));
-  await quietPage.goto(`/boards/${String(opened.id)}`);
+  await quietPage.goto(`/boards/${String(opened['id'])}`);
 
   await quietPage.getByRole('button', { name: 'Mira Sandhoff' }).click();
 
-  await expect(quietPage).toHaveURL(`/boards/${String(opened.id)}`);
+  await expect(quietPage).toHaveURL(`/boards/${String(opened['id'])}`);
 });
 
 test('ZUG-02 AK7: with the sign-in page should show the privacy hint and lead to the full text', async ({

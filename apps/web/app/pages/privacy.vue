@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import AppMascot from '~/look/AppMascot.vue';
+
+defineOptions({ name: 'PrivacyPage' });
+
 definePageMeta({ isPublic: true, areas: ['privacy'] });
 
 const text = useText();
@@ -46,7 +50,10 @@ useHead({ title: () => text('privacy.title') });
         @click="router.back()"
       />
     </div>
-    <h1 class="text-display">{{ text('privacy.title') }}</h1>
+    <div class="flex flex-wrap items-center gap-4">
+      <AppMascot pose="help" class="size-21" />
+      <h1 class="min-w-0 text-display">{{ text('privacy.title') }}</h1>
+    </div>
     <section v-for="[title, paragraphs] in sections" :key="title" class="flex flex-col gap-2">
       <h2 class="text-title">{{ text(`privacy.${title}`) }}</h2>
       <p v-for="paragraph in paragraphs" :key="paragraph">{{ text(`privacy.${paragraph}`) }}</p>

@@ -1,4 +1,4 @@
-import { listLevels, type InkColor, type ParagraphAttrs } from '@zukumi/model';
+import { inkColors, listLevels, type InkColor, type ParagraphAttrs } from '@zukumi/model';
 import { toggleMark } from 'prosemirror-commands';
 import type { Mark, Node } from 'prosemirror-model';
 import { TextSelection, type EditorState, type Transaction } from 'prosemirror-state';
@@ -35,8 +35,7 @@ export function lookOf({ doc, selection, storedMarks }: EditorState): TextLook {
   const looks = empty || texts.length === 0 ? [storedMarks ?? $from.marks()] : texts;
   return {
     switches: switches.filter((name) => looks.every((marks) => has(marks, name))),
-    // Only the schema puts values there.
-    color: common(looks.map((marks) => valueOf(marks, 'color', 'color') as InkColor | null)),
+    color: common(looks.map(inkIn)),
     link: empty
       ? (linkAt($from.parent, $from.parentOffset)?.href ?? null)
       : (common(looks.map((marks) => valueOf(marks, 'link', 'href'))) ?? null),
@@ -44,42 +43,54 @@ export function lookOf({ doc, selection, storedMarks }: EditorState): TextLook {
   };
 }
 
+function isSwitch(command: TextCommand): command is Extract<TextCommand, { type: Switch }> {
+  return switches.some((name) => name === command.type);
+}
+
 /** `null` if there is nothing to do. */
 export function commanded(state: EditorState, command: TextCommand): Transaction | null {
-  const { tr, selection, doc } = state;
-  const lines = linesIn(doc, selection.from, selection.to);
+  if (isSwitch(command)) return switched(state, command.type);
   switch (command.type) {
     case 'color':
       return colored(state, command.color);
     case 'link':
       return linked(state, command.href);
-    case 'list': {
-      const { list } = command;
-      const isEnding = lines.every(({ line }) => listOf(line)?.list === list);
-      for (const { at, line } of lines) {
-        setList(tr, at, isEnding ? null : { list, level: listOf(line)?.level ?? 0 });
-      }
-      return tr;
-    }
+    case 'list':
+      return listed(state, command.list);
     case 'indent':
-    case 'outdent': {
-      for (const { at, line } of lines) {
-        const own = listOf(line);
-        if (own === null) continue;
-        const level = Math.min(own.level + (command.type === 'indent' ? 1 : -1), listLevels - 1);
-        setList(tr, at, level < 0 ? null : { ...own, level });
-      }
-      return tr.docChanged ? tr : null;
-    }
-    case 'tick': {
-      const items = lines.filter(({ line }) => listOf(line)?.list === 'check');
-      const checked = !items.every(({ line }) => listOf(line)?.checked === true);
-      for (const { at } of items) tr.setNodeAttribute(at, 'checked', checked);
-      return items.length === 0 ? null : tr;
-    }
-    default:
-      return switched(state, command.type);
+    case 'outdent':
+      return indented(state, command.type === 'indent' ? 1 : -1);
+    case 'tick':
+      return ticked(state);
   }
+}
+
+function listed({ tr, selection, doc }: EditorState, list: List): Transaction {
+  const lines = linesIn(doc, selection.from, selection.to);
+  const isEnding = lines.every(({ line }) => listOf(line)?.list === list);
+  for (const { at, line } of lines) {
+    setList(tr, at, isEnding ? null : { list, level: listOf(line)?.level ?? 0 });
+  }
+  return tr;
+}
+
+function indented({ tr, selection, doc }: EditorState, step: 1 | -1): Transaction | null {
+  for (const { at, line } of linesIn(doc, selection.from, selection.to)) {
+    const own = listOf(line);
+    if (own === null) continue;
+    const level = Math.min(own.level + step, listLevels - 1);
+    setList(tr, at, level < 0 ? null : { ...own, level });
+  }
+  return tr.docChanged ? tr : null;
+}
+
+function ticked({ tr, selection, doc }: EditorState): Transaction | null {
+  const items = linesIn(doc, selection.from, selection.to).filter(
+    ({ line }) => listOf(line)?.list === 'check',
+  );
+  const checked = !items.every(({ line }) => listOf(line)?.checked === true);
+  for (const { at } of items) tr.setNodeAttribute(at, 'checked', checked);
+  return items.length === 0 ? null : tr;
 }
 
 /** Whether the caret stands in a list, where some keys have a meaning of their own. */
@@ -144,7 +155,6 @@ export function setList(tr: Transaction, at: number, list: ParagraphAttrs | null
 function switched(state: EditorState, name: Switch): Transaction | null {
   const type = editorSchema.marks[name];
   let result: Transaction | null = null;
-  if (type === undefined) return result;
   // Text that only partly has the look gets all of it first.
   toggleMark(type, null, { removeWhenPresent: false })(state, (transaction) => {
     result = transaction;
@@ -168,7 +178,6 @@ function linked({ tr, selection }: EditorState, href: string | null): Transactio
   const from = around === null ? selection.from : start + around.from;
   const to = around === null ? selection.to : start + around.to;
   const { link } = editorSchema.marks;
-  if (link === undefined) return tr;
   if (href === null) return tr.removeMark(from, to, link);
   const mark = link.create({ href });
   if (from < to) return tr.addMark(from, to, mark);
@@ -207,6 +216,11 @@ function linesIn(doc: Node, from: number, to: number): { at: number; line: Node 
 function valueOf(marks: readonly Mark[], name: string, value: string): string | null {
   const mark = marks.find(({ type }) => type.name === name);
   return mark === undefined ? null : String(mark.attrs[value]);
+}
+
+function inkIn(marks: readonly Mark[]): InkColor | null {
+  const name = valueOf(marks, 'color', 'color');
+  return inkColors.find((ink) => ink === name) ?? null;
 }
 
 function has(marks: readonly Mark[], name: string): boolean {

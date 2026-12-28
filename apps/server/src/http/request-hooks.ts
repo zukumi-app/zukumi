@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { limits } from '@zukumi/model';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { discardRest } from './discard-rest.ts';
 import { isOwnHost, isSameOrigin } from './origin.ts';
 import { ProblemException } from './problem.ts';
@@ -26,6 +26,16 @@ export function defaultHeaders(requestId: string): Record<string, string> {
   return { ...securityHeaders, 'x-request-id': requestId };
 }
 
+/** Probes come from inside and do not know the public name. */
+function hasForeignName({ headers, routeOptions }: FastifyRequest, publicOrigin: URL): boolean {
+  const isProbe = routeOptions.url?.startsWith('/health/') === true;
+  return !isProbe && !isOwnHost(headers, publicOrigin);
+}
+
+function wantsPage({ method, headers }: FastifyRequest): boolean {
+  return method === 'GET' && headers.accept?.includes('text/html') === true;
+}
+
 export function addRequestHooks(server: FastifyInstance, publicOrigin: URL): void {
   const logger = new Logger('Http');
 
@@ -34,11 +44,9 @@ export function addRequestHooks(server: FastifyInstance, publicOrigin: URL): voi
     if (personalPaths.some((path) => request.url.startsWith(path))) {
       reply.header('cache-control', 'no-store');
     }
-    // Probes come from inside and do not know the public name.
-    const isProbe = request.routeOptions.url?.startsWith('/health/') === true;
-    const isForeign = !isProbe && !isOwnHost(request.headers, publicOrigin);
+    const isForeign = hasForeignName(request, publicOrigin);
     // Whoever has typed another name wants the page, and gets to it under the right one.
-    if (isForeign && request.method === 'GET' && request.headers.accept?.includes('text/html')) {
+    if (isForeign && wantsPage(request)) {
       return reply.redirect(`${publicOrigin.origin}${request.url}`);
     }
     if (isForeign || (!readingMethods.has(request.method) && !isSameOrigin(request.headers))) {

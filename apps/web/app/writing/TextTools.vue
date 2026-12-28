@@ -9,7 +9,7 @@ import { addressFrom, openAddress } from './address';
 import { switches, type List, type TextCommand, type TextLook } from './text-commands';
 import type { BarWish } from './text-field';
 import TextIcon from './TextIcon.vue';
-import { lookKeys, type LookKeyName } from './writing-keys';
+import { lookKeys, type LookKeyName } from './written-keys';
 
 /** Everything that changes how text looks. The choices of a button open beside the buttons. */
 const { look, isOnPaper } = defineProps<{ look: TextLook; isOnPaper: boolean }>();
@@ -93,7 +93,7 @@ defineExpose({ ask });
       </BarButton>
       <BarButton
         :label="text('formatting.list')"
-        :pressed="look.list != null"
+        :pressed="look.list !== undefined && look.list !== null"
         :aria-expanded="open === 'list'"
         @click="toggle('list')"
       >

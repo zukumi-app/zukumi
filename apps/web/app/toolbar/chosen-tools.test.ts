@@ -1,14 +1,13 @@
 import { expect, it } from 'vitest';
 import {
   hasToolNames,
-  isSameChoice,
-  moved,
   presetNames,
   presets,
   toolCommands,
   toolsFor,
   toolsOfPhase,
 } from './chosen-tools';
+import { isSameChoice, moved } from './moving-tools';
 
 const namesOf = (...given: Parameters<typeof toolsFor>) =>
   toolsFor(...given).map(({ name }) => name);

@@ -1,16 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
-import {
-  limits,
-  personColors,
-  type GuestJoin,
-  type Id,
-  type Invitation,
-  type Language,
-  type LinkRight,
-  type PersonColor,
-  type ShareLink,
-} from '@zukumi/model';
+import { Injectable } from '@nestjs/common';
+import { limits, personColors, type Id, type Language, type PersonColor } from '@zukumi/model';
+import type { GuestJoin, Invitation, LinkRight, ShareLink } from '@zukumi/model/service';
 import { requireAllowedDomain } from '../access/allowed-domains.ts';
 import { BoardAccess } from '../access/board-access.ts';
 import { linkRight } from '../access/link-right.ts';
@@ -22,6 +13,7 @@ import { Sessions, type Session } from '../identity/sessions.ts';
 import { hashOf } from '../identity/token.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { stateOf } from './link-state.ts';
+import { needsOf } from '../needs.ts';
 
 const joinsPerHour = 200;
 const hourMs = 60 * 60 * 1000;
@@ -45,16 +37,40 @@ export interface JoinedGuest {
   readonly session: { readonly token: string; readonly lifetimeSeconds: number } | null;
 }
 
+interface InvitationsNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly presentPeople: PresentPeople;
+  readonly sessions: Sessions;
+}
+export const invitationsNeeds = needsOf<InvitationsNeeds>('Invitations', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  presentPeople: PresentPeople,
+  sessions: Sessions,
+});
+
 /** What people with the secret of a link can do. Nobody else learns that the board exists. */
 @Injectable()
 export class Invitations {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly presentPeople: PresentPeople;
+  private readonly sessions: Sessions;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(PresentPeople) private readonly presentPeople: PresentPeople,
-    @Inject(Sessions) private readonly sessions: Sessions,
-  ) {}
+    @invitationsNeeds.injected
+    { database, clock, access, presentPeople, sessions }: InvitationsNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.presentPeople = presentPeople;
+    this.sessions = sessions;
+  }
 
   async look(token: string, session: Session | null): Promise<Invitation> {
     const link = await this.find(token);

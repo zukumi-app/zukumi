@@ -1,15 +1,14 @@
-import type { BoardObject, DocumentView, Id, Operation, Point } from '@zukumi/model';
-import { expect, it } from 'vitest';
-import { boardObject } from '../../board/test-support';
 import {
-  canStack,
-  fanOut,
-  inOrder,
-  layOut,
-  leafThrough,
-  stackUp,
-  type Stack,
-} from './stack-operations';
+  reverseOperations,
+  type BoardObject,
+  type DocumentView,
+  type Id,
+  type Operation,
+  type Point,
+} from '@zukumi/model';
+import { expect, it } from 'vitest';
+import { boardObject, savedWith } from '../../board/test-support';
+import { canStack, fanOut, inOrder, layOut, leafThrough, stackUp } from './stack-operations';
 import { stackedNotes } from './stacked-notes';
 
 const id = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
@@ -31,8 +30,7 @@ function after(view: DocumentView, operations: readonly Operation[]): DocumentVi
     }
     const before = objects.get(object);
     if (operation.op === 'set' && before !== undefined) {
-      const props = { ...before.props, ...operation.props };
-      objects.set(object, { ...before, props } as BoardObject);
+      objects.set(object, savedWith(before, operation.props));
     }
   }
   return viewOf(...[...objects.values()].filter((object) => object !== undefined));
@@ -118,7 +116,7 @@ it('NOT-10 AK2: with a new order should put the first note on top', () => {
 });
 
 it('NOT-10 AK2: with an open stack should close it', () => {
-  const open = { ...stack, props: { ...stack.props, fan: 'open' } } as unknown as Stack;
+  const open = boardObject('stack', { ...stack.props, fan: 'open' }, { id: stackId });
 
   expect(fanOut(open)).toMatchObject({ object: stackId, props: { fan: 'closed' } });
 });
@@ -142,4 +140,50 @@ it('NOT-10 AK3: with a frame around the free places should put the notes into it
   const { operations } = layOut(stackId, view, () => [{ x: 0, y: 500 }]);
 
   expect(operations[0]).toMatchObject({ object: a, props: { parent: id(7) } });
+});
+
+const startAt = (number: number, view: DocumentView): unknown => {
+  const object = view.get(id(number));
+  return object?.kind === 'connector' ? object.props.start : null;
+};
+const connected = (number: number, object: Id) =>
+  boardObject(
+    'connector',
+    { start: { object, anchor: { x: 1, y: 0.5 }, x: 0, y: 0 } },
+    { id: id(number) },
+  );
+
+it('ZFL-13 AK1: with a connected stack laid out should name the connector for undo', () => {
+  const view = viewOf(
+    ...[...stacked.ids()].flatMap((key) => stacked.get(key) ?? []),
+    connected(7, stackId),
+  );
+
+  const { operations } = layOut(stackId, view, () => []);
+
+  expect(operations).toContainEqual(expect.objectContaining({ op: 'set', object: id(7) }));
+  expect(reverseOperations(operations, view).undo).toContainEqual({
+    op: 'set',
+    object: id(7),
+    props: { start: startAt(7, view) },
+  });
+  expect(idsIn(stackId, after(view, reverseOperations(operations, view).undo))).toEqual([a, b, c]);
+});
+
+it('ZFL-13 AK1: with connected stacks joined should name the connector of the one that goes', () => {
+  const [below, above] = [id(20), id(21)];
+  const view = viewOf(
+    boardObject('stack', { order: 'V00001' }, { id: below }),
+    boardObject('stack', { order: 'V00002' }, { id: above }),
+    note(1, { parent: below, rank: 'V00000' }),
+    note(2, { parent: above, rank: 'V00000' }),
+    connected(7, below),
+    connected(8, above),
+  );
+  const stacks = [below, above].flatMap((each) => view.get(each) ?? []);
+
+  const { undo } = reverseOperations(stackUp(stacks, view, id(30))?.operations ?? [], view);
+
+  expect(undo).toContainEqual({ op: 'set', object: id(7), props: { start: startAt(7, view) } });
+  expect(undo.some(({ object }) => object === id(8))).toBe(false);
 });

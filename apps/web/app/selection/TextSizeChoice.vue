@@ -3,7 +3,7 @@ import { textFontSizes } from '@zukumi/model';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 
-const { chosen = undefined } = defineProps<{ chosen?: number | undefined }>();
+withDefaults(defineProps<{ chosen?: number | undefined }>(), { chosen: undefined });
 const emit = defineEmits<{ choose: [value: number] }>();
 const text = useText();
 

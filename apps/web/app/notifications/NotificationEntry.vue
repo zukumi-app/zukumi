@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Notification } from '@zukumi/model';
+import type { Notification } from '@zukumi/model/service';
 import { pastTime } from '~/format/time';
 import PersonFigure from '~/people/PersonFigure.vue';
 import { usePersonName } from '~/people/use-person-name';

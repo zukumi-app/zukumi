@@ -5,21 +5,25 @@ import {
   type BoardObject,
   type CreateOperation,
   type Id,
+  type ChangesOf,
   type ObjectOf,
   type Operation,
   type Point,
   type Rect,
 } from '@zukumi/model';
+import { changedObject, changedOperation } from '../assembled.ts';
 import { centerOf, contains, moved } from '../geometry.ts';
 import type { KanbanLayout } from '../kinds/kanban.ts';
 import { later } from '../later/index.ts';
 import type { SceneView } from '../scene/open-scene.ts';
-import { topmostAround, type SceneObject } from '../scene/scene.ts';
+import { topmostAround, type SceneObject } from '../scene/scene-object.ts';
 
 type Props = Readonly<Record<string, unknown>>;
 type Topic = ObjectOf<'mindmap_node'>;
 type Card = ObjectOf<'card'>;
 type Note = ObjectOf<'note'>;
+type NoteChange = ChangesOf<Note>;
+type CardChange = ChangesOf<Card>;
 
 /**
  * What it means for cards, notes and topics to be laid down somewhere. A card goes into the column
@@ -33,12 +37,31 @@ export function withPlacesInHolders(
   held: readonly Id[],
   by: Point,
 ): Operation[] {
-  const together = new Set(held);
-  const cards: Card[] = [];
-  const changes = new Map<Id, Props>();
-  const found = scene.layers.filter(({ object }) => together.has(object.id));
+  const laid: Laid = { scene, together: new Set(held), by };
+  const found = scene.layers.filter(({ object }) => laid.together.has(object.id));
+  const changes = new Map([
+    ...noteChanges(found, laid),
+    ...cardChanges(found, laid),
+    ...topicChanges(found, laid),
+  ]);
+  return operations.map((operation) => {
+    const change = operation.op === 'set' ? changes.get(operation.object) : undefined;
+    if (operation.op !== 'set' || change === undefined) return operation;
+    return { ...operation, props: { ...operation.props, ...change } };
+  });
+}
+
+/** Objects that a person lays down together. */
+interface Laid {
+  readonly scene: SceneView;
+  readonly together: ReadonlySet<Id>;
+  /** How far they are away from where the scene shows them. */
+  readonly by: Point;
+}
+
+function noteChanges(found: readonly SceneObject[], { scene, together, by }: Laid): [Id, Props][] {
   const stacks = stacksIn(scene).filter(({ object }) => !together.has(object.id));
-  const kanbans = kanbansIn(scene, together);
+  const changes: [Id, Props][] = [];
   // From bottom to top, so that notes keep the order in which they lie on each other.
   const notes: Note[] = [];
   for (const { object, box, rect } of found) {
@@ -46,31 +69,32 @@ export function withPlacesInHolders(
     const middle = centerOf(moved(rect, by));
     const change = noteChange(object, moved(box, by), middle, { scene, together, notes, stacks });
     if (change === null) continue;
-    changes.set(object.id, change);
-    notes.push({ ...object, props: { ...object.props, ...change } });
+    changes.push([object.id, change]);
+    notes.push(changedObject(object, change));
   }
-  const ordered = found.filter(
-    ({ object: { kind } }) => kind === 'card' || kind === 'mindmap_node',
-  );
-  for (const entry of ordered.sort((a, b) => a.rect.y - b.rect.y)) {
-    const { object } = entry;
-    const middle = centerOf(moved(entry.rect, by));
-    if (object.kind === 'card' && !together.has(object.props.parent ?? '')) {
-      const place = moved(entry.box, by);
-      const change = cardChange(object, place, middle, { scene, kanbans, cards });
-      if (change === null) continue;
-      changes.set(object.id, change);
-      cards.push({ ...object, props: { ...object.props, ...change } });
-    }
-    if (object.kind === 'mindmap_node' && !together.has(object.props.branch ?? '')) {
-      const change = topicChange(object, middle, scene);
-      if (change !== null) changes.set(object.id, change);
-    }
+  return changes;
+}
+
+function cardChanges(found: readonly SceneObject[], { scene, together, by }: Laid): [Id, Props][] {
+  const kanbans = kanbansIn(scene, together);
+  const changes: [Id, Props][] = [];
+  const cards: Card[] = [];
+  for (const { object, box, rect } of found.toSorted((a, b) => a.rect.y - b.rect.y)) {
+    if (object.kind !== 'card' || together.has(object.props.parent ?? '')) continue;
+    const middle = centerOf(moved(rect, by));
+    const change = cardChange(object, moved(box, by), middle, { scene, kanbans, cards });
+    if (change === null) continue;
+    changes.push([object.id, change]);
+    cards.push(changedObject(object, change));
   }
-  return operations.map((operation) => {
-    const change = operation.op === 'set' ? changes.get(operation.object) : undefined;
-    if (operation.op !== 'set' || change === undefined) return operation;
-    return { ...operation, props: { ...operation.props, ...change } };
+  return changes;
+}
+
+function topicChanges(found: readonly SceneObject[], { scene, together, by }: Laid): [Id, Props][] {
+  return found.flatMap(({ object, rect }): [Id, Props][] => {
+    if (object.kind !== 'mindmap_node' || together.has(object.props.branch ?? '')) return [];
+    const change = topicChange(object, centerOf(moved(rect, by)), scene);
+    return change === null ? [] : [[object.id, change]];
   });
 }
 
@@ -81,19 +105,18 @@ export function createdInHolder(
   rect: Rect,
   scene: SceneView,
 ): CreateOperation {
+  return changedOperation(operation, changeWhereCreated(object, rect, scene) ?? {});
+}
+
+function changeWhereCreated(object: BoardObject, rect: Rect, scene: SceneView): Props | null {
   const together = new Set<Id>();
-  const stacks = object.kind === 'note' ? stacksIn(scene) : [];
-  const kanbans = object.kind === 'card' ? kanbansIn(scene, together) : [];
-  const nothing = { scene, together, cards: [], notes: [], stacks, kanbans };
   const middle = centerOf(rect);
-  const change =
-    object.kind === 'card'
-      ? cardChange(object, rect, middle, nothing)
-      : object.kind === 'note'
-        ? noteChange(object, rect, middle, nothing)
-        : null;
-  // The properties are those of the kind, which the compiler cannot follow through the copy.
-  return { ...operation, props: { ...operation.props, ...change } } as CreateOperation;
+  if (object.kind === 'card') {
+    const kanbans = kanbansIn(scene, together);
+    return cardChange(object, rect, middle, { scene, kanbans, cards: [] });
+  }
+  if (object.kind !== 'note') return null;
+  return noteChange(object, rect, middle, { scene, together, notes: [], stacks: stacksIn(scene) });
 }
 
 /** Cards that lose their kanban stay where they were seen, not where they once came from. */
@@ -137,7 +160,7 @@ function noteChange(
   place: Point,
   middle: Point,
   { scene, together, notes, stacks }: NoteSurroundings,
-): Props | null {
+): NoteChange | null {
   const below = topmostAround(middle, stacks)?.object;
   if (below?.kind !== 'stack') {
     const { parent } = note.props;
@@ -161,7 +184,7 @@ function cardChange(
   place: Point,
   middle: Point,
   { scene, kanbans, cards }: CardSurroundings,
-): Props | null {
+): CardChange | null {
   const below = kanbanAround(middle, kanbans);
   if (below === undefined) {
     const isHeld = card.props.slot !== null && scene.get(card.props.parent ?? '') !== undefined;

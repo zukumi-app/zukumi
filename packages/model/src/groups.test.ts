@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { randomGroups, type GroupSplit } from './groups.ts';
-import { type Shuffle } from './sorting.ts';
+import type { Shuffle } from './sorting.ts';
 
 const reversed: Shuffle = (items) => items.toReversed();
 

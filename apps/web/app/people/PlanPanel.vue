@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { dealEvenly, randomGroups, type GroupSplit, type Id, type PersonRef } from '@zukumi/model';
+import { dealEvenly, randomGroups, type GroupSplit, type Id } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import ArrangePanel from '~/notes/ArrangePanel.vue';
 import { shuffled } from '~/notes/shuffled';
 import type { TitledGroup } from './people-plans';
@@ -46,9 +47,9 @@ const attempt = shallowRef(0);
 const chosen = computed(() => people.map(({ id }) => id).filter((id) => !left.value.has(id)));
 const names = computed(() => new Map(people.map((person) => [person.id, personName(person)])));
 const groups = computed<TitledGroup[]>(() => {
-  void attempt.value;
+  toValue(attempt);
   if (plan.value !== 'groups' || chosen.value.length === 0) return [];
-  const count = Math.max(1, Math.floor(amount.value) || 1);
+  const count = Number.isNaN(amount.value) ? 1 : Math.max(1, Math.floor(amount.value));
   const split: GroupSplit = splitBy.value === 'groups' ? { groups: count } : { size: count };
   return randomGroups(chosen.value, split, shuffled).map((ids, index) => ({
     title: text('figures.plan.group', { number: index + 1 }),
@@ -56,7 +57,7 @@ const groups = computed<TitledGroup[]>(() => {
   }));
 });
 const dealt = computed(() => {
-  void attempt.value;
+  toValue(attempt);
   const targets = plan.value === 'frames' ? frames.map(({ id }) => id) : [];
   return dealEvenly(chosen.value, targets, shuffled);
 });

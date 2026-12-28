@@ -1,6 +1,6 @@
 import type { Id, PersonColor, Point } from '@zukumi/model';
 import type { Palette } from '../render/palette.ts';
-import { createSvg } from './elements.ts';
+import type { DrawnLine, Sign } from './sign.ts';
 
 interface Trail {
   /** The connection of the person, null for the own one. */
@@ -9,8 +9,8 @@ interface Trail {
   readonly places: { readonly at: Point; readonly time: number }[];
   /** Null while the person still draws. */
   endedAt: number | null;
-  readonly rim: SVGElement;
-  readonly line: SVGElement;
+  readonly rim: DrawnLine;
+  readonly line: DrawnLine;
 }
 
 /** How long a finished trail stays, in milliseconds. Then it goes as a whole, so nothing moves by itself. */
@@ -23,18 +23,14 @@ const RIM = 2;
 /** What people draw with the laser pointer. It is saved nowhere. */
 export class Trails {
   palette: Palette;
-  readonly #sheet: SVGElement;
+  readonly #addLine: (style: string) => DrawnLine;
   #trails: readonly Trail[] = [];
 
-  constructor(layer: HTMLElement, palette: Palette) {
+  constructor(layer: Sign, palette: Palette) {
     this.palette = palette;
-    this.#sheet = createSvg(
-      layer.ownerDocument,
-      'svg',
-      'position:absolute;inset:0;width:100%;height:100%;',
-    );
-    this.#sheet.setAttribute('data-trails', '');
-    layer.append(this.#sheet);
+    this.#addLine = layer.addDrawing('position:absolute;inset:0;width:100%;height:100%;', {
+      'data-trails': '',
+    });
   }
 
   /** When the next trail goes, null if none is about to. */
@@ -86,15 +82,11 @@ export class Trails {
   }
 
   #begin(by: Id | null, color: PersonColor): Trail {
-    const { ownerDocument } = this.#sheet;
-    const lineOf = (width: number) =>
-      createSvg(
-        ownerDocument,
-        'path',
+    const lineOf = (width: number): DrawnLine =>
+      this.#addLine(
         `fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:${String(width)};`,
       );
     const [rim, line] = [lineOf(WIDTH + 2 * RIM), lineOf(WIDTH)];
-    this.#sheet.append(rim, line);
     const trail: Trail = { by, color, places: [], endedAt: null, rim, line };
     this.#trails = [...this.#trails, trail];
     return trail;

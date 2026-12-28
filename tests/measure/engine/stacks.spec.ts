@@ -50,7 +50,7 @@ test('NOT-10 AK1: with the top note of a closed stack dragged should move the st
   await page.mouse.up();
 
   expect((await state(page))?.selection).toEqual([parent]);
-  expect(Number((await propsOf(page, parent)).x)).toBeLessThan(300);
+  expect(Number((await propsOf(page, parent))['x'])).toBeLessThan(300);
   expect(await propsOf(page, top.id)).toMatchObject({ parent });
 });
 
@@ -68,7 +68,12 @@ test('NOT-10 AK2: with a note taken out of an open stack should let it go', asyn
 test('WRK-09 AK1: with a point on the board should name what a person can be dropped on', async ({
   page,
 }) => {
-  const frame = sampleObject(5, 'frame', { x: 0, y: 0, width: 300, height: 600, order: 'V0' }, '');
+  const frame = sampleObject(
+    5,
+    'frame',
+    { x: 0, y: 0, width: 300, height: 600, order: 'V00000' },
+    '',
+  );
   await open(page, frame, loose);
 
   const found = await page.evaluate(

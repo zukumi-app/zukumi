@@ -1,7 +1,7 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { arrangedOrders } from './arrange.ts';
-import { type Id } from './base.ts';
+import type { Id } from './base.ts';
 import { limits } from './limits.ts';
 import { compareLayer, type BoardObject } from './objects.ts';
 import { withProps } from './object-changes.ts';
@@ -67,12 +67,12 @@ it('ZFL-08 AK3: with equal keys nobody has written now should leave them alone',
   expect(arrangedOrders(objects, new Set([testId(3)])).size).toBe(0);
 });
 
-it('ZFL-08 AK3: with any keys should keep the order and change at most 32 neighbours on each side', () => {
+it('ZFL-08 AK3: with any keys should keep the order and change at most 32 neighbours on each side', async () => {
   const digit = fc.constantFrom('0', '1', 'V', 'z');
   const order = fc
     .tuple(fc.array(digit, { maxLength: 57 }), fc.constantFrom('V00000', 'V00001'))
     .map(([digits, whole]) => (digits.length === 0 ? whole : `${whole}${digits.join('')}1`));
-  fc.assert(
+  await fc.assert(
     fc.property(fc.array(order, { minLength: 1, maxLength: 80 }), fc.nat(), (orders, pick) => {
       const objects = layers(...orders);
       const written = testId((pick % objects.length) + 1);

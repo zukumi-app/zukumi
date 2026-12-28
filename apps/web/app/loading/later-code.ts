@@ -7,14 +7,14 @@ export interface LaterCode<T> {
   /** `null` until it is there. */
   readonly code: Readonly<ShallowRef<T | null>>;
   /** At once whenever possible, and always in the order of the calls. */
-  whenThere(act: (code: T) => void): void;
-  start(): Promise<void>;
+  whenThere: (act: (code: T) => void) => void;
+  start: () => Promise<void>;
 }
 
 export function useLaterCode<T>(load: () => Promise<() => T>): LaterCode<T> {
   const nuxtApp = useNuxtApp();
   const scope = effectScope();
-  const code = shallowRef<T | null>(null);
+  const code: ShallowRef<T | null> = shallowRef(null);
   const waiting: ((code: T) => void)[] = [];
   const loaded = untilLoaded(load, useAskAgain());
 

@@ -130,13 +130,10 @@ export function createFilledBoard(database: Database, notes: number): Promise<Id
       order = orderBetween(order, null);
       const place = { x: (index % 100) * 220, y: Math.floor(index / 100) * 220, order };
       const id = randomUUID();
-      return createNote(
-        id,
-        owner,
-        place,
-        index + 1,
-        writtenText(id, random, index % 10 === 0 ? 200 : 0),
-      );
+      return createNote(id, owner, place, {
+        createdSeq: index + 1,
+        text: writtenText(id, random, index % 10 === 0 ? 200 : 0),
+      });
     });
   });
 }
@@ -145,8 +142,7 @@ export function createNote(
   id: Id,
   author: Id,
   place: Pick<NoteProps, 'x' | 'y' | 'order'>,
-  createdSeq: number,
-  text: TextField,
+  { createdSeq, text }: { readonly createdSeq: number; readonly text: TextField },
 ): BoardObject {
   const props = { ...kinds.note.defaults(), ...place, author };
   return { id, kind: 'note', props, texts: { text }, createdSeq, changedSeqs: {} };

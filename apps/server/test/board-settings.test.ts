@@ -1,12 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { emptyTextField, kinds, type Id } from '@zukumi/model';
 import {
   boardDetailsSchema,
-  emptyTextField,
   insertedTemplateSchema,
-  kinds,
   ownTemplateSchema,
-  type Id,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { connect } from '../src/database/database.ts';
@@ -52,7 +50,7 @@ async function addNote(board: Id, assignee: Id | null = null): Promise<void> {
   const object = { id, kind: 'note', props, texts: { text: emptyTextField(id) } } as const;
   await server.app
     .get(Documents)
-    .change(board, async () => ({ operations: [{ op: 'put', object }], result: null }));
+    .change(board, () => Promise.resolve({ operations: [{ op: 'put', object }], result: null }));
 }
 
 async function templateFrom(board: Id): Promise<Id> {

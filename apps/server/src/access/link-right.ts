@@ -1,4 +1,4 @@
-import type { LinkRight } from '@zukumi/model';
+import type { LinkRight } from '@zukumi/model/service';
 import { sql, type RawBuilder } from 'kysely';
 
 const strongestFirst = sql`array['edit', 'comment', 'view']`;

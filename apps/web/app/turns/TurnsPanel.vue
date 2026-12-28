@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { Id, PersonRef } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 import ArrangePanel from '~/notes/ArrangePanel.vue';

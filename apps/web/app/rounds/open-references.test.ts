@@ -1,4 +1,11 @@
-import type { BoardObject, DocumentView, Operation } from '@zukumi/model';
+import {
+  type BoardObject,
+  type DocumentView,
+  type Operation,
+  creationLike,
+  type PropsByKind,
+  type ConnectorEnd,
+} from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
 import { withoutHidden, withoutLoneGroups } from './open-references';
@@ -11,17 +18,21 @@ function boardOf(...objects: BoardObject[]): DocumentView {
   return { size: byId.size, get: (id) => byId.get(id), ids: () => byId.keys() };
 }
 
-function create(object: string, props: Record<string, unknown>): Operation {
-  return { op: 'create', object, kind: 'shape', props } as unknown as Operation;
+function create(object: string, props: Partial<PropsByKind['shape']>): Operation {
+  return creationLike(boardObject('shape', props), object);
+}
+
+function createLine(start: ConnectorEnd, end: ConnectorEnd): Operation {
+  return creationLike(boardObject('connector', { start, end }), 'line');
 }
 
 function set(object: string, props: Record<string, unknown>): Operation {
-  return { op: 'set', object, props } as Operation;
+  return { op: 'set', object, props };
 }
 
 it('WRK-05 AK3: with a connector to a hidden note should create it for nobody, with all of its changes', () => {
   const operations = [
-    create('line', { start: { ...loose, object: 'hidden' }, end: loose }),
+    createLine({ ...loose, object: 'hidden' }, loose),
     set('line', { bend: 0.2 }),
     create('shape', { x: 1 }),
   ];

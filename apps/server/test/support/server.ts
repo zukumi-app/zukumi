@@ -17,6 +17,9 @@ import { asApplication, createDatabase } from '../database.ts';
 import { Client } from './client.ts';
 import { freePort } from './free-port.ts';
 
+/** The same for all servers of a test, which may share a database. */
+export const settingsKey = Buffer.alloc(32, 7);
+
 export type Person = 'mira' | 'jonas' | 'aylin' | 'lotte' | 'emil';
 
 export interface TestServer {
@@ -27,9 +30,9 @@ export interface TestServer {
   readonly app: NestFastifyApplication;
   readonly mediaDirectory: string;
   /** Moves the clock of the server forward. */
-  advanceTime(milliseconds: number): void;
-  signIn(person: Person): Promise<Client>;
-  close(): Promise<void>;
+  advanceTime: (milliseconds: number) => void;
+  signIn: (person: Person) => Promise<Client>;
+  close: () => Promise<void>;
 }
 
 export function accountOf(person: Person): Id {
@@ -63,6 +66,7 @@ export async function startServer(
     busUrl: inject('busUrl'),
     publicOrigin: new URL(`http://127.0.0.1:${String(port)}`),
     requestsPerMinute: requestsPerMinute.production,
+    settingsKey,
     mediaDirectory: directory,
     clock: { now: () => new Date(Date.now() + offset) },
     webRoot: pathToFileURL(`${directory}/`),

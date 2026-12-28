@@ -46,6 +46,8 @@ import { assigning } from './migrations/0095_assigning.ts';
 import { invitationCount } from './migrations/0096_invitation_count.ts';
 import { objectInfo } from './migrations/0097_object_info.ts';
 import { objectsFromTemplates } from './migrations/0098_objects_from_templates.ts';
+import { teamLooks } from './migrations/0099_team_looks.ts';
+import { sealedSettings } from './migrations/0100_sealed_settings.ts';
 
 export type Migrations = Readonly<Record<string, Migration>>;
 
@@ -98,4 +100,6 @@ export const migrations: Migrations = {
   '0096_invitation_count': invitationCount,
   '0097_object_info': objectInfo,
   '0098_objects_from_templates': objectsFromTemplates,
+  '0099_team_looks': teamLooks,
+  '0100_sealed_settings': sealedSettings,
 };

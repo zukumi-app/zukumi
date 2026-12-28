@@ -1,4 +1,5 @@
 import type { TextCase } from './cases.ts';
+import { keysOf } from '../../../packages/model/src/typed-object.ts';
 
 const words = {
   de: 'Bitte die Werkzeuge bis Freitag zurück ins Regal räumen Leihschein Akkuschrauber Nachbarschaftshilfe Öffnungszeiten Haftpflichtversicherung Reservierungsbestätigung prüfen für über größer Straße Übergabe Jahreshauptversammlung Verantwortliche E-Mail-Verteiler 14:30 Uhr Samstag kaputt Säge und oder Ersatzteilbeschaffung Aufgabenverteilung',
@@ -9,7 +10,7 @@ const words = {
 const emoji = '👍 🎉 👍🏽 👩‍👩‍👧 🇩🇪 ❤️ 1️⃣ 🏳️‍🌈 👨🏿‍🚀 😀 ✅ → ★ ☐'.split(' ');
 const endings = [',', '.', '!', '?', ':', ' –', ';'];
 const boxes = ['note', 'wide note', 'free text', 'start', 'end'] as const;
-const languages = Object.keys(words) as (keyof typeof words)[];
+const languages = keysOf(words);
 
 const START_VALUE = 20261223;
 const COUNT = 200;
@@ -21,7 +22,7 @@ function createDice(start: number): (limit: number) => number {
   return (limit) => {
     state = (state + 0x6d2b79f5) | 0;
     let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
     return Math.floor((((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32) * limit);
   };
 }
@@ -35,11 +36,7 @@ function pick<T>(items: readonly T[], dice: (limit: number) => number): T {
 /** Texts nobody chose: four languages, every second one with emoji, one to sixty words. */
 function generate(): TextCase[] {
   const dice = createDice(START_VALUE);
-  return Array.from({ length: COUNT }, (_, index): TextCase => {
-    const language = languages[index % languages.length] ?? 'de';
-    const withEmoji = Math.floor(index / languages.length) % 2 === 1;
-    const vocabulary = words[language].split(' ');
-    const count = 1 + dice(MOST_WORDS);
+  const writeText = (vocabulary: readonly string[], count: number, withEmoji: boolean): string => {
     let text = '';
     for (let word = 0; word < count; word += 1) {
       text += pick(vocabulary, dice);
@@ -47,6 +44,13 @@ function generate(): TextCase[] {
       if (dice(8) === 0) text += pick(endings, dice);
       if (word < count - 1) text += dice(25) === 0 ? '\n' : ' ';
     }
+    return text;
+  };
+  return Array.from({ length: COUNT }, (_, index): TextCase => {
+    const language = languages[index % languages.length] ?? 'de';
+    const withEmoji = Math.floor(index / languages.length) % 2 === 1;
+    const count = 1 + dice(MOST_WORDS);
+    const text = writeText(words[language].split(' '), count, withEmoji);
     return {
       name: `${String(index)} ${language}${withEmoji ? ' with emoji' : ''}, ${String(count)} words`,
       box: boxes[index % boxes.length] ?? 'note',

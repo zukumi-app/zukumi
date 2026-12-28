@@ -1,17 +1,18 @@
-import { type Id } from './base.ts';
-import { unveiled, withoutEditingState, withoutPeople } from './copies.ts';
+import type { Id } from './base.ts';
+import { unveiled, withoutEditingState, withoutPeople, withoutRetained } from './copies.ts';
 import { kindDefinition } from './kinds/index.ts';
 import { withProps } from './object-changes.ts';
 import { completeObject, type BoardObject, type BoardState } from './objects.ts';
-import { detachedReferences, referenceValue, withCopiedReferences } from './references.ts';
-import { type RichText, type TextField } from './rich-text.ts';
-import { type ServerOperation } from './server-change.ts';
+import { detachedReferences, referenceValue } from './references.ts';
+import { withCopiedReferences } from './copied-references.ts';
+import type { RichText, TextField } from './rich-text.ts';
+import type { NewObject, ServerOperation } from './server-change.ts';
 import { isSameValue } from './values.ts';
 
 const leftOutKinds: ReadonlySet<string> = new Set(['hidden_sheet', 'person_figure']);
 
 export interface CopyOptions {
-  newId(): Id;
+  newId: () => Id;
   /** Whether authors and assignees stay, as in a duplicate, or not, as in a template. */
   readonly people: 'kept' | 'left_out';
 }
@@ -45,16 +46,15 @@ export function copyObjects(
   for (const { id } of copied) copyOf(ids, id);
   const objects = copied.map((original): BoardObject => {
     const linked = withCopiedReferences(unveiled(withoutEditingState(original)), ids);
-    const { retained: _, ...object } = people === 'kept' ? linked : withoutPeople(linked);
+    const object = withoutRetained(people === 'kept' ? linked : withoutPeople(linked));
     const id = copyOf(ids, original.id);
-    const texts = Object.entries(object.texts).map(([name, field]) => [
-      name,
-      { ...field, generation: id },
-    ]);
+    const texts = Object.entries(object.texts).map(
+      ([name, field]) => [name, { ...field, generation: id }] as const,
+    );
     const copy = {
       ...object,
       id,
-      texts: Object.fromEntries(texts) as BoardObject['texts'],
+      texts: Object.fromEntries(texts),
       createdSeq: 1,
       changedSeqs: {},
     };
@@ -70,11 +70,10 @@ export function copyObjects(
 export type NewText = (object: Id, field: string, content: RichText) => TextField;
 
 export function withNewTexts(object: BoardObject, newText: NewText): BoardObject {
-  const texts = Object.entries(object.texts).map(([field, { content }]) => [
-    field,
-    newText(object.id, field, content),
-  ]);
-  return { ...object, texts: Object.fromEntries(texts) as BoardObject['texts'] };
+  const texts = Object.entries(object.texts).map(
+    ([field, { content }]) => [field, newText(object.id, field, content)] as const,
+  );
+  return { ...object, texts: Object.fromEntries(texts) };
 }
 
 /**
@@ -140,8 +139,9 @@ export function restoreOperations(
 
   const detaching = [...untouched].flatMap((id): ServerOperation[] => {
     const object = state.objects.get(id);
-    const props = object && detachedReferences(object, stays, lastKnown);
-    return props ? [{ op: 'set', object: id, props }] : [];
+    if (object === undefined) return [];
+    const props = detachedReferences(object, stays, lastKnown);
+    return props === null ? [] : [{ op: 'set', object: id, props }];
   });
   const deleting = [...state.objects.keys()].flatMap((id): ServerOperation[] =>
     stays(id) ? [] : [{ op: 'delete', object: id }],
@@ -149,28 +149,29 @@ export function restoreOperations(
   const putting = visible.flatMap((object): ServerOperation[] => {
     const current = state.objects.get(object.id);
     if (current !== undefined && isSameValue(contentOf(current), contentOf(object))) return [];
-    const {
-      createdSeq: _created,
-      changedSeqs: _changed,
-      ...restored
-    } = withNewTexts(object, (id, field, content) => {
+    const restored = withNewTexts(object, (id, field, content) => {
       const now = current?.texts[field];
-      return now && isSameValue(now.content, content) ? now : newText(id, field, content);
+      return now !== undefined && isSameValue(now.content, content)
+        ? now
+        : newText(id, field, content);
     });
-    return [{ op: 'put', object: restored }];
+    return [{ op: 'put', object: withoutNumbers(restored) }];
   });
   return [...detaching, ...deleting, ...putting];
 }
 
+/** The server numbers the object again. */
+function withoutNumbers(object: BoardObject): NewObject {
+  const copy: NewObject & Partial<Pick<BoardObject, 'createdSeq' | 'changedSeqs'>> = { ...object };
+  delete copy.createdSeq;
+  delete copy.changedSeqs;
+  return copy;
+}
+
 /** What somebody sees or has chosen, without numbers and editing state. */
 function contentOf({ kind, props, retained, texts }: BoardObject): unknown {
-  const contents = Object.entries(texts).map(([field, { content }]) => [field, content]);
-  return {
-    kind,
-    props,
-    retained: retained ?? null,
-    texts: Object.fromEntries(contents) as unknown,
-  };
+  const contents = Object.entries(texts).map(([field, { content }]) => [field, content] as const);
+  return { kind, props, retained: retained ?? null, texts: Object.fromEntries(contents) };
 }
 
 function targetsOf(object: BoardObject): Id[] {

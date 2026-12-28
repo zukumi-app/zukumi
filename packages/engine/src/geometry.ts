@@ -1,8 +1,14 @@
 import type { PathCommand, Point, Rect } from '@zukumi/model';
+import { range } from './range.ts';
 
 export interface Size {
   readonly width: number;
   readonly height: number;
+}
+
+/** Fine enough for every zoom, and short in the document. */
+export function rounded(value: number): number {
+  return Math.round(value * 1000) / 1000;
 }
 
 /** Like in style sheets: a, b, c, d, and the way along x and y. */
@@ -110,7 +116,7 @@ export function closestTo<P extends Point>({ x, y }: Point, places: readonly [P,
 export function boundsOf(path: readonly PathCommand[]): Rect | null {
   return union(
     path.flatMap(([, ...numbers]) =>
-      Array.from({ length: numbers.length / 2 }, (_, index) => ({
+      range(numbers.length / 2).map((index) => ({
         x: numbers[2 * index] ?? 0,
         y: numbers[2 * index + 1] ?? 0,
         width: 0,

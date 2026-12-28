@@ -1,0 +1,184 @@
+import { randomUUID } from 'node:crypto';
+import { accessRequestsSchema, notificationPageSchema } from '@zukumi/model/service';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Client } from './support/client.ts';
+import { accountOf } from './support/server.ts';
+import {
+  minute,
+  hour,
+  day,
+  server,
+  aylin,
+  emil,
+  signInBothAgain,
+  ask,
+  rightOf,
+  prepare,
+  reset,
+} from './support/teams.ts';
+
+beforeEach(prepare);
+
+afterEach(reset);
+
+// Asking for access
+
+it('ZUG-13 AK1: with a board that does not exist should answer the same as with one that does', async () => {
+  const board = await aylin.createBoard();
+
+  const answers = await Promise.all(
+    [board, randomUUID()].map((asked) =>
+      emil.request('POST', '/api/access-requests', { body: { board: asked } }),
+    ),
+  );
+
+  expect(answers.map(({ status, body }) => [status, body])).toEqual([
+    [202, undefined],
+    [202, undefined],
+  ]);
+});
+
+it('ZUG-13 AK2, AK3: with a request repeated should show it once and give access when allowed', async () => {
+  const board = await aylin.createBoard();
+  await ask(emil, 'POST', '/api/access-requests', { board });
+  await ask(emil, 'POST', '/api/access-requests', { board });
+  const path = `/api/boards/${board}/access-requests`;
+  const { requests } = await aylin.get(path, accessRequestsSchema);
+
+  await ask(aylin, 'POST', `/api/access-requests/${requests[0]?.id ?? ''}/answer`, {
+    right: 'comment',
+  });
+
+  expect(requests).toMatchObject([{ person: { id: accountOf('emil') } }]);
+  expect(await rightOf(emil, board)).toBe('comment');
+  expect(await aylin.get(path, accessRequestsSchema)).toEqual({ requests: [] });
+});
+
+it('ZUG-13 AK2: with a request should name it in the notification until somebody has answered', async () => {
+  const board = await aylin.createBoard();
+  await aylin.share(board, accountOf('jonas'), 'full');
+  await ask(emil, 'POST', '/api/access-requests', { board });
+  const jonas = await server.signIn('jonas');
+  const told = async () => {
+    const { items } = await jonas.get('/api/me/notifications', notificationPageSchema);
+    return items.find(({ board: { id } }) => id === board);
+  };
+  await vi.waitUntil(async () => (await told()) !== undefined);
+  const { requests } = await aylin.get(
+    `/api/boards/${board}/access-requests`,
+    accessRequestsSchema,
+  );
+  const open = await told();
+
+  await ask(jonas, 'POST', `/api/access-requests/${open?.request ?? ''}/answer`, { right: 'view' });
+
+  expect(open?.request).toBe(requests[0]?.id);
+  expect(await rightOf(emil, board)).toBe('view');
+  expect(await told()).not.toHaveProperty('request');
+});
+
+it('ZUG-13 AK2: with the request declined from the notification should leave the board closed and tell nobody', async () => {
+  const board = await aylin.createBoard();
+  await ask(emil, 'POST', '/api/access-requests', { board });
+  const listed = async (client: Client) =>
+    (await client.get('/api/me/notifications', notificationPageSchema)).items.filter(
+      (item) => item.board.id === board,
+    );
+  await vi.waitUntil(async () => (await listed(aylin)).length > 0);
+  const [open] = await listed(aylin);
+
+  await ask(aylin, 'POST', `/api/access-requests/${open?.request ?? ''}/answer`, { right: null });
+
+  expect(await rightOf(emil, board)).toBe('404');
+  expect((await listed(aylin))[0]).not.toHaveProperty('request');
+  expect(await listed(emil)).toEqual([]);
+});
+
+it('ZUG-13 AK2: with the right to share lost or access given otherwise should offer no answer any more', async () => {
+  const [lost, given] = [await aylin.createBoard(), await aylin.createBoard()];
+  const jonas = await server.signIn('jonas');
+  for (const board of [lost, given]) {
+    await aylin.share(board, accountOf('jonas'), 'full');
+    await ask(emil, 'POST', '/api/access-requests', { board });
+  }
+  const items = async () =>
+    (await jonas.get('/api/me/notifications', notificationPageSchema)).items.filter(({ board }) =>
+      [lost, given].includes(board.id),
+    );
+  await vi.waitUntil(async () => (await items()).length === 2);
+
+  await aylin.share(lost, accountOf('jonas'), 'edit');
+  await aylin.share(given, accountOf('emil'), 'view');
+
+  expect((await items()).map(({ request }) => request)).toEqual([undefined, undefined]);
+});
+
+it('B8: with 20 requests in an hour should refuse more until the hour is over', async () => {
+  const board = await aylin.createBoard();
+  for (let count = 0; count < 20; count += 1) {
+    await ask(emil, 'POST', '/api/access-requests', { board: randomUUID() });
+  }
+
+  const during = await emil.request('POST', '/api/access-requests', { body: { board } });
+
+  server.advanceTime(61 * minute);
+  const later = await emil.request('POST', '/api/access-requests', { body: { board } });
+  expect([during.status, later.status]).toEqual([429, 202]);
+});
+
+it('ZUG-13 AK2: with a request declined should give nothing, tell the person nothing and be done', async () => {
+  const board = await aylin.createBoard();
+  await ask(emil, 'POST', '/api/access-requests', { board });
+  const path = `/api/boards/${board}/access-requests`;
+  const { requests } = await aylin.get(path, accessRequestsSchema);
+
+  await ask(aylin, 'POST', `/api/access-requests/${requests[0]?.id ?? ''}/answer`, { right: null });
+
+  const { items } = await emil.get('/api/me/notifications', notificationPageSchema);
+  expect(requests).toHaveLength(1);
+  expect(await aylin.get(path, accessRequestsSchema)).toEqual({ requests: [] });
+  expect(await rightOf(emil, board)).toBe('404');
+  expect(items).toEqual([]);
+});
+
+it.each([
+  ['no second one later the same day', 23 * hour, 0],
+  ['another one the next day', day, 1],
+])('ZUG-13 AK3: with a request declined should accept %s', async (...[, passed, open]) => {
+  const board = await aylin.createBoard();
+  const path = `/api/boards/${board}/access-requests`;
+  // A session ends before the day does.
+  const passTime = async (milliseconds: number) => {
+    server.advanceTime(milliseconds);
+    await signInBothAgain();
+  };
+  // To the start of a day, so that all of it lies ahead.
+  await passTime(day - (Date.now() % day));
+  await ask(emil, 'POST', '/api/access-requests', { board });
+  const { requests } = await aylin.get(path, accessRequestsSchema);
+  await ask(aylin, 'POST', `/api/access-requests/${requests[0]?.id ?? ''}/answer`, { right: null });
+  await passTime(passed);
+
+  await ask(emil, 'POST', '/api/access-requests', { board });
+
+  const repeated = await aylin.get(path, accessRequestsSchema);
+  expect(requests).toHaveLength(1);
+  expect(repeated.requests).toHaveLength(open);
+});
+
+it('ZUG-13 AK2: with somebody who may not share should not let them answer', async () => {
+  const board = await aylin.createBoard();
+  await ask(emil, 'POST', '/api/access-requests', { board });
+  const { requests } = await aylin.get(
+    `/api/boards/${board}/access-requests`,
+    accessRequestsSchema,
+  );
+
+  const { status } = await emil.request(
+    'POST',
+    `/api/access-requests/${requests[0]?.id ?? ''}/answer`,
+    { body: { right: 'full' } },
+  );
+
+  expect([status, await rightOf(emil, board)]).toEqual([404, '404']);
+});

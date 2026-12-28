@@ -1,4 +1,4 @@
-import type { PreferencesPatch, SettingKey } from '@zukumi/model';
+import type { PreferencesPatch, SettingKey } from '@zukumi/model/service';
 
 /** The former values of settings that were changed together. */
 export type Step = PreferencesPatch;

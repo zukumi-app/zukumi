@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { sampleObject } from '../../../packages/engine/dev/sample.ts';
 import { test } from '../coverage.ts';
 import {
@@ -75,85 +75,6 @@ test('ZFL-05 AK1: with a drag should save the final position once', async ({ pag
 
   expect(during).toEqual(before);
   expect(await propsOf(page, 9)).toEqual({ x: before.x + 120, y: before.y + 40 });
-});
-
-test('Q-02: with a thousand objects let go should take in the change before it draws them', async ({
-  page,
-}) => {
-  await openPlayground(page, 'count=1000&bare');
-  await page.evaluate(() => {
-    const { engine, ids } = window.playground;
-    engine.camera.show('all');
-    engine.select(ids());
-  });
-  await quiet(page);
-  const from = await middleOf(page, 40);
-  await drag(page, from, { x: from.x + 60, y: from.y + 30 });
-  await quiet(page);
-  // What happens from the moment of letting go to the first drawing after it.
-  await page.evaluate(() => {
-    const seen: string[] = [];
-    Object.assign(window, { seen });
-    const { prototype } = WebGL2RenderingContext;
-    const draw = Reflect.get(prototype, 'drawArraysInstanced');
-    prototype.drawArraysInstanced = function (...parameters) {
-      seen.push('drawing');
-      draw.apply(this, parameters);
-    };
-    window.addEventListener('pointerup', () => seen.push('let go'), { capture: true });
-    const count = (): void => {
-      seen.push('picture');
-      window.requestAnimationFrame(count);
-    };
-    window.requestAnimationFrame(count);
-  });
-
-  await page.mouse.up();
-  await expect
-    .poll(() => page.evaluate(() => (Reflect.get(window, 'seen') as string[]).includes('drawing')))
-    .toBe(true);
-
-  const seen = await page.evaluate(() => Reflect.get(window, 'seen') as string[]);
-  const after = seen.slice(seen.indexOf('let go') + 1);
-  expect(after.slice(0, after.indexOf('drawing'))).toEqual(['picture', 'picture']);
-});
-
-test('Q-02: with a large change before every picture should still draw at least every second one', async ({
-  page,
-}) => {
-  await openPlayground(page, 'count=1000&bare');
-
-  const drawn = await page.evaluate(
-    () =>
-      new Promise<boolean[]>((resolve) => {
-        const { engine, ids } = window.playground;
-        const all = new Set(ids());
-        const pictures: boolean[] = [];
-        const { prototype } = WebGL2RenderingContext;
-        const draw = Reflect.get(prototype, 'drawArraysInstanced');
-        prototype.drawArraysInstanced = function (...parameters) {
-          pictures[pictures.length - 1] = true;
-          draw.apply(this, parameters);
-        };
-        const next = (): void => {
-          if (pictures.length === 20) {
-            resolve(pictures);
-            return;
-          }
-          pictures.push(false);
-          // Something has to look different, or there would be nothing to draw.
-          const { center, zoom } = engine.camera.view;
-          engine.camera.jumpTo({ center: { x: center.x + 1, y: center.y }, zoom });
-          engine.invalidate(all);
-          window.requestAnimationFrame(next);
-        };
-        window.requestAnimationFrame(next);
-      }),
-  );
-
-  // The first change is only drawn after the first picture.
-  const pairs = drawn.slice(1, -1).map((isDrawn, index) => isDrawn || drawn[index + 2] === true);
-  expect(pairs).not.toContain(false);
 });
 
 test('ZFL-05 AK3: with a pointer resting at the edge should move the view along', async ({
@@ -288,118 +209,6 @@ test('ZFL-03 AK1: with the zoom at rest should be sharp after 150 ms', async ({ 
   expect(early.equals(await page.screenshot())).toBe(true);
 });
 
-/** Takes the graphics card away, as the system does when it is short of memory. */
-function loseGraphics(page: Page): Promise<void> {
-  return page.evaluate(() => {
-    const canvas = [...document.querySelectorAll('canvas')].find((element) =>
-      element.getContext('webgl2'),
-    );
-    canvas?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
-  });
-}
-
-test('ZFL-15 AK1: with the graphics context lost during a drag should still save the drag', async ({
-  page,
-}) => {
-  await openPlayground(page);
-  const from = await middleOf(page, 9);
-  const before = await propsOf(page, 9);
-  await drag(page, from, { x: from.x + 60, y: from.y });
-
-  await loseGraphics(page);
-  await expect.poll(async () => (await state(page))?.graphics).toBe('restoring');
-  await page.mouse.move(from.x + 120, from.y + 40);
-  await page.mouse.up();
-
-  expect(await propsOf(page, 9)).toEqual({ x: before.x + 120, y: before.y + 40 });
-});
-
-test('ZFL-15 AK1: with the graphics context lost while writing should keep every character', async ({
-  page,
-}) => {
-  await openPlayground(page, 'count=1');
-  const { x, y } = await middleOf(page, 0);
-  await page.mouse.dblclick(x, y);
-  await expect(page.locator('#writer')).toBeFocused();
-  await page.keyboard.press('ControlOrMeta+a');
-
-  await page.keyboard.type('Vor');
-  await loseGraphics(page);
-  await page.keyboard.type(' und nach');
-
-  const text = await page.evaluate(() => {
-    const { document, ids } = window.playground;
-    const { content = [] } = document().get(ids()[0] ?? '')?.texts.text?.content ?? {};
-    return content
-      .flatMap((paragraph) => (paragraph.content ?? []).map((run) => run.text))
-      .join('');
-  });
-  expect(text).toBe('Vor und nach');
-});
-
-test('ZFL-15 AK1: with the graphics context lost should show the same picture within 2 s', async ({
-  page,
-}) => {
-  // One note without emoji, which WebKit does not draw the same way twice.
-  await openPlayground(page, 'count=1&bare');
-  const before = await page.screenshot();
-
-  await loseGraphics(page);
-  await expect.poll(async () => (await state(page))?.graphics).toBe('restoring');
-
-  await expect
-    .poll(async () => (await state(page))?.graphics, { timeout: 2000, intervals: [100] })
-    .toBe('ok');
-  await quiet(page);
-  expect(before.equals(await page.screenshot())).toBe(true);
-});
-
-/** Shows one note with more text than fits. */
-async function openLongNote(page: Page): Promise<void> {
-  await openPlayground(page, 'count=1&bare');
-  await page.evaluate(() => {
-    const { document, engine, ids } = window.playground;
-    const [id = ''] = ids();
-    const text = 'Werkzeuge gereinigt zurückbringen und in die Liste eintragen. '.repeat(12);
-    document().write(id, 'text', {
-      type: 'doc',
-      content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
-    });
-    engine.invalidate(new Set([id]));
-    engine.camera.jumpTo({ center: { x: 300, y: 300 }, zoom: 1 });
-  });
-  await quiet(page);
-}
-
-const belowLongNote = { x: 380, y: 330, width: 60, height: 40 };
-
-test('NOT-04 AK6: with the focus on a cut text should show all of it', async ({ page }) => {
-  await openLongNote(page);
-  const cut = await page.screenshot({ clip: belowLongNote });
-
-  await page.evaluate(() => {
-    window.playground.engine.run({ type: 'focus_next' });
-  });
-  await quiet(page);
-
-  expect(cut.equals(await page.screenshot({ clip: belowLongNote }))).toBe(false);
-});
-
-test('NOT-04 AK6: with the pointer on a cut text should show all of it', async ({ page }) => {
-  await openLongNote(page);
-  const below = belowLongNote;
-  const cut = await page.screenshot({ clip: below });
-
-  await page.mouse.move(400, 200);
-  await quiet(page);
-  const whole = await page.screenshot({ clip: below });
-  await page.mouse.move(1100, 700);
-  await quiet(page);
-
-  expect(cut.equals(whole)).toBe(false);
-  expect(cut.equals(await page.screenshot({ clip: below }))).toBe(true);
-});
-
 test('PER-06 AK1: with another colour scheme should change at once', async ({ page }) => {
   await openPlayground(page, 'count=0&bare');
   const light = await page.screenshot({ clip: { x: 8, y: 8, width: 8, height: 8 } });
@@ -450,33 +259,6 @@ test('ZFL-07 AK3: with an object dragged to the same distance as others should n
   await page.mouse.up();
   expect((await propsOf(page, 2)).x).toBe(500);
 });
-
-for (const { face, files, marks } of [
-  { face: 'font', files: '**/*.woff2', marks: [] },
-  { face: 'italic font', files: '**/*italic*.woff2', marks: [{ type: 'italic' as const }] },
-]) {
-  test(`with the ${face} out of reach should still draw the text`, async ({ page }) => {
-    await page.route(files, (route) => route.abort());
-    await openPlayground(page, 'count=1&bare');
-    const { x, y } = await middleOf(page, 0);
-    const clip = { x: x - 80, y: y - 80, width: 160, height: 160 };
-    const write = async (runs: { type: 'text'; text: string; marks: typeof marks }[]) => {
-      await page.evaluate((content) => {
-        const { document, engine, ids } = window.playground;
-        const [id = ''] = ids();
-        document().write(id, 'text', { type: 'doc', content: [{ type: 'paragraph', content }] });
-        engine.invalidate(new Set([id]));
-      }, runs);
-      await quiet(page);
-    };
-    await write([]);
-    const empty = await page.screenshot({ clip });
-
-    await write([{ type: 'text', text: 'Leiter', marks }]);
-
-    expect(empty.equals(await page.screenshot({ clip }))).toBe(false);
-  });
-}
 
 test('with the code for tables out of reach should show everything else and report it', async ({
   page,

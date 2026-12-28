@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { BoardView, Rect } from '@zukumi/model';
+import type { Rect } from '@zukumi/model';
+import type { BoardView } from '@zukumi/model/service';
 import { rectOnCanvas, type CanvasSize } from '~/rounds/visible-rect';
 
 /** Covers everything around the slide, also for the pointer. */
@@ -7,9 +8,9 @@ const { rect, view, canvas } = defineProps<{ rect: Rect; view: BoardView; canvas
 
 const hole = computed(() => {
   const { x, y, width, height } = rectOnCanvas(rect, view, canvas);
-  const [left, top, right, bottom] = [x, y, x + width, y + height].map(
-    (edge) => `${String(edge)}px`,
-  );
+  const inPixels = (edge: number): string => `${String(edge)}px`;
+  const [left, right] = [inPixels(x), inPixels(x + width)];
+  const [top, bottom] = [inPixels(y), inPixels(y + height)];
   const inner = [`${left} ${top}`, `${left} ${bottom}`, `${right} ${bottom}`, `${right} ${top}`];
   return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${inner.join(', ')}, ${left} ${top})`;
 });

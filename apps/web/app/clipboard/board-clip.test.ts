@@ -1,6 +1,6 @@
-import { cellField, columnsOf, rowsOf, tableOf } from '@zukumi/model';
+import { cellField, columnsOf, rowsOf, tableOf, type BoardObject } from '@zukumi/model';
 import { expect, it } from 'vitest';
-import { boardObject, withTexts } from '../board/test-support';
+import { boardObject, withTexts, savedWith } from '../board/test-support';
 import { clipHtml, clipText, readClip } from './board-clip';
 
 const id = '00000000-0000-4000-8000-000000000001';
@@ -18,14 +18,20 @@ it('ZFL-16 AK4: with objects copied should give other programs their text in ord
   expect(clipHtml({ board, objects })).toContain('<p>One</p><p>a &lt; b &amp; "c"</p>');
 });
 
+// Wrong on purpose, as somebody else may have written it.
+function withUnknownFill(object: BoardObject): BoardObject {
+  return savedWith(object, { fill: 'glitter' });
+}
+
 /** Two rows of two cells, written from the last to the first, with one cell left empty. */
-function writtenTable(header: boolean, name = 'Name', cost = 'Cost') {
+function writtenTable(header: boolean, name = 'Name', cost = 'Cost'): BoardObject {
   const props = { ...tableOf(2, 2, () => crypto.randomUUID()), header };
   const table = boardObject('table', props);
-  if (table.kind !== 'table') throw new Error('This is a table.');
   const [first, second] = rowsOf(table.props);
   const [left, right] = columnsOf(table.props);
-  if (!first || !second || !left || !right) throw new Error('It has four cells.');
+  if (first === undefined || second === undefined || left === undefined || right === undefined) {
+    throw new Error('It has four cells.');
+  }
   return withTexts(table, {
     [cellField(second.id, left.id)]: 'Paint\n& brush',
     [cellField(first.id, right.id)]: cost,
@@ -84,7 +90,7 @@ it.each([
     'an object with an unknown fill',
     clipHtml({
       board,
-      objects: [boardObject('shape', { fill: 'glitter' as 'mint' }, { id })],
+      objects: [withUnknownFill(boardObject('shape', {}, { id }))],
     }),
   ],
 ])('ZFL-16 AK3: with %s should read nothing', (_case, html) => {

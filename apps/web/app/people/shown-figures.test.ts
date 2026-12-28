@@ -1,4 +1,5 @@
-import type { DocumentView, PersonRef } from '@zukumi/model';
+import type { DocumentView } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { boardObject, viewOf } from '../board/test-support';
 import { areSameFigures, shownFigures } from './shown-figures';

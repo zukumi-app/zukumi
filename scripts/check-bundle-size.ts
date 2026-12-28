@@ -1,4 +1,5 @@
 import { readFileSync, statSync } from 'node:fs';
+import { isRecord, isText, parseJson, recordOf } from './json.ts';
 import { report } from './report.ts';
 
 export interface ManifestEntry {
@@ -12,6 +13,10 @@ export interface ManifestEntry {
 
 export type Manifest = Readonly<Record<string, ManifestEntry>>;
 
+const isManifest = recordOf(
+  (entry): entry is ManifestEntry => isRecord(entry) && isText(entry['file']),
+);
+
 interface Budget {
   /** Files that a person needs before the page can be used, besides the entry. */
   readonly needs: readonly string[];
@@ -23,8 +28,9 @@ const budgets: Readonly<Record<string, Budget>> = {
   overview: {
     needs: [
       'pages/index.vue',
-      '../i18n/locales/de/common.json',
-      '../i18n/locales/de/overview.json',
+      '../.data/locales/de/index.js',
+      '../.data/locales/de/common.json',
+      '../.data/locales/de/overview.json',
     ],
     kilobytes: 200,
   },
@@ -33,9 +39,10 @@ const budgets: Readonly<Record<string, Budget>> = {
       // Holds the page, the canvas and the engine. The field for the first characters is part of it, the
       // full one takes over later.
       'board-page',
-      '../i18n/locales/de/common.json',
-      '../i18n/locales/de/overview.json',
-      '../i18n/locales/de/board.json',
+      '../.data/locales/de/index.js',
+      '../.data/locales/de/common.json',
+      '../.data/locales/de/overview.json',
+      '../.data/locales/de/board.json',
     ],
     kilobytes: 300,
   },
@@ -90,9 +97,11 @@ export function findExceededBudget(page: string, bytes: number, kilobytes: numbe
 
 if (import.meta.main) {
   const web = new URL('../apps/web/', import.meta.url);
-  const manifest = JSON.parse(
+  const manifest = parseJson(
     readFileSync(new URL('.data/manifest.json', web), 'utf8'),
-  ) as Manifest;
+    isManifest,
+    'The list of files',
+  );
   const directory = new URL('.output/public/_nuxt/', web);
   // The build stores a compressed copy only where compression pays off.
   const sizeOf = (file: string) =>

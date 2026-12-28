@@ -36,7 +36,7 @@ export class PdfReader {
   ofType(type: string): string[] {
     return this.#places
       .slice(1)
-      .map((_, index) => this.object(`${String(index + 1)} 0 R`))
+      .map((...[, index]) => this.object(`${String(index + 1)} 0 R`))
       .filter((object) => new RegExp(`/Type /${type}\\b`).test(object));
   }
 
@@ -56,9 +56,7 @@ export class PdfReader {
     for (const line of (await this.stream(entry(page, 'Contents'))).split('\n')) {
       const chosen = /^\/(F\d+) 1 Tf$/.exec(line)?.[1];
       if (chosen !== undefined) font = fonts.get(chosen) ?? new Map<string, string>();
-      if (/ T[jJ]$/.test(line)) {
-        text += [...line.matchAll(/<(\w\w)>/g)].map(([, code]) => font.get(code ?? '')).join('');
-      }
+      if (/ T[jJ]$/.test(line)) text += meaningOf(line, font);
       if (line === 'ET') text += '\n';
     }
     return text;
@@ -83,12 +81,16 @@ export class PdfReader {
   }
 
   #startOf(ref: string): number {
-    const number = Number.parseInt(ref);
+    const number = Number.parseInt(ref, 10);
     const place = this.#places[number] ?? -1;
     const head = `${String(number)} 0 obj\n`;
     if (!this.#text.startsWith(head, place)) throw new Error(`There is no object ${ref}.`);
     return place + head.length;
   }
+}
+
+function meaningOf(line: string, font: ReadonlyMap<string, string>): string {
+  return [...line.matchAll(/<(\w\w)>/g)].map(([, code]) => font.get(code ?? '')).join('');
 }
 
 /** Value of an entry: a pointer, a name, a text, a number, or a list or dictionary as a whole. */
@@ -98,13 +100,21 @@ export function entry(object: string, name: string): string {
   const rest = object.slice(start + name.length + 1).trimStart();
   const simple = /^(\d+ 0 R|\/[\w-]+|<[\dA-F]*>|\([^)]*\)|-?[\d.]+)/i.exec(rest)?.[0];
   if (simple !== undefined && !rest.startsWith('<<')) return simple;
+  const end = endOfWhole(rest);
+  if (end === null) throw new Error(`The entry "${name}" does not end.`);
+  return rest.slice(0, end);
+}
+
+/** Behind the bracket that closes the first one, null without it. */
+function endOfWhole(text: string): number | null {
   let depth = 0;
-  for (let index = 0; index < rest.length; index += 1) {
-    if (/[[<]/.test(rest[index] ?? '')) depth += 1;
-    if (/[\]>]/.test(rest[index] ?? '')) depth -= 1;
-    if (depth === 0) return rest.slice(0, index + 1);
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index] ?? '';
+    if (/[[<]/.test(character)) depth += 1;
+    if (/[\]>]/.test(character)) depth -= 1;
+    if (depth === 0) return index + 1;
   }
-  throw new Error(`The entry "${name}" does not end.`);
+  return null;
 }
 
 /** Text of a string in hexadecimal digits, with or without the mark at its beginning. */

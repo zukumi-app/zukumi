@@ -69,13 +69,26 @@ describe('selection and focus', () => {
 
     expect([added, selection.ids]).toEqual([['c', 'b'], ['c']]);
   });
+});
 
+describe('selecting with a pointer', () => {
   it('with a pointer should select without showing the focus', () => {
     const { selection } = setUp();
 
     selection.set(['b'], 'pointer');
 
     expect(selection).toMatchObject({ by: 'pointer', focus: 'b', shownFocus: null });
+  });
+
+  it('Q-02: with the same objects selected again should not look at every one of them', () => {
+    const { selection, scene } = setUp();
+    selection.set(['a', 'b'], 'pointer');
+    scene.refreshLater(['a', 'b']);
+
+    selection.set(['a', 'b'], 'program');
+
+    expect(selection).toMatchObject({ ids: ['a', 'b'], by: 'program' });
+    expect(scene.isBehind).toBe(true);
   });
 
   it('with a selected object deleted by someone else should forget it', () => {

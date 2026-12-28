@@ -33,8 +33,8 @@ async function prepare(
   const board = await createBoard(mira, baseURL, name, ...others);
   const host = await openBoardPage(mira, board);
   await writeNotes(host, 'Aside');
-  await drawFrame(host, 200, 120, 'Welcome');
-  await drawFrame(host, 200, 420, 'Ideas');
+  await drawFrame(host, { x: 200, y: 120, title: 'Welcome' });
+  await drawFrame(host, { x: 200, y: 420, title: 'Ideas' });
   await host.keyboard.press('Escape');
   return { board, host };
 }
@@ -46,212 +46,210 @@ async function start(host: Page): Promise<void> {
 }
 
 if (needsServer) {
-  test.describe('presentation', () => {
-    test('WRK-11 AK1: with a presentation started should warn the others and then show the slide', async ({
+  test('WRK-11 AK1: with a presentation started should warn the others and then show the slide', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
+    const { board, host } = await prepare(mira, baseURL, 'Slides', aylin);
+    const other = await openBoardPage(aylin, board);
+
+    await start(host);
+
+    await expect(bar(other).getByRole('alert')).toContainText('Mira Sandhoff is presenting.');
+    await expect(place(other)).toHaveText('Slide 1 of 2: Welcome', { timeout: 8_000 });
+    await expectFilledBy(other, 'Welcome');
+    // What the slide covers is not read out either.
+    await expect(objectOn(other, 'Note, Straw: Aside')).toHaveCount(0);
+    await expectAccessible(other);
+  });
+
+  test('WRK-11 AK1: with the board moved should leave and find the way back', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
+    const { board, host } = await prepare(mira, baseURL, 'Back to it', aylin);
+    await start(host);
+    const other = await openBoardPage(aylin, board);
+    await expect(place(other)).toHaveText('Slide 1 of 2: Welcome');
+    await expectFilledBy(other, 'Welcome');
+
+    await other.mouse.move(640, 360);
+    await other.mouse.wheel(0, 120);
+    await expect(place(other)).toHaveCount(0);
+    await host.keyboard.press('PageDown');
+    await bar(other).getByRole('button', { name: 'Watch' }).click();
+
+    await expect(place(other)).toHaveText('Slide 2 of 2: Ideas');
+    await expectFilledBy(other, 'Ideas');
+  });
+
+  test('WRK-11 AK3: with a slide shown should let the others write on it', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
+    const { board, host } = await prepare(mira, baseURL, 'Write along', aylin);
+    await start(host);
+    const other = await openBoardPage(aylin, board);
+    await expectFilledBy(other, 'Welcome');
+    const { x, y } = await settledCenterOf(slide(other, 'Welcome'));
+
+    await other.keyboard.press('n');
+    await other.mouse.click(x, y);
+    await expect(writingField(other)).toBeFocused();
+    await other.keyboard.type('Hello');
+    await other.keyboard.press('Escape');
+
+    await expect(objectOn(host, 'Note, Straw: Hello')).toBeVisible();
+    await expect(place(other)).toHaveText('Slide 1 of 2: Welcome');
+  });
+
+  test('WRK-11 AK4: with the end should bring the view from before back', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const { host } = await prepare(mira, baseURL, 'And back');
+    const before = await settledCenterOf(slide(host, 'Ideas'));
+    await start(host);
+    await expectFilledBy(host, 'Welcome');
+
+    await bar(host).getByRole('button', { name: 'End presentation' }).click();
+
+    await expect(bar(host)).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const { x, y } = await settledCenterOf(slide(host, 'Ideas'));
+        return Math.hypot(x - before.x, y - before.y);
+      })
+      .toBeLessThan(2);
+  });
+
+  for (const [forward, back] of [
+    ['ArrowRight', 'ArrowLeft'],
+    ['PageDown', 'PageUp'],
+    ['Space', 'ArrowLeft'],
+  ] as const) {
+    test(`WRK-11 AK5: with ${forward} and ${back} should turn the pages`, async ({
       signIn,
       baseURL,
     }) => {
-      const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
-      const { board, host } = await prepare(mira, baseURL, 'Slides', aylin);
-      const other = await openBoardPage(aylin, board);
-
+      const { host } = await prepare(await signIn('mira'), baseURL, 'Keys');
       await start(host);
 
-      await expect(bar(other).getByRole('alert')).toContainText('Mira Sandhoff is presenting.');
-      await expect(place(other)).toHaveText('Slide 1 of 2: Welcome', { timeout: 8_000 });
-      await expectFilledBy(other, 'Welcome');
-      // What the slide covers is not read out either.
-      await expect(objectOn(other, 'Note, Straw: Aside')).toHaveCount(0);
-      await expectAccessible(other);
-    });
-
-    test('WRK-11 AK1: with the board moved should leave and find the way back', async ({
-      signIn,
-      baseURL,
-    }) => {
-      const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
-      const { board, host } = await prepare(mira, baseURL, 'Back to it', aylin);
-      await start(host);
-      const other = await openBoardPage(aylin, board);
-      await expect(place(other)).toHaveText('Slide 1 of 2: Welcome');
-      await expectFilledBy(other, 'Welcome');
-
-      await other.mouse.move(640, 360);
-      await other.mouse.wheel(0, 120);
-      await expect(place(other)).toHaveCount(0);
-      await host.keyboard.press('PageDown');
-      await bar(other).getByRole('button', { name: 'Watch' }).click();
-
-      await expect(place(other)).toHaveText('Slide 2 of 2: Ideas');
-      await expectFilledBy(other, 'Ideas');
-    });
-
-    test('WRK-11 AK3: with a slide shown should let the others write on it', async ({
-      signIn,
-      baseURL,
-    }) => {
-      const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
-      const { board, host } = await prepare(mira, baseURL, 'Write along', aylin);
-      await start(host);
-      const other = await openBoardPage(aylin, board);
-      await expectFilledBy(other, 'Welcome');
-      const { x, y } = await settledCenterOf(slide(other, 'Welcome'));
-
-      await other.keyboard.press('n');
-      await other.mouse.click(x, y);
-      await expect(writingField(other)).toBeFocused();
-      await other.keyboard.type('Hello');
-      await other.keyboard.press('Escape');
-
-      await expect(objectOn(host, 'Note, Straw: Hello')).toBeVisible();
-      await expect(place(other)).toHaveText('Slide 1 of 2: Welcome');
-    });
-
-    test('WRK-11 AK4: with the end should bring the view from before back', async ({
-      signIn,
-      baseURL,
-    }) => {
-      const mira = await signIn('mira');
-      const { host } = await prepare(mira, baseURL, 'And back');
-      const before = await settledCenterOf(slide(host, 'Ideas'));
-      await start(host);
-      await expectFilledBy(host, 'Welcome');
-
-      await bar(host).getByRole('button', { name: 'End presentation' }).click();
-
-      await expect(bar(host)).toHaveCount(0);
-      await expect
-        .poll(async () => {
-          const { x, y } = await settledCenterOf(slide(host, 'Ideas'));
-          return Math.hypot(x - before.x, y - before.y);
-        })
-        .toBeLessThan(2);
-    });
-
-    for (const [forward, back] of [
-      ['ArrowRight', 'ArrowLeft'],
-      ['PageDown', 'PageUp'],
-      ['Space', 'ArrowLeft'],
-    ] as const) {
-      test(`WRK-11 AK5: with ${forward} and ${back} should turn the pages`, async ({
-        signIn,
-        baseURL,
-      }) => {
-        const { host } = await prepare(await signIn('mira'), baseURL, 'Keys');
-        await start(host);
-
-        await host.keyboard.press(forward);
-        await expect(place(host)).toHaveText('Slide 2 of 2: Ideas');
-        await expectFilledBy(host, 'Ideas');
-        await host.keyboard.press(back);
-
-        await expect(place(host)).toHaveText('Slide 1 of 2: Welcome');
-      });
-    }
-
-    test('WRK-11 AK5: with somebody presenting should let others go on only after taking over', async ({
-      signIn,
-      baseURL,
-    }) => {
-      const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
-      const { board, host } = await prepare(mira, baseURL, 'Handed over', aylin);
-      const other = await openBoardPage(aylin, board);
-      await expect(slide(other, 'Ideas')).toBeVisible();
-      await start(other);
-      await expect(place(host)).toHaveText('Slide 1 of 2: Welcome', { timeout: 8_000 });
-      await host.getByRole('button', { name: 'Workshop', exact: true }).click();
-      await expect(host.getByRole('button', { name: 'End presentation' })).toHaveCount(0);
-
-      await host.getByRole('button', { name: 'Take over presentation' }).click();
-
-      await expect(other.getByText('Mira Sandhoff has taken over the presentation.')).toBeVisible();
-      await expect(bar(other).getByRole('button', { name: 'Next slide' })).toHaveCount(0);
-      await bar(host).getByRole('button', { name: 'Next slide' }).click();
-      await expect(place(other)).toHaveText('Slide 2 of 2: Ideas');
-    });
-
-    test('WRK-11 AK5: with escape should end the presentation', async ({ signIn, baseURL }) => {
-      const { host } = await prepare(await signIn('mira'), baseURL, 'Escape');
-      await start(host);
-
-      await host.keyboard.press('Escape');
-
-      await expect(bar(host)).toHaveCount(0);
-    });
-
-    test('WRK-11 AK5: with escape on the full screen should only leave the full screen', async ({
-      signIn,
-      baseURL,
-    }) => {
-      const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
-      const { board, host } = await prepare(mira, baseURL, 'Go on', aylin);
-      await start(host);
-      const other = await openBoardPage(aylin, board);
-      await expect(place(other)).toHaveText('Slide 1 of 2: Welcome');
-      await bar(host).getByRole('button', { name: 'Full screen' }).click();
-      await expect(host.getByRole('banner')).toBeHidden();
-
-      await host.keyboard.press('Escape');
-
-      await expect(host.getByRole('banner')).toBeVisible();
-      await expect(place(host)).toHaveText('Slide 1 of 2: Welcome');
-      await expect(place(other)).toHaveText('Slide 1 of 2: Welcome');
-    });
-
-    test('WRK-11 AK5: with the full screen should hide everything but the slide and turn by swiping', async ({
-      signIn,
-      baseURL,
-    }) => {
-      const { host } = await prepare(await signIn('mira'), baseURL, 'Full screen');
-      await start(host);
-
-      await bar(host).getByRole('button', { name: 'Full screen' }).click();
-      await expect(host.getByRole('banner')).toBeHidden();
-      await expect(host.getByRole('toolbar', { name: 'Tools' })).toBeHidden();
-      await expectFilledBy(host, 'Welcome');
-      await expectAccessible(host);
-      await host.mouse.move(700, 400);
-      await host.mouse.down();
-      await host.mouse.move(500, 405, { steps: 3 });
-      await host.mouse.up();
-
-      await expect(place(host)).toHaveText('Slide 2 of 2');
-      await bar(host).getByRole('button', { name: 'Leave full screen' }).click();
-      await expect(host.getByRole('banner')).toBeVisible();
+      await host.keyboard.press(forward);
       await expect(place(host)).toHaveText('Slide 2 of 2: Ideas');
+      await expectFilledBy(host, 'Ideas');
+      await host.keyboard.press(back);
+
+      await expect(place(host)).toHaveText('Slide 1 of 2: Welcome');
     });
+  }
 
-    test('WRK-11 AK2: with notes prepared should show them to nobody else', async ({
-      signIn,
-      baseURL,
-    }) => {
-      const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
-      const { board, host } = await prepare(mira, baseURL, 'Prepared talk', aylin);
-      const field = (page: Page): Locator =>
-        page.getByRole('textbox', { name: 'Notes for this slide' });
-      const openNotes = async (page: Page): Promise<void> => {
-        await page.getByRole('button', { name: 'Workshop', exact: true }).click();
-        await page.getByRole('button', { name: 'Speaker notes' }).click();
-      };
-      await openNotes(host);
-      const saved = host.waitForResponse(
-        (response) =>
-          response.url().includes('/presenter-notes/') && response.request().method() === 'PUT',
-      );
-      await field(host).fill('Greet everybody');
-      expect((await saved).status()).toBe(204);
-      await expectAccessible(host);
+  test('WRK-11 AK5: with somebody presenting should let others go on only after taking over', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
+    const { board, host } = await prepare(mira, baseURL, 'Handed over', aylin);
+    const other = await openBoardPage(aylin, board);
+    await expect(slide(other, 'Ideas')).toBeVisible();
+    await start(other);
+    await expect(place(host)).toHaveText('Slide 1 of 2: Welcome', { timeout: 8_000 });
+    await host.getByRole('button', { name: 'Workshop', exact: true }).click();
+    await expect(host.getByRole('button', { name: 'End presentation' })).toHaveCount(0);
 
-      // A second window of the same person, and somebody who could present as well.
-      const second = await mira.newPage();
-      await second.goto(`/boards/${board}?notes`);
-      const other = await openBoardPage(aylin, board);
-      await openNotes(other);
+    await host.getByRole('button', { name: 'Take over presentation' }).click();
 
-      await expect(field(second)).toHaveValue('Greet everybody');
-      await expect(field(other)).toBeEditable();
-      await expect(field(other)).toHaveValue('');
-    });
+    await expect(other.getByText('Mira Sandhoff has taken over the presentation.')).toBeVisible();
+    await expect(bar(other).getByRole('button', { name: 'Next slide' })).toHaveCount(0);
+    await bar(host).getByRole('button', { name: 'Next slide' }).click();
+    await expect(place(other)).toHaveText('Slide 2 of 2: Ideas');
+  });
+
+  test('WRK-11 AK5: with escape should end the presentation', async ({ signIn, baseURL }) => {
+    const { host } = await prepare(await signIn('mira'), baseURL, 'Escape');
+    await start(host);
+
+    await host.keyboard.press('Escape');
+
+    await expect(bar(host)).toHaveCount(0);
+  });
+
+  test('WRK-11 AK5: with escape on the full screen should only leave the full screen', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
+    const { board, host } = await prepare(mira, baseURL, 'Go on', aylin);
+    await start(host);
+    const other = await openBoardPage(aylin, board);
+    await expect(place(other)).toHaveText('Slide 1 of 2: Welcome');
+    await bar(host).getByRole('button', { name: 'Full screen' }).click();
+    await expect(host.getByRole('banner')).toBeHidden();
+
+    await host.keyboard.press('Escape');
+
+    await expect(host.getByRole('banner')).toBeVisible();
+    await expect(place(host)).toHaveText('Slide 1 of 2: Welcome');
+    await expect(place(other)).toHaveText('Slide 1 of 2: Welcome');
+  });
+
+  test('WRK-11 AK5: with the full screen should hide everything but the slide and turn by swiping', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const { host } = await prepare(await signIn('mira'), baseURL, 'Full screen');
+    await start(host);
+
+    await bar(host).getByRole('button', { name: 'Full screen' }).click();
+    await expect(host.getByRole('banner')).toBeHidden();
+    await expect(host.getByRole('toolbar', { name: 'Tools' })).toBeHidden();
+    await expectFilledBy(host, 'Welcome');
+    await expectAccessible(host);
+    await host.mouse.move(700, 400);
+    await host.mouse.down();
+    await host.mouse.move(500, 405, { steps: 3 });
+    await host.mouse.up();
+
+    await expect(place(host)).toHaveText('Slide 2 of 2');
+    await bar(host).getByRole('button', { name: 'Leave full screen' }).click();
+    await expect(host.getByRole('banner')).toBeVisible();
+    await expect(place(host)).toHaveText('Slide 2 of 2: Ideas');
+  });
+
+  test('WRK-11 AK2: with notes prepared should show them to nobody else', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
+    const { board, host } = await prepare(mira, baseURL, 'Prepared talk', aylin);
+    const field = (page: Page): Locator =>
+      page.getByRole('textbox', { name: 'Notes for this slide' });
+    const openNotes = async (page: Page): Promise<void> => {
+      await page.getByRole('button', { name: 'Workshop', exact: true }).click();
+      await page.getByRole('button', { name: 'Speaker notes' }).click();
+    };
+    await openNotes(host);
+    const saved = host.waitForResponse(
+      (response) =>
+        response.url().includes('/presenter-notes/') && response.request().method() === 'PUT',
+    );
+    await field(host).fill('Greet everybody');
+    expect((await saved).status()).toBe(204);
+    await expectAccessible(host);
+
+    // A second window of the same person, and somebody who could present as well.
+    const second = await mira.newPage();
+    await second.goto(`/boards/${board}?notes`);
+    const other = await openBoardPage(aylin, board);
+    await openNotes(other);
+
+    await expect(field(second)).toHaveValue('Greet everybody');
+    await expect(field(other)).toBeEditable();
+    await expect(field(other)).toHaveValue('');
   });
 
   test('WRK-11 AK1: with a phone should offer watching and staying side by side', async ({

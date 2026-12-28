@@ -4,11 +4,11 @@ import {
   leastLaneSize,
   type BoardObject,
   type DocumentView,
-  type ObjectOf,
   type Operation,
+  type Id,
 } from '@zukumi/model';
 import { expect, it } from 'vitest';
-import { boardObject } from '../../board/test-support';
+import { boardObject, savedWith } from '../../board/test-support';
 import {
   insertLane,
   lanesTemplate,
@@ -24,8 +24,8 @@ const id = (number: number) => `00000000-0000-4000-8000-${String(number).padStar
 const [first, second, third] = [id(1), id(2), id(3)];
 const lanes = boardObject('lanes', lanesTemplate([first, second, third]).props, {
   id: id(10),
-}) as unknown as ObjectOf<'lanes'>;
-const holder = lanes as unknown as BoardObject;
+});
+const holder = lanes;
 
 /** A note in the middle of a lane. */
 function noteIn(lane: number, number: number): BoardObject {
@@ -42,14 +42,16 @@ const view = viewOf(holder, above, below);
 
 /** The board after the operations. */
 function after(operations: readonly Operation[]) {
-  const objects = new Map([holder, above, below].map((object) => [object.id, object]));
+  const objects = new Map(
+    [holder, above, below].map<[Id, BoardObject]>((object) => [object.id, object]),
+  );
   for (const operation of operations) {
     const object = objects.get(operation.object);
     if (operation.op !== 'set' || object === undefined) continue;
-    const props = { ...object.props, ...operation.props };
-    objects.set(object.id, { ...object, props } as BoardObject);
+    objects.set(object.id, savedWith(object, operation.props));
   }
-  const changed = objects.get(lanes.id) as unknown as ObjectOf<'lanes'>;
+  const changed = objects.get(lanes.id);
+  if (changed?.kind !== 'lanes') throw new Error('The lanes are missing');
   const propsOf = (object: BoardObject) => objects.get(object.id)?.props;
   return { order: lanesOf(changed.props).map((lane) => lane.id), propsOf };
 }
@@ -106,10 +108,10 @@ it('OBJ-13 AK1: with rows turned into columns should keep every object in its la
 
 it('OBJ-13 AK1: with columns turned into rows should have everything where rows had it', () => {
   const upright = { ...lanes.props, direction: 'columns', length: 840 } as const;
-  const turned = { ...lanes, props: upright } as ObjectOf<'lanes'>;
+  const turned = { ...lanes, props: upright };
   const inSecond = boardObject('note', { x: 200, y: 180, parent: lanes.id }, { id: id(25) });
 
-  const operations = turnLanes(turned, viewOf(turned as unknown as BoardObject, inSecond));
+  const operations = turnLanes(turned, viewOf(turned, inSecond));
 
   expect(operations).toEqual([
     { op: 'set', object: lanes.id, props: { direction: 'rows', length: 960 } },
@@ -135,7 +137,7 @@ it('OBJ-13 AK3: with an object outside after removing a lane should set it free'
 it('OBJ-13 AK3: with a single lane should keep it', () => {
   const single = boardObject('lanes', lanesTemplate([first]).props, { id: id(10) });
 
-  const operations = removeLane(single as unknown as ObjectOf<'lanes'>, first, viewOf(single));
+  const operations = removeLane(single, first, viewOf(single));
 
   expect(operations).toEqual([]);
 });

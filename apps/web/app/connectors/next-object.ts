@@ -1,10 +1,12 @@
 import {
+  creationOf,
   newObject,
   outerRect,
   shapeStartSize,
   type BoardObject,
   type CreateOperation,
   type Id,
+  type ObjectKind,
   type ObjectOf,
   type Point,
   type Rect,
@@ -24,11 +26,11 @@ export function nextObject(
 ): BoardObject {
   switch (choice) {
     case 'same':
-      return from.kind === 'note' || from.kind === 'shape'
-        ? emptied(from)
-        : madeFrom(templates.shape);
+      if (from.kind === 'note') return emptied(from);
+      return from.kind === 'shape' ? emptied(from) : madeFrom(templates.shape);
     case 'diamond':
-      return from.kind === 'shape' ? diamondLike(from) : diamondLike(madeFrom(templates.shape));
+      if (from.kind === 'shape') return diamondLike(from);
+      return madeFrom({ kind: 'shape', props: { ...templates.shape.props, ...diamond } });
     case 'note':
     case 'text':
       return madeFrom(templates[choice]);
@@ -61,26 +63,21 @@ export function endingAt(connector: ConnectorCreation, object: Id): ConnectorCre
   return { ...connector, props: { ...props, end: { ...props.end, object, anchor: null } } };
 }
 
-function emptied(object: BoardObject): BoardObject {
-  // A single object needs no group of its own.
-  return { ...object, props: { ...object.props, groups: [] }, texts: {} } as BoardObject;
+/** The same without its text. A single object needs no group of its own. */
+function emptied<K extends ObjectKind>(object: ObjectOf<K>): ObjectOf<K> {
+  return { ...object, props: { ...object.props, groups: [] }, texts: {} };
 }
 
-function diamondLike(shape: BoardObject): BoardObject {
-  const props = { variant: 'diamond', ...shapeStartSize('diamond') } as const;
-  const { props: before, ...others } = emptied(shape) as BoardObject & ObjectOf<'shape'>;
-  return { ...others, props: { ...before, ...props } };
+const diamond = { variant: 'diamond', ...shapeStartSize('diamond') } as const;
+
+function diamondLike(shape: ObjectOf<'shape'>): ObjectOf<'shape'> {
+  const { props, ...others } = emptied(shape);
+  return { ...others, props: { ...props, ...diamond } };
 }
 
-function madeFrom({ kind, props }: Templates['note' | 'shape' | 'text']): BoardObject {
-  // Kind and properties come from the same template.
-  const operation = {
-    op: 'create',
-    object: crypto.randomUUID(),
-    kind,
-    props: { ...props, x: 0, y: 0, order: 'V00000' },
-  } as CreateOperation;
-  const object = newObject(operation, null, 0);
+function madeFrom(template: Templates['note' | 'shape' | 'text']): BoardObject {
+  const creation = creationOf(template, crypto.randomUUID(), { x: 0, y: 0, order: 'V00000' });
+  const object = newObject(creation, null, 0);
   if (object === null) throw new Error('The template of a tool is not valid');
   return object;
 }

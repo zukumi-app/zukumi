@@ -1,12 +1,12 @@
-import type { Me, Preferences } from '@zukumi/model';
 import { beforeEach, expect, it, vi } from 'vitest';
 import * as routes from '../api/routes';
 import { forgetSession } from '../session/session';
 import { usePreferences } from './usePreferences';
+import { preferencesOf, meOf } from '../session/test-support';
 
 vi.mock('../api/routes');
 
-const preferences = { language: 'de', colorScheme: 'dark' } as Preferences;
+const preferences = preferencesOf({ language: 'de', colorScheme: 'dark' });
 const steps: string[] = [];
 const colorMode = { preference: 'system' };
 let hasFirstTexts = true;
@@ -16,7 +16,7 @@ beforeEach(() => {
   hasFirstTexts = true;
   colorMode.preference = 'system';
   forgetSession();
-  vi.mocked(routes.loadMe).mockResolvedValue({ role: 'member', preferences } as Me);
+  vi.mocked(routes.loadMe).mockResolvedValue(meOf({ role: 'member', preferences }));
   vi.stubGlobal('useProblemText', () => () => 'the usual words');
   vi.stubGlobal('useColorMode', () => colorMode);
   vi.stubGlobal('useNuxtApp', () => ({
@@ -28,6 +28,7 @@ beforeEach(() => {
       },
     },
     $i18n: {
+      localeCodes: { value: ['en', 'de'] },
       // Resolves even if nothing has arrived.
       loadLocaleMessages: async (language: string) => {
         steps.push(`load first ${language}`);

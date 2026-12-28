@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { languageSchema, lineSchema } from '../base.ts';
 import { limits } from '../limits.ts';
+import { keysOf } from '../typed-object.ts';
 import { amount, choice, levels, toggle } from './definition.ts';
 import { keyChordSchema } from './key-chord.ts';
 
@@ -40,6 +41,19 @@ export const settings = {
     ['system', 'light', 'dark'],
     'system',
   ),
+  /** How the boards of the overview and of a team look. */
+  overviewLayout: choice({ level: 'simple', section: 'general' }, ['tiles', 'list'], 'tiles'),
+  /** Everything here is an extra. What everybody needs to use the pages is never a setting. */
+  largerText: toggle({ level: 'simple', section: 'accessibility' }, false),
+  strongerContrast: toggle({ level: 'simple', section: 'accessibility' }, false),
+  /** Whether a pointer gets buttons and fields as large as a finger does. */
+  largerTargets: toggle({ level: 'simple', section: 'accessibility' }, false),
+  /** Whether pointers of others glide. The choice of the system counts until a person decides. */
+  motion: choice(
+    { level: 'simple', section: 'accessibility' },
+    ['system', 'reduced', 'full'],
+    'system',
+  ),
   toolbarSide: choice(
     { level: 'simple', section: 'toolbar' },
     ['bottom', 'left', 'right', 'top'],
@@ -52,7 +66,7 @@ export const settings = {
   ),
   /** Names below the tools. By level they are shown on the simple one. */
   toolbarLabels: choice(
-    { level: 'advanced', section: 'toolbar' },
+    { level: 'expert', section: 'toolbar' },
     ['by_level', 'always', 'never'],
     'by_level',
   ),
@@ -82,8 +96,6 @@ export const settings = {
   showOtherPointers: toggle({ level: 'simple', section: 'board' }, true),
   /** Whether the pins of comments stand on the board. The list and its number stay. */
   showComments: toggle({ level: 'expert', section: 'board' }, true),
-  /** Whether pointers of others glide. The choice of the system counts until a person decides. */
-  motion: choice({ level: 'expert', section: 'board' }, ['system', 'reduced', 'full'], 'system'),
   /** How strongly moving objects are drawn to the edges of others. */
   snapping: choice({ level: 'advanced', section: 'board' }, ['off', 'soft', 'strong'], 'soft'),
   /** Whether objects without a neighbour snap to a grid, and how wide it is. */
@@ -107,10 +119,39 @@ export const settings = {
 } as const;
 
 export type SettingKey = keyof typeof settings;
-export const settingKeys = Object.keys(settings) as readonly SettingKey[];
+export const settingKeys: readonly SettingKey[] = keysOf(settings);
+/** They can hint at somebody's health, so they are stored encrypted and nobody else sees them. */
+export const sealedSettings = settingKeys.filter(
+  (key) => settings[key].section === 'accessibility',
+);
 
-type Schemas = { readonly [Key in SettingKey]: (typeof settings)[Key]['schema'] };
 /** Every key of the list has its schema. */
-export const settingSchemas = Object.fromEntries(
-  Object.entries(settings).map(([key, { schema }]) => [key, schema]),
-) as Schemas;
+export const settingSchemas = {
+  level: settings.level.schema,
+  language: settings.language.schema,
+  colorScheme: settings.colorScheme.schema,
+  largerText: settings.largerText.schema,
+  strongerContrast: settings.strongerContrast.schema,
+  largerTargets: settings.largerTargets.schema,
+  motion: settings.motion.schema,
+  toolbarSide: settings.toolbarSide.schema,
+  toolbarSize: settings.toolbarSize.schema,
+  toolbarLabels: settings.toolbarLabels.schema,
+  tools: settings.tools.schema,
+  toolsets: settings.toolsets.schema,
+  handedness: settings.handedness.schema,
+  toolbarHides: settings.toolbarHides.schema,
+  overviewLayout: settings.overviewLayout.schema,
+  notePaper: settings.notePaper.schema,
+  showOwnPointer: settings.showOwnPointer.schema,
+  showOtherPointers: settings.showOtherPointers.schema,
+  showComments: settings.showComments.schema,
+  snapping: settings.snapping.schema,
+  grid: settings.grid.schema,
+  wheel: settings.wheel.schema,
+  singleKeyShortcuts: settings.singleKeyShortcuts.schema,
+  nudgeStep: settings.nudgeStep.schema,
+  shortcuts: settings.shortcuts.schema,
+  announceOthers: settings.announceOthers.schema,
+  timerSound: settings.timerSound.schema,
+} as const satisfies Readonly<Record<SettingKey, z.ZodType>>;

@@ -15,10 +15,10 @@ const withoutTrace: ReadonlySet<Tool> = new Set([
 ]);
 
 export interface OpenObjectPorts {
-  moment(): RoundMoment | null;
-  tool(): Tool | null;
+  moment: () => RoundMoment | null;
+  tool: () => Tool | null;
   /** Says that everybody sees everything but notes at once. */
-  tell(): void;
+  tell: () => void;
 }
 
 export function isHiding(moment: RoundMoment | null): moment is RoundMoment {
@@ -26,7 +26,7 @@ export function isHiding(moment: RoundMoment | null): moment is RoundMoment {
 }
 
 /** Tells the person once in every round, at the latest with the first object. */
-export function useOpenObjects({ moment, tool, tell }: OpenObjectPorts): { added(): void } {
+export function useOpenObjects({ moment, tool, tell }: OpenObjectPorts): { added: () => void } {
   let toldIn: Id | null = null;
 
   function added(): void {

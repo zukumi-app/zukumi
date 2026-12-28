@@ -1,5 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { compareNames, can, isGuest, type Id, type PeopleOnBoard } from '@zukumi/model';
+import { Injectable } from '@nestjs/common';
+import { can, isGuest, type Id } from '@zukumi/model';
+import { compareNames, type PeopleOnBoard } from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
 import { candidatesFor } from '../access/candidates.ts';
 import type { Clock } from '../clock.ts';
@@ -8,16 +9,27 @@ import { Documents } from '../document/documents.ts';
 import { knownPeople } from '../identity/people.ts';
 import type { Session } from '../identity/sessions.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
+import { Inject } from '../inject.ts';
 
 /** Names and colours for the ids a board contains. The document itself never carries names. */
 @Injectable()
 export class BoardPeople {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly documents: Documents;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Documents) private readonly documents: Documents,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(CLOCK) clock: Clock,
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(Documents) documents: Documents,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.documents = documents;
+  }
 
   /** Guests only see the names the board shows anyway, not who else has access. */
   async on(board: Id, { person, role }: Pick<Session, 'person' | 'role'>): Promise<PeopleOnBoard> {
@@ -36,7 +48,10 @@ export class BoardPeople {
     const known = await knownPeople(this.database, named, this.clock.now());
     const people = [...known.values()]
       .map(({ ref }) => ref)
-      .toSorted((a, b) => compareNames(a.name ?? '', b.name ?? '') || compareNames(a.id, b.id));
+      .toSorted((a, b) => {
+        const byName = compareNames(a.name ?? '', b.name ?? '');
+        return byName === 0 ? compareNames(a.id, b.id) : byName;
+      });
     // Only for those who can give a card away. It tells who has no access any more.
     const assignable = can(right, 'edit_objects')
       ? people.map(({ id }) => id).filter(hasAccess)

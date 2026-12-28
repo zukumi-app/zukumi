@@ -1,17 +1,18 @@
-import type { BoardView, Id, PersonRef, Summons } from '@zukumi/model';
-import { readonly, shallowRef, type Ref } from 'vue';
+import type { Id } from '@zukumi/model';
+import type { BoardView, PersonRef, Summons } from '@zukumi/model/service';
+import { shallowRef, type Ref } from 'vue';
 
 export interface CallPorts {
-  own(): Id | null;
+  own: () => Id | null;
   /** `null` until there is a first picture. */
-  view(): BoardView | null;
-  show(view: BoardView): void;
+  view: () => BoardView | null;
+  show: (view: BoardView) => void;
   /** Whether the person is typing or dragging at this very moment. */
-  isActing(): boolean;
+  isActing: () => boolean;
   /** Everybody has got the own call. */
-  called(): void;
+  called: () => void;
   /** The view is with the group now, and can go back to where it was. */
-  moved(by: PersonRef, back: () => void): void;
+  moved: (by: PersonRef, back: () => void) => void;
 }
 
 /** Brings everybody to one place at once. Only whoever is in the middle of something decides. */
@@ -32,7 +33,7 @@ export function useCall({ own, view, show, isActing, called, moved }: CallPorts)
   }
 
   return {
-    missed: readonly(missed) as Readonly<Ref<PersonRef | null>>,
+    missed,
     receive: ({ by, view: there }) => {
       if (by.id === own()) {
         called();

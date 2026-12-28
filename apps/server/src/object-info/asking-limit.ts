@@ -1,10 +1,11 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { Id } from '@zukumi/model';
 import { Bus } from '../bus/bus.ts';
 import type { Clock } from '../clock.ts';
 import { objectInfosPerMinute, RequestLimits } from '../http/request-limits.ts';
 import { describeError } from '../log.ts';
 import { CLOCK } from '../tokens.ts';
+import { Inject } from '../inject.ts';
 
 const windowSeconds = 60;
 
@@ -16,11 +17,19 @@ const windowSeconds = 60;
 export class AskingLimit {
   private readonly logger = new Logger(AskingLimit.name);
 
+  private readonly clock: Clock;
+  private readonly bus: Bus;
+  private readonly limits: RequestLimits;
+
   constructor(
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(Bus) private readonly bus: Bus,
-    @Inject(RequestLimits) private readonly limits: RequestLimits,
-  ) {}
+    @Inject(CLOCK) clock: Clock,
+    @Inject(Bus) bus: Bus,
+    @Inject(RequestLimits) limits: RequestLimits,
+  ) {
+    this.clock = clock;
+    this.bus = bus;
+    this.limits = limits;
+  }
 
   /** `false` if the person has used up the limit. */
   async take(person: Id): Promise<boolean> {

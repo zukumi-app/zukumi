@@ -1,12 +1,12 @@
 import {
-  emptyTextField,
-  kinds,
+  createdObject,
   type BoardObject,
   type DocumentView,
   type Id,
   type Operation,
   type RichText,
 } from '@zukumi/model';
+import { withSentProps } from '../src/assembled.ts';
 
 /** A document without server, history or merging, just enough to try the engine. */
 export class LocalDocument implements DocumentView {
@@ -37,11 +37,11 @@ export class LocalDocument implements DocumentView {
     for (const operation of operations) {
       const known = this.#objects.get(operation.object);
       if (operation.op === 'create') {
-        this.put(created(operation));
+        this.put(createdObject(operation));
       } else if (operation.op === 'delete') {
         this.#objects.delete(operation.object);
       } else if (operation.op === 'set' && known !== undefined) {
-        this.put({ ...known, props: { ...known.props, ...operation.props } } as BoardObject);
+        this.put(withSentProps(known, operation.props));
       }
     }
     return new Set(operations.map(({ object }) => object));
@@ -53,17 +53,6 @@ export class LocalDocument implements DocumentView {
     if (object === undefined || text === undefined) return;
     this.put({ ...object, texts: { ...object.texts, [field]: { ...text, content } } });
   }
-}
-
-function created({ object: id, kind, props }: Extract<Operation, { op: 'create' }>): BoardObject {
-  return {
-    id,
-    kind,
-    props: kind === 'note' ? { ...props, author: null } : props,
-    texts: Object.fromEntries(kinds[kind].textFields.map((field) => [field, emptyTextField(id)])),
-    createdSeq: 0,
-    changedSeqs: {},
-  } as BoardObject;
 }
 
 export function richText(text: string): RichText {

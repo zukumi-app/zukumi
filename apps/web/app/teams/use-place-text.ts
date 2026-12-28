@@ -1,15 +1,15 @@
-import type { BoardSummary, Place } from '@zukumi/model';
+import type { BoardSummary, Place } from '@zukumi/model/service';
 import { usePersonName } from '~/people/use-person-name';
 import { currentMe } from '~/session/session';
 import { isOwnPlace } from './place';
 
 export interface PlaceTexts {
   /** Where a board belongs. */
-  place: (place: Place) => string;
+  readonly place: (place: Place) => string;
   /** The same in the list, where the own boards also tell how many others can open them. */
-  listed: (board: Pick<BoardSummary, 'place' | 'sharedWith'>) => string;
+  readonly listed: (board: Pick<BoardSummary, 'place' | 'sharedWith'>) => string;
   /** Who can give more access, as part of a sentence. */
-  contact: (place: Place) => string;
+  readonly contact: (place: Place) => string;
 }
 
 export function usePlaceText(): PlaceTexts {

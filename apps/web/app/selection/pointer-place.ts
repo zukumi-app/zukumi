@@ -1,16 +1,21 @@
 import type { EngineState } from '@zukumi/engine';
-import type { Point } from '@zukumi/model';
+import type { Point, Rect } from '@zukumi/model';
 import { onBeforeUnmount, onMounted, type Ref } from 'vue';
+
+interface PlacedHost {
+  contains: (other: Node) => boolean;
+  getBoundingClientRect: () => Rect;
+}
 
 export interface PointerPlace {
   /** The place on the board under a point of the page. */
-  boardPoint(point: Point): Point | undefined;
+  boardPoint: (point: Point) => Point | undefined;
   /** The place under the pointer, or the middle of the view while it is elsewhere. */
-  current(): Point | undefined;
+  current: () => Point | undefined;
 }
 
 export function usePointerPlace(
-  host: Readonly<Ref<HTMLElement | null>>,
+  host: Readonly<Ref<PlacedHost | null>>,
   engineState: Readonly<Ref<EngineState | null>>,
 ): PointerPlace {
   let pointer: Point | null = null;

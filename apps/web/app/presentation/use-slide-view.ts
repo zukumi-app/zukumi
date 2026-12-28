@@ -1,26 +1,27 @@
-import type { BoardView, Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { BoardView } from '@zukumi/model/service';
 import { computed, watch, type Ref } from 'vue';
 
 export interface SlideViewPorts {
-  slide(): Id | null;
+  slide: () => Id | null;
   /** Changes with everything that decides how much room a slide has. */
-  room(): unknown;
+  room: () => unknown;
   /** Of the canvas. Another size moves the board by itself. */
-  size(): string;
+  size: () => string;
   /** `null` until there is a first picture. */
   readonly view: Readonly<Ref<BoardView | null>>;
   /** The same without waiting for the next picture. */
-  current(): BoardView | null;
+  current: () => BoardView | null;
   /** Whether the frame is on the board already. */
-  isThere(slide: Id): boolean;
-  isWriting(): boolean;
+  isThere: (slide: Id) => boolean;
+  isWriting: () => boolean;
   /** Whether the person is writing or dragging. */
-  isBusy(): boolean;
+  isBusy: () => boolean;
   /** Shows the slide and answers with the new view. */
-  fill(slide: Id): BoardView | null;
-  strayed(): void;
+  fill: (slide: Id) => BoardView | null;
+  strayed: () => void;
   /** Runs something once the canvas knows its new size. */
-  afterLayout(run: () => void): void;
+  afterLayout: (run: () => void) => void;
 }
 
 /** Keeps the slide in view, and notices when the person looks somewhere else. */

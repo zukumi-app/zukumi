@@ -1,116 +1,26 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { waitForField } from './waiting-field';
+import { FakePage } from './test-support/fake-page';
+import { FakeInputEvent } from '../keyboard/test-support/fake-input-event';
+import { FakeElement, focusedOn, insertText } from './test-support/fake-element';
+import { FakeInput } from './test-support/fake-input';
+import { FakeTextArea } from './test-support/fake-text-area';
+import { FakeKey } from './test-support/fake-key';
 
-const insertText = vi.fn();
 let page: FakePage;
-
-class FakeElement extends EventTarget {
-  #value = '';
-  className = '';
-  selectionStart = 0;
-  selectionEnd = 0;
-  selectionDirection = 'none';
-  readonly setSelectionRange = vi.fn();
-  readonly isEditable: boolean;
-  readonly isInDialog: boolean;
-
-  get value(): string {
-    return this.#value;
-  }
-
-  /** The caret goes behind it, as in a browser. */
-  set value(value: string) {
-    this.#value = value;
-    this.moveCaret(value.length);
-  }
-
-  moveCaret(start: number, end = start): void {
-    this.selectionStart = start;
-    this.selectionEnd = end;
-  }
-
-  constructor(isEditable = false, isInDialog = false) {
-    super();
-    this.isEditable = isEditable;
-    this.isInDialog = isInDialog;
-  }
-
-  closest(): this | null {
-    return this.isInDialog ? this : null;
-  }
-
-  setAttribute(): void {
-    // Nobody reads the label here.
-  }
-
-  matches(): boolean {
-    return this.isEditable;
-  }
-
-  focus(): void {
-    page.activeElement = this;
-    page.dispatchEvent(Object.defineProperty(new Event('focusin'), 'target', { value: this }));
-  }
-
-  remove(): void {
-    if (page.activeElement === this) page.activeElement = page.body;
-  }
-}
-
-class FakePage extends EventTarget {
-  readonly body = Object.assign(new FakeElement(), { append: () => undefined });
-  activeElement: FakeElement = this.body;
-
-  createElement(): FakeElement {
-    return new FakeElement(true);
-  }
-
-  execCommand(_command: string, _hasInterface: boolean, text: string): void {
-    insertText(text);
-  }
-}
-
-class FakeKey extends Event {
-  readonly key: string;
-  readonly isComposing: boolean;
-  readonly ctrlKey: boolean;
-  readonly shiftKey: boolean;
-
-  constructor(
-    type: string,
-    {
-      key,
-      isComposing = false,
-      ctrlKey = false,
-      shiftKey = false,
-      ...init
-    }: EventInit & { key: string; isComposing?: boolean; ctrlKey?: boolean; shiftKey?: boolean },
-  ) {
-    super(type, init);
-    this.key = key;
-    this.isComposing = isComposing;
-    this.ctrlKey = ctrlKey;
-    this.shiftKey = shiftKey;
-  }
-}
 
 beforeEach(() => {
   vi.useFakeTimers();
   insertText.mockReset();
   page = new FakePage();
+  focusedOn.page = page;
   vi.stubGlobal('document', page);
   vi.stubGlobal('Element', FakeElement);
   vi.stubGlobal('HTMLElement', FakeElement);
-  vi.stubGlobal(
-    'HTMLInputElement',
-    class extends FakeElement {
-      constructor() {
-        super(true);
-      }
-    },
-  );
-  vi.stubGlobal('HTMLTextAreaElement', class extends FakeElement {});
+  vi.stubGlobal('HTMLInputElement', FakeInput);
+  vi.stubGlobal('HTMLTextAreaElement', FakeTextArea);
+  vi.stubGlobal('InputEvent', FakeInputEvent);
   vi.stubGlobal('KeyboardEvent', FakeKey);
   return () => {
     vi.useRealTimers();
@@ -125,7 +35,8 @@ function setUp(isMeant?: () => boolean, title = new FakeElement(true)) {
   const waiting = waitForField('Loading', 'keeps', isMeant);
   const keys: string[] = [];
   title.addEventListener('keydown', (event) => {
-    const { key, ctrlKey, shiftKey } = event as FakeKey;
+    if (!(event instanceof FakeKey)) return;
+    const { key, ctrlKey, shiftKey } = event;
     keys.push(`${ctrlKey ? 'Ctrl+' : ''}${shiftKey ? 'Shift+' : ''}${key}`);
   });
   const press = (
@@ -280,7 +191,7 @@ it('OBJ-11 AK1: with a character taken back before the caret moves should only r
 });
 
 it('PER-11 AK1: with the caret moved before a search is open should put it there and pass on the way down', async () => {
-  const search = new HTMLInputElement() as unknown as FakeElement;
+  const search = new FakeInput();
   const { keys, open, press } = setUp(undefined, search);
   page.activeElement.value = 'note';
   press('ArrowDown');

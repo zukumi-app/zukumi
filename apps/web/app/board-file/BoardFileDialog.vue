@@ -1,21 +1,37 @@
 <script setup lang="ts">
 import DialogFrame from '~/look/DialogFrame.vue';
-import { objectKinds, type BoardDetails, type BoardObject, type Id } from '@zukumi/model';
+import { objectKinds, type BoardObject, type Id } from '@zukumi/model';
+import type { BoardDetails } from '@zukumi/model/service';
 import { failureCode, requestFile } from '~/api/request';
 import { saveFile } from '~/api/save-file';
 import { picturePath } from '~/media/picture-source';
-import { withPatience } from '~/media/passing';
+import { withPatience } from '~/media/patience';
 import { uploadPicture } from '~/media/upload';
-import { openBoardFile, picturesIn, withStoredPictures, type OpenedFile } from './bring-in';
+import {
+  arrangementOf,
+  openBoardFile,
+  picturesIn,
+  withStoredPictures,
+  type Arrange,
+  type FileContents,
+  type OpenedFile,
+} from './bring-in';
 import { boardFileBlob, fileName } from './take-out';
 
 /** Takes the whole board out as a file, or puts the objects of such a file on it. */
-const { board, objects, mayEdit } = defineProps<{
+const {
+  board,
+  objects,
+  mayEdit,
+  insert: insertOnBoard,
+} = defineProps<{
   board: Pick<BoardDetails, 'id' | 'name' | 'language'>;
   objects: () => readonly BoardObject[];
   mayEdit: boolean;
+  /** Settles once the objects are on the board. Until then it counts as not saved. */
+  insert: (arranging: Promise<Arrange>) => Promise<void>;
 }>();
-const emit = defineEmits<{ close: []; insert: [objects: readonly BoardObject[]] }>();
+const emit = defineEmits<{ close: [] }>();
 
 const text = useText();
 const problemText = useProblemText();
@@ -68,13 +84,13 @@ function takeOut(): Promise<void> {
 }
 
 function choose({ target }: Event): void {
-  const input = target as HTMLInputElement;
-  const file = input.files?.[0];
+  if (!(target instanceof HTMLInputElement)) return;
+  const file = target.files?.[0];
   if (file === undefined) return;
   void attempt(async () => {
     opened.value = await openBoardFile(file);
     // The same file can be chosen once more.
-    input.value = '';
+    target.value = '';
   });
 }
 
@@ -82,19 +98,25 @@ function insert(): Promise<void> {
   return attempt(async () => {
     const { value } = contents;
     if (value === null) return;
-    stored.value = 0;
-    const ready = await withStoredPictures(value, {
-      newId: () => crypto.randomUUID(),
-      store: async (media, picture) => {
-        const options = { onProgress: () => undefined, signal: stop.signal };
-        const send = () => uploadPicture(board.id, media, picture, options);
-        await withPatience(send, stop.signal);
-        stored.value += 1;
-      },
-    });
-    emit('insert', ready);
+    await insertOnBoard(arranged(value));
     emit('close');
   });
+}
+
+async function arranged(chosen: FileContents): Promise<Arrange> {
+  stored.value = 0;
+  const ready = await withStoredPictures(chosen, {
+    newId: () => crypto.randomUUID(),
+    store: async (media, picture) => {
+      const options = { onProgress: () => undefined, signal: stop.signal };
+      const send = () => uploadPicture(board.id, media, picture, options);
+      await withPatience(send, stop.signal);
+      stored.value += 1;
+    },
+  });
+  // Whoever has closed the dialog meanwhile does not want them any more.
+  stop.signal.throwIfAborted();
+  return arrangementOf(ready);
 }
 </script>
 
@@ -125,9 +147,9 @@ function insert(): Promise<void> {
             @change="choose"
           />
         </label>
-        <p v-if="refusal" role="alert">{{ text(`boardFile.refused.${refusal}`) }}</p>
+        <p v-if="refusal !== null" role="alert">{{ text(`boardFile.refused.${refusal}`) }}</p>
         <div
-          v-if="contents"
+          v-if="contents !== null"
           role="status"
           class="flex w-full flex-col gap-2 rounded-md bg-sunken p-4"
         >
@@ -152,7 +174,7 @@ function insert(): Promise<void> {
           </template>
         </div>
         <UButton
-          v-if="contents && contents.objects.length > 0"
+          v-if="contents !== null && contents.objects.length > 0"
           :label="text('boardFile.insertNow', { count: contents.objects.length })"
           :disabled="isBusy"
           @click="insert"
@@ -161,7 +183,7 @@ function insert(): Promise<void> {
           {{ text('boardFile.storing', { done: stored, total: pictures }) }}
         </p>
       </section>
-      <p v-if="problem" role="alert">{{ problem }}</p>
+      <p v-if="problem !== null && problem !== ''" role="alert">{{ problem }}</p>
     </div>
   </DialogFrame>
 </template>

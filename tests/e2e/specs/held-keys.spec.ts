@@ -7,6 +7,7 @@ import {
   writeNotes,
 } from '../board-page.ts';
 import { createBoard, test } from '../real-server.ts';
+import { objectsIn, propsIn } from '../answers.ts';
 
 const connector = (page: Page): Locator => objectOn(page, /^Connector/);
 const stroke = (page: Page): Locator => objectOn(page, /^Stroke/);
@@ -30,8 +31,7 @@ interface Lines {
 /** How far the only connector runs across and down, as the server has saved it. */
 async function wayOn(page: Page, board: string): Promise<{ across: number; down: number } | null> {
   const response = await page.request.get(`/api/boards/${board}/document`);
-  const { objects } = (await response.json()) as { objects: { kind: string; props: Lines }[] };
-  const line = objects.find(({ kind }) => kind === 'connector')?.props;
+  const [line] = propsIn<Lines>(await objectsIn(response), 'connector', ['start', 'end']);
   if (line === undefined) return null;
   return { across: line.end.x - line.start.x, down: line.end.y - line.start.y };
 }

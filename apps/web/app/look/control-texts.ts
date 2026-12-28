@@ -1,8 +1,19 @@
-import type { Locale, Messages } from '@nuxt/ui';
 import { computed, provide, type ComputedRef } from 'vue';
 
+/** What the library asks its table for, as far as the app uses the controls. */
+export interface ControlTexts {
+  readonly name: string;
+  readonly code: string;
+  readonly dir: 'ltr' | 'rtl';
+  readonly messages: {
+    readonly modal: { readonly close: string };
+    readonly slideover: { readonly close: string };
+    readonly selectMenu: { readonly noData: string; readonly noMatch: string };
+  };
+}
+
 /** The few words that controls of the library say by themselves, in the language of the person. */
-export function useControlTexts(): ComputedRef<Locale<Messages>> {
+export function useControlTexts(): ComputedRef<ControlTexts> {
   const text = useText();
   const { locale } = useI18n();
   return computed(() => {
@@ -17,7 +28,7 @@ export function useControlTexts(): ComputedRef<Locale<Messages>> {
         slideover: { close },
         selectMenu: { noData: nothing, noMatch: nothing },
       },
-    } as Partial<Locale<Messages>> as Locale<Messages>;
+    };
   });
 }
 

@@ -2,6 +2,7 @@ import type { TextDirection } from './characters.ts';
 import {
   breakLines,
   type Breaking,
+  type BreakTools,
   pictureWidth,
   type LinePart,
   type LineRange,
@@ -123,27 +124,26 @@ export function layoutText(
     const ruler = { measure, fontSize };
     const lists = placeLists(styled, fontSize, measure);
     const widths = lists.map(({ indent }) => box.width - indent);
-    const lines = breakAll(paragraphs, widths, breaking, ruler, splitWord);
+    const lines = breakAll(paragraphs, widths, { breaking, ruler, splitWord });
     if (lines === null) continue;
     if (box.height === null || lines.flat().length * lineHeightOf(fontSize) <= box.height) {
-      return place(paragraphs, lists, lines, box, ruler, false);
+      return place(paragraphs, lists, lines, { box, ruler, overflows: false });
     }
     smallest = { ruler, lists, lines };
   }
   if (smallest === null) throw new Error('The last attempt must be able to break anywhere.');
-  return place(paragraphs, smallest.lists, smallest.lines, box, smallest.ruler, true);
+  const { ruler, lists, lines } = smallest;
+  return place(paragraphs, lists, lines, { box, ruler, overflows: true });
 }
 
 function breakAll(
   paragraphs: readonly Paragraph[],
   widths: readonly number[],
-  breaking: Breaking,
-  ruler: Ruler,
-  splitWord: SplitWord,
+  tools: BreakTools,
 ): LineRange[][] | null {
   const all: LineRange[][] = [];
   for (const [index, paragraph] of paragraphs.entries()) {
-    const lines = breakLines(paragraph, widths[index] ?? 0, breaking, ruler, splitWord);
+    const lines = breakLines(paragraph, widths[index] ?? 0, tools);
     if (lines === null) return null;
     all.push(lines);
   }
@@ -166,9 +166,11 @@ function place(
   paragraphs: readonly Paragraph[],
   lists: readonly ListPlace[],
   linesByParagraph: readonly (readonly LineRange[])[],
-  box: TextBox,
-  ruler: Ruler,
-  overflows: boolean,
+  {
+    box,
+    ruler,
+    overflows,
+  }: { readonly box: TextBox; readonly ruler: Ruler; readonly overflows: boolean },
 ): TextLayout {
   // Markers have to stand below each other, which only works at one side.
   const hasList = lists.some(({ marker }) => marker !== null);
@@ -202,16 +204,20 @@ function place(
     });
   });
   const lineHeight = lineHeightOf(ruler.fontSize);
-  const freeRoom = box.height === null ? 0 : box.height - lines.length * lineHeight;
-  const share = FREE_ROOM_ABOVE[box.verticalAlign ?? 'middle'];
   return {
     fontSize: ruler.fontSize,
     lineHeight,
-    offsetTop: Math.max(0, Math.floor(freeRoom * share)),
+    offsetTop: offsetTopIn(box, lines.length * lineHeight),
     lines,
     width: widest,
     overflows,
   };
+}
+
+/** Where the lines begin in a box, which may be too low for them. */
+function offsetTopIn({ height, verticalAlign = 'middle' }: TextBox, needed: number): number {
+  const freeRoom = height === null ? 0 : height - needed;
+  return Math.max(0, Math.floor(freeRoom * FREE_ROOM_ABOVE[verticalAlign]));
 }
 
 function placeParts(paragraph: Paragraph, line: LineRange, ruler: Ruler): PlacedPart[] {

@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   can,
   completeObject,
@@ -10,12 +10,12 @@ import {
   type BoardObject,
   type BoardState,
   type Id,
-  type PersonRef,
   type ServerOperation,
   type WithheldContents,
   type WithheldList,
   type Withholding,
 } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
 import { Bus } from '../bus/bus.ts';
 import type { Clock } from '../clock.ts';
@@ -40,11 +40,31 @@ import {
   type NewPart,
   type StoredPart,
 } from './withheld-store.ts';
+import { needsOf } from '../needs.ts';
 
 type Decision = Omit<ServerDecision<unknown>, 'result'>;
 
 /** Time for every browser to receive the contents, so that all of them show it at once. */
 const showingDelayMs = 1_000;
+
+interface WithheldNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly bus: Bus;
+  readonly documents: Documents;
+  readonly moderation: Moderation;
+  readonly parts: WithheldParts;
+}
+export const withheldNeeds = needsOf<WithheldNeeds>('Withheld', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  bus: Bus,
+  documents: Documents,
+  moderation: Moderation,
+  parts: WithheldParts,
+});
 
 /**
  * Prepared contents that nobody else may see yet. They are no part of the document meanwhile, so
@@ -52,15 +72,26 @@ const showingDelayMs = 1_000;
  */
 @Injectable()
 export class Withheld {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly bus: Bus;
+  private readonly documents: Documents;
+  private readonly moderation: Moderation;
+  private readonly parts: WithheldParts;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Bus) private readonly bus: Bus,
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(Moderation) private readonly moderation: Moderation,
-    @Inject(WithheldParts) private readonly parts: WithheldParts,
-  ) {}
+    @withheldNeeds.injected
+    { database, clock, access, bus, documents, moderation, parts }: WithheldNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.bus = bus;
+    this.documents = documents;
+    this.moderation = moderation;
+    this.parts = parts;
+  }
 
   /** The contents of a frame, for everybody who may moderate. Hiding them twice changes nothing. */
   async hideContents(board: Id, session: Session, frame: Id): Promise<void> {
@@ -77,7 +108,7 @@ export class Withheld {
         throw new ProblemException('vote_running');
       }
       const part = { id: frame, type: 'frame', hiddenBy: session.person.id } as const;
-      return this.takeOut(board, state, part, withholding, transaction);
+      return this.takeOut(board, state, { part, withholding, transaction });
     });
   }
 
@@ -89,7 +120,11 @@ export class Withheld {
         if (object.kind === 'frame') return null;
         throw new ProblemException('not_found');
       }
-      return this.bringBack(board, session, state, { id: frame, type: 'frame' }, transaction);
+      return this.bringBack(board, session, {
+        state,
+        part: { id: frame, type: 'frame' },
+        transaction,
+      });
     });
   }
 
@@ -104,13 +139,13 @@ export class Withheld {
       // Without the frame, nothing on the board would say any more that its contents are hidden.
       if (withholding.objects.some(isVeiled)) throw new ProblemException('contents_hidden');
       const part = { id, type: 'object', hiddenBy: session.person.id } as const;
-      return this.takeOut(board, state, part, withholding, transaction);
+      return this.takeOut(board, state, { part, withholding, transaction });
     });
   }
 
   async showObject(board: Id, session: Session, id: Id): Promise<void> {
     await this.change(board, session, (state, transaction) =>
-      this.bringBack(board, session, state, { id, type: 'object' }, transaction),
+      this.bringBack(board, session, { state, part: { id, type: 'object' }, transaction }),
     );
   }
 
@@ -147,9 +182,15 @@ export class Withheld {
   private async takeOut(
     board: Id,
     state: BoardState,
-    part: Pick<NewPart, 'id' | 'type' | 'hiddenBy'>,
-    { operations, ...contents }: Withholding,
-    transaction: Database,
+    {
+      part,
+      withholding: { operations, ...contents },
+      transaction,
+    }: {
+      readonly part: Pick<NewPart, 'id' | 'type' | 'hiddenBy'>;
+      readonly withholding: Withholding;
+      readonly transaction: Database;
+    },
   ): Promise<Decision> {
     // The reveal would put open notes where everything is hidden.
     await refuseDuringRound(transaction, board, this.clock.now());
@@ -166,9 +207,15 @@ export class Withheld {
   private async bringBack(
     board: Id,
     session: Session,
-    state: BoardState,
-    { id, type }: Pick<StoredPart, 'id' | 'type'>,
-    transaction: Database,
+    {
+      state,
+      part: { id, type },
+      transaction,
+    }: {
+      readonly state: BoardState;
+      readonly part: Pick<StoredPart, 'id' | 'type'>;
+      readonly transaction: Database;
+    },
   ): Promise<Decision> {
     const parts = await this.parts.for(board, session, transaction);
     const part = parts.find((each) => each.id === id && each.type === type);

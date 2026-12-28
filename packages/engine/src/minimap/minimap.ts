@@ -1,6 +1,6 @@
 import type { Point, Rect } from '@zukumi/model';
 import type { Size } from '../geometry.ts';
-import type { ColorName, DrawGroup } from '../kinds/draw-item.ts';
+import type { ColorName, DrawGroup, DrawItem } from '../kinds/draw-item.ts';
 import type { Palette } from '../render/palette.ts';
 import { mapViewOf, pointOnBoard, rectOnMap, type MapView } from './map-view.ts';
 
@@ -29,24 +29,42 @@ type Pencil = Pick<
   | 'strokeStyle'
 >;
 
+type MapPencil = Pencil & Pick<CanvasRenderingContext2D, 'setTransform'>;
+
 const SMALLEST_OBJECT = 1.5;
 const PERSON_RADIUS = 3;
 const FRAME_WIDTH = 1.5;
 
+/** What the map reads of a pointer. */
+export type MapPress = Pick<PointerEvent, 'button' | 'offsetX' | 'offsetY' | 'pointerId'>;
+
+/** A canvas as far as the map uses it. */
+export interface MapCanvas extends Pick<
+  HTMLCanvasElement,
+  'clientHeight' | 'clientWidth' | 'height' | 'setPointerCapture' | 'width'
+> {
+  readonly getContext: (kind: '2d') => MapPencil | null;
+  readonly addEventListener: (
+    type: 'pointercancel' | 'pointerdown' | 'pointermove' | 'pointerup',
+    listener: (event: MapPress) => void,
+    options: { readonly signal: AbortSignal },
+  ) => void;
+}
+
 /** A small picture of the whole board. Pressing and dragging on it moves the view. */
 export class Minimap {
-  readonly #canvas: HTMLCanvasElement;
-  readonly #context: CanvasRenderingContext2D | null;
+  readonly #canvas: MapCanvas;
+  readonly #context: MapPencil | null;
   readonly #events = new AbortController();
   #view: MapView | null = null;
   #isDragging = false;
 
   /** `onLook` gets the point of the board that should move into the middle. */
-  constructor(canvas: HTMLCanvasElement, onLook: (center: Point) => void) {
+  constructor(canvas: MapCanvas, onLook: (center: Point) => void) {
     this.#canvas = canvas;
     this.#context = canvas.getContext('2d');
     const { signal } = this.#events;
-    const look = (event: PointerEvent): void => {
+    const look = (event: MapPress): void => {
       if (!this.#isDragging || this.#view === null) return;
       onLook(pointOnBoard(this.#view, { x: event.offsetX, y: event.offsetY }));
     };
@@ -116,6 +134,10 @@ export function drawMap(
   pencil.strokeRect(frame.x, frame.y, frame.width, frame.height);
 }
 
+function colorOfPath({ fill, stroke }: Extract<DrawItem, { type: 'path' }>): ColorName | null {
+  return fill ?? stroke?.color ?? null;
+}
+
 /** The colour people see first: paper or fill, otherwise line or text. */
 function colorOf({ items }: DrawGroup): ColorName | null {
   // The edge behind a figure only sets it apart, and on a light board nobody sees it.
@@ -126,7 +148,7 @@ function colorOf({ items }: DrawGroup): ColorName | null {
     case 'ribbon':
       return null;
     case 'path':
-      return first.fill ?? first.stroke?.color ?? null;
+      return colorOfPath(first);
     case 'image':
     case 'emoji':
       return 'ink-soft';

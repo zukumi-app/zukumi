@@ -1,10 +1,16 @@
 import { expect, it } from 'vitest';
 import { completePreferences, preferencesPatchSchema } from '../preferences.ts';
 import { levels, type Level } from './definition.ts';
-import { settingKeys, settings, settingSchemas } from './index.ts';
+import { sealedSettings, settingKeys, settings, settingSchemas, type SettingKey } from './index.ts';
 
-const shownOn = (level: Level) =>
-  settingKeys.filter((key) => levels.indexOf(settings[key].level) <= levels.indexOf(level));
+/**
+ * The limits keep the simpler levels simple. The section for accessibility stands apart from them, the
+ * same on every level, because nobody should have to choose a level first to be able to read.
+ */
+const shownOn = (level: Level): SettingKey[] =>
+  settingKeys
+    .filter((key) => settings[key].section !== 'accessibility')
+    .filter((key) => levels.indexOf(settings[key].level) <= levels.indexOf(level));
 
 it.each([
   ['simple', 10],
@@ -15,6 +21,21 @@ it.each([
 
 it('PER-03 AK1: with nothing chosen yet should start on the simple level', () => {
   expect(completePreferences().level).toBe('simple');
+});
+
+it('BAR-09 AK1: with the simple level should show everything for accessibility, and nothing of it switched on', () => {
+  const { largerText, strongerContrast, largerTargets, motion } = completePreferences();
+
+  expect(sealedSettings).toEqual(['largerText', 'strongerContrast', 'largerTargets', 'motion']);
+  expect(sealedSettings.map((key) => settings[key].level)).toEqual(
+    sealedSettings.map(() => 'simple'),
+  );
+  expect([largerText, strongerContrast, largerTargets, motion]).toEqual([
+    false,
+    false,
+    false,
+    'system',
+  ]);
 });
 
 it('NOT-14 AK1: with nothing chosen yet should draw notes flat', () => {
@@ -51,7 +72,7 @@ it.each([
     'too many',
     Object.fromEntries(
       Array.from({ length: 101 }, (_, index) => [
-        'a'.repeat(index % 40) + '_' + 'b'.repeat(Math.floor(index / 40) + 1),
+        `${'a'.repeat(index % 40)}_${'b'.repeat(Math.floor(index / 40) + 1)}`,
         null,
       ]),
     ),

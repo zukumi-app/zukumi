@@ -9,7 +9,6 @@ async function listen(page: Page): Promise<string[]> {
   const said: string[] = [];
   await page.exposeFunction('hear', (text: string) => said.push(text));
   await page.evaluate(() => {
-    const { hear } = globalThis as unknown as { hear: (text: string) => void };
     const region = document.querySelector('p[aria-live="polite"]');
     if (region === null) throw new Error('There is no live region');
     new MutationObserver(() => {
@@ -133,7 +132,7 @@ if (needsServer) {
       await buttons.first().focus();
 
       const reached: string[] = [];
-      for (const _ of names) {
+      while (reached.length < names.length) {
         await page.keyboard.press('ArrowRight');
         reached.push(
           await page.evaluate(() => {

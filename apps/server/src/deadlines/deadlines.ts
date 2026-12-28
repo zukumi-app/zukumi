@@ -1,5 +1,4 @@
 import {
-  Inject,
   Injectable,
   Logger,
   type OnApplicationBootstrap,
@@ -8,12 +7,13 @@ import {
 import type { Clock } from '../clock.ts';
 import { describeError } from '../log.ts';
 import { CLOCK } from '../tokens.ts';
+import { Inject } from '../inject.ts';
 
 /** Something that has to happen at a certain time, on exactly one instance. */
 export interface DueTask {
   readonly name: string;
   /** Claims the next one that is due in the database, or returns `null`. */
-  claim(now: Date): Promise<(() => Promise<void>) | null>;
+  claim: (now: Date) => Promise<(() => Promise<void>) | null>;
 }
 
 const intervalMs = 250;
@@ -30,7 +30,11 @@ export class Deadlines implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly running = new Set<Promise<void>>();
   private timer: NodeJS.Timeout | undefined;
 
-  constructor(@Inject(CLOCK) private readonly clock: Clock) {}
+  private readonly clock: Clock;
+
+  constructor(@Inject(CLOCK) clock: Clock) {
+    this.clock = clock;
+  }
 
   /** Has to be called before the server listens. */
   add(task: DueTask): void {
@@ -79,6 +83,8 @@ export class Deadlines implements OnApplicationBootstrap, OnModuleDestroy {
 
   private track(work: Promise<void>): void {
     this.running.add(work);
-    void work.finally(() => this.running.delete(work));
+    void work.finally(() => {
+      this.running.delete(work);
+    });
   }
 }

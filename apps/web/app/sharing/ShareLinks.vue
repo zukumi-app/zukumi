@@ -1,14 +1,10 @@
 <script setup lang="ts">
-import type { BoardSharing, LinkRight } from '@zukumi/model';
+import type { BoardSharing, LinkRight } from '@zukumi/model/service';
 import { choicesWithin, expiryAfter, linksInUse, peopleOf } from './links';
 import SharedLink from './SharedLink.vue';
 import type { SharingState } from './use-board-sharing';
 
-const {
-  state,
-  sharing,
-  isForWorkshop = false,
-} = defineProps<{
+const { state, sharing, isForWorkshop } = defineProps<{
   state: SharingState;
   sharing: BoardSharing;
   /** Something is planned or going on in which guests take part. */
@@ -16,7 +12,7 @@ const {
 }>();
 const text = useText();
 const problemText = useProblemText();
-const { fresh, removed, problem, isBusy } = state;
+const { fresh, removed, problem, isCopying } = state;
 
 const choices = computed(() => choicesWithin(sharing.limits, isForWorkshop));
 const right = shallowRef<LinkRight>(choices.value.usual.right);
@@ -62,12 +58,12 @@ function selectAll({ target }: FocusEvent): void {
       <UFormField :label="text('links.validFor')" class="min-w-28 flex-1">
         <USelect v-model="days" :items="dayItems" class="w-full" />
       </UFormField>
-      <UButton :label="text('links.copy')" :aria-disabled="isBusy" @click="create" />
+      <UButton :label="text('links.copy')" :aria-disabled="isCopying" @click="create" />
     </div>
     <p class="text-small text-ink-soft">{{ text(`links.allows.${right}`) }}</p>
 
     <p v-if="problem" role="alert">{{ problemText(problem) }}</p>
-    <p role="status" class="empty:hidden">
+    <p role="status" class="empty:sr-only">
       {{ fresh ? text(fresh.isCopied ? 'links.copied' : 'links.notCopied') : '' }}
     </p>
     <UFormField v-if="fresh" :label="text('links.created')" :help="text('links.once')">
@@ -80,7 +76,8 @@ function selectAll({ target }: FocusEvent): void {
         :key="link.id"
         :link="link"
         :people="peopleOf(link.id, sharing)"
-        :is-busy="isBusy"
+        :is-busy="state.isBusy(link.id)"
+        :is-copying="isCopying"
         @replace="state.replace(link.id)"
         @revoke="state.revoke(link.id)"
       />

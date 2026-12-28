@@ -1,11 +1,12 @@
 import { kinds, stackThickness, type ObjectOf, type Rect } from '@zukumi/model';
 import { contains, grow, type Size, union } from '../geometry.ts';
 import { fixedSize } from '../text/index.ts';
-import type { DrawItem } from './draw-item.ts';
-import type { KindView, SizeOf } from './kind-view.ts';
+import type { DrawItem, LaidOutText } from './draw-item.ts';
+import type { DrawContext, KindView, SizeOf, TextPlace } from './kind-view.ts';
 import { rectanglePath, roundedPath } from './paths.ts';
 
 type Stack = ObjectOf<'stack'>;
+type Papers = NonNullable<DrawContext['papers']>;
 
 /** Around the notes of an open stack. */
 const ROOM = 12;
@@ -31,7 +32,7 @@ export function placesInStack(stack: Stack, count: number): number[] {
   if (stack.props.fan === 'closed') return Array.from({ length: count }, () => 0);
   const { width } = noteSizeIn(stack);
   const step = width * STEP * Math.min(1, (WIDEST - 1) / Math.max(1, count - 1));
-  return Array.from({ length: count }, (_, index) => (count - 1 - index) * step);
+  return Array.from({ length: count }, (...[, index]) => (count - 1 - index) * step);
 }
 
 export function stackSize(stack: Stack, count: number): Size {
@@ -54,10 +55,68 @@ function overhangOf({ props }: Stack): number {
   return props.fan === 'open' ? ROOM : 0;
 }
 
-export const stackView: KindView<'stack'> = {
-  captions: (_, { count }) => ({ count: String(count) }),
+/** Below the notes of an open stack. */
+function ground(stack: Stack, count: number): DrawItem {
+  const inner = { ...stackSize(stack, count), x: 0, y: 0 };
+  return {
+    type: 'path',
+    path: roundedPath(grow(inner, ROOM), RADIUS),
+    fill: 'sunken',
+    stroke: { color: 'frame-line', width: 1, style: 'solid' },
+  };
+}
 
-  textBox(stack, _field, _way, sizeOf) {
+/** What sticks out of the lower notes, otherwise their lines would show beside the top note. */
+function lowerSheets(stack: Stack, papers: Papers): DrawItem[] {
+  const { width, height } = noteSizeIn(stack);
+  const step = (stackThickness * stack.props.scale) / MOST_SHEETS;
+  return papers
+    .slice(1, 1 + MOST_SHEETS)
+    .map((color, index): DrawItem => ({
+      type: 'path',
+      path: rectanglePath({ x: 0, y: height + (index - 1) * step, width, height: 2 * step }),
+      fill: `note-${color}`,
+      stroke: { color: 'frame-line', width: 1, style: 'solid' },
+    }))
+    .reverse();
+}
+
+function emptyPlace(paper: Rect, color: Stack['props']['color']): DrawItem {
+  return {
+    type: 'path',
+    path: rectanglePath(paper),
+    fill: `note-${color}`,
+    stroke: { color: 'ink-soft', width: 2, style: 'dashed' },
+    opacity: 0.5,
+  };
+}
+
+function countItems(
+  count: LaidOutText,
+  { place, text }: { readonly place: Rect; readonly text: TextPlace },
+): DrawItem[] {
+  return [
+    {
+      type: 'path',
+      path: roundedPath(place, COUNT.height / 2),
+      fill: 'raised',
+      stroke: { color: 'frame-line', width: 1, style: 'solid' },
+    },
+    {
+      type: 'text',
+      text: count,
+      color: text.color,
+      x: text.x + (place.width - 2 * COUNT.room - count.layout.width) / 2,
+      y: text.y,
+      scale: 1,
+    },
+  ];
+}
+
+export const stackView: KindView<'stack'> = {
+  captions: (...[, { count }]) => ({ count: String(count) }),
+
+  textBox(stack, ...[, , { sizeOf }]) {
     const { x, y } = countPlace(stack, sizeOf);
     return {
       x: x + COUNT.room,
@@ -74,59 +133,19 @@ export const stackView: KindView<'stack'> = {
 
   draw(stack, context) {
     const { papers = [], sizeOf, way } = context;
-    const { scale, color, fan } = stack.props;
-    const { width, height } = noteSizeIn(stack);
-    const paper = { x: 0, y: 0, width, height };
-    const items: DrawItem[] = [];
-    if (fan === 'open') {
-      const inner = { ...stackSize(stack, papers.length), x: 0, y: 0 };
-      items.push({
-        type: 'path',
-        path: roundedPath(grow(inner, ROOM), RADIUS),
-        fill: 'sunken',
-        stroke: { color: 'frame-line', width: 1, style: 'solid' },
-      });
-    } else {
-      const lower = papers.slice(1, 1 + MOST_SHEETS);
-      const step = (stackThickness * scale) / MOST_SHEETS;
-      const sheets = lower.map((each, index): DrawItem => ({
-        type: 'path',
-        // Only what sticks out, otherwise their lines would show beside the top note.
-        path: rectanglePath({ ...paper, y: height + (index - 1) * step, height: 2 * step }),
-        fill: `note-${each}`,
-        stroke: { color: 'frame-line', width: 1, style: 'solid' },
-      }));
-      items.push(...sheets.reverse());
-    }
-    if (papers.length === 0) {
-      items.push({
-        type: 'path',
-        path: rectanglePath(paper),
-        fill: `note-${color}`,
-        stroke: { color: 'ink-soft', width: 2, style: 'dashed' },
-        opacity: 0.5,
-      });
-    }
+    const paper = { x: 0, y: 0, ...noteSizeIn(stack) };
+    const sheets =
+      stack.props.fan === 'open' ? [ground(stack, papers.length)] : lowerSheets(stack, papers);
     const count = context.text('count');
-    if (count === null) return items;
-    const place = countPlace(stack, sizeOf);
-    const { x, y, color: ink } = stackView.textBox(stack, 'count', way, sizeOf);
     return [
-      ...items,
-      {
-        type: 'path',
-        path: roundedPath(place, COUNT.height / 2),
-        fill: 'raised',
-        stroke: { color: 'frame-line', width: 1, style: 'solid' },
-      },
-      {
-        type: 'text',
-        text: count,
-        color: ink,
-        x: x + (place.width - 2 * COUNT.room - count.layout.width) / 2,
-        y,
-        scale: 1,
-      },
+      ...sheets,
+      ...(papers.length === 0 ? [emptyPlace(paper, stack.props.color)] : []),
+      ...(count === null
+        ? []
+        : countItems(count, {
+            place: countPlace(stack, sizeOf),
+            text: stackView.textBox(stack, 'count', way, { sizeOf }),
+          })),
     ];
   },
 

@@ -1,4 +1,5 @@
-import type { Id, PresentPerson, ReactionEmoji } from '@zukumi/model';
+import type { Id, PresentPerson } from '@zukumi/model';
+import type { ReactionEmoji } from '@zukumi/model/service';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import type { ExtendedRoom } from '../src/live/room-extension.ts';
 import { LiveBoards } from '../src/live/live-boards.ts';
@@ -25,13 +26,13 @@ beforeAll(async () => {
       rooms.set(room.board, [...(rooms.get(room.board) ?? []), room]);
       return {
         accepts: [],
-        greeted: async () => undefined,
-        receive: async () => undefined,
-        hint: vi.fn(),
-        compare: async () => undefined,
-        rightChanged: vi.fn(),
-        left: vi.fn(),
-        close: vi.fn(),
+        greeted: () => Promise.resolve(),
+        receive: () => Promise.resolve(),
+        hint: vi.fn<() => void>(),
+        compare: () => Promise.resolve(),
+        rightChanged: vi.fn<() => void>(),
+        left: vi.fn<() => void>(),
+        close: vi.fn<() => void>(),
       };
     });
   }

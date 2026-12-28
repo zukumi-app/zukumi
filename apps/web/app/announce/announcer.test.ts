@@ -9,7 +9,7 @@ beforeEach(() => {
 });
 
 it('BAR-05 AK2: with many changes of others should say one number every ten seconds', () => {
-  const say = vi.fn();
+  const say = vi.fn<() => void>();
   const bundle = new ChangeBundle(say);
   bundle.add(1);
   vi.advanceTimersByTime(5000);
@@ -26,7 +26,7 @@ it('BAR-05 AK2: with many changes of others should say one number every ten seco
 });
 
 it('with the board closed should say nothing more', () => {
-  const say = vi.fn();
+  const say = vi.fn<() => void>();
   const bundle = new ChangeBundle(say);
   bundle.add(1);
 

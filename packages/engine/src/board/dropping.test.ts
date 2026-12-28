@@ -26,7 +26,7 @@ describe('notes and stacks', () => {
     const [props] = lay(['n'], { x: 1050, y: 20 }, ...objects);
 
     expect(props).toMatchObject({ parent: 's' });
-    expect(String(props?.rank) < 'V00001').toBe(true);
+    expect(String(props?.['rank']) < 'V00001').toBe(true);
   });
 
   it('NOT-10 AK1: with several notes laid on it at once should keep the order they lie in', () => {
@@ -39,7 +39,7 @@ describe('notes and stacks', () => {
 
     const [upper, lower] = lay(['upper', 'lower'], { x: 1000, y: 0 }, ...objects);
 
-    const ranks = [String(upper?.rank), String(lower?.rank), 'V00001'];
+    const ranks = [String(upper?.['rank']), String(lower?.['rank']), 'V00001'];
     expect(ranks).toEqual(ranks.toSorted());
     expect(new Set(ranks).size).toBe(3);
   });
@@ -51,7 +51,8 @@ describe('notes and stacks', () => {
     const [props] = lay(['c'], { x: 130, y: 0 }, ...objects);
 
     expect(props).toMatchObject({ parent: 's' });
-    expect('V00001' < String(props?.rank) && String(props?.rank) < 'V00002').toBe(true);
+    const rank = String(props?.['rank']);
+    expect(rank > 'V00001' && rank < 'V00002').toBe(true);
   });
 
   it('NOT-10 AK2: with a note taken out of an open stack should let it go where it lies', () => {

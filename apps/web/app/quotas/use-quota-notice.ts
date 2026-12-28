@@ -10,11 +10,11 @@ export function useQuotaNotice(): (board: Id) => Promise<void> {
     // Nobody waits for the warning. When it matters, the server refuses and says why.
     const warning = await loadWarning(board).catch(() => null);
     if (warning === null) return;
-    const { format } = new Intl.NumberFormat(formats.value, { maximumFractionDigits: 0 });
+    const numbers = new Intl.NumberFormat(formats.value, { maximumFractionDigits: 0 });
     showNotice({
       text: text(`quota.${warning.kind}.${warning.level}`, {
-        used: format(warning.usage?.used ?? 0),
-        limit: format(warning.usage?.limit ?? 0),
+        used: numbers.format(warning.usage?.used ?? 0),
+        limit: numbers.format(warning.usage?.limit ?? 0),
       }),
     });
   };

@@ -50,7 +50,13 @@ export function readOutlines({ bytes, isTransformed }: FontTable): Outline[] {
     lengths.slice(0, index).reduce((sum, length) => sum + length, header.position),
   );
   const [contours, points, flags, glyphs, composites] = starts.map((start) => header.at(start));
-  if (!contours || !points || !flags || !glyphs || !composites) {
+  if (
+    contours === undefined ||
+    points === undefined ||
+    flags === undefined ||
+    glyphs === undefined ||
+    composites === undefined
+  ) {
     throw new Error('The outlines are incomplete.');
   }
   const streams = { contours, points, flags, glyphs, composites };
@@ -79,7 +85,8 @@ function readOutline(streams: Streams): Outline {
 
 /** The distance to the next point. The flag says how many bytes it takes and how they are used. */
 function readStep(flag: number, reader: ByteReader): readonly [number, number] {
-  const signed = (bit: number, value: number): number => ((flag >> bit) & 1 ? value : -value);
+  const signed = (bit: number, value: number): number =>
+    ((flag >> bit) & 1) === 1 ? value : -value;
   const first = reader.uint8();
   if (flag < 10) return [0, signed(0, ((flag & 14) << 7) + first)];
   if (flag < 20) return [signed(0, (((flag - 10) & 14) << 7) + first), 0];
@@ -105,6 +112,10 @@ function readStep(flag: number, reader: ByteReader): readonly [number, number] {
   return [signed(0, (first << 8) + second), signed(1, (third << 8) + reader.uint8())];
 }
 
+function readOffset(flags: number, composites: Streams['composites']): number {
+  return (flags & HAS_WORDS) !== 0 ? composites.int16() : composites.int8();
+}
+
 function readComposite({ composites, glyphs }: Streams): Outline {
   const components: Component[] = [];
   let flags: number;
@@ -112,22 +123,21 @@ function readComposite({ composites, glyphs }: Streams): Outline {
     flags = composites.uint16();
     const glyph = composites.uint16();
     if ((flags & HAS_OFFSETS) === 0) throw new Error('Parts of a glyph need an offset.');
-    const readOffset = (): number => (flags & HAS_WORDS ? composites.int16() : composites.int8());
-    const x = readOffset();
-    const y = readOffset();
+    const x = readOffset(flags, composites);
+    const y = readOffset(flags, composites);
     components.push({ glyph, x, y, matrix: readMatrix(flags, composites) });
-  } while (flags & HAS_MORE);
-  if (flags & HAS_INSTRUCTIONS) readShort(glyphs);
+  } while ((flags & HAS_MORE) !== 0);
+  if ((flags & HAS_INSTRUCTIONS) !== 0) readShort(glyphs);
   return { type: 'composite', components };
 }
 
 function readMatrix(flags: number, reader: ByteReader): Component['matrix'] {
-  if (flags & HAS_SCALE) {
+  if ((flags & HAS_SCALE) !== 0) {
     const scale = reader.fraction();
     return [scale, 0, 0, scale];
   }
-  if (flags & HAS_TWO_SCALES) return [reader.fraction(), 0, 0, reader.fraction()];
-  if (flags & HAS_MATRIX) {
+  if ((flags & HAS_TWO_SCALES) !== 0) return [reader.fraction(), 0, 0, reader.fraction()];
+  if ((flags & HAS_MATRIX) !== 0) {
     return [reader.fraction(), reader.fraction(), reader.fraction(), reader.fraction()];
   }
   return [1, 0, 0, 1];

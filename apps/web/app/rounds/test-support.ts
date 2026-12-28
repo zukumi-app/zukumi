@@ -1,13 +1,6 @@
-import type {
-  ClientMessage,
-  HiddenNote,
-  HiddenNoteDraft,
-  HiddenResult,
-  Id,
-  RoundInfo,
-  ServerMessage,
-  TransactionRule,
-} from '@zukumi/model';
+import { clientMessageSchema, serverMessageSchema } from '@zukumi/model';
+import type { Id, ServerMessage, TransactionRule } from '@zukumi/model';
+import type { HiddenNote, HiddenNoteDraft, HiddenResult, RoundInfo } from '@zukumi/model/service';
 import type { OpenSocket, SocketEvents } from '../connection/live-connection';
 import { workshopState } from '../workshop/test-support';
 
@@ -32,7 +25,7 @@ export function openRound(change: Partial<RoundInfo> = {}): RoundInfo {
 export const lockedByRound: TransactionRule = ({ before, after }) => {
   if (after?.kind !== 'note') return null;
   const isWritten =
-    before !== undefined && before.texts.text?.content !== after.texts.text?.content;
+    before !== undefined && before.texts['text']?.content !== after.texts['text']?.content;
   return before === undefined || isWritten ? 'locked_by_round' : null;
 };
 
@@ -58,7 +51,7 @@ export class RoundServer {
           // The browser answers at once, and the greeting does not know about that yet.
           const notes = [...this.saved.values()];
           events.received(text);
-          if ((JSON.parse(text) as ServerMessage).type !== 'catch_up') return;
+          if (serverMessageSchema.parse(JSON.parse(text)).type !== 'catch_up') return;
           this.#browsers.add(events);
           this.#greet(events, notes);
         },
@@ -70,7 +63,7 @@ export class RoundServer {
       return {
         close: socket.close,
         send: (text) => {
-          const message = JSON.parse(text) as ClientMessage;
+          const message = clientMessageSchema.parse(JSON.parse(text));
           if (message.type === 'hidden_note') this.#save(message.note, events);
           else socket.send(text);
         },
@@ -110,11 +103,16 @@ export class RoundServer {
     this.received.push(note);
     const isOver = this.round?.id !== note.round || this.round.shownAt !== null;
     const { id, version } = note;
-    const status = isOver ? 'round_over' : 'saved';
+    const isOutdated = (this.saved.get(id)?.version ?? 0) >= version;
+    const kept = isOutdated ? 'outdated' : 'saved';
+    const status = isOver ? 'round_over' : kept;
     const result: HiddenResult = { id, version, status, place: null, ...this.answer(note) };
     if (result.status === 'saved') this.saved.set(id, { ...note, frame: null });
     setTimeout(() => {
       say(events, { type: 'hidden_results', results: [result] });
+      if (result.status !== 'outdated' || this.round === null) return;
+      const notes = [...this.saved.values()];
+      say(events, { type: 'own_hidden_notes', round: this.round.id, notes, isDone: false });
     }, latency);
   }
 }

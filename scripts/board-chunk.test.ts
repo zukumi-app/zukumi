@@ -20,7 +20,7 @@ function lookUp(id: string): KnownModule | null {
   const module = graph[id];
   if (module === undefined) return null;
   const having = (kind: 'now' | 'later') =>
-    Object.keys(graph).filter((other) => graph[other]?.[kind].includes(id));
+    Object.keys(graph).filter((other) => graph[other]?.[kind].includes(id) === true);
   return {
     importedIds: module.now,
     dynamicallyImportedIds: module.later,

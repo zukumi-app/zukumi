@@ -3,11 +3,11 @@ import { applyEntry } from './apply.ts';
 import { entryFieldPattern, type Id } from './base.ts';
 import { kindDefinition } from './kinds/index.ts';
 import { acceptsField } from './object-changes.ts';
-import { compareLayer, type BoardObject } from './objects.ts';
+import { compareLayer, type BoardObject, type BoardState } from './objects.ts';
 import { referenceValue } from './references.ts';
 import { limits } from './limits.ts';
 import { holds } from './test-support/world.ts';
-import { type BoardSimulation } from './testing.ts';
+import type { BoardSimulation } from './testing.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -15,8 +15,8 @@ function objectsOf(board: BoardSimulation): ReadonlyMap<Id, BoardObject> {
   return board.state.objects;
 }
 
-it('OBJ-04 AK7: with any course of events should leave no reference to a missing object', () => {
-  holds(({ board }) => {
+it('OBJ-04 AK7: with any course of events should leave no reference to a missing object', async () => {
+  await holds(({ board }) => {
     const objects = objectsOf(board);
     for (const object of objects.values()) {
       for (const reference of kindDefinition(object.kind).references) {
@@ -31,8 +31,8 @@ it('OBJ-04 AK7: with any course of events should leave no reference to a missing
   });
 });
 
-it('OBJ-05 AK3: with any course of events should never hold an object in itself', () => {
-  holds(({ board }) => {
+it('OBJ-05 AK3: with any course of events should never hold an object in itself', async () => {
+  await holds(({ board }) => {
     const objects = objectsOf(board);
     for (const { id, props } of objects.values()) {
       const holders = new Set<Id>();
@@ -46,8 +46,8 @@ it('OBJ-05 AK3: with any course of events should never hold an object in itself'
   });
 });
 
-it('B17: with any course of events should keep no text of a removed row or column', () => {
-  holds(({ board }) => {
+it('B17: with any course of events should keep no text of a removed row or column', async () => {
+  await holds(({ board }) => {
     for (const object of objectsOf(board).values()) {
       const lost = Object.keys(object.texts).filter(
         (field) => entryFieldPattern.test(field) && !acceptsField(object, field),
@@ -57,8 +57,8 @@ it('B17: with any course of events should keep no text of a removed row or colum
   });
 });
 
-it('OBJ-11 AK2: with any course of events should never hang a topic into its own branches', () => {
-  holds(({ board }) => {
+it('OBJ-11 AK2: with any course of events should never hang a topic into its own branches', async () => {
+  await holds(({ board }) => {
     const objects = objectsOf(board);
     const branchOf = (id: Id): Id | null => {
       const object = objects.get(id);
@@ -74,18 +74,18 @@ it('OBJ-11 AK2: with any course of events should never hang a topic into its own
   });
 });
 
-it('ZFL-08 AK3: with any course of events should give every object a layer key of its own', () => {
-  holds(({ board }) => {
+it('ZFL-08 AK3: with any course of events should give every object a layer key of its own', async () => {
+  await holds(({ board }) => {
     const orders = [...objectsOf(board).values()].map(({ props }) => props.order);
     expect(new Set(orders).size).toBe(orders.length);
     expect(orders.every((order) => order.length <= limits.orderCharacters)).toBe(true);
   });
 });
 
-it('ZFL-08 AK3: with new layer keys from the server should keep the order of the layers', () => {
-  holds(({ board }) => {
+it('ZFL-08 AK3: with new layer keys from the server should keep the order of the layers', async () => {
+  await holds(({ board }) => {
     const { epoch } = board.state;
-    let state = { epoch, seq: 0, objects: new Map() as ReadonlyMap<Id, BoardObject> };
+    let state: BoardState = { epoch, seq: 0, objects: new Map() };
     for (const entry of board.entries) {
       const operations = entry.operations.filter(({ op }) => op !== 'arrange');
       const before = applyEntry(state, { ...entry, operations });

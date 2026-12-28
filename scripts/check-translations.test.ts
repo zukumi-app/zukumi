@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  findAreaGaps,
   findFixedLanguages,
   findRepeatedKeys,
   findTranslationGaps,
@@ -47,6 +48,21 @@ it.each([
   ],
 ])('SPR-01 AK2: with %s should report it', (_case, table, finding) => {
   expect(findTranslationGaps(source, table, 'de')).toEqual([`de: ${finding}`]);
+});
+
+it.each([
+  ['every area', { board: {}, help: {} }, []],
+  ['an area missing', { board: {} }, ['pl: missing area "help"']],
+  ['an area no page loads', { board: {}, help: {}, old: {} }, ['pl: surplus area "old"']],
+])('SPR-01 AK2: with %s in a file should report %j', (_case, texts, findings) => {
+  expect(findAreaGaps(['board', 'help'], texts, 'pl')).toEqual(findings);
+});
+
+it('SPR-01 AK3: with Arabic should expect its six plural forms', () => {
+  const [original, table] = [{ notes: 'a | b' }, { notes: '1 | 2 | 3 | 4 | 5 | 6' }];
+
+  expect(findTranslationGaps(original, table, 'ar')).toEqual([]);
+  expect(findTranslationGaps(original, original, 'ar')).toHaveLength(1);
 });
 
 it.each(['Hello ', ' Board'])(
@@ -113,16 +129,18 @@ it.each([
   ['an import', "import('./texts/de.json')"],
   ['a comparison', "language === 'de'"],
   ['a region', "formats: 'de-DE'"],
-])('SPR-01 AK5: with %s that names a language should report it', (_case, source) => {
-  expect(findFixedLanguages({ 'a.ts': source }, ['de', 'nl'])).toEqual([
+])('SPR-01 AK5: with %s that names a language should report it', (_case, written) => {
+  expect(findFixedLanguages({ 'a.ts': written }, ['de', 'nl'])).toEqual([
     'a.ts names the language "de"',
   ]);
 });
 
 it('SPR-01 AK5: with code that takes the language from the list should report nothing', () => {
-  const source = "tables[`./texts/${language}.json`]; text('board.describe'); './desk'; '/details'";
+  const written = 'tables[`./texts/$'.concat(
+    "{language}.json`]; text('board.describe'); './desk'; '/details'",
+  );
 
-  expect(findFixedLanguages({ 'a.ts': source }, ['de'])).toEqual([]);
+  expect(findFixedLanguages({ 'a.ts': written }, ['de'])).toEqual([]);
 });
 
 const tables = {
@@ -155,7 +173,7 @@ it.each([
   ],
   [
     'a composed key',
-    { 'app.vue': 'text(`share.rights.${right}`)' },
+    { 'app.vue': 'text(`share.rights.$'.concat('{right}`)') },
     'app.vue',
     'share.rights.view',
   ],

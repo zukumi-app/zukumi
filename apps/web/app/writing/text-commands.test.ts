@@ -26,7 +26,7 @@ function linesOf(...lines: Line[]): RichText {
     type: 'doc',
     content: lines.map(([text, attrs]) => ({
       type: 'paragraph',
-      ...(attrs && { attrs }),
+      ...(attrs !== undefined && { attrs }),
       ...(text !== '' && { content: [{ type: 'text', text }] }),
     })),
   };

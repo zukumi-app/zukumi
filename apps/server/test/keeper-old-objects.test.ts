@@ -74,7 +74,7 @@ it.each([
     const result = await runRetentionIfDue(keeper, new Date());
 
     expect(result?.failures).toEqual([]);
-    expect(result?.counts.objects).toBe(isKept ? 0 : 1);
+    expect(result?.counts['objects']).toBe(isKept ? 0 : 1);
     expect((await tablesWith(owner, secret)).includes('deleted_object')).toBe(isKept);
   },
 );
@@ -131,7 +131,7 @@ it('SVE-04 AK4: with an order still open when the period ends should leave the o
   const executed = await executeNextOrder(keeper, files, new Date());
 
   await remove();
-  expect(result?.counts.objects).toBe(0);
+  expect(result?.counts['objects']).toBe(0);
   expect(executed?.failure).toBeNull();
   expect(await tablesWith(owner, secret)).toEqual([]);
 });
@@ -159,6 +159,6 @@ it('SVE-03 AK1: with an old object in a named version should keep it there only'
 
   const result = await runRetentionIfDue(keeper, new Date());
 
-  expect(result?.counts.objects).toBe(1);
+  expect(result?.counts['objects']).toBe(1);
   expect(await tablesWith(owner, secret)).toEqual(['board_version']);
 });

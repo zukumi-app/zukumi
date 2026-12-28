@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui';
-import type { Id, PeopleOnBoard, PersonRef } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { PeopleOnBoard, PersonRef } from '@zukumi/model/service';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 import PanelHead from '~/look/PanelHead.vue';
 import { useGuestRemoval } from '~/sharing/use-guest-removal';
 import { DragOut } from '~/toolbar/drag-out';
-import { areFiguresOffered } from './offered';
-import { peopleToChoose } from './assigning';
+import { peopleToChoose } from './changing-assignee';
 import PersonFigure from './PersonFigure.vue';
 import PersonRow from './PersonRow.vue';
 import { mostAtOnce } from './present';
@@ -70,7 +70,7 @@ async function removeGuest(guest: PersonRef): Promise<void> {
   if (await remove(guest)) outcome.value?.focus();
 }
 
-const hasFigures = computed(() => areFiguresOffered && mayEdit);
+const hasFigures = computed(() => mayEdit);
 const isAlone = computed(() => people.length < 2);
 
 /** Those who are not here can take care of something as well. */
@@ -236,7 +236,7 @@ function actionsFor({ id }: PersonRef): DropdownMenuItem[][] {
         </ul>
       </section>
     </div>
-    <div ref="outcome" role="status" tabindex="-1" class="outline-none empty:hidden">
+    <div ref="outcome" role="status" tabindex="-1" class="outline-none empty:sr-only">
       <template v-if="removed">
         <p>{{ text('share.removed', { name: personName(removed) }) }}</p>
         <p>{{ text('links.canReturn') }}</p>

@@ -29,7 +29,7 @@ onMounted(() => {
   const { offsetWidth: width = 0, offsetHeight: height = 0 } = bar.value ?? {};
   size.value = { width, height };
 });
-const place = computed(() => placeBelow(bounds, size.value, canvas, obstacles, ownBar));
+const place = computed(() => placeBelow(bounds, size.value, canvas, { obstacles, ownBar }));
 </script>
 
 <template>

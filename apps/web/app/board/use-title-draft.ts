@@ -5,8 +5,8 @@ export interface TitleDraft {
   readonly draft: ShallowRef<string>;
   /** Whether a name has been entered that nobody has asked to save yet. An empty one never is. */
   readonly isUnsaved: ComputedRef<boolean>;
-  save(): void;
-  discard(): void;
+  save: () => void;
+  discard: () => void;
 }
 
 export function useTitleDraft(name: () => string, rename: (name: string) => void): TitleDraft {
@@ -17,8 +17,10 @@ export function useTitleDraft(name: () => string, rename: (name: string) => void
   const isUnsaved = computed(() => wanted.value !== '' && wanted.value !== known.value);
 
   watch(name, (changed) => {
+    // Somebody else has renamed it. What the person is writing stays.
+    const isEdited = draft.value !== known.value;
     known.value = changed;
-    draft.value = changed;
+    if (!isEdited) draft.value = changed;
   });
 
   function discard(): void {

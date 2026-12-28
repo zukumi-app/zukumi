@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 
 it('ZFL-13: with an offer used should take back the step', () => {
-  const undo = vi.fn();
+  const undo = vi.fn<() => void>();
   new UndoOffer(() => 'Undo', undo).show('1 object deleted.');
 
   notices.value[0]?.action?.run();
@@ -22,7 +22,7 @@ it('ZFL-13: with an offer used should take back the step', () => {
 });
 
 it('ZFL-13: with another step done should withdraw the offer and keep all other notices', () => {
-  const offer = new UndoOffer(() => 'Undo', vi.fn());
+  const offer = new UndoOffer(() => 'Undo', vi.fn<() => void>());
   showNotice({ text: 'Saved' });
   offer.show('1 object deleted.');
 
@@ -34,7 +34,7 @@ it('ZFL-13: with another step done should withdraw the offer and keep all other 
 it('with nothing offered should leave all notices', () => {
   showNotice({ text: 'Saved' });
 
-  new UndoOffer(() => 'Undo', vi.fn()).withdraw();
+  new UndoOffer(() => 'Undo', vi.fn<() => void>()).withdraw();
 
   expect(texts()).toEqual(['Saved']);
 });

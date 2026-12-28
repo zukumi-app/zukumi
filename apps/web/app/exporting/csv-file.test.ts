@@ -1,16 +1,17 @@
-import type { BoardObject } from '@zukumi/model';
+import type { BoardObject, ObjectKind, PropsByKind, AnyObjectOf } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { csvFile } from './csv-file';
+import { boardObject } from '../board/test-support';
 
 const words = (key: string) => key.split('.').at(-1) ?? '';
 
-function object(id: string, kind: BoardObject['kind'], props: object, text: string): BoardObject {
-  const content = {
-    type: 'doc',
-    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
-  };
-  const all = { parent: null, ...props };
-  return { id, kind, props: all, texts: { text: { content } } } as unknown as BoardObject;
+function object<K extends ObjectKind>(
+  id: string,
+  kind: K,
+  props: Partial<PropsByKind[K]>,
+  text: string,
+): AnyObjectOf<K> {
+  return boardObject(kind, props, { id, text });
 }
 
 function linesOf(...objects: BoardObject[]): string[] {
@@ -29,7 +30,7 @@ it('SVE-07 AK1, SPR-01 AK1: with a board should name the columns in the first li
 });
 
 it('SPR-05 AK1: with numbers and days should write them the same in every language', () => {
-  const card = {
+  const card: Partial<PropsByKind['card']> = {
     color: 'mint',
     assignee: 'p',
     due: '2027-01-31',
@@ -52,7 +53,12 @@ it('SVE-07 AK1: with a picture should give the words that describe it and leave 
 });
 
 it('SVE-07 AK1: with somebody in charge whose name is gone should leave the cell empty', () => {
-  const card = { color: 'mint', assignee: 'x', due: null, done: true };
+  const card: Partial<PropsByKind['card']> = {
+    color: 'mint',
+    assignee: 'x',
+    due: null,
+    done: true,
+  };
 
   const [, line] = linesOf(object('b', 'card', card, 'Dach'));
 

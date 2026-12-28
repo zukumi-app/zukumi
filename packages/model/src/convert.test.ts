@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { paperColors } from './colors.ts';
 import { convertible, convertObject, type ConvertibleKind } from './convert.ts';
@@ -115,12 +115,12 @@ it('OBJ-09 AK1: with a card turned into a note should keep due date, labels and 
   const back = converted(converted(card, 'note'), 'card');
 
   expect(back.props).toMatchObject({ due: '2027-01-15', [label]: 'Kasse' });
-  expect(back.texts.description).toEqual(description);
+  expect(back.texts['description']).toEqual(description);
 });
 
-it('NOT-02 AK3: with any shape should become a note of one of the two formats', () => {
+it('NOT-02 AK3: with any shape should become a note of one of the two formats', async () => {
   const length = fc.integer({ min: 10, max: 50_000 }).map((value) => value / 10);
-  fc.assert(
+  await fc.assert(
     fc.property(length, length, fc.constantFrom(...paperColors), (width, height, fill) => {
       const shape = shapeObject(id, { width, height, fill });
 
@@ -176,4 +176,15 @@ it('OBJ-04 AK2: with any of the convertible kinds should stay connectable and ho
   expect(abilities.map(({ connectable, holds }) => ({ connectable, holds }))).toEqual(
     convertible.map(() => ({ connectable: true, holds: [] })),
   );
+});
+
+it('with values another version has written should keep them instead of failing', () => {
+  const strange = { glow: 'soft', color: 'glitter', fontSizeLimit: -1 };
+  const card = { ...converted(noteObject(id), 'card'), retained: strange };
+
+  const back = converted(card, 'note');
+
+  expect(back.kind).toBe('note');
+  expect(back.props).toMatchObject({ fontSizeLimit: -1 });
+  expect(back.retained).toMatchObject({ glow: 'soft' });
 });

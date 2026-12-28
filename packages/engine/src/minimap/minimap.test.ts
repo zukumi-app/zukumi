@@ -7,6 +7,7 @@ import { Scene } from '../scene/scene.ts';
 import { TestDocument, testMeasure, testObject } from '../test-support.ts';
 import { mapViewOf, pointOnBoard, rectOnMap } from './map-view.ts';
 import { drawMap, Minimap, type MapPicture } from './minimap.ts';
+import { TestMapCanvas } from './test-support.ts';
 
 const size = { width: 212, height: 112 };
 const visible = { x: 0, y: 0, width: 1_000, height: 500 };
@@ -97,156 +98,144 @@ describe('map view', () => {
   });
 });
 
-describe('drawing', () => {
-  function draw(values: Partial<MapPicture>): string[] {
-    const recorder = new Recorder();
-    drawMap(recorder, picture(values), mapViewOf(null, visible, size), size);
-    return recorder.drawn;
-  }
+function draw(values: Partial<MapPicture>): string[] {
+  const recorder = new Recorder();
+  drawMap(recorder, picture(values), mapViewOf(null, visible, size), size);
+  return recorder.drawn;
+}
 
-  it('ZFL-02 AK3: with objects and people should draw them below the visible part', () => {
-    const drawn = draw({
-      groups: [group(paper('note-straw'))],
-      people: [{ at: { x: 500, y: 250 }, color: 'person-ocean' }],
-    });
-
-    expect(drawn).toEqual([
-      'object note-straw 6 6 40 40',
-      'person person-ocean 106 56',
-      'view selection 6 6 200 100',
-    ]);
+it('ZFL-02 AK3: with objects and people should draw them below the visible part', () => {
+  const drawn = draw({
+    groups: [group(paper('note-straw'))],
+    people: [{ at: { x: 500, y: 250 }, color: 'person-ocean' }],
   });
 
-  it('with a shape without fill should use the colour of its line', () => {
-    const stroke = { color: 'line-brick', width: 2, style: 'solid' } as const;
-
-    const [shape] = draw({ groups: [group({ type: 'path', path: [], fill: null, stroke })] });
-
-    expect(shape).toContain('line-brick');
-  });
-
-  const plum: Figure = { label: 'Person A', remark: '', color: 'plum', isHere: true };
-  /** The colour of each figure on the map, for the people given. */
-  function figures(theme: Theme, figureOf: (person: string) => Figure | null): string[] {
-    const scene = new Scene((error) => {
-      throw error;
-    });
-    scene.setTextTools({ measure: testMeasure, splitWord: () => [] });
-    scene.setCaptionTools({ language: 'en', personName: () => null, figureOf });
-    const people = ['p1', 'p2'].map((person) => testObject(person, 'person_figure', { person }));
-    scene.load(new TestDocument(...people));
-    const groups = scene.layers.map((entry) => scene.groupOf(entry));
-    const drawn = draw({ groups, palette: createPalette(theme) });
-    return drawn.flatMap((each) => /^object (.+?) -?[\d.]+ /.exec(each)?.[1] ?? []);
-  }
-
-  it.each(['light', 'dark'] as const)(
-    'ZFL-02 AK3, WRK-09 AK4: with figures on a %s board should show each in the colour of its person',
-    (theme) => {
-      const palette = createPalette(theme);
-      const ocean: Figure = { ...plum, color: 'ocean' };
-
-      const shown = figures(theme, (person) => (person === 'p1' ? plum : ocean));
-
-      expect(shown.toSorted()).toEqual(
-        [palette.css('person-plum'), palette.css('person-ocean')].toSorted(),
-      );
-    },
-  );
-
-  it.each(['light', 'dark'] as const)(
-    'WRK-04 AK13: with nobody to be recognised on a %s board should colour all figures alike',
-    (theme) => {
-      const pale = createPalette(theme).css('ink-soft');
-
-      expect(figures(theme, () => null)).toEqual([pale, pale]);
-    },
-  );
-
-  it('with a tiny object should keep it visible', () => {
-    const tiny = { ...group(paper('note-mint')), bounds: { x: 0, y: 0, width: 1, height: 1 } };
-
-    expect(draw({ groups: [tiny] })[0]).toBe('object note-mint 6 6 1.5 1.5');
-  });
+  expect(drawn).toEqual([
+    'object note-straw 6 6 40 40',
+    'person person-ocean 106 56',
+    'view selection 6 6 200 100',
+  ]);
 });
 
-describe('pointer', () => {
-  function setUp(): {
-    minimap: Minimap;
-    looks: { x: number; y: number }[];
-    send: (type: string, x: number, y: number, button?: number) => void;
-  } {
-    const canvas = Object.assign(new EventTarget(), {
-      clientWidth: size.width,
-      clientHeight: size.height,
-      width: 0,
-      height: 0,
-      getContext: () => new Recorder(),
-      setPointerCapture: () => undefined,
-    });
-    const looks: { x: number; y: number }[] = [];
-    // Only what the map needs from a canvas, as there is no document here.
-    const minimap = new Minimap(canvas as unknown as HTMLCanvasElement, ({ x, y }) => {
-      looks.push({ x: Math.round(x), y: Math.round(y) });
-    });
-    minimap.draw(picture(), 2);
-    return {
-      minimap,
-      looks,
-      send(type, offsetX, offsetY, button = 0) {
-        canvas.dispatchEvent(
-          Object.assign(new Event(type), { offsetX, offsetY, button, pointerId: 1 }),
-        );
-      },
-    };
-  }
+it('with a shape without fill should use the colour of its line', () => {
+  const stroke = { color: 'line-brick', width: 2, style: 'solid' } as const;
 
-  it('ZFL-02 AK3: with a click should look at this place', () => {
-    const { looks, send } = setUp();
+  const [shape] = draw({ groups: [group({ type: 'path', path: [], fill: null, stroke })] });
 
-    send('pointerdown', 106, 56);
+  expect(shape).toContain('line-brick');
+});
 
-    expect(looks).toEqual([{ x: 500, y: 250 }]);
+const plum: Figure = { label: 'Person A', remark: '', color: 'plum', isHere: true };
+/** The colour of each figure on the map, for the people given. */
+function figures(theme: Theme, figureOf: (person: string) => Figure | null): string[] {
+  const scene = new Scene((error) => {
+    throw error;
   });
+  scene.setTextTools({ measure: testMeasure, splitWord: () => [] });
+  scene.setCaptionTools({ language: 'en', personName: () => null, figureOf });
+  const people = ['p1', 'p2'].map((person) => testObject(person, 'person_figure', { person }));
+  scene.load(new TestDocument(...people));
+  const groups = scene.layers.map((entry) => scene.groupOf(entry));
+  const drawn = draw({ groups, palette: createPalette(theme) });
+  return drawn.flatMap((each) => /^object (.+?) -?[\d.]+ /.exec(each)?.[1] ?? []);
+}
 
-  it('ZFL-02 AK3: with dragging should follow the pointer until it is released', () => {
-    const { looks, send } = setUp();
+it.each(['light', 'dark'] as const)(
+  'ZFL-02 AK3, WRK-09 AK4: with figures on a %s board should show each in the colour of its person',
+  (theme) => {
+    const palette = createPalette(theme);
+    const ocean: Figure = { ...plum, color: 'ocean' };
 
-    send('pointerdown', 6, 6);
-    send('pointermove', 26, 6);
-    send('pointerup', 26, 6);
-    send('pointermove', 100, 6);
+    const shown = figures(theme, (person) => (person === 'p1' ? plum : ocean));
 
-    expect(looks).toEqual([
-      { x: 0, y: 0 },
-      { x: 100, y: 0 },
-    ]);
+    expect(shown.toSorted()).toEqual(
+      [palette.css('person-plum'), palette.css('person-ocean')].toSorted(),
+    );
+  },
+);
+
+it.each(['light', 'dark'] as const)(
+  'WRK-04 AK13: with nobody to be recognised on a %s board should colour all figures alike',
+  (theme) => {
+    const pale = createPalette(theme).css('ink-soft');
+
+    expect(figures(theme, () => null)).toEqual([pale, pale]);
+  },
+);
+
+it('with a tiny object should keep it visible', () => {
+  const tiny = { ...group(paper('note-mint')), bounds: { x: 0, y: 0, width: 1, height: 1 } };
+
+  expect(draw({ groups: [tiny] })[0]).toBe('object note-mint 6 6 1.5 1.5');
+});
+
+function setUp(): {
+  minimap: Minimap;
+  looks: { x: number; y: number }[];
+  send: (type: string, x: number, y: number, button?: number) => void;
+} {
+  const canvas = new TestMapCanvas(size, () => new Recorder());
+  const looks: { x: number; y: number }[] = [];
+  const minimap = new Minimap(canvas, ({ x, y }) => {
+    looks.push({ x: Math.round(x), y: Math.round(y) });
   });
+  minimap.draw(picture(), 2);
+  return {
+    minimap,
+    looks,
+    send(type, offsetX, offsetY, button = 0) {
+      canvas.dispatchEvent(
+        Object.assign(new Event(type), { offsetX, offsetY, button, pointerId: 1 }),
+      );
+    },
+  };
+}
 
-  it('ZFL-02 AK3: with the view leaving the map while dragging should keep its scale', () => {
-    const { minimap, looks, send } = setUp();
-    send('pointerdown', 6, 6);
+it('ZFL-02 AK3: with a click should look at this place', () => {
+  const { looks, send } = setUp();
 
-    minimap.draw(picture({ visible: { ...visible, x: -5_000 } }), 2);
-    send('pointermove', 26, 6);
+  send('pointerdown', 106, 56);
 
-    expect(looks.at(-1)).toEqual({ x: 100, y: 0 });
-  });
+  expect(looks).toEqual([{ x: 500, y: 250 }]);
+});
 
-  it('with another button should not move the view', () => {
-    const { looks, send } = setUp();
+it('ZFL-02 AK3: with dragging should follow the pointer until it is released', () => {
+  const { looks, send } = setUp();
 
-    send('pointerdown', 106, 56, 2);
+  send('pointerdown', 6, 6);
+  send('pointermove', 26, 6);
+  send('pointerup', 26, 6);
+  send('pointermove', 100, 6);
 
-    expect(looks).toEqual([]);
-  });
+  expect(looks).toEqual([
+    { x: 0, y: 0 },
+    { x: 100, y: 0 },
+  ]);
+});
 
-  it('with a removed map should not react any more', () => {
-    const { minimap, looks, send } = setUp();
+it('ZFL-02 AK3: with the view leaving the map while dragging should keep its scale', () => {
+  const { minimap, looks, send } = setUp();
+  send('pointerdown', 6, 6);
 
-    minimap.destroy();
-    send('pointerdown', 106, 56);
+  minimap.draw(picture({ visible: { ...visible, x: -5_000 } }), 2);
+  send('pointermove', 26, 6);
 
-    expect(looks).toEqual([]);
-  });
+  expect(looks.at(-1)).toEqual({ x: 100, y: 0 });
+});
+
+it('with another button should not move the view', () => {
+  const { looks, send } = setUp();
+
+  send('pointerdown', 106, 56, 2);
+
+  expect(looks).toEqual([]);
+});
+
+it('with a removed map should not react any more', () => {
+  const { minimap, looks, send } = setUp();
+
+  minimap.destroy();
+  send('pointerdown', 106, 56);
+
+  expect(looks).toEqual([]);
 });

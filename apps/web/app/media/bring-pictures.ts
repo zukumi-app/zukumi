@@ -1,11 +1,12 @@
-import type { BoardObject, Id, StoredImage } from '@zukumi/model';
+import type { BoardObject, Id } from '@zukumi/model';
+import type { StoredImage } from '@zukumi/model/service';
 
 export interface PictureTransfer {
   /** Loads a picture of the board the objects come from. */
-  load(media: Id): Promise<Blob>;
+  load: (media: Id) => Promise<Blob>;
   /** Stores it for the board they go to. */
-  store(media: Id, picture: Blob): Promise<StoredImage>;
-  newId(): Id;
+  store: (media: Id, picture: Blob) => Promise<StoredImage>;
+  newId: () => Id;
 }
 
 /**

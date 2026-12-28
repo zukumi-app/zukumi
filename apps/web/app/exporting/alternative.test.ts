@@ -1,19 +1,29 @@
-import type { BoardObject, DocumentView } from '@zukumi/model';
+import type {
+  BoardObject,
+  DocumentView,
+  ConnectorEnd,
+  ObjectKind,
+  PropsByKind,
+  AnyObjectOf,
+} from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { alternativeOf } from './alternative';
+import { boardObject } from '../board/test-support';
 
 type Values = Record<string, string>;
 const text = (key: string, values: Values = {}) => [key, ...Object.values(values)].join(' ');
 const languages = { board: 'de', names: 'en' } as const;
 
-function object(id: string, kind: BoardObject['kind'], props: object, words = ''): BoardObject {
-  const content = {
-    type: 'doc',
-    content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }],
-  };
-  const texts = words === '' ? {} : { text: { content } };
-  return { id, kind, props, texts } as unknown as BoardObject;
+function object<K extends ObjectKind>(
+  id: string,
+  kind: K,
+  props: Partial<PropsByKind[K]>,
+  words = '',
+): AnyObjectOf<K> {
+  return boardObject(kind, props, { id, text: words });
 }
+
+const endAt = (id: string | null): ConnectorEnd => ({ object: id, anchor: null, x: 0, y: 0 });
 
 function describe(described: BoardObject, ...others: BoardObject[]) {
   const all = new Map([described, ...others].map((one) => [one.id, one]));
@@ -40,7 +50,7 @@ it('SVE-06 AK2: with a table nobody has written in should at least say what it i
 });
 
 it('SVE-06 AK2: with a connector should name what it connects', () => {
-  const connector = object('c', 'connector', { start: { object: 'a' }, end: { object: 'b' } });
+  const connector = object('c', 'connector', { start: endAt('a'), end: endAt('b') });
 
   const alternative = describe(
     connector,
@@ -54,7 +64,7 @@ it('SVE-06 AK2: with a connector should name what it connects', () => {
 it.each([
   [
     'a connector with a free end',
-    object('a', 'connector', { start: { object: null }, end: { object: 'a' } }),
+    object('a', 'connector', { start: endAt(null), end: endAt('a') }),
   ],
   ['a line drawn by hand', object('a', 'stroke', {})],
   ['a shape without text', object('a', 'shape', {})],

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import type { Id } from '@zukumi/model';
 import sharp from 'sharp';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { StorageUsage } from '../src/media/storage-usage.ts';
 import type { ImageCleaner } from '../src/media/image-cleaner.ts';
 import { IMAGE_CLEANER } from '../src/tokens.ts';
 import type { Client } from './support/client.ts';
@@ -50,6 +51,12 @@ async function upload(
     body: new Uint8Array(picture),
   });
   return { id, status: response.status, body: await response.json() };
+}
+
+function answerTo(sending: ClientRequest): Promise<IncomingMessage> {
+  return new Promise((resolve) => {
+    sending.once('response', resolve);
+  });
 }
 
 /** An upload under control of the test: it stays open until the test ends it. */
@@ -177,7 +184,7 @@ it('B8: with no access should answer before the picture has arrived', async () =
   const sending = openUpload(jonas, board);
   sending.write(pictures.png.subarray(0, 100));
 
-  const [answer] = (await once(sending, 'response')) as [IncomingMessage];
+  const answer = await answerTo(sending);
 
   expect(answer.statusCode).toBe(404);
   sending.destroy();
@@ -198,7 +205,7 @@ it('B8: with a picture that never ends should refuse it at the limit', async () 
   const sending = openUpload(aylin, board);
   sending.write(Buffer.alloc(15 * mebibyte + 1));
 
-  const [answer] = (await once(sending, 'response')) as [IncomingMessage];
+  const answer = await answerTo(sending);
 
   expect(answer.statusCode).toBe(413);
   sending.destroy();
@@ -210,7 +217,11 @@ it('with an upload that breaks off should store nothing and take the next one', 
   sending.write(pictures.png.subarray(0, 100));
   await once(sending, 'socket');
   sending.destroy();
-  await new Promise((resolve) => sending.once('close', resolve));
+  await new Promise<void>((resolve) => {
+    sending.once('close', () => {
+      resolve();
+    });
+  });
 
   const { status } = await upload(aylin, board, pictures.png);
 
@@ -244,7 +255,7 @@ it('B8: with the space of the board used up should refuse the next picture', asy
 
   const results = await Promise.all([1, 2].map(() => upload(aylin, board, pictures.png)));
 
-  expect(results.map(({ status }) => status).toSorted()).toEqual([201, 507]);
+  expect(results.map(({ status }) => status).toSorted((a, b) => a - b)).toEqual([201, 507]);
 });
 
 /** Names of the files of a board, whether a picture knows them or not. */
@@ -255,7 +266,7 @@ function filesOf(board: Id): Promise<string[]> {
 /** Pictures that differ, so that each would be a file of its own. */
 function squares(count: number): Promise<Buffer[]> {
   return Promise.all(
-    Array.from({ length: count }, (_, index) =>
+    Array.from(Array(count).keys(), (index) =>
       sharp({ create: { width: 8, height: 8, channels: 3, background: { r: index, g: 0, b: 0 } } })
         .png()
         .toBuffer(),
@@ -297,7 +308,7 @@ it('B8: with two pictures under one id at once should keep the file of only one'
     [pictures.png, pictures.jpeg].map((picture) => upload(aylin, board, picture, { id })),
   );
 
-  expect(answers.map(({ status }) => status).toSorted()).toEqual([201, 409]);
+  expect(answers.map(({ status }) => status).toSorted((a, b) => a - b)).toEqual([201, 409]);
   expect(await filesOf(board)).toHaveLength(1);
   expect((await show(aylin, board, id)).response.status).toBe(200);
 });
@@ -323,7 +334,7 @@ it.each([
   ['the board in the trash', (board: Id) => aylin.request('POST', `/api/boards/${board}/trash`)],
 ])(
   'B8: with %s while a picture is on its way should leave no file of it',
-  async (_case, interrupt) => {
+  async (...[, interrupt]) => {
     const board = await aylin.createBoard();
     await aylin.share(board, other, 'edit');
     await upload(aylin, board, pictures.jpeg);
@@ -367,7 +378,9 @@ it('B8: with 20 unfinished uploads of one person should take in three and refuse
   const sendings = Array.from({ length: 20 }, () => openUpload(mira, board));
   const statuses: (number | undefined)[] = [];
   for (const sending of sendings) {
-    sending.on('response', ({ statusCode }) => statuses.push(statusCode));
+    sending.on('response', ({ statusCode }) => {
+      statuses.push(statusCode);
+    });
     sending.write(pictures.png.subarray(0, 100));
   }
 
@@ -393,17 +406,20 @@ it('B8: with 60 uploads in a minute should refuse more until the minute is over'
   expect([during, await send()]).toEqual([429, 415]);
 });
 
+const unknownType = { status: 415, body: { code: 'unsupported_media_type' } };
+const damaged = { status: 422, body: { code: 'invalid_image' } };
+
 it.each([
-  ['a drawing', Buffer.from('<svg/>'), 'image/png', 415, 'unsupported_media_type'],
-  ['a type that is not allowed', pictures.png, 'image/gif', 415, 'unsupported_media_type'],
-  ['a damaged picture', pictures.png.subarray(0, 300), 'image/png', 422, 'invalid_image'],
-  ['nothing', Buffer.alloc(0), 'image/png', 415, 'unsupported_media_type'],
-])('B9: with %s should store nothing', async (_name, picture, type, status, code) => {
+  ['a drawing', Buffer.from('<svg/>'), 'image/png', unknownType],
+  ['a type that is not allowed', pictures.png, 'image/gif', unknownType],
+  ['a damaged picture', pictures.png.subarray(0, 300), 'image/png', damaged],
+  ['nothing', Buffer.alloc(0), 'image/png', unknownType],
+])('B9: with %s should store nothing', async (...[, picture, type, refusal]) => {
   const board = await aylin.createBoard();
 
   const refused = await upload(aylin, board, picture, { type });
 
-  expect(refused).toMatchObject({ status, body: { code } });
+  expect(refused).toMatchObject(refusal);
   expect(await rowsOf(board)).toEqual([]);
 });
 
@@ -478,3 +494,15 @@ it.each(['not-an-id', randomUUID()])(
     expect(response.status).toBe(404);
   },
 );
+
+it('with a picture that is there already sent again should not sum up what the organization has', async () => {
+  const board = await aylin.createBoard();
+  const { id } = await upload(aylin, board, pictures.png);
+  const summing = vi.spyOn(StorageUsage.prototype, 'aroundBoard');
+
+  const { status } = await upload(aylin, board, pictures.png, { id });
+
+  expect(status).toBeLessThan(300);
+  expect(summing).not.toHaveBeenCalled();
+  summing.mockRestore();
+});

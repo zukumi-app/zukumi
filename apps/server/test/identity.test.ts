@@ -1,31 +1,15 @@
-import {
-  completePreferences,
-  demoPersonsSchema,
-  meSchema,
-  personPageSchema,
-  problemSchema,
-} from '@zukumi/model';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { demoPersonsSchema, meSchema } from '@zukumi/model/service';
+import { expect, it } from 'vitest';
 import { demoId } from '../src/identity/demo-persons.ts';
 import { repeat } from './support/batches.ts';
 import { Client } from './support/client.ts';
 import { LiveConnection } from './support/live.ts';
-import { accountOf, startServer, type TestServer } from './support/server.ts';
+import { accountOf, startServer } from './support/server.ts';
+import { codeOf, prepareTests, server } from './identity-setup.ts';
+
+prepareTests();
 
 const lifetime = 12 * 60 * 60 * 1000;
-let server: TestServer;
-
-beforeAll(async () => {
-  server = await startServer();
-});
-
-afterAll(async () => {
-  await server.close();
-});
-
-function codeOf(body: unknown): string {
-  return problemSchema.parse(body).code;
-}
 
 it('ZUG-02 AK4: with the sign-in page should offer one person for each kind of access', async () => {
   const { persons } = await new Client(server.url).get('/auth/demo', demoPersonsSchema);
@@ -314,159 +298,4 @@ it('with too many requests of one person should refuse the next one for a while'
   expect(refused.status).toBe(429);
   expect(refused.headers.get('retry-after')).toBe('60');
   expect(allowed.status).toBe(200);
-});
-
-it('PER-03 AK5: with a higher level suggested on one device should know that on another', async () => {
-  const [here, elsewhere] = [await server.signIn('jonas'), await server.signIn('jonas')];
-  const { preferences: before } = await elsewhere.get('/api/me', meSchema);
-
-  await here.request('PATCH', '/api/me/preferences', { body: { levelHintShown: true } });
-
-  const { preferences: after } = await elsewhere.get('/api/me', meSchema);
-  expect([before.levelHintShown, after.levelHintShown]).toEqual([false, true]);
-});
-
-it('with nothing chosen yet should answer with the default preferences', async () => {
-  const client = await server.signIn('emil');
-
-  const { preferences } = await client.get('/api/me', meSchema);
-
-  expect(preferences).toMatchObject({
-    language: null,
-    colorScheme: 'system',
-    showOwnPointer: true,
-    toolDefaults: { note: { format: 'normal', scale: 1, color: 'straw' } },
-  });
-});
-
-it('with preferences saved by an older version should fill in what is missing', async () => {
-  const stored = { colorScheme: 'dark', toolDefaults: { note: { color: 'mint' } } } as const;
-  await server.database
-    .insertInto('preference')
-    .values({
-      account_id: accountOf('lotte'),
-      data: JSON.stringify(stored),
-      updated_at: new Date(),
-    })
-    .execute();
-  const client = await server.signIn('lotte');
-
-  const { preferences } = await client.get('/api/me', meSchema);
-
-  expect(preferences).toEqual(completePreferences(stored));
-  expect(preferences).toMatchObject({
-    colorScheme: 'dark',
-    wheel: 'pan',
-    toolDefaults: { note: { color: 'mint', format: 'normal' } },
-  });
-});
-
-it('PER-06 AK1: with the dark scheme chosen should leave the scheme of everybody else alone', async () => {
-  const [mira, aylin] = [await server.signIn('mira'), await server.signIn('aylin')];
-  const { preferences: before } = await aylin.get('/api/me', meSchema);
-
-  await mira.request('PATCH', '/api/me/preferences', { body: { colorScheme: 'dark' } });
-
-  expect((await mira.get('/api/me', meSchema)).preferences.colorScheme).toBe('dark');
-  expect((await aylin.get('/api/me', meSchema)).preferences).toEqual(before);
-});
-
-it('with changes from two tabs should keep both', async () => {
-  const client = await server.signIn('jonas');
-  await client.request('PATCH', '/api/me/preferences', { body: { language: 'de' } });
-
-  const { body } = await client.request('PATCH', '/api/me/preferences', {
-    body: { showOwnPointer: false },
-  });
-
-  expect(body).toMatchObject({ language: 'de', showOwnPointer: false, colorScheme: 'system' });
-});
-
-it('ZUS-06 AK1: with a tab that names only some kinds of notifications should keep the others', async () => {
-  const client = await server.signIn('jonas');
-  await client.request('PATCH', '/api/me/preferences', {
-    body: { notifications: { mention: false } },
-  });
-
-  const { body } = await client.request('PATCH', '/api/me/preferences', {
-    body: { notifications: { reply: false }, wheel: 'zoom' },
-  });
-
-  expect(body).toMatchObject({
-    wheel: 'zoom',
-    notifications: { mention: false, reply: false, invited: true },
-  });
-});
-
-it.each([
-  ['an unknown setting', { theme: 'dark' }],
-  ['an unknown value', { colorScheme: 'blue' }],
-  ['a list', []],
-])('with %s should refuse the preferences', async (_case, body) => {
-  const client = await server.signIn('jonas');
-
-  const answer = await client.request('PATCH', '/api/me/preferences', { body });
-
-  expect(answer.status).toBe(400);
-  expect(codeOf(answer.body)).toBe('invalid_request');
-});
-
-it('with the list of people should sort by name and tell nothing but how to show them', async () => {
-  const client = await server.signIn('mira');
-
-  const { body } = await client.request('GET', '/api/accounts');
-
-  const { items, next } = personPageSchema.parse(body);
-  expect(items.map(({ name }) => name?.split(' ')[0])).toEqual([
-    'Aylin',
-    'Emil',
-    'Jonas',
-    'Lotte',
-    'Mira',
-  ]);
-  expect(next).toBeNull();
-  expect(Object.keys((body as { items: object[] }).items[0] ?? {})).toEqual([
-    'id',
-    'name',
-    'color',
-    'label',
-  ]);
-});
-
-it('with a guest should not show who belongs to the organization', async () => {
-  const client = await server.signIn('lotte');
-
-  const { status } = await client.request('GET', '/api/accounts');
-
-  expect(status).toBe(403);
-});
-
-it('with a null character instead of a person should refuse it without asking the database', async () => {
-  const { status, body } = await new Client(server.url).request('POST', '/auth/demo', {
-    body: { person: '\u0000', returnTo: '/\u0000' },
-  });
-
-  expect(status).toBe(400);
-  expect(codeOf(body)).toBe('unknown_person');
-});
-
-it.each([
-  'x',
-  'eyJuYW1lIjoxfQ',
-  'bnVsbA',
-  Buffer.from(JSON.stringify({ name: '\u0000', id: accountOf('mira') })).toString('base64url'),
-])('with the made-up cursor %s should refuse the request', async (cursor) => {
-  const client = await server.signIn('mira');
-
-  const { status } = await client.request('GET', `/api/accounts?cursor=${cursor}`);
-
-  expect(status).toBe(400);
-});
-
-it('with personal answers should forbid browsers to keep them', async () => {
-  const client = await server.signIn('mira');
-
-  const { headers } = await client.request('GET', '/api/me');
-
-  expect(headers.get('cache-control')).toBe('no-store');
 });

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui';
-import type { CommentBody, Id, PersonRef } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { CommentBody, PersonRef } from '@zukumi/model/service';
 import { pastTime } from '~/format/time';
 import AppIcon from '~/look/AppIcon.vue';
 import PersonFigure from '~/people/PersonFigure.vue';
@@ -22,15 +23,14 @@ const { comment, author, own, nameOf, mentionable, mayWrite, mayDelete, isBusy }
   mayDelete: boolean;
   isBusy: boolean;
 }>();
-/** `null` while the comment is only shown. Kept elsewhere, so that closing the card loses nothing. */
-const change = defineModel<CommentDraft | null>('change', { required: true });
 const emit = defineEmits<{
   edit: [body: CommentBody];
   remove: [];
   report: [];
   invite: [person: PersonRef];
 }>();
-
+/** `null` while the comment is only shown. Kept elsewhere, so that closing the card loses nothing. */
+const change = defineModel<CommentDraft | null>('change', { required: true });
 const text = useText();
 const formats = useFormats();
 
@@ -81,9 +81,11 @@ const items = computed<DropdownMenuItem[]>(() => [
     <div class="min-w-0 flex-1">
       <header class="flex min-h-6 items-start gap-2">
         <p class="min-w-0 flex-1">
-          <span class="text-label break-words">{{ nameOf(comment.author) }}</span>
-          {{ ' ' }}
-          <time :datetime="comment.at" class="text-small text-ink-soft">{{ when }}</time>
+          <span class="text-label break-words">{{ nameOf(comment.author) }}</span>&#32;<time
+            :datetime="comment.at"
+            class="text-small text-ink-soft"
+            >{{ when }}</time
+          >
           <span v-if="comment.isEdited" class="text-small text-ink-soft">
             {{ text('comments.edited') }}
           </span>

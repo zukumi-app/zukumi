@@ -1,7 +1,8 @@
 import type { ObjectKind, Point, TurnedRect } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import { testObject } from '../test-support.ts';
-import { factorsOf, handlesOf, propsFor, propsScaled } from './reshaping.ts';
+import { factorsOf, handlesOf } from './reshaping.ts';
+import { propsFor, propsScaled } from './reshapes.ts';
 
 const box: TurnedRect = {
   x: 10,
@@ -82,13 +83,15 @@ describe('scaling together with other objects', () => {
     const text = testObject('a', 'text', { width: 81.5, sizing: 'auto', fontSize: 24 });
     const own = { ...upright, width: 81.5, turnsAround: 'origin' } as const;
 
+    const fontSize: unknown = expect.closeTo(26.4, 9);
+
     const props = propsScaled(text, own, { ...doubled, factor: 1.1 });
 
     expect(props).toMatchObject({
       x: 20,
       y: 40,
       width: 90,
-      fontSize: expect.closeTo(26.4, 9) as number,
+      fontSize,
     });
     expect(props).not.toHaveProperty('sizing');
   });

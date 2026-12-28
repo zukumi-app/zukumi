@@ -8,7 +8,11 @@ const attempts = 5;
 export class BusMonitor {
   readonly heard: Heard[] = [];
 
-  private constructor(private readonly end: () => void) {}
+  private readonly end: () => void;
+
+  private constructor(end: () => void) {
+    this.end = end;
+  }
 
   static async listen(url: string, board: string): Promise<BusMonitor> {
     const monitor = await startMonitor(url);

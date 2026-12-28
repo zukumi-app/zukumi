@@ -1,42 +1,35 @@
 import { applyEntryTo } from '../apply.ts';
-import { type Id, type Seq, type Stand } from '../base.ts';
-import { limits } from '../limits.ts';
-import { type BoardDocument, type BoardObject } from '../objects.ts';
+import type { Id, Seq, Stand } from '../base.ts';
+import type { BoardDocument, BoardObject } from '../objects.ts';
 import {
   objectIdOf,
-  type Operation,
-  type Overruled,
+  type SentOperation,
   type RejectedResult,
-  type Transaction,
+  type SentTransaction,
   type TransactionResult,
 } from '../operations.ts';
-import {
-  type CatchUpMessage,
-  type ClientMessage,
-  type EntriesMessage,
-  type ResultsMessage,
-} from '../protocol.ts';
+import type { CatchUpMessage, EntriesMessage, ResultsMessage } from '../protocol.ts';
 import { plainText } from '../rich-text.ts';
-import { isSameValue } from '../values.ts';
 import { addSavedWrites } from '../writes.ts';
+import { bytesPerBatch, takeBatch, type Waiting } from './batch.ts';
 import { visibleObject, waitingChanges } from './layers.ts';
-import { mergeOverruled, type KeptText, type Outcome, type SettledTransaction } from './outcome.ts';
+import { mergeOverruled, type KeptText, type Outcome } from './outcome.ts';
 import {
   hasCondition,
   isContainedIn,
   isTextOf,
   longestToSend,
-  toSend,
   withOwnWrites,
   type OwnText,
   type QueuedTransaction,
 } from './queue.ts';
+import { deletionsWithoutEffect, looksSame, newReport, touch, type Report } from './report.ts';
 
 /** What the person sees: the confirmed document with the own waiting changes on top. */
 export interface DocumentView {
   readonly size: number;
-  get(id: Id): BoardObject | undefined;
-  ids(): Iterable<Id>;
+  get: (id: Id) => BoardObject | undefined;
+  ids: () => Iterable<Id>;
 }
 
 export interface BoardClient extends DocumentView {
@@ -44,54 +37,29 @@ export interface BoardClient extends DocumentView {
   /** Transactions without a result, in the order they were made. */
   readonly pending: readonly QueuedTransaction[];
   /** Starts over with a loaded document. Everything pending is sent again, conditionally. */
-  load(document: BoardDocument, pending: readonly QueuedTransaction[]): Outcome;
-  submit(
-    transaction: Transaction,
+  load: (document: BoardDocument, pending: readonly QueuedTransaction[]) => Outcome;
+  submit: (
+    transaction: SentTransaction,
     texts: OwnText[],
     online: boolean,
-  ): { queued: QueuedTransaction; outcome: Outcome };
+  ) => { queued: QueuedTransaction; outcome: Outcome };
   /** Throws if messages are missing or out of order. Connecting again repairs that. */
-  receive(message: EntriesMessage | CatchUpMessage | ResultsMessage): Outcome;
+  receive: (message: EntriesMessage | CatchUpMessage | ResultsMessage) => Outcome;
   /** Next message to send. `null` if nothing waits or a result has to arrive first. */
-  nextBatch(): Transaction[] | null;
+  nextBatch: () => SentTransaction[] | null;
   /** Everything unconfirmed becomes conditional and is sent again. */
-  connectionLost(): void;
+  connectionLost: () => void;
   /** Shows what was held back until the given time of the server. */
-  release(now: number): Outcome;
+  release: (now: number) => Outcome;
 }
 
-export function createBoardClient(options: { now(): number }): BoardClient {
+export function createBoardClient(options: { now: () => number }): BoardClient {
   return new LayeredBoard(options);
 }
 
-interface Waiting {
-  queued: QueuedTransaction;
-  isSent: boolean;
-  /** The confirmed document already contains it, only the result is missing. */
-  isApplied: boolean;
-  /** Grows in the order the changes were made. */
-  readonly position: number;
-}
-
-interface Report {
-  readonly changed: Set<Id>;
-  /** What own transactions name. Mostly it looks the same once the server has confirmed them. */
-  readonly touched: Set<Id>;
-  readonly settled: SettledTransaction[];
-  readonly requeued: Set<Waiting>;
-  readonly overruled: Overruled[];
-  readonly rejected: RejectedResult[];
-  readonly keptTexts: KeptText[];
-  held: Outcome['held'];
-}
-
-const emptyMessage: ClientMessage = { type: 'transactions', transactions: [] };
-/** All of it is ASCII, so characters are bytes. */
-const charactersPerBatch = limits.messageBytes - JSON.stringify(emptyMessage).length;
-
 class LayeredBoard implements BoardClient {
   stand: Stand = { epoch: '', seq: 0 };
-  readonly #clock: { now(): number };
+  readonly #clock: { now: () => number };
   readonly #confirmed = new Map<Id, BoardObject>();
   /** Last confirmed version of deleted objects, to show a restored one at once. */
   readonly #deleted = new Map<Id, BoardObject>();
@@ -101,7 +69,7 @@ class LayeredBoard implements BoardClient {
   readonly #heldUntil = new Map<Id, number>();
   #nextPosition = 0;
 
-  constructor(clock: { now(): number }) {
+  constructor(clock: { now: () => number }) {
     this.#clock = clock;
   }
 
@@ -137,7 +105,7 @@ class LayeredBoard implements BoardClient {
   }
 
   submit(
-    transaction: Transaction,
+    transaction: SentTransaction,
     texts: OwnText[],
     online: boolean,
   ): { queued: QueuedTransaction; outcome: Outcome } {
@@ -170,28 +138,8 @@ class LayeredBoard implements BoardClient {
     return this.#finish(report);
   }
 
-  nextBatch(): Transaction[] | null {
-    const waiting = [...this.#waiting.values()];
-    const isAwaitingResults = waiting.some(({ isSent }) => isSent);
-    const beingDeleted = new Set<Id>();
-    const batch: Transaction[] = [];
-    // Every transaction but the first one brings a comma along.
-    let characters = -1;
-    for (const item of waiting) {
-      const { operations } = item.queued.transaction;
-      // Whether there is anything to bring back depends on who was faster with the deletion.
-      if (operations.some(({ op, object }) => op === 'restore' && beingDeleted.has(object))) break;
-      for (const { op, object } of operations) if (op === 'delete') beingDeleted.add(object);
-      if (item.isSent) continue;
-      if (batch.length === limits.transactionsPerMessage) break;
-      // Its conditions depend on the results of everything sent before.
-      if (item.queued.conditional && isAwaitingResults) break;
-      const transaction = toSend(item.queued);
-      characters += JSON.stringify(transaction).length + 1;
-      if (batch.length > 0 && characters > charactersPerBatch) break;
-      batch.push(transaction);
-      item.isSent = true;
-    }
+  nextBatch(): SentTransaction[] | null {
+    const batch = takeBatch([...this.#waiting.values()]);
     return batch.length > 0 ? batch : null;
   }
 
@@ -217,7 +165,7 @@ class LayeredBoard implements BoardClient {
     this.#nextPosition += 1;
     this.#waiting.set(transaction.id, { queued, isSent: false, isApplied: false, position });
     touch(report, transaction);
-    if (longestToSend(queued) > charactersPerBatch) {
+    if (longestToSend(queued) > bytesPerBatch) {
       const reason = 'limit_reached';
       this.#settle({ transaction: transaction.id, status: 'rejected', reason }, new Map(), report);
     }
@@ -236,7 +184,9 @@ class LayeredBoard implements BoardClient {
       applyEntryTo(
         {
           get: (id) => this.#confirmed.get(id),
-          set: (id, object) => this.#confirmed.set(id, object),
+          set: (id, object) => {
+            this.#confirmed.set(id, object);
+          },
           delete: (id) => {
             this.#delete(id);
           },
@@ -348,6 +298,8 @@ class LayeredBoard implements BoardClient {
     report: Report,
   ): void {
     const later = this.#laterThan(refused);
+    // Whoever writes in the field has to begin anew, even if the board looks the same.
+    report.changed.add(object);
     const own = [refused, ...later]
       .flatMap(({ queued }) => queued.texts)
       .filter((text) => isTextOf(text, object, field));
@@ -374,7 +326,7 @@ class LayeredBoard implements BoardClient {
 
   /** The own deletion had no effect, so nothing is left to bring back until the next own one. */
   #giveUpRestoration(refused: Waiting, id: Id, report: Report): void {
-    const isOn = (op: Operation['op'], each: Operation): boolean =>
+    const isOn = (op: SentOperation['op'], each: SentOperation): boolean =>
       each.op === op && each.object === id;
     for (const item of this.#laterThan(refused)) {
       const { texts, transaction } = item.queued;
@@ -392,7 +344,7 @@ class LayeredBoard implements BoardClient {
   /** Takes parts out of a waiting transaction. If nothing is left, it ends without being sent. */
   #shorten(
     item: Waiting,
-    { texts, operations }: { texts: OwnText[]; operations: Operation[] },
+    { texts, operations }: { texts: OwnText[]; operations: SentOperation[] },
     refusal: Omit<RejectedResult, 'transaction' | 'status'>,
     report: Report,
   ): void {
@@ -440,41 +392,4 @@ class LayeredBoard implements BoardClient {
       held: report.held,
     };
   }
-}
-
-/** Objects the transaction wanted to delete, but someone else was faster or it was refused. */
-function deletionsWithoutEffect({ operations }: Transaction, result: TransactionResult): Id[] {
-  const deleted = operations.flatMap(({ op, object }) => (op === 'delete' ? [object] : []));
-  if (result.status === 'rejected') return deleted;
-  const overruled = new Set(
-    result.overruled.flatMap(({ object, props, field }) =>
-      props === undefined && field === undefined ? [object] : [],
-    ),
-  );
-  return deleted.filter((id) => overruled.has(id));
-}
-
-function newReport(changed: Iterable<Id> = []): Report {
-  return {
-    changed: new Set(changed),
-    touched: new Set(),
-    settled: [],
-    requeued: new Set(),
-    overruled: [],
-    rejected: [],
-    keptTexts: [],
-    held: null,
-  };
-}
-
-function touch(report: Report, { operations }: Transaction): void {
-  for (const { object } of operations) report.touched.add(object);
-}
-
-/** Whether two versions differ at most in the numbers of their changes. */
-function looksSame(before: BoardObject | undefined, after: BoardObject | undefined): boolean {
-  const numbers = { createdSeq: 0, changedSeqs: {} };
-  return before === undefined || after === undefined
-    ? before === after
-    : isSameValue({ ...before, ...numbers }, { ...after, ...numbers });
 }

@@ -1,12 +1,12 @@
+import type { Id } from '@zukumi/model';
 import {
   workshopStateSchema,
   type AccessList,
   type BoardSharing,
   type FacilitatorsChange,
-  type Id,
   type PersonRef,
   type WorkshopState,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { request } from '../api/request';
 
 /** Only with full access. Answers with the new state. */

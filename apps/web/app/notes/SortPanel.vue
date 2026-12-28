@@ -2,12 +2,12 @@
 import {
   arrangeInColumns,
   offeredSortKeys,
-  type AuthorDisplay,
   type ColumnTitle,
   type Id,
   type SortFacts,
   type SortKey,
 } from '@zukumi/model';
+import type { AuthorDisplay } from '@zukumi/model/service';
 import ArrangePanel from './ArrangePanel.vue';
 import type { Note, TitledColumn } from './column-plan';
 import { loadCommonWords } from './common-words';

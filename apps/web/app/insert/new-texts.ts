@@ -59,11 +59,11 @@ export function previewOf(planned: readonly PlannedObject[]): BoardObject[] {
   return planned.flatMap(({ operation, texts }) => {
     const object = newObject(operation, null, 0);
     if (object === null) return [];
-    const fields = Object.entries(texts).map(([field, text]) => [
+    const fields = Object.entries(texts).map(([field, text]): [string, TextField] => [
       field,
       { ...emptyTextField(object.id), content: richText(text) },
     ]);
-    return { ...object, texts: { ...object.texts, ...Object.fromEntries(fields) } } as BoardObject;
+    return [{ ...object, texts: { ...object.texts, ...Object.fromEntries(fields) } }];
   });
 }
 

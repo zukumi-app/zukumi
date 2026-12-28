@@ -9,4 +9,4 @@ export function provideTooltipSide(side: ComputedRef<TooltipSide>): void {
   provide(key, side);
 }
 
-export const useTooltipSide = () => inject(key, undefined);
+export const useTooltipSide = (): ComputedRef<TooltipSide> | undefined => inject(key, undefined);

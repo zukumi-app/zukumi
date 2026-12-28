@@ -1,4 +1,4 @@
-import type { PersonRef } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
 import { usePeopleSearch } from './use-people-search';

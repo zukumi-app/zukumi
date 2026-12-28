@@ -1,8 +1,9 @@
-import { resizedTo, type BoardObject } from '@zukumi/model';
+import { resizedTo, type BoardObject, type TurnedRect } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import { nothingLaidOut, testObject } from '../test-support.ts';
 import { viewOf } from './index.ts';
-import { handlesOf, propsFor, reshapingOf } from './reshaping.ts';
+import { handlesOf, reshapingOf } from './reshaping.ts';
+import { propsFor } from './reshapes.ts';
 
 function drawn(object: BoardObject) {
   return viewOf(object).draw(object, {
@@ -15,9 +16,14 @@ function drawn(object: BoardObject) {
 }
 
 /** Pulls the lower right corner to a place on the board. */
-function pulled(object: BoardObject, width: number, height: number, to: { x: number; y: number }) {
+function pulled(
+  object: BoardObject,
+  width: number,
+  height: number,
+  to: { x: number; y: number },
+): TurnedRect {
   const box = { x: 0, y: 0, width, height, rotation: 0, turnsAround: 'center' } as const;
-  return propsFor(object, resizedTo(box, 'bottom-right', to, reshapingOf(object).limits));
+  return resizedTo(box, 'bottom-right', to, reshapingOf(object).limits);
 }
 
 describe('image', () => {
@@ -31,7 +37,7 @@ describe('image', () => {
   });
 
   it('OBJ-07: with a corner pulled should keep the proportions', () => {
-    const { width, height } = pulled(image, 300, 200, { x: 600, y: 210 });
+    const { width, height } = propsFor(image, pulled(image, 300, 200, { x: 600, y: 210 }));
 
     expect(Number(width) / Number(height)).toBeCloseTo(1.5);
   });
@@ -49,6 +55,8 @@ describe('sticker', () => {
   });
 
   it('OBJ-12 AK1: with a corner pulled far out should stop at the largest size', () => {
-    expect(pulled(sticker, 96, 96, { x: 9_000, y: 9_000 })).toMatchObject({ size: 2_000 });
+    const box = pulled(sticker, 96, 96, { x: 9_000, y: 9_000 });
+
+    expect(propsFor(sticker, box)).toMatchObject({ size: 2_000 });
   });
 });

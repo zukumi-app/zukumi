@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { expectAccessible, overflow, selectOption, test } from '../fixtures.ts';
 import { speak } from '../language.ts';
 import { board, detailsOf, personalPlace, persons, problem } from '../mock-api.ts';
@@ -80,27 +80,97 @@ test('BRD-01 AK3: with twelve boards should add the recently opened ones', async
   await expect(recent.getByRole('listitem')).toHaveCount(4);
   await expect(
     quietPage.getByRole('region', { name: 'All boards' }).getByRole('listitem'),
-  ).toHaveCount(11);
+  ).toHaveCount(12);
 });
 
-test('BRD-01 AK5: with 200 boards should load only the pictures in view', async ({
+test('BRD-01 AK5: with 1,500 boards should load a page of them and only the pictures in view', async ({
   quietPage,
   api,
 }) => {
-  const all = Array.from({ length: 200 }, (_, index) => board(index, { name: longName }));
-  api.on('GET /api/boards', ({ url }) => ({
-    body: url.searchParams.has('cursor')
-      ? { items: all.slice(100), next: null }
-      : { items: all.slice(0, 100), next: 'second' },
-  }));
+  api.boards(...Array.from({ length: 1_500 }, (_, index) => board(index, { name: longName })));
 
   await quietPage.goto('/', { waitUntil: 'networkidle' });
 
-  const all200 = quietPage.getByRole('region', { name: 'All boards' }).locator('li');
-  await expect(all200).toHaveCount(199);
+  const all = quietPage.getByRole('region', { name: 'All boards' });
+  await expect(all.locator('li')).toHaveCount(100);
+  await expect(all.getByRole('status')).toHaveText('More than 100 boards');
+  expect(api.requests.filter(({ path }) => path === '/api/boards')).toHaveLength(3);
   const pictures = api.requests.filter(({ path }) => path.endsWith('/preview'));
   expect(pictures.length).toBeLessThan(40);
   expect(await overflow(quietPage)).toBe(0);
+});
+
+test('BRD-10 AK4: with more boards asked for should add them and focus the first new one', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(...Array.from({ length: 120 }, (_, index) => board(index + 1)));
+  await quietPage.goto('/');
+  const all = quietPage.getByRole('region', { name: 'All boards' });
+
+  await all.getByRole('button', { name: 'Show more boards' }).click();
+
+  await expect(all.getByRole('link', { name: 'Board 101', exact: true })).toBeFocused();
+  await expect(all.locator('li')).toHaveCount(120);
+  await expect(all.getByRole('status')).toHaveText('120 boards');
+  await expect(all.getByRole('button', { name: 'Show more boards' })).toHaveCount(0);
+});
+
+test('BRD-10 AK3: with only favourites chosen should still show them after a visit to a board', async ({
+  quietPage,
+  api,
+}) => {
+  api
+    .boards(...Array.from({ length: 12 }, (_, index) => board(index, { isFavorite: index > 6 })))
+    .on('GET /api/boards/*', () => problem(404, 'not_found'));
+  await quietPage.goto('/');
+  await quietPage.getByRole('button', { name: 'All favourites' }).click();
+  const favorites = quietPage.getByRole('region', { name: 'Favourites' });
+  await expect(favorites.locator('li')).toHaveCount(5);
+  await expect(quietPage.getByRole('region', { name: 'Continue' })).toHaveCount(0);
+
+  await favorites.getByRole('link', { name: 'Board 8' }).click();
+  await expect(quietPage).toHaveURL(/\/boards\//);
+  await quietPage.goBack();
+
+  await expect(favorites.locator('li')).toHaveCount(5);
+});
+
+test('BRD-10 AK3: with "All favourites" pressed should focus the heading of the list, because the button is gone', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(...Array.from({ length: 12 }, (_, index) => board(index, { isFavorite: index > 6 })));
+  await quietPage.goto('/');
+
+  await quietPage.getByRole('button', { name: 'All favourites' }).press('Enter');
+
+  await expect(quietPage.getByRole('heading', { name: 'Favourites' })).toBeFocused();
+});
+
+test('BRD-02 AK1: with the teams still on their way should already offer a new board', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(board(1));
+  const { promise: isWanted, resolve: letCome } = Promise.withResolvers<undefined>();
+  await quietPage.route('**/api/teams', async (route) => {
+    await isWanted;
+    await route.fallback();
+  });
+  await quietPage.goto('/');
+  const create = quietPage.getByRole('button', { name: 'New board' });
+  await expect(quietPage.getByRole('link', { name: 'Board 1', exact: true })).toBeVisible();
+  // Letters of another typeface are wider.
+  await quietPage.evaluate(() => document.fonts.ready);
+  const before = await create.boundingBox();
+
+  // Checks that nothing covers it, without creating a board.
+  await create.click({ trial: true });
+
+  letCome(undefined);
+  await expect(quietPage.getByRole('button', { name: 'New team' })).toBeVisible();
+  expect(await create.boundingBox()).toEqual(before);
 });
 
 test('BRD-02 AK1: with "New board" should create a named board and open it', async ({
@@ -117,7 +187,7 @@ test('BRD-02 AK1: with "New board" should create a named board and open it', asy
 
   await quietPage.getByRole('button', { name: 'New board' }).click();
 
-  await expect(quietPage).toHaveURL(new RegExp(String(created.id)));
+  await expect(quietPage).toHaveURL(new RegExp(String(created['id'])));
   const request = api.requests.find(({ method }) => method === 'POST');
   expect(request?.body).toEqual({ name: 'Untitled board', language: 'en' });
 });
@@ -142,7 +212,7 @@ test('BRD-02 AK1: with the list still on its way should offer both ways to a new
 
   await quietPage.getByRole('button', { name: 'New board' }).click();
 
-  await expect(quietPage).toHaveURL(new RegExp(String(created.id)));
+  await expect(quietPage).toHaveURL(new RegExp(String(created['id'])));
   const answered = quietPage.waitForResponse(/\/api\/boards(\?|$)/);
   letItCome(undefined);
   await answered;
@@ -220,6 +290,114 @@ test('ZUG-03 AK1: with "Sign out" should end the session', async ({ quietPage, a
 
   await expect(quietPage).toHaveURL('/sign-in');
   expect(api.requests.map(({ path }) => path)).toContain('/auth/logout');
+});
+
+/** Keeps the answers to a path back and counts how often somebody has asked for it. */
+async function holdBack(page: Page, path: string) {
+  const { promise: isWanted, resolve: letCome } = Promise.withResolvers<undefined>();
+  const held = {
+    count: 0,
+    letCome: () => {
+      letCome(undefined);
+    },
+  };
+  await page.route(`**${path}`, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    held.count += 1;
+    await isWanted;
+    return route.fallback();
+  });
+  return held;
+}
+
+test('ZUG-03 AK1: with "Sign out" on a slow server should say so and not ask a second time', async ({
+  quietPage,
+  api,
+}) => {
+  await quietPage.goto('/');
+  const logout = await holdBack(quietPage, '/auth/logout');
+  await quietPage.getByRole('button', { name: /settings/ }).click();
+  const signOut = quietPage.getByRole('button', { name: 'Sign out', exact: true });
+
+  await signOut.click();
+
+  await expect(quietPage.getByText('Signing you out …')).toBeVisible();
+  await expect(signOut).toBeDisabled();
+  // Neither the same button nor another way out of the session.
+  await signOut.click({ force: true });
+  await quietPage.getByRole('button', { name: 'Jonas Perlich' }).click({ force: true });
+  logout.letCome();
+  await expect(quietPage).toHaveURL('/sign-in');
+  expect(logout.count).toBe(1);
+  expect(api.requests.map(({ method, path }) => `${method} ${path}`)).not.toContain(
+    'POST /auth/demo',
+  );
+});
+
+test('ZUG-03 AK1: with a sign-out that fails should let the person try again', async ({
+  quietPage,
+  api,
+}) => {
+  await quietPage.goto('/');
+  api.on('POST /auth/logout', () => problem(503, 'unavailable'));
+  await quietPage.getByRole('button', { name: /settings/ }).click();
+  const signOut = quietPage.getByRole('button', { name: 'Sign out', exact: true });
+
+  await signOut.click();
+
+  await expect(quietPage.getByText('not available right now')).toBeVisible();
+  await expect(quietPage.getByText('Signing you out …')).toHaveCount(0);
+  await expect(signOut).toBeEnabled();
+  api.on('POST /auth/logout', () => ({ status: 204 }));
+  await signOut.click();
+  await expect(quietPage).toHaveURL('/sign-in');
+});
+
+test('ZUG-02 AK3: with another person chosen on a slow server should name them and not take a second choice', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(board(1));
+  await quietPage.goto('/');
+  const signIn = await holdBack(quietPage, '/auth/demo');
+  await quietPage.getByRole('button', { name: /settings/ }).click();
+  const jonas = quietPage.getByRole('button', { name: 'Jonas Perlich' });
+
+  await jonas.click();
+
+  await expect(quietPage.getByText('Signing you in as Jonas Perlich …')).toBeVisible();
+  await expect(jonas).toBeDisabled();
+  await jonas.click({ force: true });
+  const isFresh = quietPage.waitForEvent('load');
+  signIn.letCome();
+  await isFresh;
+  expect(signIn.count).toBe(1);
+});
+
+test('with "Download my data" on a slow server should say so and ask only once', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(board(1));
+  await quietPage.goto('/');
+  const { promise: isWanted, resolve: letCome } = Promise.withResolvers<undefined>();
+  let asked = 0;
+  await quietPage.route('**/api/me/data', async (route) => {
+    asked += 1;
+    await isWanted;
+    await route.fulfill({ json: {} });
+  });
+  await quietPage.getByRole('button', { name: /settings/ }).click();
+  const download = quietPage.getByRole('button', { name: 'Download my data' });
+
+  await download.click();
+
+  await expect(quietPage.getByText('Collecting your data …')).toBeVisible();
+  await download.click({ force: true });
+  letCome(undefined);
+  await expect(download).toBeEnabled();
+  await expect(quietPage.getByText('Collecting your data …')).toHaveCount(0);
+  expect(asked).toBe(1);
 });
 
 test('PER-06 AK1: with the dark scheme chosen should apply and save it', async ({

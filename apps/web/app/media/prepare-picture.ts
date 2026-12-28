@@ -1,5 +1,6 @@
 import { limits } from '@zukumi/model';
-import { headBytes, pictureTypeOf } from './picture-type';
+import type { PictureType } from './picture-type';
+import { headBytes, pictureTypeOf } from './picture-signature';
 
 export interface Size {
   readonly width: number;
@@ -29,12 +30,12 @@ export class PictureError extends Error {
 
 /** The part only a browser can do. */
 export interface PictureCodec<Decoded extends Size> {
-  decode(file: Blob): Promise<Decoded>;
+  decode: (file: Blob) => Promise<Decoded>;
   /** Vector pictures come in the size they ask for. */
-  decodeVector(file: Blob): Promise<Decoded>;
+  decodeVector: (file: Blob) => Promise<Decoded>;
   /** May answer with PNG if the browser cannot write the type. */
-  encode(picture: Decoded, size: Size, type: string): Promise<Blob>;
-  release(picture: Decoded): void;
+  encode: (picture: Decoded, size: Size, type: string) => Promise<Blob>;
+  release: (picture: Decoded) => void;
 }
 
 /** Longest side of a vector picture as pixels, sharp enough to enlarge it on the board. */
@@ -55,25 +56,41 @@ export async function preparePicture<Decoded extends Size>(
     if (!isVector && picture.width * picture.height > limits.imagePixels) {
       throw new PictureError('too_large');
     }
-    const edges = isVector ? [vectorEdge] : [limits.imageEdge, limits.imageEdge / 2];
-    const isPhoto = type === 'jpeg' || type === 'heic';
-    // The first format keeps edges and transparency, the second is far smaller.
-    const formats = isPhoto ? ['image/jpeg'] : ['image/png', 'image/webp'];
-    for (const edge of edges) {
-      const size = isVector ? scaledTo(picture, edge) : fittedInto(picture, edge);
-      for (const format of formats) {
-        const blob = await codec.encode(picture, size, format).catch(() => {
-          throw new PictureError('unreadable');
-        });
-        if (blob.size <= limits.imageBytes) {
-          return { blob, size, shown: { width: picture.width, height: picture.height } };
-        }
-      }
-    }
-    throw new PictureError('too_large');
+    return await encodedSmallEnough(picture, type, codec);
   } finally {
     codec.release(picture);
   }
+}
+
+/** The first size and format that the server accepts. */
+async function encodedSmallEnough<Decoded extends Size>(
+  picture: Decoded,
+  type: PictureType,
+  codec: PictureCodec<Decoded>,
+): Promise<PreparedPicture> {
+  const formats = formatsFor(type);
+  for (const size of sizesFor(picture, type)) {
+    for (const format of formats) {
+      const blob = await codec.encode(picture, size, format).catch(() => {
+        throw new PictureError('unreadable');
+      });
+      if (blob.size <= limits.imageBytes) {
+        return { blob, size, shown: { width: picture.width, height: picture.height } };
+      }
+    }
+  }
+  throw new PictureError('too_large');
+}
+
+function sizesFor(picture: Size, type: PictureType): readonly Size[] {
+  if (type === 'svg') return [scaledTo(picture, vectorEdge)];
+  return [limits.imageEdge, limits.imageEdge / 2].map((edge) => fittedInto(picture, edge));
+}
+
+/** The first format keeps edges and transparency, the second is far smaller. */
+function formatsFor(type: PictureType): readonly string[] {
+  const isPhoto = type === 'jpeg' || type === 'heic';
+  return isPhoto ? ['image/jpeg'] : ['image/png', 'image/webp'];
 }
 
 /** The same proportions with the longest side as given. */

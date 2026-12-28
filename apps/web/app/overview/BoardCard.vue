@@ -1,53 +1,45 @@
 <script setup lang="ts">
-import type { BoardSummary } from '@zukumi/model';
-import { pastTime } from '~/format/time';
-import AppIcon from '~/look/AppIcon.vue';
+import type { BoardSummary } from '@zukumi/model/service';
 import PersonFigure from '~/people/PersonFigure.vue';
 import { usePersonName } from '~/people/use-person-name';
 import TeamMark from '~/teams/TeamMark.vue';
 import { usePlaceText } from '~/teams/use-place-text';
+import BoardActions from './BoardActions.vue';
+import BoardName from './BoardName.vue';
 import BoardPreview from './BoardPreview.vue';
-import { mayCopy } from './may-copy';
-import { mayRename } from './may-rename';
+import { useVisitText } from './use-visit-text';
 
 /** A board as a sheet of paper. The large one invites to continue. */
-const { board, isLarge = false } = defineProps<{ board: BoardSummary; isLarge?: boolean }>();
+const props = withDefaults(
+  defineProps<{
+    board: BoardSummary;
+    isLarge?: boolean;
+    /** Missing as long as nobody picks boards. */
+    isPicked?: boolean | undefined;
+  }>(),
+  { isPicked: undefined },
+);
 const emit = defineEmits<{
   share: [board: BoardSummary];
   favorite: [board: BoardSummary];
   menu: [board: BoardSummary, at: HTMLElement];
+  pick: [board: BoardSummary];
 }>();
 
 const text = useText();
 const personName = usePersonName();
 const placeText = usePlaceText();
+const visitText = useVisitText();
 const formats = useFormats();
 
-function openMenu({ currentTarget }: MouseEvent): void {
-  if (currentTarget instanceof HTMLElement) emit('menu', board, currentTarget);
-}
-
-const place = computed(() => placeText.listed(board));
-const visit = computed(() => {
-  if (board.visitedAt === null) return text('overview.neverOpened');
-  const time = pastTime(board.visitedAt, Date.now(), formats.value);
-  switch (time.type) {
-    case 'now':
-      return text('overview.openedNow');
-    case 'relative':
-      return text('overview.opened', { time: time.text });
-    case 'date':
-      return text('overview.openedOn', { date: time.text });
-  }
-});
 const discardedOn = computed(() => {
-  if (board.discardAt === undefined) return null;
+  if (props.board.discardAt === undefined) return null;
   const format = new Intl.DateTimeFormat(formats.value, { dateStyle: 'long' });
-  return text('overview.discardedOn', { date: format.format(new Date(board.discardAt)) });
+  return text('overview.discardedOn', { date: format.format(new Date(props.board.discardAt)) });
 });
 const present = computed(() =>
   text('overview.present', {
-    names: new Intl.ListFormat(formats.value).format(board.present.map(personName)),
+    names: new Intl.ListFormat(formats.value).format(props.board.present.map(personName)),
   }),
 );
 </script>
@@ -58,15 +50,18 @@ const present = computed(() =>
     <div class="flex items-start gap-2">
       <div class="min-w-0 flex-1">
         <h3 :class="isLarge ? 'text-display' : 'text-label'">
-          <RouterLink :to="`/boards/${board.id}`" class="link line-clamp-2 break-words">
-            {{ board.name }}
-          </RouterLink>
+          <BoardName
+            :board="board"
+            :is-picked="isPicked"
+            :class="{ 'line-clamp-2': isPicked === undefined }"
+            @pick="emit('pick', $event)"
+          />
         </h3>
         <p class="mt-0.5 flex items-center gap-1.5 text-small text-ink-soft">
           <TeamMark v-if="board.place.type === 'team'" :team="board.place.team" />
-          <span class="min-w-0 break-words">{{ place }}</span>
+          <span class="min-w-0 break-words">{{ placeText.listed(board) }}</span>
         </p>
-        <p class="text-small text-ink-soft">{{ visit }}</p>
+        <p class="text-small text-ink-soft">{{ visitText(board) }}</p>
         <p v-if="discardedOn" class="text-small">{{ discardedOn }}</p>
         <div v-if="board.present.length > 0" class="mt-2 flex items-center gap-2 text-small">
           <span class="flex -space-x-1">
@@ -81,37 +76,14 @@ const present = computed(() =>
           <span class="line-clamp-2">{{ present }}</span>
         </div>
       </div>
-      <div class="relative z-1 flex shrink-0">
-        <button
-          v-if="!board.isVisit"
-          type="button"
-          class="action favorite"
-          :aria-label="text('overview.addFavorite', { board: board.name })"
-          :aria-pressed="board.isFavorite"
-          @click="emit('favorite', board)"
-        >
-          <AppIcon name="star" />
-        </button>
-        <button
-          v-if="board.right === 'full'"
-          type="button"
-          class="action"
-          :aria-label="text('overview.shareBoard', { board: board.name })"
-          @click="emit('share', board)"
-        >
-          <AppIcon name="share" />
-        </button>
-        <button
-          v-if="mayRename(board) || mayCopy(board) || board.right === 'full'"
-          type="button"
-          class="action"
-          :aria-label="text('overview.more_actions', { board: board.name })"
-          aria-haspopup="menu"
-          @click="openMenu"
-        >
-          <AppIcon name="more" />
-        </button>
-      </div>
+      <BoardActions
+        v-if="isPicked === undefined"
+        :board="board"
+        class="actions"
+        @share="emit('share', $event)"
+        @favorite="emit('favorite', $event)"
+        @menu="(chosen, at) => emit('menu', chosen, at)"
+      />
     </div>
   </article>
 </template>
@@ -120,7 +92,7 @@ const present = computed(() =>
 .sheet {
   aspect-ratio: 5 / 3;
   box-shadow: var(--shadow-on);
-  outline: 1px solid var(--sr-color-line);
+  outline: 1px solid var(--zk-color-line);
 }
 
 .card:hover .sheet,
@@ -128,49 +100,9 @@ const present = computed(() =>
   box-shadow: var(--shadow-above);
 }
 
-/* The whole card opens the board, while its name stays the only link. */
-.link::after {
-  position: absolute;
-  content: '';
-  inset: 0;
-}
-
-.link:focus-visible {
-  outline: none;
-}
-
-.link:focus-visible::after {
-  border-radius: var(--sr-rounded-frame);
-  outline: 2px solid var(--sr-color-focus);
-  outline-offset: 6px;
-}
-
-.action {
-  display: grid;
-  block-size: 36px;
-  border-radius: var(--sr-rounded-sm);
-  inline-size: 36px;
-  place-items: center;
-}
-
-.action:hover {
-  background: var(--sr-color-hover);
-}
-
-.favorite[aria-pressed='true'] :deep(path) {
-  fill: currentColor;
-}
-
-@media (pointer: coarse) {
-  .action {
-    block-size: 44px;
-    inline-size: 44px;
-  }
-}
-
 /* What is chosen stays visible, the rest waits for the pointer or the keyboard. */
 @media (hover: hover) {
-  .card:not(:hover, :focus-within) .action:not([aria-pressed='true']) {
+  .card:not(:hover, :focus-within) .actions :deep(button:not([aria-pressed='true'])) {
     opacity: 0;
   }
 }
@@ -179,7 +111,7 @@ const present = computed(() =>
   .large {
     flex-direction: row;
     align-items: center;
-    gap: var(--sr-spacing-6);
+    gap: var(--zk-spacing-6);
   }
 
   .large .sheet {

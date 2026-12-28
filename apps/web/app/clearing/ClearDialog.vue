@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { Id, NoteReactions } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { NoteReactions } from '@zukumi/model/service';
 import type { BoardSession } from '~/connection/board-session';
 import DialogFrame from '~/look/DialogFrame.vue';
 import { showNotice } from '~/notice/notices';

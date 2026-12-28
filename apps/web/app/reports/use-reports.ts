@@ -1,4 +1,5 @@
-import type { BoardObject, BoardReports, Id, Thread } from '@zukumi/model';
+import type { BoardObject, Id } from '@zukumi/model';
+import type { BoardReports, Thread } from '@zukumi/model/service';
 import { computed, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
 import { failureCode } from '../api/request';
 import { writtenIn, type WrittenComment } from '../comments/threads';
@@ -16,8 +17,8 @@ export type OpenReport = { readonly id: Id } & (
 
 /** Where the reported things are found. Whatever is missing there is gone. */
 export interface Reportable {
-  objectOf(object: Id): BoardObject | undefined;
-  threadOf(thread: Id): Thread | undefined;
+  readonly objectOf: (object: Id) => BoardObject | undefined;
+  readonly threadOf: (thread: Id) => Thread | undefined;
 }
 
 export interface Reports {
@@ -29,29 +30,33 @@ export interface Reports {
   readonly resolve: (report: Id) => Promise<void>;
 }
 
+/** Nothing, if it is gone. */
+function find(
+  report: BoardReports['reports'][number],
+  { objectOf, threadOf }: Reportable,
+): OpenReport[] {
+  const { id } = report;
+  if ('object' in report) {
+    const object = objectOf(report.object);
+    const isHidden = report.isHidden ?? false;
+    return object === undefined ? [] : [{ id, type: 'object', object, isHidden }];
+  }
+  const thread = threadOf(report.thread);
+  if (thread === undefined) return [];
+  return writtenIn(thread)
+    .filter((comment) => comment.id === report.comment)
+    .map((comment) => ({ id, type: 'comment', thread, comment }));
+}
+
 /** What people have reported, for whoever may moderate. Nobody learns who has reported it. */
 export function useReports(
   board: Id,
   mayModerate: Readonly<Ref<boolean>>,
-  { objectOf, threadOf }: Reportable,
+  reportable: Reportable,
 ): Reports {
   const reports = shallowRef<BoardReports['reports'] | null>(null);
   const problem = shallowRef<unknown>(null);
   let latest = 0;
-
-  function find(report: BoardReports['reports'][number]): OpenReport[] {
-    const { id } = report;
-    if ('object' in report) {
-      const object = objectOf(report.object);
-      const isHidden = report.isHidden ?? false;
-      return object === undefined ? [] : [{ id, type: 'object', object, isHidden }];
-    }
-    const thread = threadOf(report.thread);
-    if (thread === undefined) return [];
-    return writtenIn(thread)
-      .filter((comment) => comment.id === report.comment)
-      .map((comment) => ({ id, type: 'comment', thread, comment }));
-  }
 
   async function load(): Promise<void> {
     if (!mayModerate.value) return;
@@ -92,7 +97,7 @@ export function useReports(
   );
 
   return {
-    open: computed(() => reports.value?.flatMap(find) ?? null),
+    open: computed(() => reports.value?.flatMap((report) => find(report, reportable)) ?? null),
     problem,
     load,
     resolve,

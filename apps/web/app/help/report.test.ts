@@ -1,4 +1,4 @@
-import { problemReportSchema } from '@zukumi/model';
+import { problemReportSchema } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { describeBrowser, readRequestId } from './report';
 

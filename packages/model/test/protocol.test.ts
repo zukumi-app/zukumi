@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import {
   currentProtocol,
   findBreaks,
+  isRecord,
   lastRecorded,
   pack,
   unpack,
@@ -19,12 +20,12 @@ function protocol(moved: Protocol['schemas'][string], more: Protocol['schemas'] 
 }
 
 function changed(change: {
-  properties?: Record<string, { type: string }>;
+  properties?: Protocol['schemas'];
   required?: string[];
   without?: string;
 }): Protocol {
   const { properties, required, ...rest } = recorded.schemas['server moved'] ?? {};
-  const all = { ...(properties as Record<string, { type: string }>), ...change.properties };
+  const all = { ...(isRecord(properties) ? properties : {}), ...change.properties };
   const left = Object.entries(all).filter(([name]) => name !== change.without);
   return protocol({
     ...rest,
@@ -111,7 +112,7 @@ it.each([
   ],
   [
     'another value an old tab does not know',
-    changed({ properties: { color: { enum: ['a', 'b', 'c'] } as never } }),
+    changed({ properties: { color: { enum: ['a', 'b', 'c'] } } }),
     'server moved.color has changed',
   ],
 ])('ZUS-06 AK1: with %s should name it', (_case, current, finding) => {

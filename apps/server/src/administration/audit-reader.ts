@@ -1,17 +1,16 @@
-import { Inject, Injectable } from '@nestjs/common';
-import {
-  idSchema,
-  limits,
-  type AuditAction,
-  type AuditEvent,
-  type AuditReference,
-  type AuditValue,
-  type Id,
-  type LaterAuditAction,
-  type Page,
-  type PersonRef,
-  type RecordedAction,
-} from '@zukumi/model';
+import { Injectable } from '@nestjs/common';
+import { idSchema, limits, type Id } from '@zukumi/model';
+import type {
+  AuditAction,
+  AuditedName,
+  AuditEvent,
+  AuditReference,
+  AuditValue,
+  LaterAuditAction,
+  Page,
+  PersonRef,
+  RecordedAction,
+} from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import type { EndedRights, RecordedValue } from '../audit/audit-event.ts';
@@ -21,6 +20,7 @@ import { decodeCursor, toPage } from '../http/cursor.ts';
 import { accountRef } from '../identity/people.ts';
 import { DATABASE } from '../tokens.ts';
 import { AuditNames, type RecordedThing } from './audit-names.ts';
+import { Inject } from '../inject.ts';
 
 const positionSchema = z.object({ at: z.iso.datetime(), id: idSchema });
 
@@ -42,47 +42,29 @@ export interface AuditFilter {
 /** The audit log for the administration. Whoever reads it, appears in it. */
 @Injectable()
 export class AuditReader {
+  private readonly database: Database;
+  private readonly audit: AuditLog;
+  private readonly names: AuditNames;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(AuditLog) private readonly audit: AuditLog,
-    @Inject(AuditNames) private readonly names: AuditNames,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(AuditLog) audit: AuditLog,
+    @Inject(AuditNames) names: AuditNames,
+  ) {
+    this.database = database;
+    this.audit = audit;
+    this.names = names;
+  }
 
   /** Newest events first. */
   async read(
     reader: Id,
-    { action, actor }: AuditFilter,
+    filter: AuditFilter,
     cursor: string | undefined,
   ): Promise<Page<AuditEvent>> {
     const before = decodeCursor(positionSchema, cursor);
     const events = await this.database.transaction().execute(async (transaction) => {
-      const rows = await transaction
-        .selectFrom('audit_event as event')
-        .select([
-          'id',
-          'happened_at as at',
-          'actor_id as actor',
-          'action',
-          'target_type as targetType',
-          'target_id as target',
-          'before',
-          'after',
-        ])
-        .where((where) =>
-          where.and([
-            ...(action === undefined ? [] : [where('action', '=', action)]),
-            ...(actor === undefined ? [] : [where('actor_id', '=', actor)]),
-            ...(before === null
-              ? []
-              : [
-                  sql<boolean>`(happened_at, id) < (${before.at}::timestamptz, ${before.id}::uuid)`,
-                ]),
-          ]),
-        )
-        .orderBy('happened_at', 'desc')
-        .orderBy('id', 'desc')
-        .limit(limits.itemsPerPage + 1)
-        .execute();
+      const rows = await rowsFor(transaction, filter, before);
       await this.audit.record(transaction, {
         actor: reader,
         action: 'audit_log.read',
@@ -91,48 +73,18 @@ export class AuditReader {
       return rows;
     });
     const people = await this.peopleOf(
-      events.flatMap(({ actor, target, before, after }) => [
+      events.flatMap(({ actor, target, before: former, after }) => [
         actor,
         target,
-        personIn(after) ?? personIn(before),
-        ...[before, after].map((value) => (isReference(value) ? value.id : null)),
+        personIn(after) ?? personIn(former),
+        ...[former, after].map((value) => (isReference(value) ? value.id : null)),
       ]),
     );
     const names = await this.names.of(reader, events.flatMap(thingsIn));
-    const namedAs = (id: Id | null) => {
-      const named = id === null ? undefined : names.get(id);
-      return named === undefined ? {} : { named };
-    };
-    const refTo = (id: Id | null): AuditEvent['actor'] =>
-      id === null ? null : { id, person: people.get(id) ?? null };
-    const shown = (reference: AuditReference) => ({
-      ...reference,
-      person: people.get(reference.id) ?? null,
-      ...namedAs(reference.id),
-    });
     return toPage(
       events,
       limits.itemsPerPage,
-      ({ id, at, actor, action, targetType, target, before, after }) => ({
-        id,
-        at: at.toISOString(),
-        actor: refTo(actor),
-        ...(isLater(action) ? { action: closestKnown[action], exactAction: action } : { action }),
-        target: {
-          type: targetType,
-          id: target,
-          person: target === null ? null : (people.get(target) ?? null),
-          ...namedAs(target),
-        },
-        about: refTo(personIn(after) ?? personIn(before)),
-        before: knownToAll(before),
-        after: knownToAll(after),
-        ...(isReference(before) && { from: shown(before) }),
-        ...(isReference(after) && { to: shown(after) }),
-        ...(isEnded(before) && {
-          ended: before.rights.map((right) => ({ ...right, ...namedAs(right.id) })),
-        }),
-      }),
+      (event) => describe(event, { people, names }),
       ({ at, id }) => ({ at: at.toISOString(), id }),
     );
   }
@@ -148,6 +100,90 @@ export class AuditReader {
       .execute();
     return new Map(rows.map((account) => [account.id, accountRef(account)]));
   }
+}
+
+interface AuditRow extends RecordedThings {
+  readonly id: Id;
+  readonly at: Date;
+  readonly actor: Id | null;
+  readonly action: RecordedAction;
+  readonly targetType: AuditEvent['target']['type'];
+}
+
+function rowsFor(
+  transaction: Database,
+  { action, actor }: AuditFilter,
+  before: z.infer<typeof positionSchema> | null,
+): Promise<AuditRow[]> {
+  return transaction
+    .selectFrom('audit_event as event')
+    .select([
+      'id',
+      'happened_at as at',
+      'actor_id as actor',
+      'action',
+      'target_type as targetType',
+      'target_id as target',
+      'before',
+      'after',
+    ])
+    .where((where) =>
+      where.and([
+        ...(action === undefined ? [] : [where('action', '=', action)]),
+        ...(actor === undefined ? [] : [where('actor_id', '=', actor)]),
+        ...(before === null
+          ? []
+          : [sql<boolean>`(happened_at, id) < (${before.at}::timestamptz, ${before.id}::uuid)`]),
+      ]),
+    )
+    .orderBy('happened_at', 'desc')
+    .orderBy('id', 'desc')
+    .limit(limits.itemsPerPage + 1)
+    .execute();
+}
+
+/** What the ids in an entry stand for now. */
+interface Known {
+  readonly people: ReadonlyMap<Id, PersonRef>;
+  readonly names: ReadonlyMap<Id, AuditedName>;
+}
+
+function describe(row: AuditRow, known: Known): AuditEvent {
+  const { id, at, action, targetType, target, before, after } = row;
+  const personOf = (account: Id | null): PersonRef | null =>
+    known.people.get(account ?? '') ?? null;
+  const refTo = (account: Id | null): AuditEvent['actor'] =>
+    account === null ? null : { id: account, person: personOf(account) };
+  return {
+    id,
+    at: at.toISOString(),
+    actor: refTo(row.actor),
+    ...(isLater(action) ? { action: closestKnown[action], exactAction: action } : { action }),
+    target: {
+      type: targetType,
+      id: target,
+      person: personOf(target),
+      ...namedAs(known, target),
+    },
+    about: refTo(personIn(after) ?? personIn(before)),
+    before: knownToAll(before),
+    after: knownToAll(after),
+    ...(isReference(before) && { from: withName(known, before) }),
+    ...(isReference(after) && { to: withName(known, after) }),
+    ...(isEnded(before) && {
+      ended: before.rights.map((right) => ({ ...right, ...namedAs(known, right.id) })),
+    }),
+  };
+}
+
+function namedAs({ names }: Known, id: Id | null): { readonly named?: AuditedName } {
+  const named = id === null ? undefined : names.get(id);
+  return named === undefined ? {} : { named };
+}
+
+function withName(known: Known, reference: AuditReference): NonNullable<AuditEvent['from']> {
+  const person = known.people.get(reference.id) ?? null;
+  return { ...reference, person, ...namedAs(known, reference.id) };
 }
 
 interface RecordedThings {

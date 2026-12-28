@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { limits, type AgendaStep, type RoundSettings } from '@zukumi/model';
-import type { VoteArea } from '~/votes/VoteStart.vue';
+import { limits } from '@zukumi/model';
+import type { AgendaStep, RoundSettings } from '@zukumi/model/service';
+import type { VoteArea } from '~/votes/vote-area';
 import { activities, withActivity, withNames, withPlace } from './agenda';
 import { timerSuggestions } from './duration';
 import ToolChoice from './ToolChoice.vue';

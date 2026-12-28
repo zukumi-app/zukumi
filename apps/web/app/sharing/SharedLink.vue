@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import type { ShareLink } from '@zukumi/model';
+import type { ShareLink } from '@zukumi/model/service';
 
 /** One link with everything that can be done to it. Its address is not known any more. */
-const { link, people, isBusy } = defineProps<{
+const { link, people, isBusy, isCopying } = defineProps<{
   link: ShareLink;
   /** How many would lose access with it. */
   people: number;
   isBusy: boolean;
+  /** Replacing copies the new address. */
+  isCopying: boolean;
 }>();
 const emit = defineEmits<{ replace: []; revoke: [] }>();
 const text = useText();
@@ -62,7 +64,7 @@ async function keep(): Promise<void> {
           variant="ghost"
           :label="text('links.replace')"
           :aria-describedby="id"
-          :aria-disabled="isBusy"
+          :aria-disabled="isBusy || isCopying"
           @click="emit('replace')"
         />
         <UButton

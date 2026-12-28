@@ -1,6 +1,5 @@
 import type { BoardObject, DocumentView } from '@zukumi/model';
 import { expect, it } from 'vitest';
-import { boardObject } from '../board/test-support';
 import { newId } from '../connection/test-support';
 import type { Note } from './column-plan';
 import {
@@ -11,10 +10,11 @@ import {
   sharedLabels,
   suggestedLabels,
 } from './labels';
+import { objectOf } from './test-support';
 
 function noteWith(...labels: string[]): Note {
   const props = Object.fromEntries(labels.map((label) => [`labels/${newId()}`, label]));
-  return boardObject('note', props, { id: newId() }) as Note;
+  return objectOf('note', props, { id: newId() });
 }
 
 function viewOf(...objects: BoardObject[]): DocumentView {
@@ -56,7 +56,7 @@ it('NOT-08 AK1: with a note that has the label already should add no second one'
 
 it('with the most labels a note can have should add none', () => {
   const full = noteWith(
-    ...Array.from({ length: mostLabels }, (_, index) => `Label ${String(index)}`),
+    ...Array.from(Array(mostLabels).keys(), (index) => `Label ${String(index)}`),
   );
 
   expect(addLabel([full], 'One more', [], newId)).toEqual([]);

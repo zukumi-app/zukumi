@@ -1,4 +1,4 @@
-import { type Shuffle } from './sorting.ts';
+import type { Shuffle } from './sorting.ts';
 
 /** How many groups there are, or how many belong to one at most. */
 export type GroupSplit = { readonly groups: number } | { readonly size: number };

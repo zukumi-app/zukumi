@@ -2,14 +2,17 @@
 import type { NuxtError } from '#app';
 import { ApiError } from '~/api/request';
 import AppSign from '~/look/AppSign.vue';
-import MascotSearch from '~/look/MascotSearch.vue';
 
 const { error } = defineProps<{ error: NuxtError }>();
+defineOptions({ name: 'ErrorPage' });
+
+// Everybody loads this page with the first one, and hardly anybody sees it.
+const AppMascot = defineAsyncComponent(() => import('~/look/AppMascot.vue'));
 
 const { locale } = useI18n();
 const text = useText();
 const problemText = useProblemText();
-const isMissingPage = computed(() => error.statusCode === 404);
+const isMissingPage = computed(() => error.status === 404);
 const cause = computed(() => (error.cause instanceof ApiError ? error.cause : error));
 
 function leave(): void {
@@ -29,7 +32,9 @@ useHead({
 
 <template>
   <main class="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-4 p-6">
-    <MascotSearch v-if="isMissingPage" class="mb-4" />
+    <div v-if="isMissingPage" class="mb-4 size-25">
+      <AppMascot pose="search" class="size-full" />
+    </div>
     <AppSign v-else />
     <h1 class="text-display">
       {{ isMissingPage ? text('error.pageTitle') : text('error.failedTitle') }}

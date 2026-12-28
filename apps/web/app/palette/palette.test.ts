@@ -1,8 +1,11 @@
 import { expect, it } from 'vitest';
-import german from '../../i18n/locales/de/boardParts.json';
-import english from '../../i18n/locales/en/boardParts.json';
+import deTexts from '../../i18n/locales/de.json';
+import enTexts from '../../i18n/locales/en.json';
 import { findItems } from './find-items';
 import { recentItems, rememberItem } from './recent-items';
+
+const { boardParts: german } = deTexts;
+const { boardParts: english } = enTexts;
 
 const items = [
   { id: 'select_all', label: 'Alles auswählen', words: '' },

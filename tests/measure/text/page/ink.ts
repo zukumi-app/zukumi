@@ -52,14 +52,16 @@ const STEP = 0.05;
 
 /**
  * Distance in device pixels by which the second image must move back to match the first. Looks no
- * farther than `farthest`, because small lines of the same letters match again one line further.
+ * farther than `reach`, because small lines of the same letters match again one line further.
  */
 export function shiftBetween(
   first: Ink,
   second: Ink,
-  area: Area,
-  axis: 'x' | 'y',
-  farthest: number,
+  {
+    area,
+    axis,
+    reach: farthest,
+  }: { readonly area: Area; readonly axis: 'x' | 'y'; readonly reach: number },
 ): number {
   const expected = profile(first, area, axis);
   const actual = profile(second, area, axis);

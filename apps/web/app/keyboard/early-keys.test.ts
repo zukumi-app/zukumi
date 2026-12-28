@@ -1,33 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { listenForEarlyKeys, type EarlyKeys } from './early-keys';
+import { FakeInputEvent } from './test-support/fake-input-event';
+import { FakeKey } from './test-support/fake-key';
 
-class FakeKey extends Event {
-  readonly key: string;
-  readonly code: string;
-  readonly repeat: boolean;
-  readonly isComposing: boolean;
-  readonly shiftKey = false;
-  readonly ctrlKey: boolean;
-  readonly metaKey: boolean;
-  readonly altKey: boolean;
-  readonly #isAltGraph: boolean;
-
-  constructor(type: string, init: Partial<KeyboardEvent> & { isAltGraph?: boolean }) {
-    super(type, { cancelable: true });
-    this.key = init.key ?? '';
-    this.code = init.code ?? `Key${this.key.toUpperCase()}`;
-    this.repeat = init.repeat ?? false;
-    this.isComposing = init.isComposing ?? false;
-    this.ctrlKey = init.ctrlKey ?? false;
-    this.metaKey = init.metaKey ?? false;
-    this.altKey = init.altKey ?? false;
-    this.#isAltGraph = init.isAltGraph ?? false;
-  }
-
-  getModifierState(name: string): boolean {
-    return name === 'AltGraph' && this.#isAltGraph;
-  }
-}
+/** What a field has been asked to write. */
+const asked = vi.fn();
 
 /** Whatever has the focus and hears the keys given to it. */
 class FakeTarget extends EventTarget {
@@ -37,11 +14,17 @@ class FakeTarget extends EventTarget {
   constructor(isField: boolean) {
     super();
     this.isField = isField;
-    for (const type of ['keydown', 'keyup']) {
-      this.addEventListener(type, (event) => {
-        this.heard.push(`${type} ${(event as KeyboardEvent).key}`);
+    for (const name of ['keydown', 'keyup']) {
+      this.addEventListener(name, (event) => {
+        if (event instanceof FakeKey) this.heard.push(`${name} ${event.key}`);
       });
     }
+    this.addEventListener('beforeinput', (event) => {
+      if (!(event instanceof FakeInputEvent)) return;
+      event.preventDefault();
+      if (event.inputType === 'insertText') asked('insertText', false, event.data);
+      else asked('delete');
+    });
   }
 
   matches(): boolean {
@@ -49,8 +32,7 @@ class FakeTarget extends EventTarget {
   }
 }
 
-const execCommand = vi.fn();
-let page: { activeElement: FakeTarget; execCommand: typeof execCommand };
+let page: { activeElement: FakeTarget };
 let isFree: boolean;
 let keys: EarlyKeys;
 
@@ -60,9 +42,10 @@ function listen(isMac = false): void {
 
 beforeEach(() => {
   isFree = true;
-  page = { activeElement: new FakeTarget(false), execCommand };
+  page = { activeElement: new FakeTarget(false) };
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('document', page);
+  vi.stubGlobal('InputEvent', FakeInputEvent);
   vi.stubGlobal('KeyboardEvent', FakeKey);
   listen();
 });
@@ -99,7 +82,7 @@ it('BRD-03 AK1: with a field in focus by then should write everything there in i
 
   await keys.replay();
 
-  expect(execCommand.mock.calls).toEqual([
+  expect(asked.mock.calls).toEqual([
     ['insertText', false, 'a'],
     ['insertText', false, '\n'],
     ['insertText', false, 'b'],
@@ -111,12 +94,12 @@ it('BRD-03 AK1: with a field that takes a key itself should not write it as well
   type('a', 'Enter');
   page.activeElement = new FakeTarget(true);
   page.activeElement.addEventListener('keydown', (event) => {
-    if ((event as KeyboardEvent).key === 'Enter') event.preventDefault();
+    if (event instanceof FakeKey && event.key === 'Enter') event.preventDefault();
   });
 
   await keys.replay();
 
-  expect(execCommand.mock.calls).toEqual([['insertText', false, 'a']]);
+  expect(asked.mock.calls).toEqual([['insertText', false, 'a']]);
 });
 
 it('ZFL-12 AK1: with no field in focus should give the keys to the board as shortcuts, each once', async () => {
@@ -126,7 +109,7 @@ it('ZFL-12 AK1: with no field in focus should give the keys to the board as shor
   await keys.replay();
 
   expect(page.activeElement.heard).toEqual(['keydown n', 'keyup n', 'keydown r', 'keyup r']);
-  expect(execCommand).not.toHaveBeenCalled();
+  expect(asked).not.toHaveBeenCalled();
 });
 
 it('ZFL-12 AK1: with a shortcut that opens a field should write the rest in there', async () => {
@@ -138,7 +121,7 @@ it('ZFL-12 AK1: with a shortcut that opens a field should write the rest in ther
 
   await keys.replay();
 
-  expect(execCommand.mock.calls).toEqual([['insertText', false, 'a']]);
+  expect(asked.mock.calls).toEqual([['insertText', false, 'a']]);
 });
 
 it('BRD-03 AK1: with the board ready should leave all further keys alone', async () => {

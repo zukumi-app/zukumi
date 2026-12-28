@@ -1,5 +1,5 @@
 import type { Ref } from 'vue';
-import type { useGathering, BoardHandle } from '~/follow/gathering';
+import type { BoardHandle, Gathering } from '~/follow/gathering';
 import { showNotice } from '~/notice/notices';
 import { usePersonName } from '~/people/use-person-name';
 import { currentMe } from '~/session/session';
@@ -8,7 +8,21 @@ import { useWorkshopProblemText } from '~/workshop/use-attempt';
 import type { Workshop } from '~/workshop/use-workshop';
 import { slideActionOf, slideKeyOf } from './slide-keys';
 import { useFullScreen } from './use-full-screen';
-import { usePresentation } from './use-presentation';
+import type { Slide } from './slides';
+import { usePresentation, type Presentation } from './use-presentation';
+
+interface PresentedBoard {
+  readonly workshop: Workshop;
+  readonly powers: Readonly<Ref<Powers>>;
+  readonly gathering: Pick<Gathering, 'stop'>;
+  readonly board: Readonly<Ref<BoardHandle | null>>;
+}
+
+interface BoardPresentation {
+  readonly presentation: Presentation;
+  readonly slides: Readonly<Ref<readonly Slide[]>>;
+  readonly fullScreen: ReturnType<typeof useFullScreen>;
+}
 
 /** Joins the presentation with the open board, its keys and the full screen. */
 export function useBoardPresentation({
@@ -16,12 +30,7 @@ export function useBoardPresentation({
   powers,
   gathering,
   board,
-}: {
-  readonly workshop: Workshop;
-  readonly powers: Readonly<Ref<Powers>>;
-  readonly gathering: Pick<ReturnType<typeof useGathering>, 'stop'>;
-  readonly board: Readonly<Ref<BoardHandle | null>>;
-}) {
+}: PresentedBoard): BoardPresentation {
   const text = useText();
   const explain = useWorkshopProblemText();
   const personName = usePersonName();
@@ -44,21 +53,34 @@ export function useBoardPresentation({
       showNotice({ text: text('presentation.handedOver', { name: personName(presenter) }) });
     },
   });
-  const { isPresenting, slide } = presentation;
   const fullScreen = useFullScreen();
-  watch(slide, (shown) => {
+  watch(presentation.slide, (shown) => {
     if (shown === null) fullScreen.exit();
   });
+  useSlideKeys({ presentation, fullScreen }, board);
+
+  return { presentation, slides, fullScreen };
+}
+
+/** The keys turn the pages wherever the focus is, unless something else needs them. */
+function useSlideKeys(
+  { presentation, fullScreen }: Omit<BoardPresentation, 'slides'>,
+  board: PresentedBoard['board'],
+): void {
+  function actionFor(event: KeyboardEvent): ReturnType<typeof slideActionOf> {
+    const canvas = document.querySelector<HTMLElement>('[data-area="canvas"]');
+    if (presentation.slide.value === null || canvas === null) return null;
+    if (board.value?.isBusy() === true) return null;
+    const key = slideKeyOf(event, canvas);
+    if (key === null) return null;
+    return slideActionOf(key, {
+      isFull: fullScreen.isOn.value,
+      isPresenting: presentation.isPresenting.value,
+    });
+  }
 
   function onKeydown(event: KeyboardEvent): void {
-    const canvas = document.querySelector<HTMLElement>('[data-area="canvas"]');
-    if (slide.value === null || canvas === null || board.value?.isBusy() === true) return;
-    const key = slideKeyOf(event, canvas);
-    if (key === null) return;
-    const action = slideActionOf(key, {
-      isFull: fullScreen.isOn.value,
-      isPresenting: isPresenting.value,
-    });
+    const action = actionFor(event);
     if (action === null) return;
     event.preventDefault();
     // The canvas would move the board or the selection as well.
@@ -72,6 +94,4 @@ export function useBoardPresentation({
   onBeforeUnmount(() => {
     globalThis.removeEventListener('keydown', onKeydown, { capture: true });
   });
-
-  return { presentation, slides, fullScreen };
 }

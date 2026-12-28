@@ -12,7 +12,10 @@ const released = new Date(0);
 const picturesAtOnce = 100;
 
 /** Table and column. */
-const places = columnsWithPictures.map((name) => name.split('.') as [string, string]);
+const places = columnsWithPictures.map((name): readonly [table: string, column: string] => {
+  const [table = '', column = ''] = name.split('.');
+  return [table, column];
+});
 
 export interface Erased {
   readonly count: number;
@@ -141,7 +144,12 @@ async function eraseOn(database: Database, board: Id, now: Date): Promise<number
   let erased = 0;
   for (let start = 0; start < unused.length; start += picturesAtOnce) {
     const some = unused.slice(start, start + picturesAtOnce);
-    const deleted = await deleteUnlessChanged(database, board, before.seq, some, now);
+    const deleted = await deleteUnlessChanged(database, {
+      board,
+      seq: before.seq,
+      pictures: some,
+      now,
+    });
     if (deleted === null) break;
     erased += deleted;
   }
@@ -151,10 +159,17 @@ async function eraseOn(database: Database, board: Id, now: Date): Promise<number
 /** Returns `null` if somebody has changed the board since the given entry. */
 function deleteUnlessChanged(
   database: Database,
-  board: Id,
-  seq: Seq,
-  pictures: readonly Id[],
-  now: Date,
+  {
+    board,
+    seq,
+    pictures,
+    now,
+  }: {
+    readonly board: Id;
+    readonly seq: Seq;
+    readonly pictures: readonly Id[];
+    readonly now: Date;
+  },
 ): Promise<number | null> {
   return database.transaction().execute(async (transaction) => {
     const current = await transaction

@@ -1,7 +1,8 @@
 import type { BoardObject } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
-import { richText, TestDocument, testMeasure, testObject } from '../test-support.ts';
-import { Scene, type SceneObject } from './scene.ts';
+import { looseObject, richText, TestDocument, testMeasure, testObject } from '../test-support.ts';
+import { Scene } from './scene.ts';
+import type { SceneObject } from './scene-object.ts';
 
 function sceneOf(document: TestDocument): Scene {
   const scene = new Scene(() => undefined);
@@ -41,10 +42,10 @@ describe('texts of a scene', () => {
     ['a narrower shape', 'shape', { width: 300 }, { width: 160 }],
     ['a narrower card', 'card', { width: 300 }, { width: 200 }],
     ['a narrower text', 'text', { sizing: 'fixed', width: 300 }, { sizing: 'fixed', width: 160 }],
-  ] as const)('NOT-02 AK1: with %s should draw it as if new', (_case, kind, before, after) => {
-    const [old, resized] = [before, after].map((props) => {
-      return testObject('a', kind, props, 'Ladder is back, garden is open');
-    }) as [BoardObject, BoardObject];
+  ] as const)('NOT-02 AK1: with %s should draw it as if new', (...[, kind, before, after]) => {
+    const madeWith = (props: object): BoardObject =>
+      looseObject('a', kind, props, 'Ladder is back, garden is open');
+    const [old, resized] = [madeWith(before), madeWith(after)];
     const scene = sceneOf(new TestDocument(old));
     scene.layOut(entryIn(scene, 'a'));
     const first = scene.groupOf(entryIn(scene, 'a'));
@@ -143,7 +144,7 @@ describe('shapes with more text than they have room for', () => {
   });
 
   it('ZFL-15 AK3: with one that cannot be measured should still load all others', () => {
-    const broken = testObject('a', 'shape', { variant: 'unknown' as 'diamond' }, text);
+    const broken = looseObject('a', 'shape', { variant: 'unknown' }, text);
 
     const scene = sceneOf(new TestDocument(broken, testObject('b', 'note')));
 

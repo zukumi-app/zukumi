@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Inject, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
 import {
   guestJoinSchema,
   invitationRequestSchema,
@@ -6,7 +6,7 @@ import {
   type Invitation,
   type InvitationRequest,
   type Joined,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ProblemException } from '../http/problem.ts';
 import { RequestLimits } from '../http/request-limits.ts';
@@ -15,16 +15,27 @@ import { SessionCookie } from '../identity/session-cookie.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import { Sessions, type Session } from '../identity/sessions.ts';
 import { Invitations } from './invitations.ts';
+import { Inject } from '../inject.ts';
 
 /** The secret of a link arrives in the body only. Addresses end up in logs and histories. */
 @Controller('api')
 export class InvitationsController {
+  private readonly invitations: Invitations;
+  private readonly sessions: Sessions;
+  private readonly cookie: SessionCookie;
+  private readonly limits: RequestLimits;
+
   constructor(
-    @Inject(Invitations) private readonly invitations: Invitations,
-    @Inject(Sessions) private readonly sessions: Sessions,
-    @Inject(SessionCookie) private readonly cookie: SessionCookie,
-    @Inject(RequestLimits) private readonly limits: RequestLimits,
-  ) {}
+    @Inject(Invitations) invitations: Invitations,
+    @Inject(Sessions) sessions: Sessions,
+    @Inject(SessionCookie) cookie: SessionCookie,
+    @Inject(RequestLimits) limits: RequestLimits,
+  ) {
+    this.invitations = invitations;
+    this.sessions = sessions;
+    this.cookie = cookie;
+    this.limits = limits;
+  }
 
   @Post('invitations')
   @HttpCode(200)

@@ -1,6 +1,6 @@
-import { type Id } from '../base.ts';
-import { type BoardObject } from '../objects.ts';
-import { type RejectReason } from '../operations.ts';
+import type { Id } from '../base.ts';
+import type { BoardObject } from '../objects.ts';
+import type { RejectReason } from '../operations.ts';
 
 /**
  * What a transaction does to one object, all of its operations together. That includes what follows

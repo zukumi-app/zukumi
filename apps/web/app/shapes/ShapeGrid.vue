@@ -6,18 +6,16 @@ import { shapeCommand } from './shape-command';
 import ShapeOutline from './ShapeOutline.vue';
 
 /** Shapes in rows of five. Tells which one the person looks at, so that its name can be shown. */
-const {
-  shapes,
-  label,
-  chosen = undefined,
-  listenersFor = undefined,
-} = defineProps<{
-  shapes: readonly ShapeVariant[];
-  label: string;
-  chosen?: ShapeVariant | undefined;
-  /** For shapes that can be dragged onto the board. */
-  listenersFor?: ((variant: ShapeVariant) => DragOutListeners) | undefined;
-}>();
+withDefaults(
+  defineProps<{
+    shapes: readonly ShapeVariant[];
+    label: string;
+    chosen?: ShapeVariant | undefined;
+    /** For shapes that can be dragged onto the board. */
+    listenersFor?: ((variant: ShapeVariant) => DragOutListeners) | undefined;
+  }>(),
+  { chosen: undefined, listenersFor: undefined },
+);
 const emit = defineEmits<{
   choose: [variant: ShapeVariant, event: MouseEvent];
   look: [variant: ShapeVariant | null];

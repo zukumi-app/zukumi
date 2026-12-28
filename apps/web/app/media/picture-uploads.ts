@@ -1,4 +1,5 @@
-import type { Id, Rect, StoredImage } from '@zukumi/model';
+import type { Id, Rect } from '@zukumi/model';
+import type { StoredImage } from '@zukumi/model/service';
 import { failureCode, type FailureCode } from '../api/request';
 import { attemptPause, isPassing } from './passing';
 import type { PictureStorage, PictureTarget, WaitingPicture } from './waiting-picture';
@@ -15,18 +16,27 @@ export interface PictureUpload {
 
 export interface UploadPorts {
   readonly storage: PictureStorage;
-  send(
+  send: (
     picture: WaitingPicture,
-    options: { onProgress(share: number): void; readonly signal: AbortSignal },
-  ): Promise<StoredImage>;
+    options: { onProgress: (share: number) => void; readonly signal: AbortSignal },
+  ) => Promise<StoredImage>;
   /**
    * Puts the picture on the board, for every object the server has refused or else where it was meant to
-   * go. False if the person may not do that any more.
+   * go. `null` if the person may not do that any more.
    */
-  place(picture: WaitingPicture, stored: StoredImage, refused: readonly PictureTarget[]): boolean;
-  changed(uploads: readonly PictureUpload[]): void;
+  place: (
+    picture: WaitingPicture,
+    stored: StoredImage,
+    refused: readonly PictureTarget[],
+  ) => PlacedPicture | null;
+  changed: (uploads: readonly PictureUpload[]) => void;
   /** Pictures can no longer be kept for later. */
-  storageFailed(): void;
+  storageFailed: () => void;
+}
+
+export interface PlacedPicture {
+  /** Whether the browser has stored the changes of the board that show the picture. */
+  readonly isKept: Promise<boolean>;
 }
 
 /** A picture the server no longer has, and the object that should show it. */
@@ -143,13 +153,17 @@ export class PictureUploads {
   }
 
   async #run(): Promise<void> {
-    if (this.#current !== null || this.#isStopped) return;
+    if (this.#current !== null || this.#hasStopped()) return;
     clearTimeout(this.#timer);
     const next = this.#uploads.find(({ status }) => status === 'waiting');
     if (next === undefined) return;
     const goesOn = await this.#send(next.picture);
     if (goesOn) await this.#run();
-    else if (!this.#isStopped) this.#timer = setTimeout(() => void this.#run(), attemptPause);
+    else if (!this.#hasStopped()) this.#timer = setTimeout(() => void this.#run(), attemptPause);
+  }
+
+  #hasStopped(): boolean {
+    return this.#isStopped;
   }
 
   /** False if the next picture would fail for the same reason. */
@@ -166,12 +180,14 @@ export class PictureUploads {
         },
       });
       if (abort.signal.aborted) return true;
-      if (this.#ports.place(picture, stored, this.#refused.get(media) ?? [])) {
-        // From here on, the waiting changes of the board bring them back.
-        if (this.#refused.delete(media)) this.#remember(media);
-        this.#placed.set(media, picture);
-        this.#hide(media);
-      } else this.#change(media, { status: 'failed', problem: 'forbidden' });
+      const placed = this.#ports.place(picture, stored, this.#refused.get(media) ?? []);
+      if (placed === null) {
+        this.#change(media, { status: 'failed', problem: 'forbidden' });
+        return true;
+      }
+      if (this.#refused.delete(media)) void this.#forgetRefused(media, placed);
+      this.#placed.set(media, picture);
+      this.#hide(media);
       return true;
     } catch (error) {
       if (abort.signal.aborted) return true;
@@ -182,6 +198,12 @@ export class PictureUploads {
     } finally {
       this.#current = null;
     }
+  }
+
+  /** Only once the waiting changes of the board are safe do they bring the objects back themselves. */
+  async #forgetRefused(media: Id, { isKept }: PlacedPicture): Promise<void> {
+    // Settled pictures are gone from the storage, and a closed one takes nothing any more.
+    if ((await isKept) && !this.#isStopped) this.#remember(media);
   }
 
   /** The refused changes are gone, so the next visit knows only from here what the picture is for. */

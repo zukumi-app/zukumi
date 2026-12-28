@@ -19,9 +19,9 @@ export default defineConfig({
   use: {
     baseURL: address,
     browserName: 'chromium',
-    headless: process.env.HEADED !== '1',
+    headless: process.env['HEADED'] !== '1',
     locale: 'en-GB',
     viewport: { width: 1920, height: 1080 },
-    launchOptions: { executablePath: browserPath(chromium, process.env.CHROMIUM_PATH) },
+    launchOptions: { executablePath: browserPath(chromium, process.env['CHROMIUM_PATH']) },
   },
 });

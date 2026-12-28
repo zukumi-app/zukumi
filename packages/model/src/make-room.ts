@@ -1,10 +1,10 @@
-import { type Id, type Point, type Rect } from './base.ts';
-import { type DocumentView } from './client/index.ts';
+import type { Id, Point, Rect } from './base.ts';
+import type { DocumentView } from './client/index.ts';
 import { movedBy } from './geometry/object-geometry.ts';
 import { lengths, toCoordinate } from './kinds/definition.ts';
 import { lanesOf, type Lane } from './kinds/lanes.ts';
-import { type BoardObject, type ObjectOf } from './objects.ts';
-import { type Operation } from './operations.ts';
+import type { BoardObject, ObjectOf } from './objects.ts';
+import type { Operation } from './operations.ts';
 
 type Axis = 'x' | 'y';
 type Holder = ObjectOf<'frame'> | ObjectOf<'lanes'>;

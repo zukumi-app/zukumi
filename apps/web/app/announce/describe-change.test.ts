@@ -1,4 +1,10 @@
-import { cellField, columnTitleField, type DocumentView, type Operation } from '@zukumi/model';
+import {
+  cellField,
+  columnTitleField,
+  creationLike,
+  type DocumentView,
+  type Operation,
+} from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { boardObject, withTexts } from '../board/test-support';
 import { describeChange, shortText } from './describe-change';
@@ -18,7 +24,7 @@ const boundsOf = (id: string) => {
 };
 
 it('BAR-05 AK1: with a new note should name the nearest text', () => {
-  const create = { op: 'create', object: 'new', kind: 'note' } as Operation;
+  const create = creationLike(boardObject('note'), 'new');
 
   expect(describeChange([create], view, boundsOf)).toEqual({
     type: 'added',
@@ -28,19 +34,19 @@ it('BAR-05 AK1: with a new note should name the nearest text', () => {
 });
 
 it('BAR-05 AK1: with several new objects should count them without their connectors', () => {
-  const operations = ['note', 'shape', 'connector'].map(
-    (kind, index) => ({ op: 'create', object: String(index), kind }) as Operation,
+  const operations = (['note', 'shape', 'connector'] as const).map((kind, index) =>
+    creationLike(boardObject(kind), String(index)),
   );
 
   expect(describeChange(operations, view, boundsOf)).toEqual({ type: 'several_added', count: 2 });
 });
 
 it('OBJ-06 AK4: with a line erased in part should count it once as changed', () => {
-  const operations = [
+  const operations: Operation[] = [
     { op: 'delete', object: 'near' },
-    { op: 'create', object: 'one', kind: 'stroke' },
-    { op: 'create', object: 'two', kind: 'stroke' },
-  ] as Operation[];
+    creationLike(boardObject('stroke'), 'one'),
+    creationLike(boardObject('stroke'), 'two'),
+  ];
 
   expect(describeChange(operations, view, boundsOf)).toEqual({ type: 'changed', count: 1 });
 });
@@ -136,7 +142,7 @@ it.each([
   [{ protected: false }, 'unprotected'],
   [{ x: 5 }, 'changed'],
 ])('ZFL-09 AK2, BAR-05 AK1: with %j set should say %s', (props, type) => {
-  const operations = ['near', 'far'].map((object) => ({ op: 'set', object, props }) as Operation);
+  const operations = ['near', 'far'].map((object) => ({ op: 'set' as const, object, props }));
 
   expect(describeChange(operations, view, boundsOf)).toEqual({ type, count: 2 });
 });

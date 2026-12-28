@@ -7,12 +7,12 @@ import { IdentityModule } from '../identity/identity.module.ts';
 import { BoardsController } from './boards.controller.ts';
 import { BoardPeople } from './board-people.ts';
 import { BoardPlaces } from './board-places.ts';
-import { Boards } from './boards.ts';
+import { Boards, boardsNeeds } from './boards.ts';
 
 @Module({
   imports: [AccessModule, AuditModule, BusModule, DocumentModule, IdentityModule],
   controllers: [BoardsController],
-  providers: [BoardPeople, BoardPlaces, Boards],
+  providers: [boardsNeeds, BoardPeople, BoardPlaces, Boards],
   exports: [Boards],
 })
 export class WorkspaceModule {}

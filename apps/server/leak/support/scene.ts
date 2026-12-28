@@ -1,15 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import {
   boardDocumentSchema,
-  boardVersionSchema,
   emptyTextField,
   kinds,
-  meSchema,
   orderBetween,
-  workshopStateSchema,
+  without,
   type Id,
   type Point,
 } from '@zukumi/model';
+import { meSchema, workshopStateSchema } from '@zukumi/model/service';
 import { textUpdateFrom } from '@zukumi/model/text';
 import { sql } from 'kysely';
 import { inject } from 'vitest';
@@ -20,13 +19,25 @@ import { newNote, richText, transaction } from '../../test/support/changes.ts';
 import type { Client } from '../../test/support/client.ts';
 import { createLink, joinedGuest } from '../../test/support/guests.ts';
 import { askThread, saying } from '../../test/support/talk.ts';
-import { pictures } from '../../test/support/pictures.ts';
 import { Processes, type ServerProcess } from '../../test/support/processes.ts';
 import { accountOf, createDemoDatabase, signIn, type Person } from '../../test/support/server.ts';
 import { BusMonitor } from './bus-monitor.ts';
 import { Observer } from './observer.ts';
+import {
+  boardName,
+  createTeam,
+  createTeamBoard,
+  giveReason,
+  keepVersion,
+  recordChanges,
+  startVote,
+  uploadLogo,
+  uploadPicture,
+} from './scene-setup.ts';
 import type { Heard } from './traces.ts';
 import { Writer } from './writer.ts';
+
+export { boardName };
 
 export interface HiddenRound {
   readonly names: 'shown' | 'withheld' | 'anonymous';
@@ -35,7 +46,6 @@ export interface HiddenRound {
 }
 
 export const area = { x: 0, y: 0, width: 1_200, height: 800 } as const;
-export const boardName = 'Garden party';
 const outside = { x: 5_000, y: 0 } as const;
 /** The same in every scene, because an update contains a random number. */
 const openText = textUpdateFrom(richText('Bring your own chair'), emptyTextField(randomUUID()));
@@ -54,6 +64,26 @@ const readers = [
   { person: 'emil', right: 'view', instance: 1 },
 ] as const satisfies readonly { person: Person; right: string | null; instance: number }[];
 
+interface SceneParts {
+  readonly board: Id;
+  /** An open note outside of the round, which everybody may read and change. */
+  readonly openNote: Id;
+  /** On the board since before anybody reads along, for everybody to take notes from. */
+  readonly pad: Id;
+  /** On the board since before the round, like the open vote. */
+  readonly picture: Id;
+  readonly vote: Id;
+  /** Emil is a member. Only the board of a team belongs to it. */
+  readonly team: Id;
+  readonly project: Id;
+  readonly database: Database;
+  readonly processes: Processes;
+  readonly instances: readonly ServerProcess[];
+  readonly owner: Client;
+  readonly writer: Client;
+  readonly bus: BusMonitor;
+}
+
 /** A board on two real instances with one person who writes and others who read along everywhere. */
 export class Scene {
   readonly observers: Observer[] = [];
@@ -61,6 +91,8 @@ export class Scene {
   round: Id = randomUUID();
   /** From before the round, with the open note. */
   version: Id = randomUUID();
+  /** Of the team. */
+  logo: Id = randomUUID();
   /** Everything a route can name is really there, or its answer would say nothing. */
   readonly frame: Id = randomUUID();
   link: Id = randomUUID();
@@ -73,25 +105,35 @@ export class Scene {
   private readonly writers: Writer[] = [];
   private lastOrder = orderBetween(null, null);
 
-  private constructor(
-    readonly board: Id,
-    /** An open note outside of the round, which everybody may read and change. */
-    readonly openNote: Id,
-    /** On the board since before anybody reads along, for everybody to take notes from. */
-    readonly pad: Id,
-    /** On the board since before the round, like the open vote. */
-    readonly picture: Id,
-    readonly vote: Id,
-    /** Emil is a member. Only the board of a team belongs to it. */
-    readonly team: Id,
-    readonly project: Id,
-    readonly database: Database,
-    private readonly processes: Processes,
-    private readonly instances: readonly ServerProcess[],
-    readonly owner: Client,
-    private readonly writer: Client,
-    private readonly bus: BusMonitor,
-  ) {}
+  readonly board: Id;
+  readonly openNote: Id;
+  readonly pad: Id;
+  readonly picture: Id;
+  readonly vote: Id;
+  readonly team: Id;
+  readonly project: Id;
+  readonly database: Database;
+  private readonly processes: Processes;
+  private readonly instances: readonly ServerProcess[];
+  readonly owner: Client;
+  private readonly writer: Client;
+  private readonly bus: BusMonitor;
+
+  private constructor(parts: SceneParts) {
+    this.board = parts.board;
+    this.openNote = parts.openNote;
+    this.pad = parts.pad;
+    this.picture = parts.picture;
+    this.vote = parts.vote;
+    this.team = parts.team;
+    this.project = parts.project;
+    this.database = parts.database;
+    this.processes = parts.processes;
+    this.instances = parts.instances;
+    this.owner = parts.owner;
+    this.writer = parts.writer;
+    this.bus = parts.bus;
+  }
 
   /** Without names, everybody reads along. */
   static async create(
@@ -112,36 +154,17 @@ export class Scene {
         ? await createTeamBoard(owner, team, project)
         : await owner.createBoard(boardName);
     await recordChanges(owner, board);
-    const openNote = randomUUID();
     const bus = await BusMonitor.listen(inject('busUrl'), board);
     const writer = await signIn(urlOf(1), writingPerson);
     await owner.share(board, accountOf(writingPerson), 'edit');
-    const scene = new Scene(
-      board,
-      openNote,
-      randomUUID(),
-      await uploadPicture(owner, board),
-      await startVote(owner, board),
-      team,
-      project,
-      connect(databaseUrl),
-      processes,
-      instances,
-      owner,
-      writer,
-      bus,
-    );
-    for (const { person, right, instance } of readers) {
-      if (!only.includes(person)) continue;
-      if (right !== null) await owner.share(board, accountOf(person), right);
-      const client = await signIn(urlOf(instance), person);
-      if (place === 'team' && person === 'mira') await giveReason(client, board);
-      scene.observers.push(new Observer(person, client, board));
-    }
-    if (only.includes('guest')) {
-      const { token } = await createLink(owner, board);
-      scene.observers.push(new Observer('guest', await joinedGuest(urlOf(1), token), board));
-    }
+    const scene = new Scene({
+      ...{ board, openNote: randomUUID(), pad: randomUUID() },
+      ...{ picture: await uploadPicture(owner, board), vote: await startVote(owner, board) },
+      ...{ team, project, database: connect(databaseUrl), processes, instances },
+      ...{ owner, writer, bus },
+    });
+    await scene.admit(only, place);
+    scene.logo = await uploadLogo(owner, team);
     await scene.prepareBoard();
     await scene.prepareSharing(urlOf(1));
     scene.version = await keepVersion(owner, board);
@@ -149,11 +172,30 @@ export class Scene {
     return scene;
   }
 
+  /** Everybody who reads along gets the right they need. */
+  private async admit(only: readonly Reader[], place: 'personal' | 'team'): Promise<void> {
+    const { owner, board } = this;
+    const urlOf = (instance: number): string => this.instances[instance]?.url ?? '';
+    for (const { person, right, instance } of readers) {
+      if (!only.includes(person)) continue;
+      if (right !== null) await owner.share(board, accountOf(person), right);
+      const client = await signIn(urlOf(instance), person);
+      if (place === 'team' && person === 'mira') await giveReason(client, board);
+      this.observers.push(new Observer(person, client, board));
+    }
+    if (only.includes('guest')) {
+      const { token } = await createLink(owner, board);
+      this.observers.push(new Observer('guest', await joinedGuest(urlOf(1), token), board));
+    }
+  }
+
   /** On both instances, because some things may be told only where the writing person is connected. */
   private async listenEverywhere(): Promise<void> {
-    for (const _instance of this.instances) {
+    let turns = this.instances.length;
+    while (turns > 0) {
       for (const observer of this.observers) await observer.connect(await this.stand());
       this.changeInstances();
+      turns -= 1;
     }
     for (const observer of this.observers) observer.keepConnections();
   }
@@ -249,7 +291,9 @@ export class Scene {
       `.execute(this.database);
       const [round] = revealed;
       if (round !== undefined) return round.shown_at.getTime();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
     }
   }
 
@@ -282,7 +326,9 @@ export class Scene {
         select from round where shown_at is null or shown_at > now()
       `.execute(this.database);
       if (open.length === 0) return;
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
     }
   }
 
@@ -336,7 +382,9 @@ export class Scene {
     const endsAt = Date.now() + patienceMs;
     while (!(await isTrue())) {
       if (Date.now() > endsAt) throw new Error(failure);
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
     }
   }
 
@@ -368,7 +416,7 @@ export class Scene {
     const socket = await observer.connect({ epoch, seq: before });
     const generation = this.openNote;
     const pad = { ...kinds.pad.defaults(), x: 5_000, y: 1_000, order: this.nextOrder() };
-    const { isVeiled: _, ...frameDefaults } = kinds.frame.defaults();
+    const frameDefaults = without(kinds.frame.defaults(), 'isVeiled');
     const frame = { ...frameDefaults, x: 5_000, y: 3_000, order: this.nextOrder() };
     const thrownAway = randomUUID();
     const change = transaction(
@@ -393,77 +441,4 @@ export class Scene {
       this.bus.heard.some(({ text }) => text.includes('"left":["')),
     );
   }
-}
-
-/** The board keeps who has changed what, so that this may not name the writing person either. */
-async function recordChanges(owner: Client, board: Id): Promise<void> {
-  const { status } = await owner.request('PATCH', `/api/boards/${board}`, {
-    headers: { 'if-match': '"1"' },
-    body: { recordsChanges: true },
-  });
-  if (status !== 200) throw new Error(`The setting was refused: ${String(status)}`);
-}
-
-async function keepVersion(owner: Client, board: Id): Promise<Id> {
-  const { body } = await owner.request('POST', `/api/boards/${board}/versions`, {
-    body: { name: 'Before the round' },
-  });
-  return boardVersionSchema.parse(body).id;
-}
-
-async function uploadPicture(owner: Client, board: Id): Promise<Id> {
-  const id = randomUUID();
-  const { status } = await fetch(new URL(`/api/boards/${board}/media/${id}`, owner.url), {
-    method: 'PUT',
-    headers: {
-      cookie: owner.cookie,
-      origin: new URL(owner.url).origin,
-      'content-type': 'image/png',
-    },
-    body: new Uint8Array(pictures.png),
-  });
-  if (status !== 201) throw new Error(`The picture was not saved: ${String(status)}`);
-  return id;
-}
-
-async function startVote(owner: Client, board: Id): Promise<Id> {
-  const rules = { question: 'Tent or terrace?', perPerson: 3, perObject: 1, guestsMayVote: true };
-  const { status, body } = await owner.request('POST', `/api/boards/${board}/votes`, {
-    body: { ...rules, frame: null, durationMs: null, endsAt: null },
-  });
-  if (status !== 201) throw new Error(`The vote did not start: ${String(status)}`);
-  return (body as { id: Id }).id;
-}
-
-async function createTeam(owner: Client): Promise<{ team: Id; project: Id }> {
-  const team = await createdBy(owner, '/api/teams', {
-    name: 'Gardeners',
-    color: 'ocean',
-    sign: 'leaf',
-  });
-  const project = await createdBy(owner, `/api/teams/${team}/projects`, { name: 'Summer' });
-  const { status } = await owner.request('PUT', `/api/teams/${team}/members/${accountOf('emil')}`, {
-    body: { role: 'member' },
-  });
-  if (status !== 204) throw new Error(`The member was not added: ${String(status)}`);
-  return { team, project };
-}
-
-function createTeamBoard(owner: Client, team: Id, project: Id): Promise<Id> {
-  const place = { type: 'team', team, project };
-  return createdBy(owner, '/api/boards', { name: boardName, language: 'en', place });
-}
-
-async function createdBy(owner: Client, path: string, body: object): Promise<Id> {
-  const headers = { 'idempotency-key': randomUUID() };
-  const answer = await owner.request('POST', path, { body, headers });
-  if (answer.status !== 201) throw new Error(`${path} failed with ${String(answer.status)}`);
-  return (answer.body as { id: Id }).id;
-}
-
-async function giveReason(administrator: Client, board: Id): Promise<void> {
-  const { status } = await administrator.request('POST', `/api/boards/${board}/reason`, {
-    body: { reason: 'security' },
-  });
-  if (status !== 204) throw new Error(`The reason was not accepted: ${String(status)}`);
 }

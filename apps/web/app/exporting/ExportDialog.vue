@@ -1,18 +1,10 @@
 <script setup lang="ts">
 import type { Drawing } from '@zukumi/engine/export';
-import {
-  can,
-  type BoardDetails,
-  type DocumentView,
-  type Id,
-  type PeopleOnBoard,
-  type Rect,
-} from '@zukumi/model';
-import { shortText } from '~/announce/describe-change';
+import { can, type DocumentView, type Id, type Rect } from '@zukumi/model';
+import type { BoardDetails, PeopleOnBoard } from '@zukumi/model/service';
+import { shortTextOr } from '~/announce/describe-change';
 import { framesInOrder } from '~/frames/frame-order';
 import {
-  formats,
-  papers,
   targetsOf,
   usualPart,
   type Contents,
@@ -25,6 +17,7 @@ import {
 import { lastChoice, lastPrint, rememberChoice, rememberPrint } from './last-choice';
 import PartChoice from './PartChoice.vue';
 import { useBoardExport } from './use-board-export';
+import { useExportItems } from './use-export-items';
 import { MOST_SHEETS, usePrinting } from './use-printing';
 
 /** Saves a part of the board as a file or prints it. The board stays as it was at the beginning. */
@@ -96,21 +89,11 @@ const chosenTable = computed(() => {
   const object = only === undefined || other !== undefined ? undefined : view.get(only);
   return object?.kind === 'table' ? object : null;
 });
-const formatItems = computed(() =>
-  formats.map((value) => ({ value, label: text(`exporting.formats.${value}`) })),
-);
 const titles = computed(() =>
-  frames.map(
-    (object, index) => shortText(object) || text('exporting.untitled', { number: index + 1 }),
+  frames.map((object, index) =>
+    shortTextOr(object, text('exporting.untitled', { number: index + 1 })),
   ),
 );
-const schemeItems = computed(() =>
-  (['light', 'dark'] as const).map((value) => ({
-    value,
-    label: text(`exporting.schemes.${value}`),
-  })),
-);
-
 /** A document shows a whole board best with a page for each frame. */
 watch(format, (chosen) => {
   if (chosen === 'pdf' && part.value === 'board')
@@ -128,20 +111,12 @@ const printing = usePrinting(source, drawings, {
   isSpread: lastPrinted?.isSpread ?? false,
 });
 const { paper, isSpread, sheets } = printing;
-const paperItems = papers.map((value) => ({
-  value,
-  label: text(`exporting.print.papers.${value}`),
-}));
-const spreadItems = computed(() => [
-  {
-    value: 'one',
-    label: text(part.value === 'frames' ? 'exporting.print.oneEach' : 'exporting.print.one'),
-  },
-  { value: 'several', label: text('exporting.print.several') },
-]);
+const { formatItems, schemeItems, paperItems, spreadItems } = useExportItems(
+  computed(() => part.value === 'frames'),
+);
 const spread = computed({
-  get: () => (isSpread.value ? 'several' : 'one'),
-  set: (chosen) => {
+  get: (): 'several' | 'one' => (isSpread.value ? 'several' : 'one'),
+  set: (chosen: 'several' | 'one') => {
     isSpread.value = chosen === 'several';
   },
 });
@@ -204,10 +179,11 @@ watch(
   ([drawn]) => {
     const [drawing] = drawn ?? [];
     const [sheet] = sheets.value;
-    const first = isPrinting && sheet ? { ...sheet.drawing, view: sheet.view } : drawing;
+    const first =
+      isPrinting && sheet !== undefined ? { ...sheet.drawing, view: sheet.view } : drawing;
     if (first === undefined || canvas.value === null) return;
     const room = Math.min(canvas.value.parentElement?.clientWidth ?? 0, 480);
-    source.value?.preview(canvas.value, first, look.value, room);
+    source.value?.preview(canvas.value, first, look.value, room).catch(fail);
   },
   { flush: 'post' },
 );
@@ -253,11 +229,15 @@ async function finish(): Promise<void> {
     return;
   }
   isConfirmed = false;
+  if (drawings.value.length === 0) return;
   remember();
-  const isDone = isPrinting
-    ? await printing.print(look.value)
-    : await save(format.value, [...drawings.value], look.value, chosenTable.value);
-  if (isDone) emit('close');
+  if (isPrinting) {
+    if (await printing.print(look.value)) emit('close');
+    return;
+  }
+  // Nobody has to wait for the file.
+  void save(format.value, [...drawings.value], look.value, chosenTable.value);
+  emit('close');
 }
 
 const isBusy = computed(() => working.value !== null || printing.isPreparing.value);
@@ -276,7 +256,7 @@ const mayLimit = computed(() => can(board.right, 'change_settings'));
 
 <template>
   <UModal
-    :open="true"
+    open
     :title="text(isPrinting ? 'exporting.print.title' : 'exporting.title')"
     :ui="{ footer: 'border-t border-line' }"
     :content="{ onOpenAutoFocus: focusSubmit, onCloseAutoFocus: keepFocus }"
@@ -381,8 +361,16 @@ const mayLimit = computed(() => can(board.right, 'change_settings'));
             :items="schemeItems"
           />
           <div class="flex flex-wrap gap-x-6 gap-y-2">
-            <UCheckbox v-model="hasBackground" :label="text('exporting.background')" />
-            <UCheckbox v-model="isRaised" :label="text('exporting.raised')" />
+            <UCheckbox
+              :model-value="hasBackground"
+              :label="text('exporting.background')"
+              @update:model-value="hasBackground = $event === true"
+            />
+            <UCheckbox
+              :model-value="isRaised"
+              :label="text('exporting.raised')"
+              @update:model-value="isRaised = $event === true"
+            />
           </div>
         </template>
 
@@ -392,7 +380,7 @@ const mayLimit = computed(() => can(board.right, 'change_settings'));
       </form>
       <div
         v-if="mayLimit && !isPrinting"
-        class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5"
+        class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6"
       >
         <dl>
           <dt class="text-small text-ink-soft">{{ text('exporting.right.label') }}</dt>
@@ -434,7 +422,7 @@ const mayLimit = computed(() => can(board.right, 'change_settings'));
             @click="drawArea"
           />
         </template>
-        <span role="status" class="text-ink-soft empty:hidden">{{
+        <span role="status" class="text-ink-soft empty:sr-only">{{
           isBusy ? text(isPrinting ? 'exporting.print.working' : 'exporting.working') : ''
         }}</span>
       </div>

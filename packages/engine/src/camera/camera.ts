@@ -1,4 +1,5 @@
-import { zoomLimits, type Point, type Rect } from '@zukumi/model';
+import type { Point, Rect } from '@zukumi/model';
+import { zoomLimits } from '@zukumi/model/service';
 import type { Size } from '../geometry.ts';
 import {
   coveredInsets,

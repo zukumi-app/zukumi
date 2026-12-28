@@ -1,10 +1,10 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
-import { type Id } from './base.ts';
-import { type DocumentView } from './client/index.ts';
+import type { Id } from './base.ts';
+import type { DocumentView } from './client/index.ts';
 import { holderAt, holdersOfUnchangeable, layerOrder, newHolders, withContent } from './layers.ts';
 import { withProps } from './object-changes.ts';
-import { type BoardObject } from './objects.ts';
+import type { BoardObject } from './objects.ts';
 import { noteObject, objectOf, testId } from './test-support/factories.ts';
 
 const [outer, inner, note, other] = [testId(1), testId(2), testId(3), testId(4)];
@@ -130,7 +130,7 @@ it('ZFL-09 AK2: with a protected topic further out should find every topic on th
   expect(holdersOfUnchangeable(objects, false)).toEqual(new Set([outer, inner]));
 });
 
-it('Q-02: with any frames and topics within each other should find what holds something unchangeable', () => {
+it('Q-02: with any frames and topics within each other should find what holds something unchangeable', async () => {
   const traits = fc.record({
     isTopic: fc.boolean(),
     // Only what comes before, so that nothing holds itself.
@@ -138,7 +138,7 @@ it('Q-02: with any frames and topics within each other should find what holds so
     isProtected: fc.boolean(),
     isVeiled: fc.boolean(),
   });
-  fc.assert(
+  await fc.assert(
     fc.property(
       fc.array(traits, { minLength: 12, maxLength: 12 }),
       fc.boolean(),
@@ -170,7 +170,7 @@ it('Q-02: with any frames and topics within each other should find what holds so
         );
         const goesAlongWith = (index: number): typeof all =>
           all.flatMap((each, at) => (each.holder === index ? [each, ...goesAlongWith(at)] : []));
-        const expected = all.filter((_, index) =>
+        const expected = all.filter((_candidate, index) =>
           goesAlongWith(index).some((each) => each.isVeiled || (each.isProtected && !mayProtect)),
         );
 
@@ -196,7 +196,7 @@ it('OBJ-05 AK3: with a place in two nested frames should choose the inner one', 
 it.each([
   ['the inner one of two in each other', { parent: outer, order: 'V00000' }, { order: 'V00001' }],
   ['the upper one of two that only lie there', { order: 'V00001' }, { order: 'V00000' }],
-])('OBJ-05: with frames of the same size on one place should choose %s', (_, chosen, below) => {
+])('OBJ-05: with frames of the same size on one place should choose %s', (_name, chosen, below) => {
   const frames = [frame(inner, 0, 900, chosen), frame(outer, 0, 900, below)];
 
   const found = [frames, frames.toReversed()].map((objects) =>

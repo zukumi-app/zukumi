@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { boardPageSchema, type Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { boardPageSchema } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, expect, inject, it, vi } from 'vitest';
 import { connect } from '../src/database/database.ts';
@@ -59,7 +60,7 @@ async function savedTransactions(): Promise<Id[]> {
 async function presentPeople(): Promise<(string | null)[]> {
   const { items } = await jonas.get('/api/boards', boardPageSchema);
   const present = items.find(({ id }) => id === board)?.present ?? [];
-  return present.map(({ name }) => name).toSorted();
+  return present.map(({ name }) => name).toSorted((a, b) => ((a ?? '') < (b ?? '') ? -1 : 1));
 }
 
 /** Lets a browser add notes one after the other until told to stop, slowly enough for the limits. */
@@ -145,7 +146,7 @@ it('Q-12: with the bus gone should still deliver changes and catch up when it re
 });
 
 it.each([
-  ['the bus', async () => undefined],
+  ['the bus', () => Promise.resolve(undefined)],
   ['no bus', () => bus.cut()],
 ])('ZUG-10 AK3: with %s should close the board within two seconds', async (_case, prepare) => {
   const browser = await Browser.open(jonas, board);
@@ -173,7 +174,7 @@ it('ZUG-03 AK3: with no bus should close boards on all instances after a sign-ou
 });
 
 it.each([
-  ['the bus', async () => undefined],
+  ['the bus', () => Promise.resolve(undefined)],
   ['no bus', () => bus.cut()],
 ])(
   'VWC-03 AK1: with %s should end every session of a blocked account on both instances within five seconds',

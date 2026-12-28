@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { guestJoinSchema, guestNameCharacters } from '@zukumi/model';
+import { guestJoinSchema, guestNameCharacters } from '@zukumi/model/service';
 
 const { isBusy } = defineProps<{ isBusy: boolean }>();
 const emit = defineEmits<{ join: [name: string] }>();
@@ -22,7 +22,7 @@ function submit(): void {
   <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
     <UFormField
       :label="text('join.name')"
-      :error="finding === null ? undefined : text(`join.${finding}`)"
+      v-bind="finding === null ? {} : { error: text(`join.${finding}`) }"
       required
       :ui="{ label: 'after:hidden' }"
     >

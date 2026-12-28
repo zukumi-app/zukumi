@@ -1,11 +1,12 @@
 import type { Id, Point, PresentPerson } from '@zukumi/model';
 import type { Size } from '../geometry.ts';
 import type { Palette } from '../render/palette.ts';
-import { createElement, createIcon, plateStyle } from './elements.ts';
+import { plateStyle } from './plate.ts';
+import type { Sign, SignElement } from './sign.ts';
 import type { Trails } from './trails.ts';
 
 interface ShownPointer {
-  readonly element: HTMLElement;
+  readonly sign: Sign;
   person: PresentPerson;
   target: Point;
   shown: Point;
@@ -27,22 +28,24 @@ const MARGIN = 160;
 export class ForeignPointers {
   reducedMotion = false;
   /** Null until somebody points with the laser. */
-  trails: Trails | null = null;
-  readonly #layer: HTMLElement;
+  trails: Pick<Trails, 'draw' | 'end'> | null = null;
+  readonly #layer: Sign;
   readonly #pointers = new Map<Id, ShownPointer>();
   /** All alike, as many as there are other people. */
-  readonly #gathered: HTMLElement[] = [];
+  readonly #gathered: Sign[] = [];
   #gatheredAt: Point | null = null;
   /** Where people stand who have not moved since the pointers were gathered. */
   #waiting: ReadonlyMap<Id, Point> = new Map();
 
-  constructor(layer: HTMLElement) {
+  constructor(layer: Sign) {
     this.#layer = layer;
   }
 
   /** When the next pointer will be forgotten, null if none is shown. */
-  get nextChange(): number | null {
-    const times = [...this.#pointers.values()].map(({ movedAt }) => movedAt + FORGOTTEN_AFTER);
+  nextChange(now: number): number | null {
+    const times = [...this.#pointers.values()]
+      .map(({ movedAt }) => movedAt + FORGOTTEN_AFTER)
+      .filter((time) => time > now);
     return times.length === 0 ? null : Math.min(...times);
   }
 
@@ -68,47 +71,62 @@ export class ForeignPointers {
     }
     const seen = new Set<Id>();
     for (const person of people) {
-      const { connection, presence } = person;
-      const pointer = presence.pointer ?? this.#waiting.get(connection) ?? null;
-      if (presence.pointer !== null && this.#waiting.has(connection)) {
-        // Shows the pointer at its place at once instead of gliding there.
-        this.#waiting = new Map([...this.#waiting].filter(([other]) => other !== connection));
-        this.#remove(connection, now);
-      }
-      const known = this.#pointers.get(connection);
-      if (pointer === null) continue;
-      const isResting = known?.target.x === pointer.x && known.target.y === pointer.y;
-      seen.add(person.connection);
-      if (known !== undefined) {
-        const [wasDrawing, isStillDrawing] = [isDrawing(known.person), isDrawing(person)];
-        known.target = pointer;
-        known.person = person;
-        // A trail begins and ends exactly where the person has pressed and let go.
-        if (wasDrawing !== isStillDrawing) known.shown = pointer;
-        if (wasDrawing && !isStillDrawing) {
-          this.trails?.draw(connection, person.color, pointer, now);
-          this.trails?.end(connection, now);
-        }
-        if (!isResting) known.movedAt = now;
-        decorate(known.element, person, palette);
-        continue;
-      }
-      const element = createElement(this.#layer.ownerDocument, '');
-      // Until it has got its place it would stand in the corner of the board.
-      element.hidden = true;
-      decorate(element, person, palette);
-      this.#layer.append(element);
-      this.#pointers.set(person.connection, {
-        element,
-        person,
-        target: pointer,
-        shown: pointer,
-        movedAt: now,
-      });
+      if (this.#show(person, palette, now)) seen.add(person.connection);
     }
     for (const connection of this.#pointers.keys()) {
       if (!seen.has(connection)) this.#remove(connection, now);
     }
+  }
+
+  /** Returns whether the person has a pointer. */
+  #show(person: PresentPerson, palette: Palette, now: number): boolean {
+    const pointer = this.#placeOf(person, now);
+    if (pointer === null) return false;
+    const known = this.#pointers.get(person.connection);
+    if (known === undefined) this.#appear(person, pointer, palette, now);
+    else {
+      this.#follow(known, person, pointer, now);
+      decorate(known.sign, person, palette);
+    }
+    return true;
+  }
+
+  /** Whoever has not moved since the pointers were gathered still stands there. */
+  #placeOf({ connection, presence: { pointer } }: PresentPerson, now: number): Point | null {
+    const waiting = this.#waiting.get(connection);
+    if (waiting === undefined || pointer === null) return pointer ?? waiting ?? null;
+    // Shows the pointer at its place at once instead of gliding there.
+    this.#waiting = new Map([...this.#waiting].filter(([other]) => other !== connection));
+    this.#remove(connection, now);
+    return pointer;
+  }
+
+  #follow(known: ShownPointer, person: PresentPerson, pointer: Point, now: number): void {
+    const isResting = known.target.x === pointer.x && known.target.y === pointer.y;
+    const [wasDrawing, isStillDrawing] = [isDrawing(known.person), isDrawing(person)];
+    known.target = pointer;
+    known.person = person;
+    // A trail begins and ends exactly where the person has pressed and let go.
+    if (wasDrawing !== isStillDrawing) known.shown = pointer;
+    if (wasDrawing && !isStillDrawing) {
+      this.trails?.draw(person.connection, person.color, pointer, now);
+      this.trails?.end(person.connection, now);
+    }
+    if (!isResting) known.movedAt = now;
+  }
+
+  #appear(person: PresentPerson, pointer: Point, palette: Palette, now: number): void {
+    const sign = this.#layer.add('');
+    // Until it has got its place it would stand in the corner of the board.
+    sign.element.hidden = true;
+    decorate(sign, person, palette);
+    this.#pointers.set(person.connection, {
+      sign,
+      person,
+      target: pointer,
+      shown: pointer,
+      movedAt: now,
+    });
   }
 
   /** Moves on in time and with the view. Returns whether pointers are still gliding. */
@@ -116,7 +134,7 @@ export class ForeignPointers {
     const share = this.reducedMotion ? 1 : 1 - Math.exp(-FOLLOW * elapsed);
     let isGliding = false;
     for (const [connection, pointer] of this.#pointers) {
-      const { element, target, shown, movedAt } = pointer;
+      const { sign, target, shown, movedAt } = pointer;
       const rest = { x: target.x - shown.x, y: target.y - shown.y };
       const isClose = Math.hypot(rest.x, rest.y) < CLOSE;
       pointer.shown = isClose
@@ -124,35 +142,37 @@ export class ForeignPointers {
         : { x: shown.x + rest.x * share, y: shown.y + rest.y * share };
       isGliding ||= !isClose;
       const isKnown = now - movedAt < FORGOTTEN_AFTER;
-      show(element, toScreen(pointer.shown), size, isKnown);
+      show(sign.element, toScreen(pointer.shown), size, isKnown);
       const { person } = pointer;
       if (!isKnown) this.trails?.end(connection, now);
       else if (isDrawing(person)) {
         this.trails?.draw(connection, person.color, pointer.shown, now);
       }
     }
-    if (this.#gatheredAt !== null) {
-      const { x, y } = toScreen(this.#gatheredAt);
-      for (const [index, element] of this.#gathered.entries()) {
-        const beside = { x: (index % IN_ROW) * BESIDE, y: Math.floor(index / IN_ROW) * BESIDE };
-        show(element, { x: x + beside.x, y: y + beside.y }, size, true);
-      }
-    }
+    if (this.#gatheredAt !== null) this.#showGathered(toScreen(this.#gatheredAt), size);
     return isGliding;
   }
 
-  #gather(count: number, palette: Palette): void {
-    while (this.#gathered.length > count) this.#gathered.pop()?.remove();
-    while (this.#gathered.length < count) {
-      const element = createElement(this.#layer.ownerDocument, POINTER_STYLE);
-      element.hidden = true;
-      this.#layer.append(element);
-      this.#gathered.push(element);
+  #showGathered({ x, y }: Point, size: Size): void {
+    for (const [index, { element }] of this.#gathered.entries()) {
+      const beside = { x: (index % IN_ROW) * BESIDE, y: Math.floor(index / IN_ROW) * BESIDE };
+      show(element, { x: x + beside.x, y: y + beside.y }, size, true);
     }
-    for (const element of this.#gathered) {
-      if (element.dataset.look === palette.theme) continue;
-      element.dataset.look = palette.theme;
-      element.replaceChildren(arrowIn('ink-soft', element, palette));
+  }
+
+  #gather(count: number, palette: Palette): void {
+    while (this.#gathered.length > count) this.#gathered.pop()?.element.remove();
+    while (this.#gathered.length < count) {
+      const sign = this.#layer.add(POINTER_STYLE);
+      sign.element.hidden = true;
+      this.#gathered.push(sign);
+    }
+    for (const sign of this.#gathered) {
+      const { element } = sign;
+      if (element.dataset['look'] === palette.theme) continue;
+      element.dataset['look'] = palette.theme;
+      sign.clear();
+      addArrow(sign, 'ink-soft', palette);
     }
   }
 
@@ -163,14 +183,14 @@ export class ForeignPointers {
       this.trails?.draw(connection, known.person.color, known.target, now);
     }
     this.trails?.end(connection, now);
-    known.element.remove();
+    known.sign.element.remove();
     this.#pointers.delete(connection);
   }
 }
 
 const isDrawing = ({ presence }: PresentPerson): boolean => presence.laser === true;
 
-function show(element: HTMLElement, { x, y }: Point, size: Size, isKnown: boolean): void {
+function show(element: SignElement, { x, y }: Point, size: Size, isKnown: boolean): void {
   const isVisible = isKnown && x > -MARGIN && y > -MARGIN && x < size.width && y < size.height;
   element.hidden = !isVisible;
   if (isVisible) element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
@@ -182,26 +202,20 @@ const ARROW = {
   height: 20,
 };
 
-function decorate(element: HTMLElement, { name, color }: PresentPerson, palette: Palette): void {
+function decorate(sign: Sign, { name, color }: PresentPerson, palette: Palette): void {
+  const { element } = sign;
   const look = `${name} ${color} ${palette.theme}`;
-  if (element.dataset.look === look) return;
-  element.dataset.look = look;
+  if (element.dataset['look'] === look) return;
+  element.dataset['look'] = look;
   element.style.cssText += POINTER_STYLE;
-  const arrow = arrowIn(`person-${color}`, element, palette);
-  const label = createElement(
-    element.ownerDocument,
-    `${plateStyle(color, palette)}position:absolute;top:18px;left:12px;`,
-  );
-  label.textContent = name;
-  element.replaceChildren(arrow, label);
+  sign.clear();
+  addArrow(sign, `person-${color}`, palette);
+  const label = sign.add(`${plateStyle(color, palette)}position:absolute;top:18px;left:12px;`);
+  label.element.textContent = name;
 }
 
-function arrowIn(
-  fill: Parameters<Palette['css']>[0],
-  { ownerDocument }: HTMLElement,
-  palette: Palette,
-): Element {
+function addArrow(sign: Sign, fill: Parameters<Palette['css']>[0], palette: Palette): void {
   const rim = palette.css(palette.theme === 'dark' ? 'ink' : 'canvas');
   const style = `display:block;fill:${palette.css(fill)};stroke:${rim};stroke-width:1.2;`;
-  return createIcon(ownerDocument, ARROW, style);
+  sign.addIcon(ARROW, style);
 }

@@ -58,13 +58,21 @@ function slide(course: Course, point: Point, from: number, stride: number): numb
   let at = from;
   let distance = distanceTo(course, at, point);
   for (let step = stride; step >= FINEST_STRIDE;) {
-    const next = [at - step, at + step]
-      .map((place) => Math.min(course.length, Math.max(0, place)))
-      .find((place) => distanceTo(course, place, point) < distance);
-    if (next === undefined) step /= 2;
+    const next = closerThan(distance, course, point, [at - step, at + step]);
+    if (next === null) step /= 2;
     else [at, distance] = [next, distanceTo(course, next, point)];
   }
   return at;
+}
+
+function closerThan(
+  distance: number,
+  course: Course,
+  point: Point,
+  places: readonly number[],
+): number | null {
+  const onCourse = places.map((place) => Math.min(course.length, Math.max(0, place)));
+  return onCourse.find((place) => distanceTo(course, place, point) < distance) ?? null;
 }
 
 function distanceTo(course: Course, at: number, { x, y }: Point): number {

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { saveNote } from '../presentation/presenter-notes';
-import { loadBoards } from './routes';
+import { loadBoards, loadPersons } from './routes';
 import { actFor, ApiError, command, request } from './request';
 
 const requestId = '3f0c2f5e-8a53-4b0e-9d6f-0d5a4c1f7b11';
@@ -46,12 +46,21 @@ it('with a problem should pass on its code and request id', async () => {
 
 it.each([
   ['no network', new TypeError('failed'), 'offline'],
+  ['an answer that takes too long', new DOMException('late', 'TimeoutError'), 'timed_out'],
   ['an entry without a server', new Response('<html>', { status: 503 }), 'unavailable'],
   ['a foreign error page', new Response('<html>', { status: 418 }), 'unexpected'],
 ])('with %s should fail with a code of its own', async (_case, response, code) => {
   answer(response);
 
   await expect(request(z.unknown(), '/api/x')).rejects.toMatchObject({ code });
+});
+
+it('with an answer that stops halfway until the time is over should not call it a broken answer', async () => {
+  const halfway = Response.json({});
+  vi.spyOn(halfway, 'json').mockRejectedValue(new DOMException('late', 'TimeoutError'));
+  answer(halfway);
+
+  await expect(request(z.unknown(), '/api/x')).rejects.toMatchObject({ code: 'timed_out' });
 });
 
 it('WRK-11 AK2: with a note for a slide should send it even if the page closes', async () => {
@@ -62,34 +71,29 @@ it('WRK-11 AK2: with a note for a slide should send it even if the page closes',
   expect(fetched.mock.lastCall?.[1]).toMatchObject({ method: 'PUT', keepalive: true });
 });
 
-it('BRD-01 AK5: with several pages should load all and report after each', async () => {
-  const board = (id: string) => ({
-    id,
-    name: 'Board',
-    place: {
-      type: 'personal',
-      owner: { id: requestId, name: 'Mira', color: 'ocean', label: null },
-    },
-    right: 'full',
-    isVisit: false,
-    exportRight: 'view',
-    isFavorite: false,
-    isUntouched: false,
-    visitedAt: null,
-    present: [],
-  });
+it('with several pages of people should load all of them', async () => {
+  const person = (id: string): object => ({ id, name: 'Mira', color: 'ocean', label: null });
   const second = '8d3f6a44-6f0e-4a53-9f3b-0c5a7d1e2b90';
   const fetched = answer(
-    Response.json({ items: [board(requestId)], next: 'a&b' }),
-    Response.json({ items: [board(second)], next: null }),
+    Response.json({ items: [person(requestId)], next: 'a&b' }),
+    Response.json({ items: [person(second)], next: null }),
   );
-  const sizes: number[] = [];
 
-  const boards = await loadBoards((loaded) => sizes.push(loaded.length));
+  const persons = await loadPersons();
 
-  expect(boards.map(({ id }) => id)).toEqual([requestId, second]);
-  expect(sizes).toEqual([1, 2]);
-  expect(fetched.mock.calls[1]?.[0]).toBe('/api/boards?cursor=a%26b');
+  expect(persons.map(({ id }) => id)).toEqual([requestId, second]);
+  expect(fetched.mock.calls[1]?.[0]).toBe('/api/accounts?cursor=a%26b');
+});
+
+it('BRD-01 AK5: with a page of boards asked for should name place, choice and position', async () => {
+  const fetched = answer(Response.json({ items: [], next: 'c' }));
+
+  const page = await loadBoards({ team: requestId, show: 'favorites', sort: 'name' }, 'a&b');
+
+  expect(page).toEqual({ items: [], next: 'c' });
+  expect(fetched.mock.calls[0]?.[0]).toBe(
+    `/api/boards?team=${requestId}&show=favorites&sort=name&cursor=a%26b`,
+  );
 });
 
 it('ZUG-03 AK2: with a change should name the person the tab was loaded for', async () => {

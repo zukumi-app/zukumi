@@ -115,6 +115,31 @@ if (needsServer) {
     await expect(objectOn(page, 'Note, Straw: One')).toBeVisible();
   });
 
+  test('ZUS-04 AK2, ZUS-05: with two reloads in a row without a connection should have the text exactly once', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Tool wall');
+    const page = await mira.newPage();
+    const network = await networkOf(page);
+    await showBoard(page, board);
+    await expect(writingField(page)).toBeFocused();
+    const note = (on: Page) => objectOn(on, /Bring the ladder/);
+    network.cut();
+    await page.keyboard.type('Bring the ladder');
+
+    await page.reload();
+    await expect(note(page)).toHaveCount(1);
+    await page.reload();
+    network.restore();
+
+    await expect(statusLine(page, 'Saved')).toBeVisible({ timeout: 15_000 });
+    await expect(note(page)).toHaveCount(1);
+    const other = await openBoardPage(await signIn('mira'), board);
+    await expect(note(other)).toHaveCount(1);
+  });
+
   test('ZUG-03 AK1: with somebody else taking over right after a step should leave no steps in the tab', async ({
     signIn,
     baseURL,
@@ -193,7 +218,7 @@ if (needsServer) {
     await writeNotes(await openBoardPage(mira, board), 'One');
     const { page, restore } = await openOffline(aylin, board);
     await writeInto(page, 'Note, Straw: One', 'ness');
-    await giveRight(mira, baseURL, board, await idOf(aylin), 'view');
+    await giveRight(mira, { baseURL, board, person: await idOf(aylin), right: 'view' });
     restore();
 
     await openUnsaved(page);
@@ -278,11 +303,45 @@ if (needsServer) {
     await expect(changes).toHaveCount(2);
 
     await changes.first().getByRole('button', { name: 'Apply' }).click();
+    await expect(changes).toHaveCount(1);
     await changes.first().getByRole('button', { name: 'Discard' }).click();
 
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(objectOn(other, 'Note, Mint: One')).toBeVisible();
     await expect(objectOn(other, 'Note, Straw: Two')).toBeVisible();
     await expect(objectOn(page, 'Note, Straw: Two')).toBeVisible();
+  });
+
+  test('ZUS-04 AK3: with an old change on its way to the board should not let it be discarded', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const aylin = await signIn('aylin');
+    const board = await createBoard(mira, baseURL, 'Applied slowly', aylin);
+    const other = await openBoardPage(mira, board);
+    await writeNotes(other, 'One');
+    const { page, restore } = await openOffline(aylin, board);
+    await paint(page, 'Note, Straw: One', 'Mint');
+    await expect(statusLine(page, /^Offline.* 1 object/)).toBeVisible();
+    await page.clock.setSystemTime(Date.now() + eightDays);
+    restore();
+    await page.reload();
+    await openUnsaved(page);
+    const change = page.getByRole('dialog').getByRole('article');
+    await expect(change).toHaveCount(1);
+    const released = Promise.withResolvers<undefined>();
+    await page.route('**/_nuxt/*.js', async (route) => {
+      await released.promise;
+      await route.continue();
+    });
+
+    await change.getByRole('button', { name: 'Apply' }).click();
+
+    await expect(change.getByRole('button', { name: 'Discard' })).toBeDisabled();
+    await expect(change.getByRole('button', { name: 'Apply' })).toBeDisabled();
+    released.resolve(undefined);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(objectOn(other, 'Note, Mint: One')).toBeVisible();
   });
 }

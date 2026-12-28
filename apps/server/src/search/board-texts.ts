@@ -4,12 +4,12 @@ import {
   writtenIn,
   type BoardObject,
   type BoardState,
-  type CommentBody,
   type Id,
   type Seq,
 } from '@zukumi/model';
-import { sql } from 'kysely';
-import type { Database } from '../database/database.ts';
+import type { CommentBody } from '@zukumi/model/service';
+import { sql, type SelectQueryBuilder } from 'kysely';
+import type { Database, Tables } from '../database/database.ts';
 
 /** Belongs into the transaction that changes the name. */
 export async function setName(transaction: Database, board: Id, name: string): Promise<void> {
@@ -55,6 +55,15 @@ async function setText(
     .onConflict((conflict) =>
       conflict.columns(['board_id', 'source', 'source_id']).doUpdateSet(values),
     )
+    .execute();
+}
+
+/** Nobody finds anything on the board any more until its contents are indexed again. */
+export async function forgetObjects(database: Database, board: Id): Promise<void> {
+  await database
+    .deleteFrom('board_text')
+    .where('board_id', '=', board)
+    .where('source', '=', 'object')
     .execute();
 }
 
@@ -152,7 +161,9 @@ async function writeTexts(
  * All texts that may be found. Objects have to be in the document, whatever the reason is that they
  * have left it. A comment about an object needs the object.
  */
-export function findableTexts(database: Database) {
+export function findableTexts(
+  database: Database,
+): SelectQueryBuilder<Tables, 'board_text', object> {
   return database.selectFrom('board_text').where((text) =>
     text.and([
       text.or([
@@ -198,7 +209,10 @@ export interface WantedText {
 }
 
 /** Boards with at least one text that matches. Says nothing about who may see them. */
-export function boardsWith(database: Database, { folded, isNameOnly }: WantedText) {
+export function boardsWith(
+  database: Database,
+  { folded, isNameOnly }: WantedText,
+): SelectQueryBuilder<Tables, 'board_text', { board_id: Id }> {
   return findableTexts(database)
     .select('board_text.board_id')
     .where('board_text.folded', 'like', likePattern(folded))

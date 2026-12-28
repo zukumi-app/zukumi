@@ -1,4 +1,5 @@
-import type { Id, Language, PersonColor, Role, StoredPreferences } from '@zukumi/model';
+import type { Id, Language, PersonColor, Role } from '@zukumi/model';
+import type { StoredPreferences } from '@zukumi/model/service';
 import type { ColumnType, Generated } from 'kysely';
 
 export interface IdentityTables {
@@ -33,6 +34,8 @@ export interface IdentityTables {
     account_id: Id;
     /** Only what the person has chosen. Defaults apply to everything else. */
     data: ColumnType<StoredPreferences, string, string>;
+    /** Choices that only the person may know, encrypted. `null` until the first change. */
+    sealed: ColumnType<Buffer | null, Buffer | undefined, Buffer>;
     updated_at: Date;
   };
 }

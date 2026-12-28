@@ -51,7 +51,9 @@ describe('formulas', () => {
       expect(cellOf(content)).toBe(content);
     },
   );
+});
 
+describe('formulas', () => {
   it.each([
     ';=1+1',
     ';;=1+1',

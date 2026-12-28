@@ -24,19 +24,19 @@ export interface Pass {
  * another graphics interface only has to replace this.
  */
 export interface Surface {
-  resize(width: number, height: number): void;
+  resize: (width: number, height: number) => void;
   /** The runs cover all rectangles, from bottom to top. */
-  setRectangles(key: string, data: Uint32Array<ArrayBuffer>, runs: readonly Run[]): void;
-  dropRectangles(key: string): void;
-  putText(
+  setRectangles: (key: string, data: Uint32Array<ArrayBuffer>, runs: readonly Run[]) => void;
+  dropRectangles: (key: string) => void;
+  putText: (
     page: number,
     spot: Point,
-    source: HTMLCanvasElement,
+    source: PictureSource,
     size: { width: number; height: number },
-  ): void;
+  ) => void;
   /** Replaces the picture that was there under the same key. */
-  putPicture(key: string, source: PictureSource): void;
-  dropPicture(key: string): void;
-  draw(view: PixelView, palette: Palette, passes: readonly Pass[], paper: Paper): void;
-  destroy(): void;
+  putPicture: (key: string, source: PictureSource) => void;
+  dropPicture: (key: string) => void;
+  draw: (view: PixelView, palette: Palette, passes: readonly Pass[], paper: Paper) => void;
+  destroy: () => void;
 }

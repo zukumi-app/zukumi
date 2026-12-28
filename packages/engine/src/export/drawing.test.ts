@@ -1,4 +1,4 @@
-import type { BoardObject, ObjectKind } from '@zukumi/model';
+import type { BoardObject, ObjectKind, RichText } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import { richText, TestDocument, testMeasure, testObject } from '../test-support.ts';
 import {
@@ -41,8 +41,7 @@ function drawWith(
 function at(
   id: string,
   kind: ObjectKind,
-  x: number,
-  y: number,
+  [x, y]: readonly [number, number],
   { content = '', parent = null }: { content?: string; parent?: string | null } = {},
 ): BoardObject {
   return testObject(id, kind, { x, y, parent, order: `V${id}` }, content);
@@ -50,85 +49,87 @@ function at(
 
 const idsOf = (drawing: Drawing | null) => drawing?.groups.map(({ object }) => object);
 
-describe('contents', () => {
-  it('SVE-05 AK1: with the whole board should show every object with some room around', async () => {
-    const drawing = await draw({ type: 'board' }, at('a', 'note', 0, 0), at('b', 'note', 500, 300));
+it('SVE-05 AK1: with the whole board should show every object with some room around', async () => {
+  const drawing = await draw(
+    { type: 'board' },
+    at('a', 'note', [0, 0]),
+    at('b', 'note', [500, 300]),
+  );
 
-    expect(idsOf(drawing)).toEqual(['a', 'b']);
-    expect(drawing?.view).toEqual({ x: -24, y: -24, width: 748, height: 548 });
-  });
+  expect(idsOf(drawing)).toEqual(['a', 'b']);
+  expect(drawing?.view).toEqual({ x: -24, y: -24, width: 748, height: 548 });
+});
 
-  it('SVE-05 AK1: with an empty board should have nothing to draw', async () => {
-    expect(await draw({ type: 'board' })).toBeNull();
-  });
+it('SVE-05 AK1: with an empty board should have nothing to draw', async () => {
+  expect(await draw({ type: 'board' })).toBeNull();
+});
 
-  it('SVE-05 AK1: with a selection should leave out everything else', async () => {
-    const drawing = await draw(
-      { type: 'selection', objects: ['b'] },
-      at('a', 'note', 0, 0),
-      at('b', 'note', 100, 100),
-    );
+it('SVE-05 AK1: with a selection should leave out everything else', async () => {
+  const drawing = await draw(
+    { type: 'selection', objects: ['b'] },
+    at('a', 'note', [0, 0]),
+    at('b', 'note', [100, 100]),
+  );
 
-    expect(idsOf(drawing)).toEqual(['b']);
-  });
+  expect(idsOf(drawing)).toEqual(['b']);
+});
 
-  it('SVE-05 AK4: with an area should show what it touches and end at its edges', async () => {
-    const area = { x: 150, y: 50, width: 300, height: 100 };
+it('SVE-05 AK4: with an area should show what it touches and end at its edges', async () => {
+  const area = { x: 150, y: 50, width: 300, height: 100 };
 
-    const drawing = await draw(
-      { type: 'area', area },
-      at('a', 'note', 0, 0),
-      at('b', 'note', 250, 0),
-      at('c', 'note', 700, 0),
-    );
+  const drawing = await draw(
+    { type: 'area', area },
+    at('a', 'note', [0, 0]),
+    at('b', 'note', [250, 0]),
+    at('c', 'note', [700, 0]),
+  );
 
-    expect(idsOf(drawing)).toEqual(['a', 'b']);
-    expect(drawing?.view).toEqual(area);
-    expect(drawing?.title).toBeNull();
-  });
+  expect(idsOf(drawing)).toEqual(['a', 'b']);
+  expect(drawing?.view).toEqual(area);
+  expect(drawing?.title).toBeNull();
+});
 
-  it('SVE-05 AK4: with an area without any object should have nothing to draw', async () => {
-    const area = { x: 1_000, y: 1_000, width: 300, height: 100 };
+it('SVE-05 AK4: with an area without any object should have nothing to draw', async () => {
+  const area = { x: 1_000, y: 1_000, width: 300, height: 100 };
 
-    expect(await draw({ type: 'area', area }, at('a', 'note', 0, 0))).toBeNull();
-  });
+  expect(await draw({ type: 'area', area }, at('a', 'note', [0, 0]))).toBeNull();
+});
 
-  it('SVE-05 AK1: with a selected frame should bring along what lies in it', async () => {
-    const drawing = await draw(
-      { type: 'selection', objects: ['a'] },
-      at('a', 'frame', 0, 0),
-      at('b', 'note', 50, 50, { parent: 'a' }),
-      at('c', 'note', 60, 60),
-    );
+it('SVE-05 AK1: with a selected frame should bring along what lies in it', async () => {
+  const drawing = await draw(
+    { type: 'selection', objects: ['a'] },
+    at('a', 'frame', [0, 0]),
+    at('b', 'note', [50, 50], { parent: 'a' }),
+    at('c', 'note', [60, 60]),
+  );
 
-    expect(idsOf(drawing)).toEqual(['a', 'b']);
-  });
+  expect(idsOf(drawing)).toEqual(['a', 'b']);
+});
 
-  it('SVE-05 AK1: with a frame should show exactly its area and everything in it', async () => {
-    const drawing = await draw(
-      { type: 'frame', frame: 'a' },
-      at('a', 'frame', 100, 100, { content: 'Plan' }),
-      at('b', 'note', 150, 150, { parent: 'a' }),
-      at('c', 'note', 160, 160),
-      at('d', 'note', 5000, 160),
-    );
+it('SVE-05 AK1: with a frame should show exactly its area and everything in it', async () => {
+  const drawing = await draw(
+    { type: 'frame', frame: 'a' },
+    at('a', 'frame', [100, 100], { content: 'Plan' }),
+    at('b', 'note', [150, 150], { parent: 'a' }),
+    at('c', 'note', [160, 160]),
+    at('d', 'note', [5000, 160]),
+  );
 
-    expect(idsOf(drawing)).toEqual(['a', 'b', 'c']);
-    expect(drawing).toMatchObject({ title: 'Plan', view: { x: 100, y: 100 } });
-  });
+  expect(idsOf(drawing)).toEqual(['a', 'b', 'c']);
+  expect(drawing).toMatchObject({ title: 'Plan', view: { x: 100, y: 100 } });
+});
 
-  it('with a frame that somebody has deleted should have nothing to draw', async () => {
-    expect(await draw({ type: 'frame', frame: 'x' }, at('a', 'note', 0, 0))).toBeNull();
-  });
+it('with a frame that somebody has deleted should have nothing to draw', async () => {
+  expect(await draw({ type: 'frame', frame: 'x' }, at('a', 'note', [0, 0]))).toBeNull();
 });
 
 describe('reading', () => {
   it('SVE-06 AK2: with objects in another order of layers should read them line by line', async () => {
     const drawing = await draw(
       { type: 'board' },
-      at('a', 'note', 0, 600, { content: 'drei' }),
-      at('b', 'note', 300, 0, { content: 'zwei' }),
-      at('c', 'note', 0, 0, { content: 'eins' }),
+      at('a', 'note', [0, 600], { content: 'drei' }),
+      at('b', 'note', [300, 0], { content: 'zwei' }),
+      at('c', 'note', [0, 0], { content: 'eins' }),
     );
 
     expect(drawing?.reading.map(({ object }) => object)).toEqual(['c', 'b', 'a']);
@@ -137,8 +138,8 @@ describe('reading', () => {
   it('SVE-06 AK2: with a frame should read its title as a heading before its contents', async () => {
     const drawing = await draw(
       { type: 'board' },
-      at('a', 'note', 50, 50, { content: 'Holz', parent: 'f' }),
-      at('f', 'frame', 0, 0, { content: 'Plan' }),
+      at('a', 'note', [50, 50], { content: 'Holz', parent: 'f' }),
+      at('f', 'frame', [0, 0], { content: 'Plan' }),
     );
 
     expect(drawing?.reading).toEqual([
@@ -148,7 +149,7 @@ describe('reading', () => {
   });
 
   it('SVE-06 AK2: with an object without text should say what it shows', async () => {
-    const drawing = await draw({ type: 'board' }, at('a', 'sticker', 0, 0));
+    const drawing = await draw({ type: 'board' }, at('a', 'sticker', [0, 0]));
 
     expect(drawing?.reading).toEqual([
       { object: 'a', role: 'figure', alternative: { text: 'sticker', language: 'en' } },
@@ -156,14 +157,14 @@ describe('reading', () => {
   });
 
   it('SVE-06 AK2: with an empty shape should leave it out, because it only decorates', async () => {
-    const drawing = await draw({ type: 'board' }, at('a', 'shape', 0, 0));
+    const drawing = await draw({ type: 'board' }, at('a', 'shape', [0, 0]));
 
     expect(drawing?.reading).toEqual([]);
   });
 });
 
 it('WRK-04 AK2: with the sheet of a hidden note should contain no text', async () => {
-  const drawing = await draw({ type: 'board' }, at('a', 'hidden_sheet', 0, 0));
+  const drawing = await draw({ type: 'board' }, at('a', 'hidden_sheet', [0, 0]));
 
   const types = drawing?.groups.flatMap(({ items }) => items.map(({ type }) => type));
   expect(types).toContain('paper');
@@ -177,20 +178,17 @@ it('SVE-05: with an image on two frames should ask for its picture once', async 
 });
 
 it('SVE-06 AK1: with bold text should ask for this face, and always for the regular one', async () => {
-  const object = at('a', 'text', 0, 0);
-  const { content } = richText('Holz');
-  const bold = content.map((paragraph) => ({
+  const object = at('a', 'text', [0, 0]);
+  const bold = richText('Holz').content.map((paragraph) => ({
     ...paragraph,
     content: [{ type: 'text' as const, text: 'Holz', marks: [{ type: 'bold' as const }] }],
   }));
   const [field] = Object.values(object.texts);
   if (field === undefined) throw new Error('A text has a field.');
-  const written = {
-    ...object,
-    texts: { text: { ...field, content: { type: 'doc', content: bold } } },
-  };
+  const content: RichText = { type: 'doc', content: bold };
+  const written = { ...object, texts: { text: { ...field, content } } };
 
-  const drawing = await draw({ type: 'board' }, written as BoardObject);
+  const drawing = await draw({ type: 'board' }, written);
 
   expect(facesIn(drawing === null ? [] : [drawing])).toEqual(new Set(['regular', 'bold']));
 });
@@ -200,8 +198,8 @@ describe('votes', () => {
     const drawing = await drawWith(
       { votes },
       { type: 'board' },
-      at('a', 'note', 0, 0, { content: 'Holz' }),
-      at('b', 'note', 100, 0, { content: 'Leim' }),
+      at('a', 'note', [0, 0], { content: 'Holz' }),
+      at('b', 'note', [100, 0], { content: 'Leim' }),
     );
 
     expect(idsOf(drawing)).toEqual(['a', 'b', 'a-votes']);
@@ -216,8 +214,8 @@ describe('votes', () => {
     const drawing = await drawWith(
       { votes },
       { type: 'board' },
-      at('a', 'note', 0, 0, { content: 'Holz' }),
-      at('b', 'note', 300, 0, { content: 'Leim' }),
+      at('a', 'note', [0, 0], { content: 'Holz' }),
+      at('b', 'note', [300, 0], { content: 'Leim' }),
     );
 
     expect(drawing?.reading.map(({ object, alternative }) => [object, alternative?.text])).toEqual([
@@ -231,8 +229,8 @@ describe('votes', () => {
     const drawing = await drawWith(
       { votes },
       { type: 'selection', objects: ['b'] },
-      at('a', 'note', 0, 0),
-      at('b', 'note', 300, 0),
+      at('a', 'note', [0, 0]),
+      at('b', 'note', [300, 0]),
     );
 
     expect(idsOf(drawing)).toEqual(['b']);

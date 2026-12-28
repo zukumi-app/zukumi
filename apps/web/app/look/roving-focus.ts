@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, onUpdated, type Ref } from 'vue';
+import { onBeforeUnmount, onMounted, onUpdated, watch, type Ref } from 'vue';
 import { bringIntoSight } from './bring-into-sight';
 
 const stops = 'button:not(:disabled), a[href], [role="combobox"]';
@@ -16,9 +16,9 @@ export function useRovingFocus(
   onKeydown: (event: KeyboardEvent) => void;
   onFocusin: (event: FocusEvent) => void;
 } {
-  const controls = () => [...(root.value?.querySelectorAll<HTMLElement>(stops) ?? [])];
+  const controls = (): HTMLElement[] => controlsIn(root.value);
   // A narrow page leaves out some controls, which then cannot take the focus.
-  const items = () => controls().filter((control) => control.checkVisibility());
+  const items = (): HTMLElement[] => controls().filter((control) => control.checkVisibility());
 
   let stop: Element | undefined;
 
@@ -29,23 +29,11 @@ export function useRovingFocus(
 
   function refresh(): void {
     const all = items();
-    const known = [document.activeElement, stop];
-    makeStop(
-      known.map((candidate) => all.find((item) => item === candidate)).find(Boolean) ??
-        (start === undefined ? undefined : all.find((item) => item.matches(start))) ??
-        all[0],
-    );
+    const known = firstOf([document.activeElement, stop], all);
+    makeStop(known ?? all.find((item) => start !== undefined && item.matches(start)) ?? all[0]);
   }
 
-  const observer = new ResizeObserver(refresh);
-  onMounted(() => {
-    refresh();
-    if (root.value !== null) observer.observe(root.value);
-  });
-  onUpdated(refresh);
-  onBeforeUnmount(() => {
-    observer.disconnect();
-  });
+  useRefresh(root, refresh);
 
   return {
     onFocusin: ({ target }) => {
@@ -64,6 +52,40 @@ export function useRovingFocus(
       all[next]?.focus();
     },
   };
+}
+
+/** Looks again whenever the toolbar may show other controls. */
+function useRefresh(root: Readonly<Ref<HTMLElement | null>>, refresh: () => void): void {
+  const observer = new ResizeObserver(refresh);
+  // Whoever uses it may want to focus the stop as soon as it is mounted.
+  onMounted(refresh);
+  // In a dialog, the toolbar appears after the component that uses it.
+  watch(
+    root,
+    (shown) => {
+      refresh();
+      if (shown !== null) observer.observe(shown);
+    },
+    { flush: 'post' },
+  );
+  onUpdated(refresh);
+  onBeforeUnmount(() => {
+    observer.disconnect();
+  });
+}
+
+function controlsIn(root: HTMLElement | null): HTMLElement[] {
+  return [...(root?.querySelectorAll<HTMLElement>(stops) ?? [])];
+}
+
+/** The first of the elements that is among the items. */
+function firstOf(
+  elements: readonly (Element | null | undefined)[],
+  items: readonly HTMLElement[],
+): HTMLElement | undefined {
+  return elements
+    .map((element) => items.find((item) => item === element))
+    .find((item) => item !== undefined);
 }
 
 export function nextIndex(key: string, index: number, count: number, columns = 1): number | null {

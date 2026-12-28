@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import DialogFrame from '~/look/DialogFrame.vue';
 import type { BoardObject, Id, Point, Rect } from '@zukumi/model';
-import { shortText } from '~/announce/describe-change';
+import { shortTextOr } from '~/announce/describe-change';
 import type { Frame } from '~/frames/frame-order';
 import { besideOffset, sides, unionOf, type Side } from './move';
 import { positionOf, positionOffset } from './position';
@@ -27,7 +27,7 @@ const isPossible = { frame: frames.length > 0, object: others.length > 0, positi
 const goal = shallowRef<(typeof goals)[number]>(others.length > 0 ? 'object' : 'position');
 const frame = shallowRef<Id | undefined>(frames[0]?.id);
 const frameItems = computed(() =>
-  frames.map((each) => ({ value: each.id, label: shortText(each) || text('frames.untitled') })),
+  frames.map((each) => ({ value: each.id, label: shortTextOr(each, text('frames.untitled')) })),
 );
 const goalItems = computed(() =>
   goals.map((value) => ({
@@ -44,7 +44,7 @@ const targetItems = computed(() =>
     value: object.id,
     label: text('move.object', {
       kind: text(`kind.${object.kind}`),
-      text: shortText(object) || text('board.describe.empty'),
+      text: shortTextOr(object, text('board.describe.empty')),
     }),
   })),
 );
@@ -81,16 +81,22 @@ function confirm(): void {
         :items="goalItems"
       />
       <UFormField v-if="goal === 'frame'" :label="text('kind.frame')">
-        <USelect v-model="frame" :items="frameItems" class="w-full" />
+        <USelect
+          v-bind="frame === undefined ? {} : { modelValue: frame }"
+          :items="frameItems"
+          class="w-full"
+          @update:model-value="frame = $event"
+        />
       </UFormField>
       <template v-else-if="goal === 'object'">
         <UFormField :label="text('move.target')">
           <USelectMenu
-            v-model="target"
+            v-bind="target === undefined ? {} : { modelValue: target }"
             value-key="value"
             :items="targetItems"
             :search-input="{ placeholder: text('move.search') }"
             class="w-full"
+            @update:model-value="target = $event"
           />
         </UFormField>
         <UFormField :label="text('move.side')">

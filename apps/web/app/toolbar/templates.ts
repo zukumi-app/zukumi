@@ -1,5 +1,6 @@
 import type { ObjectTemplate } from '@zukumi/engine';
-import { kinds, shapeStartSize, type Preferences } from '@zukumi/model';
+import { kinds, shapeStartSize, without } from '@zukumi/model';
+import type { Preferences } from '@zukumi/model/service';
 
 export type ToolDefaults = Preferences['toolDefaults'];
 
@@ -24,7 +25,7 @@ export interface Templates {
 /** What each tool creates: the last choices of the person on top of the usual values. */
 export function templatesFrom(defaults: ToolDefaults): Templates {
   const { note, text, shape, connector, frame, stroke, card, table } = defaults;
-  const { author: _author, ...noteDefaults } = kinds.note.defaults();
+  const noteDefaults = without(kinds.note.defaults(), 'author');
   return {
     note: { kind: 'note', props: { ...noteDefaults, ...note } },
     text: { kind: 'text', props: { ...kinds.text.defaults(), ...text } },

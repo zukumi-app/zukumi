@@ -1,23 +1,17 @@
-import {
-  importedAuthor,
-  noteAuthorOf,
-  type AuthorDisplay,
-  type BoardObject,
-  type Id,
-  type PersonRef,
-} from '@zukumi/model';
+import { importedAuthor, noteAuthorOf, type BoardObject, type Id } from '@zukumi/model';
+import type { AuthorDisplay, PersonRef } from '@zukumi/model/service';
 import { computed, shallowRef, type ComputedRef } from 'vue';
 
 export interface AuthorSource {
   /** What the board has chosen for everybody. */
-  display(): AuthorDisplay;
+  display: () => AuthorDisplay;
   /** Only what everybody sees. Drafts and hidden notes never show an author. */
-  shared(id: Id): BoardObject | undefined;
-  load(): Promise<readonly PersonRef[]>;
-  nameOf(person: PersonRef): string;
+  shared: (id: Id) => BoardObject | undefined;
+  load: () => Promise<readonly PersonRef[]>;
+  nameOf: (person: PersonRef) => string;
   /** What stands at notes from a file, which nobody here has written. */
-  imported(): string;
-  failed(error: unknown): void;
+  imported: () => string;
+  failed: (error: unknown) => void;
 }
 
 /** Names of the people who have created the notes of a board. */

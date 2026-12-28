@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import type { DemoPerson, PreferencesPatch } from '@zukumi/model';
+import type { DemoPerson, PreferencesPatch } from '@zukumi/model/service';
 import { loadDemoPersons, signInAs } from '~/api/routes';
+import { partOfDay } from '~/format/time';
 import AppSign from '~/look/AppSign.vue';
+import AppMascot from '~/look/AppMascot.vue';
 import PersonFigure from '~/people/PersonFigure.vue';
 import LanguageSelect from '~/session/LanguageSelect.vue';
 import SchemeSelect from '~/session/SchemeSelect.vue';
@@ -12,12 +14,14 @@ definePageMeta({ isPublic: true, areas: ['signIn'] });
 
 const route = useRoute();
 const text = useText();
+const part = partOfDay(new Date().getHours());
 const problemText = useProblemText();
 const preferences = usePreferences();
 
 const persons = shallowRef<DemoPerson[]>([]);
 const problem = shallowRef<unknown>(null);
-const isBusy = shallowRef(false);
+/** Until the first page is there. */
+const chosen = shallowRef<DemoPerson | null>(null);
 
 async function load(): Promise<void> {
   problem.value = null;
@@ -28,18 +32,21 @@ async function load(): Promise<void> {
   }
 }
 
-async function signIn({ key }: DemoPerson): Promise<void> {
-  if (isBusy.value) return;
-  isBusy.value = true;
+async function signIn(person: DemoPerson): Promise<void> {
+  if (chosen.value !== null) return;
+  chosen.value = person;
   problem.value = null;
   try {
-    const target = await signInAs({ person: key, returnTo: internalPath(route.query.returnTo) });
+    const target = await signInAs({
+      person: person.key,
+      returnTo: internalPath(route.query['returnTo']),
+    });
     forgetSession();
     await navigateTo(internalPath(target));
   } catch (error) {
     problem.value = error;
   } finally {
-    isBusy.value = false;
+    chosen.value = null;
   }
 }
 
@@ -55,7 +62,10 @@ useHead({ title: () => text('signIn.title') });
   <main class="mx-auto flex min-h-dvh max-w-4xl flex-col justify-center gap-10 px-4 py-10 md:px-10">
     <header class="flex flex-col gap-3">
       <AppSign />
-      <h1 class="text-display">{{ text('signIn.title') }}</h1>
+      <div class="flex flex-wrap items-center gap-4">
+        <AppMascot v-if="!problem || persons.length > 0" :pose="part" class="size-16" />
+        <h1 class="min-w-0 text-display">{{ text('signIn.title') }}</h1>
+      </div>
       <p class="max-w-[70ch] text-ink-soft">{{ text('signIn.intro') }}</p>
     </header>
 
@@ -75,7 +85,7 @@ useHead({ title: () => text('signIn.title') });
         <button
           type="button"
           class="person flex h-full w-full items-end gap-4 rounded-note bg-raised px-4 pt-4 text-start"
-          :disabled="isBusy"
+          :disabled="chosen !== null"
           @click="signIn(person)"
         >
           <PersonFigure :id="person.id" :color="person.color" class="h-24" />
@@ -83,12 +93,18 @@ useHead({ title: () => text('signIn.title') });
             <span class="text-title">{{ person.name }}</span>
             <span class="text-small">{{ text(`signIn.persona.${person.persona}.role`) }}</span>
             <span class="mt-1 text-small text-ink-soft">
-              {{ text(`signIn.persona.${person.persona}.hint`) }}
+              {{
+                chosen === person
+                  ? text('signIn.signingIn')
+                  : text(`signIn.persona.${person.persona}.hint`)
+              }}
             </span>
           </span>
         </button>
       </li>
     </ul>
+
+    <p role="status" class="sr-only">{{ chosen === null ? '' : text('signIn.signingIn') }}</p>
 
     <footer class="flex flex-wrap items-end gap-x-6 gap-y-4">
       <p class="min-w-60 flex-1 text-small text-ink-soft">

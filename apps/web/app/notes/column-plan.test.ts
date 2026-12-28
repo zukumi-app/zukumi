@@ -1,11 +1,24 @@
-import { kinds, type BoardObject, type DocumentView, type Id } from '@zukumi/model';
+import {
+  kinds,
+  type BoardObject,
+  type CreateOperation,
+  type DocumentView,
+  type Id,
+} from '@zukumi/model';
 import { expect, it } from 'vitest';
-import { boardObject } from '../board/test-support';
 import { newId } from '../connection/test-support';
 import { columnPlan, columnsSize, previewOf, type Note } from './column-plan';
+import { objectOf } from './test-support';
 
-function note(change: Record<string, unknown> = {}): Note {
-  return boardObject('note', { ...kinds.note.defaults(), ...change }, { id: newId() }) as Note;
+function note(change: Partial<Note['props']> = {}): Note {
+  return objectOf('note', { ...kinds.note.defaults(), ...change }, { id: newId() });
+}
+
+type FrameCreation = Extract<CreateOperation, { kind: 'frame' }>;
+
+function framePropsOf(operation: CreateOperation | undefined): FrameCreation['props'] {
+  if (operation?.kind !== 'frame') throw new Error('This creates no frame.');
+  return operation.props;
 }
 
 function viewOf(...objects: BoardObject[]): DocumentView {
@@ -38,9 +51,7 @@ it('with frames next to each other should let none of them overlap', () => {
 
   const { frames } = plan([notes, [note()]], viewOf(...notes));
 
-  const [left, right] = frames.map(
-    ({ operation }) => operation.props as unknown as { x: number; width: number },
-  );
+  const [left, right] = frames.map(({ operation }) => framePropsOf(operation));
   expect((left?.x ?? 0) + (left?.width ?? 0)).toBeLessThan(right?.x ?? 0);
 });
 
@@ -49,11 +60,8 @@ it('with many notes should keep all of them inside the frame and apart from each
 
   const { frames, moves } = plan([notes], viewOf(...notes));
 
-  const frame = frames[0]?.operation.props as unknown as Record<
-    'x' | 'y' | 'width' | 'height',
-    number
-  >;
-  const { width, height } = kinds.note.size(notes[0]?.props as Note['props']);
+  const frame = framePropsOf(frames[0]?.operation);
+  const { width, height } = kinds.note.size(note({ scale: 1.4 }).props);
   const places = moves.map(({ props }) => ({ x: Number(props.x), y: Number(props.y) }));
   expect(new Set(places.map(({ x, y }) => `${String(x)}/${String(y)}`)).size).toBe(14);
   for (const { x, y } of places) {
@@ -73,16 +81,13 @@ it('with the size of all columns should cover exactly what the plan needs', () =
   const size = columnsSize(columns);
 
   const { frames } = columnPlan(columns, corner, { view: viewOf(), newId });
-  const last = frames.at(-1)?.operation.props as unknown as Record<
-    'x' | 'y' | 'width' | 'height',
-    number
-  >;
+  const last = framePropsOf(frames.at(-1)?.operation);
   expect(last.x + last.width).toBe(corner.x + size.width);
   expect(last.y + last.height).toBe(corner.y + size.height);
 });
 
 it('with objects on the board should put the frames below them and last in the list', () => {
-  const existing = boardObject(
+  const existing = objectOf(
     'frame',
     { ...kinds.frame.defaults(), order: 'V00000' },
     { id: newId() },
@@ -91,10 +96,8 @@ it('with objects on the board should put the frames below them and last in the l
 
   const { frames } = plan([[own], [own]], viewOf(existing, own));
 
-  const [first, second] = frames.map(
-    ({ operation }) => operation.props as unknown as { order: string; position: string },
-  );
-  const { position } = existing.props as unknown as { position: string };
+  const [first, second] = frames.map(({ operation }) => framePropsOf(operation));
+  const { position } = existing.props;
   expect((first?.order ?? '') < 'V00000').toBe(true);
   expect((first?.position ?? '') > position).toBe(true);
   expect((second?.position ?? '') > (first?.position ?? '')).toBe(true);

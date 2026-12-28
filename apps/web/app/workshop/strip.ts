@@ -1,4 +1,5 @@
-import { limits, phaseOf, type WorkshopState } from '@zukumi/model';
+import { limits } from '@zukumi/model';
+import { phaseOf, type WorkshopState } from '@zukumi/model/service';
 import { currentTime, type CurrentTime } from './current-time';
 
 /** Working openly needs no word of its own. */

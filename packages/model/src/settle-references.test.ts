@@ -1,15 +1,25 @@
 import { expect, it } from 'vitest';
 import { applyEntry } from './apply.ts';
-import { type Id } from './base.ts';
-import { type ConnectorEnd } from './kinds/connector.ts';
+import type { Id } from './base.ts';
+import type { ConnectorEnd } from './kinds/connector.ts';
 import { limits } from './limits.ts';
 import { withProps } from './object-changes.ts';
-import { type BoardObject } from './objects.ts';
-import { type Operation } from './operations.ts';
+import type { BoardObject } from './objects.ts';
+import type { Operation, SentOperation } from './operations.ts';
 import { acceptedBy, applyTo } from './test-support/applying.ts';
-import { boardState, noteObject, objectOf, testId } from './test-support/factories.ts';
+import {
+  boardState,
+  createOperationOf,
+  noteObject,
+  objectOf,
+  testId,
+} from './test-support/factories.ts';
 
-const [outer, inner, note, line, missing] = [1, 2, 3, 4, 5].map(testId) as [Id, Id, Id, Id, Id];
+const outer = testId(1);
+const inner = testId(2);
+const note = testId(3);
+const line = testId(4);
+const missing = testId(5);
 
 function frame(id: Id, parent: Id | null = null): BoardObject {
   return objectOf('frame', id, { parent });
@@ -89,7 +99,7 @@ it('OBJ-05: with a frame deleted by someone else meanwhile should apply everythi
 it.each([
   ['a note as holder', note],
   ['a connector as holder', line],
-])('with %s should reject the transaction', (_, holder) => {
+])('with %s should reject the transaction', (_case, holder) => {
   const objects = [noteObject(note), noteObject(inner), connector(to(null), to(null))];
 
   expect(applyTo(objects, [putInto(inner, holder)]).result).toMatchObject({
@@ -124,7 +134,7 @@ it('OBJ-05 AK3: with a frame as its own holder should overrule it', () => {
 it.each([
   ['outer first', [putInto(outer, inner), putInto(inner, null)]],
   ['inner first', [putInto(inner, null), putInto(outer, inner)]],
-])('OBJ-05 AK3: with two frames swapped in one step, %s, should swap them', (_, operations) => {
+])('OBJ-05 AK3: with two frames swapped in one step, %s, should swap them', (_case, operations) => {
   const { state, result } = acceptedBy([frame(outer), frame(inner, outer)], operations);
 
   expect(result.overruled).toEqual([]);
@@ -133,8 +143,8 @@ it.each([
 });
 
 it('OBJ-05 AK3: with a forged circle of new frames should break it', () => {
-  const create = (object: Id, parent: Id): Operation =>
-    ({ op: 'create', object, kind: 'frame', props: frame(object, parent).props }) as Operation;
+  const create = (object: Id, parent: Id): SentOperation =>
+    createOperationOf(object, 'frame', frame(object, parent).props);
 
   const { state } = acceptedBy([], [create(outer, inner), create(inner, outer)]);
 

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { notificationPageSchema, type Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { notificationPageSchema } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { InvitationLimit } from '../src/requests/invitation-limit.ts';
@@ -98,7 +99,10 @@ it('ZUG-05 AK1: with many unknown addresses at the same moment should answer abo
     Array.from({ length: 2 * mostNotFound }, (_, count) => invite(unknown(count))),
   );
 
-  expect(statuses.toSorted()).toEqual([...times(mostNotFound, 400), ...times(mostNotFound, 429)]);
+  expect(statuses.toSorted((a, b) => a - b)).toEqual([
+    ...times(mostNotFound, 400),
+    ...times(mostNotFound, 429),
+  ]);
 });
 
 it('ZUG-05 AK1: with the same person invited again and again should stop after 100', async () => {

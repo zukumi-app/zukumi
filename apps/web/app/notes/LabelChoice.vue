@@ -28,7 +28,7 @@ const isFull = shallowRef(false);
 const present = computed(() => sharedLabels(notes));
 /** Depends on the notes, because they change with every label that is added. */
 const known = computed(() => {
-  void notes;
+  toValue(() => notes);
   return labelsOnBoard(view);
 });
 const suggestions = computed(() =>
@@ -92,8 +92,8 @@ function add(label: string): void {
 <style scoped>
 .label {
   align-items: center;
-  background: var(--sr-color-hover);
-  border-radius: var(--sr-rounded-sm);
+  background: var(--zk-color-hover);
+  border-radius: var(--zk-rounded-sm);
   display: flex;
   max-inline-size: 100%;
   padding-inline-start: 10px;

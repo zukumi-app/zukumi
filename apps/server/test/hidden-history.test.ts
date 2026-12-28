@@ -1,21 +1,19 @@
 import { randomUUID } from 'node:crypto';
+import { kinds, type BoardObject, type Id, type Operation } from '@zukumi/model';
 import {
   boardVersionSchema,
   deletedPageSchema,
-  kinds,
   versionContentsSchema,
-  type BoardObject,
   type BoardVersion,
-  type Id,
-  type Operation,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Documents } from '../src/document/documents.ts';
 import { newNote, newText, transaction } from './support/changes.ts';
-import type { Client } from './support/client.ts';
+import { idIn, type Client } from './support/client.ts';
+import { uploadPicture } from './support/pictures.ts';
 import { accountOf, startServer, type TestServer } from './support/server.ts';
 
-const secret = 'Zwirbelkranz';
+const hiddenText = 'Zwirbelkranz';
 /** Until everybody may see again what somebody has shown. */
 const showingDelayMs = 1_000;
 let server: TestServer;
@@ -50,8 +48,13 @@ async function keep(board: Id): Promise<BoardVersion> {
   return boardVersionSchema.parse(body);
 }
 
-async function ask(board: Id, frame: Id, action: 'hide' | 'show'): Promise<void> {
-  const path = `/api/boards/${board}/frames/${frame}/${action}`;
+async function ask(
+  board: Id,
+  id: Id,
+  action: 'hide' | 'show',
+  what: 'frames' | 'objects' = 'frames',
+): Promise<void> {
+  const path = `/api/boards/${board}/${what}/${id}/${action}`;
   const { status } = await jonas.request('POST', path);
   if (status !== 204) throw new Error(`The server refused to ${action} the contents`);
 }
@@ -89,9 +92,9 @@ async function prepare() {
       props: { ...kinds.frame.defaults(), ...place },
     },
     newNote(inside, { x: 50, y: 50, parent: frame, order: 'V00002' }),
-    newText(inside, secret),
+    newText(inside, hiddenText),
     newNote(deleted, { x: 400, y: 50, parent: frame, order: 'V00003' }),
-    newText(deleted, secret),
+    newText(deleted, hiddenText),
     newNote(outside, { x: 5_000, order: 'V00004' }),
     newText(outside, 'For everybody'),
   );
@@ -113,7 +116,7 @@ it('WRK-13 AK2: with a version from before should show nobody what is hidden now
 
   expect(before.objects).toHaveLength(4);
   expect(seen.map(({ objects }) => idsOf(objects))).toEqual([[outside], [outside]]);
-  expect(JSON.stringify(seen)).not.toContain(secret);
+  expect(JSON.stringify(seen)).not.toContain(hiddenText);
 });
 
 it('WRK-13 AK2: with a version from before opened as a new board should leave out what is hidden', async () => {
@@ -125,10 +128,10 @@ it('WRK-13 AK2: with a version from before opened as a new board should leave ou
     body: { name: 'As it was', withVoteResults: false, version },
   });
 
-  const objects = await objectsOn((body as { id: Id }).id);
+  const objects = await objectsOn(idIn({ body }));
   expect(status).toBe(201);
   expect(objects.map(({ kind }) => kind)).toEqual(['note']);
-  expect(JSON.stringify(objects)).not.toContain(secret);
+  expect(JSON.stringify(objects)).not.toContain(hiddenText);
 });
 
 it('WRK-13 AK2: with something deleted from a frame before it was hidden should no longer list it', async () => {
@@ -160,7 +163,7 @@ it.each([
       board,
       create,
       newNote(note, { x: 150, y: 150, parent: holder, order: 'V00006' }),
-      newText(note, secret),
+      newText(note, hiddenText),
     );
     const gone: Operation[] = [note, holder].map((object) => ({ op: 'delete', object }));
     for (const step of isTogether ? [gone] : gone.map((each) => [each])) {
@@ -186,7 +189,7 @@ it('WRK-13 AK4: with a version brought back should leave a hidden frame and its 
   server.advanceTime(showingDelayMs);
   expect(status).toBeLessThan(300);
   expect(idsOf(during).toSorted()).toEqual([frame, outside].toSorted());
-  expect(JSON.stringify(during)).not.toContain(secret);
+  expect(JSON.stringify(during)).not.toContain(hiddenText);
   expect(idsOf(await objectsOn(board)).toSorted()).toEqual([frame, inside, outside].toSorted());
 });
 
@@ -203,4 +206,59 @@ it('WRK-13 AK5: with a version from the time in between should not hide the fram
   const objects = await objectsOn(board);
   expect(status).toBeLessThan(300);
   expect(objects.find(({ id }) => id === frame)?.props).toMatchObject({ isVeiled: false });
+});
+function newImage(object: Id, media: Id): Operation {
+  const props = { ...kinds.image.defaults(), x: 0, y: 0, order: 'V00001', media };
+  return { op: 'create', object, kind: 'image', props };
+}
+
+interface HiddenPicture {
+  readonly board: Id;
+  readonly media: Id;
+  /** Shows the picture in the version and is deleted now. */
+  readonly image: Id;
+  /** Shows the same picture and is hidden now. */
+  readonly duplicate: Id;
+  readonly note: Id;
+  readonly version: Id;
+}
+
+/** The version shows a picture that now belongs to nothing but a hidden object. */
+async function prepareHiddenPicture(): Promise<HiddenPicture> {
+  const board = await aylin.createBoard();
+  await aylin.share(board, accountOf('jonas'), 'edit');
+  const media = await uploadPicture(aylin, board);
+  const [image, duplicate, note] = [randomUUID(), randomUUID(), randomUUID()];
+  await work(board, newImage(image, media), newNote(note, { x: 5_000 }));
+  const { id: version } = await keep(board);
+  await work(board, newImage(duplicate, media));
+  await work(board, { op: 'delete', object: image }, { op: 'delete', object: note });
+  await ask(board, duplicate, 'hide', 'objects');
+  return { board, media, image, duplicate, note, version };
+}
+
+it('WRK-13 AK2: with a version that shows a picture hidden since should leave out its object', async () => {
+  const { board, note, version } = await prepareHiddenPicture();
+
+  const { objects } = await contentsOf(aylin, board, version);
+
+  expect(idsOf(objects)).toEqual([note]);
+});
+
+it('WRK-13 AK2: with such a version brought back should show no empty picture, but bring it once it is shown again', async () => {
+  const { board, media, image, duplicate, note, version } = await prepareHiddenPicture();
+
+  const first = await restore(board, version);
+
+  const during = idsOf(await objectsOn(board));
+  await ask(board, duplicate, 'show', 'objects');
+  server.advanceTime(showingDelayMs);
+  const second = await restore(board, version);
+  const seen = await fetch(new URL(`/api/boards/${board}/media/${media}`, aylin.url), {
+    headers: { cookie: aylin.cookie },
+  });
+  expect([first, second].every((status) => status < 300)).toBe(true);
+  expect(during).toEqual([note]);
+  expect(idsOf(await objectsOn(board)).toSorted()).toEqual([image, note].toSorted());
+  expect(seen.status).toBe(200);
 });

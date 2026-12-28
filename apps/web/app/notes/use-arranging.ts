@@ -6,20 +6,24 @@ import type { Note, TitledColumn } from './column-plan';
 export type ArrangeMode = 'sort' | 'deal';
 
 export interface ArrangeSurroundings {
-  board(): (ArrangingBoard & BoundsOfObjects) | null;
+  board: () => Board | null;
   readonly movable: Readonly<Ref<readonly BoardObject[]>>;
-  mayEdit(): boolean;
+  mayEdit: () => boolean;
 }
 
+export type Board = ArrangingBoard & BoundsOfObjects;
+
 interface BoundsOfObjects {
-  readonly engine: { bounds(id: Id): Rect | null; focus(): void };
+  readonly engine: { bounds: (id: Id) => Rect | null; focus: () => void };
 }
 
 const loadTools = () => import('./arranging-tools');
-type Tools = Awaited<ReturnType<typeof loadTools>>;
+interface Ready {
+  readonly tools: Awaited<ReturnType<typeof loadTools>>;
+  readonly arranging: Arranging;
+}
 
-/** Puts several notes in order or deals them, always with a preview first. */
-export function useArranging({ board, movable, mayEdit }: ArrangeSurroundings): {
+interface ArrangingPanel {
   mode: Readonly<ShallowRef<ArrangeMode | null>>;
   /** The notes the open panel is about. Later changes of the selection do not matter to it. */
   notes: Readonly<ShallowRef<readonly Note[]>>;
@@ -29,20 +33,23 @@ export function useArranging({ board, movable, mayEdit }: ArrangeSurroundings): 
   showDeal: (dealt: ReadonlyMap<ObjectOf<'frame'>, readonly Id[]>) => void;
   confirm: () => Promise<void>;
   close: () => void;
-} {
+}
+
+/** Puts several notes in order or deals them, always with a preview first. */
+export function useArranging({ board, movable, mayEdit }: ArrangeSurroundings): ArrangingPanel {
   const mode = shallowRef<ArrangeMode | null>(null);
   const notes = shallowRef<readonly Note[]>([]);
-  let opened: { readonly tools: Tools; readonly arranging: Arranging } | null = null;
+  let opened: Ready | null = null;
   const selected = computed(() => movable.value.filter(isNote));
 
-  async function open(): Promise<NonNullable<typeof opened>> {
+  async function open(): Promise<Ready> {
     const tools = await loadTools();
     opened ??= { tools, arranging: new tools.Arranging(board) };
     return opened;
   }
 
   /** The panel may have been closed while the tools were loading. */
-  function show(plan: (open: NonNullable<typeof opened>) => void): void {
+  function show(plan: (ready: Ready) => void): void {
     void open().then((ready) => {
       if (mode.value !== null) plan(ready);
     });
@@ -62,34 +69,13 @@ export function useArranging({ board, movable, mayEdit }: ArrangeSurroundings): 
       mode.value = chosen;
     },
     showColumns: (columns) => {
-      show(({ arranging, tools: { columnPlan, columnsSize } }) => {
-        const view = board()?.session?.view;
-        if (view === undefined || columns.length === 0) {
-          arranging.preview(null);
-          return;
-        }
-        const corner = arranging.freePlace(columnsSize(columns));
-        arranging.preview(columnPlan(columns, corner, { view, newId: () => crypto.randomUUID() }));
+      show((ready) => {
+        ready.tools.previewColumns(ready.arranging, board(), columns);
       });
     },
     showDeal: (dealt) => {
-      show(({ arranging, tools: { filledFrames, framePlan } }) => {
-        const current = board();
-        const view = current?.session?.view;
-        if (current === null || view === undefined || dealt.size === 0) {
-          arranging.preview(null);
-          return;
-        }
-        const takenIn = (frame: Id, without: ReadonlySet<Id>): Rect[] =>
-          [...view.ids()].flatMap((id) => {
-            const isInside = view.get(id)?.props.parent === frame && !without.has(id);
-            return isInside ? (current.engine.bounds(id) ?? []) : [];
-          });
-        const noteOf = (id: Id): Note | undefined => {
-          const object = view.get(id);
-          return object !== undefined && isNote(object) ? object : undefined;
-        };
-        arranging.preview(framePlan(filledFrames(dealt, noteOf, takenIn)));
+      show((ready) => {
+        ready.tools.previewDeal(ready.arranging, board(), dealt);
       });
     },
     confirm: async () => {
@@ -105,6 +91,6 @@ export function useArranging({ board, movable, mayEdit }: ArrangeSurroundings): 
   };
 }
 
-function isNote(object: BoardObject): object is Note {
+export function isNote(object: BoardObject): object is Note {
   return object.kind === 'note';
 }

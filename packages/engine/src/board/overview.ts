@@ -1,5 +1,5 @@
 import type { Point, PresentPerson } from '@zukumi/model';
-import { Minimap } from '../minimap/minimap.ts';
+import { type MapCanvas, Minimap } from '../minimap/minimap.ts';
 import type { Palette } from '../render/palette.ts';
 import type { Scene } from '../scene/scene.ts';
 import type { Viewport } from './viewport.ts';
@@ -15,9 +15,8 @@ export class Overview {
   #drawn: readonly unknown[] = [];
 
   constructor(
-    canvas: HTMLCanvasElement,
-    scene: Scene,
-    viewport: Viewport,
+    canvas: MapCanvas,
+    { scene, viewport }: { readonly scene: Scene; readonly viewport: Viewport },
     { people, palette }: { people: readonly PresentPerson[]; palette: Palette },
     onLook: (center: Point) => void,
   ) {

@@ -84,6 +84,35 @@ if (needsServer) {
     await expect(card(page, 'Repair evening')).toHaveCount(0);
   });
 
+  test('BRD-06 AK3: with a template that takes long to save should let the person go on, and try again after a failure', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Slow template'));
+    await writeNotes(page, 'Bring tools');
+    await page.keyboard.press('Escape');
+    const { promise: isWanted, resolve: letFail } = Promise.withResolvers<undefined>();
+    await page.route('**/api/own-templates', async (route) => {
+      await isWanted;
+      await route.abort();
+    });
+    await (await inBoardMenu(page, 'Save as template', { within: 'Export and files' })).click();
+    const saving = page.getByRole('dialog', { name: 'Save as template' });
+    const name = `Evening ${crypto.randomUUID().slice(0, 8)}`;
+    await saving.getByRole('textbox', { name: 'Name' }).fill(name);
+
+    await saving.getByRole('button', { name: 'Save template' }).click();
+
+    await expect(saving).toHaveCount(0);
+    await expect(page.getByText(`Saving the template “${name}” …`)).toBeVisible();
+    letFail(undefined);
+    await expect(page.getByText('There is no connection to the server.')).toBeVisible();
+    await page.unroute('**/api/own-templates');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByText(`Template “${name}” saved.`)).toBeVisible();
+  });
+
   test('BRD-06 AK5: with somebody who may only edit should undo a template in one step', async ({
     signIn,
     baseURL,
@@ -152,6 +181,41 @@ if (needsServer) {
     await expect(page.getByText('Prepare a decision is on the board.')).toBeVisible();
     await expect(offer).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Insert a list' })).toHaveCount(0);
+  });
+
+  test('BRD-06 AK1: with a server that takes long should name the template that is being prepared', async ({
+    signIn,
+  }) => {
+    const page = await openPage(await signIn('mira'), '/');
+    const { promise: isWanted, resolve: letCome } = Promise.withResolvers<undefined>();
+    await page.route('**/api/boards', async (route) => {
+      if (route.request().method() === 'POST') await isWanted;
+      await route.continue();
+    });
+    await page.getByRole('button', { name: 'Start from a template' }).click();
+
+    await card(page, 'Prepare a decision').click();
+
+    await expect(dialog(page).getByText('Preparing “Prepare a decision” …')).toBeVisible();
+    letCome(undefined);
+    await expect(page).toHaveURL(/\/boards\//);
+  });
+
+  test('BRD-06: with the saved templates missing should still offer the built-in ones and load the others again', async ({
+    signIn,
+  }) => {
+    const page = await openPage(await signIn('mira'), '/');
+    await page.route('**/api/own-templates*', (route) => route.abort());
+    await page.getByRole('button', { name: 'Start from a template' }).click();
+    await expect(card(page, 'Prepare a decision')).toBeEnabled();
+    await expect(dialog(page).getByRole('alert')).toBeVisible();
+    await dialog(page).getByRole('button', { name: 'Saved' }).click();
+    await expect(dialog(page).getByText('Nobody has saved a template')).toHaveCount(0);
+    await page.unroute('**/api/own-templates*');
+
+    await dialog(page).getByRole('button', { name: 'Try again' }).click();
+
+    await expect(dialog(page).getByRole('alert')).toHaveCount(0);
   });
 
   test('BRD-06: with the menu of the toolbar should offer templates as well', async ({

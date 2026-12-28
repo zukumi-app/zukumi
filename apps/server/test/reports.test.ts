@@ -1,15 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import {
-  boardReportsSchema,
-  notificationPageSchema,
-  type Id,
-  type Operation,
-  type Preferences,
-} from '@zukumi/model';
+import type { Id, Operation } from '@zukumi/model';
+import { boardReportsSchema, meSchema, notificationPageSchema } from '@zukumi/model/service';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { PresentPeople } from '../src/bus/present-people.ts';
 import { newNote, newText, transaction } from './support/changes.ts';
-import type { Client } from './support/client.ts';
+import { idIn, type Client } from './support/client.ts';
 import { LiveConnection } from './support/live.ts';
 import { accountOf, startServer, type TestServer } from './support/server.ts';
 
@@ -175,11 +170,11 @@ it('ZUS-11 AK2: with several reports of one comment should list it once', async 
 it.each<[string, (board: Id, note: Id, about: { thread: Id; comment: Id }) => Promise<unknown>]>([
   [
     'the comment deleted',
-    (board, _note, { thread, comment }) =>
+    (...[board, , { thread, comment }]) =>
       aylin.request('DELETE', `/api/boards/${board}/comments/${thread}/${comment}`),
   ],
   ['its note deleted', (board, note) => change(board, { op: 'delete', object: note })],
-])('with %s should neither list its report nor take another one', async (_case, remove) => {
+])('with %s should neither list its report nor take another one', async (...[, remove]) => {
   const { board, note } = await boardWithNote();
   const about = await addComment(board, note);
   await reportComment(emil, board, about.thread, about.comment);
@@ -296,8 +291,8 @@ it('ZUS-11 AK4: with a moderator elsewhere should notify them later, without say
 
 it('ZUS-11 AK4: with the kind switched off should not notify the moderator', async () => {
   const { board, note } = await boardWithNote();
-  const { body } = await jonas.request('GET', '/api/me');
-  const { notifications } = (body as { preferences: Preferences }).preferences;
+  const { preferences } = await jonas.get('/api/me', meSchema);
+  const { notifications } = preferences;
   const choose = (reported: boolean) =>
     jonas.request('PATCH', '/api/me/preferences', {
       body: { notifications: { ...notifications, reported } },
@@ -345,7 +340,7 @@ it('ZUS-11 AK5: with something reported on the team board of its author should n
   const created = await aylin.request('POST', '/api/teams', {
     body: { name: 'Garden club', color: 'ocean', sign: 'leaf' },
   });
-  const team = (created.body as { id: Id }).id;
+  const team = idIn(created);
   for (const [person, role] of [
     ['jonas', 'member'],
     ['mira', 'admin'],
@@ -354,11 +349,11 @@ it('ZUS-11 AK5: with something reported on the team board of its author should n
       body: { role },
     });
   }
-  const { body } = await jonas.request('POST', '/api/boards', {
+  const begun = await jonas.request('POST', '/api/boards', {
     headers: { 'idempotency-key': randomUUID() },
     body: { name: 'Plans', language: 'en', place: { type: 'team', team, project: null } },
   });
-  const board = (body as { id: Id }).id;
+  const board = idIn(begun);
   await jonas.request('PUT', `/api/boards/${board}/workshop/facilitators`, {
     body: { mode: 'named', named: [accountOf('jonas')] },
   });
@@ -447,7 +442,7 @@ it.each([
     (board: Id) => mira.request('DELETE', `/api/boards/${board}/reports/${randomUUID()}`),
     403,
   ],
-])('with an attempt to %s should refuse it', async (_case, attempt, status) => {
+])('with an attempt to %s should refuse it', async (...[, attempt, status]) => {
   const { board } = await boardWithNote();
 
   const answer = await attempt(board);

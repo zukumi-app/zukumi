@@ -39,9 +39,19 @@ export const versionContentsSchema = z.object({
 });
 export type VersionContents = z.infer<typeof versionContentsSchema>;
 
+export const versionRestoreSchema = z
+  .strictObject({
+    /** Only if nobody has changed the board after this number. */
+    ifUnchangedSince: seqSchema.exactOptional(),
+  })
+  .nullish();
+export type VersionRestore = z.infer<typeof versionRestoreSchema>;
+
 export const restoredVersionSchema = z.object({
   /** The version to go back to. `null` if the board was the same already. */
   before: idSchema.nullable(),
+  /** Number of the board afterwards. Missing in answers of servers that cannot compare it yet. */
+  seq: seqSchema.exactOptional(),
 });
 export type RestoredVersion = z.infer<typeof restoredVersionSchema>;
 

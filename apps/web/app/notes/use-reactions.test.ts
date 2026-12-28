@@ -1,12 +1,12 @@
 import { ApiError } from '../api/request';
-import type { NoteReactions } from '@zukumi/model';
+import type { NoteReactions } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { loadReactions, react } from './routes';
 import { useReactions, withOwn } from './use-reactions';
 
 vi.mock('./routes');
 
-const failed = vi.fn();
+const failed = vi.fn<() => void>();
 const seen: NoteReactions = { object: 'note', counts: { heart: 2, idea: 1 }, own: 'heart' };
 
 beforeEach(() => {
@@ -26,7 +26,11 @@ it('NOT-08 AK2: with reactions should show their numbers and mark the own one', 
 });
 
 it('NOT-08 AK2: with another reaction should replace the own one at once', async () => {
-  vi.mocked(react).mockReturnValue(new Promise(() => undefined));
+  vi.mocked(react).mockReturnValue(
+    new Promise(() => {
+      // Never settles.
+    }),
+  );
   const { byNote, refresh, toggle } = useReactions('board', failed);
   await refresh();
 
@@ -75,11 +79,13 @@ it('with a note that is gone should show the numbers from before and say nothing
 it('NOT-08 AK2: with the choice changed on the way should send one after the other, but not hold up other notes', async () => {
   const first = Promise.withResolvers<NoteReactions>();
   vi.mocked(react).mockReturnValueOnce(first.promise);
-  vi.mocked(react).mockImplementation(async (_board, object, own) => ({
-    ...seen,
-    object,
-    own,
-  }));
+  vi.mocked(react).mockImplementation((_board, object, own) =>
+    Promise.resolve({
+      ...seen,
+      object,
+      own,
+    }),
+  );
   const { byNote, refresh, toggle } = useReactions('board', failed);
   await refresh();
   const sent = () => vi.mocked(react).mock.calls.map(([, note, emoji]) => [note, emoji]);

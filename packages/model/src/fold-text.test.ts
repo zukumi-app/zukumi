@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { foldText } from './fold-text.ts';
 
@@ -67,8 +67,8 @@ it('with an empty text should fold to an empty text', () => {
   expect(foldText('').folded).toBe('');
 });
 
-it('SPR-05 AK3: with any text should lead every position to the character it comes from', () => {
-  fc.assert(
+it('SPR-05 AK3: with any text should lead every position to the character it comes from', async () => {
+  await fc.assert(
     fc.property(text, (original) => {
       const { folded, originAt } = foldText(original);
       const origins = Array.from({ length: folded.length }, (_, index) => originAt(index));
@@ -82,8 +82,8 @@ it('SPR-05 AK3: with any text should lead every position to the character it com
   );
 });
 
-it('with any text should fold a folded text to itself', () => {
-  fc.assert(
+it('with any text should fold a folded text to itself', async () => {
+  await fc.assert(
     fc.property(text, (original) => {
       const { folded } = foldText(original);
       expect(foldText(folded).folded).toBe(folded);

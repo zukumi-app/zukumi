@@ -28,10 +28,14 @@ it.each([
 });
 
 it.each([
-  [4, 'evening'],
+  [4, 'night'],
   [5, 'morning'],
+  [10, 'morning'],
   [11, 'day'],
+  [17, 'day'],
   [18, 'evening'],
-])('with the hour %i should greet for the %s', (hour, part) => {
+  [21, 'evening'],
+  [22, 'night'],
+])('BRD-10 AK8: with the hour %i should name the %s', (hour, part) => {
   expect(partOfDay(hour)).toBe(part);
 });

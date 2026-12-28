@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PersonRef, Team, TeamLeaving } from '@zukumi/model';
+import type { PersonRef, Team, TeamLeaving } from '@zukumi/model/service';
 import { usePersonName } from '~/people/use-person-name';
 import { currentMe } from '~/session/session';
 import { loadLeaving, removeMember } from './routes';
@@ -97,6 +97,6 @@ load();
     <div v-else-if="problem">
       <UButton color="neutral" variant="outline" :label="text('common.retry')" @click="load" />
     </div>
-    <p v-else role="status" class="late">{{ text('teams.loading') }}</p>
+    <p v-else role="status" class="late text-ink-soft">{{ text('teams.loading') }}</p>
   </div>
 </template>

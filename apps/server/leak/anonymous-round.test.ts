@@ -94,7 +94,9 @@ it('WRK-05 AK2, AK3: with the round revealed should keep neither the old id nor 
 it('OBJ-15 AK3: with a note changed and converted by whoever wrote it, after Incognito, should not store who that was', async () => {
   await writeNote();
   const shownAt = await scene.reveal();
-  await new Promise((resolve) => setTimeout(resolve, shownAt - Date.now() + 100));
+  await new Promise((resolve) => {
+    setTimeout(resolve, shownAt - Date.now() + 100);
+  });
   const note = await scene.revealedNote();
   const off = `/api/boards/${scene.board}/rounds/${scene.round}/off`;
   const { status } = await scene.owner.request('POST', off);

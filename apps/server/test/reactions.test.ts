@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { keysOf, type Id, type Operation } from '@zukumi/model';
 import {
   boardReactionsSchema,
   clearedReactionsSchema,
@@ -6,9 +7,7 @@ import {
   noteReactionsSchema,
   reactingPeopleSchema,
   type BoardReactions,
-  type Id,
-  type Operation,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { newNote, transaction } from './support/changes.ts';
 import type { Client } from './support/client.ts';
@@ -172,7 +171,7 @@ it.each([{ locked: true }, { protected: true }])(
 it.each([
   ['a note with reactions', (note: Id) => [note]],
   ['nothing but texts', () => []],
-])('SVE-03 AK4: with a round running should refuse to clear %s', async (_case, chosen) => {
+])('SVE-03 AK4: with a round running should refuse to clear %s', async (...[, chosen]) => {
   const { board, note } = await boardWithNote();
   await react(mira, board, note);
   await beginRound(first, board);
@@ -280,7 +279,7 @@ it.each<[RequestName, { view: number; comment: number; edit: number }]>([
   expect(answers).toEqual(expected);
 });
 
-it.each(Object.keys(requests) as RequestName[])(
+it.each(keysOf(requests))(
   'ZUG-10 AK2: with the request "%s" and no access should answer as if there was no board',
   async (name) => {
     const board = await aylin.createBoard();

@@ -1,4 +1,5 @@
-import { zoomLimits, type Point, type Rect } from '@zukumi/model';
+import type { Point, Rect } from '@zukumi/model';
+import { zoomLimits } from '@zukumi/model/service';
 import { centerOf, clamp, type Size } from '../geometry.ts';
 
 /** Which part of the board is shown: the point in the middle, and CSS pixels per board unit. */

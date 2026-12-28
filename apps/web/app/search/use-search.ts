@@ -1,5 +1,5 @@
-import type { SearchResults } from '@zukumi/model';
-import { readonly, shallowRef, type Ref } from 'vue';
+import type { SearchResults } from '@zukumi/model/service';
+import { computed, shallowRef, type Ref, type ShallowRef } from 'vue';
 import { searchEverywhere } from './routes';
 
 /** The server allows a limited number of searches, so typing has to rest first. */
@@ -10,22 +10,32 @@ export interface SearchState {
   readonly results: Readonly<Ref<SearchResults | null>>;
   /** What the results belong to. */
   readonly searched: Readonly<Ref<string>>;
+  /** From the first character on, also while typing has to rest. */
   readonly isLoading: Readonly<Ref<boolean>>;
   readonly problem: Readonly<Ref<unknown>>;
   /** Waits until typing rests. */
-  type(text: string): void;
+  readonly type: (text: string) => void;
   /** Searches at once. */
-  search(text: string): Promise<void>;
-  loadMore(): Promise<void>;
-  stop(): void;
+  readonly search: (text: string) => Promise<void>;
+  readonly loadMore: () => Promise<void>;
+  readonly stop: () => void;
 }
 
-export function useSearch(): SearchState {
+/** What has been found, always for the latest text only. */
+interface Found {
+  readonly results: ShallowRef<SearchResults | null>;
+  readonly searched: ShallowRef<string>;
+  readonly isLoading: ShallowRef<boolean>;
+  readonly problem: ShallowRef<unknown>;
+  readonly load: (text: string, before: SearchResults | null) => Promise<void>;
+  readonly cancel: () => void;
+}
+
+function useFound(): Found {
   const results = shallowRef<SearchResults | null>(null);
   const searched = shallowRef('');
   const isLoading = shallowRef(false);
   const problem = shallowRef<unknown>(null);
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let latest = 0;
 
   async function load(text: string, before: SearchResults | null): Promise<void> {
@@ -49,28 +59,47 @@ export function useSearch(): SearchState {
     }
   }
 
-  function stop(): void {
-    clearTimeout(timer);
+  function cancel(): void {
     latest += 1;
     isLoading.value = false;
+  }
+
+  return { results, searched, isLoading, problem, load, cancel };
+}
+
+export function useSearch(): SearchState {
+  const { results, searched, isLoading, problem, load, cancel } = useFound();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function stop(): void {
+    clearTimeout(timer);
+    cancel();
   }
 
   async function search(text: string): Promise<void> {
     stop();
     const wanted = text.trim();
-    if (wanted !== '') return load(wanted, null);
+    if (wanted !== '') {
+      await load(wanted, null);
+      return;
+    }
     results.value = null;
     searched.value = '';
     problem.value = null;
   }
 
   return {
-    results: readonly(results) as Readonly<Ref<SearchResults | null>>,
-    searched: readonly(searched),
-    isLoading: readonly(isLoading),
-    problem: readonly(problem),
+    results: computed(() => results.value),
+    searched: computed(() => searched.value),
+    isLoading: computed(() => isLoading.value),
+    problem: computed(() => problem.value),
     type: (text) => {
       stop();
+      if (text.trim() === '') {
+        void search(text);
+        return;
+      }
+      isLoading.value = true;
       timer = setTimeout(() => void search(text), restMs);
     },
     search,

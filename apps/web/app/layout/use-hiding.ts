@@ -1,3 +1,4 @@
+import type { Rect } from '@zukumi/model';
 import { computed, onBeforeUnmount, shallowRef, watch, type ComputedRef } from 'vue';
 import { sideAt, type ToolbarSide } from './slots';
 
@@ -11,7 +12,7 @@ export function useHiding(options: {
   readonly hides: () => boolean;
   readonly isNeeded: () => boolean;
   readonly side: () => ToolbarSide;
-  readonly canvas: () => DOMRect | undefined;
+  readonly canvas: () => Rect | undefined;
 }): { isShown: ComputedRef<boolean>; hold: (isHeld: boolean) => void } {
   const isNear = shallowRef(false);
   const isHeld = shallowRef(false);
@@ -19,7 +20,7 @@ export function useHiding(options: {
   const isWanted = computed(() => options.isNeeded() || isNear.value || isHeld.value);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  function follow(event: PointerEvent): void {
+  function follow(event: Pick<PointerEvent, 'clientX' | 'clientY'>): void {
     const box = options.canvas();
     if (box === undefined || !options.hides()) return;
     const point = { x: event.clientX - box.x, y: event.clientY - box.y };

@@ -1,4 +1,4 @@
-import type { OwnTemplate, Template, TemplateKey } from '@zukumi/model';
+import type { OwnTemplate, Template, TemplateKey } from '@zukumi/model/service';
 import { findItems } from '../palette/find-items';
 
 /** Built in or saved from a board. */

@@ -1,4 +1,10 @@
-import type { BoardObject, Id, Seq, Withheld as StoredContents } from '@zukumi/model';
+import {
+  picturesIn,
+  type BoardObject,
+  type Id,
+  type Seq,
+  type Withheld as StoredContents,
+} from '@zukumi/model';
 import { sql, type Selectable } from 'kysely';
 import type { Database } from '../database/database.ts';
 import type { WithheldTables } from './tables.ts';
@@ -20,7 +26,7 @@ export interface NewPart extends StoredContents {
 export async function insertPart(
   transaction: Database,
   board: Id,
-  { id, type, hiddenBy, seq, objects, detached, secretPictures }: NewPart,
+  { id, type, hiddenBy, seq, objects, detached, secretPictures: pictures }: NewPart,
 ): Promise<void> {
   await transaction
     .insertInto('withheld_part')
@@ -31,7 +37,7 @@ export async function insertPart(
       hidden_by: hiddenBy,
       seq,
       detached: JSON.stringify(detached),
-      secret_pictures: [...secretPictures],
+      secret_pictures: [...pictures],
     })
     .execute();
   await sql`
@@ -182,6 +188,27 @@ export async function secretPictures(database: Database, board: Id): Promise<Set
     .where('board_id', '=', board)
     .execute();
   return new Set(rows.flatMap(({ pictures }) => pictures));
+}
+
+/** Those of the objects that show a picture only something hidden shows now. They would stay empty. */
+export async function emptyAmong(
+  database: Database,
+  board: Id,
+  objects: readonly BoardObject[],
+): Promise<Set<Id>> {
+  const secret = await secretPictures(database, board);
+  const empty = objects.filter((object) => picturesIn(object).some((id) => secret.has(id)));
+  return new Set(empty.map(({ id }) => id));
+}
+
+/** Everything hidden, and what of the objects would stay empty because of it. */
+export async function hiddenFor(
+  database: Database,
+  board: Id,
+  objects: readonly BoardObject[],
+): Promise<Set<Id>> {
+  const hidden = await hiddenIds(database, board);
+  return new Set([...hidden, ...(await emptyAmong(database, board, objects))]);
 }
 
 /** People who have hidden something that shows the picture. */

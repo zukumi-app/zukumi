@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
+import { boardViewSchema } from './http.ts';
 import {
   boardCreateSchema,
   boardPatchSchema,
   boardPreviewSchema,
-  boardViewSchema,
   boardVisitSchema,
   demoSignInSchema,
-} from './http.ts';
-import { accessChangeSchema } from './workspace.ts';
+} from './board-requests.ts';
+import { accessChangeSchema } from './workspace-management.ts';
 import { previewObjects } from './preview.ts';
 import { boardState, noteObject, testId } from './test-support/factories.ts';
 

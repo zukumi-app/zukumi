@@ -1,4 +1,5 @@
-import type { BoardHappening, Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import type { BoardHappening } from '@zukumi/model/service';
 import type { ColumnType } from 'kysely';
 
 /** A version is only named by its id, so that its name goes with it. */

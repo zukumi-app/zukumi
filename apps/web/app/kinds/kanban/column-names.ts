@@ -16,6 +16,6 @@ export function columnNames(
   return kanbanColumnsOf(props).map(({ id }, index) => {
     const title = texts[columnTitleField(id)]?.content;
     const name = title === undefined ? '' : plainText(title);
-    return { id, name: name || text('kanban.unnamed', { number: index + 1 }) };
+    return { id, name: name === '' ? text('kanban.unnamed', { number: index + 1 }) : name };
   });
 }

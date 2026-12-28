@@ -22,6 +22,7 @@ export { checkAt, type CheckHit } from './check-hit.ts';
 export { checkPaths, drawText, type TextSurface } from './draw.ts';
 export type { ListMarker } from './lists.ts';
 export {
+  containsItalic,
   hasItalic,
   plainParagraph,
   type StyledParagraph,

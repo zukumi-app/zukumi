@@ -98,7 +98,7 @@ it('ZUS-07 AK3: with several changes at once should end with the newest version'
   const there = await join(jonas);
 
   await Promise.all(
-    Array.from({ length: 10 }, (_, index) => reply(aylin, board, id, saying(String(index)))),
+    Array.from(Array(10).keys(), (index) => reply(aylin, board, id, saying(String(index)))),
   );
 
   const last = await there.next('threads', ({ threads }) => threads[0]?.comments.length === 11);

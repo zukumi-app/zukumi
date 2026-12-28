@@ -10,10 +10,12 @@ import {
   setUnread,
   watchUnread,
 } from '~/notifications/unread';
-import { isSignedIn } from '~/session/session';
+import { currentMe, isSignedIn } from '~/session/session';
 import { useLeftElsewhere } from '~/session/use-left-elsewhere';
 import { useSessionWarning } from '~/session/use-session-warning';
 import { closeMySpace, isMySpaceOpen } from '~/settings/my-space';
+import { lookOfPage } from '~/settings/page-look';
+import { useSettingsHint } from '~/settings/use-settings-hint';
 
 const withTexts = useAreaLoader();
 const { rarePart } = useLaterParts();
@@ -46,9 +48,10 @@ provideControlTexts();
 useExpiry();
 useLeftElsewhere();
 useSessionWarning();
+useSettingsHint();
 
 useHead({
-  htmlAttrs: { lang: locale },
+  htmlAttrs: { lang: locale, class: () => lookOfPage(currentMe.value?.preferences) },
   title: () => text('app.name'),
 });
 </script>

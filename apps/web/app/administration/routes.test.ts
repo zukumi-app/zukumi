@@ -1,4 +1,4 @@
-import type { Organization } from '@zukumi/model';
+import type { Organization } from '@zukumi/model/service';
 import { afterEach, expect, it, vi } from 'vitest';
 import { answerRequests } from '../workshop/test-support';
 import {
@@ -54,7 +54,7 @@ it.each([
   ],
 ] as const)(
   'VWC-03, VWC-04: with %s should ask for exactly that at the account',
-  async (_case, act, method, rest, body) => {
+  async (...[, act, method, rest, body]) => {
     const asked = answerRequests(null);
 
     await act();
@@ -94,7 +94,7 @@ it('VWC-02 AK1: with settings changed should name the version they are based on'
   const answer = await changeOrganization({ name: 'Halle' }, 3);
 
   expect(asked()).toMatchObject([{ method: 'PATCH', path: base, body: { name: 'Halle' } }]);
-  expect(asked()[0]?.headers['if-match']).toBe('"3"');
+  expect(new Headers(asked()[0]?.headers).get('if-match')).toBe('"3"');
   expect(answer).toMatchObject({ name: 'Halle', version: 4 });
 });
 
@@ -139,7 +139,9 @@ it('VWC-03: with more accounts than one page should show each page as it arrives
   );
   const seen: number[] = [];
 
-  const accounts = await loadAccounts((soFar) => seen.push(soFar.length));
+  const accounts = await loadAccounts((soFar) => {
+    seen.push(soFar.length);
+  });
 
   expect(asked().map((each) => each.path)).toEqual([
     `${base}/accounts`,
@@ -176,4 +178,13 @@ it('VWC-04 AK2: with the data of a person asked for should give the file as it i
 
   expect(asked()).toMatchObject([{ method: 'GET', path: `${path}/data` }]);
   expect(JSON.parse(await file.text())).toEqual({ format: 'zukumi-personal-data' });
+});
+
+it('VWC-03 AK3: with a role changed just before the page closes should still arrive', async () => {
+  const fetched = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetched);
+
+  await changeRole(account, 'admin');
+
+  expect(fetched.mock.lastCall?.[1]).toMatchObject({ keepalive: true });
 });

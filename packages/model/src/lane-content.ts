@@ -1,10 +1,16 @@
-import { type Id, type Point } from './base.ts';
-import { type DocumentView } from './client/index.ts';
-import { movedBy, outerRect, type MeasuredHeight } from './geometry/object-geometry.ts';
+import type { Id, Point } from './base.ts';
+import type { DocumentView } from './client/index.ts';
+import {
+  movedBy,
+  outerRect,
+  withPlace,
+  type MeasuredHeight,
+  type PlaceProps,
+} from './geometry/object-geometry.ts';
 import { toLength } from './kinds/definition.ts';
 import { lanesOf, type Lane, type LanesProps } from './kinds/lanes.ts';
 import { withContent } from './layers.ts';
-import { type BoardObject, type ObjectOf } from './objects.ts';
+import { changedObject, type BoardObject, type ObjectOf } from './objects.ts';
 
 type Lanes = ObjectOf<'lanes'>;
 
@@ -16,6 +22,14 @@ export const leastLaneLength = 240;
 export type LanesChange = Readonly<
   Partial<Pick<LanesProps, 'direction' | 'length'>> & Record<`lanes/${string}`, Lane | null>
 >;
+
+/** What changes for one object when lanes do: for the lanes themselves or for something in them. */
+export type LanesStep = LanesChange & PlaceProps;
+
+/** The object after its part of a change of lanes. */
+export function withLanesStep(object: BoardObject, step: LanesStep): BoardObject {
+  return object.kind === 'lanes' ? changedObject(object, step) : withPlace(object, step);
+}
 
 export interface LanePlace {
   readonly id: Id;
@@ -73,11 +87,11 @@ export function lanesChange(
   change: LanesChange,
   objects: DocumentView,
   height?: MeasuredHeight,
-): Map<Id, Readonly<Record<string, unknown>>> {
+): Map<Id, LanesStep> {
   const after = new Map(
     lanePlaces({ ...lanes.props, ...change }).map(({ id, start }) => [id, start]),
   );
-  const changes = new Map<Id, Readonly<Record<string, unknown>>>([[lanes.id, change]]);
+  const changes = new Map<Id, LanesStep>([[lanes.id, change]]);
   const content = contentByLane(lanes, objects, height);
   for (const { id, start } of lanePlaces(lanes.props)) {
     const by = (after.get(id) ?? start) - start;

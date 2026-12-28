@@ -33,7 +33,7 @@ export default defineConfig({
       testIgnore: '**/full-screen.spec.ts',
       use: {
         browserName: 'chromium',
-        launchOptions: { executablePath: browserPath(chromium, process.env.CHROMIUM_PATH) },
+        launchOptions: { executablePath: browserPath(chromium, process.env['CHROMIUM_PATH']) },
       },
     },
     {
@@ -42,7 +42,7 @@ export default defineConfig({
       testIgnore: onlyInChromium,
       use: {
         browserName: 'webkit',
-        launchOptions: { executablePath: browserPath(webkit, process.env.WEBKIT_PATH) },
+        launchOptions: { executablePath: browserPath(webkit, process.env['WEBKIT_PATH']) },
       },
     },
     {
@@ -52,7 +52,7 @@ export default defineConfig({
       use: {
         browserName: 'firefox',
         launchOptions: {
-          executablePath: browserPath(firefox, process.env.FIREFOX_PATH),
+          executablePath: browserPath(firefox, process.env['FIREFOX_PATH']),
           // The note of the browser about the full screen slides over the bar of the board, also each
           // time another window has been closed. A click at that moment never reaches the page.
           firefoxUserPrefs: { 'full-screen-api.warning.timeout': 0 },

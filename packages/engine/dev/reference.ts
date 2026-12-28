@@ -9,6 +9,7 @@ import {
   type Id,
 } from '@zukumi/model';
 import { sampleObject, testId } from './sample.ts';
+import { range } from '../src/range.ts';
 
 /** The mixture of the reference board in the quality requirements, for 5,000 objects. */
 const mixture = {
@@ -51,13 +52,15 @@ function createOrders(): () => string {
   };
 }
 
+type PlacedKind = 'note' | 'shape' | 'stroke' | 'text' | 'image';
+
 /** Kinds that lie in cells, spread evenly instead of kind by kind. */
-function spreadKinds(scale: number): ('note' | 'shape' | 'stroke' | 'text' | 'image')[] {
+function spreadKinds(scale: number): PlacedKind[] {
   const kinds = ['note', 'shape', 'stroke', 'text', 'image'] as const;
   return kinds
     .flatMap((kind) => {
       const count = mixture[kind] * scale;
-      return Array.from({ length: count }, (_, index) => ({ kind, at: (index + 0.5) / count }));
+      return range(count).map((index) => ({ kind, at: (index + 0.5) / count }));
     })
     .sort((a, b) => a.at - b.at)
     .map(({ kind }) => kind);
@@ -65,7 +68,7 @@ function spreadKinds(scale: number): ('note' | 'shape' | 'stroke' | 'text' | 'im
 
 /** The same scribble every time, with the pressure of a real pen. */
 function scribble(seed: number): string {
-  const points = Array.from({ length: STROKE_POINTS }, (_, index) => {
+  const points = range(STROKE_POINTS).map((index) => {
     const way = index / STROKE_POINTS;
     return {
       x: way * 180,
@@ -80,18 +83,42 @@ function scribble(seed: number): string {
   return encodeStroke(points, { x: left, y: top });
 }
 
+/** The number decides what it looks like, so that every board is the same. */
+function placedObject(kind: PlacedKind, id: number, place: object, index: number): BoardObject {
+  const text = pick(sentences, index);
+  switch (kind) {
+    case 'note':
+      return sampleObject(id, kind, { ...place, color: pick(paperColors, index) }, text);
+    case 'shape': {
+      const variant = pick(shapeVariants, index);
+      const look = { fill: pick(paperColors, index), stroke: pick(inkColors, index) };
+      const props = { ...place, ...shapeStartSize(variant), variant, ...look };
+      return sampleObject(id, kind, props, index % 2 === 0 ? 'Lager' : '');
+    }
+    case 'text':
+      return sampleObject(id, kind, { ...place, width: 200, sizing: 'fixed', fontSize: 24 }, text);
+    case 'stroke':
+      return sampleObject(id, kind, { ...place, points: scribble(index) }, '');
+    case 'image':
+      return sampleObject(id, kind, { ...place, media: testId(id), width: 200, height: 150 }, '');
+  }
+}
+
 /** The board against which the quality requirements are measured, or a multiple of it. */
 export function referenceBoard(count: number): BoardObject[] {
   const scale = count / TOTAL;
   if (!Number.isInteger(scale)) throw new Error(`Only multiples of ${String(TOTAL)} are possible.`);
   const nextOrder = createOrders();
   let number = 0;
-  const nextNumber = (): number => (number += 1);
+  const nextNumber = (): number => {
+    number += 1;
+    return number;
+  };
 
   const kinds = spreadKinds(scale);
   const frameColumns = 8;
   const columns = frameColumns * FRAME_CELLS.columns;
-  const frames = Array.from({ length: mixture.frame * scale }, (_, index) => {
+  const frames = range(mixture.frame * scale).map((index) => {
     const place = {
       x: (index % frameColumns) * FRAME_CELLS.columns * CELL,
       y: Math.floor(index / frameColumns) * FRAME_CELLS.rows * CELL,
@@ -115,33 +142,11 @@ export function referenceBoard(count: number): BoardObject[] {
       order: nextOrder(),
       parent: frameAt(column, row),
     };
-    const text = pick(sentences, index);
-    const id = nextNumber();
-    switch (kind) {
-      case 'note':
-        return sampleObject(id, kind, { ...place, color: pick(paperColors, index) }, text);
-      case 'shape': {
-        const variant = pick(shapeVariants, index);
-        const look = { fill: pick(paperColors, index), stroke: pick(inkColors, index) };
-        const props = { ...place, ...shapeStartSize(variant), variant, ...look };
-        return sampleObject(id, kind, props, index % 2 === 0 ? 'Lager' : '');
-      }
-      case 'text':
-        return sampleObject(
-          id,
-          kind,
-          { ...place, width: 200, sizing: 'fixed', fontSize: 24 },
-          text,
-        );
-      case 'stroke':
-        return sampleObject(id, kind, { ...place, points: scribble(index) }, '');
-      case 'image':
-        return sampleObject(id, kind, { ...place, media: testId(id), width: 200, height: 150 }, '');
-    }
+    return placedObject(kind, nextNumber(), place, index);
   });
 
   const connectable = placed.filter(({ kind }) => kind === 'note' || kind === 'shape');
-  const connectors = Array.from({ length: mixture.connector * scale }, (_, index) => {
+  const connectors = range(mixture.connector * scale).map((index) => {
     // Neighbours in the same row, a few cells apart, so that others lie in between.
     const first = (index * 7) % (connectable.length - 4);
     const [start, end] = [connectable[first], connectable[first + 1 + (index % 3)]].map(
@@ -165,7 +170,7 @@ export function crowdedBoard(): { readonly objects: BoardObject[]; readonly hub:
   const highest = objects.at(-1)?.props.order ?? null;
   let order = highest;
   const connectors = others
-    .filter((_, index) => index % 3 === 0)
+    .filter((...[, index]) => index % 3 === 0)
     .slice(0, HUB_CONNECTORS)
     .map(({ id }, index) => {
       order = orderBetween(order, null);
@@ -180,7 +185,7 @@ export function crowdedBoard(): { readonly objects: BoardObject[]; readonly hub:
 export function connectedBoard(): BoardObject[] {
   const nextOrder = createOrders();
   const columns = 25;
-  const shapes = Array.from({ length: 451 }, (_, index) => {
+  const shapes = range(451).map((index) => {
     const [column, row] = [index % columns, Math.floor(index / columns)];
     const place = { x: column * CELL, y: row * CELL, order: nextOrder() };
     return sampleObject(index + 1, 'shape', { ...place, ...shapeStartSize('rectangle') }, '');
@@ -196,8 +201,8 @@ export function connectedBoard(): BoardObject[] {
   const hub = shapes[connectedHub];
   return [
     ...shapes,
-    ...Array.from({ length: 450 }, (_, index) => connect(shapes[index], shapes[index + 1], index)),
-    ...Array.from({ length: 50 }, (_, index) =>
+    ...range(450).map((index) => connect(shapes[index], shapes[index + 1], index)),
+    ...range(50).map((index) =>
       connect(hub, shapes[connectedHub - 100 + index * 4 + 1], 450 + index),
     ),
   ];

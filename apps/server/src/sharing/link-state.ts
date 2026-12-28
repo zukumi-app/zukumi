@@ -1,4 +1,4 @@
-import type { ShareLink } from '@zukumi/model';
+import type { ShareLink } from '@zukumi/model/service';
 
 interface LinkTimes {
   readonly expiresAt: Date;

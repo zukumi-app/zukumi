@@ -1,6 +1,7 @@
-import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { Deadlines, type DueTask } from '../deadlines/deadlines.ts';
 import { Votes } from './votes.ts';
+import { Inject } from '../inject.ts';
 
 /** Closes votes when their time is up, whether or not anybody is on the board. */
 @Injectable()
@@ -8,10 +9,13 @@ export class VoteClosing implements DueTask, OnModuleInit {
   readonly name = 'close votes';
   private isClosing = false;
 
-  constructor(
-    @Inject(Deadlines) private readonly deadlines: Deadlines,
-    @Inject(Votes) private readonly votes: Votes,
-  ) {}
+  private readonly deadlines: Deadlines;
+  private readonly votes: Votes;
+
+  constructor(@Inject(Deadlines) deadlines: Deadlines, @Inject(Votes) votes: Votes) {
+    this.deadlines = deadlines;
+    this.votes = votes;
+  }
 
   onModuleInit(): void {
     this.deadlines.add(this);

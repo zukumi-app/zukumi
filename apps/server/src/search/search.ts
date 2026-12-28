@@ -1,31 +1,32 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { excerptAround, foldText, isGuest, limits, type Id } from '@zukumi/model';
 import {
-  excerptAround,
-  foldText,
-  isGuest,
-  limits,
   shortestContentSearch,
-  type Id,
   type SearchResultHit,
   type SearchResults,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { sql } from 'kysely';
 import type { Database } from '../database/database.ts';
 import { inNameOrder } from '../database/name-order.ts';
 import type { Session } from '../identity/sessions.ts';
+import { chosenLook } from '../teams/team-look.ts';
 import { DATABASE } from '../tokens.ts';
 import { Boards } from '../workspace/boards.ts';
 import { findableTexts, likePattern } from './board-texts.ts';
+import { Inject } from '../inject.ts';
 
 const hitsPerBoard = 5;
 
 /** Finds text on all boards the person may read, and teams and projects of the person. */
 @Injectable()
 export class Search {
-  constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(Boards) private readonly boards: Boards,
-  ) {}
+  private readonly database: Database;
+  private readonly boards: Boards;
+
+  constructor(@Inject(DATABASE) database: Database, @Inject(Boards) boards: Boards) {
+    this.database = database;
+    this.boards = boards;
+  }
 
   /** Boards come in the order of the overview, so that the most familiar ones are first. */
   async find(session: Session, text: string, cursor: string | undefined): Promise<SearchResults> {
@@ -108,7 +109,16 @@ export class Search {
     const teams = await this.database
       .selectFrom('team')
       .innerJoin('team_member as member', 'member.team_id', 'team.id')
-      .select(['team.id', 'team.name', 'team.color', 'team.sign', 'member.role'])
+      .leftJoin('team_logo as logo', 'logo.team_id', 'team.id')
+      .select([
+        'team.id',
+        'team.name',
+        'team.color',
+        'team.sign',
+        'team.icon',
+        'logo.id as logo',
+        'member.role',
+      ])
       .where('member.account_id', '=', person.id)
       .where('team.organization_id', '=', organization)
       .orderBy(inNameOrder('team.name'))
@@ -118,7 +128,9 @@ export class Search {
     const matches = ({ name }: { readonly name: string }): boolean =>
       foldText(name).folded.includes(folded);
     return {
-      teams: teams.filter(matches),
+      teams: teams
+        .filter(matches)
+        .map(({ icon, logo, ...team }) => ({ ...team, ...chosenLook({ icon, logo }) })),
       projects: projects.filter(matches).map(({ id, name, teamId, teamName }) => ({
         id,
         name,

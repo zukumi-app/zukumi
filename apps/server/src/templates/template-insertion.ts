@@ -1,24 +1,28 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   can,
   copyObjects,
   limits,
+  type BoardObject,
+  type BoardState,
+  type Id,
+  type Language,
+} from '@zukumi/model';
+import {
   outerArea,
   placeBeside,
   withoutProtection,
   type AgendaStep,
-  type BoardObject,
-  type Id,
   type InsertedTemplate,
-  type Language,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
 import { Bus } from '../bus/bus.ts';
 import type { Clock } from '../clock.ts';
 import { copiedAgenda } from '../copies/copied-agenda.ts';
 import { writableObjects } from '../copies/writable-objects.ts';
 import type { Database } from '../database/database.ts';
+import type { ServerDecision } from '../document/board-copy.ts';
 import { objectLimitOf, savedTransactions } from '../document/document-store.ts';
 import { Documents } from '../document/documents.ts';
 import { ProblemException } from '../http/problem.ts';
@@ -29,6 +33,7 @@ import { incognitoMode, refuseDuringRound } from '../rounds/round-store.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { Moderation } from '../workshop/moderation.ts';
 import { countWorkshopChange, replaceSteps, stepsOf } from '../workshop/workshop-store.ts';
+import { needsOf } from '../needs.ts';
 
 export interface TemplateContent {
   /** From bottom to top. */
@@ -51,32 +56,80 @@ interface Insertion {
 
 /** Copies the images of a content to the board, and removes them again if the insertion fails. */
 type WithImages = <T>(
-  images: ReadonlyMap<Id, Id>,
   insert: (add: AddPictures) => Promise<T>,
+  images: ReadonlyMap<Id, Id>,
 ) => Promise<T>;
 
 /** Built-in templates have none. */
-const withoutImages: WithImages = (_images, insert) => insert(() => Promise.resolve());
+const withoutImages: WithImages = (insert) => insert(() => Promise.resolve());
+
+export interface WantedInsertion {
+  readonly key: Id;
+  readonly contentIn: (language: Language) => TemplateContent;
+  /** Without it, the content must not have images. */
+  readonly withImages?: WithImages;
+}
+
+interface Prepared {
+  readonly board: Id;
+  readonly session: Session;
+  readonly key: Id;
+  readonly content: TemplateContent;
+  readonly objects: readonly BoardObject[];
+  readonly steps: readonly AgendaStep[];
+}
+
+/** What is only there under the lock of the board. */
+interface Moment {
+  readonly state: BoardState;
+  readonly transaction: Database;
+  readonly addImages: AddPictures;
+}
+
+interface TemplateInsertionNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly documents: Documents;
+  readonly moderation: Moderation;
+  readonly bus: Bus;
+}
+export const templateInsertionNeeds = needsOf<TemplateInsertionNeeds>('TemplateInsertion', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  documents: Documents,
+  moderation: Moderation,
+  bus: Bus,
+});
 
 /** Puts prepared contents next to those of a board. */
 @Injectable()
 export class TemplateInsertion {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly documents: Documents;
+  private readonly moderation: Moderation;
+  private readonly bus: Bus;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(Documents) private readonly documents: Documents,
-    @Inject(Moderation) private readonly moderation: Moderation,
-    @Inject(Bus) private readonly bus: Bus,
-  ) {}
+    @templateInsertionNeeds.injected
+    { database, clock, access, documents, moderation, bus }: TemplateInsertionNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.documents = documents;
+    this.moderation = moderation;
+    this.bus = bus;
+  }
 
   /** Repeated with the same key, it only answers once more. */
   async insert(
     board: Id,
     session: Session,
-    key: Id,
-    contentIn: (language: Language) => TemplateContent,
-    withImages = withoutImages,
+    { key, contentIn, withImages = withoutImages }: WantedInsertion,
   ): Promise<InsertedTemplate> {
     const person = session.person.id;
     await this.access.require(board, person, 'edit_objects');
@@ -89,53 +142,63 @@ export class TemplateInsertion {
     const objects = await writableObjects(copy.objects);
     const steps = copiedAgenda(content.steps, copy.ids);
     // Asked again below. Files are only copied for contents the board can take right now.
-    const present = await this.documents.read(board, ({ objects: known }) => known.size);
+    const present = await this.documents.read(board, ({ objects: shown }) => shown.size);
     await this.refuseWhenClosed(this.database, board, present + objects.length);
+    const prepared = { board, session, key, content, objects, steps };
     const insertWith = (addImages: AddPictures) =>
-      this.documents.change<Insertion>(board, async (state, transaction) => {
-        const right = await this.access.require(board, person, 'edit_objects', transaction);
-        const earlier = await insertedBefore(transaction, board, key);
-        if (earlier !== null) {
-          const result = { inserted: earlier, version: null, boardVersion: null };
-          return { operations: [], result };
-        }
-        await this.refuseWhenClosed(transaction, board, state.objects.size + objects.length);
-        const placed = placeBeside(
-          state,
-          can(right, 'protect') ? objects : withoutProtection(objects),
-        );
-        await addImages(transaction);
-        const version = await this.addSteps(board, session, steps, transaction);
-        // Whoever starts with a template gets a board like the one it comes from.
-        const isStart = state.seq === 0 && can(right, 'change_settings');
-        const boardVersion =
-          isStart && content.allowsAssigning === true
-            ? await allowAssigning(transaction, board)
-            : null;
-        // Without the mark, nobody is ever named for a note among them. The one who corrects it later is
-        // likely the one who has written it, in the template or right now in Incognito.
-        if (
-          content.hasAnonymous !== true &&
-          (await incognitoMode(transaction, board, this.clock.now())) === null
-        ) {
-          await markFromTemplate(
-            transaction,
-            board,
-            placed.map(({ id }) => id),
-          );
-        }
-        const result = { inserted: describe(placed, version !== null), version, boardVersion };
-        return {
-          operations: placed.map((object) => ({ op: 'put', object })),
-          transaction: key,
-          result,
-        };
-      });
-    const { inserted, version, boardVersion } = await withImages(copy.images, insertWith);
+      this.documents.change<Insertion>(board, (state, transaction) =>
+        this.decide(prepared, { state, transaction, addImages }),
+      );
+    const { inserted, version, boardVersion } = await withImages(insertWith, copy.images);
     if (version !== null) this.moderation.announce(board, version);
     if (boardVersion !== null)
       this.bus.tellBoard(board, { type: 'changed', version: boardVersion });
     return inserted;
+  }
+
+  private async decide(
+    { board, session, key, content, objects, steps }: Prepared,
+    { state, transaction, addImages }: Moment,
+  ): Promise<ServerDecision<Insertion>> {
+    const { id: person } = session.person;
+    const right = await this.access.require(board, person, 'edit_objects', transaction);
+    const earlier = await insertedBefore(transaction, board, key);
+    if (earlier !== null) {
+      return { operations: [], result: { inserted: earlier, version: null, boardVersion: null } };
+    }
+    await this.refuseWhenClosed(transaction, board, state.objects.size + objects.length);
+    const placed = placeBeside(state, can(right, 'protect') ? objects : withoutProtection(objects));
+    await addImages(transaction);
+    const version = await this.addSteps(board, session, steps, transaction);
+    // Whoever starts with a template gets a board like the one it comes from.
+    const isStart = state.seq === 0 && can(right, 'change_settings');
+    const boardVersion =
+      isStart && content.allowsAssigning === true ? await allowAssigning(transaction, board) : null;
+    await this.mark(transaction, board, content, placed);
+    return {
+      operations: placed.map((object) => ({ op: 'put', object })),
+      transaction: key,
+      result: { inserted: describe(placed, version !== null), version, boardVersion },
+    };
+  }
+
+  /**
+   * Without the mark, nobody is ever named for a note among them. The one who corrects it later is
+   * likely the one who has written it, in the template or right now in Incognito.
+   */
+  private async mark(
+    transaction: Database,
+    board: Id,
+    { hasAnonymous }: TemplateContent,
+    placed: readonly BoardObject[],
+  ): Promise<void> {
+    if (hasAnonymous === true) return;
+    if ((await incognitoMode(transaction, board, this.clock.now())) !== null) return;
+    await markFromTemplate(
+      transaction,
+      board,
+      placed.map(({ id }) => id),
+    );
   }
 
   private async refuseWhenClosed(database: Database, board: Id, objects: number): Promise<void> {

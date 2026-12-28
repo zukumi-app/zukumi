@@ -53,7 +53,7 @@ it.each([
   ['WebP', pictures.webp, 'image/webp'],
   ['WebP with transparency', pictures.webpWithAlpha, 'image/webp'],
   ['lossless WebP', pictures.webpLossless, 'image/webp'],
-])('OBJ-07 AK5: with a %s of a browser should accept it', async (_name, picture, type) => {
+])('OBJ-07 AK5: with a %s of a browser should accept it', async (...[, picture, type]) => {
   const result = await cleaner.clean(picture);
 
   expect(result).toMatchObject({ ok: true, image: { type, width: 24, height: 16 } });
@@ -90,7 +90,7 @@ it.each([
   ['WebP document data', withWebpChunk(pictures.webpWithAlpha, 'XMP ', secret)],
   ['an unknown part of a WebP', withWebpChunk(pictures.webpLossless, 'NOTE', secret)],
   ['data after the end of a WebP', Buffer.concat([pictures.webp, secret])],
-])('OBJ-07 AK4: with %s should not let it into the store', async (_name, picture) => {
+])('OBJ-07 AK4: with %s should not let it into the store', async (...[, picture]) => {
   const result = await cleaner.clean(picture);
 
   const stored = result.ok ? Buffer.from(result.image.bytes) : Buffer.alloc(0);
@@ -116,7 +116,7 @@ it.each([
   ['a text', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>')],
   ['a GIF', Buffer.from('GIF89a')],
   ['a page that calls itself a picture', Buffer.from('<!doctype html><img>')],
-])('B9: with %s should refuse the type', async (_name, picture) => {
+])('B9: with %s should refuse the type', async (...[, picture]) => {
   expect(await cleaner.clean(picture)).toEqual({ ok: false, code: 'unsupported_media_type' });
 });
 
@@ -132,7 +132,7 @@ it.each([
   ['a JPEG that is cut off', pictures.jpeg.subarray(0, 700)],
   ['a JPEG without a scan', Buffer.from([0xff, 0xd8, 0xff, 0xd9])],
   ['a WebP that is cut off', pictures.webp.subarray(0, 100)],
-])('B9: with %s should refuse it', async (_name, picture) => {
+])('B9: with %s should refuse it', async (...[, picture]) => {
   expect(await cleaner.clean(picture)).toEqual({ ok: false, code: 'invalid_image' });
 });
 
@@ -148,7 +148,7 @@ it('B9: with a small file that unpacks to an enormous picture should refuse it',
 
 it.each(Object.entries(pictures))(
   'B9: with a damaged %s should either store a sound picture or refuse it',
-  async (_name, picture) => {
+  async (...[, picture]) => {
     let seed = 7;
     const random = (below: number): number => {
       seed = (seed * 1_103_515_245 + 12_345) & 0x7f_ff_ff_ff;

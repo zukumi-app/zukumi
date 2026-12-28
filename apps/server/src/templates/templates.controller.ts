@@ -5,26 +5,22 @@ import {
   Get,
   Headers,
   HttpCode,
-  Inject,
   Param,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { idSchema, languageSchema, type Id, type Language } from '@zukumi/model';
 import {
-  idSchema,
-  languageSchema,
   templateKeySchema,
   templateSaveSchema,
-  type Id,
   type InsertedTemplate,
-  type Language,
   type OwnTemplate,
   type Page,
   type TemplateKey,
   type TemplateList,
   type TemplateSave,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { cursorSchema } from '../http/cursor.ts';
 import { ProblemException } from '../http/problem.ts';
 import { RequestLimits } from '../http/request-limits.ts';
@@ -33,15 +29,24 @@ import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { OwnTemplates } from './own-templates.ts';
 import { Templates } from './templates.ts';
+import { Inject } from '../inject.ts';
 
 @Controller('api')
 @UseGuards(SessionGuard)
 export class TemplatesController {
+  private readonly templates: Templates;
+  private readonly ownTemplates: OwnTemplates;
+  private readonly limits: RequestLimits;
+
   constructor(
-    @Inject(Templates) private readonly templates: Templates,
-    @Inject(OwnTemplates) private readonly ownTemplates: OwnTemplates,
-    @Inject(RequestLimits) private readonly limits: RequestLimits,
-  ) {}
+    @Inject(Templates) templates: Templates,
+    @Inject(OwnTemplates) ownTemplates: OwnTemplates,
+    @Inject(RequestLimits) limits: RequestLimits,
+  ) {
+    this.templates = templates;
+    this.ownTemplates = ownTemplates;
+    this.limits = limits;
+  }
 
   @Get('templates')
   list(@Query('language', new SchemaPipe(languageSchema)) language: Language): TemplateList {

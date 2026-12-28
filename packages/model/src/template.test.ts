@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest';
-import { type FrameProps } from './kinds/frame.ts';
 import { besideContent, outerArea, placeBeside } from './template.ts';
 import { boardState, noteObject, objectOf, testId } from './test-support/factories.ts';
 
@@ -54,7 +53,9 @@ it('with other layers and frames on the board should come after all of them', ()
 
   const orders = ['Y00000', ...placed.map(({ props }) => props.order)];
   expect(orders).toEqual(orders.toSorted());
-  const { position } = placed[0]?.props as FrameProps;
+  const [placedFrame] = placed;
+  if (placedFrame?.kind !== 'frame') throw new Error('The frame is missing');
+  const { position } = placedFrame.props;
   expect(position > 'X00000').toBe(true);
 });
 

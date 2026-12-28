@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { BoardSharing, ShareLink } from '@zukumi/model';
+import type { BoardSharing, ShareLink } from '@zukumi/model/service';
 import { choicesWithin, expiryAfter, linkAddress, linksInUse, openRight, peopleOf } from './links';
 
 const creator = { id: '1', name: 'Mira', color: 'ocean', label: null } as const;

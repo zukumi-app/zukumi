@@ -50,7 +50,7 @@ if (needsServer) {
     const board = await createBoard(mira, baseURL, 'At once');
     const before = await openBoardPage(mira, board);
     await writeNotes(before, 'One');
-    await drawFrame(before, 60, 120, 'Two');
+    await drawFrame(before, { x: 60, y: 120, title: 'Two' });
     const page = await openBoardPage(mira, board);
     await objectOn(page, 'Frame: Two').focus();
     await page.keyboard.press('Space');
@@ -107,6 +107,88 @@ if (needsServer) {
     await expect(page.getByText(hint)).toHaveCount(0);
     await page.keyboard.press('Delete');
     await expect(page.getByText('2 objects deleted.')).toBeVisible();
+  });
+
+  for (const way of ['the bar', 'the menu'] as const) {
+    test(`ZFL-08 AK8: with two notes selected should group them from ${way}, take them apart there and undo each in one step`, async ({
+      signIn,
+      baseURL,
+    }) => {
+      const mira = await signIn('mira');
+      const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Together'));
+      await writeNotes(page, 'One', 'Two');
+      const chosen = page.locator('[data-area=canvas] [role=group][aria-current=true]');
+      const press = async (name: 'Group' | 'Ungroup'): Promise<void> => {
+        if (way === 'the bar') {
+          await selectionBar(page).getByRole('button', { name, exact: true }).click();
+          return;
+        }
+        await page.keyboard.press('Shift+F10');
+        const entry = page.getByRole('menu').getByRole('menuitem').first();
+        await expect(entry).toContainText(new RegExp(`^${name}`));
+        await entry.click();
+      };
+      const chooseOne = async (): Promise<void> => {
+        await page.mouse.click(60, 600);
+        await expect(chosen).toHaveCount(0);
+        await clickObject(page, 'Note, Straw: One');
+      };
+      await page.keyboard.press('ControlOrMeta+a');
+      await expect(chosen).toHaveCount(2);
+
+      await press('Group');
+
+      await chooseOne();
+      await expect(chosen).toHaveCount(2);
+      await press('Ungroup');
+      await chooseOne();
+      await expect(chosen).toHaveCount(1);
+      await page.keyboard.press('ControlOrMeta+z');
+      await chooseOne();
+      await expect(chosen).toHaveCount(2);
+      await page.keyboard.press('ControlOrMeta+z');
+      await chooseOne();
+      await expect(chosen).toHaveCount(1);
+    });
+  }
+
+  test('ZFL-08 AK8, BAR-06 AK3: with 320 px should offer grouping without hiding the colours', async ({
+    signIn,
+    baseURL,
+    browser,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Small');
+    await writeNotes(await openBoardPage(mira, board), 'One', 'Two');
+    const phone = await browser.newContext({
+      baseURL: baseURL ?? '',
+      hasTouch: true,
+      locale: 'en-GB',
+      storageState: await mira.storageState(),
+      viewport: { width: 320, height: 640 },
+    });
+    const page = await openBoardPage(phone, board);
+    await expect(objectOn(page, /^Note/)).toHaveCount(2);
+    await page.keyboard.press('ControlOrMeta+a');
+
+    await expect(selectionBar(page).getByRole('button', { name: 'Group' })).toBeInViewport();
+    // A tap in the middle has to reach the colour, not a button on top of it.
+    await selectionBar(page).getByRole('button', { name: 'Straw' }).tap({ trial: true });
+    expect(await overflow(page)).toBe(0);
+    await phone.close();
+  });
+
+  test('ZFL-08 AK8: with one note selected should offer no grouping', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Alone'));
+    await writeNotes(page, 'One');
+    await clickObject(page, 'Note, Straw: One');
+    await expect(selectionBar(page).getByRole('button', { name: 'Delete' })).toBeVisible();
+
+    await expect(selectionBar(page).getByRole('button', { name: /group/i })).toHaveCount(0);
   });
 
   test('ZFL-04 AK2: with a phone should offer several objects without dragging or scrolling sideways', async ({

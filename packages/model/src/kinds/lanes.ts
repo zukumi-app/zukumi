@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { type Id } from '../base.ts';
+import type { Id } from '../base.ts';
 import {
   baseDefaults,
   baseShape,
@@ -35,8 +35,8 @@ const schema = z.strictObject({
 const collections = {
   lanes: { entry: z.strictObject({ ...rankedShape, size: lengthSchema }), most: 20 },
 };
-const complete = withEntries(schema, collections) as z.ZodType<LanesProps>;
-const stored = withStoredEntries(schema, collections) as z.ZodType<LanesProps>;
+const complete: z.ZodType<LanesProps> = withEntries(schema, collections);
+const stored: z.ZodType<LanesProps> = withStoredEntries(schema, collections);
 
 /** Starting size of a new lane. */
 export const laneSize = 200;
@@ -64,5 +64,5 @@ export const lanes: KindDefinition<LanesProps> = {
 };
 
 export function lanesOf(props: LanesProps): { id: Id; value: Lane }[] {
-  return entriesOf(props, 'lanes') as { id: Id; value: Lane }[];
+  return entriesOf(props, 'lanes');
 }

@@ -59,8 +59,8 @@ const changeable = schema.omit({ author: true, imported: true });
 const collections = {
   labels: { entry: lineSchema(limits.labelCharacters).min(1), most: 10 },
 };
-const complete = withEntries(schema, collections) as z.ZodType<NoteProps>;
-const stored = withStoredEntries(schema, collections) as z.ZodType<NoteProps>;
+const complete: z.ZodType<NoteProps> = withEntries(schema, collections);
+const stored: z.ZodType<NoteProps> = withStoredEntries(schema, collections);
 const added = {
   ...baseDefaults,
   rotation: 0,

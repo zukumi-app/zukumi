@@ -1,14 +1,14 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from '../coverage.ts';
 import type { Rect } from '../../../packages/model/src/index.ts';
-import { sampleObject } from '../../../packages/engine/dev/sample.ts';
+import { sampleObject, testId } from '../../../packages/engine/dev/sample.ts';
 import { openPlayground, quiet } from './playground.ts';
 
 const note = (props: object) =>
   sampleObject(
     1,
     'note',
-    { x: 0, y: 0, order: 'V00001', author: 'p1', assignee: 'p2', ...props },
+    { x: 0, y: 0, order: 'V00001', author: testId(901), assignee: testId(902), ...props },
     'Kasse',
   );
 

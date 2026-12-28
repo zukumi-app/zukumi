@@ -1,6 +1,8 @@
 import type { Id, PathCommand, Point } from '@zukumi/model';
 import { placedPath } from '../kinds/paths.ts';
-import { nearObstacles, routeConnector, type RouteInput } from './route.ts';
+import { nearObstacles } from './route-elbow.ts';
+import type { RouteInput } from './route-input.ts';
+import { routeConnector } from './route.ts';
 
 interface KnownRoute {
   readonly key: string;

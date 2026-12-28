@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import type { BoardDates, BoardDetails } from '@zukumi/model';
+import type { BoardDates, BoardDetails } from '@zukumi/model/service';
 import { loadBoardDates } from '~/api/routes';
 import DialogFrame from '~/look/DialogFrame.vue';
+import LoadProblem from '~/look/LoadProblem.vue';
 import { usePersonName } from '~/people/use-person-name';
 import { usePlaceText } from '~/teams/use-place-text';
 
@@ -68,12 +69,9 @@ const facts = computed(() => {
         <dd class="min-w-0 break-words">{{ value }}</dd>
       </template>
     </dl>
-    <p v-if="!dates && !problem" role="status" class="late mt-3 text-ink-soft">
+    <p v-if="!dates && !problem" role="status" class="late mt-4 text-ink-soft">
       {{ text('boards.details.loading') }}
     </p>
-    <div v-if="problem" role="alert" class="mt-4 flex flex-col items-start gap-3">
-      <p>{{ problemText(problem) }}</p>
-      <UButton color="neutral" variant="outline" :label="text('common.retry')" @click="load" />
-    </div>
+    <LoadProblem v-if="problem" class="mt-4" :reason="problemText(problem)" @retry="load" />
   </DialogFrame>
 </template>

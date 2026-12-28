@@ -156,6 +156,15 @@ export function widthOf(paragraph: Paragraph, line: Omit<LineRange, 'next'>, rul
   );
 }
 
+type Fits = (line: Omit<LineRange, 'next'>) => boolean;
+
+/** How a text may break, and what measures its lines. */
+export interface BreakTools {
+  readonly breaking: Breaking;
+  readonly ruler: Ruler;
+  readonly splitWord: SplitWord;
+}
+
 /**
  * Fills lines one after the other. A word is only divided if it does not fit into a line of its
  * own, and then it starts a new line. Returns null if a word needs more than `breaking` allows.
@@ -163,12 +172,9 @@ export function widthOf(paragraph: Paragraph, line: Omit<LineRange, 'next'>, rul
 export function breakLines(
   paragraph: Paragraph,
   maxWidth: number,
-  breaking: Breaking,
-  ruler: Ruler,
-  splitWord: SplitWord,
+  tools: BreakTools,
 ): LineRange[] | null {
-  const fits = (line: Omit<LineRange, 'next'>): boolean =>
-    widthOf(paragraph, line, ruler) <= maxWidth;
+  const fits: Fits = (line) => widthOf(paragraph, line, tools.ruler) <= maxWidth;
   const lines: LineRange[] = [];
   let current: LineRange | null = null;
 
@@ -183,10 +189,7 @@ export function breakLines(
       current = word;
       continue;
     }
-    const pieces =
-      breaking === 'words'
-        ? null
-        : divideWord(paragraph, word, breaking === 'anywhere', fits, splitWord);
+    const pieces = divideWord(paragraph, word, fits, tools);
     if (pieces === null) return null;
     lines.push(...pieces.slice(0, -1));
     current = pieces.at(-1) ?? null;
@@ -195,54 +198,93 @@ export function breakLines(
   return lines;
 }
 
+/** A word that is longer than a line, with the ends of all of its characters. */
+interface LongWord {
+  readonly end: number;
+  readonly characters: readonly number[];
+}
+
+/** Null if breaks between words are all that is allowed, or if no other one is found. */
 function divideWord(
   paragraph: Paragraph,
   word: LineRange,
-  anywhere: boolean,
-  fits: (line: Omit<LineRange, 'next'>) => boolean,
-  splitWord: SplitWord,
+  fits: Fits,
+  { breaking, splitWord }: BreakTools,
 ): LineRange[] | null {
+  if (breaking === 'words') return null;
+  const anywhere = breaking === 'anywhere';
   const breaks = breaksWithin(paragraph.text, word, splitWord);
   const characters = endsOfCharacters(paragraph.text, word);
+  const long: LongWord = { end: word.end, characters };
   const pieces: LineRange[] = [];
   let start = word.start;
   let character = 0;
   let firstBreak = 0;
   for (;;) {
-    // Nothing behind the first piece that is too long is measured. A text without any spaces would
-    // otherwise take minutes. Joined letters can get narrower with one more, then a line ends early.
-    let end = characters[character] ?? word.end;
-    while (end < word.end) {
-      const next = characters[character + 1] ?? word.end;
-      if (!fits({ start, end: next, hyphen: false })) break;
-      character += 1;
-      end = next;
-    }
-    if (end === word.end && (anywhere || fits({ start, end, hyphen: false }))) break;
-
-    const possible: WordBreak[] = [];
-    for (const place of breaks.slice(firstBreak)) {
-      if (place.offset > end || !fits({ start, end: place.offset, hyphen: true })) break;
-      possible.push(place);
-    }
-    const chosen =
-      possible.findLast(({ joint }) => joint) ??
-      possible.findLast(({ poor }) => !poor) ??
-      (anywhere ? possible.at(-1) : undefined);
+    const reached = furthestEnd(long, start, character, fits);
+    const isRest = reached === word.end;
+    if (isRest && (anywhere || fits({ start, end: reached, hyphen: false }))) break;
+    const possible = breaksUpTo(breaks.slice(firstBreak), { start, end: reached }, fits);
+    const chosen = bestOf(possible, anywhere);
     if (chosen === undefined && !anywhere) return null;
-    end = chosen?.offset ?? end;
+    const end = chosen?.offset ?? reached;
     pieces.push({ start, end, next: end, hyphen: chosen !== undefined });
     start = end;
-    character = characters.findIndex((offset) => offset > start);
-    firstBreak = breaks.findIndex(({ offset }) => offset > start);
-    if (firstBreak === -1) firstBreak = breaks.length;
+    character = characters.findIndex((offset) => offset > end);
+    firstBreak = firstBehind(breaks, end);
   }
   return [...pieces, { ...word, start }];
 }
 
+/**
+ * Nothing behind the first piece that is too long is measured. A text without any spaces would
+ * otherwise take minutes. Joined letters can get narrower with one more, then a line ends early.
+ */
+function furthestEnd(word: LongWord, start: number, first: number, fits: Fits): number {
+  let character = first;
+  let end = word.characters[character] ?? word.end;
+  while (end < word.end) {
+    const next = word.characters[character + 1] ?? word.end;
+    if (!fits({ start, end: next, hyphen: false })) break;
+    character += 1;
+    end = next;
+  }
+  return end;
+}
+
+function breaksUpTo(
+  breaks: readonly WordBreak[],
+  { start, end }: TextRange,
+  fits: Fits,
+): WordBreak[] {
+  const possible: WordBreak[] = [];
+  for (const place of breaks) {
+    if (place.offset > end || !fits({ start, end: place.offset, hyphen: true })) break;
+    possible.push(place);
+  }
+  return possible;
+}
+
+/** A poor one only counts if the word may break anywhere. */
+function bestOf(breaks: readonly WordBreak[], anywhere: boolean): WordBreak | undefined {
+  const good = breaks.findLast(({ joint }) => joint) ?? breaks.findLast(({ poor }) => !poor);
+  return good ?? (anywhere ? breaks.at(-1) : undefined);
+}
+
+/** Position of the first break behind a place, one beyond all of them without any. */
+function firstBehind(breaks: readonly WordBreak[], place: number): number {
+  const index = breaks.findIndex(({ offset }) => offset > place);
+  return index === -1 ? breaks.length : index;
+}
+
 function endsOfCharacters(text: string, word: TextRange): number[] {
+  const ends: number[] = [];
   let end = word.start;
-  return graphemes(text.slice(word.start, word.end)).map((grapheme) => (end += grapheme.length));
+  for (const grapheme of graphemes(text.slice(word.start, word.end))) {
+    end += grapheme.length;
+    ends.push(end);
+  }
+  return ends;
 }
 
 function breaksWithin(text: string, word: TextRange, splitWord: SplitWord): WordBreak[] {

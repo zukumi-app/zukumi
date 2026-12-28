@@ -16,9 +16,12 @@ it.each([
   ['below everything', { x: 300, y: 900 }, 'x'],
   ['right of everything', { x: 900, y: 100 }, 'y'],
   ['behind everything', { x: 900, y: 900 }, 'x'],
-] as const)('ZFL-14 AK5: with a point %s should choose the way things move', (_, point, axis) => {
-  expect(roomAxisAt(point, rows)).toBe(axis);
-});
+] as const)(
+  'ZFL-14 AK5: with a point %s should choose the way things move',
+  (...[, point, axis]) => {
+    expect(roomAxisAt(point, rows)).toBe(axis);
+  },
+);
 
 it('ZFL-14 AK5: with a board without objects should make room sideways', () => {
   expect(roomAxisAt({ x: 0, y: 0 }, [])).toBe('x');

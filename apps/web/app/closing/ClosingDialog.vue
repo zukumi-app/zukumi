@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { BoardDetails, DocumentView, Id, PeopleOnBoard } from '@zukumi/model';
+import type { DocumentView, Id } from '@zukumi/model';
+import type { BoardDetails, PeopleOnBoard } from '@zukumi/model/service';
 import { usualPart, targetsOf, type Contents, type Format, type Look } from '~/exporting/choices';
 import { useBoardExport } from '~/exporting/use-board-export';
 import { showNotice } from '~/notice/notices';
@@ -43,7 +44,7 @@ const text = useText();
 const problemText = useProblemText();
 const personName = usePersonName();
 const region = useFormats();
-const { source, hasFailed, working, fail, save } = useBoardExport({
+const { source, hasFailed, working, save } = useBoardExport({
   board,
   view,
   votes,
@@ -70,7 +71,7 @@ const frameLines = computed(() =>
   summary.frames.map(({ id, title, texts }, index) => ({
     id,
     line: text('closing.frame', {
-      title: title || text('exporting.untitled', { number: index + 1 }),
+      title: title === '' ? text('exporting.untitled', { number: index + 1 }) : title,
       count: texts,
     }),
   })),
@@ -78,35 +79,42 @@ const frameLines = computed(() =>
 const rankingLines = computed(() =>
   summary.ranking.map(({ id, place, name, votes: count }) => ({
     id,
-    line: text('closing.ranked', { place, name: name || text('board.describe.empty'), count }),
+    line: text('closing.ranked', {
+      place,
+      name: name === '' ? text('board.describe.empty') : name,
+      count,
+    }),
   })),
 );
 const cardLines = computed(() => {
   const day = new Intl.DateTimeFormat(region.value, { dateStyle: 'medium', timeZone: 'UTC' });
   return summary.cards.map(({ id, title, assignee, due, done }) => {
     const values = {
-      title: title || text('board.describe.empty'),
+      title: title === '' ? text('board.describe.empty') : title,
       person: assignee === null ? '' : (names.value?.get(assignee) ?? ''),
       due: due === null ? '' : day.format(new Date(due)),
     };
     // Somebody whose name is not known here is still somebody.
-    const who = assignee === null ? 'open' : values.person === '' ? 'taken' : 'assigned';
+    const taken = values.person === '' ? 'taken' : 'assigned';
+    const who = assignee === null ? 'open' : taken;
     const key = due === null ? who : (`${who}Due` as const);
     const line = text(`closing.card.${key}`, values);
     return { id, line: done ? text('closing.card.done', { card: line }) : line };
   });
 });
+const titles = {
+  frames: 'closing.frames',
+  ranking: 'vote.ranking',
+  cards: 'closing.cards',
+} as const;
 const sections = computed(() =>
   [
-    { name: 'frames', lines: frameLines.value },
-    { name: 'ranking', lines: rankingLines.value },
-    { name: 'cards', lines: cardLines.value },
+    { name: 'frames' as const, lines: frameLines.value },
+    { name: 'ranking' as const, lines: rankingLines.value },
+    { name: 'cards' as const, lines: cardLines.value },
   ].filter(({ lines }) => lines.length > 0),
 );
-const titleOf = (name: string) =>
-  text(
-    name === 'frames' ? 'closing.frames' : name === 'ranking' ? 'vote.ranking' : 'closing.cards',
-  );
+const titleOf = (name: keyof typeof titles) => text(titles[name]);
 
 async function copy(): Promise<void> {
   const parts = sections.value.map(({ name, lines }) =>
@@ -120,17 +128,14 @@ const files: readonly Format[] = ['pdf', 'png', 'csv'];
 
 /** The usual choices. Whoever wants others takes the dialog for exports. */
 async function keep(format: Format): Promise<void> {
-  if (source.value === null) return;
+  const { value: opened } = source;
+  if (opened === null) return;
   const frames = summary.frames.map(({ id }) => id);
   const contents: Contents = { selection: [], frames };
   const look: Look = { scale: 2, scheme: 'light', background: true, notePaper };
-  try {
-    const part = usualPart(format, contents, 'board', null);
-    const targets = targetsOf({ part, frames, area: null }, contents);
-    await save(format, await source.value.draw(targets), look);
-  } catch (error) {
-    fail(error);
-  }
+  const part = usualPart(format, contents, 'board', null);
+  const targets = targetsOf({ part, frames, area: null }, contents);
+  await save(format, () => opened.draw(targets), look);
 }
 
 const isFinishing = shallowRef(false);
@@ -156,9 +161,9 @@ async function end(): Promise<void> {
 </script>
 
 <template>
-  <UModal :open="true" :title="text('workshop.finish')" @update:open="emit('close')">
+  <UModal open :title="text('workshop.finish')" @update:open="emit('close')">
     <template #body>
-      <div class="flex flex-col gap-5">
+      <div class="flex flex-col gap-6">
         <p v-if="isEmpty">{{ text('closing.empty') }}</p>
         <section v-for="{ name, lines } in sections" :key="name" class="flex flex-col gap-2">
           <h3 class="text-label">{{ titleOf(name) }}</h3>
@@ -176,7 +181,7 @@ async function end(): Promise<void> {
           />
         </div>
 
-        <section v-if="mayExport" class="flex flex-col gap-2 border-t border-line pt-5">
+        <section v-if="mayExport" class="flex flex-col gap-3 border-t border-line pt-6">
           <h3 class="text-label">{{ text('closing.keep') }}</h3>
           <div class="flex flex-wrap gap-2">
             <UButton
@@ -189,7 +194,7 @@ async function end(): Promise<void> {
               @click="keep(format)"
             />
           </div>
-          <p role="status" class="text-ink-soft empty:hidden">
+          <p role="status" class="text-ink-soft empty:sr-only">
             {{ working === null ? '' : text('exporting.working') }}
           </p>
           <p v-if="board.authorDisplay !== 'never'" class="text-small text-ink-soft">
@@ -198,13 +203,9 @@ async function end(): Promise<void> {
           <p v-if="hasFailed" role="alert">{{ text('exporting.failed') }}</p>
         </section>
 
-        <div class="flex flex-col items-start gap-3 border-t border-line pt-5">
+        <div class="flex flex-col items-start gap-3 border-t border-line pt-6">
           <p>{{ text('closing.about') }}</p>
-          <UButton
-            :label="text('workshop.finish')"
-            :aria-disabled="isFinishing || working !== null"
-            @click="end"
-          />
+          <UButton :label="text('workshop.finish')" :aria-disabled="isFinishing" @click="end" />
         </div>
       </div>
     </template>

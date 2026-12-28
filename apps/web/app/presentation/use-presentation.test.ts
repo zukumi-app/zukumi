@@ -1,4 +1,4 @@
-import type { BoardView, PersonRef, WorkshopPatch, WorkshopState } from '@zukumi/model';
+import type { BoardView, PersonRef, WorkshopPatch, WorkshopState } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, shallowRef, type EffectScope } from 'vue';
 import { noon, workshopState } from '../workshop/test-support';
@@ -220,7 +220,7 @@ it('WRK-11 AK5: with somebody else taking over should no longer turn pages', asy
 
 it('WRK-11 AK5: with a page turned should show it before the server answers', () => {
   state.value = at('a');
-  change.mockReturnValue(new Promise(() => undefined));
+  change.mockReturnValue(Promise.withResolvers<never>().promise);
   const { slide, turn } = open('mira');
 
   void turn(1);

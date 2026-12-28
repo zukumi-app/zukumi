@@ -3,7 +3,6 @@ import {
   distanceToShape,
   isInTurnedRect,
   nearestOnShape,
-  type BoardObject,
   type ConnectorEnd,
   type Id,
   type Point,
@@ -18,6 +17,7 @@ import {
   placesInSteps,
   transformed,
   untransformed,
+  rounded,
 } from '../geometry.ts';
 import {
   anchorOf,
@@ -29,8 +29,8 @@ import {
 } from '../kinds/connecting.ts';
 import { holdsAnything } from '../kinds/holding.ts';
 import type { SceneView } from '../scene/open-scene.ts';
-import type { SceneObject } from '../scene/scene.ts';
-import { createObject, rounded } from './commands.ts';
+import type { SceneObject } from '../scene/scene-object.ts';
+import { createObject } from './commands.ts';
 
 export type ConnectorTemplate = ObjectTemplate<'connector'>;
 
@@ -192,14 +192,11 @@ export function connectorBetween(
   end: ConnectorEnd,
   scene: SceneView,
 ): ConnectorTemplate {
-  const connector = createObject(
-    { ...template, props: { ...template.props, start, end } },
-    '',
-    { x: 0, y: 0 },
-    '',
-  ).object as Extract<BoardObject, { kind: 'connector' }>;
+  const linked = { ...template, props: { ...template.props, start, end } };
+  const { object } = createObject(linked, '', { x: 0, y: 0 }, '');
+  if (object.kind !== 'connector') return linked;
   const touching = connectorEnds(
-    connector,
+    object,
     (id) => scene.get(id)?.object,
     (id) => scene.get(id)?.box.height,
   );

@@ -1,4 +1,5 @@
-import { boardDetailsSchema, invitationSchema, languages } from '@zukumi/model';
+import { languages } from '@zukumi/model';
+import { boardDetailsSchema, invitationSchema } from '@zukumi/model/service';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createClock } from '../src/clock.ts';
 import { createDemoLinks, demoLinkToken } from '../src/demo/demo-links.ts';
@@ -42,4 +43,14 @@ it('BRD-07 AK2: with another start should not bring a revoked link back', async 
     body: { token: demoLinkToken('en') },
   });
   expect(invitationSchema.parse(body).state).toBe('ended');
+});
+
+it('with a revoked link forgotten after its time should not make it valid again', async () => {
+  await server.database.deleteFrom('share_link').where('id', '=', demoId('link/de')).execute();
+  const later = new Date(Date.now() + 121 * 24 * 60 * 60 * 1000);
+
+  await createDemoLinks(server.database, { ...createClock(), now: () => later });
+
+  const links = server.database.selectFrom('share_link').select('id');
+  expect(await links.where('id', '=', demoId('link/de')).execute()).toEqual([]);
 });

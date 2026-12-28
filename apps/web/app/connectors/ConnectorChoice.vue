@@ -8,7 +8,8 @@ import ColorMark from '~/selection/ColorMark.vue';
 import { inkToken } from '~/selection/colors';
 import type { CaptionChange, ChangeByKind } from '~/selection/properties';
 import { captionLook, hasRoomForCaption } from './caption-bar';
-import { connectorBar, lineIcon } from './connector-bar';
+import { connectorBar } from './connector-bar';
+import { lineIcon } from './line-icon';
 import { captionIcons } from './route-icons';
 import TipIcon from './TipIcon.vue';
 

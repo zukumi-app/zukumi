@@ -10,7 +10,7 @@ const LINE_WIDTH = 1;
 const ROUNDNESS = 0.5523;
 
 export const frameView: KindView<'frame'> = {
-  textBox: ({ props }, _field, _way, _sizeOf, titleScale) => titlePlace(props.width, titleScale),
+  textBox: ({ props }, ...[, , { titleScale }]) => titlePlace(props.width, titleScale),
 
   draw(object, context) {
     const { width, height, fill } = object.props;
@@ -32,7 +32,7 @@ export const frameView: KindView<'frame'> = {
     const reach = tolerance + LINE_WIDTH / 2;
     const isAtEdge = contains(grow(own, reach), point) && !contains(grow(own, -reach), point);
     if (isAtEdge) return { type: 'edge' };
-    return contains(titleArea(texts.text, width, titleScale), point) ? { type: 'body' } : null;
+    return contains(titleArea(texts['text'], width, titleScale), point) ? { type: 'body' } : null;
   },
 
   opacity: () => 1,

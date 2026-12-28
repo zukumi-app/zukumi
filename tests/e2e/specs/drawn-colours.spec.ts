@@ -219,7 +219,7 @@ test('ZFL-15 AK1: with a text, a shape, a frame and a connector should draw each
   await page.keyboard.type('Yard');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await drawFrame(page, 900, 200, 'Agreed');
+  await drawFrame(page, { x: 900, y: 200, title: 'Agreed' });
   await page.keyboard.press('Escape');
   await page.keyboard.press('l');
   await page.mouse.move(900, 460);

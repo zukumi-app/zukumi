@@ -1,15 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import {
-  boardEventPageSchema,
-  boardVersionSchema,
-  emptyTextField,
-  kinds,
-  type BoardEvent,
-  type Id,
-} from '@zukumi/model';
+import { emptyTextField, kinds, type Id } from '@zukumi/model';
+import { boardEventPageSchema, boardVersionSchema, type BoardEvent } from '@zukumi/model/service';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Documents } from '../src/document/documents.ts';
-import type { Client } from './support/client.ts';
+import { idIn, type Client } from './support/client.ts';
 import { createLink } from './support/guests.ts';
 import { tablesWith } from './support/keeper.ts';
 import { startRound } from './support/rounds.ts';
@@ -44,7 +38,7 @@ async function addFrame(board: Id): Promise<void> {
   const object = { id, kind: 'frame', props, texts: { text: emptyTextField(id) } } as const;
   await server.app
     .get(Documents)
-    .change(board, async () => ({ operations: [{ op: 'put', object }], result: null }));
+    .change(board, () => Promise.resolve({ operations: [{ op: 'put', object }], result: null }));
 }
 
 async function eventsOf(board: Id, reader = aylin): Promise<BoardEvent[]> {
@@ -59,7 +53,7 @@ async function createTeam(...members: Person[]): Promise<Id> {
   const { body } = await aylin.request('POST', '/api/teams', {
     body: { name: 'Club', color: 'ocean', sign: 'leaf' },
   });
-  const { id } = body as { id: Id };
+  const id = idIn({ body });
   for (const member of members) {
     const path = `/api/teams/${id}/members/${accountOf(member)}`;
     await aylin.request('PUT', path, { body: { role: 'member' } });
@@ -82,7 +76,7 @@ it('SVE-08 AK1, SPR-04 AK3: with a board renamed should name the new name, the t
 
   expect(await eventsOf(board)).toMatchObject([
     {
-      at: expect.any(String) as string,
+      at: expect.any(String) as unknown,
       by: { id: accountOf('jonas'), name: 'Jonas Perlich' },
       person: null,
       happening: { kind: 'renamed', name: 'New' },
@@ -168,10 +162,10 @@ it('SVE-08 AK1: with another default for the team should tell it without a perso
     body: {
       name: 'Plans',
       language: 'en',
-      place: { type: 'team', team: (team.body as { id: Id }).id, project: null },
+      place: { type: 'team', team: idIn(team), project: null },
     },
   });
-  const board = (body as { id: Id }).id;
+  const board = idIn({ body });
 
   // The second time nothing changes any more.
   for (let count = 0; count < 2; count += 1) {
@@ -293,7 +287,7 @@ it('SVE-08 AK1: with a board moved into a project of its team should tell that a
   const board = await aylin.createBoard();
   await move(board, { type: 'team', team, project: null });
 
-  await move(board, { type: 'team', team, project: (body as { id: Id }).id });
+  await move(board, { type: 'team', team, project: idIn({ body }) });
 
   expect(await kindsOf(board)).toEqual(['project_changed', 'moved_to_team']);
 });
@@ -309,7 +303,7 @@ it('SVE-08 AK1: with the project and the default changed at once should tell bot
   await move(board, {
     type: 'team',
     team,
-    project: (body as { id: Id }).id,
+    project: idIn({ body }),
     memberDefault: 'view',
   });
 

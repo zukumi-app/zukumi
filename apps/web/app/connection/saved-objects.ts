@@ -2,8 +2,15 @@ import type { Id } from '@zukumi/model';
 import { shallowRef } from 'vue';
 import { ApiError } from '../api/request';
 import type { BoardSession } from './board-session';
+import type { SessionState } from './session-contract';
 
-type OpenBoard = Pick<BoardSession, 'isUnsaved' | 'state' | 'view'>;
+interface OpenBoard extends Pick<BoardSession, 'isUnsaved'> {
+  readonly state: {
+    readonly connection: Pick<SessionState['connection'], 'type'>;
+    readonly status: SessionState['status'];
+  };
+  readonly view: { get: (id: Id) => unknown };
+}
 
 /**
  * What to do without a connection. What only adds something of the person waits for it. What changes
@@ -53,10 +60,17 @@ async function hold(object: Id | null, whileOffline: WhileOffline): Promise<void
   });
 }
 
-/** Names the open board, or none. What waits for a board that closes is given up. */
+/**
+ * Names the open board, or none. What waits for a board that closes is given up. Whoever wanted to make
+ * something out of all of it learns that, because it matters after leaving the board as well.
+ */
 export function followSaving(opened: OpenBoard | null): void {
   board = opened;
-  if (opened === null) held = [];
+  if (opened === null) {
+    const givenUp = held.filter(({ object }) => object === null);
+    held = [];
+    for (const { fail } of givenUp) fail(new ApiError('board_closed'));
+  }
   savingChanged();
 }
 

@@ -1,20 +1,23 @@
-import type { BoardDetails, Template } from '@zukumi/model';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createBoard } from '../api/routes';
 import { insertTemplate } from './routes';
 import { TemplateAttempt } from './template-attempt';
+import { templateOf, boardDetailsOf } from '../session/test-support';
 
 vi.mock('../api/routes');
 vi.mock('./routes');
 
-const template = { key: 'decision', name: 'Prepare a decision' } as Template;
+const template = templateOf({ key: 'decision', name: 'Prepare a decision' });
 let attempt: TemplateAttempt;
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(createBoard).mockResolvedValue({ id: 'board' } as BoardDetails);
+  vi.mocked(createBoard).mockResolvedValue(boardDetailsOf({ id: 'board' }));
   let count = 0;
-  attempt = new TemplateAttempt(() => `key-${String((count += 1))}`);
+  attempt = new TemplateAttempt(() => {
+    count += 1;
+    return `key-${String(count)}`;
+  });
 });
 
 it('BRD-06: with a template for a new board should name the board after it and fill it', async () => {

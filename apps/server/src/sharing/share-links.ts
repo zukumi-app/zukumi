@@ -1,12 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
-import {
-  type BoardSharing,
-  type CreatedLink,
-  type Id,
-  type LinkRight,
-  type ShareLinkCreate,
-} from '@zukumi/model';
+import { Injectable } from '@nestjs/common';
+import type { Id } from '@zukumi/model';
+import type { BoardSharing, CreatedLink, LinkRight, ShareLinkCreate } from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
 import { linkRight } from '../access/link-right.ts';
 import { AuditLog } from '../audit/audit-log.ts';
@@ -23,6 +18,7 @@ import {
 import { createToken, hashOf } from '../identity/token.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { stateOf } from './link-state.ts';
+import { Inject } from '../inject.ts';
 
 /** Browsers choose the end by their own clock, which may be ahead. */
 const clockToleranceMs = 5 * 60 * 1000;
@@ -31,12 +27,22 @@ const dayMs = 24 * 60 * 60 * 1000;
 /** Links of a board, for people who may share it. */
 @Injectable()
 export class ShareLinks {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly access: BoardAccess;
+  private readonly auditLog: AuditLog;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-    @Inject(AuditLog) private readonly auditLog: AuditLog,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(CLOCK) clock: Clock,
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(AuditLog) auditLog: AuditLog,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.access = access;
+    this.auditLog = auditLog;
+  }
 
   /** Whoever may share the board has to be checked before. */
   async sharingOf(board: Id): Promise<BoardSharing> {

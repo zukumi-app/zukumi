@@ -34,10 +34,7 @@ export function observeOpening(): void {
   /** One line of the picture, from edge to edge. */
   const colouredIn = (
     gl: WebGL2RenderingContext,
-    x: number,
-    y: number,
-    width: number,
-    height: number,
+    [x, y, width, height]: readonly [x: number, y: number, width: number, height: number],
   ): number => {
     const pixels = new Uint8Array(width * height * 4);
     gl.readPixels(x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
@@ -54,8 +51,8 @@ export function observeOpening(): void {
     const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
     return [0.3, 0.4, 0.5, 0.6, 0.7].some(
       (share) =>
-        colouredIn(gl, 0, Math.floor(height * share), width, 1) > 10 ||
-        colouredIn(gl, Math.floor(width * share), 0, 1, height) > 10,
+        colouredIn(gl, [0, Math.floor(height * share), width, 1]) > 10 ||
+        colouredIn(gl, [Math.floor(width * share), 0, 1, height]) > 10,
     );
   };
 
@@ -67,20 +64,29 @@ export function observeOpening(): void {
     opening.drawnAt = performance.now();
     opening.draws += 1;
   };
+}
 
+/** The same for everything beside the canvas. */
+export function observeSurroundings(): void {
   window.WebSocket = new Proxy(window.WebSocket, {
     construct: (target, parameters: ConstructorParameters<typeof WebSocket>) => {
       const socket = new target(...parameters);
-      socket.addEventListener('message', () => (opening.liveAt ??= performance.now()), {
-        once: true,
-      });
+      socket.addEventListener(
+        'message',
+        () => {
+          window.opening.liveAt ??= performance.now();
+        },
+        {
+          once: true,
+        },
+      );
       return socket;
     },
   });
 
   const toolbar = new MutationObserver(() => {
     if (document.querySelector('[data-area="toolbar"]') === null) return;
-    opening.toolbarAt = performance.now();
+    window.opening.toolbarAt = performance.now();
     toolbar.disconnect();
   });
   toolbar.observe(document, { childList: true, subtree: true });
@@ -88,6 +94,7 @@ export function observeOpening(): void {
   // Only reports tasks above 50 ms, below which nobody notices a delay.
   new PerformanceObserver((list) => {
     for (const { startTime, duration } of list.getEntries()) {
+      const { opening } = window;
       opening.busyUntil = Math.max(opening.busyUntil, startTime + duration);
     }
   }).observe({ type: 'longtask', buffered: true });

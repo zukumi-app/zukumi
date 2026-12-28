@@ -11,7 +11,7 @@ export interface Notice {
   readonly topic?: Topic;
 }
 
-export type Topic = 'address' | 'session';
+export type Topic = 'address' | 'export' | 'session';
 
 export interface ShownNotice extends Notice {
   readonly id: number;
@@ -64,6 +64,11 @@ export function dismissTopic(topic: Topic): void {
 /** Has to be called when a board closes. */
 export function dismissNotices(): void {
   keepOnly(shown.value.filter(({ outlivesBoard }) => outlivesBoard === true));
+}
+
+/** Has to be called when the person goes. Whoever comes next must neither read nor press any of them. */
+export function dismissAllNotices(): void {
+  keepOnly([]);
 }
 
 /** Keeps all notices while the pointer or the focus is on one, so that none moves away below it. */

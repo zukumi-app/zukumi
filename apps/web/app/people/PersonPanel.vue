@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DemoPerson, PreferencesPatch } from '@zukumi/model';
+import type { DemoPerson, PreferencesPatch } from '@zukumi/model/service';
 import { mayAdminister } from '~/administration/access';
 import { loadDemoPersons, loadOwnData, signInAs, signOut } from '~/api/routes';
 import { saveFile } from '~/api/save-file';
@@ -14,6 +14,7 @@ import SchemeSelect from '~/session/SchemeSelect.vue';
 import { hasAnonymousNotes } from '~/rounds/anonymous-writing';
 import { endSession } from '~/session/end-session';
 import { leaveAndForget } from '~/session/leave';
+import { rememberPerson } from '~/session/same-person';
 import { currentMe, forgetSession } from '~/session/session';
 import { forgetHabits, forgetTabData } from '~/session/tab-data';
 import PersonFigure from './PersonFigure.vue';
@@ -40,15 +41,40 @@ function change(patch: PreferencesPatch): Promise<void> {
   return attempt(() => preferences.change(patch));
 }
 
+const isLeaving = shallowRef(false);
+/** What happens until the page goes away. */
+const progress = shallowRef('');
+
+/** Whoever presses again changes nothing. Only a failure leaves somebody here who can go on. */
+async function once(action: () => Promise<void>): Promise<void> {
+  if (isLeaving.value) return;
+  isLeaving.value = true;
+  try {
+    await action();
+  } catch (error) {
+    progress.value = '';
+    isLeaving.value = false;
+    showNotice({ text: problemText(error) });
+  }
+}
+
 /** Unsaved changes exist only on this device and go with the session, so the person decides. */
 const unsaved = shallowRef<{ count: number | null; everywhere: boolean } | null>(null);
 
 function askToLeave(everywhere: boolean): Promise<void> {
-  return attempt(async () => {
+  return once(async () => {
     const count = currentMe.value === null ? 0 : await countWaiting(currentMe.value.person.id);
-    if (count !== 0) unsaved.value = { count, everywhere };
-    else await leave(everywhere);
+    if (count === 0) {
+      await leave(everywhere);
+      return;
+    }
+    unsaved.value = { count, everywhere };
+    isLeaving.value = false;
   });
+}
+
+function stay(): void {
+  if (!isLeaving.value) unsaved.value = null;
 }
 
 async function endEverywhere(): Promise<boolean> {
@@ -56,31 +82,43 @@ async function endEverywhere(): Promise<boolean> {
   return true;
 }
 
-function leave(everywhere: boolean): Promise<void> {
-  return attempt(async () => {
-    const person = currentMe.value?.person.id;
-    if (person === undefined) return;
-    const { answer: isEnded, isForgotten } = await leaveAndForget(
-      person,
-      everywhere ? endEverywhere : endSession,
-      async () => navigateTo('/sign-in'),
-    );
-    forgetSession();
-    if (everywhere) showNotice({ text: text('menu.signedOutEverywhere') });
-    if (!isForgotten) showNotice({ text: text('menu.notForgotten'), stays: true });
-    // Starts afresh for whoever has signed in meanwhile, unless the notice would go with the page.
-    else if (!isEnded) globalThis.location.assign('/');
-  });
+async function leave(everywhere: boolean): Promise<void> {
+  const person = currentMe.value?.person.id;
+  if (person === undefined) return;
+  progress.value = text('menu.signingOut');
+  const { answer: isEnded, isForgotten } = await leaveAndForget(
+    person,
+    everywhere ? endEverywhere : endSession,
+    async () => navigateTo('/sign-in'),
+  );
+  forgetSession();
+  if (everywhere) showNotice({ text: text('menu.signedOutEverywhere') });
+  if (!isForgotten) showNotice({ text: text('menu.notForgotten'), stays: true });
+  // Starts afresh for whoever has signed in meanwhile, unless the notice would go with the page.
+  else if (!isEnded) globalThis.location.assign('/');
 }
 
-function download(): Promise<void> {
-  return attempt(async () => {
-    saveFile(await loadOwnData(), 'zukumi-data.json');
-  });
+function discard(everywhere: boolean): Promise<void> {
+  return once(() => leave(everywhere));
 }
 
-function become({ key }: DemoPerson): Promise<void> {
-  return attempt(async () => {
+const isDownloading = shallowRef(false);
+
+async function download(): Promise<void> {
+  if (isDownloading.value) return;
+  isDownloading.value = true;
+  const isSamePerson = rememberPerson();
+  await attempt(async () => {
+    const data = await loadOwnData();
+    // Whoever comes next at this computer must not find it.
+    if (isSamePerson()) saveFile(data, 'zukumi-data.json');
+  });
+  isDownloading.value = false;
+}
+
+function become({ key, name }: DemoPerson): Promise<void> {
+  return once(async () => {
+    progress.value = text('menu.switching', { name });
     const former = currentMe.value?.person.id;
     await signInAs({ person: key });
     if (former !== undefined) forgetTabData(former);
@@ -162,10 +200,14 @@ if (!isLinkGuest.value) {
         color="neutral"
         variant="ghost"
         :label="text('menu.ownData')"
+        :aria-disabled="isDownloading"
         @click="download"
       >
         <template #leading><AppIcon name="download" /></template>
       </UButton>
+      <p role="status" class="ps-10 text-small text-ink-soft empty:sr-only">
+        {{ isDownloading ? text('menu.ownDataComing') : '' }}
+      </p>
       <!-- The board stays open next to it. -->
       <UButton
         to="/help"
@@ -194,9 +236,15 @@ if (!isLinkGuest.value) {
           color="neutral"
           variant="outline"
           :label="text('menu.stay')"
-          @click="unsaved = null"
+          :aria-disabled="isLeaving"
+          @click="stay"
         />
-        <UButton color="error" :label="text('menu.discard')" @click="leave(unsaved.everywhere)" />
+        <UButton
+          color="error"
+          :label="text('menu.discard')"
+          :aria-disabled="isLeaving"
+          @click="discard(unsaved.everywhere)"
+        />
       </div>
     </div>
     <div v-else class="flex flex-col items-start gap-1 border-t border-line pt-3">
@@ -204,6 +252,7 @@ if (!isLinkGuest.value) {
         color="neutral"
         variant="ghost"
         :label="text('menu.signOut')"
+        :aria-disabled="isLeaving"
         @click="askToLeave(false)"
       >
         <template #leading><AppIcon name="leave" /></template>
@@ -213,9 +262,11 @@ if (!isLinkGuest.value) {
         variant="ghost"
         :label="text('menu.signOutEverywhere')"
         class="ps-10"
+        :aria-disabled="isLeaving"
         @click="askToLeave(true)"
       />
     </div>
+    <p role="status" class="text-small empty:sr-only">{{ progress }}</p>
     <!-- Exists only with invented people, so it stands behind everything else. -->
     <section v-if="others.length > 0" class="flex flex-col gap-2 border-t border-line pt-4">
       <h2 class="flex items-center gap-2 text-small text-ink-soft">
@@ -226,7 +277,8 @@ if (!isLinkGuest.value) {
         <li v-for="person in others" :key="person.key">
           <button
             type="button"
-            class="flex w-full items-center gap-3 rounded-sm px-2 py-1 text-start hover:bg-hover pointer-coarse:min-h-11"
+            class="flex w-full items-center gap-3 rounded-sm px-2 py-1 text-start hover:bg-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-75 pointer-coarse:min-h-11"
+            :aria-disabled="isLeaving"
             @click="become(person)"
           >
             <PersonFigure :id="person.id" :color="person.color" class="h-8" />

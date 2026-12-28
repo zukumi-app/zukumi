@@ -1,4 +1,4 @@
-import type { BoardUsage } from '@zukumi/model';
+import type { BoardUsage } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { dismissNotices, notices } from '../notice/notices';
 import { loadBoardUsage } from './routes';
@@ -17,7 +17,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal(
     'useText',
-    () => (key: string, values: object) => [key, ...Object.values(values)].join(' '),
+    () => (key: string, values: Record<string, unknown>) =>
+      [key, ...Object.values(values)].join(' '),
   );
   vi.stubGlobal('useFormats', () => ({ value: 'en-GB' }));
   return () => {

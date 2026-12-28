@@ -1,10 +1,11 @@
-import { storedImageSchema, type Id, type StoredImage } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
+import { storedImageSchema, type StoredImage } from '@zukumi/model/service';
 import { ApiError, refusal, senderHeaders } from '../api/request';
 import { picturePath } from './picture-source';
 
 export interface UploadOptions {
   /** From 0 to 1. */
-  onProgress(share: number): void;
+  onProgress: (share: number) => void;
   readonly signal: AbortSignal;
 }
 

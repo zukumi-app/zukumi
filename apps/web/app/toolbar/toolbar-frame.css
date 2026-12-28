@@ -1,0 +1,21 @@
+/* A shade at an edge says that there is more. The covers scroll along and hide it at the ends. */
+.bar {
+  background:
+    linear-gradient(to right, var(--zk-color-raised) 40%, transparent) left / 40px 100% local,
+    linear-gradient(to left, var(--zk-color-raised) 40%, transparent) right / 40px 100% local,
+    linear-gradient(to right, var(--zk-color-shadow-far), transparent) left / 16px 100%,
+    linear-gradient(to left, var(--zk-color-shadow-far), transparent) right / 16px 100%,
+    var(--zk-color-raised);
+  background-repeat: no-repeat;
+}
+
+.bar.upright {
+  background:
+    linear-gradient(var(--zk-color-raised) 40%, transparent) top / 100% 40px local,
+    linear-gradient(transparent, var(--zk-color-raised) 60%) bottom / 100% 40px local,
+    linear-gradient(var(--zk-color-shadow-far), transparent) top / 100% 16px,
+    linear-gradient(transparent, var(--zk-color-shadow-far)) bottom / 100% 16px,
+    var(--zk-color-raised);
+  background-repeat: no-repeat;
+  max-block-size: calc(100dvh - var(--zk-component-header-height) - 24px);
+}

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { idSchema, lineSchema, type Id } from '../base.ts';
 import { paperColors, type PaperColor } from '../colors.ts';
 import { limits } from '../limits.ts';
-import { type NoteProps } from './note.ts';
+import type { NoteProps } from './note.ts';
 import {
   baseDefaults,
   baseShape,
@@ -47,8 +47,8 @@ const schema = z.strictObject({
 const collections = {
   labels: { entry: lineSchema(limits.labelCharacters).min(1), most: 10 },
 };
-const complete = withEntries(schema, collections) as z.ZodType<CardProps>;
-const stored = withStoredEntries(schema, collections) as z.ZodType<CardProps>;
+const complete: z.ZodType<CardProps> = withEntries(schema, collections);
+const stored: z.ZodType<CardProps> = withStoredEntries(schema, collections);
 
 /** Choices the card tool remembers. */
 export const cardToolSchema = schema.pick({ color: true });
@@ -63,7 +63,7 @@ export const card: KindDefinition<CardProps> = {
   ...plainKind,
   collections,
   textFields: ['text', 'description'],
-  acceptsField: (_, field) => field === 'text' || field === 'description',
+  acceptsField: (_props, field) => field === 'text' || field === 'description',
   abilities: { turnsAround: null, resizes: 'width', connectable: true, holds: [] },
   defaults: () => ({
     ...baseDefaults,
@@ -85,5 +85,8 @@ export function labelsOf(props: CardProps | NoteProps): { id: Id; value: string 
       const isLabel = collection === 'labels' && id !== undefined && typeof value === 'string';
       return isLabel ? [{ id, value }] : [];
     })
-    .sort((a, b) => compareText(a.value, b.value) || compareText(a.id, b.id));
+    .sort((a, b) => {
+      const byText = compareText(a.value, b.value);
+      return byText === 0 ? compareText(a.id, b.id) : byText;
+    });
 }

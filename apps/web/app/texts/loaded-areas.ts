@@ -3,8 +3,8 @@ import type { LaterArea } from '~~/i18n/areas';
 export type Table = Record<string, unknown>;
 
 export interface TablePorts {
-  fetch(language: string, area: LaterArea): Promise<Table>;
-  add(language: string, table: Table): void;
+  fetch: (language: string, area: LaterArea) => Promise<Table>;
+  add: (language: string, table: Table) => void;
 }
 
 /** Remembers which areas the page needs, so that another language brings all of them along. */

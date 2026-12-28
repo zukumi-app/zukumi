@@ -23,5 +23,7 @@ export function beginRound(
   const now = app.get<Clock>(CLOCK).now();
   return database
     .transaction()
-    .execute((transaction) => insertRound(transaction, board, settings, { rect, from: null }, now));
+    .execute((transaction) =>
+      insertRound(transaction, board, { settings, place: { rect, from: null }, now }),
+    );
 }

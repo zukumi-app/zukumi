@@ -1,5 +1,6 @@
-import type { Id, OwnVotes, VoteInfo, VoteStart } from '@zukumi/model';
-import { computed, readonly, shallowRef, watch, type Ref } from 'vue';
+import type { Id } from '@zukumi/model';
+import type { OwnVotes, VoteInfo, VoteStart } from '@zukumi/model/service';
+import { computed, readonly, shallowRef, watch, type Ref, type ShallowRef } from 'vue';
 import { withVote, type Refusal } from './own-votes';
 import * as routes from './routes';
 
@@ -18,15 +19,15 @@ export interface Voting {
   /** Known at once, while the own votes still load. */
   readonly takesPart: Readonly<Ref<boolean>>;
   readonly progress: Readonly<Ref<VoteProgress | null>>;
-  start(settings: VoteStart): Promise<void>;
-  close(): Promise<void>;
+  start: (settings: VoteStart) => Promise<void>;
+  close: () => Promise<void>;
   /** Shown at once. Answers why nothing has changed, otherwise `null`. */
-  give(object: Id, change: 1 | -1): Promise<Refusal | null>;
-  report(isDone: boolean): Promise<void>;
-  /** The person has voted in another tab. */
-  reload(): Promise<void>;
+  give: (object: Id, change: 1 | -1) => Promise<Refusal | null>;
+  report: (isDone: boolean) => Promise<void>;
+  /** The person has voted in another tab, or while this one had no connection. */
+  reload: () => Promise<void>;
   /** Tells how many are done. Never who. */
-  progressed(vote: Id, progress: VoteProgress): void;
+  progressed: (vote: Id, progress: VoteProgress) => void;
 }
 
 export function useVoting(
@@ -36,63 +37,20 @@ export function useVoting(
   /** The own votes could not be loaded. */
   failed: (error: unknown) => void,
 ): Voting {
-  const own = shallowRef<OwnVotes | null>(null);
-  const progress = shallowRef<VoteProgress | null>(null);
-  const isOpen = computed(() => vote.value?.result === null);
+  const { progress, progressed } = useProgress(vote);
   /** The vote the person takes part in. */
   const current = computed(() =>
     vote.value?.result === null && mayVote.value ? vote.value.id : null,
   );
-  /** One request after the other, so that quick presses arrive in their order. */
-  let last: Promise<unknown> = Promise.resolve();
-  let waiting = 0;
-
-  async function reload(): Promise<void> {
-    const id = current.value;
-    if (id === null) return;
-    const loaded = await routes.loadOwnVotes(board, id);
-    if (current.value === id && waiting === 0) own.value = loaded;
-  }
-
-  /** Shows the answer unless something newer is on its way. */
-  async function send(request: () => Promise<OwnVotes>): Promise<void> {
-    const id = current.value;
-    waiting += 1;
-    const turn = last.then(request);
-    // Whoever has asked gets the error, the next request does not care.
-    last = turn.catch(() => undefined);
-    try {
-      const answer = await turn;
-      waiting -= 1;
-      if (waiting === 0 && current.value === id) own.value = answer;
-    } catch (error) {
-      waiting -= 1;
-      await reload();
-      throw error;
-    }
-  }
-
-  watch(
-    () => vote.value?.id,
-    () => {
-      progress.value = null;
-    },
-  );
-  watch(
-    current,
-    (id) => {
-      own.value = null;
-      if (id !== null) reload().catch(failed);
-    },
-    { immediate: true },
-  );
+  const { own, reload, send } = useOwnVotes(board, current, failed);
 
   return {
     vote,
-    isOpen,
-    own: readonly(own) as Readonly<Ref<OwnVotes | null>>,
+    isOpen: computed(() => vote.value?.result === null),
+    own,
     takesPart: computed(() => current.value !== null),
-    progress: readonly(progress),
+    progress,
+    progressed,
     reload,
     start: async (settings) => {
       await routes.startVote(board, settings);
@@ -116,9 +74,97 @@ export function useVoting(
       own.value = { ...own.value, isDone };
       await send(() => routes.reportDone(board, id, isDone));
     },
-    progressed: (id, counted) => {
-      const { done, total } = counted;
+  };
+}
+
+function useProgress(
+  vote: Readonly<Ref<VoteInfo | null>>,
+): Pick<Voting, 'progress' | 'progressed'> {
+  const progress = shallowRef<VoteProgress | null>(null);
+  watch(
+    () => vote.value?.id,
+    () => {
+      progress.value = null;
+    },
+  );
+  return {
+    progress: readonly(progress),
+    progressed: (id, { done, total }) => {
       if (vote.value?.id === id) progress.value = { done, total };
+    },
+  };
+}
+
+/** One request after the other, so that quick presses arrive in their order. */
+function createQueue(): <Answer>(request: () => Promise<Answer>) => Promise<Answer> {
+  let last: Promise<unknown> = Promise.resolve();
+  return (request) => {
+    const turn = last.then(request);
+    // Whoever has asked gets the error, the next request does not care.
+    last = turn.catch(() => undefined);
+    return turn;
+  };
+}
+
+interface OwnBallot {
+  readonly own: ShallowRef<OwnVotes | null>;
+  reload: () => Promise<void>;
+  /** Shows the answer unless something newer is on its way. */
+  send: (request: () => Promise<OwnVotes>) => Promise<void>;
+}
+
+/** The own votes as the person sees them, and the requests that change them. */
+function useOwnVotes(
+  board: Id,
+  current: Readonly<Ref<Id | null>>,
+  failed: (error: unknown) => void,
+): OwnBallot {
+  const own = shallowRef<OwnVotes | null>(null);
+  const inOrder = createQueue();
+  let waiting = 0;
+  /** What the server has said last, without the votes on their way. */
+  let known: OwnVotes | null = null;
+
+  function take(answer: OwnVotes): void {
+    known = answer;
+    if (waiting === 0) own.value = answer;
+  }
+
+  async function reload(): Promise<void> {
+    const id = current.value;
+    if (id === null) return;
+    const loaded = await routes.loadOwnVotes(board, id);
+    if (current.value === id) take(loaded);
+  }
+
+  watch(
+    current,
+    (id) => {
+      own.value = null;
+      known = null;
+      if (id !== null) reload().catch(failed);
+    },
+    { immediate: true },
+  );
+
+  return {
+    own,
+    reload,
+    send: async (request) => {
+      const id = current.value;
+      waiting += 1;
+      try {
+        const answer = await inOrder(request);
+        waiting -= 1;
+        if (current.value === id) take(answer);
+      } catch (error) {
+        waiting -= 1;
+        // Without an answer nothing may stay on the board that the server does not count.
+        await reload().catch(() => {
+          if (waiting === 0 && current.value === id) own.value = known;
+        });
+        throw error;
+      }
     },
   };
 }

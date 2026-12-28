@@ -5,8 +5,8 @@ const click = { detail: 1 };
 let onBoard: Press | null;
 let clicks: ReturnType<typeof clickOrigins>;
 
-function pressAt(timeStamp: number, clientX = 100, pointerType = 'mouse'): PointerEvent {
-  return { clientX, clientY: 50, timeStamp, pointerType } as PointerEvent;
+function pressAt(timeStamp: number, clientX = 100, pointerType = 'mouse') {
+  return { clientX, clientY: 50, timeStamp, pointerType };
 }
 
 beforeEach(() => {

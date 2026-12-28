@@ -18,7 +18,7 @@ class FakeElement {
   }
 }
 
-const toBoard = vi.fn();
+const toBoard = vi.fn<() => void>();
 const body = new FakeElement('body');
 let page: EventTarget & { activeElement: FakeElement; body: FakeElement };
 
@@ -38,8 +38,7 @@ function open() {
   return {
     ...result,
     unmount,
-    click: (target: FakeElement, detail = 1) =>
-      result.onClick({ target, detail } as unknown as MouseEvent),
+    click: (target: FakeElement, detail = 1) => result.onClick({ target, detail }),
     use: (type: 'pointerdown' | 'keydown', target: FakeElement) => {
       const event = new Event(type);
       Object.defineProperty(event, 'target', { value: target });

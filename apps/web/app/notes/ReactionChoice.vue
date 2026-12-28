@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import type { Id } from '@zukumi/model';
 import {
   reactionEmojis,
-  type Id,
   type NoteReactions,
   type ReactingPeople,
   type ReactionEmoji,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import BarButton from '~/look/BarButton.vue';
 import { usePersonName } from '~/people/use-person-name';
 import BarPopover from '~/selection/BarPopover.vue';

@@ -1,8 +1,10 @@
-import { templateKeys, type Template } from '@zukumi/model';
+import { templateKeys, type Template } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
-import english from '../../i18n/locales/en/objects.json';
+import enTexts from '../../i18n/locales/en.json';
 import { buildingBlocks, type BuildingBlock } from './building-blocks';
 import { insertItems } from './insert-list';
+
+const { objects: english } = enTexts;
 
 const templates = templateKeys.map((key): Template => ({
   key,

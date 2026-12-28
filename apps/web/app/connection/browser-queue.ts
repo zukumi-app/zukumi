@@ -6,7 +6,7 @@ import {
   type Id,
   type QueuedTransaction,
 } from '@zukumi/model';
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { openDB, type DBSchema, type IDBPDatabase, type IDBPObjectStore } from 'idb';
 import { z } from 'zod';
 import {
   dropLastWrite,
@@ -57,47 +57,37 @@ export async function openBrowserQueue(person: Id, board: Id): Promise<QueueStor
   const places = new Map<Id, number>();
   const last = new LastWrites();
   let nextPlace = 0;
+  const placeOf: PlaceInQueue = {
+    take: (id) => {
+      const place = places.get(id) ?? nextPlace++;
+      places.set(id, place);
+      return [person, board, tab, place];
+    },
+    leave: (id) => {
+      const place = places.get(id);
+      places.delete(id);
+      return place === undefined ? null : [person, board, tab, place];
+    },
+  };
 
   return {
     async load() {
-      const { queued, releaseOrphans } = await collectQueue(database, [person, board], tab, places);
+      const queued = await collectQueue(database, [person, board], tab, places);
       nextPlace = queued.length;
-      releaseOrphans();
       await takeOverTexts(database, person, board);
       const texts = await database.getAll('texts', partOf(person, board));
       return { queued, texts: texts.filter(isStoredText) };
     },
 
-    async save({ put = [], remove = [], keep = [], forget = [] }: QueueChange) {
+    async save(changes: QueueChange) {
       const change = database.transaction(['queue', 'texts'], 'readwrite');
-      const queue = change.objectStore('queue');
-      const texts = change.objectStore('texts');
-      const requests: Promise<unknown>[] = [];
-      const writes: LastWrite[] = [];
-      for (const id of remove) {
-        const place = places.get(id);
-        if (place === undefined) continue;
-        places.delete(id);
-        requests.push(queue.delete([person, board, tab, place]));
-        writes.push({ key: [person, board, 'queue', tab, place], value: { removed: id } });
-      }
-      for (const queued of put) {
-        const { id } = queued.transaction;
-        const place = places.get(id) ?? nextPlace++;
-        places.set(id, place);
-        requests.push(queue.put(queued, [person, board, tab, place]));
-        writes.push({ key: [person, board, 'queue', tab, place], value: queued });
-      }
-      for (const text of keep) {
-        requests.push(texts.put(text, [person, board, text.id]));
-        writes.push({ key: [person, board, 'texts', text.id], value: text });
-      }
-      for (const id of forget) {
-        requests.push(texts.delete([person, board, id]));
-        writes.push({ key: [person, board, 'texts', id], value: { removed: id } });
-      }
+      const steps = [
+        ...queueSteps(changes, change.objectStore('queue'), placeOf),
+        ...textSteps(changes, change.objectStore('texts'), [person, board]),
+      ];
+      const writes = steps.map(({ write }) => write);
       last.begin(writes);
-      await Promise.all([...requests, change.done]);
+      await Promise.all([...steps.map(({ request }) => request), change.done]);
       last.end(writes);
     },
 
@@ -107,6 +97,63 @@ export async function openBrowserQueue(person: Id, board: Id): Promise<QueueStor
       release();
     },
   };
+}
+
+interface PlaceInQueue {
+  readonly take: (transaction: Id) => QueueKey;
+  /** `null` for a change that has none. */
+  readonly leave: (transaction: Id) => QueueKey | null;
+}
+
+/** A request to the database, and what it leaves behind for a page that goes away. */
+interface Step {
+  readonly request: Promise<unknown>;
+  readonly write: LastWrite;
+}
+
+type Store<Name extends 'queue' | 'texts'> = Pick<
+  IDBPObjectStore<QueueDatabase, ('queue' | 'texts')[], Name, 'readwrite'>,
+  'put' | 'delete'
+>;
+
+function queueSteps(
+  { put = [], remove = [] }: QueueChange,
+  queue: Store<'queue'>,
+  places: PlaceInQueue,
+): Step[] {
+  const removed = remove.flatMap((id) => {
+    const place = places.leave(id);
+    if (place === null) return [];
+    const write = { key: writeKeyOf(place), value: { removed: id } };
+    return [{ request: queue.delete(place), write }];
+  });
+  const kept = put.map((queued) => {
+    const place = places.take(queued.transaction.id);
+    const write = { key: writeKeyOf(place), value: queued };
+    return { request: queue.put(queued, place), write };
+  });
+  return [...removed, ...kept];
+}
+
+function writeKeyOf([person, board, tab, place]: QueueKey): WriteKey {
+  return [person, board, 'queue', tab, place];
+}
+
+function textSteps(
+  { keep = [], forget = [] }: QueueChange,
+  texts: Store<'texts'>,
+  [person, board]: readonly [Id, Id],
+): Step[] {
+  return [
+    ...keep.map((text): Step => {
+      const write: LastWrite = { key: [person, board, 'texts', text.id], value: text };
+      return { request: texts.put(text, [person, board, text.id]), write };
+    }),
+    ...forget.map((id): Step => {
+      const write: LastWrite = { key: [person, board, 'texts', id], value: { removed: id } };
+      return { request: texts.delete([person, board, id]), write };
+    }),
+  ];
 }
 
 /** Some browsers refuse with an exception instead of a rejected promise. */
@@ -130,18 +177,46 @@ async function collectQueue(
   scope: [Id, Id],
   tab: Id,
   places: Map<Id, number>,
-): Promise<{ queued: QueuedTransaction[]; releaseOrphans: () => void }> {
+): Promise<QueuedTransaction[]> {
   const keys = await database.getAllKeys('queue', partOf(...scope));
   const left = leftInQueue(...scope);
   const owners = [...keys.map(([, , owner]) => owner), ...left.map(({ owner }) => owner)];
   const others = [...new Set(owners)].filter((owner) => owner !== tab);
-  const locks = await Promise.all(
+  const attempts = await Promise.allSettled(
     others.map(async (owner) => ({ owner, release: await tryLock(lockName(...scope, owner)) })),
   );
-  const orphans = locks.filter(({ release }) => release !== null);
+  const orphans = attempts.flatMap((attempt) =>
+    attempt.status === 'fulfilled' && attempt.value.release !== null ? attempt.value : [],
+  );
+  try {
+    const refused = attempts.find((attempt) => attempt.status === 'rejected');
+    if (refused !== undefined) throw refused.reason;
+    return await joinQueues(database, scope, tab, {
+      places,
+      left,
+      orphans: orphans.map(({ owner }) => owner),
+    });
+  } finally {
+    // Whoever comes next may take over what is still there.
+    for (const { release } of orphans) release?.();
+  }
+}
 
+/** What earlier tabs have left, and who of them is gone. */
+interface LeftBehind {
+  readonly places: Map<Id, number>;
+  readonly left: ReturnType<typeof leftInQueue>;
+  readonly orphans: readonly Id[];
+}
+
+async function joinQueues(
+  database: IDBPDatabase<QueueDatabase>,
+  scope: [Id, Id],
+  tab: Id,
+  { places, left, orphans }: LeftBehind,
+): Promise<QueuedTransaction[]> {
   const change = database.transaction('queue', 'readwrite');
-  const taken = [...orphans.map(({ owner }) => owner), tab];
+  const taken = [...orphans, tab];
   for (const { owner, key, value } of left) {
     if (taken.includes(owner)) await applyRemoval(change.store, key, value);
   }
@@ -172,19 +247,14 @@ async function collectQueue(
   );
   await change.done;
   for (const { owner, key } of left) if (taken.includes(owner)) dropLastWrite(key);
-  return {
-    queued,
-    releaseOrphans: () => {
-      for (const { release } of orphans) release?.();
-    },
-  };
+  return queued;
 }
 
 /** Takes a change away that a page has given up on its way out, unless its place has gone to another. */
 export async function applyRemoval(
   store: {
-    get(key: QueueKey): Promise<QueuedTransaction | undefined>;
-    delete(key: QueueKey): Promise<void>;
+    get: (key: QueueKey) => Promise<QueuedTransaction | undefined>;
+    delete: (key: QueueKey) => Promise<void>;
   },
   [person, board, , tab, place]: WriteKey,
   value: unknown,
@@ -257,7 +327,12 @@ async function claimTab(nameFor: (tab: Id) => string): Promise<{ tab: Id; releas
     if (release !== null) return { tab: known, release };
   }
   const tab = crypto.randomUUID();
-  sessionStorage.setItem(tabKey, tab);
+  try {
+    sessionStorage.setItem(tabKey, tab);
+  } catch {
+    // Without room this tab gets another id after a reload, and takes over its own part as if it came
+    // from a closed tab.
+  }
   const release = await tryLock(nameFor(tab));
   if (release === null) throw new Error('A new lock is already taken');
   return { tab, release };

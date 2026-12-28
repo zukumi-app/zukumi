@@ -1,5 +1,6 @@
 import type { Id } from '@zukumi/model';
 import { forgetPerson } from '../connection/kept-work';
+import { withinTime } from '../connection/within-time';
 import { tellOtherTabs } from './other-tabs';
 import { forgetHabits, forgetTabData } from './tab-data';
 
@@ -22,11 +23,17 @@ export async function forgetAndClose(
   person: Id,
   closeBoard: () => Promise<unknown>,
 ): Promise<boolean> {
-  // At once, because the page may go away or the next one may never load.
-  await forget(person);
-  await closeBoard();
+  // Begins at once, because the next page may never load. The board closes without waiting for it.
+  const first = forget(person);
+  try {
+    await closeBoard();
+  } catch (error) {
+    // The page may start anew after this, which would cut the removal short.
+    await withinTime(first, false);
+    throw error;
+  }
   // An open board writes until it closes.
-  return forget(person);
+  return withinTime(forget(person), false);
 }
 
 function forget(person: Id): Promise<boolean> {

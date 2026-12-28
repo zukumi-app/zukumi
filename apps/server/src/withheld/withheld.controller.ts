@@ -1,14 +1,19 @@
-import { Controller, Get, HttpCode, Inject, Param, Post, UseGuards } from '@nestjs/common';
+import { Controller, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
 import type { Id, WithheldList } from '@zukumi/model';
 import { idPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { Withheld } from './withheld.ts';
+import { Inject } from '../inject.ts';
 
 @Controller('api/boards/:board')
 @UseGuards(SessionGuard)
 export class WithheldController {
-  constructor(@Inject(Withheld) private readonly withheld: Withheld) {}
+  private readonly withheld: Withheld;
+
+  constructor(@Inject(Withheld) withheld: Withheld) {
+    this.withheld = withheld;
+  }
 
   @Get('withheld')
   list(

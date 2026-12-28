@@ -1,3 +1,4 @@
+import type { Id, Seq } from '@zukumi/model';
 import {
   boardEventPageSchema,
   boardVersionSchema,
@@ -8,11 +9,10 @@ import {
   type BoardEvent,
   type BoardVersion,
   type DeletedPage,
-  type Id,
   type Page,
-  type Seq,
+  type RestoredVersion,
   type VersionContents,
-} from '@zukumi/model';
+} from '@zukumi/model/service';
 import { command, request } from '../api/request';
 import { whenAllSaved } from '../connection/saved-objects';
 
@@ -48,11 +48,16 @@ export function removeVersion(board: Id, version: Id): Promise<void> {
   return command(`${root(board)}/versions/${version}`, { method: 'DELETE' });
 }
 
-/** Answers with the version to go back to, `null` if the board was the same already. */
-export async function restoreVersion(board: Id, version: Id): Promise<Id | null> {
+/** With a number the server refuses if anybody has changed the board after it. */
+export async function restoreVersion(
+  board: Id,
+  version: Id,
+  ifUnchangedSince?: Seq,
+): Promise<RestoredVersion> {
   await whenAllSaved();
   const path = `${root(board)}/versions/${version}/restore`;
-  return (await request(restoredVersionSchema, path, { method: 'POST' })).before;
+  const body = ifUnchangedSince === undefined ? {} : { ifUnchangedSince };
+  return request(restoredVersionSchema, path, { method: 'POST', body });
 }
 
 /** Newest first, what has happened to the board as a whole. */

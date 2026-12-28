@@ -1,5 +1,7 @@
-import { boardDocumentSchema, boardPageSchema, languages, plainText } from '@zukumi/model';
+import { boardDocumentSchema, languages, plainText } from '@zukumi/model';
+import { boardPageSchema } from '@zukumi/model/service';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { createClock } from '../src/clock.ts';
 import { demoAreas } from '../src/demo/demo-areas.ts';
 import { createDemoAreas, createDemoContent } from '../src/demo/demo-content.ts';
@@ -27,7 +29,10 @@ it.each([
   const { objects } = await client.get(`/api/boards/${board}/document`, boardDocumentSchema);
 
   expect(items.find(({ id }) => id === board)?.name).toBe(name);
-  expect(objects.map(({ texts }) => texts.text && plainText(texts.text.content))).toContain(text);
+  const shown = objects.flatMap(({ texts }) =>
+    texts['text'] === undefined ? [] : [plainText(texts['text'].content)],
+  );
+  expect(shown).toContain(text);
 });
 
 it('BRD-07 AK1: with the demo board should show every kind of object and several authors', async () => {
@@ -116,4 +121,24 @@ it('BRD-07 AK2: with a second start should leave changed data alone', async () =
 
   expect(created).toEqual([]);
   expect(await read()).toEqual(before);
+});
+
+it('with a demo board deleted for good should not bring it back with another start', async () => {
+  const board = demoId('board/de');
+  await server.database
+    .insertInto('deletion_order')
+    .values({
+      id: randomUUID(),
+      kind: 'board',
+      target: board,
+      ordered_by: accountOf('mira'),
+      ordered_at: createClock().now(),
+    })
+    .execute();
+  await server.database.deleteFrom('board').where('id', '=', board).execute();
+
+  await createDemoContent(server.database, createClock());
+
+  const boards = server.database.selectFrom('board').select('id').where('id', '=', board);
+  expect(await boards.execute()).toEqual([]);
 });

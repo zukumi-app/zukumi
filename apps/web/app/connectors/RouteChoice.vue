@@ -5,20 +5,21 @@ import ChoiceRow from '~/selection/ChoiceRow.vue';
 import { routeIcons } from './route-icons';
 
 /** Which way a connector takes. */
-const {
-  label = undefined,
-  chosen = undefined,
-  routes = connectorRoutes,
-} = defineProps<{
-  /** Where the choice stands for connectors as a whole. */
-  label?: string | undefined;
-  chosen?: ConnectorProps['route'] | undefined;
-  routes?: readonly ConnectorProps['route'][];
-}>();
+const props = withDefaults(
+  defineProps<{
+    /** Where the choice stands for connectors as a whole. */
+    label?: string | undefined;
+    chosen?: ConnectorProps['route'] | undefined;
+    routes?: readonly ConnectorProps['route'][];
+  }>(),
+  { label: undefined, chosen: undefined, routes: () => connectorRoutes },
+);
 const emit = defineEmits<{ choose: [route: ConnectorProps['route'], event: MouseEvent] }>();
 const text = useText();
 
-const items = computed(() => routes.map((value) => ({ value, label: text(`connector.${value}`) })));
+const items = computed(() =>
+  props.routes.map((value) => ({ value, label: text(`connector.${value}`) })),
+);
 </script>
 
 <template>

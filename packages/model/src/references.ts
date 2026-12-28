@@ -1,17 +1,26 @@
-import { type Id, type Point } from './base.ts';
-import { type DocumentView } from './client/index.ts';
+import type { Id, Point } from './base.ts';
+import type { DocumentView } from './client/index.ts';
 import { connectorEnds, type Lookup, type MeasuredHeight } from './geometry/object-geometry.ts';
-import { type ReferenceDefinition } from './kinds/definition.ts';
+import type { ReferenceDefinition } from './kinds/definition.ts';
 import { kindDefinition } from './kinds/index.ts';
-import { withProps } from './object-changes.ts';
 import { propsOf, type BoardObject } from './objects.ts';
-import { type Operation } from './operations.ts';
+import type { Operation } from './operations.ts';
 
 /** Stands for the place of contact of references that have none. */
 export const origin: Point = { x: 0, y: 0 };
 
 export function referenceValue(object: BoardObject, { property }: ReferenceDefinition): unknown {
   return propsOf(object)[property];
+}
+
+/** What the object names, by property. */
+export function targetsOf(object: BoardObject): Map<string, Id | null> {
+  return new Map(
+    kindDefinition(object.kind).references.map((reference) => [
+      reference.property,
+      reference.targetOf(referenceValue(object, reference)),
+    ]),
+  );
 }
 
 /**
@@ -40,24 +49,26 @@ export function detachedReferences(
   );
 }
 
-/** Leads references to the copies of what they name. Those to anything else are detached. */
-export function withCopiedReferences(
-  object: BoardObject,
-  copyOf: ReadonlyMap<Id, Id>,
-): BoardObject {
-  const redirected = kindDefinition(object.kind).references.flatMap(
-    (reference): [string, unknown][] => {
-      const value = referenceValue(object, reference);
-      const copy = copyOf.get(reference.targetOf(value) ?? '');
-      return copy === undefined ? [] : [[reference.property, reference.redirected(value, copy)]];
-    },
-  );
-  const detached = detachedReferences(
-    object,
-    (id) => copyOf.has(id),
-    () => undefined,
-  );
-  return withProps(object, { ...detached, ...Object.fromEntries(redirected) });
+/**
+ * Leaves only those in the set that nothing outside of it still names. Asked is about references from
+ * any object, and what stays holds on to everything it names itself.
+ */
+export function keepReferred(
+  gone: Pick<Set<Id>, 'has' | 'delete' | 'size'>,
+  objects: Pick<DocumentView, 'get' | 'ids'>,
+  isHeld: (object: BoardObject, property: string, target: Id) => boolean,
+): void {
+  const links = [...objects.ids()].flatMap((id): [Id, Id][] => {
+    const object = objects.get(id);
+    if (object === undefined) return [];
+    return [...targetsOf(object)].flatMap(([property, target]): [Id, Id][] =>
+      target !== null && gone.has(target) && isHeld(object, property, target) ? [[id, target]] : [],
+    );
+  });
+  for (let size = -1; size !== gone.size;) {
+    size = gone.size;
+    for (const [from, to] of links) if (!gone.has(from)) gone.delete(to);
+  }
 }
 
 /** Deletes objects after detaching everything that refers to them. */
@@ -69,8 +80,9 @@ export function deleteOperations(
   const get: Lookup = (id) => objects.get(id);
   const detaching = [...objects.ids()].flatMap((id): Operation[] => {
     const object = ids.has(id) ? undefined : objects.get(id);
-    const props = object && detachedReferences(object, (target) => !ids.has(target), get, height);
-    return props ? [{ op: 'set', object: id, props }] : [];
+    if (object === undefined) return [];
+    const props = detachedReferences(object, (target) => !ids.has(target), get, height);
+    return props === null ? [] : [{ op: 'set', object: id, props }];
   });
   return [...detaching, ...[...ids].map((id): Operation => ({ op: 'delete', object: id }))];
 }

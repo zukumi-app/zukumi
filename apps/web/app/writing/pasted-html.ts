@@ -15,7 +15,7 @@ export interface PastedNode {
   readonly nodeName: string;
   readonly nodeValue: string | null;
   readonly childNodes: Iterable<PastedNode>;
-  getAttribute?(name: string): string | null;
+  getAttribute?: (name: string) => string | null;
 }
 
 interface Look {
@@ -35,6 +35,8 @@ interface Surroundings {
   /** Spaces and line breaks count as they are. */
   readonly isExact: boolean;
 }
+
+type Styles = ReadonlyMap<string, string>;
 
 const ignored = new Set(['HEAD', 'NOSCRIPT', 'SCRIPT', 'STYLE', 'TEMPLATE', 'TITLE', '#comment']);
 const blocks = new Set(
@@ -90,7 +92,11 @@ class Reader {
     }
     const styles = stylesOf(node);
     // The sign in front of an item, which some programs write as text.
-    if (styles.get('mso-list') === 'ignore') return;
+    if (styles.get('mso-list') !== 'ignore') this.#readElement(node, styles, around);
+  }
+
+  #readElement(node: PastedNode, styles: Styles, around: Surroundings): void {
+    const { nodeName } = node;
     const isBlock = blocks.has(nodeName);
     if (isBlock) this.#endBlock(around);
     // Cells of a line stand side by side.
@@ -101,14 +107,20 @@ class Reader {
       depth: around.depth + (isList(node) ? 1 : 0),
       isExact: isExactIn(node, styles, around.isExact),
     };
-    let isEmpty = true;
-    for (const child of node.childNodes) {
-      isEmpty = false;
-      this.read(child, inside);
-    }
+    const isEmpty = !this.#readChildren(node, inside);
     // Other programs put a break into a line that shall stay empty.
     if (isEmpty && nodeName === 'P' && inside.isExact) this.#breakLine(inside);
     if (isBlock) this.#endBlock(inside);
+  }
+
+  /** Whether there were any. */
+  #readChildren({ childNodes }: PastedNode, inside: Surroundings): boolean {
+    let hasChildren = false;
+    for (const child of childNodes) {
+      hasChildren = true;
+      this.read(child, inside);
+    }
+    return hasChildren;
   }
 
   finish(): Paragraph[] {
@@ -170,7 +182,7 @@ function dropLastSpace(line: Paragraph): void {
   if (last.text === '') line.content?.pop();
 }
 
-function stylesOf(node: PastedNode): ReadonlyMap<string, string> {
+function stylesOf(node: PastedNode): Styles {
   const style = node.getAttribute?.('style') ?? '';
   return new Map(
     style
@@ -183,23 +195,29 @@ function stylesOf(node: PastedNode): ReadonlyMap<string, string> {
   );
 }
 
-function lookIn(node: PastedNode, styles: ReadonlyMap<string, string>, around: Look): Look {
-  const weight = styles.get('font-weight');
-  const slant = styles.get('font-style');
-  const lines = styles.get('text-decoration') ?? styles.get('text-decoration-line');
+function lookIn(node: PastedNode, styles: Styles, around: Look): Look {
   const color = inkOf(node.getAttribute?.('data-ink'));
   const link = node.nodeName === 'A' ? linkSchema.safeParse(node.getAttribute?.('href')) : null;
   return {
     ...around,
     ...looks[node.nodeName],
+    ...styledLook(styles),
+    ...(color !== undefined && { color }),
+    ...(link?.success === true && { link: link.data }),
+  };
+}
+
+function styledLook(styles: Styles): Partial<Look> {
+  const weight = styles.get('font-weight');
+  const slant = styles.get('font-style');
+  const lines = styles.get('text-decoration') ?? styles.get('text-decoration-line');
+  return {
     ...(weight !== undefined && { bold: weight === 'bold' || Number(weight) >= 600 }),
     ...(slant !== undefined && { italic: slant === 'italic' || slant === 'oblique' }),
     ...(lines !== undefined && {
       underline: lines.includes('underline'),
       strike: lines.includes('line-through'),
     }),
-    ...(color !== undefined && { color }),
-    ...(link?.success === true && { link: link.data }),
   };
 }
 
@@ -226,30 +244,41 @@ function isList({ nodeName }: PastedNode): boolean {
 
 function listIn(
   node: PastedNode,
-  styles: ReadonlyMap<string, string>,
+  styles: Styles,
   { list, depth }: Surroundings,
 ): ParagraphAttrs | null {
-  const attribute = (name: string) => node.getAttribute?.(name) ?? null;
-  if (isList(node)) {
-    return itemOf(node.nodeName === 'OL' ? 'number' : 'bullet', depth);
-  }
-  const own = attribute('data-list');
-  if (own === 'bullet' || own === 'number' || own === 'check') {
-    return itemOf(own, Number(attribute('data-level')), attribute('data-checked') === 'true');
-  }
-  // Word knows no lists in HTML and describes them in a style of its own.
+  if (isList(node)) return itemOf(node.nodeName === 'OL' ? 'number' : 'bullet', depth);
+  const own = ownItem(node) ?? wordItem(node, styles);
+  if (own !== null) return own;
+  return node.nodeName === 'LI' && list !== null ? checkItem(node, list) : list;
+}
+
+/** As this application writes it. */
+function ownItem(node: PastedNode): ParagraphAttrs | null {
+  const kind = attributeOf(node, 'data-list');
+  if (kind !== 'bullet' && kind !== 'number' && kind !== 'check') return null;
+  const isTicked = attributeOf(node, 'data-checked') === 'true';
+  return itemOf(kind, Number(attributeOf(node, 'data-level')), isTicked);
+}
+
+/** Word knows no lists in HTML and describes them in a style of its own. */
+function wordItem(node: PastedNode, styles: Styles): ParagraphAttrs | null {
   const level = /\blevel(\d)/.exec(styles.get('mso-list') ?? '')?.[1];
-  if (level !== undefined) {
-    return itemOf(
-      /^\(?[\p{L}\d]{1,4}[.)]/u.test(signOf(node)) ? 'number' : 'bullet',
-      Number(level) - 1,
-    );
-  }
-  if (node.nodeName !== 'LI' || list === null) return list;
-  const box = attribute('role') === 'checkbox' ? node : boxIn(node);
+  if (level === undefined) return null;
+  const isNumbered = /^\(?[\p{L}\d]{1,4}[.)]/u.test(signOf(node));
+  return itemOf(isNumbered ? 'number' : 'bullet', Number(level) - 1);
+}
+
+function checkItem(node: PastedNode, list: ParagraphAttrs): ParagraphAttrs {
+  const box = attributeOf(node, 'role') === 'checkbox' ? node : boxIn(node);
   if (box === null) return list;
-  const isTicked = box.getAttribute?.('aria-checked') === 'true' || hasAttribute(box, 'checked');
+  const isTicked =
+    attributeOf(box, 'aria-checked') === 'true' || attributeOf(box, 'checked') !== null;
   return itemOf('check', list.level, isTicked);
+}
+
+function attributeOf(node: PastedNode, name: string): string | null {
+  return node.getAttribute?.(name) ?? null;
 }
 
 function itemOf(list: ParagraphAttrs['list'], level: number, checked = false): ParagraphAttrs {
@@ -260,7 +289,7 @@ function itemOf(list: ParagraphAttrs['list'], level: number, checked = false): P
 /** A box at the beginning of an item, maybe inside of its label. Not one of an item further in. */
 function boxIn(node: PastedNode): PastedNode | null {
   for (const child of node.childNodes) {
-    if (child.nodeName === 'INPUT' && child.getAttribute?.('type') === 'checkbox') return child;
+    if (child.nodeName === 'INPUT' && attributeOf(child, 'type') === 'checkbox') return child;
     if (isList(child)) return null;
     const box = boxIn(child);
     if (box !== null) return box;
@@ -275,15 +304,7 @@ function signOf(node: PastedNode, isInside = false): string {
   return [...node.childNodes].map((child) => signOf(child, isSign)).join('');
 }
 
-function hasAttribute(node: PastedNode, name: string): boolean {
-  return (node.getAttribute?.(name) ?? null) !== null;
-}
-
-function isExactIn(
-  { nodeName }: PastedNode,
-  styles: ReadonlyMap<string, string>,
-  isExact: boolean,
-): boolean {
+function isExactIn({ nodeName }: PastedNode, styles: Styles, isExact: boolean): boolean {
   const spaces = styles.get('white-space');
   return spaces === undefined ? isExact || nodeName === 'PRE' : spaces.startsWith('pre');
 }

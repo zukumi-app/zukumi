@@ -1,4 +1,4 @@
-import type { BoardObject, Id } from '@zukumi/model';
+import { changedObject, withPlace, type Id } from '@zukumi/model';
 import type { GridOptions } from '../arrange/grid.ts';
 import type { ArrangePlan } from '../contract.ts';
 import type { SceneView } from '../scene/open-scene.ts';
@@ -17,11 +17,11 @@ export function gridPlan(
   );
   const units = movableUnits(free.map(arrangeableOf), scene, openLevels(selected, scene));
   const operations = gridOperations(units, options, scene);
-  const objects = operations.flatMap((operation) => {
-    const object = scene.get(operation.object)?.object;
-    if (object === undefined || operation.op !== 'set') return [];
-    // The changes were made for this very object, which the compiler cannot follow.
-    return { ...object, props: { ...object.props, ...operation.props } } as BoardObject;
+  const objects = operations.flatMap(({ object: id, props }) => {
+    const object = scene.get(id)?.object;
+    if (object === undefined) return [];
+    const placed = withPlace(object, props);
+    return props.parent === undefined ? placed : changedObject(placed, { parent: props.parent });
   });
   return { objects, operations };
 }

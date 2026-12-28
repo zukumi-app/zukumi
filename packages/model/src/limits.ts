@@ -37,11 +37,15 @@ export const limits = {
   /** Entries of a collection including removed ones, which are needed to bring them back. */
   collectionEntries: 1_000,
   teamNameCharacters: 60,
+  /** Side of the square logo of a team, three times as large as it is ever shown. */
+  teamLogoEdge: 128,
   projectNameCharacters: 60,
   teamsPerOrganization: 500,
   membersPerTeam: 500,
   /** The list of a team comes without pages. */
   projectsPerTeam: 200,
+  /** Moved together, or put into the trash. */
+  boardsAtOnce: 50,
   organizationNameCharacters: 60,
   allowedDomains: 100,
   imageBytes: 15 * kibibyte * kibibyte,

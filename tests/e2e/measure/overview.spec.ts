@@ -20,7 +20,8 @@ async function recordDelays(page: Page): Promise<void> {
     };
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
-        const { interactionId, duration } = entry as PerformanceEventTiming;
+        if (!(entry instanceof PerformanceEventTiming)) continue;
+        const { interactionId, duration } = entry;
         if (interactionId === 0) continue;
         delays.set(interactionId, Math.max(duration, delays.get(interactionId) ?? 0));
       }
@@ -28,37 +29,44 @@ async function recordDelays(page: Page): Promise<void> {
   });
 }
 
-test('BRD-01 AK5: with 200 boards should react to three of four actions within 200 ms', async ({
-  quietPage,
-  api,
-}) => {
-  const all = Array.from({ length: 200 }, (_, index) => board(index));
-  api.on('GET /api/boards', ({ url }) => ({
-    body: url.searchParams.has('cursor')
-      ? { items: all.slice(100), next: null }
-      : { items: all.slice(0, 100), next: 'second' },
-  }));
-  await recordDelays(quietPage);
-  await quietPage.goto('/', { waitUntil: 'networkidle' });
-  await expect(
-    quietPage.getByRole('region', { name: 'All boards' }).getByRole('listitem'),
-  ).toHaveCount(199);
+/** The first page as a list, and five of them as tiles, which are the most work for the browser. */
+for (const [view, shown] of [
+  ['List', 100],
+  ['Tiles', 500],
+] as const) {
+  test(`BRD-01 AK5: with ${String(shown)} of 1,500 boards in the view "${view}" should react to three of four actions within 200 ms`, async ({
+    quietPage,
+    api,
+  }) => {
+    api.boards(...Array.from({ length: 1_500 }, (_, index) => board(index)));
+    await recordDelays(quietPage);
+    await quietPage.goto('/', { waitUntil: 'networkidle' });
+    const all = quietPage.getByRole('region', { name: 'All boards' });
+    await all.getByRole('button', { name: view, exact: true }).click();
+    for (let loaded = 100; loaded < shown; loaded += 100) {
+      await expect(all.locator('li')).toHaveCount(loaded);
+      await all.getByRole('button', { name: 'Show more boards' }).click();
+    }
+    await expect(all.locator('li')).toHaveCount(shown);
 
-  for (let round = 0; round < rounds; round += 1) {
-    await quietPage.getByRole('button', { name: /settings/ }).click();
-    await quietPage.keyboard.press('Escape');
-    await quietPage
-      .getByRole('button', { name: /^Share/ })
-      .first()
-      .click();
-    await quietPage.keyboard.press('Escape');
-    await expect(quietPage.getByRole('dialog')).toHaveCount(0);
-  }
+    for (let round = 0; round < rounds; round += 1) {
+      await quietPage.getByRole('button', { name: /settings/ }).click();
+      await quietPage.keyboard.press('Escape');
+      await quietPage
+        .getByRole('button', { name: /^Share/ })
+        .first()
+        .click();
+      // The dialog loads when it is wanted, and before that there is nothing to close.
+      await expect(quietPage.getByRole('dialog')).toBeVisible();
+      await quietPage.keyboard.press('Escape');
+      await expect(quietPage.getByRole('dialog')).toHaveCount(0);
+    }
 
-  const measured = await quietPage.evaluate(() => [...delays.values()]);
-  const sorted = measured.toSorted((a, b) => a - b);
-  test.info().annotations.push({ type: 'delays in ms', description: sorted.join(', ') });
-  // The browser leaves out what was faster than 16 ms, which only makes this stricter.
-  expect(sorted.length).toBeGreaterThan(0);
-  expect(sorted[Math.ceil(sorted.length * 0.75) - 1]).toBeLessThanOrEqual(allowed);
-});
+    const measured = await quietPage.evaluate(() => [...delays.values()]);
+    const sorted = measured.toSorted((a, b) => a - b);
+    test.info().annotations.push({ type: 'delays in ms', description: sorted.join(', ') });
+    // The browser leaves out what was faster than 16 ms, which only makes this stricter.
+    expect(sorted.length).toBeGreaterThan(0);
+    expect(sorted[Math.ceil(sorted.length * 0.75) - 1]).toBeLessThanOrEqual(allowed);
+  });
+}

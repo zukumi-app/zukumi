@@ -86,7 +86,7 @@ if (needsServer) {
     const mira = await signIn('mira');
     const emil = await signIn('emil');
     const board = await createBoard(mira, baseURL, 'Commands');
-    await giveRight(mira, baseURL, board, await idOf(emil), 'view');
+    await giveRight(mira, { baseURL, board, person: await idOf(emil), right: 'view' });
     const page = await openPage(emil, `/boards/${board}`);
     await expect(page.getByRole('toolbar', { name: 'View' })).toBeVisible();
     await openPalette(page);
@@ -279,7 +279,7 @@ if (needsServer) {
       await ownPreferences(expert, { level: 'expert' });
       await showBoard(expert, board);
       await writeNotes(expert, 'One');
-      await drawFrame(expert, 60, 120, 'Two');
+      await drawFrame(expert, { x: 60, y: 120, title: 'Two' });
       await expert.keyboard.press('Escape');
       await expert.keyboard.press('o');
       await expert.mouse.click(1000, 200);

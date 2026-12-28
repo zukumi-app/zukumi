@@ -59,7 +59,7 @@ it('with free text should return it without an author', () => {
   const props = { x: 0, y: 0, order: 'V00000', ...kinds.text.defaults() };
   const object = newObject({ op: 'create', object: testId(1), kind: 'text', props }, alice, 1);
 
-  const objects = previewObjects(boardState(object ? [object] : []), 200);
+  const objects = previewObjects(boardState(object === null ? [] : [object]), 200);
 
   expect(objects.map((each) => each.props)).toEqual([props]);
 });

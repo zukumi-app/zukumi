@@ -1,125 +1,68 @@
-import type { Engine, WritingSession } from '@zukumi/engine';
 import {
-  captionProperty,
-  holderAt,
-  labelsOf,
-  limits,
-  newObject,
-  objectSize,
-  orderBetween,
-  plainText,
-  placeOfCaption,
   textOf,
   withoutCaption,
   type BoardObject,
   type Id,
-  type NoteProps,
   type ObjectOf,
   type Operation,
-  type OwnText,
   type Point,
-  type RichText,
+  type TextField as SavedText,
 } from '@zukumi/model';
-import { checkedUpdate } from '@zukumi/model/text';
-import { highestOrder } from '../connection/adoption';
-import type { BoardSession } from '../connection/board-session';
 import type { StoredText } from '../connection/queue-storage';
-import { addChild, addSibling } from '../kinds/mindmap_node/mindmap-operations';
-import { nextField } from '../kinds/next-field';
+import { draftOnConnector, draftOperations, isEmpty, type CurrentWriting } from './current-writing';
+import { keepText, keptTextsOf, newlyKept } from './kept-texts';
+import { saveMeasuredWidth } from './measured-width';
+import { draftAfter } from './next-note';
 import type { StartedText } from './start-field';
-import type { BarWish, Caret, openTextField, TextField, TextFormat } from './text-field';
+import type { TextField, TextFieldOptions } from './text-field';
 import type { TextCommand } from './text-commands';
-import { WritingDocument, type WritingPlace } from './writing-document';
-import { isEdgeKey, type WritingKey } from './writing-keys';
+import type {
+  CheckedItem,
+  WritingDeskOptions,
+  WritingHost,
+  WritingStart,
+} from './writing-contract';
+import { WritingDocument } from './writing-document';
+import type { WritingKey } from './writing-keys';
+import { WritingPhases } from './writing-phases';
+import { WritingRoutes } from './writing-routes';
 
-export interface WritingDeskOptions {
-  readonly engine: Engine;
-  readonly session: BoardSession;
-  readonly parent: HTMLElement;
-  readonly openField: typeof openTextField;
-  labelFor(object: BoardObject): string;
-  /** The person may no longer write in it. */
-  isFixed(object: BoardObject): boolean;
-  /** Without a text the object stays empty, because others could read along during a round. */
-  staysEmpty(object: BoardObject): boolean;
-  /** The object being written in, `null` if there is none or the field only waits. */
-  changed(object: Id | null): void;
-  /** What the bar for text shows, `null` while nobody writes. */
-  formatted(format: TextFormat | null): void;
-  /** The person has asked for something in the bar with a key. */
-  asked(wish: BarWish): void;
-  /** Items of a check list are done or open now, which screen readers want to hear about. */
-  checked(isDone: boolean): void;
-  /** Writing has ended without the person wanting it. */
-  interrupted(): void;
-  /** Another note has been added to go on with. */
-  readonly added: (operations: readonly Operation[]) => void;
-}
+export type { CheckedItem, WritingDeskOptions, WritingHost, WritingStart };
 
-export interface CheckedItem {
-  readonly object: Id;
-  readonly field: string;
-  readonly paragraph: number;
-  /** The new state. */
-  readonly checked: boolean;
-}
-
-export interface WritingStart {
-  readonly object: BoardObject;
-  readonly field: string;
-  /** The object, or its place for this text, is not on the board yet. It gets there with the first character. */
-  readonly isDraft: boolean;
-  readonly caret: Caret;
-  /** Only listens for the first character. */
-  readonly isWaiting?: boolean;
-  /** The note that lies ready on an empty board. It stays there when the person looks elsewhere. */
-  readonly isInvitation?: boolean;
-  /** Leaves the focus where it is, because the person has gone on to something else. */
-  readonly keepsFocus?: boolean;
-  /** Takes the field instead of the canvas. */
-  readonly host?: WritingHost;
-}
-
-/** A place in the page for the field, away from the canvas. */
-export interface WritingHost {
-  readonly element: HTMLElement;
-  /** The person wants to go on with another note. */
-  next(): void;
-  /** The person has finished. Nobody is told when writing ends for another reason. */
-  left(): void;
-}
-
-interface Current {
-  readonly start: WritingStart;
-  readonly document: WritingDocument;
-  readonly writing: WritingSession;
-  readonly field: TextField;
-  isDraft: boolean;
-  isWaiting: boolean;
-  /** What the text said before, empty if it has come with this field. */
-  readonly before: RichText;
-  /** Its place in an object of the board has come with the first character. */
-  readonly isNewPlace: boolean;
-  /** News from the board that an input method has kept out. */
-  hasNews: boolean;
-  /** Kept texts of this field from before it was opened. */
-  readonly keptBefore: ReadonlySet<Id>;
-}
+/** What the desk does when something happens in the field. */
+type FieldAnswers = Pick<
+  TextFieldOptions,
+  'onStart' | 'onKey' | 'onFormat' | 'onChecked' | 'onAsk' | 'onComposed'
+>;
 
 const pause = 300;
 /** Longer than between two keys, so that the header does not say "saved" for a moment after each. */
 const untilCalm = 1_000;
 
 /** Opens and closes the writing field, saves what is typed and leads on to the next note. */
-export class WritingDesk {
-  readonly #options: WritingDeskOptions;
-  readonly #phases = new Map<Id, WritingDocument>();
-  #current: Current | null = null;
+export class WritingDesk<Place = HTMLElement> {
+  readonly #options: WritingDeskOptions<Place>;
+  readonly #phases: WritingPhases;
+  readonly #routes: WritingRoutes<Place>;
+  #current: CurrentWriting<Place> | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #calm: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(options: WritingDeskOptions) {
+  constructor(options: WritingDeskOptions<Place>) {
     this.#options = options;
+    this.#phases = new WritingPhases(options);
+    this.#routes = new WritingRoutes(options, {
+      current: () => this.#current,
+      begin: (start) => {
+        this.begin(start);
+      },
+      end: () => {
+        this.end();
+      },
+      save: () => {
+        this.#save();
+      },
+    });
   }
 
   /** The object with an open field, also if the field only waits. */
@@ -131,10 +74,10 @@ export class WritingDesk {
     return this.#current !== null && !this.#current.isWaiting;
   }
 
-  begin(start: WritingStart): void {
+  begin(start: WritingStart<Place>): void {
     this.end();
     const { engine, session, parent, openField, labelFor } = this.#options;
-    const { object, field, isDraft, caret, isWaiting = false, host } = start;
+    const { object, field, isDraft, isWaiting = false, host } = start;
     const known = session.view.get(object.id);
     const text = textOf(isDraft ? object : (known ?? object), field);
     // Pictures and strokes have no text.
@@ -158,22 +101,36 @@ export class WritingDesk {
       writing,
       label: labelFor(object),
       isWaiting,
+      ...this.#answersFor(start, () => {
+        writing.start();
+      }),
+    });
+    this.#current = {
+      start,
+      document,
+      writing,
+      field: opened,
+      isDraft,
+      isWaiting,
+      before: text.content,
+      isNewPlace: isDraft && known !== undefined,
+      hasNews: false,
+      keptBefore: new Set(keptTextsOf(session, document.place).map(({ id }) => id)),
+    };
+    putCaret(opened, start);
+    this.#announce();
+  }
+
+  #answersFor(start: WritingStart<Place>, showWriting: () => void): FieldAnswers {
+    const { object, host } = start;
+    return {
       onStart: () => {
         if (this.#current === null) return;
         this.#current.isWaiting = false;
-        writing.start();
+        showWriting();
         this.#announce();
       },
-      onKey: (key) => {
-        if (this.#leadsAway(key)) return false;
-        if (this.#goesOn(key)) return true;
-        // Elsewhere on the page Tab leads to the next control.
-        if (host !== undefined && (key === 'next_right' || key === 'previous')) return false;
-        // At the edge of everything else the caret just stays, and Enter begins a line.
-        if (isEdgeKey(key) || (key === 'enter' && object.kind !== 'mindmap_node')) return false;
-        this.#follow(key);
-        return true;
-      },
+      onKey: (key) => this.#routes.takes(start, key),
       onFormat: (format) => {
         // Beside a field elsewhere on the page the bar would stand far away from it.
         if (this.isWriting && host === undefined) this.#options.formatted(format);
@@ -187,22 +144,7 @@ export class WritingDesk {
       onComposed: () => {
         if (this.#current?.hasNews === true) this.boardChanged(new Set([object.id]));
       },
-    });
-    this.#current = {
-      start,
-      document,
-      writing,
-      field: opened,
-      isDraft,
-      isWaiting,
-      before: text.content,
-      isNewPlace: isDraft && known !== undefined,
-      hasNews: false,
-      keptBefore: new Set(this.#keptTexts(document.place).map(({ id }) => id)),
     };
-    if (start.keepsFocus === true) opened.place(caret);
-    else opened.focus(caret);
-    this.#announce();
   }
 
   /** Saves what is left and closes the field. An empty text does not stay on the board. */
@@ -223,7 +165,7 @@ export class WritingDesk {
   }
 
   /** On a connector, an empty text would only be in the way of others. */
-  #removePlace({ document, before, isNewPlace }: Current): void {
+  #removePlace({ document, before, isNewPlace }: CurrentWriting): void {
     const { session } = this.#options;
     const { object, field } = document.place;
     const connector = session.view.get(object);
@@ -249,35 +191,39 @@ export class WritingDesk {
       return;
     }
     current.hasNews = false;
+    this.#showNews(current);
+  }
+
+  #showNews(current: CurrentWriting<Place>): void {
+    const { session, isFixed } = this.#options;
     const { document } = current;
     const { object, field } = document.place;
-    const target = this.#options.session.view.get(object);
+    const target = session.view.get(object);
     const text = target === undefined ? undefined : textOf(target, field);
-    const [kept] = this.#newlyKept(current);
+    const refusal = newlyKept(session, current)[0]?.cause;
     if (target === undefined || text === undefined) {
-      this.#loseObject(document, kept?.cause ?? 'deleted');
-    } else if (this.#options.isFixed(target)) {
+      this.#loseObject(document, refusal ?? 'deleted');
+    } else if (isFixed(target)) {
       this.interrupt();
-    } else if (kept !== undefined || text.generation !== document.generation) {
-      this.#startAgain(current, target, kept?.cause ?? 'text_replaced');
+    } else if (refusal !== undefined || text.generation !== document.generation) {
+      this.#startAgain(current, target, refusal ?? 'text_replaced');
     } else {
-      const unsent = document.hasUnsent ? document.ownText : null;
-      const isReplaced = document.receive(text);
-      if (isReplaced && unsent !== null) {
-        this.#startAgain(current, target, 'text_replaced', unsent);
-      }
+      this.#receive(current, target, text);
     }
   }
 
+  #receive(current: CurrentWriting<Place>, object: BoardObject, text: SavedText): void {
+    const { document } = current;
+    const unsent = document.hasUnsent ? document.ownText : null;
+    const isReplaced = document.receive(text);
+    if (isReplaced && unsent !== null) this.#startAgain(current, object, 'text_replaced', unsent);
+  }
+
   /** What others have changed about the object shows before it has its new text. */
-  #showDraft({ start: { object: draft, field } }: Current): void {
-    const object = this.#options.session.view.get(draft.id);
-    if (object?.kind !== 'connector' || draft.kind !== 'connector') return;
-    const property = captionProperty(field);
-    const place = placeOfCaption(draft.props, field);
-    if (property === null || place === null) return;
-    const props = { ...object.props, [property]: place };
-    this.#options.engine.setDraft({ ...object, props });
+  #showDraft({ start }: CurrentWriting): void {
+    const { session, engine } = this.#options;
+    const draft = draftOnConnector(start, session.view.get(start.object.id));
+    if (draft !== null) engine.setDraft(draft);
   }
 
   /** Puts the caret back into a field that waits, after something else had the focus. */
@@ -337,15 +283,9 @@ export class WritingDesk {
     this.#beginLike(note, place);
   }
 
-  #beginLike({ props: before }: ObjectOf<'note'>, place: Point): void {
+  #beginLike(note: ObjectOf<'note'>, place: Point): void {
     const { engine, session } = this.#options;
-    const order = orderBetween(highestOrder(session.view), null);
-    const props = { ...place, ...lookOf(before), order };
-    const object = newObject(
-      { op: 'create', object: crypto.randomUUID(), kind: 'note', props },
-      null,
-      0,
-    );
+    const object = draftAfter(note, place, session.view);
     if (object === null) return;
     this.begin({ object, field: 'text', isDraft: true, caret: 'end' });
     engine.camera.ensureVisible(object.id);
@@ -353,25 +293,7 @@ export class WritingDesk {
 
   /** Takes back or repeats all that was typed without leaving the field. */
   revertPhase(phase: Id, direction: 'undo' | 'redo'): void {
-    const document = this.#phases.get(phase);
-    const { session, engine } = this.#options;
-    if (document === undefined) return;
-    const { object, field } = document.place;
-    const target = session.view.get(object);
-    const text = target === undefined ? undefined : textOf(target, field);
-    if (text === undefined) return;
-    document.receive(text);
-    const update = document.revert(direction);
-    if (update !== null) {
-      const { generation, content, ownText } = document;
-      session.applyText([{ op: 'text', object, field, generation, update }], [ownText]);
-      const writing = engine.beginWriting(object, field);
-      writing.setContent(content);
-      this.#saveWidth(object, writing);
-      writing.end();
-    }
-    engine.select([object]);
-    engine.camera.ensureVisible(object);
+    this.#phases.revert(phase, direction);
   }
 
   /** Goes on with what was typed before the field was there. */
@@ -385,27 +307,8 @@ export class WritingDesk {
   }
 
   /** Ticks an item of a check list on the board, or opens it again. A step of its own for undo. */
-  check({ object, field, paragraph, checked }: CheckedItem): void {
-    const { session } = this.#options;
-    const target = session.view.get(object);
-    const text = target === undefined ? undefined : textOf(target, field);
-    if (target === undefined || text === undefined || target.props.locked) return;
-    // Someone may have changed the lines since the person has pressed.
-    if (text.content.content[paragraph]?.attrs?.list !== 'check') return;
-    const phase = crypto.randomUUID();
-    const document = new WritingDocument({ object, field }, text, phase, () => undefined);
-    document.change(checkedUpdate(text, paragraph, checked));
-    const update = document.takeUpdate();
-    if (update === null) return;
-    session.perform({
-      operations: [{ op: 'text', object, field, generation: text.generation, update }],
-      texts: [document.ownText],
-      phase: { object, field, phase },
-      selectBefore: [object],
-      selectAfter: [object],
-    });
-    this.#remember(document);
-    this.#options.checked(checked);
+  check(item: CheckedItem): void {
+    this.#phases.check(item);
   }
 
   /** Changes the marked text, or what the next character will look like. */
@@ -415,7 +318,7 @@ export class WritingDesk {
 
   /** The same as the key, for people without one. */
   press(key: WritingKey): void {
-    if (!this.#goesOn(key)) this.#follow(key);
+    this.#routes.press(key);
   }
 
   /** Does not wait for more, because the page may be gone in a moment. */
@@ -425,123 +328,7 @@ export class WritingDesk {
 
   stop(): void {
     this.end();
-    this.#phases.clear();
-  }
-
-  /** On an empty board Tab leads from the note that lies ready to everything else on the page. */
-  #leadsAway(key: WritingKey): boolean {
-    const current = this.#current;
-    const isTab = key === 'next_right' || key === 'previous';
-    return isTab && current?.start.isInvitation === true && isEmpty(current.document);
-  }
-
-  /** Opens the next field of the same object. False if there is none that way. */
-  #goesOn(key: WritingKey): boolean {
-    const { session } = this.#options;
-    const { object: id, field } = this.#current?.document.place ?? { object: '', field: '' };
-    const object = session.view.get(id);
-    if (object === undefined) return false;
-    const next = nextField(object, field, key, () => crypto.randomUUID());
-    if (next === null) return false;
-    const host = this.#current?.start.host;
-    this.end();
-    session.perform({ operations: next.operations, selectBefore: [id], selectAfter: [id] });
-    const target = session.view.get(id);
-    if (target === undefined) return true;
-    const caret = key === 'right' || key === 'down' ? 'start' : 'end';
-    this.begin({
-      object: target,
-      field: next.field,
-      isDraft: false,
-      caret,
-      ...(host !== undefined && { host }),
-    });
-    return true;
-  }
-
-  #follow(key: WritingKey): void {
-    const current = this.#current;
-    if (current === null) return;
-    const { engine } = this.#options;
-    const { host } = current.start;
-    if (host !== undefined) {
-      const isLeft = isEmpty(current.document);
-      this.end();
-      if (!isLeft && (key === 'next_right' || key === 'next_below')) host.next();
-      else host.left();
-      return;
-    }
-    const { kind, id } = current.start.object;
-    if (kind === 'mindmap_node' && (key === 'next_right' || key === 'enter')) {
-      this.#nextTopic(current, key === 'enter' ? addSibling : addChild);
-      return;
-    }
-    const isNext = key === 'next_right' || key === 'next_below';
-    if (isNext && kind === 'note') {
-      this.#nextNote(current, key === 'next_right' ? 'right' : 'below');
-      return;
-    }
-    if (isNext && kind === 'shape' && !current.isDraft) {
-      this.end();
-      engine.select([id]);
-      engine.run({ type: 'follow', side: key === 'next_right' ? 'right' : 'bottom' });
-      return;
-    }
-    const wasDraft = current.isDraft;
-    this.end();
-    engine.focus();
-    if (!wasDraft) engine.select([id]);
-    if (key === 'next_right') engine.run({ type: 'focus_next' });
-    if (key === 'previous') engine.run({ type: 'focus_previous' });
-  }
-
-  /** A new note with the look of the last one. An empty note does not lead on. */
-  #nextNote({ document }: Current, direction: 'right' | 'below'): void {
-    if (isEmpty(document)) return;
-    const { engine, session, added } = this.#options;
-    this.#save();
-    const from = session.view.get(document.place.object);
-    if (from?.kind !== 'note') return;
-    const object = crypto.randomUUID();
-    const place = engine.nextNotePlace(from.id, direction);
-    const { width, height } = objectSize(from);
-    const box = { ...place, width, height: height === 'content' ? width : height };
-    const props = {
-      ...place,
-      ...lookOf(from.props),
-      order: orderBetween(highestOrder(session.view), null),
-      parent: holderAt(box, new Set([object]), session.view),
-    };
-    this.end();
-    const operations: Operation[] = [{ op: 'create', object, kind: 'note', props }];
-    session.perform({ operations, selectBefore: [from.id], selectAfter: [object] });
-    added(operations);
-    engine.select([object]);
-    engine.camera.ensureVisible(object);
-    const created = session.view.get(object);
-    if (created !== undefined) {
-      this.begin({ object: created, field: 'text', isDraft: false, caret: 'end' });
-    }
-  }
-
-  /** Another topic beside or below. An empty one does not lead on. */
-  #nextTopic({ document }: Current, add: typeof addChild): void {
-    if (isEmpty(document)) return;
-    const { engine, session, added } = this.#options;
-    this.#save();
-    const from = session.view.get(document.place.object);
-    if (from?.kind !== 'mindmap_node') return;
-    const object = crypto.randomUUID();
-    const operations = add(from, object, session.view);
-    this.end();
-    session.perform({ operations, selectBefore: [from.id], selectAfter: [object] });
-    added(operations);
-    engine.select([object]);
-    engine.camera.ensureVisible(object);
-    const created = session.view.get(object);
-    if (created !== undefined) {
-      this.begin({ object: created, field: 'text', isDraft: false, caret: 'end' });
-    }
+    this.#phases.forgetAll();
   }
 
   #saveSoon(): void {
@@ -572,77 +359,30 @@ export class WritingDesk {
     const current = this.#current;
     const update = current?.document.takeUpdate() ?? null;
     if (current === null || update === null) return;
+    const { session, engine } = this.#options;
     const { document, start } = current;
     const { object, field } = document.place;
     const { generation, phase, ownText } = document;
-    const [refused] = this.#newlyKept(current);
+    const [refused] = newlyKept(session, current);
     if (refused !== undefined) {
       // An input method still holds the field. What builds on refused text would be refused as well.
-      this.#keep(current, ownText, refused.cause);
+      keepText(session, current, ownText, refused.cause);
       return;
     }
-    this.#options.session.perform({
-      operations: [...this.#creation(current), { op: 'text', object, field, generation, update }],
+    session.perform({
+      operations: [...draftOperations(current), { op: 'text', object, field, generation, update }],
       texts: [ownText],
       phase: { object, field, phase },
       selectAfter: [object],
     });
-    this.#remember(document);
-    this.#saveWidth(object, current.writing);
+    this.#phases.remember(document);
+    saveMeasuredWidth(session, object, current.writing);
     if (!current.isDraft) return;
     current.isDraft = false;
-    this.#options.engine.setDraft(null);
-    this.#options.engine.select([start.object.id]);
+    engine.setDraft(null);
+    engine.select([start.object.id]);
     // The board may already have refused it.
     this.boardChanged(new Set([object]));
-  }
-
-  #creation({ isDraft, isNewPlace, start: { object, field } }: Current): Operation[] {
-    if (!isDraft) return [];
-    if (isNewPlace && object.kind === 'connector') {
-      const property = captionProperty(field);
-      const place = placeOfCaption(object.props, field);
-      return property === null || place === null
-        ? []
-        : [{ op: 'set', object: object.id, props: { [property]: place } }];
-    }
-    const { author: _author, ...props } = { author: null, ...object.props };
-    // Kind and properties come from the same object.
-    return [{ op: 'create', object: object.id, kind: object.kind, props } as Operation];
-  }
-
-  /**
-   * Free text grows with its content, so everyone needs the width measured here. It follows from the
-   * text, therefore it is no step of its own for undo.
-   */
-  #saveWidth(id: Id, writing: WritingSession): void {
-    const object = this.#options.session.view.get(id);
-    const isGrowing =
-      object?.kind === 'mindmap_node' ||
-      (object?.kind === 'text' && object.props.sizing === 'auto');
-    if (!isGrowing) return;
-    const width = writing.frame.measuredWidth;
-    if (width === object.props.width) return;
-    this.#options.session.applyText([{ op: 'set', object: id, props: { width } }], []);
-  }
-
-  /** What has been refused in this field since it was opened is part of the text by now. */
-  #keep(current: Current, text: OwnText, cause: StoredText['cause']): void {
-    if (isEmpty(text)) return;
-    const { session } = this.#options;
-    const refused = this.#newlyKept(current).filter(({ basis }) => basis === text.basis);
-    session.keepText(text, cause);
-    for (const { id } of refused) session.forgetText(id);
-  }
-
-  #newlyKept({ document, keptBefore }: Current): readonly StoredText[] {
-    return this.#keptTexts(document.place).filter(({ id }) => !keptBefore.has(id));
-  }
-
-  #keptTexts({ object, field }: WritingPlace): readonly StoredText[] {
-    return this.#options.session.state.keptTexts.filter(
-      (kept) => kept.object === object && kept.field === field,
-    );
   }
 
   /**
@@ -650,14 +390,14 @@ export class WritingDesk {
    * and goes on from there, while the own text is kept.
    */
   #startAgain(
-    current: Current,
+    current: CurrentWriting<Place>,
     object: BoardObject,
     cause: StoredText['cause'],
     text = current.document.ownText,
   ): void {
     const { document, start, isWaiting } = current;
     this.#close();
-    if (document.hasUnsent) this.#keep(current, text, cause);
+    if (document.hasUnsent) keepText(this.#options.session, current, text, cause);
     this.begin({ ...start, object, isDraft: false, caret: 'end', isWaiting });
   }
 
@@ -684,13 +424,6 @@ export class WritingDesk {
     this.#announce();
   }
 
-  #remember(document: WritingDocument): void {
-    this.#phases.set(document.phase, document);
-    const [oldest] = this.#phases.keys();
-    if (this.#phases.size > limits.historySteps && oldest !== undefined)
-      this.#phases.delete(oldest);
-  }
-
   #announce(): void {
     const object = this.isWriting ? this.object : null;
     this.#options.session.showPresence({ writing: object });
@@ -698,13 +431,8 @@ export class WritingDesk {
   }
 }
 
-/** What the next note has in common with the one before. */
-function lookOf(props: NoteProps): Pick<NoteProps, 'format' | 'scale' | 'color'> {
-  const { format, scale, color } = props;
-  const labels = labelsOf(props).map(({ id, value }) => [`labels/${id}`, value] as const);
-  return { format, scale, color, ...Object.fromEntries(labels) };
-}
-
-function isEmpty({ content }: Pick<OwnText, 'content'>): boolean {
-  return plainText(content).trim() === '';
+/** Whoever has gone on to something else keeps the focus there. */
+function putCaret(field: TextField, { keepsFocus, caret }: WritingStart<unknown>): void {
+  if (keepsFocus === true) field.place(caret);
+  else field.focus(caret);
 }

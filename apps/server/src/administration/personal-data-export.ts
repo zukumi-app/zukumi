@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { Id } from '@zukumi/model';
 import { BoardAccess } from '../access/board-access.ts';
 import { AuditLog } from '../audit/audit-log.ts';
@@ -6,12 +6,11 @@ import type { Clock } from '../clock.ts';
 import type { Database } from '../database/database.ts';
 import { ProblemException } from '../http/problem.ts';
 import type { Session } from '../identity/sessions.ts';
+import { SettingsSeal } from '../identity/settings-seal.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
-import {
-  personalDataSections,
-  type PersonalDataSection,
-  type VisibleBoards,
-} from './personal-data.ts';
+import { personalDataSections } from './personal-data.ts';
+import type { PersonalDataSection, VisibleBoards } from './personal-data-rows.ts';
+import { needsOf } from '../needs.ts';
 
 export interface PersonalDataFile {
   readonly format: 'zukumi-personal-data';
@@ -30,15 +29,40 @@ export interface PersonalDataFile {
 /** Address of the complete file, for the person themself. */
 export const ownDataPath = '/api/me/data';
 
+interface PersonalDataExportNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly audit: AuditLog;
+  readonly access: BoardAccess;
+  readonly seal: SettingsSeal;
+}
+export const personalDataExportNeeds = needsOf<PersonalDataExportNeeds>('PersonalDataExport', {
+  database: DATABASE,
+  clock: CLOCK,
+  audit: AuditLog,
+  access: BoardAccess,
+  seal: SettingsSeal,
+});
+
 /** Everything that is stored about a person, as a file. */
 @Injectable()
 export class PersonalDataExport {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly audit: AuditLog;
+  private readonly access: BoardAccess;
+  private readonly seal: SettingsSeal;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(AuditLog) private readonly audit: AuditLog,
-    @Inject(BoardAccess) private readonly access: BoardAccess,
-  ) {}
+    @personalDataExportNeeds.injected
+    { database, clock, audit, access, seal }: PersonalDataExportNeeds,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.audit = audit;
+    this.access = access;
+    this.seal = seal;
+  }
 
   forPerson(person: Id): Promise<PersonalDataFile> {
     return this.collect(person, personalDataSections);
@@ -89,7 +113,7 @@ export class PersonalDataExport {
       .execute(async (transaction) => {
         const collected: Record<string, unknown> = {};
         for (const section of sections) {
-          collected[section.name] = await section.read(transaction, person, isVisible);
+          collected[section.name] = await section.read(transaction, person, isVisible, this.seal);
         }
         return collected;
       });

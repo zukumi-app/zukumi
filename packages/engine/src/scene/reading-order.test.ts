@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { inReadingOrder } from './reading-order.ts';
+import type { Rect } from '@zukumi/model';
 
-function placed(id: string, x: number, y: number, height = 100, parent: string | null = null) {
+function placed(
+  id: string,
+  x: number,
+  y: number,
+  { height = 100, parent = null }: { height?: number; parent?: string | null } = {},
+): { id: string; parent: string | null; rect: Rect } {
   return { id, parent, rect: { x, y, width: 100, height } };
 }
 
@@ -33,14 +39,14 @@ describe('reading order', () => {
   });
 
   it('BAR-01 AK1: with a frame should read what it holds before going on', () => {
-    const frames = [placed('a', 0, 0, 500), placed('d', 200, 0, 500)];
-    const held = [placed('c', 0, 300, 100, 'a'), placed('b', 0, 100, 100, 'a')];
+    const frames = [placed('a', 0, 0, { height: 500 }), placed('d', 200, 0, { height: 500 })];
+    const held = [placed('c', 0, 300, { parent: 'a' }), placed('b', 0, 100, { parent: 'a' })];
 
-    expect(order(...held, ...frames, placed('e', 200, 200, 100, 'd'))).toBe('abcde');
+    expect(order(...held, ...frames, placed('e', 200, 200, { parent: 'd' }))).toBe('abcde');
   });
 
   it('with only the content of a frame in view should read it like everything else', () => {
-    expect(order(placed('b', 200, 0, 100, 'gone'), placed('a', 0, 0))).toBe('ab');
+    expect(order(placed('b', 200, 0, { parent: 'gone' }), placed('a', 0, 0))).toBe('ab');
   });
 
   it('with objects on top of each other should decide by their ids', () => {

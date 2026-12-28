@@ -1,0 +1,99 @@
+import type { BoardDetails } from '@zukumi/model/service';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { nextTick, shallowRef } from 'vue';
+import { ApiError } from '~/api/request';
+import { changeBoard, changeFavorite } from '~/api/routes';
+import { showNotice } from '~/notice/notices';
+import { boardDetailsOf } from '~/session/test-support';
+import { usePageFavorite, usePageSaving } from './loading';
+
+vi.mock('~/api/routes');
+vi.mock('~/notice/notices');
+
+const board = shallowRef<BoardDetails | null>(null);
+const refresh = vi.fn<() => Promise<void>>();
+const base = { id: 'board', problemText: () => 'Not saved', text: (key: string) => key };
+
+beforeEach(() => {
+  vi.stubGlobal('shallowRef', shallowRef);
+  board.value = boardDetailsOf();
+  refresh.mockResolvedValue();
+  return () => {
+    vi.unstubAllGlobals();
+    vi.resetAllMocks();
+  };
+});
+
+const openSaving = () => usePageSaving({ base, opened: { board }, loading: { refresh } });
+
+it('with two changes one after the other should send the second with the version of the first', async () => {
+  const saved = Promise.withResolvers<BoardDetails>();
+  vi.mocked(changeBoard)
+    .mockReturnValueOnce(saved.promise)
+    .mockResolvedValueOnce(boardDetailsOf({ name: 'Plans', language: 'de', version: 3 }));
+  const { change, changesUnderWay } = openSaving();
+
+  const both = [change({ name: 'Plans' }), change({ language: 'de' })];
+  await nextTick();
+  const during = [
+    board.value?.name,
+    changesUnderWay.value,
+    vi.mocked(changeBoard).mock.calls.length,
+  ];
+  saved.resolve(boardDetailsOf({ name: 'Plans', version: 2 }));
+  await Promise.all(both);
+
+  expect(during).toEqual(['Plans', 1, 1]);
+  expect(vi.mocked(changeBoard).mock.calls).toEqual([
+    ['board', { name: 'Plans' }, 1],
+    ['board', { language: 'de' }, 2],
+  ]);
+  expect(board.value).toMatchObject({ name: 'Plans', language: 'de', version: 3 });
+  expect(changesUnderWay.value).toBe(0);
+});
+
+it('with a change that fails should take it back and say so', async () => {
+  vi.mocked(changeBoard).mockRejectedValue(new ApiError('offline'));
+  const { change, changesUnderWay } = openSaving();
+
+  await change({ name: 'Plans' });
+
+  expect(board.value).toEqual(boardDetailsOf());
+  expect(showNotice).toHaveBeenCalledExactlyOnceWith({ text: 'Not saved' });
+  expect(refresh).not.toHaveBeenCalled();
+  expect(changesUnderWay.value).toBe(0);
+});
+
+it('with a change of somebody else in between should load the board again', async () => {
+  vi.mocked(changeBoard).mockRejectedValue(new ApiError('version_mismatch'));
+  const { change } = openSaving();
+
+  await change({ name: 'Plans' });
+
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(showNotice).toHaveBeenCalledOnce();
+});
+
+it('with a favorite just chosen should show it before the server has answered', async () => {
+  const saved = Promise.withResolvers<undefined>();
+  vi.mocked(changeFavorite).mockReturnValue(saved.promise);
+  const { switchFavorite, withChoice } = usePageFavorite({ base, opened: { board } });
+
+  const switched = switchFavorite();
+  const during = [withChoice(boardDetailsOf()).isFavorite, board.value?.isFavorite];
+  saved.resolve(undefined);
+  await switched;
+
+  expect(during).toEqual([true, false]);
+  expect(board.value?.isFavorite).toBe(true);
+});
+
+it('with a favorite that could not be saved should show the board as before', async () => {
+  vi.mocked(changeFavorite).mockRejectedValue(new ApiError('offline'));
+  const { switchFavorite, withChoice } = usePageFavorite({ base, opened: { board } });
+
+  await switchFavorite();
+
+  expect(withChoice(boardDetailsOf()).isFavorite).toBe(false);
+  expect(showNotice).toHaveBeenCalledExactlyOnceWith({ text: 'Not saved' });
+});

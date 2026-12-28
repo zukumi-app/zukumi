@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
-import { limits, type Id, type Team, type TeamCreate, type TeamPatch } from '@zukumi/model';
+import { Injectable } from '@nestjs/common';
+import { limits, type Id } from '@zukumi/model';
+import type { Team, TeamCreate, TeamPatch } from '@zukumi/model/service';
 import { isAdministrator } from '../identity/roles.ts';
 import { AuditLog } from '../audit/audit-log.ts';
 import type { Clock } from '../clock.ts';
@@ -10,32 +11,48 @@ import { ProblemException } from '../http/problem.ts';
 import type { Session } from '../identity/sessions.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { TeamChange } from './team-change.ts';
+import { chosenLook } from './team-look.ts';
+import { Inject } from '../inject.ts';
 
 const byName = inNameOrder('team.name');
 
 @Injectable()
 export class Teams {
+  private readonly database: Database;
+  private readonly clock: Clock;
+  private readonly changes: TeamChange;
+  private readonly audit: AuditLog;
+
   constructor(
-    @Inject(DATABASE) private readonly database: Database,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(TeamChange) private readonly changes: TeamChange,
-    @Inject(AuditLog) private readonly audit: AuditLog,
-  ) {}
+    @Inject(DATABASE) database: Database,
+    @Inject(CLOCK) clock: Clock,
+    @Inject(TeamChange) changes: TeamChange,
+    @Inject(AuditLog) audit: AuditLog,
+  ) {
+    this.database = database;
+    this.clock = clock;
+    this.changes = changes;
+    this.audit = audit;
+  }
 
   /** The own teams. The administration can also ask for those of everybody. */
   async list({ person, organization, role }: Session, isForAll: boolean): Promise<Team[]> {
     if (isForAll && !isAdministrator(role)) throw new ProblemException('forbidden');
-    return this.teamsFor(person.id)
+    const rows = await this.teamsFor(person.id)
       .where('team.organization_id', '=', organization)
       .$if(!isForAll, (query) => query.where('member.role', 'is not', null))
       .orderBy(byName)
       .orderBy('team.id')
       .execute();
+    return rows.map(shownTeam);
   }
 
   async find(session: Session, team: Id): Promise<Team> {
     await this.changes.require(session, team, 'see');
-    return this.teamsFor(session.person.id).where('team.id', '=', team).executeTakeFirstOrThrow();
+    const row = await this.teamsFor(session.person.id)
+      .where('team.id', '=', team)
+      .executeTakeFirstOrThrow();
+    return shownTeam(row);
   }
 
   /** Whoever creates a team owns it. */
@@ -74,40 +91,37 @@ export class Teams {
         target: { type: 'team', id: team.id },
       });
     });
-    return { ...team, role: 'owner' };
+    const { icon = null, ...basics } = team;
+    return { ...basics, ...chosenLook({ icon, logo: null }), role: 'owner' };
   }
 
   async change(session: Session, team: Id, look: TeamPatch): Promise<Team> {
     await this.changes.run(session, team, 'manage', async (transaction) => {
       if (Object.keys(look).length === 0) return;
-      await transaction.updateTable('team').set(look).where('id', '=', team).execute();
+      // Tabs of the first version only know the sign, and want to see the one they choose.
+      const changed = look.sign === undefined ? look : { icon: null, ...look };
+      await transaction.updateTable('team').set(changed).where('id', '=', team).execute();
     });
     return this.find(session, team);
   }
 
   /** Boards in the trash count as well, because somebody may want them back. */
   async delete(session: Session, team: Id): Promise<void> {
-    await this.changes.run(
-      session,
-      team,
-      'manage',
-      async (transaction) => {
-        const board = await transaction
-          .selectFrom('board')
-          .select('id')
-          .where('team_id', '=', team)
-          .limit(1)
-          .executeTakeFirst();
-        if (board !== undefined) throw new ProblemException('team_not_empty');
-        await transaction.deleteFrom('team').where('id', '=', team).execute();
-        await this.audit.record(transaction, {
-          actor: session.person.id,
-          action: 'team.deleted',
-          target: { type: 'team', id: team },
-        });
-      },
-      { isEnding: true },
-    );
+    await this.changes.run(session, team, { toEnd: 'manage' }, async (transaction) => {
+      const board = await transaction
+        .selectFrom('board')
+        .select('id')
+        .where('team_id', '=', team)
+        .limit(1)
+        .executeTakeFirst();
+      if (board !== undefined) throw new ProblemException('team_not_empty');
+      await transaction.deleteFrom('team').where('id', '=', team).execute();
+      await this.audit.record(transaction, {
+        actor: session.person.id,
+        action: 'team.deleted',
+        target: { type: 'team', id: team },
+      });
+    });
   }
 
   private teamsFor(reader: Id) {
@@ -116,6 +130,23 @@ export class Teams {
       .leftJoin('team_member as member', (join) =>
         join.onRef('member.team_id', '=', 'team.id').on('member.account_id', '=', reader),
       )
-      .select(['team.id', 'team.name', 'team.color', 'team.sign', 'member.role']);
+      .leftJoin('team_logo as logo', 'logo.team_id', 'team.id')
+      .select([
+        'team.id',
+        'team.name',
+        'team.color',
+        'team.sign',
+        'team.icon',
+        'logo.id as logo',
+        'member.role',
+      ]);
   }
+}
+
+function shownTeam({
+  icon,
+  logo,
+  ...team
+}: Omit<Team, 'icon' | 'logo'> & { icon: string | null; logo: Id | null }): Team {
+  return { ...team, ...chosenLook({ icon, logo }) };
 }

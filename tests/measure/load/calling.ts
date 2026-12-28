@@ -5,11 +5,14 @@ export interface Calling {
   /** The first picture with notes since it was asked for. */
   seenAt: number | null;
   /** Begins to look out for notes. Before, none may be in view. */
-  watch(): void;
+  watch: () => void;
   /** Like a tab nobody sees: messages arrive, but the page gets no chance to draw. */
-  hide(): void;
+  hide: () => void;
   /** Returns the moment in which the person comes back. */
-  show(): number;
+  show: () => number;
+  isWatching: boolean;
+  /** That of the browser, which also works while the page counts as hidden. */
+  nextFrame: (callback: FrameRequestCallback) => number;
 }
 
 declare global {
@@ -25,7 +28,6 @@ export function observeCalls(): void {
   const cancelFrame = window.cancelAnimationFrame.bind(window);
   const waiting = new Map<number, FrameRequestCallback>();
   let isHidden = false;
-  let isWatching = false;
   let lastId = 0;
 
   window.requestAnimationFrame = (callback) => {
@@ -47,11 +49,13 @@ export function observeCalls(): void {
   };
 
   const calling: Calling = {
+    isWatching: false,
+    nextFrame,
     clickedAt: 0,
     seenAt: null,
     watch: () => {
       calling.seenAt = null;
-      isWatching = true;
+      calling.isWatching = true;
     },
     hide: () => {
       setHidden(true);
@@ -69,7 +73,10 @@ export function observeCalls(): void {
     calling.clickedAt = performance.timeOrigin + timeStamp;
   };
   document.addEventListener('click', noteClick, { capture: true });
+}
 
+/** The same for the first picture with notes. */
+export function observePictures(): void {
   const showsNotes = (gl: WebGL2RenderingContext): boolean => {
     const width = gl.drawingBufferWidth;
     const pixels = new Uint8Array(width * 4);
@@ -87,11 +94,12 @@ export function observeCalls(): void {
   const draw = Reflect.get(prototype, 'drawArraysInstanced');
   prototype.drawArraysInstanced = function (...parameters) {
     draw.apply(this, parameters);
-    if (!isWatching || !showsNotes(this)) return;
-    isWatching = false;
+    const { calling } = window;
+    if (!calling.isWatching || !showsNotes(this)) return;
+    calling.isWatching = false;
     // The person sees a picture at the earliest when the next one begins.
-    nextFrame(() => {
-      calling.seenAt = now();
+    calling.nextFrame(() => {
+      calling.seenAt = performance.timeOrigin + performance.now();
     });
   };
 }

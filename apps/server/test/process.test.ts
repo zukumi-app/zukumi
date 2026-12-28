@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { boardPageSchema } from '@zukumi/model';
+import { boardPageSchema } from '@zukumi/model/service';
 import pg from 'pg';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { demoId } from '../src/identity/demo-persons.ts';
@@ -78,13 +78,14 @@ it('with a port that is taken should end the start and say why', async () => {
 it.each([
   ['the environment production', { ZUKUMI_ENV: 'production' }, 'ZUKUMI_ENV'],
   ['a public address', { PUBLIC_ORIGIN: 'https://board.example.org' }, 'PUBLIC_ORIGIN'],
-])('ZUG-02 AK2: with %s should end the start and say why', async (_case, changes, key) => {
+])('ZUG-02 AK2: with %s should end the start and say why', async (...[, changes, key]) => {
   const { exited, lines } = processes.run('main', {
     ZUKUMI_ENV: 'local',
     DATABASE_URL: 'postgres://127.0.0.1:1/a',
     VALKEY_URL: 'redis://127.0.0.1:1',
     PUBLIC_ORIGIN: 'http://127.0.0.1:7440',
     MEDIA_DIRECTORY: '/media',
+    SETTINGS_KEY_FILE: '/settings-key',
     ...changes,
   });
 

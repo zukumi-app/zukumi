@@ -1,9 +1,12 @@
-import type { PersonRef } from '@zukumi/model';
+import type { PersonRef } from '@zukumi/model/service';
 import { expect, it, vi } from 'vitest';
 import { NamedPeople, type PeopleSource } from './named-people';
 
 const mira: PersonRef = { id: 'mira', name: 'Mira', color: 'ocean', label: null };
-const settle = () => new Promise((resolve) => setTimeout(resolve));
+const settle = () =>
+  new Promise((resolve) => {
+    setTimeout(resolve);
+  });
 
 function open() {
   const source = {

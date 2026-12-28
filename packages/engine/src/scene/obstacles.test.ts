@@ -1,5 +1,5 @@
 import type { Rect } from '@zukumi/model';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { intersects } from '../geometry.ts';
 import { Obstacles } from './obstacles.ts';
@@ -17,8 +17,8 @@ const rectangle: fc.Arbitrary<Rect> = fc.record({
   height: length,
 });
 
-it('OBJ-04 AK1, Q-01: with any objects should find the same in an area as going through all of them', () => {
-  fc.assert(
+it('OBJ-04 AK1, Q-01: with any objects should find the same in an area as going through all of them', async () => {
+  await fc.assert(
     fc.property(fc.array(rectangle, { maxLength: 60 }), rectangle, (rects, area) => {
       const all = rects.map((rect, index) => ({ id: String(index), rect }));
 

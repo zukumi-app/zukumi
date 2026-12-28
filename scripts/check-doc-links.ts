@@ -4,7 +4,7 @@ import { report } from './report.ts';
 
 export interface Documents {
   /** Text of a Markdown file, undefined for anything else that exists, null if nothing does. */
-  read(path: string): string | undefined | null;
+  read: (path: string) => string | undefined | null;
 }
 
 /** Lists links to missing files and to headings that do not exist. External links are not followed. */

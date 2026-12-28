@@ -2,12 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadDocument } from '../api/board-content';
 import { ApiError } from '../api/request';
 import { loadBoard, loadMe } from '../api/routes';
-import type { SessionEvents } from './board-session';
+import type { SessionEvents } from './session-contract';
 import { openBrowserQueue } from './browser-queue';
 import { openBoard } from './open-board';
 import { boardObject } from '../board/test-support';
 import { loadEngineParts } from '../board/engine-parts';
 import { MemoryQueue, newId, noteProps } from './test-support';
+import { meOf, personOf } from '../session/test-support';
 
 vi.mock(import('../api/board-content'));
 vi.mock(import('../api/routes'));
@@ -158,7 +159,7 @@ describe('what the engine only needs for some objects', () => {
   });
 
   it('Q-08: with ordinary objects should not hold the board up', async () => {
-    vi.mocked(loadEngineParts).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(loadEngineParts).mockReturnValue(Promise.withResolvers<never>().promise);
     const objects = [boardObject('note')];
     vi.mocked(loadDocument).mockResolvedValue({ epoch, seq: 0, objects });
 
@@ -167,9 +168,11 @@ describe('what the engine only needs for some objects', () => {
     expect(events.loaded).toHaveBeenCalledTimes(1);
     session.stop();
   });
+});
 
+describe('what the engine only needs for some objects', () => {
   it('Q-08: with the document still on its way should already be loading', async () => {
-    vi.mocked(loadDocument).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(loadDocument).mockReturnValue(Promise.withResolvers<never>().promise);
 
     void open();
 
@@ -212,7 +215,7 @@ it('with the socket open should say hello', async () => {
   session.stop();
 });
 
-const me = (id: string) => ({ person: { id } }) as Awaited<ReturnType<typeof loadMe>>;
+const me = (id: string) => meOf({ person: personOf({ id }) });
 
 it.each([
   [
@@ -342,4 +345,18 @@ it('ZFL-15 AK4: with the storage of the tab full should still send every change 
   await vi.advanceTimersByTimeAsync(1_000);
   expect(stored.size).toBe(0);
   session.stop();
+});
+
+it('BRD-05: with a storage that takes long to open should already ask for the document', async () => {
+  const opening = Promise.withResolvers<MemoryQueue>();
+  vi.mocked(openBrowserQueue).mockReturnValue(opening.promise);
+
+  const opened = open();
+  await vi.advanceTimersByTimeAsync(0);
+  const asked = vi.mocked(loadDocument).mock.calls.length;
+  opening.resolve(new MemoryQueue());
+  (await opened).stop();
+
+  expect(asked).toBe(1);
+  expect(loadDocument).toHaveBeenCalledOnce();
 });

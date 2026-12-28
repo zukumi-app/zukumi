@@ -30,7 +30,9 @@ export async function recordMarks(
     `.execute(transaction);
   }
 
-  const kept = all.filter(([, { created, changed, isSealed }]) => created ?? changed ?? isSealed);
+  const kept = all.filter(
+    ([, { created, changed, isSealed }]) => isSealed || (created ?? changed) !== null,
+  );
   if (kept.length === 0) return;
   const stamp = stampOf(now);
   await sql`

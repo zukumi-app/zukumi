@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test';
+import { answerOf, messageIn } from './answers.ts';
+import { isRecord } from '../../scripts/json.ts';
 
 const firstNames = [
   'Ada',
@@ -25,6 +27,12 @@ const lastNames = [
   'Junker',
 ];
 const colors = ['ocean', 'copper', 'violet'];
+
+/** The lists of the server, to which more people come. */
+function listed(value: unknown): readonly unknown[] {
+  if (!Array.isArray(value)) throw new Error('This is no list of people');
+  return value;
+}
 
 interface Invented {
   readonly id: string;
@@ -65,21 +73,21 @@ export async function inventPeople(
   await page.routeWebSocket('**/live', (socket) => {
     const server = socket.connectToServer();
     server.onMessage((data) => {
-      const message = JSON.parse(data.toString()) as { people?: unknown[] };
+      const message = messageIn(data);
       const { people } = message;
       socket.send(
-        people === undefined
-          ? data
-          : JSON.stringify({ ...message, people: [...people, ...present] }),
+        Array.isArray(people)
+          ? JSON.stringify({ ...message, people: [...listed(people), ...present] })
+          : data,
       );
     });
   });
   // Asked beforehand, because a test may end while a question of the page is still on its way.
   const response = await page.request.get(`/api/boards/${board}/people`);
-  const known = (await response.json()) as { people: unknown[]; assignable: string[] };
+  const known = await answerOf(response, isRecord);
   const answer = {
-    people: [...known.people, ...everybody],
-    assignable: [...known.assignable, ...everybody.map(({ id }) => id)],
+    people: [...listed(known['people']), ...everybody],
+    assignable: [...listed(known['assignable']), ...everybody.map(({ id }) => id)],
   };
   await page.route(`**/api/boards/${board}/people`, (route) => route.fulfill({ json: answer }));
 }

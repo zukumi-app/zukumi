@@ -1,5 +1,5 @@
 import type { Id, WithheldContents } from '@zukumi/model';
-import { onScopeDispose, readonly, shallowRef, watch, type Ref } from 'vue';
+import { computed, onScopeDispose, shallowRef, watch, type Ref } from 'vue';
 import { loadWithheld } from './routes';
 
 /** What is hidden from others and the person may see. Loaded again whenever `turn` counts up. */
@@ -32,5 +32,5 @@ export function useWithheld(
   onScopeDispose(() => {
     latest += 1;
   });
-  return { parts: readonly(parts) as Readonly<Ref<readonly WithheldContents[]>>, load };
+  return { parts: computed(() => parts.value), load };
 }
