@@ -152,3 +152,35 @@ it.each([
 ])('VWC-03: with "%s" searched should find the right accounts', (search, expected) => {
   expect(findAccounts([jonas, zoe], search)).toEqual(expected);
 });
+
+it('VWC-03 AK1: with an account blocked while further pages load should keep it blocked', async () => {
+  const rest = Promise.withResolvers<AccountRow[]>();
+  vi.mocked(routes.loadAccounts).mockImplementation((onPage) => {
+    onPage?.([jonas]);
+    return rest.promise;
+  });
+  const accounts = useAccounts();
+  const loading = accounts.load();
+  await accounts.block(jonas);
+
+  rest.resolve([jonas, zoe]);
+  await loading;
+
+  expect(rowsOf(accounts)).toEqual([{ ...jonas, state: 'blocked' }, zoe]);
+});
+
+it('with the list loaded again meanwhile should ignore the older answer', async () => {
+  const older = Promise.withResolvers<AccountRow[]>();
+  const newer = { ...jonas, role: 'admin' } as const;
+  vi.mocked(routes.loadAccounts)
+    .mockReturnValueOnce(older.promise)
+    .mockResolvedValueOnce([newer, zoe]);
+  const accounts = useAccounts();
+  const loading = accounts.load();
+  await accounts.load();
+
+  older.resolve([jonas, zoe]);
+  await loading;
+
+  expect(rowsOf(accounts)).toEqual([newer, zoe]);
+});

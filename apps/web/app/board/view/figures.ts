@@ -57,7 +57,6 @@ export function useBoardFigures(core: BoardCore): BoardFiguresPart {
           host: core.elements.host,
           mayEdit: () => core.phase.mayEdit.value,
           assigning: () => core.naming.assigningState.value,
-          refuse: core.naming.explainAssigning,
           chosen: () => core.movable.movable.value,
           isFixed: (object) => isFixed(object, core.habits.mayProtect.value),
         }),

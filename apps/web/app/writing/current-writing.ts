@@ -17,8 +17,8 @@ import type { WritingStart } from './writing-contract';
 import type { WritingDocument } from './writing-document';
 
 /** The open field with everything that belongs to it until it is closed. */
-export interface CurrentWriting<Place = unknown> {
-  readonly start: WritingStart<Place>;
+export interface CurrentWriting {
+  readonly start: WritingStart;
   readonly document: WritingDocument;
   readonly writing: WritingSession;
   readonly field: TextField;
@@ -55,7 +55,7 @@ export function draftOperations({
 
 /** The draft of a text on a connector, with what others have changed about the connector since. */
 export function draftOnConnector(
-  { object: draft, field }: WritingStart<unknown>,
+  { object: draft, field }: WritingStart,
   connector: BoardObject | undefined,
 ): ObjectOf<'connector'> | null {
   if (connector?.kind !== 'connector' || draft.kind !== 'connector') return null;

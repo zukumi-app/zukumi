@@ -2,7 +2,6 @@ import { EditorState, TextSelection, type Transaction } from 'prosemirror-state'
 import { expect, it, vi, type Mock } from 'vitest';
 import { followCaret } from './caret-plugin';
 import { docFrom, plainContent } from './editor-schema';
-import { elementOn } from './test-support/editor-page';
 
 const beginning = 1;
 const end = 5;
@@ -30,12 +29,12 @@ const unheld = {
   ...{ code: '', isComposing: false, getModifierState: () => false },
 };
 
-function viewOn(page: { shown: CaretPlace; listeners: Map<unknown, () => void> }) {
+function viewOn(page: { shown: CaretPlace }) {
   const doc = docFrom(plainContent('Last'));
   const view = {
-    dom: elementOn({ hasFocus: () => true, shown: () => page.shown, listeners: page.listeners }),
+    hasFocus: true,
+    shown: () => page.shown,
     composing: false,
-    posAtDOM: (_node: unknown, offset: number) => offset,
     state: EditorState.create({ doc, selection: TextSelection.create(doc, end) }),
     dispatch: vi.fn((transaction: Transaction) => {
       view.state = view.state.apply(transaction);
@@ -46,10 +45,17 @@ function viewOn(page: { shown: CaretPlace; listeners: Map<unknown, () => void> }
 
 /** An editor with the caret at the end of its text. Only the page around it is missing. */
 function open(): Opened {
-  const { pressed, focused, follow } = followCaret<object>();
+  const { pressed, focused, follow } = followCaret();
   const page = { shown: { anchor: end, head: end }, listeners: new Map<unknown, () => void>() };
   const view = viewOn(page);
-  const running = follow(view);
+  const running = follow(view, {
+    addEventListener: (_type, listener) => {
+      page.listeners.set(listener, listener);
+    },
+    removeEventListener: (_type, listener) => {
+      page.listeners.delete(listener);
+    },
+  });
   const report = (): void => {
     for (const listener of page.listeners.values()) listener();
   };

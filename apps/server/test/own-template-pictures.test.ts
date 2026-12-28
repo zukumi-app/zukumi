@@ -1,17 +1,20 @@
 import { randomUUID } from 'node:crypto';
-import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
 import type { Id } from '@zukumi/model';
 import { problemSchema } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { BoardFiles } from '../src/keeper/board-files.ts';
+import type { ImageCleaner } from '../src/media/image-cleaner.ts';
+import type { MediaStore } from '../src/media/media-store.ts';
 import { Media } from '../src/media/media.ts';
 import { mebibyte } from '../src/media/storage-usage.ts';
+import { IMAGE_CLEANER, MEDIA_STORE } from '../src/tokens.ts';
 import { insertPart } from '../src/withheld/withheld-store.ts';
+import { deleteLeftFiles } from './support/clean-up.ts';
 import { pictures } from './support/pictures.ts';
 import { beginRound } from './support/running-round.ts';
 import { accountOf } from './support/server.ts';
+import { upload } from './support/uploads.ts';
 import {
   server,
   aylin,
@@ -78,7 +81,7 @@ it.each([
   },
 );
 
-it('B8: with two templates at once and room for one should take one and leave no file of the other', async () => {
+it('B8: with two templates at once and room for one should take one and leave no file of the other after the clean-up', async () => {
   const templates: Id[] = [];
   for (const picture of [
     ['png', pictures.png],
@@ -106,10 +109,44 @@ it('B8: with two templates at once and room for one should take one and leave no
   const answers = await Promise.all(templates.map((template) => insert(aylin, board, template)));
 
   expect(answers.map(({ status }) => status).toSorted((a, b) => a - b)).toEqual([201, 507]);
+  await deleteLeftFiles(server);
   expect(await filesOf(board)).toHaveLength(1);
 });
 
-it('BRD-06 AK3: with the file gone before the pictures are on the board should bring it once more', async () => {
+it('BRD-06 AK3: with the same picture refused before the pictures are on the board should keep their file', async () => {
+  const source = await aylin.createBoard();
+  await addPicture(source);
+  const template = await saved(aylin, source);
+  const board = await aylin.createBoard();
+  await aylin.share(board, accountOf('emil'), 'edit');
+  const { id: picture } = await server.database
+    .selectFrom('template_media')
+    .select('id')
+    .where('template_id', '=', template.id)
+    .executeTakeFirstOrThrow();
+  const copy = randomUUID();
+  const cleaner = server.app.get<ImageCleaner>(IMAGE_CLEANER);
+  const clean = cleaner.clean.bind(cleaner);
+  vi.spyOn(cleaner, 'clean').mockImplementationOnce(async (bytes) => {
+    await aylin.request('DELETE', `/api/boards/${board}/access/${accountOf('emil')}`);
+    return clean(bytes);
+  });
+
+  await server.app
+    .get(Media)
+    .copyFromTemplate(template.id, board, new Map([[picture, copy]]), async (add) => {
+      expect((await upload(emil, board, pictures.png)).status).toBe(404);
+      await server.database.transaction().execute(add);
+    });
+
+  const answer = await fetch(new URL(`/api/boards/${board}/media/${copy}`, server.url), {
+    headers: { cookie: aylin.cookie },
+  });
+  await answer.arrayBuffer();
+  expect(answer.status).toBe(200);
+});
+
+it('BRD-06 AK3: with pictures added to the board should touch no file under its lock', async () => {
   const source = await aylin.createBoard();
   await addPicture(source);
   const template = await saved(aylin, source);
@@ -119,21 +156,21 @@ it('BRD-06 AK3: with the file gone before the pictures are on the board should b
     .select('id')
     .where('template_id', '=', template.id)
     .executeTakeFirstOrThrow();
-  const copy = randomUUID();
+  const store = server.app.get<MediaStore>(MEDIA_STORE);
+  const working = (['put', 'has', 'copy', 'delete'] as const).map((name) => vi.spyOn(store, name));
+  const calls = () => working.reduce((sum, { mock }) => sum + mock.calls.length, 0);
 
-  await server.app
+  const [before, after] = await server.app
     .get(Media)
-    .copyFromTemplate(template.id, board, new Map([[picture, copy]]), async (add) => {
-      // This is what a refused upload of the same picture does.
-      await rm(join(server.mediaDirectory, board), { recursive: true });
+    .copyFromTemplate(template.id, board, new Map([[picture, randomUUID()]]), async (add) => {
+      const copied = calls();
       await server.database.transaction().execute(add);
+      return [copied, calls()];
     });
 
-  const answer = await fetch(new URL(`/api/boards/${board}/media/${copy}`, server.url), {
-    headers: { cookie: aylin.cookie },
-  });
-  await answer.arrayBuffer();
-  expect(answer.status).toBe(200);
+  for (const spy of working) spy.mockRestore();
+  expect(before).toBeGreaterThan(0);
+  expect(after).toBe(before);
 });
 
 it('BRD-06 AK3: with a repeated insertion after the storage has run full should answer as before', async () => {
@@ -243,6 +280,9 @@ it('B8: with an insertion that breaks off at the very end should leave no pictur
   await sql`drop trigger refuse_entry on board_entry`.execute(server.database);
   await sql`drop function refuse_entry`.execute(server.database);
   expect(status).toBe(500);
+  const known = server.database.selectFrom('media').select('id').where('board_id', '=', board);
+  expect(await known.execute()).toEqual([]);
+  await deleteLeftFiles(server);
   expect(await filesOf(board)).toEqual([]);
 });
 

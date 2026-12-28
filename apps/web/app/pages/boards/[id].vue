@@ -211,7 +211,6 @@ const hasDialog = computed(
           @failed="problem = $event"
           @start="change({ startView: $event })"
           @settings="areSettingsOpen = true"
-          @allow-assigning="change({ allowsAssigning: true })"
         >
           <template #strip="{ laser }">
             <PageStrip v-if="hasStrip" :core="core" :laser="laser" />

@@ -45,10 +45,8 @@ export interface FiguresSurroundings {
   /** Lies exactly under the canvas. */
   readonly host: Readonly<Ref<FiguresHost | null>>;
   mayEdit: () => boolean;
-  /** While nobody may be named, figures stand on notes and cards like anywhere else. */
+  /** Unless people can be put in charge, figures stand on notes and cards like anywhere else. */
   assigning: () => AssigningState;
-  /** The person has tried to put somebody in charge on a board that does not want it. */
-  refuse: () => void;
   /** Selected objects the person may change. */
   chosen: () => readonly BoardObject[];
   isFixed: (object: BoardObject) => boolean;
@@ -108,10 +106,6 @@ export class FigureGround {
 
   isFixed(object: BoardObject): boolean {
     return this.#around.isFixed(object);
-  }
-
-  refuse(): void {
-    this.#around.refuse();
   }
 
   /** All that is meant by an object: the whole selection if it belongs to it. */

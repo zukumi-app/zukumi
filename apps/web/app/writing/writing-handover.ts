@@ -1,12 +1,13 @@
-import type { Id } from '@zukumi/model';
+import { textOf, type Id } from '@zukumi/model';
 import { watch } from 'vue';
 import { isFree } from '../keyboard/free-focus';
 import { targetOf } from './begun-drafts';
-import type { BegunText } from './begun-texts';
-import type { EarlyWriting, WriteIntent } from './early-writing';
+import { restored, type BegunText } from './begun-texts';
+import type { EarlyText, EarlyWriting, WriteIntent } from './early-writing';
 import { plainContent } from './start-text';
 import type { WritingContext } from './writing-context';
 import type { WritingDesk } from './writing-desk';
+import { hasWritten } from './writing-document';
 import type { WritingStarts } from './writing-starts';
 import type { WrittenSession } from './writing-contract';
 
@@ -14,6 +15,7 @@ import type { WrittenSession } from './writing-contract';
 export class WritingHandover {
   readonly #context: WritingContext;
   readonly #starts: WritingStarts;
+  readonly #writers = new Map<string, number>();
 
   constructor(context: WritingContext, starts: WritingStarts) {
     this.#context = context;
@@ -25,7 +27,9 @@ export class WritingHandover {
     const { writing, desk, begun } = this.#context;
     const session = desk?.session ?? null;
     if (writing === null || session === null) return;
-    for (const text of begun) this.#bringBack(text, session, writing);
+    for (const text of begun) {
+      if (!isTaken(text, session)) this.#bringBack(text, session, writing);
+    }
     this.#context.begun = [];
     this.#forgetOnceSafe();
   }
@@ -34,9 +38,15 @@ export class WritingHandover {
   #forgetOnceSafe(): void {
     const { writing, desk, surroundings } = this.#context;
     const session = desk?.session ?? null;
-    const given = surroundings.begun.read();
-    if (session === null || given.length === 0) return;
+    const stored = surroundings.begun.read();
+    if (session === null || stored.length === 0) return;
+    const given = stored.map((text) => {
+      const writer = this.#writers.get(placeOf(text));
+      return writer === undefined ? text : { ...text, writer };
+    });
     this.#context.handed = given;
+    // Until the change is safe, a reload can bring back either of the two, or both.
+    if (this.#writers.size > 0) surroundings.begun.write(given);
     writing?.save();
     const isOther = ({ object, field, text }: BegunText): boolean =>
       !given.some((one) => one.object === object && one.field === field && one.text === text);
@@ -54,27 +64,37 @@ export class WritingHandover {
       session.keepText({ object, field, content: plainContent(typed) }, 'deleted');
       return;
     }
-    this.#starts.take({
+    this.#take({
       intent: { type: 'write', object: target, field, draft: target !== known, caret: 'end' },
       isInvitation: false,
       host: null,
-      typed: { text: typed, anchor: typed.length, head: typed.length, held: [] },
+      typed: restored(text),
       isLeft: true,
     });
     full.end();
   }
 
+  /** Remembers who has written the text, so that a reload can find it in the object. */
+  #take(text: EarlyText, keepsFocus?: boolean): boolean {
+    const { goesBeside, writer } = this.#starts.take(text, keepsFocus);
+    const { object, field } = text.intent;
+    if (writer !== null && !goesBeside) {
+      this.#writers.set(placeOf({ object: object.id, field }), writer);
+    }
+    return goesBeside;
+  }
+
   /** The full field takes over as soon as it is there and nobody is in the middle of a character. */
   handOver(): void {
     const { writing, early, surroundings } = this.#context;
-    if (writing === null || early === null || this.#waitsForGesture()) return;
+    if (writing === null || early === null || early.isComposing) return;
+    if (this.#waitsForGesture()) return;
     const keys = early.takeKeys();
     const { activeElement } = document;
     const isElsewhere = !isFree(activeElement);
     const chosen = surroundings.engineState.value?.selection ?? [];
     const { isOpen } = early;
     const left = this.#passOn(early, writing);
-    if (left === null) return;
     this.#context.early = null;
     this.#forgetOnceSafe();
     const last = left.at(-1);
@@ -99,18 +119,18 @@ export class WritingHandover {
     return true;
   }
 
-  /** Returns what the person had finished already, `null` while an input method composes. */
-  #passOn(early: EarlyWriting, full: WritingDesk): readonly WriteIntent[] | null {
+  /** Returns what the person had finished already. */
+  #passOn(early: EarlyWriting, full: WritingDesk): readonly WriteIntent[] {
     const { hasFocus } = early;
     const left: WriteIntent[] = [];
-    const isDone = early.handOver((text) => {
-      const goesBeside = this.#starts.take(text, text.isLeft || !hasFocus);
+    early.handOver((text) => {
+      const goesBeside = this.#take(text, text.isLeft || !hasFocus);
       if (!text.isLeft) return;
       full.end();
       // A new note is chosen by itself.
       left.push({ ...text.intent, draft: text.intent.draft || goesBeside });
     });
-    return isDone ? left : null;
+    return left;
   }
 
   #waitForMore(full: WritingDesk, isElsewhere: boolean): void {
@@ -131,6 +151,17 @@ export class WritingHandover {
     if (elsewhere === null) engine?.focus();
     else if (elsewhere instanceof HTMLElement) elsewhere.focus({ preventScroll: true });
   }
+}
+
+function placeOf({ object, field }: Pick<BegunText, 'object' | 'field'>): string {
+  return `${object}/${field}`;
+}
+
+/** The change may have been saved although the page has gone before it knew. */
+function isTaken({ object, field, writer }: BegunText, { view }: WrittenSession): boolean {
+  const target = view.get(object);
+  const text = target === undefined ? undefined : textOf(target, field);
+  return writer !== undefined && text !== undefined && hasWritten(text, writer);
 }
 
 /** The page learns about the selection with the next picture. */

@@ -144,7 +144,7 @@ onBeforeUnmount(release);
         </div>
       </div>
       <div
-        class="part z-20 flex min-h-0 flex-col [grid-area:panel]"
+        class="part panel z-20 flex min-h-0 flex-col [grid-area:panel]"
         :class="{
           'panel-width max-h-full justify-self-start pe-3': plan.panel === 'left',
           'panel-width max-h-full justify-self-end ps-3': plan.panel === 'right',
@@ -177,6 +177,15 @@ onBeforeUnmount(release);
     padding: var(--zk-spacing-3);
     scroll-padding: var(--zk-spacing-3);
     scrollbar-width: none;
+  }
+
+  /* As high as what is left below the header with 400 % zoom, so that its list stays usable. */
+  .places:has(> .panel > :not(:empty)) {
+    --least-panel-height: 176px;
+  }
+
+  .panel {
+    min-block-size: var(--least-panel-height);
   }
 }
 

@@ -28,6 +28,7 @@ it.each([
   ['read what identifies a session', 'select token_hash from session'],
   ['read names', 'select display_name from account'],
   ['read removed texts', 'select text from removed_text'],
+  ['read notes for presenting', 'select text from presenter_note'],
   ['create an account', 'insert into account default values'],
   ['give somebody another role', "update account set role = 'owner'"],
   ['change rights', "update board_access set access_right = 'full'"],

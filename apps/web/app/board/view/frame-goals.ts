@@ -1,15 +1,25 @@
-import { withContent, type ObjectOf } from '@zukumi/model';
+import type { EngineState } from '@zukumi/engine';
+import { withContent, type DocumentView, type ObjectOf } from '@zukumi/model';
 import { framesInOrder } from '~/frames/frame-order';
 import { isFixed } from '~/selection/fixed';
-import type { BoardCore } from './core';
+import type { Now } from './types';
 
 export interface BoardFrameGoalsPart {
   readonly frames: ComputedRef<ObjectOf<'frame'>[]>;
   readonly goals: ComputedRef<ObjectOf<'frame'>[]>;
 }
 
+interface FrameSurroundings {
+  readonly desk: { readonly session: { readonly view: DocumentView } | null } | null;
+  readonly state: {
+    readonly revision: Ref<number>;
+    readonly engineState: Now<Pick<EngineState, 'selection'> | null>;
+  };
+  readonly habits: { readonly mayProtect: Now<boolean> };
+}
+
 /** Frames that take something in. */
-export function useBoardFrameGoals(core: BoardCore): BoardFrameGoalsPart {
+export function useBoardFrameGoals(core: FrameSurroundings): BoardFrameGoalsPart {
   const frames = computed(() => {
     toValue(core.state.revision);
     const view = core.desk?.session?.view;

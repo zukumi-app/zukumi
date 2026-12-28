@@ -155,7 +155,7 @@ const { act } = core.act;
     :obstacles="obstacles"
     :own-bar="selectionBar?.rect ?? null"
     :given="ballot.given.value"
-    :left="voting.own.value.left"
+    :refusals="ballot.refusals()"
     :has-more="showsVotesOnly"
     @give="ballot.give"
     @more="objectWithBar = selected[0]?.id ?? null"

@@ -91,3 +91,24 @@ it('OBJ-01 AK6: with formatting that shows nothing should paste the plain text i
   expect(after(docOf(line('one')), [1, 4], given)).toEqual(docOf(line('words')));
   expect(after(docOf(line('one')), [1, 4], { ...given, plain: '' })).toEqual(docOf(line('one')));
 });
+
+it.each([
+  ['behind', 'https://one.example', 'https://two.example'],
+  ['ahead of', 'https://two.example', 'https://one.example'],
+])(
+  'OBJ-01 AK3: with an address pasted right %s a link should keep both links',
+  (_, first, second) => {
+    const linked = (href: string) => ({
+      type: 'text' as const,
+      text: href,
+      marks: [{ type: 'link' as const, attrs: { href } }],
+    });
+    const before = 'https://one.example';
+    const at = first === before ? before.length + 1 : 1;
+    const text = docOf({ type: 'paragraph', content: [linked(before)] });
+
+    expect(after(text, [at], plain('https://two.example'))).toEqual(
+      docOf({ type: 'paragraph', content: [linked(first), linked(second)] }),
+    );
+  },
+);

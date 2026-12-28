@@ -40,15 +40,15 @@ const pause = 300;
 const untilCalm = 1_000;
 
 /** Opens and closes the writing field, saves what is typed and leads on to the next note. */
-export class WritingDesk<Place = HTMLElement> {
-  readonly #options: WritingDeskOptions<Place>;
+export class WritingDesk {
+  readonly #options: WritingDeskOptions;
   readonly #phases: WritingPhases;
-  readonly #routes: WritingRoutes<Place>;
-  #current: CurrentWriting<Place> | null = null;
+  readonly #routes: WritingRoutes;
+  #current: CurrentWriting | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #calm: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(options: WritingDeskOptions<Place>) {
+  constructor(options: WritingDeskOptions) {
     this.#options = options;
     this.#phases = new WritingPhases(options);
     this.#routes = new WritingRoutes(options, {
@@ -70,23 +70,29 @@ export class WritingDesk<Place = HTMLElement> {
     return this.#current?.start.object.id ?? null;
   }
 
+  /** Who writes into the shared text of the open field. */
+  get writer(): number | null {
+    return this.#current?.document.writer ?? null;
+  }
+
   get isWriting(): boolean {
     return this.#current !== null && !this.#current.isWaiting;
   }
 
-  begin(start: WritingStart<Place>): void {
+  begin(start: WritingStart): void {
     this.end();
-    const { engine, session, parent, openField, labelFor } = this.#options;
+    const { engine, session, openField, labelFor } = this.#options;
     const { object, field, isDraft, isWaiting = false, host } = start;
     const known = session.view.get(object.id);
     const text = textOf(isDraft ? object : (known ?? object), field);
     // Pictures and strokes have no text.
     if (text === undefined) return;
     if (isDraft) engine.setDraft(object);
+    const place = { object: object.id, field };
     const document = new WritingDocument(
-      { object: object.id, field },
+      place,
       text,
-      crypto.randomUUID(),
+      { id: crypto.randomUUID(), earlier: this.#phases.latestIn(place) },
       () => {
         this.#saveSoon();
       },
@@ -94,8 +100,7 @@ export class WritingDesk<Place = HTMLElement> {
     // With the field elsewhere the canvas goes on drawing the text.
     const waits = isWaiting || host !== undefined;
     const writing = engine.beginWriting(object.id, field, { waits });
-    const opened = openField({
-      parent: host?.element ?? parent,
+    const opened = (host?.openField ?? openField)({
       isInFlow: host !== undefined,
       document,
       writing,
@@ -121,7 +126,7 @@ export class WritingDesk<Place = HTMLElement> {
     this.#announce();
   }
 
-  #answersFor(start: WritingStart<Place>, showWriting: () => void): FieldAnswers {
+  #answersFor(start: WritingStart, showWriting: () => void): FieldAnswers {
     const { object, host } = start;
     return {
       onStart: () => {
@@ -154,6 +159,7 @@ export class WritingDesk<Place = HTMLElement> {
     this.#save();
     const { object, field } = current.document.place;
     const hasNoText = isEmpty(current.document);
+    if (!hasNoText) this.#saveFinalWidth(current);
     this.#close();
     if (current.isDraft) {
       if (current.start.isInvitation !== true) this.#options.engine.setDraft(null);
@@ -162,6 +168,14 @@ export class WritingDesk<Place = HTMLElement> {
         operations: [{ op: 'delete', object, onlyIfBlank: true }],
       });
     } else if (hasNoText) this.#removePlace(current);
+  }
+
+  /** What others have written at the same time may have made the text wider than anybody has saved. */
+  #saveFinalWidth({ document, writing, isDraft }: CurrentWriting): void {
+    const { session, isFixed } = this.#options;
+    const target = session.view.get(document.place.object);
+    if (isDraft || !document.hasChanged || target === undefined || isFixed(target)) return;
+    saveMeasuredWidth(session, target.id, writing);
   }
 
   /** On a connector, an empty text would only be in the way of others. */
@@ -194,7 +208,7 @@ export class WritingDesk<Place = HTMLElement> {
     this.#showNews(current);
   }
 
-  #showNews(current: CurrentWriting<Place>): void {
+  #showNews(current: CurrentWriting): void {
     const { session, isFixed } = this.#options;
     const { document } = current;
     const { object, field } = document.place;
@@ -212,7 +226,7 @@ export class WritingDesk<Place = HTMLElement> {
     }
   }
 
-  #receive(current: CurrentWriting<Place>, object: BoardObject, text: SavedText): void {
+  #receive(current: CurrentWriting, object: BoardObject, text: SavedText): void {
     const { document } = current;
     const unsent = document.hasUnsent ? document.ownText : null;
     const isReplaced = document.receive(text);
@@ -297,13 +311,19 @@ export class WritingDesk<Place = HTMLElement> {
   }
 
   /** Goes on with what was typed before the field was there. */
-  adopt({ text, anchor, head, held }: StartedText): void {
-    if (anchor === text.length && head === text.length) this.#current?.field.type(text);
-    else this.#current?.field.write(text, { anchor, head });
+  adopt({ text, anchor, head, held, isPasted }: StartedText): void {
+    this.#putText({ text, anchor, head, isPasted });
     for (const step of held) {
       if (step.type === 'key') this.#current?.field.press(step.event);
-      else this.#current?.field.type(step.text);
+      else this.#putText({ ...step, anchor: step.text.length, head: step.text.length });
     }
+  }
+
+  /** What was typed goes the way of the keys. Everything else is put there in one step. */
+  #putText({ text, anchor, head, isPasted }: Omit<StartedText, 'held'>): void {
+    const isAtEnd = anchor === text.length && head === text.length;
+    if (isAtEnd && isPasted !== true) this.#current?.field.type(text);
+    else this.#current?.field.write(text, { anchor, head });
   }
 
   /** Ticks an item of a check list on the board, or opens it again. A step of its own for undo. */
@@ -390,7 +410,7 @@ export class WritingDesk<Place = HTMLElement> {
    * and goes on from there, while the own text is kept.
    */
   #startAgain(
-    current: CurrentWriting<Place>,
+    current: CurrentWriting,
     object: BoardObject,
     cause: StoredText['cause'],
     text = current.document.ownText,
@@ -432,7 +452,7 @@ export class WritingDesk<Place = HTMLElement> {
 }
 
 /** Whoever has gone on to something else keeps the focus there. */
-function putCaret(field: TextField, { keepsFocus, caret }: WritingStart<unknown>): void {
+function putCaret(field: TextField, { keepsFocus, caret }: WritingStart): void {
   if (keepsFocus === true) field.place(caret);
   else field.focus(caret);
 }

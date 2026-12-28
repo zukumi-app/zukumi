@@ -18,6 +18,7 @@ import {
   carryOver,
   changedSettings,
   draftOf,
+  enteredSince,
   readDraft,
   type SettingsDraft,
 } from '~/administration/settings-draft';
@@ -90,7 +91,7 @@ async function save(): Promise<void> {
     form.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
     return;
   }
-  await send(result.patch, saved.value, draft.value);
+  await send(result.patch, saved.value, { ...draft.value });
 }
 
 /** Answers whether accounts would be left outside, which the person has to know first. */
@@ -107,27 +108,29 @@ async function hasToWarn(
 async function send(
   patch: OrganizationPatch,
   base: Organization,
-  entered: SettingsDraft,
+  sent: SettingsDraft,
 ): Promise<void> {
   isSaving.value = true;
   try {
-    if (await hasToWarn(patch.allowedDomains, entered)) return;
+    if (await hasToWarn(patch.allowedDomains, sent)) return;
     const changed = await changeOrganization(patch, base.version);
+    const entered = draft.value ?? sent;
     show(changed);
+    draft.value = enteredSince(sent, entered, changed);
     showOrganization({ name: changed.name, defaultLanguage: changed.defaultLanguage });
     showNotice({ text: text('administration.settings.saved') });
   } catch (error) {
     problem.value = error;
-    if (failureCode(error) === 'version_mismatch') await catchUp(base, entered);
+    if (failureCode(error) === 'version_mismatch') await catchUp(base);
   } finally {
     isSaving.value = false;
   }
 }
 
-async function catchUp(base: Organization, entered: SettingsDraft): Promise<void> {
+async function catchUp(base: Organization): Promise<void> {
   try {
     const latest = await loadOrganization();
-    draft.value = carryOver(base, entered, latest);
+    draft.value = carryOver(base, draft.value ?? draftOf(base), latest);
     saved.value = latest;
   } catch (error) {
     problem.value = error;

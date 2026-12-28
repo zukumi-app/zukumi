@@ -26,8 +26,10 @@ services:
     # reaches this machine could read and change all boards. The server cannot notice that.
     ports: ['127.0.0.1:${ZUKUMI_PORT:-7440}:7440']
     networks: [internal, published]
+    restart: on-failure:5
+    # Finds out by itself which servers are ready, so one that never is does not keep it from starting.
     depends_on:
-      server: { condition: service_healthy }
+      server: { condition: service_started }
     healthcheck:
       test: ['CMD', 'wget', '--quiet', '--output-document=/dev/null', 'http://127.0.0.1:7441/ready']
       interval: 2s
@@ -62,7 +64,8 @@ services:
     stop_grace_period: 30s
     depends_on:
       setup: { condition: service_completed_successfully }
-      valkey: { condition: service_healthy }
+      # The servers also work without it, only slower with each other.
+      valkey: { condition: service_started }
     healthcheck:
       test:
         - CMD
@@ -127,6 +130,7 @@ services:
     image: postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     mem_limit: 2g
     memswap_limit: 2g
+    restart: on-failure:5
     # Needed to start as root, create the passwords and continue as an ordinary user.
     cap_add: [SETGID, SETUID]
     entrypoint: [/bin/sh, -ec]
@@ -135,7 +139,8 @@ services:
     command:
       - |
         for secret in /credentials/password /application-credentials/password \
-          /application-credentials/settings-key /keeper-credentials/password; do
+          /application-credentials/settings-key /keeper-credentials/password \
+          /valkey-credentials/password; do
           if [ ! -s "$$secret" ]; then
             od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$$secret.new"
             mv "$$secret.new" "$$secret"
@@ -156,6 +161,7 @@ services:
       - postgres-credentials:/credentials
       - application-credentials:/application-credentials
       - keeper-credentials:/keeper-credentials
+      - valkey-credentials:/valkey-credentials
     networks: [internal]
     healthcheck:
       test: [CMD, pg_isready, --host=127.0.0.1, --username=zukumi]
@@ -170,20 +176,20 @@ services:
     # Twice of what it may store, for its connections.
     mem_limit: 512m
     memswap_limit: 512m
-    # Needed to start as root, create the password and continue as an ordinary user.
+    restart: on-failure:5
+    # Needed to start as root, read the password and continue as an ordinary user.
     cap_add: [SETGID, SETUID]
     entrypoint: [/bin/sh, -ec]
     command:
       - |
-        if [ ! -s /credentials/password ]; then
-          od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > /credentials/password.new
-          mv /credentials/password.new /credentials/password
-        fi
         echo "requirepass $$(cat /credentials/password)" > /tmp/valkey.conf
         exec docker-entrypoint.sh valkey-server /tmp/valkey.conf --save '' --appendonly no --maxmemory 256mb
     tmpfs: [/tmp]
-    volumes: ['valkey-credentials:/credentials']
+    volumes: ['valkey-credentials:/credentials:ro']
     networks: [internal]
+    # Creates the password.
+    depends_on:
+      postgres: { condition: service_healthy }
     healthcheck:
       test:
         [CMD-SHELL, 'REDISCLI_AUTH=$$(cat /credentials/password) valkey-cli ping | grep -q PONG']

@@ -81,7 +81,8 @@ export class LiveBoards implements OnApplicationBootstrap, BeforeApplicationShut
   private readonly extensions: CreateRoomExtension[] = [];
   private timers: NodeJS.Timeout[] = [];
   private isEnding = false;
-  private isComparing = false;
+  /** What is still being compared. The rest does not wait for it. */
+  private readonly comparing = new Set<object>();
   private comparedAt = 0;
 
   private readonly bus: Bus;
@@ -132,7 +133,7 @@ export class LiveBoards implements OnApplicationBootstrap, BeforeApplicationShut
     });
     this.timers = [
       setInterval(() => {
-        this.context.inBackground(() => this.compareWithDatabase());
+        this.compareWithDatabase();
       }, compareWithoutBusMs),
       setInterval(() => {
         for (const room of this.rooms.values()) room.beat();
@@ -280,33 +281,37 @@ export class LiveBoards implements OnApplicationBootstrap, BeforeApplicationShut
     });
   }
 
-  private async compareWithDatabase(): Promise<void> {
+  private compareWithDatabase(): void {
     const now = performance.now();
     // The timer may fire a little early.
     const isDue = !this.bus.isUp || now - this.comparedAt > compareWithBusMs - 50;
-    if (this.isComparing || !isDue || this.rooms.size === 0) return;
-    this.isComparing = true;
+    if (!isDue || this.rooms.size === 0) return;
     this.comparedAt = now;
-    try {
-      await Promise.all([this.compareBoards(), this.endInvalidSessions()]);
-    } finally {
-      this.isComparing = false;
-    }
+    this.compareOnce(this.documents, () => this.compareBoards());
+    this.compareOnce(this.sessions, () => this.endInvalidSessions());
+  }
+
+  /** Leaves it out while an earlier comparison of the same still runs. */
+  private compareOnce(subject: object, compare: () => Promise<void>): void {
+    if (this.comparing.has(subject)) return;
+    this.comparing.add(subject);
+    this.context.inBackground(async () => {
+      try {
+        await compare();
+      } finally {
+        this.comparing.delete(subject);
+      }
+    });
   }
 
   private async compareBoards(): Promise<void> {
     const rooms = new Map(this.rooms);
     const numbers = await this.documents.numbersOf([...rooms.keys()]);
-    await Promise.all(
-      [...rooms].map(async ([board, room]) => {
-        const current = numbers.get(board);
-        if (current !== undefined) {
-          await room.compare(current);
-          return;
-        }
-        for (const connection of room.connections) connection.end('no_access', null);
-      }),
-    );
+    for (const [board, room] of rooms) {
+      const current = numbers.get(board);
+      if (current !== undefined) this.compareOnce(room, () => room.compare(current));
+      else for (const connection of room.connections) connection.end('no_access', null);
+    }
   }
 
   private async endInvalidSessions(

@@ -1,6 +1,8 @@
+import { tokens } from '@zukumi/design';
 import {
   connectorEnds,
   decodeStroke,
+  mindmapTopic,
   objectSize,
   plainText,
   type BoardObject,
@@ -47,7 +49,12 @@ function itemOf(object: BoardObject, byId: ReadonlyMap<Id, BoardObject>): Previe
   if (object.kind === 'stroke') return strokeItem(object);
   // Everything else is an area whose content is too small to recognise.
   const fill = object.kind === 'frame' ? paperToken(object.props.fill) : 'surface';
-  return { ...base(object, rectOf(object, 0)), fill, stroke: 'frame-line' };
+  return { ...base(object, rectOf(object, leastHeight(object))), fill, stroke: 'frame-line' };
+}
+
+/** Of objects as high as their text, which nobody measures for a small picture. */
+function leastHeight({ kind }: BoardObject): number {
+  return kind === 'mindmap_node' ? mindmapTopic.leastHeight : tokens.boardObjects.card.height;
 }
 
 function noteItem(object: KindOf<'note'>): PreviewItem {

@@ -60,9 +60,20 @@ async function projectFor(person: 'aylin' | 'lotte', name: string, right: string
 }
 
 async function submit(place: Id, person: 'aylin' | 'mira', ...changes: Operation[]): Promise<void> {
+  await submitOnly(place, person, ...changes);
+  const { copy, leave } = await own.app.get(Documents).follow(place, () => undefined);
+  await copy.saveSnapshot();
+  leave();
+}
+
+/** The snapshot stays as it was. */
+async function submitOnly(
+  place: Id,
+  person: 'aylin' | 'mira',
+  ...changes: Operation[]
+): Promise<void> {
   const { copy, leave } = await own.app.get(Documents).follow(place, () => undefined);
   await copy.submit(accountOf(person), [transaction(...changes)]);
-  await copy.saveSnapshot();
   leave();
 }
 
@@ -70,6 +81,7 @@ const write = (place: Id, note: Id, text: string): Promise<void> =>
   submit(place, 'aylin', newNote(note), newText(note, text));
 
 const notesSchema = z.array(z.looseObject({ board: idSchema }));
+const objectsSchema = z.array(z.looseObject({ board: idSchema, id: idSchema }));
 const membershipsSchema = z.object({ projects: z.array(z.looseObject({ project: idSchema })) });
 const requestsSchema = z.array(z.looseObject({ askedAt: z.string() }));
 
@@ -211,4 +223,31 @@ it('VWC-04 AK2: with an own board in the trash should still give its name and th
 
   expect(file.data['boardNames']).toContainEqual({ board: thrown, name: 'Thrown away' });
   expect(notesOn(file, thrown)).toMatchObject([{ text: 'Still mine' }]);
+});
+
+it('VWC-04 AK2: with changes newer than the snapshot should give every note once and as it is now', async () => {
+  const board = await reader.createBoard();
+  const [gone, added] = [randomUUID(), randomUUID()];
+  await submit(board, 'aylin', newNote(gone));
+  await submitOnly(board, 'aylin', newText(gone, 'Last words'));
+  await submitOnly(
+    board,
+    'aylin',
+    { op: 'delete', object: gone },
+    newNote(added, { assignee: accountOf('aylin') }),
+    newText(added, 'Just written'),
+  );
+
+  const { data } = await fileOf(reader);
+
+  const written = notesSchema.parse(data['writtenNotes']).filter((note) => note.board === board);
+  const assigned = objectsSchema.parse(data['assignments']).filter((each) => each.board === board);
+  expect(written).toHaveLength(2);
+  expect(written).toEqual(
+    expect.arrayContaining([
+      { board, id: gone, isDeleted: true, text: 'Last words' },
+      { board, id: added, isDeleted: false, text: 'Just written' },
+    ]),
+  );
+  expect(assigned).toEqual([{ board, id: added, kind: 'note', isDeleted: false }]);
 });

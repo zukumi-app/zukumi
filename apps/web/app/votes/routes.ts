@@ -3,6 +3,7 @@ import {
   ownVotesSchema,
   voteInfoSchema,
   type OwnVotes,
+  type VoteChoice,
   type VoteInfo,
   type VoteStart,
 } from '@zukumi/model/service';
@@ -31,11 +32,16 @@ export function loadOwnVotes(board: Id, vote: Id): Promise<OwnVotes> {
   return request(ownVotesSchema, `${pathOf(board)}/${vote}/own`);
 }
 
-/** Names the new number, so that a repeated request changes nothing. */
-export async function giveVotes(board: Id, vote: Id, object: Id, votes: number): Promise<OwnVotes> {
+/** Names the new number and the one before, so that neither a repeated nor an outdated request counts. */
+export async function giveVotes(
+  board: Id,
+  vote: Id,
+  object: Id,
+  choice: VoteChoice,
+): Promise<OwnVotes> {
   await whenSaved(object, 'waits');
   const path = `${pathOf(board)}/${vote}/choices/${object}`;
-  return request(ownVotesSchema, path, { method: 'PUT', body: { votes } });
+  return request(ownVotesSchema, path, { method: 'PUT', body: choice });
 }
 
 export function reportDone(board: Id, vote: Id, isDone: boolean): Promise<OwnVotes> {

@@ -33,8 +33,6 @@ export const now: Changing = {
   isOver: true,
 };
 
-export const refuse = vi.fn<() => void>();
-
 export function beginAnew(): void {
   now.mayEdit = true;
   now.isOver = true;
@@ -61,7 +59,6 @@ export function openWithEngine(
       host: shallowRef(host),
       mayEdit: () => now.mayEdit,
       assigning: () => now.assigning,
-      refuse,
       chosen: () => now.chosen,
       isFixed: ({ props }) => props.locked,
     }),

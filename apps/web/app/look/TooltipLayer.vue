@@ -73,6 +73,12 @@ function onFocusin({ target }: FocusEvent): void {
   else void open(found);
 }
 
+/** A finger has no other way to learn why a button does nothing. */
+function onClick({ target }: MouseEvent): void {
+  const found = tipAt(target);
+  if (found?.element.getAttribute('aria-disabled') === 'true') void open(found);
+}
+
 function onKeydown({ key }: KeyboardEvent): void {
   if (key === 'Escape') close();
 }
@@ -82,6 +88,7 @@ onMounted(() => {
   const options = { signal: listening.signal, capture: true, passive: true };
   document.addEventListener('pointerover', onPointerover, options);
   document.addEventListener('pointerdown', close, options);
+  document.addEventListener('click', onClick, options);
   document.addEventListener('wheel', close, options);
   document.addEventListener('focusin', onFocusin, options);
   document.addEventListener('focusout', close, options);

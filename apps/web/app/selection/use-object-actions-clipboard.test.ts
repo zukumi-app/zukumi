@@ -53,6 +53,22 @@ it('with cut should delete only after the clipboard has the objects', async () =
   });
 });
 
+it('with something else selected before the clipboard has the objects should delete nothing', async () => {
+  const written = Promise.withResolvers<undefined>();
+  clipboard.write.mockReturnValue(written.promise);
+  const [first, second] = [note(), note()];
+  open([first, second], 1);
+  actions.act('cut');
+
+  select([second]);
+  written.resolve(undefined);
+  await new Promise((resolve) => {
+    setImmediate(resolve);
+  });
+
+  expect(remove).not.toHaveBeenCalled();
+});
+
 it('ZFL-16 AK2: with the key to cut should hand the objects to the clipboard and delete them', () => {
   open([note({}, 'Ladder')]);
 

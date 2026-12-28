@@ -160,10 +160,24 @@ export class Moderation {
     person: Id,
     database: Database = this.database,
   ): Promise<boolean> {
-    const known = (await knownPeople(database, [person], this.clock.now())).get(person);
-    if (known === undefined) return false;
-    const right = await this.access.rightFor(board, person, database);
-    return this.isAllowed(board, { id: person, right, isGuest: isGuest(known.role) }, database);
+    return (await this.moderatorsAmong(board, [person], database)).has(person);
+  }
+
+  /** Those of the people who may moderate. Asks the same few questions for any number of them. */
+  async moderatorsAmong(
+    board: Id,
+    people: readonly Id[],
+    database: Database = this.database,
+  ): Promise<ReadonlySet<Id>> {
+    const known = await knownPeople(database, people, this.clock.now());
+    const rights = await this.access.rightsOf(board, people, database);
+    const { mode } = await settingsOf(database, board);
+    const named = new Set(await facilitatorsOf(database, board));
+    const allowed = [...known].filter(([id, { role }]) => {
+      const { right = 'none', isVisit = false } = rights.get(id) ?? {};
+      return mayModerate({ right, isGuest: isGuest(role), isNamed: named.has(id), mode, isVisit });
+    });
+    return new Set(allowed.map(([id]) => id));
   }
 
   async isAllowed(

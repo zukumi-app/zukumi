@@ -5,7 +5,7 @@ import type { EarlyWriting, WriteIntent } from './early-writing';
 import type { TextFormat } from './text-field';
 import type { WritingDesk } from './writing-desk';
 import type { WritingSurroundings } from './writing-surroundings';
-import type { WritingBoard } from './writing-contract';
+import type { OpenField, WritingBoard } from './writing-contract';
 
 /** What all parts of writing share while a board is open. */
 export interface WritingContext {
@@ -18,6 +18,8 @@ export interface WritingContext {
   readonly candidate: ComputedRef<Id | null>;
   desk: WritingBoard | null;
   writing: WritingDesk | null;
+  /** Opens the full field in an element of the page, once it has loaded. */
+  openIn: ((parent: HTMLElement) => OpenField) | null;
   /** Until the full field has loaded. */
   early: EarlyWriting | null;
   /** Left by a reload, until the full field puts it on the board. */

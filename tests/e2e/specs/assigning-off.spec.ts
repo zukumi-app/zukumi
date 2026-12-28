@@ -3,6 +3,7 @@ import {
   clickObject,
   objectOn,
   openBoardPage,
+  openBoardSettings,
   settledCenterOf,
   writeNotes,
 } from '../board-page.ts';
@@ -15,7 +16,7 @@ const bar = (page: Page): Locator => page.getByRole('toolbar', { name: 'Selected
 const entry = (page: Page): Locator =>
   page.getByRole('menuitem', { name: 'Assigned to', exact: true });
 const given = (page: Page): Locator => objectOn(page, /taken care of by/);
-const refusal = (page: Page): Locator => page.getByText('Assigning is turned off for this board.');
+const figure = (page: Page): Locator => objectOn(page, /^Figure of/);
 
 /** Drags the own figure, which is the first in the header, onto a note. */
 async function dragOwnFigure(page: Page, note: RegExp): Promise<void> {
@@ -48,7 +49,7 @@ async function openTurnedOff(mira: BrowserContext, baseURL: string | undefined):
 }
 
 if (needsServer) {
-  test('OBJ-09 AK7: with a new board should offer nothing to assign until somebody turns it on from the notice', async ({
+  test('OBJ-09 AK7: with a new board should offer nothing to assign until somebody turns it on in the settings', async ({
     signIn,
     baseURL,
   }) => {
@@ -65,11 +66,18 @@ if (needsServer) {
 
     await dragOwnFigure(page, /: Paint\b/);
 
-    await expect(refusal(page)).toBeVisible();
+    // It stands there like anywhere else on the board, and nobody has to be told anything.
+    await expect(figure(page)).toHaveCount(1);
     await expect(given(page)).toHaveCount(0);
-    await expect(objectOn(page, /^Figure of/)).toHaveCount(0);
+    await expect(page.getByText(/turned off/)).toHaveCount(0);
     await expectAccessible(page);
-    await page.getByRole('button', { name: 'Turn on' }).click();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(figure(page)).toHaveCount(0);
+    const settings = await openBoardSettings(page);
+    await settings.getByRole('switch', { name: 'Assigning' }).click();
+    await expect(settings.getByRole('switch', { name: 'Assigning' })).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(settings).toHaveCount(0);
     await clickObject(page, /: Paint\b/);
     await page.keyboard.press('Shift+F10');
     await expect(entry(page)).toBeVisible();
@@ -79,7 +87,7 @@ if (needsServer) {
     await expect(given(page)).toHaveCount(1);
   });
 
-  test('OBJ-09 AK7: with somebody who may only edit should explain it without offering to turn it on', async ({
+  test('OBJ-09 AK7: with somebody who may only edit should put the figure on the board and assign nothing', async ({
     signIn,
     baseURL,
   }) => {
@@ -90,8 +98,7 @@ if (needsServer) {
 
     await dragOwnFigure(page, /: Paint\b/);
 
-    await expect(refusal(page)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Turn on' })).toHaveCount(0);
+    await expect(figure(page)).toHaveCount(1);
     await expect(given(page)).toHaveCount(0);
   });
 

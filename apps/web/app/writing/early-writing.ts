@@ -7,7 +7,7 @@ import {
   type StartField,
   type StartListener,
 } from './start-field';
-import { draftOf, type BegunText } from './begun-texts';
+import { charactersOf, draftOf, storable, type BegunText } from './begun-texts';
 import type { WritingHost } from './writing-desk';
 import { writingKey } from './writing-keys';
 import type { WritingBoard } from './writing-contract';
@@ -63,10 +63,17 @@ export class EarlyWriting {
       .map(({ intent: { object, field: name, draft }, field }) => ({
         object: object.id,
         field: name,
-        text: field.written,
+        text: charactersOf(field.soFar),
+        typed: storable(field.soFar),
         draft: draft ? draftOf(object) : null,
       }))
       .filter(({ text }) => text !== '');
+  }
+
+  /** Whether an input method is in the middle of a character, also in a text already left. */
+  get isComposing(): boolean {
+    const all = [...this.#left, ...(this.#current === null ? [] : [this.#current])];
+    return all.some(({ field }) => field.take() === null);
   }
 
   get isOpen(): boolean {
@@ -159,25 +166,23 @@ export class EarlyWriting {
 
   /**
    * Hands everything over in its order. The plain fields only go once the full one has the focus, so
-   * that no key falls between and the keyboard of a tablet stays. False while an input method
+   * that no key falls between and the keyboard of a tablet stays. Has to wait while an input method
    * composes.
    */
-  handOver(open: (text: EarlyText) => void): boolean {
+  handOver(open: (text: EarlyText) => void): void {
     const current = this.#current;
-    const typed = current?.field.take();
-    if (typed === null) return false;
+    const typed = current?.field.take() ?? null;
     this.#current = null;
     for (const beginning of this.#left.splice(0)) {
       const text = beginning.field.take();
       if (text !== null) this.#pass(beginning, text, true, open);
     }
-    if (current === null || typed === undefined) return true;
+    if (current === null || typed === null) return;
     if (current.isInvitation && !current.field.hasFocus && !hasText(typed)) {
       // Meanwhile the person has chosen something else on the page.
       this.#close(current);
       this.#ports.changed(null);
     } else this.#pass(current, typed, false, open);
-    return true;
   }
 
   #pass(

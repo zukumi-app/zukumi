@@ -26,8 +26,8 @@ export const isSignedIn = computed(() => me.value !== null);
 
 export async function startSession(targets: PreferenceTargets): Promise<void> {
   const loaded = await routes.loadMe();
-  me.value = loaded;
   actFor(loaded);
+  me.value = loaded;
   const chosen = early.value;
   early.value = {};
   // No page has to wait until the choice is saved.
@@ -56,16 +56,20 @@ export async function changePreferences(
   }
   changes += 1;
   const own = changes;
-  const request = saving.then(() => routes.savePreferences(change));
+  // Whoever has signed in meanwhile keeps their own settings.
+  const isSamePerson = (): boolean => me.value?.person.id === before.person.id;
+  const request = saving.then(() => (isSamePerson() ? routes.savePreferences(change) : null));
   saving = request.catch(() => undefined);
   await show(changed(before.preferences, change), targets);
   try {
     const saved = await request;
     // The answer to an earlier change does not know the later ones yet.
-    if (own === changes) await show(saved, targets);
+    if (saved !== null && own === changes && isSamePerson()) await show(saved, targets);
   } catch (error) {
     const current = me.value?.preferences;
-    if (current !== undefined) await show(changed(current, former(before, change)), targets);
+    if (current !== undefined && isSamePerson()) {
+      await show(changed(current, former(before, change)), targets);
+    }
     throw error;
   }
 }

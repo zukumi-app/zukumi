@@ -1,3 +1,4 @@
+import { Socket } from 'node:net';
 import { Kysely, PostgresDialect, type Transaction } from 'kysely';
 import { Pool, types } from 'pg';
 import type { AccessTables } from '../access/tables.ts';
@@ -56,11 +57,15 @@ export type Tables = IdentityTables &
 export type Database = Kysely<Tables>;
 export type DatabaseTransaction = Transaction<Tables>;
 
-export function createPool(databaseUrl: string): Pool {
+/** The database ends every statement and every idle transaction earlier than that. */
+const longestSilenceMs = 20_000;
+
+export function createPool(databaseUrl: string, silenceMs = longestSilenceMs): Pool {
   return new Pool({
     connectionString: databaseUrl,
     max: 20,
     connectionTimeoutMillis: 3000,
+    stream: () => socketEndingAfter(silenceMs),
     statement_timeout: 15_000,
     idle_in_transaction_session_timeout: 15_000,
     types: {
@@ -69,6 +74,15 @@ export function createPool(databaseUrl: string): Pool {
         type === types.builtins.INT8 ? Number : types.getTypeParser(type, format),
     },
   });
+}
+
+/** Whoever waits for an answer on a connection that was cut without a word would wait for ever. */
+function socketEndingAfter(silenceMs: number): Socket {
+  const socket = new Socket();
+  socket.setTimeout(silenceMs, () => {
+    socket.destroy(new Error('Connection terminated after a long silence'));
+  });
+  return socket;
 }
 
 export function connect(databaseUrl: string, pool = createPool(databaseUrl)): Database {

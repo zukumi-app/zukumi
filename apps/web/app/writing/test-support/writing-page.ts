@@ -13,6 +13,7 @@ import {
 import { boardObject, FakeEngine, runIn } from '../../board/test-support';
 import { newId } from '../../connection/test-support';
 import type { EarlyKeys } from '../../keyboard/early-keys';
+import { FakeKey } from '../../keyboard/test-support/fake-key';
 import type { AskAgain } from '../../loading/retry';
 import type { BegunText } from '../begun-texts';
 import type { StartedText, StartFieldOptions } from '../start-field';
@@ -165,6 +166,7 @@ function openWriting(): ReturnType<typeof useWriting> {
 }
 
 export function prepareWriting(): void {
+  vi.stubGlobal('KeyboardEvent', FakeKey);
   vi.stubGlobal('matchMedia', () => ({ matches: true }));
   vi.stubGlobal('document', {
     ...{ activeElement: null, body: {}, querySelector: () => null },

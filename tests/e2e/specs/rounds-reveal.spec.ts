@@ -211,4 +211,29 @@ if (needsServer) {
 
     await expect(page.getByRole('dialog', { name: 'Sort notes' })).toBeVisible();
   });
+
+  test('WRK-06 AK5: with Incognito in a part of the board should offer to sort only the notes in it', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Part'));
+    await writeNotes(page, 'Far away');
+    await page.mouse.move(640, 360);
+    await page.mouse.wheel(4_000, 3_000);
+    await expect.poll(() => isInView(page, /Far away/)).toBe(false);
+    await page.keyboard.press('n');
+    await page.mouse.click(640, 360);
+    await writeNotes(page, 'First', 'Second');
+    await openStart(page);
+    await openMore(page);
+    await dialog(page).getByRole('combobox', { name: 'Area' }).click();
+    await page.getByRole('option', { name: 'What you see right now' }).click();
+    await start(page);
+    await reveal(page);
+
+    await page.getByRole('button', { name: 'Sort notes' }).click(longWait);
+
+    await expect(page.getByRole('dialog', { name: 'Sort notes' })).toContainText('2 notes');
+  });
 }

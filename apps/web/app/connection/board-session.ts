@@ -1,7 +1,6 @@
 import {
   can,
   createBoardClient,
-  needsDecision,
   type BoardClient,
   type BoardDocument,
   type DocumentView,
@@ -138,7 +137,7 @@ export class BoardSession {
 
   /** The network is back or the person has signed in again. */
   reconnect(): void {
-    if (this.#mayConnect) this.#connection.connect();
+    if (this.#mayConnect) this.#connection.reconnect();
   }
 
   stop(): void {
@@ -444,19 +443,20 @@ export class BoardSession {
   }
 
   #load(document: BoardDocument, waiting: readonly QueuedTransaction[]): void {
-    const now = Date.now();
-    const isOld = (item: QueuedTransaction): boolean => needsDecision(item, document.epoch, now);
     if (this.#epoch !== null && this.#epoch !== document.epoch) this.#steps.startOver();
     this.#epoch = document.epoch;
-    const known = new Set(this.state.undecided.map(({ transaction }) => transaction.id));
-    const undecided = waiting.filter(isOld).filter(({ transaction }) => !known.has(transaction.id));
-    this.#status.update({ undecided: [...this.state.undecided, ...undecided] });
-    const outcome = this.#client.load(
-      document,
-      waiting.filter((item) => !isOld(item)),
-    );
+    const old = this.#leftWork.setAside(waiting, document.epoch);
+    const recent = waiting.filter(({ transaction }) => !old.has(transaction.id));
+    const outcome = this.#client.load(document, recent);
     this.#events.loaded(this.view);
     this.#changes.take(outcome);
+  }
+
+  /** The board can stay open for longer than the server recognises a change. */
+  #withdrawOld(): void {
+    const { pending, stand } = this.#client;
+    const old = this.#leftWork.setAside(pending, stand.epoch);
+    if (old.size > 0) this.#changes.take(this.#client.withdraw(old));
   }
 
   /** Too far behind for a difference. Waiting changes move on top of the new document. */
@@ -477,6 +477,7 @@ export class BoardSession {
     if (connection.type === 'live') {
       this.#status.connected(connection);
       this.#presence.send();
+      this.#withdrawOld();
       this.#changes.send();
       this.#hiding.sendWaiting();
       return;

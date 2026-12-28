@@ -3,35 +3,32 @@ import { addChild, addSibling } from '../kinds/mindmap_node/mindmap-operations';
 import { nextField } from '../kinds/next-field';
 import { isEmpty, type CurrentWriting } from './current-writing';
 import { noteAfter } from './next-note';
-import type { WritingDeskOptions, WritingHost, WritingStart } from './writing-contract';
+import type { FieldHost, WritingDeskOptions, WritingStart } from './writing-contract';
 import type { WritingKey } from './writing-keys';
 import { isEdgeKey } from './written-keys';
 
 type NextKey = Extract<WritingKey, 'next_right' | 'next_below'>;
 
 /** What changes the open field. */
-interface OpenField<Place> {
-  readonly current: () => CurrentWriting<Place> | null;
-  readonly begin: (start: WritingStart<Place>) => void;
+interface OpenField {
+  readonly current: () => CurrentWriting | null;
+  readonly begin: (start: WritingStart) => void;
   readonly end: () => void;
   readonly save: () => void;
 }
 
 /** Where a key leads out of the text: to another field, a new object or back to the canvas. */
-export class WritingRoutes<Place = HTMLElement> {
+export class WritingRoutes {
   readonly #options: Pick<WritingDeskOptions, 'engine' | 'session' | 'added'>;
-  readonly #desk: OpenField<Place>;
+  readonly #desk: OpenField;
 
-  constructor(
-    options: Pick<WritingDeskOptions, 'engine' | 'session' | 'added'>,
-    desk: OpenField<Place>,
-  ) {
+  constructor(options: Pick<WritingDeskOptions, 'engine' | 'session' | 'added'>, desk: OpenField) {
     this.#options = options;
     this.#desk = desk;
   }
 
   /** Whether the key leads somewhere. Everything else belongs to the field or the page. */
-  takes({ object, host }: WritingStart<unknown>, key: WritingKey): boolean {
+  takes({ object, host }: WritingStart, key: WritingKey): boolean {
     if (this.#leadsAway(key)) return false;
     if (this.#goesOn(key)) return true;
     // Elsewhere on the page Tab leads to the next control.
@@ -86,7 +83,7 @@ export class WritingRoutes<Place = HTMLElement> {
     else if (!this.#leadsOn(current, key)) this.#leave(current, key);
   }
 
-  #leaveHost({ document }: CurrentWriting, host: WritingHost<unknown>, key: WritingKey): void {
+  #leaveHost({ document }: CurrentWriting, host: FieldHost, key: WritingKey): void {
     const isLeft = isEmpty(document);
     this.#desk.end();
     if (!isLeft && isNext(key)) host.next();

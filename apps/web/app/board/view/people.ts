@@ -1,7 +1,6 @@
-import { can, type Id } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
 import type { PeopleOnBoard } from '@zukumi/model/service';
 import { loadBoardPeople } from '~/api/routes';
-import { showNotice } from '~/notice/notices';
 import type { AssigningState } from '~/people/assigning';
 import { NamedPeople } from '~/people/named-people';
 import type { BoardCore } from './core';
@@ -12,29 +11,16 @@ export interface BoardNamingPart {
   readonly shortNameOf: (account: Id) => string | null;
   readonly peopleRevision: ShallowRef<number>;
   readonly people: NamedPeople;
-  readonly explainAssigning: () => void;
   readonly loadNamedPeople: () => Promise<PeopleOnBoard>;
 }
 
 /** The names of people in charge. */
 export function useBoardNaming(core: BoardCore): BoardNamingPart {
-  const { props, emit } = core;
+  const { props } = core;
   const assigningState = computed<AssigningState>(() => {
     if (props.incognito !== null) return 'unnamed';
     return props.board.allowsAssigning ? 'on' : 'off';
   });
-
-  /** Whoever wonders why nothing has happened can change it at once, if they may. */
-  function explainAssigning(): void {
-    const mayTurnOn = can(core.arranging.right.value, 'change_settings');
-    const run = (): void => {
-      emit('allowAssigning');
-    };
-    showNotice({
-      text: core.tellers.text('assign.off'),
-      ...(mayTurnOn && { action: { label: core.tellers.text('assign.turnOn'), run } }),
-    });
-  }
 
   /** Names on cards, which the board itself only knows as accounts. */
   const peopleRevision = shallowRef(0);
@@ -67,7 +53,6 @@ export function useBoardNaming(core: BoardCore): BoardNamingPart {
     shortNameOf,
     peopleRevision,
     people,
-    explainAssigning,
     loadNamedPeople,
   };
 }

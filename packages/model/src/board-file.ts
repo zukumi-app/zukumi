@@ -79,6 +79,11 @@ export function writeBoardFile(board: {
   };
 }
 
+/** Whether the file of these objects could be read in again. A reveal can exceed the limit of a board. */
+export function fitsBoardFile(objects: readonly BoardObject[]): boolean {
+  return objects.filter(({ kind }) => !leftOutKinds.has(kind)).length <= limits.objectsPerBoard;
+}
+
 function fileObjectOf(object: BoardObject): FileObject {
   const { id, kind, props, texts } = object;
   // A former kind may have left a text that this one has no place for.

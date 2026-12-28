@@ -4,7 +4,6 @@ import type { DeletedStep } from '@zukumi/model/service';
 import LoadProblem from '~/look/LoadProblem.vue';
 import SidePanel from '~/look/SidePanel.vue';
 import { pictureOf } from '~/overview/picture';
-import { previewItems, previewView } from '~/overview/preview';
 import PreviewPicture from '~/overview/PreviewPicture.vue';
 import * as routes from './routes';
 import { useHistoryAttempt } from './use-history-attempt';
@@ -39,10 +38,7 @@ const doomed = shallowRef<DeletedStep | null>(null);
 const steps = computed(() =>
   (items.value ?? []).map((step) => ({
     step,
-    picture:
-      step.objects.length === 0
-        ? null
-        : pictureOf(step.objects, previewView(previewItems(step.objects))),
+    picture: step.objects.length === 0 ? null : pictureOf(step.objects),
   })),
 );
 

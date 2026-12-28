@@ -5,7 +5,8 @@ import { z } from 'zod';
 const uuidV4 = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 
 /** UUID version 4 in lower case, so that equal ids are equal strings. */
-export const idSchema = z.string().regex(new RegExp(`^${uuidV4}$`));
+export const idPattern = new RegExp(`^${uuidV4}$`);
+export const idSchema = z.string().regex(idPattern);
 /** Names of texts that belong to entries of collections: titles, cells and texts on connectors. */
 export const entryFieldPattern = new RegExp(`^(?:title|caption|cell/${uuidV4})/${uuidV4}$`);
 export type Id = z.infer<typeof idSchema>;

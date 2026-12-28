@@ -80,6 +80,8 @@ export interface SetupConfiguration {
   readonly hasDemoLinks: boolean;
   /** Further boards to look around in. Tests count on the first ones alone. */
   readonly hasDemoAreas: boolean;
+  /** The same people in further organizations, so that tests side by side do not meet. */
+  readonly hasTestPeople: boolean;
   readonly auditMonths: number;
   readonly webFilesDirectory?: string;
 }
@@ -132,6 +134,7 @@ export function readSetupConfiguration(environment: Environment): SetupConfigura
     hasDemoContent: values.ZUKUMI_ENV !== 'production',
     hasDemoLinks: values.ZUKUMI_ENV === 'local',
     hasDemoAreas: values.ZUKUMI_ENV === 'local',
+    hasTestPeople: values.ZUKUMI_ENV === 'test',
     auditMonths: values.AUDIT_MONTHS,
     ...webFilesOf(values),
   };

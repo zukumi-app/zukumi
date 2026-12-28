@@ -6,6 +6,8 @@ import { TestPage } from './page.ts';
 export class TestRoot extends Emitter<Record<PressType, PressEvent>> implements PointerRoot {
   readonly ownerDocument: TestPage;
   readonly style = { cursor: '' };
+  /** How often somebody has asked where it lies. In a browser that can lay out the page. */
+  measured = 0;
 
   constructor(page = new TestPage()) {
     super({
@@ -20,6 +22,7 @@ export class TestRoot extends Emitter<Record<PressType, PressEvent>> implements 
   }
 
   getBoundingClientRect(): { left: number; top: number } {
+    this.measured += 1;
     return { left: 0, top: 0 };
   }
 }

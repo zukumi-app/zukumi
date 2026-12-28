@@ -1,6 +1,13 @@
 import type { Organization } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
-import { boundsOf, carryOver, changedSettings, draftOf, readDraft } from './settings-draft';
+import {
+  boundsOf,
+  carryOver,
+  changedSettings,
+  draftOf,
+  enteredSince,
+  readDraft,
+} from './settings-draft';
 
 function organization(more: Partial<Organization> = {}): Organization {
   return {
@@ -86,4 +93,26 @@ it('VWC-02: with a change by somebody else should keep the own entries and take 
   const carried = carryOver(base, draft, latest);
 
   expect(carried).toEqual({ ...draftOf(latest), name: 'Hof', longestLinkDays: '' });
+});
+
+it('VWC-02 AK1: with something entered while saving should keep it as a change', () => {
+  const sent = { ...draftOf(organization()), name: 'Hof' };
+  const draft = { ...sent, 'retention.trashDays': '7' };
+  const saved = organization({ name: 'Hof', version: 4 });
+
+  const kept = enteredSince(sent, draft, saved);
+
+  expect(kept).toEqual({ ...draftOf(saved), 'retention.trashDays': '7' });
+  expect(changedSettings(saved, kept)).toEqual(['retention.trashDays']);
+});
+
+it('VWC-02 AK1: with something entered while saving should keep it as a change', () => {
+  const sent = { ...draftOf(organization()), name: 'Hof' };
+  const draft = { ...sent, 'retention.trashDays': '7' };
+  const saved = organization({ name: 'Hof', version: 4 });
+
+  const kept = enteredSince(sent, draft, saved);
+
+  expect(kept).toEqual({ ...draftOf(saved), 'retention.trashDays': '7' });
+  expect(changedSettings(saved, kept)).toEqual(['retention.trashDays']);
 });

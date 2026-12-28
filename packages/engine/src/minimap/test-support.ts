@@ -1,4 +1,4 @@
-import type { MapCanvas, MapPress } from './minimap.ts';
+import type { MapCanvas, MapPress, MapSurface } from './minimap.ts';
 
 type Listen = Parameters<MapCanvas['addEventListener']>[1];
 
@@ -31,4 +31,14 @@ export class TestMapCanvas implements MapCanvas {
   setPointerCapture(): void {
     // There is only one pointer.
   }
+}
+
+/** The sheet draws with a pencil of its own, so that a test can tell both apart. */
+export function testSurface(
+  canvas: MapCanvas,
+  pencil: MapSurface['sheet']['pencil'],
+  show: () => void = () => undefined,
+): MapSurface {
+  const sheet = { canvas: { width: 0, height: 0 }, pencil, show };
+  return { canvas, sheet };
 }

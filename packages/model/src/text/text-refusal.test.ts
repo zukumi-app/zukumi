@@ -7,6 +7,7 @@ import { richText, testId } from '../test-support/factories.ts';
 import { inParagraphs, merge, merged, updateOf } from '../test-support/text-merging.ts';
 import { firstText } from '../test-support/text-nodes.ts';
 import { addParagraph, eraseText, insertText } from '../test-support/typing.ts';
+import { fragmentName } from './document.ts';
 import { openTextDoc, readRichText, textFragment, textUpdateFrom } from './index.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -73,12 +74,13 @@ it.each<[string, (fragment: Y.XmlFragment, doc: Y.Doc) => void]>([
   ],
   [
     'a text hidden in an attribute',
-    (fragment) => {
-      const paragraph = new Y.XmlElement('paragraph');
-      fragment.insert(0, [paragraph]);
-      // Its type allows only strings, but Yjs stores any value.
-      const setAttribute = Reflect.get(paragraph, 'setAttribute');
-      Reflect.apply(setAttribute, paragraph, ['hidden', new Y.XmlText('secret')]);
+    (_fragment, doc) => {
+      // A fragment takes only attributes that are strings, but an update can contain any value.
+      const other = new Y.Doc();
+      const paragraph = new Y.XmlElement<{ hidden: Y.XmlText }>('paragraph');
+      other.getArray<typeof paragraph>(fragmentName).push([paragraph]);
+      paragraph.setAttribute('hidden', new Y.XmlText('secret'));
+      Y.applyUpdate(doc, Y.encodeStateAsUpdate(other));
     },
   ],
   [

@@ -1,9 +1,10 @@
-import type { ParagraphAttrs, RichText } from '@zukumi/model';
+import { limits, type ParagraphAttrs, type RichText } from '@zukumi/model';
 import { EditorState, TextSelection, type Transaction } from 'prosemirror-state';
 import { expect, it } from 'vitest';
 import { contentOf, docFrom } from './editor-schema';
 import {
   commanded,
+  deleteAhead,
   deleteMarked,
   deleteNext,
   leaveList,
@@ -248,4 +249,23 @@ it.each([
   const state = stateOf(linesOf([text], ['two']), at);
 
   expect(shown(after(state, deleteNext(state)))).toEqual([[rest], ['two']]);
+});
+
+it('OBJ-01 AK4: with a done item and a plain line made a check list should keep the tick', () => {
+  const state = stateOf(linesOf(['one', check(true)], ['two']), 1, 7);
+
+  const list = run(state, { type: 'list', list: 'check' });
+
+  expect(shown(list)).toEqual([
+    ['one', check(true)],
+    ['two', check(false)],
+  ]);
+});
+
+it('with a text longer than allowed should leave what is marked to the character that replaces it', () => {
+  const [most, more] = [limits.textCharactersWhileWriting, limits.textCharactersWhileWriting + 1];
+  const marked = (count: number) => stateOf(linesOf(['x'.repeat(count)]), 1, 2);
+
+  expect(deleteAhead(marked(most))?.docChanged).toBe(true);
+  expect(deleteAhead(marked(more))).toBeNull();
 });

@@ -4,13 +4,8 @@ import { useExpiry } from '~/connection/use-expiry';
 import { provideControlTexts } from '~/look/control-texts';
 import { useLaterParts } from '~/loading/use-later-parts';
 import NoticeArea from '~/notice/NoticeArea.vue';
-import {
-  areNotificationsOpen,
-  closeNotifications,
-  setUnread,
-  watchUnread,
-} from '~/notifications/unread';
-import { currentMe, isSignedIn } from '~/session/session';
+import { areNotificationsOpen, closeNotifications, useUnread } from '~/notifications/unread';
+import { currentMe } from '~/session/session';
 import { useLeftElsewhere } from '~/session/use-left-elsewhere';
 import { useSessionWarning } from '~/session/use-session-warning';
 import { closeMySpace, isMySpaceOpen } from '~/settings/my-space';
@@ -30,22 +25,13 @@ const NotificationPanel = rarePart(
   withTexts(['notifications', 'sharing'], () => import('~/notifications/NotificationPanel.vue')),
 );
 
-let stopWatching: (() => void) | undefined;
-watch(
-  isSignedIn,
-  (isHere) => {
-    stopWatching?.();
-    stopWatching = isHere ? watchUnread() : undefined;
-    if (!isHere) setUnread(0);
-  },
-  { immediate: true },
-);
-onBeforeUnmount(() => stopWatching?.());
-
 const { locale } = useI18n();
 const text = useText();
 provideControlTexts();
 useExpiry();
+const person = computed(() => currentMe.value?.person.id);
+useUnread(() => person.value);
+watch(person, closeMySpace, { flush: 'sync' });
 useLeftElsewhere();
 useSessionWarning();
 useSettingsHint();

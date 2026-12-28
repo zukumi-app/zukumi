@@ -30,7 +30,7 @@ export const organizationSettingsSchema = z.strictObject({
   }),
   quotas: z.strictObject({
     boardObjects: z.int().min(1).max(limits.objectsPerBoard),
-    boardMegabytes: z.int().min(1).max(500),
+    boardMegabytes: z.int().min(1).max(limits.mediaMegabytesPerBoard),
     organizationMegabytes: z.int().min(1).max(20_480),
   }),
 });

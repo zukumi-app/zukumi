@@ -1,6 +1,7 @@
 import type { Me } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, type EffectScope } from 'vue';
+import { areNotificationsOpen, openNotifications } from '../notifications/unread';
 import { forgetAndClose } from './leave';
 import { forgetSession } from './session';
 import { signedIn, somebody } from './test-support';
@@ -108,4 +109,13 @@ it.each([
   stop();
 
   expect(forget).toHaveBeenCalledTimes(times);
+});
+
+it('ZUG-03 AK1: with the notifications open should close them before the page has changed', async () => {
+  vi.mocked(forgetAndClose).mockReturnValue(Promise.withResolvers<boolean>().promise);
+  openNotifications();
+
+  await leaveElsewhere('pia');
+
+  expect(areNotificationsOpen.value).toBe(false);
 });

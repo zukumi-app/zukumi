@@ -79,6 +79,7 @@ function takeOut(): Promise<void> {
     const load = (media: Id) => requestFile(picturePath(board.id, media), stop.signal);
     const file = await boardFileBlob(board, objects(), load);
     if (file === 'too_large') problem.value = text('boardFile.tooLargeToSave');
+    else if (file === 'too_many_objects') problem.value = text('boardFile.tooManyToSave');
     else saveFile(file, fileName(board.name));
   });
 }

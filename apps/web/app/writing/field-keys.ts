@@ -3,7 +3,14 @@ import type { EditorState, Transaction } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { dispatched, type FieldActions } from './field-actions';
 import { repeats } from './field-caret';
-import { deleteMarked, deleteNext, isInList, leaveList, splitLine } from './text-commands';
+import {
+  deleteAhead,
+  deleteMarked,
+  deleteNext,
+  isInList,
+  leaveList,
+  splitLine,
+} from './text-commands';
 import { lookKey, writingKey, type WritingKey } from './writing-keys';
 import { edgeKey, isUndo, joinLines, startsWriting } from './written-keys';
 
@@ -57,7 +64,7 @@ function writeKey(view: EditorView, event: KeyboardEvent, actions: FieldActions)
   if (repeats(view, event)) return true;
   if (key === 'Enter') return breakLine(view, event, actions);
   // The browser then only has to insert the character.
-  if (key === ' ' || startsWriting(event)) dispatched(view, deleteMarked(view.state));
+  if (key === ' ' || startsWriting(event)) dispatched(view, deleteAhead(view.state));
   return false;
 }
 

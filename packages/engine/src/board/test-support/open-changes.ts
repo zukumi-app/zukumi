@@ -275,6 +275,12 @@ export function setUpHiding(...objects: BoardObject[]): Board {
   return board;
 }
 
+/** As the server gives them. Others do not count as entries. */
+const entryIds = [
+  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000000002',
+] as const;
+
 export const stack = testObject('k', 'stack', { x: -400, y: -250, order: 'V00001' });
 
 export const stacked = testObject('n', 'note', { parent: 'k', rank: 'V00003', order: 'V00002' });
@@ -296,20 +302,26 @@ const place = { x: -450, y: -250, order: 'V00001' };
 
 export const lanes = testObject('l', 'lanes', {
   ...{ ...place, length: 400 },
-  'lanes/1': ranked(1, { size: 100 }),
-  'lanes/2': ranked(2, { size: 100 }),
+  [`lanes/${entryIds[0]}`]: ranked(1, { size: 100 }),
+  [`lanes/${entryIds[1]}`]: ranked(2, { size: 100 }),
 });
 
 export const table = testObject('l', 'table', {
   ...place,
-  ...{ 'rows/1': ranked(1, { height: 100 }), 'rows/2': ranked(2, { height: 100 }) },
-  ...{ 'columns/1': ranked(1, { width: 200 }), 'columns/2': ranked(2, { width: 200 }) },
+  ...{
+    [`rows/${entryIds[0]}`]: ranked(1, { height: 100 }),
+    [`rows/${entryIds[1]}`]: ranked(2, { height: 100 }),
+  },
+  ...{
+    [`columns/${entryIds[0]}`]: ranked(1, { width: 200 }),
+    [`columns/${entryIds[1]}`]: ranked(2, { width: 200 }),
+  },
 });
 
 export const kanban = testObject('l', 'kanban', {
   ...{ ...place, height: 300 },
-  'columns/1': ranked(1, { width: 200 }),
-  'columns/2': ranked(2, { width: 200 }),
+  [`columns/${entryIds[0]}`]: ranked(1, { width: 200 }),
+  [`columns/${entryIds[1]}`]: ranked(2, { width: 200 }),
 });
 
 /** Lies in the second lane, and above the lower right cell of the table. */

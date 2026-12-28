@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idSchema, isRecord, type Id, type Point } from '../base.ts';
+import { idPattern, idSchema, isRecord, type Id, type Point } from '../base.ts';
 import { limits } from '../limits.ts';
 import { orderPattern } from '../order.ts';
 
@@ -224,7 +224,7 @@ type EntryName<Collection extends string> = `${Collection}/${string}`;
 
 /**
  * The entries of a collection in their order, without removed ones. The id decides between equals.
- * What a newer version keeps below an entry is none, and nothing has checked it.
+ * A name without a valid id is none, and nothing has checked its value.
  */
 export function entriesOf<Collection extends string, Value extends Ranked>(
   props: Readonly<Record<EntryName<Collection>, Value | null>>,
@@ -244,7 +244,7 @@ export function entriesOf<Collection extends string, Value extends Ranked>(
 }
 
 function isEntryOf(prefix: string, name: string): boolean {
-  return name.startsWith(prefix) && !name.includes('/', prefix.length);
+  return name.startsWith(prefix) && idPattern.test(name.slice(prefix.length));
 }
 
 export function compareText(a: string, b: string): number {

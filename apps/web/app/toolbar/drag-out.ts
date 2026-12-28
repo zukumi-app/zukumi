@@ -70,13 +70,15 @@ export class DragOut<Item, Sent extends DragOutEvent = PointerEvent> {
 
   /** The pointer is let go anywhere, and the click that may follow belongs to the same task. */
   #awaitEnd(document: EventTarget): void {
+    const waiting = new AbortController();
     const end = (): void => {
+      waiting.abort();
       setTimeout(() => {
         this.#hasDragged = false;
       });
     };
     for (const type of ['pointerup', 'pointercancel']) {
-      document.addEventListener(type, end, { capture: true, once: true });
+      document.addEventListener(type, end, { capture: true, signal: waiting.signal });
     }
   }
 }

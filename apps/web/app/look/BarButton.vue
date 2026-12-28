@@ -3,15 +3,20 @@ import type { KeyCap } from '~/look/key-cap';
 import { vTip } from './tip';
 import { useTooltipSide } from './tooltip-side';
 
-/** Button of a floating bar. The name appears as a tooltip together with its shortcut. */
+/**
+ * Button of a floating bar. The name appears as a tooltip together with its shortcut, or the reason why
+ * it has no effect right now.
+ */
 withDefaults(
   defineProps<{
     label: string;
     keys?: KeyCap[];
     pressed?: boolean | undefined;
     disabled?: boolean;
+    /** Why it has no effect. It keeps the focus and can still be found. */
+    reason?: string | undefined;
   }>(),
-  { keys: () => [], pressed: undefined },
+  { keys: () => [], pressed: undefined, reason: undefined },
 );
 
 defineOptions({ inheritAttrs: false });
@@ -22,7 +27,9 @@ const side = useTooltipSide();
 
 <template>
   <button
-    v-tip="{ text: label, keys, side }"
+    v-tip="reason === undefined ? { text: label, keys, side } : { text: reason, side }"
+    :aria-disabled="reason === undefined ? undefined : true"
+    :aria-description="reason"
     v-bind="$attrs"
     type="button"
     :aria-label="label"

@@ -6,7 +6,6 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { contentOf, docFrom, plainContent } from './editor-schema';
 import { followShared, sharedTextPlugin } from './shared-text-plugin';
 import { commanded, splitLine, switches, type TextCommand } from './text-commands';
-import { elementOn } from './test-support/editor-page';
 import { WritingDocument } from './writing-document';
 
 const empty = emptyTextField('00000000-0000-4000-8000-000000000001');
@@ -32,14 +31,15 @@ class Writer {
     const doc = docFrom(this.document.content);
     this.state = EditorState.create({ doc, plugins: [plugin] });
     const stateNow = (): EditorState => this.state;
+    const isFocused = (): boolean => this.isFocused;
     const view = {
-      dom: elementOn({
-        hasFocus: () => this.isFocused,
-        shown: () => {
-          const { shownCaret: caret } = this;
-          return caret === null ? null : { anchor: caret, head: caret };
-        },
-      }),
+      get hasFocus() {
+        return isFocused();
+      },
+      shown: () => {
+        const { shownCaret: caret } = this;
+        return caret === null ? null : { anchor: caret, head: caret };
+      },
       composing: false,
       get state() {
         return stateNow();
@@ -47,7 +47,6 @@ class Writer {
       dispatch: (transaction: Transaction) => {
         this.dispatch(transaction);
       },
-      posAtDOM: (_node: unknown, offset: number) => offset,
     };
     const { update, destroy } = followShared(this.document.fragment, view);
     this.#update = update;

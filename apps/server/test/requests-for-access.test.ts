@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { accessRequestsSchema, notificationPageSchema } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Client } from './support/client.ts';
+import { meetAtLock } from './support/locks.ts';
 import { accountOf } from './support/server.ts';
 import {
   minute,
@@ -165,6 +166,41 @@ it.each([
   expect(requests).toHaveLength(1);
   expect(repeated.requests).toHaveLength(open);
 });
+
+it.each([
+  ['declining and giving access', null, 'edit', '404'],
+  ['giving access and declining', 'edit', null, 'edit'],
+  ['giving different access', 'view', 'edit', 'view'],
+])(
+  'ZUG-13 AK2: with two people %s at the same moment should only count the first answer',
+  async (_case, one, other, right) => {
+    const board = await aylin.createBoard();
+    await aylin.share(board, accountOf('jonas'), 'full');
+    await ask(emil, 'POST', '/api/access-requests', { board });
+    const jonas = await server.signIn('jonas');
+    const { requests } = await aylin.get(
+      `/api/boards/${board}/access-requests`,
+      accessRequestsSchema,
+    );
+    const path = `/api/access-requests/${requests[0]?.id ?? ''}/answer`;
+
+    const answers = await meetAtLock(
+      server.database,
+      (transaction) =>
+        transaction
+          .selectFrom('access_request')
+          .select('id')
+          .where('board_id', '=', board)
+          .forUpdate()
+          .execute(),
+      () => aylin.request('POST', path, { body: { right: one } }),
+      () => jonas.request('POST', path, { body: { right: other } }),
+    );
+
+    expect(answers.map(({ status }) => status)).toEqual([204, 404]);
+    expect(await rightOf(emil, board)).toBe(right);
+  },
+);
 
 it('ZUG-13 AK2: with somebody who may not share should not let them answer', async () => {
   const board = await aylin.createBoard();

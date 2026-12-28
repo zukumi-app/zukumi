@@ -1,11 +1,16 @@
-import type { PersonRole } from '@zukumi/model';
 import type { BoardDetails } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { boardMenu, type BoardMenuContext } from './board-menu';
+import { meOf, signedIn } from '../session/test-support';
 
-const me = vi.hoisted((): { value: { role: PersonRole } } => ({ value: { role: 'member' } }));
-vi.mock('~/session/session', () => ({ currentMe: me }));
-vi.mock('../session/session', () => ({ currentMe: me }));
+vi.mock(import('~/session/session'), async () => {
+  const { signedIn: currentMe } = await import('~/session/test-support');
+  return { currentMe };
+});
+vi.mock(import('../session/session'), async () => {
+  const { signedIn: currentMe } = await import('~/session/test-support');
+  return { currentMe };
+});
 
 const owner = { id: 'mira', name: 'Mira', color: 'ocean', label: null } as const;
 const board = {
@@ -27,7 +32,7 @@ const usual: BoardMenuContext = {
 
 function menu(changes: Partial<BoardMenuContext> = {}) {
   const context = { ...usual, ...changes };
-  me.value = { role: context.role };
+  signedIn.value = meOf({ role: context.role });
   return boardMenu(context);
 }
 
@@ -36,7 +41,7 @@ const actionsOf = (sections: ReturnType<typeof menu>) =>
   sections.flat().flatMap((entry) => (typeof entry === 'string' ? [entry] : entry.parts.flat()));
 
 beforeEach(() => {
-  me.value = { role: 'member' };
+  signedIn.value = meOf({ role: 'member' });
 });
 
 it('BRD-08 AK1: with full access should group everything under four entries', () => {

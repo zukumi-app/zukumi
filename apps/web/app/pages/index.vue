@@ -166,7 +166,7 @@ void load();
       ref="commands"
       v-slot="{ actions }"
       :state="boards"
-      @gone="heading?.focus()"
+      @gone="heading?.focus({ preventScroll: true })"
     >
       <BoardSections
         :state="boards"

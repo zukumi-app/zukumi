@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { can, type BoardObject, type Id, type PersonRole } from '@zukumi/model';
-import { isVotable, type OwnVotes, type VoteInfo } from '@zukumi/model/service';
+import { isVotable, type OwnVotes, type VoteChoice, type VoteInfo } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { BoardAccess } from '../access/board-access.ts';
 import { Bus } from '../bus/bus.ts';
@@ -61,17 +61,22 @@ export class Ballots {
     return this.withBallot(board, vote, session, ({ choices }) => Promise.resolve(choices));
   }
 
-  /** Sets the number of votes for one object. */
+  /**
+   * Sets the number of votes for one object. Whoever chose without knowing the votes that count by now
+   * only gets those, because another tab may have given them.
+   */
   async choose(
     board: Id,
     vote: Id,
     session: Session,
-    { object, votes }: { readonly object: Id; readonly votes: number },
+    { object, votes, before }: VoteChoice & { readonly object: Id },
   ): Promise<OwnVotes> {
     const own = await this.withBallot(board, vote, session, async (ballot) => {
       const { objects, choices, vote: rules } = ballot;
       await refuseDuringRound(ballot.transaction, board, this.clock.now());
       const others = choices.filter((choice) => choice.object !== object);
+      const current = sumOf(choices) - sumOf(others);
+      if (before !== undefined && before !== current) return choices;
       if (votes > 0) {
         if (!isVotable(objects, object, rules.frame_id)) throw new ProblemException('not_found');
         if (votes > rules.per_object || sumOf(others) + votes > rules.per_person) {

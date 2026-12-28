@@ -11,6 +11,8 @@ import { demoAreaBoards } from './demo-areas.ts';
 import { demoBoard, demoSteps } from './demo-board.ts';
 
 const organization = demoId('organization');
+/** Enough for one organization per test that runs at the same time, besides the first one. */
+const testOrganizations = 15;
 const owner = 'mira';
 
 /** Entries at the demo boards. The owner needs none. */
@@ -54,24 +56,38 @@ export async function createDemoAreas(database: Database, clock: Clock): Promise
   });
 }
 
-async function createPeople(transaction: DatabaseTransaction, clock: Clock): Promise<void> {
+/** The same people in organizations of their own. Their number is part of their key, as in "mira-1". */
+export async function createTestPeople(database: Database, clock: Clock): Promise<void> {
+  await database.transaction().execute(async (transaction) => {
+    for (let number = 1; number <= testOrganizations; number += 1) {
+      await createPeople(transaction, clock, `-${String(number)}`);
+    }
+  });
+}
+
+async function createPeople(
+  transaction: DatabaseTransaction,
+  clock: Clock,
+  suffix = '',
+): Promise<void> {
+  const home = demoId(`organization${suffix}`);
   await transaction
     .insertInto('organization')
-    .values({ id: organization, name: 'Leihwerk Lindenau', default_language: 'en' })
+    .values({ id: home, name: 'Leihwerk Lindenau', default_language: 'en' })
     .onConflict((conflict) => conflict.doNothing())
     .execute();
   await transaction
     .insertInto('account')
     .values(
       demoPersons.map((person) => ({
-        id: person.id,
-        organization_id: organization,
+        id: demoId(`account/${person.key}${suffix}`),
+        organization_id: home,
         issuer: demoIssuer,
-        subject: person.key,
+        subject: person.key + suffix,
         display_name: person.name,
         color: person.color,
         role: roleOf(person),
-        email: `${person.key}@example.org`,
+        email: `${person.key}${suffix}@example.org`,
         created_at: clock.now(),
       })),
     )

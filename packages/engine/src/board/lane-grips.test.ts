@@ -3,15 +3,22 @@ import { describe, expect, it } from 'vitest';
 import { changedObject, testObject } from '../test-support.ts';
 import { setUp } from './test-support.ts';
 
+/** As the server gives them. Others do not count as entries. */
+const ids = {
+  one: '00000000-0000-4000-8000-000000000001',
+  two: '00000000-0000-4000-8000-000000000002',
+  three: '00000000-0000-4000-8000-000000000003',
+};
+
 const lane = (rank: number, size = 200) => ({ rank: `V0000${String(rank)}`, size });
 
 /** Lies beside the note of the board, from 0, 100 on the screen. */
 function lanes(props: Partial<LanesProps> = {}): BoardObject {
   return testObject('l', 'lanes', {
     ...{ x: -500, y: -200, length: 400 },
-    'lanes/one': lane(1, 120),
-    'lanes/two': lane(2, 120),
-    'lanes/three': lane(3, 120),
+    [`lanes/${ids.one}`]: lane(1, 120),
+    [`lanes/${ids.two}`]: lane(2, 120),
+    [`lanes/${ids.three}`]: lane(3, 120),
     ...props,
   });
 }
@@ -41,7 +48,7 @@ describe('the size of a lane', () => {
       {
         type: 'commit',
         operations: [
-          { op: 'set', object: 'l', props: { 'lanes/one': lane(1, 160) } },
+          { op: 'set', object: 'l', props: { [`lanes/${ids.one}`]: lane(1, 160) } },
           { op: 'set', object: 'second', props: { y: -30 } },
         ],
         select: ['l'],
@@ -89,7 +96,7 @@ describe('the size of a lane', () => {
     drag([90, 220], [90, 20]);
 
     expect(intents).toMatchObject([
-      { operations: [{ props: { 'lanes/one': lane(1, 40) } }, { object: 'second' }] },
+      { operations: [{ props: { [`lanes/${ids.one}`]: lane(1, 40) } }, { object: 'second' }] },
     ]);
   });
 });
@@ -104,7 +111,7 @@ describe('the order of lanes', () => {
       {
         type: 'commit',
         operations: [
-          { object: 'l', props: { 'lanes/one': { size: 120 } } },
+          { object: 'l', props: { [`lanes/${ids.one}`]: { size: 120 } } },
           { object: 'first', props: { y: -70 } },
           { object: 'second', props: { y: -190 } },
         ],
@@ -127,7 +134,7 @@ describe('the order of lanes', () => {
     send('pointermove', 12, 120);
 
     const lanesNow = scene.get('l')?.object;
-    const three = lanesNow?.kind === 'lanes' ? lanesNow.props['lanes/three'] : undefined;
+    const three = lanesNow?.kind === 'lanes' ? lanesNow.props[`lanes/${ids.three}`] : undefined;
     expect(three?.rank).toBeDefined();
     expect((three?.rank ?? '') < 'V00001').toBe(true);
     expect(scene.get('first')?.rect.y).toBe(-70);
@@ -171,7 +178,7 @@ describe('grips', () => {
     expect(intents).toMatchObject([
       {
         operations: [
-          { object: 'l', props: { 'lanes/one': lane(1, 150) } },
+          { object: 'l', props: { [`lanes/${ids.one}`]: lane(1, 150) } },
           { object: 'first', props: { x: -270 } },
           { object: 'second', props: { x: -270 } },
         ],
@@ -228,7 +235,7 @@ describe('protected objects in lanes', () => {
 
 describe('objects and lanes', () => {
   it('OBJ-13 AK2: with an object dropped into a lane should belong to the lanes', () => {
-    const { intents, drag } = board({ length: 600, 'lanes/one': lane(1, 300) });
+    const { intents, drag } = board({ ...{ length: 600 }, [`lanes/${ids.one}`]: lane(1, 300) });
 
     // The note reaches from 500, 300 to 700, 500 on the screen.
     drag([650, 450], [350, 260]);

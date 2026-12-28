@@ -29,6 +29,7 @@ import {
   endWriting,
   prepare,
   choose,
+  hello,
 } from './test-support/writing-page';
 
 vi.mock(import('./text-field'), () => ({ openTextField: vi.fn() }));
@@ -38,7 +39,7 @@ vi.mock(import('./start-field'), () => ({
     startOptions.push(options);
     return {
       hasFocus: true,
-      written: typed.value?.text ?? '',
+      soFar: typed.value ?? hello,
       focus: focused,
       rest: vi.fn<() => void>(),
       take: () => typed.value,

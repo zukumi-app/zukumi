@@ -377,7 +377,8 @@ export const channels: {
     workshop: arrive,
     summoned: send(() => ({ type: 'summon', view: { center: { x: 0, y: 0 }, zoom: 1 } }), null),
     moderation_requested: ask('POST /api/boards/:board/workshop/moderator/request'),
-    reaction: send(() => ({ type: 'reaction', emoji: 'heart' }), null),
+    // Comes back to whoever sends it. Without waiting, the connection may end before the server has read it.
+    reaction: send(() => ({ type: 'reaction', emoji: 'heart' }), 'reaction'),
     vote_progress: { harmless: 'Only two numbers of people.' },
     threads: startThread,
     notified: { harmless: 'Only the number of own notifications.' },

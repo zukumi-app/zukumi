@@ -2,15 +2,12 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/request';
 import { copyBoard } from '../api/routes';
 import { whenAllSaved } from '../connection/saved-objects';
-import type { BackgroundJob } from '../notice/in-background';
 import { useBoardCopy } from './use-board-copy';
-
-type Copy = Awaited<ReturnType<typeof copyBoard>>;
 
 vi.mock(import('../api/routes'), () => ({ copyBoard: vi.fn() }));
 vi.mock(import('../connection/saved-objects'), () => ({ whenAllSaved: vi.fn() }));
-vi.mock('../notice/in-background', () => ({
-  runInBackground: async (job: BackgroundJob<Copy>): Promise<void> => {
+vi.mock(import('../notice/in-background'), () => ({
+  runInBackground: async (job) => {
     // Fails once and is done again, as if the person had pressed the button.
     await job.work(() => undefined).catch(() => job.work(() => undefined));
   },

@@ -1026,8 +1026,6 @@
       "nothing": "Nothing has been recorded for this object."
     },
     "assign": {
-      "off": "Assigning is turned off for this board.",
-      "turnOn": "Turn on",
       "label": "Assigned to",
       "me": "Assign to me",
       "releaseMe": "Remove my assignment",
@@ -1703,6 +1701,7 @@
       "saveHint": "The file contains all objects with their texts and pictures, but no names of people, comments or versions.",
       "saveNow": "Save file",
       "tooLargeToSave": "The board with its pictures is larger than 50 MB and does not fit into one file.",
+      "tooManyToSave": "The board has more than 20,000 objects and does not fit into one file.",
       "insert": "Insert objects from a file",
       "insertHint": "The objects are added to this board. Everything on it stays as it is.",
       "choose": "File from Zukumi",
@@ -2818,6 +2817,7 @@
         "addLogo": "Upload logo",
         "otherLogo": "Choose another logo",
         "removeLogo": "Remove logo",
+        "waitsForLogo": "The team is saved as soon as the logo is ready.",
         "logoHint": "Zukumi crops the picture to a square. Only use logos your team is allowed to use.",
         "logoFirst": "As long as the team has a logo, colour and sign only appear if it cannot be loaded.",
         "letters": "Initials",

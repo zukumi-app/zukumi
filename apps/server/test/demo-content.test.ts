@@ -4,8 +4,9 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { createClock } from '../src/clock.ts';
 import { demoAreas } from '../src/demo/demo-areas.ts';
-import { createDemoAreas, createDemoContent } from '../src/demo/demo-content.ts';
+import { createDemoAreas, createDemoContent, createTestPeople } from '../src/demo/demo-content.ts';
 import { demoId } from '../src/identity/demo-persons.ts';
+import { Client } from './support/client.ts';
 import { accountOf, startServer, type TestServer } from './support/server.ts';
 
 let server: TestServer;
@@ -121,6 +122,17 @@ it('BRD-07 AK2: with a second start should leave changed data alone', async () =
 
   expect(created).toEqual([]);
   expect(await read()).toEqual(before);
+});
+
+it('with a person of a further organization should sign in only once the tests have created it', async () => {
+  const signIn = () =>
+    new Client(server.url).request('POST', '/auth/demo', { body: { person: 'mira-1' } });
+
+  const before = await signIn();
+  await createTestPeople(server.database, createClock());
+  const after = await signIn();
+
+  expect([before.status, after.status]).toEqual([400, 200]);
 });
 
 it('with a demo board deleted for good should not bring it back with another start', async () => {

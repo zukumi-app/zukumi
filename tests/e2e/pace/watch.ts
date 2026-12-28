@@ -1,4 +1,4 @@
-import type { BrowserContext, Request } from '@playwright/test';
+import type { BrowserContext, Page, Request } from '@playwright/test';
 import type { Asked, Step } from './steps.ts';
 
 /** All times are milliseconds since 1970, so that the page and the test speak of the same moment. */
@@ -10,6 +10,8 @@ declare global {
   var paceReport: (report: Report) => Promise<void>;
   /** From now on the next visible change counts, even if nobody has clicked. */
   var paceExpect: () => void;
+  /** Whether the picture of the board before the next key is known. */
+  var paceKnowsPicture: boolean;
 }
 
 /** Runs in every page before anything else and therefore has to be complete in itself. */
@@ -69,6 +71,84 @@ function observeBlocks(): void {
       void globalThis.paceReport({ type: 'block', from: last + beat, to: current });
     last = current;
   }, beat);
+}
+
+/** Tells of the first picture after the next key that looks different from the last one before it. */
+function observePicture(): void {
+  globalThis.paceKnowsPicture = false;
+  const { prototype } = WebGL2RenderingContext;
+  const draw = Reflect.get(prototype, 'drawArraysInstanced');
+  let before = new Uint8Array();
+  let hasPressed = false;
+  let isDue = false;
+  const stop = (): void => {
+    prototype.drawArraysInstanced = draw;
+  };
+
+  const look = (gl: WebGL2RenderingContext): void => {
+    isDue = false;
+    const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+    const now = new Uint8Array(width * height * 4);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, now);
+    if (!hasPressed) {
+      before = now;
+      globalThis.paceKnowsPicture = true;
+      return;
+    }
+    if (now.length === before.length && now.every((value, index) => value === before[index]))
+      return;
+    stop();
+    setTimeout(() => {
+      const at = performance.timeOrigin + performance.now();
+      void globalThis.paceReport({ type: 'reaction', at });
+    });
+  };
+  prototype.drawArraysInstanced = function (...parameters) {
+    draw.apply(this, parameters);
+    if (isDue) return;
+    isDue = true;
+    // Once everything is drawn, and before the browser empties the canvas.
+    queueMicrotask(() => {
+      look(this);
+    });
+  };
+
+  const press = ({ key }: KeyboardEvent): void => {
+    if (key === 'Control' || key === 'Meta') return;
+    removeEventListener('keydown', press, { capture: true });
+    hasPressed = true;
+    // Looking takes time that other ways must not pay for.
+    setTimeout(stop, 1_000);
+  };
+  addEventListener('keydown', press, { capture: true });
+}
+
+/** Two pictures later everything the key has caused is on the screen. */
+export function drawn(page: Page): Promise<unknown> {
+  return page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(resolve);
+        });
+      }),
+  );
+}
+
+/**
+ * For a key that changes only the canvas. Without it, the first reaction would be the texts for
+ * screen readers, which follow the picture later on purpose. The board has to be at rest.
+ */
+export async function expectPicture(page: Page): Promise<void> {
+  const size = page.viewportSize();
+  if (size === null) throw new Error('The page has no fixed size');
+  // The board only draws what has changed. Another size and back gives a picture to compare with.
+  await page.setViewportSize({ ...size, height: size.height - 1 });
+  await drawn(page);
+  await page.evaluate(observePicture);
+  await page.setViewportSize(size);
+  await page.waitForFunction(() => globalThis.paceKnowsPicture);
+  await drawn(page);
 }
 
 /** What goes on after a way is done and gets a line of its own. */

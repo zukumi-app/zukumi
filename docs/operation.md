@@ -17,6 +17,8 @@
 
 The limits are the most a service may take. The most we measured was 1.5 GB per `server`, with 100 people and 10,000 notes on one board.
 
+If one of the services that keep running ends unexpectedly, Docker starts it again, up to five times. The stack also starts with a single `server` and without `valkey`. Changes of others then take a little longer to arrive. If a `server` does not start, `docker compose up` reports an error, and the clean-up by `keeper` waits until you run it again with both.
+
 Containers have a read-only file system and no extra privileges. Only `postgres` and `valkey` may switch users, because they start as root and continue as an ordinary user. Passwords and the key for the settings are created at random on the first start and exist only in the volumes of the stack.
 
 **Do not change the address `127.0.0.1` of the port in `docker-compose.yml`.** Signing in needs no password, so everybody who reaches the port could read and change all boards. The server cannot notice such a change.

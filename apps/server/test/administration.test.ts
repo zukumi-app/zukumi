@@ -9,6 +9,7 @@ import { offerDeletion } from './support/account-deletion.ts';
 import { createLink, joinedGuest } from './support/guests.ts';
 import { byText } from './by-text.ts';
 import { LiveConnection } from './support/live.ts';
+import { meetAtLock } from './support/locks.ts';
 import { accountOf } from './support/server.ts';
 import {
   aylin,
@@ -320,6 +321,44 @@ it('VWC-03 AK1: with a blocked account should not let the person sign in again',
 
   expect((await aylin.request('GET', '/api/me')).status).toBe(401);
 });
+
+it.each([
+  ['signing in first', false],
+  ['blocking first', true],
+])(
+  'VWC-03 AK1: with %s at the same moment should leave no session for later',
+  async (_case, isBlockedFirst) => {
+    await holdSessions();
+    const signIn = () => aylin.request('POST', '/auth/demo', { body: { person: 'aylin' } });
+    const block = () => mira.request('PUT', pathOf('aylin', '/block'));
+    const [first, second] = isBlockedFirst ? [block, signIn] : [signIn, block];
+
+    await meetAtLock(
+      server.database,
+      (transaction) => sql`select pg_advisory_xact_lock(1)`.execute(transaction),
+      first,
+      second,
+    );
+
+    await mira.request('DELETE', pathOf('aylin', '/block'));
+    expect((await aylin.request('GET', '/api/me')).status).toBe(401);
+  },
+);
+
+/** Lets every change of the sessions wait for a lock the test can hold. */
+async function holdSessions(): Promise<void> {
+  await sql`
+    create function wait_for_test() returns trigger language plpgsql as $$
+    begin
+      perform pg_advisory_xact_lock(1);
+      return null;
+    end $$
+  `.execute(server.database);
+  await sql`
+    create trigger wait_for_test before insert or delete on session
+    for each statement execute function wait_for_test()
+  `.execute(server.database);
+}
 
 it('with the block lifted should let the person sign in again', async () => {
   await mira.request('PUT', pathOf('aylin', '/block'));

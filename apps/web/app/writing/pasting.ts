@@ -2,7 +2,7 @@ import { linkSchema, type RichText } from '@zukumi/model';
 import { DOMSerializer, Slice, type Node } from 'prosemirror-model';
 import type { EditorState, Transaction } from 'prosemirror-state';
 import { docFrom, editorSchema, listOf, plainContent } from './editor-schema';
-import { commanded, setList } from './text-commands';
+import { addressWritten, commanded, setList } from './text-commands';
 
 export interface Pasted {
   readonly plain: string;
@@ -13,7 +13,12 @@ export interface Pasted {
 /** `null` if there is nothing to insert. */
 export function pasted(state: EditorState, { plain, formatted }: Pasted): Transaction | null {
   const address = linkSchema.safeParse(plain.trim());
-  if (address.success) return commanded(state, { type: 'link', href: address.data });
+  if (address.success) {
+    const { data: href } = address;
+    // Only marked words get a link. One beside the caret already leads somewhere.
+    if (state.selection.empty) return addressWritten(state, href);
+    return commanded(state, { type: 'link', href });
+  }
   // Some programs send along formatting that holds nothing but a picture.
   const shown = formatted?.content.some(({ content = [] }) => content.length > 0) === true;
   if (plain === '' && !shown) return null;

@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { computed } from 'vue';
 
 beforeEach(() => {
   vi.resetModules();
@@ -26,8 +27,8 @@ it('ZFL-12 AK1: with a Mac should print signs that screen readers say as words',
 });
 
 it('ZFL-12 AK3: with own keys for a command should print and announce these', async () => {
-  vi.doMock('../session/session', () => ({
-    ownKeys: { value: { note: { key: 'j', mod: true, shift: false, alt: false } } },
+  vi.doMock(import('../session/session'), () => ({
+    ownKeys: computed(() => ({ note: { key: 'j', mod: true, shift: false, alt: false } })),
   }));
   const { announcedKeysOf, keysOf } = await keysOn('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
 

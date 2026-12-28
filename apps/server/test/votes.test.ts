@@ -104,6 +104,21 @@ it('with a repeated request should count the vote once', async () => {
   expect(body).toMatchObject({ left: 2 });
 });
 
+it('WRK-07 AK2: with a tab that shows old votes should answer with the current ones', async () => {
+  const { board, notes } = await boardWithNotes(1);
+  const [note = ''] = notes;
+  const vote = await openVote(board, { perPerson: 5, perObject: 5 });
+  const path = `/api/boards/${board}/votes/${vote}/choices/${note}`;
+  await mira.request('PUT', path, { body: { votes: 1, before: 0 } });
+  await mira.request('PUT', path, { body: { votes: 3, before: 1 } });
+
+  const { status, body } = await mira.request('PUT', path, { body: { votes: 2, before: 1 } });
+
+  expect(status).toBe(200);
+  expect(body).toMatchObject({ choices: [{ object: note, votes: 3 }], left: 2 });
+  expect(await ownVotes(mira, board, vote)).toEqual(body);
+});
+
 it.each([
   ['more votes for one note than allowed', { perPerson: 3, perObject: 1 }, 2],
   ['more votes than the person has', { perPerson: 1, perObject: 2 }, 2],

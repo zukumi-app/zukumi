@@ -1,7 +1,15 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { effectScope, shallowRef } from 'vue';
 import { ApiError } from '../api/request';
 import * as routes from './routes';
-import { setUnread, unreadNotifications, watchUnread } from './unread';
+import {
+  areNotificationsOpen,
+  openNotifications,
+  setUnread,
+  unreadNotifications,
+  useUnread,
+  watchUnread,
+} from './unread';
 
 vi.mock('./routes');
 const server = vi.mocked(routes);
@@ -55,3 +63,29 @@ it('with no answer should keep the last number', async () => {
 
   expect(unreadNotifications.value).toBe(4);
 });
+
+it.each([
+  ['nobody', undefined],
+  ['somebody else', 'jonas'],
+])(
+  'ZUG-03 AK1: with %s signed in afterwards should close the list and ignore a late answer',
+  async (_who, next) => {
+    const late = Promise.withResolvers<number>();
+    server.loadUnread.mockReturnValueOnce(late.promise).mockResolvedValue(0);
+    const person = shallowRef<string | undefined>('mira');
+    const scope = effectScope();
+    scope.run(() => {
+      useUnread(() => person.value);
+    });
+    openNotifications();
+    person.value = next;
+    const isStillOpen = areNotificationsOpen.value;
+
+    late.resolve(7);
+    await vi.advanceTimersByTimeAsync(0);
+    scope.stop();
+
+    expect(isStillOpen).toBe(false);
+    expect(unreadNotifications.value).toBe(0);
+  },
+);

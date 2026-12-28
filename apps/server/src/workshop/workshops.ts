@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { can, isGuest, type Id, type Point } from '@zukumi/model';
+import { can, compareFrames, isGuest, type Id, type Point } from '@zukumi/model';
 import {
   changeTime,
   type AgendaStep,
@@ -271,9 +271,7 @@ export class Workshops {
     if (activity.type !== 'show') return null;
     return this.documents.read(board, ({ objects }) => {
       const frames = [...objects.values()].filter((object) => object.kind === 'frame');
-      const [first] = frames.toSorted((a, b) =>
-        a.props.position + a.id < b.props.position + b.id ? -1 : 1,
-      );
+      const [first] = frames.toSorted(compareFrames);
       return frames.find(({ id }) => id === frame)?.id ?? first?.id ?? null;
     });
   }

@@ -10,7 +10,7 @@ import PreviewPicture from '~/overview/PreviewPicture.vue';
 import { DragOut } from '~/toolbar/drag-out';
 import { framesInOrder } from './frame-order';
 import { contentOf, indexAt, moveFrame } from './frame-moves';
-import { FramePictures } from './frame-pictures';
+import { FramePictures, mostObjects } from './frame-pictures';
 
 /** All frames in their order, which is also that of a presentation. */
 const { view, selected, isReadOnly } = defineProps<{
@@ -36,7 +36,7 @@ const entries = computed(() => {
   return frames.value.map((frame) => ({
     id: frame.id,
     title: shortTextOr(frame, text('frames.untitled')),
-    picture: pictures.of(frame, contentOf(frame.id, byHolder)),
+    picture: pictures.of(frame, contentOf(frame.id, byHolder, mostObjects)),
   }));
 });
 

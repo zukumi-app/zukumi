@@ -1,5 +1,12 @@
 /// <reference lib="esnext.typedarrays" />
-import type { Base64, Id, OwnText, RichText, TextField } from '@zukumi/model';
+import {
+  isSameValue,
+  type Base64,
+  type Id,
+  type OwnText,
+  type RichText,
+  type TextField,
+} from '@zukumi/model';
 import {
   applyTextUpdate,
   basisOf,
@@ -16,6 +23,11 @@ const fromBoard = Symbol('board');
 export interface WritingPlace {
   readonly object: Id;
   readonly field: string;
+}
+
+export interface NextPhase {
+  readonly id: Id;
+  readonly earlier: WritingDocument | null;
 }
 
 /**
@@ -36,12 +48,21 @@ export class WritingDocument {
   /** Updates behind the state that are already part of the text. */
   #receivedTail: ReadonlySet<Base64>;
   #hasChanged = false;
+  /** Another phase goes on in the same document. */
+  #isLeft = false;
 
-  constructor(place: WritingPlace, text: TextField, phase: Id, onLocalChange: () => void) {
+  /** With an earlier phase in the same field, undo can tell which characters are the same. */
+  constructor(
+    place: WritingPlace,
+    text: TextField,
+    phase: Id | NextPhase,
+    onLocalChange: () => void,
+  ) {
+    const { id, earlier } = typeof phase === 'string' ? { id: phase, earlier: null } : phase;
     this.place = place;
     this.generation = text.generation;
-    this.phase = phase;
-    this.#doc = openTextDoc(text);
+    this.phase = id;
+    this.#doc = earlier?.handOn(text) ?? openTextDoc(text);
     this.fragment = textFragment(this.#doc);
     this.#receivedState = text.state;
     this.#receivedTail = new Set(text.tail);
@@ -56,11 +77,36 @@ export class WritingDocument {
       deleteFilter: isCharacters,
     });
     this.#doc.on('update', (update: Uint8Array, origin: unknown) => {
-      if (origin === fromBoard) return;
+      if (origin === fromBoard || this.#isOfOtherPhase(origin)) return;
       this.#updates.push(update);
       this.#hasChanged = true;
       onLocalChange();
     });
+  }
+
+  /**
+   * Leaves the document to the next phase. `null` if it holds anything the board does not have, which
+   * nobody could build on.
+   */
+  handOn(text: TextField): Y.Doc | null {
+    if (this.hasUnsent || text.generation !== this.generation || this.receive(text)) return null;
+    if (!isSameText(this.#doc, openTextDoc(text))) return null;
+    this.#isLeft = true;
+    this.inputs.destroy();
+    this.#whole.trackedOrigins.delete(typing);
+    this.#writeAnew();
+    return this.#doc;
+  }
+
+  /** Phases share a document, but each hands over only its own changes. */
+  #isOfOtherPhase(origin: unknown): boolean {
+    if (origin === this.inputs || origin === this.#whole) return false;
+    return this.#isLeft || origin instanceof Y.UndoManager;
+  }
+
+  /** Nobody may learn from the shared text that two phases belong to the same person. */
+  #writeAnew(): void {
+    this.#doc.clientID = new Y.Doc().clientID;
   }
 
   get content(): RichText {
@@ -75,6 +121,11 @@ export class WritingDocument {
   /** Whether the person has written anything, so that there is a step to take back. */
   get hasChanged(): boolean {
     return this.#hasChanged;
+  }
+
+  /** Stays in the shared text for good, so that it can be told later who has written there. */
+  get writer(): number {
+    return this.#doc.clientID;
   }
 
   /** Everything written since the last call as one update, `null` if there is nothing. */
@@ -115,10 +166,22 @@ export class WritingDocument {
 
   /** Takes the whole phase back or repeats it. Text of others stays. */
   revert(direction: 'undo' | 'redo'): Base64 | null {
+    this.#writeAnew();
     if (direction === 'undo') this.#whole.undo();
     else this.#whole.redo();
+    this.#writeAnew();
     return this.takeUpdate();
   }
+}
+
+function isSameText(one: Y.Doc, other: Y.Doc): boolean {
+  const [state, otherState] = [one, other].map((doc) => Y.encodeStateVector(doc).toBase64());
+  return state === otherState && isSameValue(readRichText(one), readRichText(other));
+}
+
+/** Whether anything of this writer is part of the text, even if it has been deleted since. */
+export function hasWritten(text: TextField, writer: number): boolean {
+  return Y.getState(openTextDoc(text).store, writer) > 0;
 }
 
 /** Undo takes back characters, never what holds them, because others may have written in it. */

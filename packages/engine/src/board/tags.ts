@@ -10,10 +10,17 @@ const PENCIL = {
 };
 const DISTANCE = 6;
 
+interface Tag {
+  readonly sign: Sign;
+  readonly object: Id;
+  /** Null until somebody has to know, because the browser lays out the page for it. */
+  width: number | null;
+}
+
 /** Names of other people at the objects they have selected or are writing in. */
 export class ForeignTags {
   readonly #layer: Sign;
-  readonly #tags = new Map<Id, { readonly sign: Sign; object: Id }>();
+  readonly #tags = new Map<Id, Tag>();
 
   constructor(layer: Sign) {
     this.#layer = layer;
@@ -28,7 +35,7 @@ export class ForeignTags {
       seen.add(connection);
       const known = this.#tags.get(connection);
       const sign = known?.sign ?? this.#layer.add('');
-      this.#tags.set(connection, { sign, object });
+      this.#tags.set(connection, { sign, object, width: null });
 
       decorate(sign, person, palette);
     }
@@ -41,17 +48,24 @@ export class ForeignTags {
 
   /** Follows the objects. People at the same object stand in a row. */
   place(rectOf: (object: Id) => Rect | null, toScreen: (point: Point) => Point): void {
-    const taken = new Map<Id, number>();
-    for (const { sign, object } of this.#tags.values()) {
-      const { element } = sign;
-      const rect = rectOf(object);
+    const shown = [...this.#tags.values()].flatMap((tag) => {
+      const { element } = tag.sign;
+      const rect = rectOf(tag.object);
       element.hidden = rect === null;
       element.style.display = rect === null ? 'none' : 'flex';
-      if (rect === null) continue;
-      const before = taken.get(object) ?? 0;
-      const { x, y } = toScreen(rect);
-      element.style.transform = `translate(${(x + before).toFixed(1)}px, ${(y - DISTANCE).toFixed(1)}px) translateY(-100%)`;
-      taken.set(object, before + element.offsetWidth + DISTANCE);
+      return rect === null ? [] : { tag, at: toScreen(rect) };
+    });
+    const rows = [...Map.groupBy(shown, ({ tag }) => tag.object).values()];
+    // All widths before the first name moves, so that the browser lays out the page only once.
+    for (const row of rows) {
+      for (const { tag } of row.slice(0, -1)) tag.width ??= tag.sign.element.offsetWidth;
+    }
+    for (const row of rows) {
+      let before = 0;
+      for (const { tag, at } of row) {
+        tag.sign.element.style.transform = `translate(${(at.x + before).toFixed(1)}px, ${(at.y - DISTANCE).toFixed(1)}px) translateY(-100%)`;
+        before += (tag.width ?? 0) + DISTANCE;
+      }
     }
   }
 }

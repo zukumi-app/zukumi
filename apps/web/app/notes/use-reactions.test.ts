@@ -2,8 +2,13 @@ import { ApiError } from '../api/request';
 import type { NoteReactions } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { loadReactions, react } from './routes';
+import { signedIn, somebody } from '../session/test-support';
 import { useReactions, withOwn } from './use-reactions';
 
+vi.mock(import('../session/session'), async () => {
+  const { signedIn: currentMe } = await import('~/session/test-support');
+  return { currentMe };
+});
 vi.mock('./routes');
 
 const failed = vi.fn<() => void>();
@@ -11,6 +16,7 @@ const seen: NoteReactions = { object: 'note', counts: { heart: 2, idea: 1 }, own
 
 beforeEach(() => {
   vi.resetAllMocks();
+  signedIn.value = somebody('mira');
   vi.mocked(loadReactions).mockResolvedValue([seen]);
 });
 
@@ -116,4 +122,19 @@ it('with the last reaction gone should leave no number', () => {
   const alone: NoteReactions = { object: 'note', counts: { heart: 1 }, own: 'heart' };
 
   expect(withOwn(alone, null)).toEqual({ object: 'note', counts: {}, own: null });
+});
+
+it('ZUG-03 AK1: with somebody else signed in by then should not react in their name', async () => {
+  const first = Promise.withResolvers<NoteReactions>();
+  vi.mocked(react).mockReturnValue(first.promise);
+  const { toggle } = useReactions('board', failed);
+  const both = [toggle('note', 'idea'), toggle('note', 'laugh')];
+  await vi.waitUntil(() => vi.mocked(react).mock.calls.length > 0);
+  signedIn.value = somebody('jonas');
+
+  first.resolve(withOwn(seen, 'idea'));
+  await Promise.all(both);
+
+  expect(react).toHaveBeenCalledExactlyOnceWith('board', 'note', 'idea');
+  expect(failed).not.toHaveBeenCalled();
 });

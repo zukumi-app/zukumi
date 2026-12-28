@@ -6,10 +6,11 @@ import AppIcon from '~/look/AppIcon.vue';
 import type { IconName } from '~/look/icons';
 import BarButton from '~/look/BarButton.vue';
 import { useRovingFocus } from '~/look/roving-focus';
+import type { Refusals } from '~/votes/own-votes';
 import VoteCount from '~/votes/VoteCount.vue';
 
 /** What can be done with the selected objects, the same as on the board. */
-const { label, context, isSingle, mayWrite, votes, votesLeft } = defineProps<{
+const { label, context, isSingle, mayWrite, votes, refusals } = defineProps<{
   /** Names what the actions are about. */
   label: string;
   context: CommandContext;
@@ -19,7 +20,7 @@ const { label, context, isSingle, mayWrite, votes, votesLeft } = defineProps<{
   mayWrite: boolean;
   /** Own votes for the object, `null` if it cannot get any now. */
   votes: number | null;
-  votesLeft: number;
+  refusals: Refusals;
 }>();
 const emit = defineEmits<{ write: []; act: [action: BoardAction]; vote: [change: 1 | -1] }>();
 const text = useText();
@@ -54,7 +55,7 @@ const actions = computed(() =>
     <VoteCount
       v-if="votes !== null"
       :given="votes"
-      :left="votesLeft"
+      :refusals="refusals"
       @give="emit('vote', $event)"
     />
     <BarButton

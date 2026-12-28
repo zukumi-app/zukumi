@@ -126,46 +126,26 @@ export class Media {
     const organization = isKnown ? null : await this.usage.aroundBoard(board);
     if (organization !== null)
       await this.requireRoomFor(this.database, board, picture, organization);
-    const key = keyOf(board, picture.checksum);
-    const put = () => this.store.put(key, picture.bytes);
-    return this.onBoard(board, [picture.checksum], async () => {
-      await put();
-      return this.access.change(board, person, 'edit_objects', async (transaction) => {
-        const image = await this.register(transaction, board, picture, organization);
-        // Somebody whose upload of the same picture has failed may just have removed the file.
-        if (!(await this.store.has(key))) await put();
-        return image;
-      });
-    });
-  }
-
-  /**
-   * Every file for a board that exists gets there within this. First come the files, then the board
-   * hears of them. If anything fails in between, whatever it is, those go that the board does not know.
-   */
-  private async onBoard<T>(
-    board: Id,
-    checksums: readonly Buffer[],
-    work: () => Promise<T>,
-  ): Promise<T> {
     try {
-      return await work();
+      await this.store.put(keyOf(board, picture.checksum), picture.bytes);
+      return await this.access.change(board, person, 'edit_objects', (transaction) =>
+        this.register(transaction, board, picture, organization),
+      );
     } catch (error) {
-      if (checksums.length > 0) {
-        await this.access
-          .tidy(board, (transaction) => this.discard(transaction, board, checksums))
-          .catch((failure: unknown) => {
-            // Must not hide what went wrong first. The keeper finds the files in its daily run.
-            this.logger.error('files are left', describeError(failure));
-          });
-      }
+      // The file stays, because somebody may be sending the same picture at this moment. Nobody can see
+      // it, and the keeper finds it in its daily run. If the board has gone meanwhile, it needs an order.
+      await this.orderCleanup(board, longestCopyMs).catch((failure: unknown) => {
+        // Must not hide what went wrong first.
+        this.logger.error('files are left', describeError(failure));
+      });
       throw error;
     }
   }
 
   /**
-   * The same for a board or template that comes into being with its files. `null` if a request with the
-   * same key was faster. The keeper deletes what is left, because it makes sure that nothing came of it.
+   * For a board or template that comes into being with its files. First come the files, then everybody
+   * else hears of it. `null` if a request with the same key was faster. The keeper deletes what is
+   * left, because it makes sure that nothing came of it.
    */
   private async withNew<T>(target: Id, hasFiles: boolean, work: () => Promise<T | null>) {
     const abandon = async () => {
@@ -294,19 +274,10 @@ export class Media {
       if (copies.length === 0) return;
       // Somebody else may have used up the space since.
       requireRoom(copies, await storages(transaction));
-      // A request with the same picture that has failed may have removed its file since. No longer,
-      // once the board is locked.
-      for (const { sha256 } of copies) {
-        const key = keyOf(board, sha256);
-        if (!(await this.store.has(key))) await this.store.copy(keyOf(template, sha256), key);
-      }
       await transaction.insertInto('media').values(copies).execute();
     };
-    const checksums = rows.map(({ sha256 }) => sha256);
-    return this.onBoard(board, checksums, async () => {
-      await this.copyFiles(template, board, rows, () => storages(this.database));
-      return insert(add);
-    });
+    await this.copyFiles(template, board, rows, () => storages(this.database));
+    return insert(add);
   }
 
   /** From one board or template to another. Copies nothing if there is not enough room for all. */
@@ -405,24 +376,6 @@ export class Media {
       })
       .execute();
     return { id, width, height };
-  }
-
-  /** Needs the lock of the board. Keeps files that belong to other pictures of the board as well. */
-  private async discard(
-    transaction: Database,
-    board: Id,
-    checksums: readonly Buffer[],
-  ): Promise<void> {
-    for (const checksum of checksums) {
-      const other = await transaction
-        .selectFrom('media')
-        .select('id')
-        .where('board_id', '=', board)
-        .where('sha256', '=', checksum)
-        .limit(1)
-        .executeTakeFirst();
-      if (other === undefined) await this.store.delete(keyOf(board, checksum));
-    }
   }
 }
 

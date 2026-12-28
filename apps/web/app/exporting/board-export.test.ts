@@ -19,14 +19,17 @@ const engine = vi.hoisted(() => ({
   toSheetPicture: vi.fn<ExportCode['toSheetPicture']>(),
 }));
 // What needs the canvas or the fonts of a page. Everything that only calculates stays as it is.
-vi.mock('@zukumi/engine/export', async (original) => ({
-  ...(await original<ExportCode>()),
-  ...engine,
-  BoardDrawing: class {
-    draw = engine.draw;
-  },
-  createPictureTools: vi.fn(),
-}));
+vi.mock(import('@zukumi/engine/export'), async (original) => {
+  const real = await original();
+  return {
+    ...real,
+    ...engine,
+    BoardDrawing: class extends real.BoardDrawing {
+      override draw = engine.draw;
+    },
+    createPictureTools: vi.fn<ExportCode['createPictureTools']>(),
+  };
+});
 vi.mock(import('@zukumi/engine'), () => ({ loadHyphenate: () => Promise.resolve(null) }));
 vi.mock(import('./embedded-fonts'), () => ({
   embeddedFonts: vi.fn(() => Promise.resolve('@font-face{}')),

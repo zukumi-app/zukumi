@@ -2,6 +2,61 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.3] - 2026-12-28
+
+Nothing you write gets lost or doubled while a board loads, and large boards do less work.
+
+### Changed
+
+- On a board without assigning, a figure dragged onto a note simply stands there, and no message comes up any more
+- Buttons for votes and for new rows and columns say at the button why they have no effect, instead of in a message
+
+### Fixed
+
+- Text written into several notes while a board loads stays in its notes if you reload meanwhile, and no longer shows twice after a second reload
+- A character still being composed while the board loads is no longer lost if you leave the text
+- Text pasted while a board loads stays as it was, and signs in it no longer begin a list
+- Undo takes back everything if you have written and deleted in the same text at different times
+- Writing over a marked character works in texts that have grown beyond their limit
+- Joining lines of a very old text no longer takes away what somebody else writes there at the same moment
+- An address pasted right beside a link becomes a link of its own instead of changing the first one
+- Adding lines to a check list keeps the ticks
+- Free text that two people write at the same time no longer breaks into new lines when you leave it
+- Presenter notes, settings, reactions and changes to a board that are still waiting are no longer saved for somebody else who signs in in the same tab
+- Notifications and personal settings close when you sign out in another tab, and a late answer no longer brings back their number
+- The page stays where it is after you put boards in the trash, move, restore or delete them, and the keyboard goes on with the next board
+- Cutting an object from its menu no longer deletes another one you select meanwhile
+- What you change in the agenda or in the settings of the organisation while they are being saved stays
+- An account you change while further accounts load keeps showing the change
+- Comments that arrive while a board loads its comments show at once
+- With two invitation links opened in one tab, you join the board that is shown
+- Frames moved between two others land there, whatever their ids
+- Cards and topics of mind maps show in small pictures of a board
+- The end of a vote follows the clock of the server, also if the clock of your device is wrong
+- “Save team” says that it waits for the logo, and “Cancel” then saves nothing
+- With 400 % zoom, lists beside the board are high enough to use them with the mouse
+- Dragging tools, small pictures and the list of frames do less work
+- Moving the pointer, names at objects and the open map do less work on large boards
+- Changes that have waited for more than seven days in a tab left open are no longer sent without asking you
+- A board that is loading again no longer falls back to an older state if the network changes meanwhile
+- Blocking an account at the very moment somebody signs in with it also ends that session
+- Two people who answer the same request for access at the same moment no longer overrule each other. The first answer counts
+- The export of your own data contains the latest changes, and a note just deleted appears only once
+- The daily clean-up no longer forgets your visit to a board you open again at that moment
+- A database connection that is cut without a word no longer blocks boards. It is given up after 20 seconds
+- One slow board no longer keeps changes and sign-outs on other boards waiting while the servers have lost touch with each other
+- A board that never finishes connecting tries another server after half a minute
+- A server that is told to end takes no new requests from that moment on
+- The local stack starts with only one working server or without Valkey, and starts its database, Valkey and entry again if they end unexpectedly
+- Voting in a second tab that shows old votes no longer lowers the number given in the first
+- A slow storage for pictures no longer keeps others on the board waiting while pictures of a template arrive
+- Sending a picture to a board somebody deletes for good at that moment no longer causes an error of the server
+- A board with more objects than a file may hold says so instead of saving a file that cannot be read again
+- Two teams created at the same moment no longer exceed the limit of teams
+- Hidden notes of a round count towards the limit of objects on the board
+- Looking for a free place for a hidden or late note takes little time on every board
+- Deleting an object for good also deletes the reactions to it and the notes for presenting it. If the period for deleted objects ends, they stay as long as a version of the board contains the object. What was left of objects deleted earlier goes in the daily clean-up
+
 ## [0.1.2] - 2026-12-28
 
 A new overview, quick or interrupted work is no longer lost, and stricter code underneath.
@@ -160,6 +215,7 @@ The first release.
 - Interface in English and German, light and dark scheme
 - Local stack with Docker Compose and fictional demo content
 
+[0.1.3]: https://github.com/zukumi-app/zukumi/releases/tag/v0.1.3
 [0.1.2]: https://github.com/zukumi-app/zukumi/releases/tag/v0.1.2
 [0.1.1]: https://github.com/zukumi-app/zukumi/releases/tag/v0.1.1
 [0.1.0]: https://github.com/zukumi-app/zukumi/releases/tag/v0.1.0

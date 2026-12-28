@@ -4,13 +4,13 @@ import type { BoardFiles } from './board-files.ts';
 import { OrderRefused, type DeletionOrder, type OrderHandler } from './deletion-order.ts';
 import { eraseBoard } from './erase-board.ts';
 import { eraseFiles } from './erase-files.ts';
-import { eraseFromVersions, eraseObjects } from './erase-objects.ts';
+import { eraseEverywhere, eraseFromVersions } from './erase-objects.ts';
 import type { OrderKind } from './tables.ts';
 
 /** A kind without a handler is refused, so nothing is ever deleted unchecked. */
 const handlers: Readonly<Partial<Record<OrderKind, OrderHandler>>> = {
   board: eraseBoard,
-  objects: eraseObjects,
+  objects: eraseEverywhere,
 };
 
 const longestPauseMs = 60 * 60_000;

@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { limits } from '@zukumi/model';
 import type { VoteInfo } from '@zukumi/model/service';
 import StripBar from '~/look/StripBar.vue';
 import StripButton from '~/look/StripButton.vue';
 import { useAttempt } from '~/workshop/use-attempt';
-import { endText } from './end-date';
+import type { ServerClock } from '~/workshop/server-clock';
+import { endText, isOverDays } from './end-date';
 import type { Voting } from './use-voting';
 
 /** What the vote is about, how many votes are left, and afterwards the way to the ranking. */
-const { voting, vote, mayControl } = defineProps<{
+const { voting, clock, vote, mayControl } = defineProps<{
   voting: Voting;
+  clock: Pick<ServerClock, 'at'>;
   vote: VoteInfo;
   mayControl: boolean;
 }>();
@@ -21,7 +22,7 @@ const { own, takesPart, progress } = voting;
 /** A vote over days names its end. A shorter one counts down above. */
 const end = computed(() => {
   const { endsAt } = vote;
-  const isFar = endsAt !== null && Date.parse(endsAt) - Date.now() > limits.longestTimerMs;
+  const isFar = endsAt !== null && isOverDays(endsAt, clock.at(Date.now()));
   return isFar ? endText(endsAt, formats.value) : null;
 });
 </script>

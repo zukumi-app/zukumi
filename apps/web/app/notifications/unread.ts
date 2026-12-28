@@ -1,4 +1,5 @@
-import { readonly, shallowRef } from 'vue';
+import type { Id } from '@zukumi/model';
+import { onScopeDispose, readonly, shallowRef, watch } from 'vue';
 import { loadUnread } from './routes';
 
 const pause = 60_000;
@@ -25,20 +26,38 @@ export function closeNotifications(): void {
   isOpen.value = false;
 }
 
-async function look(): Promise<void> {
-  if (document.visibilityState !== 'visible') return;
-  // Not worth a message. The next look comes soon.
-  count.value = await loadUnread().catch(() => count.value);
-}
-
 /** Asks now, every minute and when the person comes back to the window. Answers how to stop. */
 export function watchUnread(): () => void {
+  let isWatching = true;
+  async function look(): Promise<void> {
+    if (document.visibilityState !== 'visible') return;
+    // Not worth a message. The next look comes soon.
+    const unread = await loadUnread().catch(() => null);
+    if (isWatching && unread !== null) count.value = unread;
+  }
   const ask = (): void => void look();
   ask();
   const timer = setInterval(ask, pause);
   document.addEventListener('visibilitychange', ask);
   return () => {
+    isWatching = false;
     clearInterval(timer);
     document.removeEventListener('visibilitychange', ask);
   };
+}
+
+/** Watches for whoever is signed in. Nothing of the person before may stay open or be counted. */
+export function useUnread(person: () => Id | undefined): void {
+  let stop: (() => void) | undefined;
+  watch(
+    person,
+    (id) => {
+      stop?.();
+      closeNotifications();
+      setUnread(0);
+      stop = id === undefined ? undefined : watchUnread();
+    },
+    { immediate: true, flush: 'sync' },
+  );
+  onScopeDispose(() => stop?.());
 }

@@ -68,6 +68,12 @@ type Listen<Type, Heard> = (
   options: AddEventListenerOptions,
 ) => void;
 
+/** Where the canvas begins on the page. */
+interface Corner {
+  readonly left: number;
+  readonly top: number;
+}
+
 /** The element of the canvas, as far as pointers are concerned. */
 export interface PointerRoot {
   readonly ownerDocument: {
@@ -75,7 +81,7 @@ export interface PointerRoot {
   };
   readonly style: { cursor: string };
   readonly setPointerCapture: (pointer: number) => void;
-  readonly getBoundingClientRect: () => { readonly left: number; readonly top: number };
+  readonly getBoundingClientRect: () => Corner;
   readonly addEventListener: Listen<PressType, PressEvent>;
 }
 
@@ -199,7 +205,7 @@ class PointerListener {
       'wheel',
       (event) => {
         event.preventDefault();
-        const unit = [1, LINE, host.clientHeight][event.deltaMode] ?? 1;
+        const unit = [1, LINE][event.deltaMode] ?? host.clientHeight;
         this.#turnWheel(event, { x: event.deltaX * unit, y: event.deltaY * unit });
       },
       { signal, passive: false },
@@ -225,7 +231,7 @@ class PointerListener {
       lastScale = scale;
     });
     on('gesturechange', (event) => {
-      this.#handlers.zoom(limited(event.scale / lastScale), this.#pointOf(event));
+      this.#handlers.zoom(limited(event.scale / lastScale), pointOn(this.#corner, event));
       lastScale = event.scale;
     });
   }
@@ -241,10 +247,10 @@ class PointerListener {
   #move(event: PressEvent): void {
     // The key may have been pressed or released in another window.
     this.#isControlHeld = event.ctrlKey;
-    const { exact } = this.#keysOf(event);
-    this.#handlers.hover(this.#pointOf(event), deviceOf(event), exact, event.timeStamp);
-    this.#lastPlace = this.#inputOf(event, 'move');
-    this.#handlers.pointer(this.#lastPlace);
+    const input = this.#inputOf(event, 'move');
+    this.#handlers.hover(input.at, input.device, input.exact, event.timeStamp);
+    this.#lastPlace = input;
+    this.#handlers.pointer(input);
   }
 
   #release(event: PressEvent): void {
@@ -264,7 +270,7 @@ class PointerListener {
     if (isHandled) return;
     // Screen readers ask for the menu of an element without pressing anything.
     if (this.#pressedButton === null) this.#handlers.menu(null, objectOf(event.target));
-    else this.#handlers.menu(this.#pointOf(event), null);
+    else this.#handlers.menu(pointOn(this.#corner, event), null);
   }
 
   #turnWheel(event: WheelTurn, { x, y }: Point): void {
@@ -272,7 +278,7 @@ class PointerListener {
     if (event.ctrlKey || event.metaKey || isZooming) {
       const isPinching = event.ctrlKey && !this.#isControlHeld;
       const rate = isPinching ? PINCH_ZOOM_RATE : WHEEL_ZOOM_RATE;
-      this.#handlers.zoom(limited(Math.exp(-y * rate)), this.#pointOf(event));
+      this.#handlers.zoom(limited(Math.exp(-y * rate)), pointOn(this.#corner, event));
       return;
     }
     const isSideways = event.shiftKey && x === 0;
@@ -293,7 +299,8 @@ class PointerListener {
   }
 
   #inputOf(event: PressEvent, type: PointerInput['type']): PointerInput {
-    const at = this.#pointOf(event);
+    const corner = this.#corner;
+    const at = pointOn(corner, event);
     const device = deviceOf(event);
     const clicks =
       type === 'down'
@@ -303,7 +310,7 @@ class PointerListener {
       type,
       device,
       at,
-      trail: this.#trailOf(event),
+      trail: trailOf(event, corner),
       clicks,
       pointer: event.pointerId,
       button: event.button,
@@ -318,9 +325,9 @@ class PointerListener {
     return { shift, exact, alt, adds: shift || exact };
   }
 
-  #pointOf(event: { readonly clientX: number; readonly clientY: number }): Point {
-    const { left, top } = this.#root.getBoundingClientRect();
-    return { x: event.clientX - left, y: event.clientY - top };
+  /** Asked for once for each event, because the browser may have to lay out the page for it. */
+  get #corner(): Corner {
+    return this.#root.getBoundingClientRect();
   }
 
   #countClicks(at: Point, time: number, device: Device): number {
@@ -333,16 +340,23 @@ class PointerListener {
     this.#lastPress = { at, time, clicks };
     return clicks;
   }
+}
 
-  /** Browsers report a quick pointer only once per picture, with all the places in between. */
-  #trailOf(event: PressEvent): PointerPlace[] {
-    const events = event.getCoalescedEvents?.() ?? [];
-    return (events.length === 0 ? [event] : events).map((each) => ({
-      at: this.#pointOf(each),
-      // Only a pen really knows.
-      pressure: each.pointerType === 'pen' ? each.pressure : USUAL_PRESSURE,
-    }));
-  }
+function pointOn(
+  { left, top }: Corner,
+  { clientX, clientY }: Pick<PlacedEvent, 'clientX' | 'clientY'>,
+): Point {
+  return { x: clientX - left, y: clientY - top };
+}
+
+/** Browsers report a quick pointer only once per picture, with all the places in between. */
+function trailOf(event: PressEvent, corner: Corner): PointerPlace[] {
+  const events = event.getCoalescedEvents?.() ?? [];
+  return (events.length === 0 ? [event] : events).map((each) => ({
+    at: pointOn(corner, each),
+    // Only a pen really knows.
+    pressure: each.pointerType === 'pen' ? each.pressure : USUAL_PRESSURE,
+  }));
 }
 
 function isTrackpadGesture(event: object): event is TrackpadGesture {

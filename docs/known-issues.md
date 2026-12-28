@@ -10,15 +10,15 @@ As of 28 December 2026. What is planned is in the [roadmap](roadmap.md). Found s
 
 ## Worth knowing
 
-| Issue                                                                                                                                                                                             | What helps                                              |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Accounts can be locked but not deleted                                                                                                                                                            | comes with 0.2.0                                        |
-| A single damaged object keeps a whole board from opening. We know of no way left to create one                                                                                                    | comes with 0.2.0                                        |
-| Moving everything on a board with 10,000 objects stops the application for about 0.25 s on a fast laptop (Apple M1 Max), undoing it for about 0.4 s. Slower machines take longer. Nothing is lost | move fewer objects at once                              |
-| In a plain field, such as a title or a search, undo does not take back what you have typed while it was still loading. Texts on the board are not affected                                        | delete it by hand                                       |
-| On a personal board, a report about its only facilitator reaches only that person                                                                                                                 | the dialog says who gets the report before you send it  |
-| When objects are hidden, others cannot see them, but the raw data allow a guess at how many there are                                                                                             | –                                                       |
-| Running the browser tests on a Mac has twice crashed its window server, which closes all programs                                                                                                 | run them in Chromium and Firefox only, with few at once |
+| Issue                                                                                                                                                                                                                                 | What helps                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Accounts can be locked but not deleted                                                                                                                                                                                                | comes with 0.2.0                                        |
+| A single damaged object keeps a whole board from opening. We know of no way left to create one                                                                                                                                        | comes with 0.2.0                                        |
+| Moving everything on a board with 10,000 objects stops the application for about 0.25 s on a fast laptop (Apple M1 Max), in Firefox at times for 0.45 s, and undoing it for up to 0.3 s. Slower machines take longer. Nothing is lost | move fewer objects at once                              |
+| In a plain field, such as a title or a search, undo does not take back what you have typed while it was still loading. Texts on the board are not affected                                                                            | delete it by hand                                       |
+| On a personal board, a report about its only facilitator reaches only that person                                                                                                                                                     | the dialog says who gets the report before you send it  |
+| When objects are hidden, others cannot see them, but the raw data allow a guess at how many there are                                                                                                                                 | –                                                       |
+| Running the browser tests on a Mac has twice crashed its window server, which closes all programs                                                                                                                                     | run them in Chromium and Firefox only, with few at once |
 
 ## Small things
 
@@ -30,9 +30,11 @@ As of 28 December 2026. What is planned is in the [roadmap](roadmap.md). Found s
 - If people keep changing a large board, restoring a version can be refused again and again. Nothing is lost by that. Ask them to pause for a moment.
 - Undo can still move an object that somebody else locks in the same moment.
 - While many very large pictures are in view at once, they can take more memory on the graphics card than planned.
+- If two people join the same lines of a text at the same moment, the text behind them can be there twice. This only concerns the few texts whose lines are stored separately. Delete one of them.
 - If two people delete the same text at the same moment and both undo it, the text is there twice.
 - If a board moves to somebody's personal area and back to the team, it forgets what members may do there. The dialog shows a suggestion you can change.
 - A note dragged out of a frame onto another note can end up below it, and a note dragged into a frame can cover an older line there. Bring to the front what you want to see.
+- If you move all objects right after opening a very large board, the first movement can take a little more than 0.2 s. We measured between 0.18 and 0.28 s.
 - Dragging several hundred cards at once over a kanban column that already holds hundreds slows the board down.
 - We have measured the overview with 1,500 boards, nearly all of them empty. With more boards, or with a picture for each, it is not tested yet.
 - With 100 open requests for access in a team of 500 people without an active owner or administrator, the notifications of the administration of the organisation take more than half a second to load.
@@ -49,21 +51,11 @@ As of 28 December 2026. What is planned is in the [roadmap](roadmap.md). Found s
 - If you undo an old deletion and somebody else has brought the object back and deleted it again since, it comes back all the same. Delete it once more.
 - With two servers, a hidden note you write in one tab may only appear in your other tab after that tab has connected again. Nothing is lost.
 - If a server ends unexpectedly right after the first change following a pause, the automatic version from before that change can be missing. The change itself is saved.
+- The first results of a search over all boards take about 0.4 s, longer than the 0.2 s we aim for.
+- The settings of a board say that nothing is stored during Incognito. That is true for who created or changed objects. Who wrote a note is still stored, unless the board never stores names. The page about privacy says it correctly.
 - Each new search reads the names of all your teams and projects, so it takes longer if you have very many.
 - Uploads on several boards at the same moment can exceed the storage limit of the organisation a little, copies of boards by up to 500 MB.
 - If a board is deleted within 14 days after you asked for access, the request disappears from your own data export.
-- If saving presenter notes fails and somebody else signs in in the same tab, the notes can end up with that person. Reload the page before you hand over the computer.
-- If you cut an object from its menu and select another one before that is done, the other one is deleted instead. Undo brings it back.
-- If you change several settings on a very slow connection and somebody else signs in in the same tab at once, a change can end up with their settings.
-- What you change in the agenda while it is being saved is lost. Wait until it has closed.
-- If the network changes while a board is loading again after a long break, it can show an older state until the next change. Nothing is lost.
-- If the servers lose touch with each other during a vote, a second tab of the same person can show old votes, and voting there can lower the number given in the first. Vote in one tab only.
-- If an account is blocked at the very moment somebody signs in with it, that session works again if the account is unblocked within twelve hours.
-- If a text has grown beyond 10,000 characters because several people wrote at once, writing over a marked character only deletes it. Undo brings it back.
-- If you move on from a note while the board is still loading and an input method has not finished a character, in very rare cases the text of that note is lost.
-- If you reload a board twice in quick succession right after writing in it while it was loading, the text can be there twice.
-- If you write in several notes with Tab while the board is still loading and then reload it, all of the text ends up in the first note.
-- If you delete a frame or a note for good, your presenter notes and reactions for it stay in the database until the board is deleted. Nobody else sees them.
 - Permissions do not compare the organisation of a person and a board. This matters only with several organisations, which Zukumi does not support.
 - The visual tests of the sheet with all kinds of objects are unreliable on a busy machine, and no script runs them yet.
 - Screenshots from a test browser without a graphics card can lack a strip of the board. The cause is a bug in Chromium.

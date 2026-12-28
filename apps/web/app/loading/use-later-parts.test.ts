@@ -5,7 +5,10 @@ import { notices } from '../notice/notices';
 import { useLaterParts } from './use-later-parts';
 import { loaderOf } from './async-loader';
 
-vi.mock('./WaitingField.vue', () => ({ default: {} }));
+vi.mock(import('./WaitingField.vue'), async () => {
+  const { defineComponent } = await import('vue');
+  return { default: defineComponent({ props: { keepsText: Boolean }, setup: () => () => null }) };
+});
 
 const need = vi.fn<(areas: readonly string[], language: string) => Promise<void>>();
 let scope: EffectScope;
@@ -97,6 +100,7 @@ interface FakeNode {
   readonly props: Record<string, () => void>;
   children: FakeNode[];
 }
+const isListener = (value: unknown): value is () => void => typeof value === 'function';
 const node = (name: string): FakeNode => ({ name, props: {}, children: [] });
 const { render } = createRenderer<FakeNode, FakeNode>({
   createElement: node,
@@ -107,10 +111,9 @@ const { render } = createRenderer<FakeNode, FakeNode>({
   parentNode: () => page,
   nextSibling: () => null,
   patchProp: (element, name, _before, value) => {
-    const listeners: unknown[] = [value].flat();
+    const listeners = [value].flat().filter(isListener);
     element.props[name] = () => {
-      for (const listener of listeners)
-        if (typeof listener === 'function') Reflect.apply(listener, undefined, []);
+      for (const listener of listeners) listener();
     };
   },
   insert: (child, parent) => {

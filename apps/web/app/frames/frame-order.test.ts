@@ -80,7 +80,7 @@ it('with a frame in a frame should also find what the inner one holds', () => {
   const note = boardObject('note', { parent: 'inner' }, { id: 'note' });
   const byHolder = Map.groupBy([inner, note], ({ props }) => props.parent);
 
-  expect(contentOf('a', byHolder).map(({ id }) => id)).toEqual(['inner', 'note']);
+  expect(contentOf('a', byHolder, 100).map(({ id }) => id)).toEqual(['inner', 'note']);
 });
 
 it.each([
@@ -94,4 +94,18 @@ it.each([
   ];
 
   expect(indexAt(y, boxes)).toBe(index);
+});
+
+it('OBJ-05 AK2: with no free rank between two frames should still land between them', () => {
+  const next = [frame('a1', 'V00000'), frame('b1', 'V00001'), frame('c1', 'V00002')];
+
+  expect(orderAfter(next, moveFrame(next, 2, 1))).toEqual(['a1', 'c1', 'b1']);
+});
+
+it('OBJ-05 AK2: with more in a frame than wanted should stop looking', () => {
+  const inner = boardObject('frame', { parent: 'a' }, { id: 'inner' });
+  const notes = Array.from({ length: 1_000 }, () => boardObject('note', { parent: 'inner' }));
+  const byHolder = Map.groupBy([inner, ...notes], ({ props }) => props.parent);
+
+  expect(contentOf('a', byHolder, 100)).toEqual([inner, ...notes.slice(0, 99)]);
 });

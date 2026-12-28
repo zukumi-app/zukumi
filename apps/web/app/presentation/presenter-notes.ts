@@ -2,6 +2,7 @@ import type { Id } from '@zukumi/model';
 import { presenterNoteSchema } from '@zukumi/model/service';
 import { onScopeDispose, readonly, shallowRef, watch, type Ref } from 'vue';
 import { command, request } from '../api/request';
+import { rememberPerson } from '../session/same-person';
 
 const path = (board: Id, frame: Id): string =>
   `/api/boards/${board}/workshop/presenter-notes/${frame}`;
@@ -35,12 +36,15 @@ export function usePresenterNote(
   saveNow: () => Promise<void>;
 } {
   const text = shallowRef<string | null>(null);
+  const isSamePerson = rememberPerson();
   let hasFailed = false;
   const tell = (error: unknown): void => {
-    if (!hasFailed) failed(error);
+    if (!hasFailed && isSamePerson()) failed(error);
     hasFailed = true;
   };
   const unsaved = useUnsaved(async (place, written) => {
+    // The server would give the notes to whoever is signed in by then.
+    if (!isSamePerson()) return;
     await save(place, written);
     hasFailed = false;
   }, tell);

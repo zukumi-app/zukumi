@@ -146,7 +146,7 @@ async function exportWays(run: Run, round: number): Promise<void> {
 /** A copy of the open board, which goes to the trash afterwards. */
 async function copyWays(run: Run, round: number): Promise<void> {
   const { page, measure } = run;
-  const copy = `Copy ${String(round)} of ${run.id}`;
+  const copy = `A copy ${String(round)} of ${run.id}`;
   await (await inBoardMenu(page, 'Duplicate', { within: 'Board' })).click();
   await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill(copy);
   await measure('Copy a large board', round, {

@@ -60,6 +60,21 @@ async function addVersion(note: BoardObject, kind: 'automatic' | 'named'): Promi
     .execute();
 }
 
+async function orderErasing(object: Id): Promise<void> {
+  await owner
+    .insertInto('deletion_order')
+    .values({
+      id: randomUUID(),
+      kind: 'objects',
+      target: demoBoard,
+      board_id: demoBoard,
+      objects: [object],
+      ordered_by: accountOf('mira'),
+      ordered_at: new Date(),
+    })
+    .execute();
+}
+
 it.each([
   [30, 30.01, false],
   [30, 29.99, true],
@@ -113,18 +128,7 @@ it('VWC-05 AK1: with a board that is not ready should name the failure and still
 it('SVE-04 AK4: with an order still open when the period ends should leave the object to the order', async () => {
   const note = await deletedNote(demoBoard, secret, 31);
   await addVersion(note, 'automatic');
-  await owner
-    .insertInto('deletion_order')
-    .values({
-      id: randomUUID(),
-      kind: 'objects',
-      target: demoBoard,
-      board_id: demoBoard,
-      objects: [note.id],
-      ordered_by: accountOf('mira'),
-      ordered_at: new Date(),
-    })
-    .execute();
+  await orderErasing(note.id);
   const { files, remove } = await createFiles();
 
   const result = await runRetentionIfDue(keeper, new Date());
@@ -153,6 +157,74 @@ it('OBJ-15 AK5: with an old object erased should erase who has created and chang
   expect(await countRows(owner, 'object_info')).toBe(0);
 });
 
+/** A reaction to the object and a note for presenting it. */
+async function addTraces(object: Id): Promise<void> {
+  await sql`
+    insert into note_reaction (board_id, object_id, person_id, emoji)
+    values (${demoBoard}, ${object}, ${accountOf('mira')}, 'heart')
+  `.execute(owner);
+  await sql`
+    insert into presenter_note (board_id, frame_id, person_id, text)
+    values (${demoBoard}, ${object}, ${accountOf('mira')}, 'Only for me')
+  `.execute(owner);
+}
+
+async function tracesOf(object: Id): Promise<number[]> {
+  const { rows } = await sql<{ reactions: number; notes: number }>`
+    select
+      (select count(*) from note_reaction where object_id = ${object}::uuid) as reactions,
+      (select count(*) from presenter_note where frame_id = ${object}::uuid) as notes
+  `.execute(owner);
+  return rows.flatMap(({ reactions, notes }) => [reactions, notes]);
+}
+
+it('SVE-04 AK4: with an old object erased should erase the reactions to it and the notes for presenting it', async () => {
+  const [old, recent] = [
+    await deletedNote(demoBoard, secret, 31),
+    await deletedNote(demoBoard, 'Deleted yesterday', 1),
+  ];
+  await addTraces(old.id);
+  await addTraces(recent.id);
+
+  const result = await runRetentionIfDue(keeper, new Date());
+
+  expect(result?.failures).toEqual([]);
+  expect([await tracesOf(old.id), await tracesOf(recent.id)]).toEqual([
+    [0, 0],
+    [1, 1],
+  ]);
+});
+
+it('SVE-04 AK4: with traces of an object erased long ago should erase them and keep all others', async () => {
+  const kept = await addNote(owner, demoBoard, 'Still here');
+  const lost = randomUUID();
+  await deletedNote(demoBoard, secret, 1);
+  await sql`update board set forgotten_seq = 1 where id = ${demoBoard}::uuid`.execute(owner);
+  await addTraces(kept.id);
+  await addTraces(lost);
+
+  const result = await runRetentionIfDue(keeper, new Date());
+
+  expect(result?.failures).toEqual([]);
+  expect(result?.counts['left_traces']).toBe(1);
+  expect([await tracesOf(lost), await tracesOf(kept.id)]).toEqual([
+    [0, 0],
+    [1, 1],
+  ]);
+});
+
+it('SVE-04 AK4: with a board changed since its snapshot should leave the traces to the next run', async () => {
+  const lost = randomUUID();
+  await deletedNote(demoBoard, secret, 1);
+  await sql`update board set forgotten_seq = 1 where id = ${demoBoard}::uuid`.execute(owner);
+  await addTraces(lost);
+  await addNote(owner, demoBoard, 'Newer than the snapshot');
+
+  await runRetentionIfDue(keeper, new Date());
+
+  expect(await tracesOf(lost)).toEqual([1, 1]);
+});
+
 it('SVE-03 AK1: with an old object in a named version should keep it there only', async () => {
   const note = await deletedNote(demoBoard, secret, 31);
   await addVersion(note, 'named');
@@ -161,4 +233,55 @@ it('SVE-03 AK1: with an old object in a named version should keep it there only'
 
   expect(result?.counts['objects']).toBe(1);
   expect(await tablesWith(owner, secret)).toEqual(['board_version']);
+});
+
+it.each(['automatic', 'named'] as const)(
+  'SVE-03 AK1: with an old object in a version made as %s should keep its traces as long as the version',
+  async (kind) => {
+    const note = await deletedNote(demoBoard, secret, 31);
+    await addTraces(note.id);
+    await addVersion(note, kind);
+
+    const first = await runRetentionIfDue(keeper, new Date());
+    const between = await tracesOf(note.id);
+    await sql`delete from board_version`.execute(owner);
+    const second = await runRetentionIfDue(keeper, new Date(Date.now() + 2 * 86_400_000));
+
+    expect(first?.counts).toMatchObject({ objects: 1, left_traces: 0 });
+    expect(between).toEqual([1, 1]);
+    expect(second?.counts['left_traces']).toBe(1);
+    expect(await tracesOf(note.id)).toEqual([0, 0]);
+  },
+);
+
+it('SVE-03 AK1: with an object erased long ago but still in a version should keep only its traces', async () => {
+  const note = await deletedNote(demoBoard, secret, 31);
+  await runRetentionIfDue(keeper, new Date());
+  const lost = randomUUID();
+  await addVersion(note, 'named');
+  await addTraces(note.id);
+  await addTraces(lost);
+
+  const result = await runRetentionIfDue(keeper, new Date(Date.now() + 2 * 86_400_000));
+
+  expect(result?.failures).toEqual([]);
+  expect([await tracesOf(note.id), await tracesOf(lost)]).toEqual([
+    [1, 1],
+    [0, 0],
+  ]);
+});
+
+it('SVE-04 AK4: with an order for an object in a version should erase its traces at once', async () => {
+  const note = await deletedNote(demoBoard, secret, 1);
+  await addTraces(note.id);
+  await addVersion(note, 'named');
+  await orderErasing(note.id);
+  const { files, remove } = await createFiles();
+
+  const executed = await executeNextOrder(keeper, files, new Date());
+
+  await remove();
+  expect(executed?.failure).toBeNull();
+  expect(await tracesOf(note.id)).toEqual([0, 0]);
+  expect(await tablesWith(owner, secret)).toEqual([]);
 });

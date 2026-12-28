@@ -1,5 +1,8 @@
+import { limits } from '@zukumi/model';
 import { boardPageSchema, teamMembersSchema, teamsSchema } from '@zukumi/model/service';
+import { sql } from 'kysely';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import type { Client } from './support/client.ts';
 import { meetAtLock, queueBehindLock } from './support/locks.ts';
 import { accountOf } from './support/server.ts';
 import {
@@ -185,6 +188,36 @@ it('ZUG-07 AK2: with somebody made a guest while they get into a team should let
   const { members } = await aylin.get(`/api/teams/${team}/members`, teamMembersSchema);
   expect([demoted.status, added.status]).toEqual([204, 400]);
   expect(members.map(({ person }) => person.id)).toEqual([accountOf('aylin')]);
+});
+
+it('B8: with room for one more team and two people creating one should refuse the second', async () => {
+  const { id: organization } = await server.database
+    .selectFrom('organization')
+    .select('id')
+    .executeTakeFirstOrThrow();
+  const count = async () => {
+    const teams = await server.database.selectFrom('team').select('id').execute();
+    return teams.length;
+  };
+  await sql`
+    insert into team (id, organization_id, name, color, sign, created_at)
+    select gen_random_uuid(), ${organization}::uuid, 'Workshop', 'berry', 'leaf', now()
+    from generate_series(1, ${limits.teamsPerOrganization - 1 - (await count())}::int)
+  `.execute(server.database);
+  const create = (client: Client) => () =>
+    client.request('POST', '/api/teams', {
+      body: { name: 'Club', color: 'ocean', sign: 'leaf' },
+    });
+
+  const answers = await meetAtLock(
+    server.database,
+    holding('organization', organization),
+    create(aylin),
+    create(emil),
+  );
+
+  expect(answers.map(({ status }) => status)).toEqual([201, 507]);
+  expect(await count()).toBe(limits.teamsPerOrganization);
 });
 
 it('ZUG-07 AK1: with somebody made a guest while they create a team should refuse the team', async () => {

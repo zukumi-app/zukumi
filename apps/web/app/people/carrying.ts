@@ -10,7 +10,6 @@ export interface Outcome {
   readonly shown: readonly BoardObject[];
   /** Who is in charge of something afterwards. */
   readonly assignee?: Id;
-  readonly isRefused?: boolean;
 }
 
 type OutcomeOf = (target: BoardObject | undefined, at: Point, view: DocumentView) => Outcome | null;
@@ -75,14 +74,15 @@ export class Carrying {
   #show(place: PointerPlace, kinds: readonly ObjectKind[], outcomeOf: OutcomeOf): Outcome | null {
     const below = this.#ground.below(place, kinds);
     const outcome = below === null ? null : outcomeOf(below.target, below.at, below.view);
-    const isTaken = outcome !== null && outcome.isRefused !== true;
-    this.#ground.showInHand(isTaken ? (below?.target ?? null) : null, outcome?.shown ?? []);
+    this.#ground.showInHand(
+      outcome === null ? null : (below?.target ?? null),
+      outcome?.shown ?? [],
+    );
     return outcome;
   }
 
   #carryOut(outcome: Outcome | null): void {
     const now = this.#ground.current();
-    if (outcome?.isRefused === true) this.#ground.refuse();
     if (now === null || outcome === null || outcome.operations.length === 0) return;
     now.on.perform(outcome.operations, outcome.objects, []);
     this.#ground.remember(outcome.assignee ?? null);

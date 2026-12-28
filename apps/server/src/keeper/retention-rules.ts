@@ -1,6 +1,7 @@
 import { limits } from '@zukumi/model';
 import { sql } from 'kysely';
 import type { Database } from '../database/database.ts';
+import { eraseLeftTraces } from './left-traces.ts';
 import { eraseOldObjects } from './old-objects.ts';
 import { discardUnusedBoards } from './unused-boards.ts';
 import { noteUnusedPictures } from './unused-pictures.ts';
@@ -40,22 +41,21 @@ export const retentionRules: readonly RetentionRule[] = [
   },
   { name: 'unused_boards', deleteSome: discardUnusedBoards },
   { name: 'objects', deleteSome: eraseOldObjects },
+  { name: 'left_traces', deleteSome: eraseLeftTraces },
   {
     name: 'sessions',
-    // Finds them by their end, because the keeper cannot read what identifies a session.
+    // Finds them by their end and by whose they are, because the keeper cannot read what identifies a
+    // session. Only sessions that one person has started in the same millisecond go together.
     deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
-      const { numDeletedRows } = await database
-        .deleteFrom('session')
-        .where('expires_at', 'in', (query) =>
-          query
-            .selectFrom('session')
-            .select('expires_at')
-            .where('expires_at', '<=', now)
-            .orderBy('expires_at')
-            .limit(atMost),
+      const { numAffectedRows } = await sql`
+        delete from session where (expires_at, coalesce(account_id, guest_id)) in (
+          select expires_at, coalesce(account_id, guest_id) from session
+          where expires_at <= ${now}
+          order by expires_at
+          limit ${atMost}
         )
-        .executeTakeFirstOrThrow();
-      return Number(numDeletedRows);
+      `.execute(database);
+      return Number(numAffectedRows);
     },
   },
   {
@@ -147,6 +147,8 @@ export const retentionRules: readonly RetentionRule[] = [
           where visited_at < ${now}::timestamptz - interval '90 days'
           limit ${atMost}
         )
+        -- Checked again, because the person may open the board at this moment.
+        and visited_at < ${now}::timestamptz - interval '90 days'
       `.execute(database);
       return Number(numAffectedRows);
     },

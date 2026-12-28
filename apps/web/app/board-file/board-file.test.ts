@@ -14,7 +14,7 @@ const photo = () => ({ ...boardObject('image', { media }), texts: {} });
 
 async function written(objects = [photo()]): Promise<Blob> {
   const blob = await boardFileBlob(board, objects, async () => Promise.resolve(picture()));
-  if (blob === 'too_large') throw new Error('The file is too large');
+  if (typeof blob === 'string') throw new Error(`The file was refused: ${blob}`);
   return blob;
 }
 
@@ -25,7 +25,7 @@ describe('taking a board out', () => {
     const blob = await boardFileBlob(board, [photo(), photo()], load);
 
     expect(load).toHaveBeenCalledExactlyOnceWith(media);
-    const file = blob === 'too_large' ? null : readBoardFile(JSON.parse(await blob.text()));
+    const file = typeof blob === 'string' ? null : readBoardFile(JSON.parse(await blob.text()));
     expect(file).toMatchObject({ ok: true, name: 'Tool wall', damaged: [] });
   });
 
@@ -38,6 +38,14 @@ describe('taking a board out', () => {
     expect(await boardFileBlob(board, [photo()], async () => Promise.resolve(large))).toBe(
       'too_large',
     );
+  });
+
+  it('SVE-07 AK2: with more objects than a file may hold should say so before it loads a picture', async () => {
+    const load = vi.fn(async () => Promise.resolve(picture()));
+    const objects = Array.from({ length: limits.objectsPerBoard + 1 }, photo);
+
+    expect(await boardFileBlob(board, objects, load)).toBe('too_many_objects');
+    expect(load).not.toHaveBeenCalled();
   });
 
   it.each([

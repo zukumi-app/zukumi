@@ -89,3 +89,18 @@ it.each(['pointerup', 'pointercancel'])(
     expect([atOnce, dragOut.hasDragged]).toEqual([true, false]);
   },
 );
+
+it('with many drags ended should no longer listen for their end', () => {
+  const dragOut = new DragOut<string, DragOutEvent>(vi.fn<() => void>());
+  const { onPointerdown, onPointermove } = dragOut.listenersFor('star');
+  Array.from({ length: 100 }).forEach(() => {
+    onPointerdown(pointer(0));
+    onPointermove(pointer(20));
+    page.dispatchEvent(new Event('pointerup'));
+  });
+  vi.runAllTimers();
+
+  page.dispatchEvent(new Event('pointercancel'));
+
+  expect(vi.getTimerCount()).toBe(0);
+});

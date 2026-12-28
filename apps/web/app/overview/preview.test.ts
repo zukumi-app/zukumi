@@ -130,3 +130,12 @@ it('BRD-01 AK2: with a shape without an outline should draw none', () => {
 
   expect(item?.stroke).toBe('none');
 });
+
+it.each(['card', 'mindmap_node'] as const)(
+  'BRD-01 AK2: with a %s should show an area although its height follows the text',
+  (kind) => {
+    const [item] = previewItems([boardObject(kind)]);
+
+    expect(item?.rect.height).toBeGreaterThan(0);
+  },
+);

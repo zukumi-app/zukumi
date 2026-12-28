@@ -6,6 +6,7 @@ const withAuthor = (name: string) => ({ components: [{ name: 'example', authors:
 it.each([
   ['Ada Example <ada@example.org>', 'Ada Example'],
   ['Ada Example <ada@example.org> (https://example.org)', 'Ada Example (https://example.org)'],
+  ['Ada Example<ada@example.org>', 'Ada Example'],
   ['Ada Example', 'Ada Example'],
 ])('with the author "%s" should keep only the name', (author, name) => {
   expect(withoutAddresses(withAuthor(author))).toEqual(withAuthor(name));

@@ -174,6 +174,7 @@ defineExpose({
             v-else
             v-model:question="question"
             :voting="voting"
+            :clock="workshop.clock"
             :frames="frames"
             @started="isOpen = false"
           />

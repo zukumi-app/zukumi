@@ -160,8 +160,11 @@ function clipboardSteps(
   return {
     copy: () => void clipboard.write(),
     cut: () => {
+      const selection = (): string => selected.value.map(({ id }) => id).join();
+      const written = selection();
       void clipboard.write().then((isWritten) => {
-        if (isWritten) remove();
+        // Whatever has been selected meanwhile was not meant.
+        if (isWritten && selection() === written) remove();
       });
     },
     paste: () => void clipboard.read(),

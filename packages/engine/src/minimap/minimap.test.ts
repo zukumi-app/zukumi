@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Theme } from '../contract.ts';
 import type { ColorName, DrawGroup, DrawItem } from '../kinds/draw-item.ts';
 import type { Figure } from '../kinds/kind-view.ts';
@@ -6,8 +6,8 @@ import { createPalette } from '../render/palette.ts';
 import { Scene } from '../scene/scene.ts';
 import { TestDocument, testMeasure, testObject } from '../test-support.ts';
 import { mapViewOf, pointOnBoard, rectOnMap } from './map-view.ts';
-import { drawMap, Minimap, type MapPicture } from './minimap.ts';
-import { TestMapCanvas } from './test-support.ts';
+import { drawObjects, drawSigns, Minimap, type MapPicture } from './minimap.ts';
+import { TestMapCanvas, testSurface } from './test-support.ts';
 
 const size = { width: 212, height: 112 };
 const visible = { x: 0, y: 0, width: 1_000, height: 500 };
@@ -28,7 +28,8 @@ function paper(color: ColorName): DrawItem {
 
 function picture(values: Partial<MapPicture> = {}): MapPicture {
   return {
-    groups: [],
+    revision: 0,
+    groups: () => [],
     content: null,
     visible,
     people: [],
@@ -100,13 +101,15 @@ describe('map view', () => {
 
 function draw(values: Partial<MapPicture>): string[] {
   const recorder = new Recorder();
-  drawMap(recorder, picture(values), mapViewOf(null, visible, size), size);
+  const view = mapViewOf(null, visible, size);
+  drawObjects(recorder, picture(values), view);
+  drawSigns(recorder, picture(values), view);
   return recorder.drawn;
 }
 
 it('ZFL-02 AK3: with objects and people should draw them below the visible part', () => {
   const drawn = draw({
-    groups: [group(paper('note-straw'))],
+    groups: () => [group(paper('note-straw'))],
     people: [{ at: { x: 500, y: 250 }, color: 'person-ocean' }],
   });
 
@@ -120,7 +123,7 @@ it('ZFL-02 AK3: with objects and people should draw them below the visible part'
 it('with a shape without fill should use the colour of its line', () => {
   const stroke = { color: 'line-brick', width: 2, style: 'solid' } as const;
 
-  const [shape] = draw({ groups: [group({ type: 'path', path: [], fill: null, stroke })] });
+  const [shape] = draw({ groups: () => [group({ type: 'path', path: [], fill: null, stroke })] });
 
   expect(shape).toContain('line-brick');
 });
@@ -136,7 +139,7 @@ function figures(theme: Theme, figureOf: (person: string) => Figure | null): str
   const people = ['p1', 'p2'].map((person) => testObject(person, 'person_figure', { person }));
   scene.load(new TestDocument(...people));
   const groups = scene.layers.map((entry) => scene.groupOf(entry));
-  const drawn = draw({ groups, palette: createPalette(theme) });
+  const drawn = draw({ groups: () => groups, palette: createPalette(theme) });
   return drawn.flatMap((each) => /^object (.+?) -?[\d.]+ /.exec(each)?.[1] ?? []);
 }
 
@@ -166,7 +169,7 @@ it.each(['light', 'dark'] as const)(
 it('with a tiny object should keep it visible', () => {
   const tiny = { ...group(paper('note-mint')), bounds: { x: 0, y: 0, width: 1, height: 1 } };
 
-  expect(draw({ groups: [tiny] })[0]).toBe('object note-mint 6 6 1.5 1.5');
+  expect(draw({ groups: () => [tiny] })[0]).toBe('object note-mint 6 6 1.5 1.5');
 });
 
 function setUp(): {
@@ -176,7 +179,7 @@ function setUp(): {
 } {
   const canvas = new TestMapCanvas(size, () => new Recorder());
   const looks: { x: number; y: number }[] = [];
-  const minimap = new Minimap(canvas, ({ x, y }) => {
+  const minimap = new Minimap(testSurface(canvas, new Recorder()), ({ x, y }) => {
     looks.push({ x: Math.round(x), y: Math.round(y) });
   });
   minimap.draw(picture(), 2);
@@ -238,4 +241,16 @@ it('with a removed map should not react any more', () => {
   send('pointerdown', 106, 56);
 
   expect(looks).toEqual([]);
+});
+
+it.each([
+  ['a hidden map', 0, { width: 0, height: 0 }],
+  ['a map to be seen', 1, size],
+])('with %s should lay down the objects %i times', (...[, times, room]) => {
+  const show = vi.fn<() => void>();
+  const canvas = new TestMapCanvas(room, () => new Recorder());
+
+  new Minimap(testSurface(canvas, new Recorder(), show), () => undefined).draw(picture(), 2);
+
+  expect(show).toHaveBeenCalledTimes(times);
 });

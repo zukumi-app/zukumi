@@ -1,4 +1,4 @@
-import { emptyTextField, plainText, type TextField } from '@zukumi/model';
+import { emptyTextField, plainText, type Base64, type TextField } from '@zukumi/model';
 import { textUpdateFrom, yjsTextMerger } from '@zukumi/model/text';
 import { expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
@@ -41,6 +41,13 @@ function firstText({ fragment }: WritingDocument): Y.XmlText {
   const text = paragraph instanceof Y.XmlElement ? paragraph.get(0) : undefined;
   if (!(text instanceof Y.XmlText)) throw new Error('Nothing is written yet');
   return text;
+}
+
+/** Whoever has put characters into the text with this update. */
+function writersOf(update: Base64 | null): number[] {
+  if (update === null) return [];
+  const { structs } = Y.decodeUpdate(Uint8Array.fromBase64(update));
+  return [...new Set(structs.map(({ id }) => id.client))];
 }
 
 const textOf = (document: WritingDocument): string => plainText(document.content);
@@ -205,4 +212,61 @@ it('ZFL-13 AK2: with text taken back and repeated in the field should still take
 
   expect(undone).toBe('ax');
   expect(plainText(document.content)).toBe('axyz');
+});
+
+it('ZFL-13 AK2: with undo and redo several times should write under another number each time', () => {
+  const field = fieldWith('ax');
+  const document = new WritingDocument(place, field, 'phase', () => undefined);
+  const text = firstText(document);
+  document.fragment.doc?.transact(() => {
+    text.delete(1, 1);
+    text.insert(1, 'yz');
+  }, typing);
+  const written = writersOf(document.takeUpdate());
+
+  const later = (['undo', 'redo', 'undo', 'redo'] as const).map((direction) =>
+    writersOf(document.revert(direction)),
+  );
+
+  const writers = [...written, ...later.flat(), document.writer];
+  expect(later.map(({ length }) => length)).toEqual([1, 1, 1, 1]);
+  expect(new Set(writers).size).toBe(6);
+  expect(textOf(document)).toBe('ayz');
+});
+
+it('ZFL-13 AK2: with a second phase should go on in the same text under another number', () => {
+  const field = fieldWith('Lend');
+  const first = new WritingDocument(place, field, 'first', () => undefined);
+  type(first, ' a');
+  const saved = merge(field, first.takeUpdate() ?? '');
+  const { writer } = first;
+  const second = new WritingDocument(
+    place,
+    saved,
+    { id: 'second', earlier: first },
+    () => undefined,
+  );
+
+  type(second, ' ladder');
+
+  expect(second.writer).not.toBe(writer);
+  expect(first.takeUpdate()).toBeNull();
+  expect(textOf(second)).toBe('Lend a ladder');
+  expect(plainText(merge(saved, second.takeUpdate() ?? '').content)).toBe('Lend a ladder');
+});
+
+it('ZUS-05 AK2: with something the board has refused should not build on it', () => {
+  const field = fieldWith('Lend');
+  const first = new WritingDocument(place, field, 'first', () => undefined);
+  type(first, ' refused');
+  first.takeUpdate();
+
+  const second = new WritingDocument(
+    place,
+    field,
+    { id: 'second', earlier: first },
+    () => undefined,
+  );
+
+  expect(textOf(second)).toBe('Lend');
 });

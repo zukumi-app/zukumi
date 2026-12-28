@@ -19,6 +19,11 @@ export function endFrom(value: string, now: number): string | null {
   return isPossible ? new Date(end).toISOString() : null;
 }
 
+/** Whether a vote names its end. A shorter one counts down instead. */
+export function isOverDays(end: string, now: number): boolean {
+  return Date.parse(end) - now > limits.longestTimerMs;
+}
+
 /** "Friday, 25 December, 17:00" */
 export function endText(end: string, language: string): string {
   return new Intl.DateTimeFormat(language, {

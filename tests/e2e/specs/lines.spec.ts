@@ -263,9 +263,7 @@ test('OBJ-08 AK4: with the most columns a table may have should keep the plus an
   const { x, y } = await settledCenterOf(plus);
   await page.mouse.click(x, y);
 
-  await expect(
-    page.getByRole('status').getByText('A table can have up to 30 columns.'),
-  ).toBeVisible();
+  await expect(page.getByRole('tooltip')).toHaveText('A table can have up to 30 columns.');
   await expect(page.getByRole('textbox', { name: /^Table/ })).toHaveCount(0);
 });
 

@@ -200,7 +200,12 @@ void load();
         </div>
       </div>
 
-      <BoardCommands ref="commands" v-slot="{ actions }" :state="boards" @gone="heading?.focus()">
+      <BoardCommands
+        ref="commands"
+        v-slot="{ actions }"
+        :state="boards"
+        @gone="heading?.focus({ preventScroll: true })"
+      >
         <div
           v-if="standing?.seesInside && canWork"
           role="group"

@@ -1,6 +1,7 @@
 import type { BoardDetails, FoundBoard, BoardPatch } from '@zukumi/model/service';
 import { ApiError } from '~/api/request';
 import { changeBoard, changeFavorite, findBoard } from '~/api/routes';
+import { createTurns } from '~/api/turns';
 import { useChoices } from '~/api/use-choices';
 import { showNotice } from '~/notice/notices';
 import type { PageCore } from './core';
@@ -65,12 +66,11 @@ interface SavingSurroundings {
 export function usePageSaving(core: SavingSurroundings): PageSavingPart {
   const { board } = core.opened;
   const changesUnderWay = shallowRef(0);
-  let changes = Promise.resolve();
+  const turns = createTurns();
 
   /** One after the other, because each needs the version the one before has led to. */
   function change(patch: BoardPatch): Promise<void> {
-    changes = changes.then(() => save(patch));
-    return changes;
+    return turns.take('board', () => save(patch));
   }
 
   async function save(patch: BoardPatch): Promise<void> {

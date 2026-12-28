@@ -10,6 +10,7 @@ import {
   writeNotes,
   writingField,
 } from '../board-page.ts';
+import { ownPreferences } from '../preferences.ts';
 import { expectAccessible, overflow, selectOption } from '../fixtures.ts';
 import { createBoard, giveRight, idOf, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
@@ -82,7 +83,10 @@ if (needsServer) {
     baseURL,
   }) => {
     const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Tools'));
+    const page = await mira.newPage();
+    // Other tests choose shapes for the same account, and the last one chosen is kept.
+    await ownPreferences(page, { toolDefaults: { shape: { variant: 'rectangle' } } });
+    await showBoard(page, await createBoard(mira, baseURL, 'Tools'));
 
     await page.getByRole('button', { name: 'Shape', exact: true }).click();
     await page.mouse.click(300, 300);

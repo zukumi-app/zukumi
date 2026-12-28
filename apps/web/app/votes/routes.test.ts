@@ -31,10 +31,10 @@ it('WRK-07 AK1: with a vote started should send its rules and give the vote', as
 it('WRK-07 AK2: with votes given should name the new number, so that a repeated request changes nothing', async () => {
   const asked = answerRequests(own);
 
-  const answer = await giveVotes(board, vote.id, object, 2);
+  const answer = await giveVotes(board, vote.id, object, { votes: 2, before: 1 });
 
   expect(asked()).toMatchObject([
-    { method: 'PUT', path: `${path}/${vote.id}/choices/${object}`, body: { votes: 2 } },
+    { method: 'PUT', path: `${path}/${vote.id}/choices/${object}`, body: { votes: 2, before: 1 } },
   ]);
   expect(answer).toEqual(own);
 });

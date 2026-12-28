@@ -176,26 +176,37 @@ export class AccessRequests {
     if (board === null) throw new ProblemException('not_found');
     if (right === null) {
       await this.access.require(board, actor, 'manage_access');
-      await this.close(this.database, board, account);
+      await this.database
+        .transaction()
+        .execute((transaction) => this.close(transaction, { request, board, account }));
       return;
     }
     await this.access.changeAccess(board, actor, 'manage_access', async (transaction) => {
+      await this.close(transaction, { request, board, account });
       await this.entries.write(transaction, { board, actor, account, right });
-      await this.close(transaction, board, account);
       await this.notifications.add(transaction, [
         { person: account, kind: 'access_answered', board, actor },
       ]);
     });
   }
 
-  private async close(database: Database, board: Id, account: Id): Promise<void> {
-    await database
+  /**
+   * Also closes what the person has asked on other days. Only one answer counts, even if several people
+   * give theirs at the same moment.
+   */
+  private async close(
+    transaction: Database,
+    { request, board, account }: Record<'request' | 'board' | 'account', Id>,
+  ): Promise<void> {
+    const closed = await transaction
       .updateTable('access_request')
       .set({ answered_at: this.clock.now() })
       .where('board_id', '=', board)
       .where('account_id', '=', account)
       .where('answered_at', 'is', null)
+      .returning('id')
       .execute();
+    if (!closed.some(({ id }) => id === request)) throw new ProblemException('not_found');
   }
 }
 

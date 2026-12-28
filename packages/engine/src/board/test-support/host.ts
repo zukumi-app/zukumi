@@ -9,9 +9,15 @@ interface HostEvents {
 
 /** The element around the canvas. */
 export class TestHost extends Emitter<HostEvents> implements WheelHost {
-  readonly clientHeight = 600;
+  /** How often somebody has asked for its height. In a browser that can lay out the page. */
+  measured = 0;
 
   constructor() {
     super({ wheel: [], gesturestart: [], gesturechange: [] });
+  }
+
+  get clientHeight(): number {
+    this.measured += 1;
+    return 600;
   }
 }

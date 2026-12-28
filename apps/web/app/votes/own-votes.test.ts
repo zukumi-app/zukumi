@@ -1,6 +1,6 @@
 import type { OwnVotes } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
-import { votesFor, withVote } from './own-votes';
+import { refusalsFor, votesFor, withVote } from './own-votes';
 
 const rules = { perObject: 2 };
 
@@ -49,6 +49,32 @@ it.each([
   'WRK-07 AK1: with %s should say why nothing changes',
   (_case, before, change, expected) => {
     expect(withVote(before, 'note', change, rules)).toBe(expected);
+  },
+);
+
+it.each([
+  [
+    'every vote of the person',
+    own({ choices: [{ object: 'a', votes: 2 }], left: 0 }),
+    'none_left',
+    'none_given',
+  ],
+  [
+    'the most votes for the note',
+    own({ choices: [{ object: 'note', votes: 2 }], left: 1 }),
+    'object_full',
+    null,
+  ],
+  [
+    'some votes for the note',
+    own({ choices: [{ object: 'note', votes: 1 }], left: 2 }),
+    null,
+    null,
+  ],
+] as const)(
+  'WRK-07 AK1: with %s given should know beforehand what is not possible',
+  (_case, before, give, take) => {
+    expect(refusalsFor(before, 'note', rules)).toEqual({ give, take });
   },
 );
 

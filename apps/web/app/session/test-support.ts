@@ -4,6 +4,7 @@ import {
   type Me,
   type PersonRef,
   type Preferences,
+  type Team,
   type Template,
 } from '@zukumi/model/service';
 import { shallowRef } from 'vue';
@@ -64,6 +65,10 @@ export function templateOf(change: Partial<Template> = {}): Template {
     objects: [],
     ...change,
   };
+}
+
+export function teamOf(change: Partial<Team> = {}): Team {
+  return { id: 'club', name: 'Club', color: 'berry', sign: 'leaf', role: 'member', ...change };
 }
 
 /** Somebody of whom a test only needs the number and what it names. */

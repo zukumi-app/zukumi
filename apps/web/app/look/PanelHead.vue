@@ -7,6 +7,11 @@ const emit = defineEmits<{ close: [] }>();
 const text = useText();
 const heading = useTemplateRef<HTMLElement>('heading');
 
+/** In a low window the panel can stand below what is shown. */
+onMounted(() => {
+  heading.value?.closest('[data-area="panel"]')?.scrollIntoView({ block: 'nearest' });
+});
+
 defineExpose({
   focusTitle: () => {
     heading.value?.focus();

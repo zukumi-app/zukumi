@@ -150,6 +150,11 @@ export class Documents implements OnApplicationBootstrap {
     return copy.existing(ids);
   }
 
+  /** About how many objects there are. Changes of the last moment can be missing. */
+  async sizeOf(board: Id): Promise<number> {
+    return (await this.copyOf(board)).size;
+  }
+
   /** A change by the server itself. */
   async change<T>(board: Id, decide: Decide<T>): Promise<T> {
     const copy = await this.copyOf(board);

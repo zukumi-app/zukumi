@@ -74,6 +74,7 @@ it('VWC-05 AK1: with ended sessions at the start should delete them and log numb
       boards: 0,
       unused_boards: 0,
       objects: 0,
+      left_traces: 0,
       sessions: 1,
       share_links: 0,
       guest_sessions: 0,

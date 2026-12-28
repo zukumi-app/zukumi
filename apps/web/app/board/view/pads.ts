@@ -5,6 +5,7 @@ import { closedPads, padBadges } from '~/notes/pads';
 import { currentMe } from '~/session/session';
 import type { Badge } from '@zukumi/engine';
 import type { BoardCore } from './core';
+import type { Now } from './types';
 
 export interface BoardPadsPart {
   readonly ownId: ComputedRef<string>;
@@ -48,10 +49,6 @@ export function useBoardPads(core: BoardCore): BoardPadsPart {
 
 export interface BoardCommandsPart {
   readonly commandContext: ComputedRef<CommandContext>;
-}
-
-interface Now<Value> {
-  readonly value: Value;
 }
 
 interface CommandSurroundings {

@@ -3,6 +3,7 @@ import type { LinkRight, Notification } from '@zukumi/model/service';
 import { computed, shallowRef, type ComputedRef, type Ref } from 'vue';
 import { failureCode } from '../api/request';
 import { answerRequest } from '../access/routes';
+import { rememberPerson } from '../session/same-person';
 import * as routes from './routes';
 import { setUnread } from './unread';
 
@@ -37,9 +38,18 @@ function withoutRequest(items: readonly Notification[], answered: Id): readonly 
   });
 }
 
+/** A late answer says nothing about whoever is here by then. */
+function counterOfPerson(): (unread: number) => void {
+  const isSamePerson = rememberPerson();
+  return (unread) => {
+    if (isSamePerson()) setUnread(unread);
+  };
+}
+
 export function useNotifications(): Notifications {
   const items = shallowRef<readonly Notification[] | null>(null);
   const next = shallowRef<string | null>(null);
+  const count = counterOfPerson();
 
   function show(ids: ReadonlySet<Id>, isRead: boolean): void {
     items.value = (items.value ?? []).map((item) =>
@@ -51,7 +61,7 @@ export function useNotifications(): Notifications {
   async function read(ids: ReadonlySet<Id>, save: () => Promise<number>): Promise<void> {
     show(ids, true);
     try {
-      setUnread(await save());
+      count(await save());
     } catch (error) {
       show(ids, false);
       throw error;
@@ -71,7 +81,7 @@ export function useNotifications(): Notifications {
       const known = new Set(items.value?.map(({ id }) => id));
       items.value = [...(items.value ?? []), ...page.items.filter(({ id }) => !known.has(id))];
       next.value = page.next;
-      setUnread(page.unread);
+      count(page.unread);
     },
     markAsRead,
     answer: async ({ id, request }, right) => {

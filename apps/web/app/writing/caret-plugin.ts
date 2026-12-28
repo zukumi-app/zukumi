@@ -1,5 +1,5 @@
 import { Plugin, TextSelection } from 'prosemirror-state';
-import { selectionIn, type CaretEditor, type EditorPage } from './shared-text-plugin';
+import { caretEditorOf, selectionIn, type CaretEditor } from './shared-text-plugin';
 import { caretStep } from './writing-keys';
 
 /** Tells about a new selection. */
@@ -13,23 +13,20 @@ type ChangeListening = (
   options: { readonly capture: true },
 ) => void;
 
-interface FollowedEditor<Part> extends CaretEditor<Part> {
-  readonly dom: EditorPage<Part> & {
-    readonly ownerDocument: { readonly defaultView: SelectionPage | null };
-  };
-}
-
-interface CaretFollowing<Part> {
-  readonly pressed: (view: CaretEditor<Part>, event: Parameters<typeof caretStep>[0]) => void;
+interface CaretFollowing {
+  readonly pressed: (view: CaretEditor, event: Parameters<typeof caretStep>[0]) => void;
   readonly focused: () => void;
-  readonly follow: (view: FollowedEditor<Part>) => { readonly destroy: () => void };
+  readonly follow: (
+    view: CaretEditor,
+    page: SelectionPage | null,
+  ) => { readonly destroy: () => void };
 }
 
 /** What the plugin does with the keys and the caret of an editor. */
-export function followCaret<Part>(): CaretFollowing<Part> {
+export function followCaret(): CaretFollowing {
   let isMovedByKey = false;
 
-  function takeOver(view: CaretEditor<Part>): void {
+  function takeOver(view: CaretEditor): void {
     if (!isMovedByKey) return;
     isMovedByKey = false;
     const { tr, doc, selection } = view.state;
@@ -49,8 +46,7 @@ export function followCaret<Part>(): CaretFollowing<Part> {
       // What the browser does with the caret now comes from no key.
       isMovedByKey = false;
     },
-    follow: (view) => {
-      const page = view.dom.ownerDocument.defaultView;
+    follow: (view, page) => {
       const onChange = (): void => {
         takeOver(view);
       };
@@ -70,12 +66,12 @@ export function followCaret<Part>(): CaretFollowing<Part> {
  * would take that for a slip of the browser and put the caret back.
  */
 export function caretPlugin(): Plugin {
-  const { pressed, focused, follow } = followCaret<Node>();
+  const { pressed, focused, follow } = followCaret();
   return new Plugin({
     props: {
       handleDOMEvents: {
         keydown(view, event) {
-          pressed(view, event);
+          pressed(caretEditorOf(view), event);
           return false;
         },
         focus() {
@@ -84,6 +80,6 @@ export function caretPlugin(): Plugin {
         },
       },
     },
-    view: follow,
+    view: (view) => follow(caretEditorOf(view), view.dom.ownerDocument.defaultView),
   });
 }

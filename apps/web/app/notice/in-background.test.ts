@@ -2,14 +2,17 @@ import { beforeEach, expect, it, vi, type Mock } from 'vitest';
 import { ApiError } from '../api/request';
 import { runInBackground, sayWhile, type BackgroundJob } from './in-background';
 import { dismissNotice, dismissNotices, notices } from './notices';
+import { signedIn, somebody } from '../session/test-support';
 
-const me = vi.hoisted((): { value: { person: { id: string } } | null } => ({ value: null }));
-vi.mock('../session/session', () => ({ currentMe: me }));
+vi.mock(import('../session/session'), async () => {
+  const { signedIn: currentMe } = await import('~/session/test-support');
+  return { currentMe };
+});
 
 const texts = (): string[] => notices.value.map(({ text }) => text);
 
 function signIn(id: string): void {
-  me.value = { person: { id } };
+  signedIn.value = somebody(id);
 }
 
 /** Like the button at the notice, which goes with it. */
@@ -163,7 +166,7 @@ it('ZUG-03 AK1: with "Try again" pressed after somebody else has signed in shoul
 it('ZUG-03 AK1: with work still going on after the person has signed out should not name it', async () => {
   const running = job();
   void runInBackground(running.wanted);
-  me.value = null;
+  signedIn.value = null;
 
   await vi.advanceTimersByTimeAsync(1_000);
 

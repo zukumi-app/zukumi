@@ -29,6 +29,7 @@ export class Deadlines implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly beingClaimed = new Set<DueTask>();
   private readonly running = new Set<Promise<void>>();
   private timer: NodeJS.Timeout | undefined;
+  private isEnding = false;
 
   private readonly clock: Clock;
 
@@ -50,6 +51,7 @@ export class Deadlines implements OnApplicationBootstrap, OnModuleDestroy {
   /** Runs before the boards are finished, because a task may still change them. */
   async onModuleDestroy(): Promise<void> {
     clearInterval(this.timer);
+    this.isEnding = true;
     while (this.running.size > 0) await Promise.all(this.running);
   }
 
@@ -61,7 +63,7 @@ export class Deadlines implements OnApplicationBootstrap, OnModuleDestroy {
       let work = await task.claim(this.clock.now());
       while (work !== null) {
         this.track(this.run(task, work));
-        work = await task.claim(this.clock.now());
+        work = this.isEnding ? null : await task.claim(this.clock.now());
       }
     } catch (error) {
       this.logger.warn('looking for due tasks failed', {

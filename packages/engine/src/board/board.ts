@@ -332,9 +332,9 @@ export class Board implements Engine, Surroundings {
     const { scene, viewport } = this.#parts;
     let overview: Overview | null = null;
     let isStopped = false;
-    void loadMinimap().then(({ Overview }) => {
+    void loadMinimap().then(({ Overview, surfaceOf }) => {
       if (isStopped) return;
-      overview = new Overview(canvas, { scene, viewport }, this.#parts, (center) => {
+      overview = new Overview(surfaceOf(canvas), { scene, viewport }, this.#parts, (center) => {
         this.camera.jumpTo({ ...viewport.camera.view, center });
       });
       this.#picture.overview?.destroy();

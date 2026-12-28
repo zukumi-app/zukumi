@@ -5,7 +5,7 @@ import { announce } from '~/announce/announcer';
 import { failureCode } from '~/api/request';
 import { showNotice } from '~/notice/notices';
 import { useWorkshopProblemText } from '~/workshop/use-attempt';
-import { votesFor, type Refusal } from './own-votes';
+import { refusalsFor, votesFor, type Refusal, type Refusals } from './own-votes';
 import type { Voting } from './use-voting';
 
 export interface BallotOptions {
@@ -20,6 +20,8 @@ export interface BallotOptions {
 
 export interface Ballot {
   canGetVotes: (id: Id) => boolean;
+  /** What the person cannot do with the votes for an object, by default the one with the buttons. */
+  refusals: (object?: Id | null) => Refusals;
   /** Votes people see at the objects. */
   readonly counts: Readonly<Ref<ReadonlyMap<Id, number>>>;
   /** Where the buttons belong, `null` while they would be in the way. */
@@ -40,6 +42,10 @@ export function useBallot(options: BallotOptions): Ballot {
   const canGetVotes = (id: Id): boolean =>
     own.value !== null && isVotable({ get }, id, vote.value?.frame ?? null);
   const { target, bounds } = useTarget(options, canGetVotes);
+  const refusals: Ballot['refusals'] = (object = target.value) =>
+    own.value === null || vote.value === null || object === null
+      ? { give: null, take: null }
+      : refusalsFor(own.value, object, vote.value);
   const { badges, counts, describe } = useBadges(options);
   const giveTo = useGiving(voting);
 
@@ -49,6 +55,7 @@ export function useBallot(options: BallotOptions): Ballot {
 
   return {
     canGetVotes,
+    refusals,
     counts,
     bounds,
     given: computed(() =>
@@ -129,7 +136,8 @@ function useGiving({
 
   function tell(refusal: Refusal | null, change: 1 | -1, asked: Id | undefined): void {
     if (refusal !== null) {
-      showNotice({ text: text(`vote.refused.${refusal}`) });
+      // Only keys get here, and the button shows the reason as well.
+      announce(text(`vote.refused.${refusal}`));
       return;
     }
     const now = vote.value;

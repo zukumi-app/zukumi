@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { helpArea, laterAreas, startAreas } from '../i18n/areas.ts';
 import { languages, sourceLanguage } from '../i18n/languages.ts';
@@ -52,9 +52,19 @@ export function pseudoTexts(source: Texts): Texts {
   );
 }
 
+/** `null` if there is no such file yet. */
+function contentOf(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
 /** Leaves alone what is the same, so that nothing is built again for it. */
 function writeChanged(path: string, content: string): void {
-  if (existsSync(path) && readFileSync(path, 'utf8') === content) return;
+  if (contentOf(path) === content) return;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, content);
 }

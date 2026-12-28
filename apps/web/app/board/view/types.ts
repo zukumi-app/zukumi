@@ -25,6 +25,11 @@ import type {
 import type { EmitFn, ShortEmitsToObject } from 'vue';
 import type { DeskListener } from '../desk';
 
+/** The part of a ref that whoever only reads needs. */
+export interface Now<Value> {
+  readonly value: Value;
+}
+
 /** What the page tells the board. */
 export interface BoardProps {
   board: BoardDetails;
@@ -69,8 +74,6 @@ export type BoardInput = {
 
 /** What the board tells the page. */
 export interface BoardEvents {
-  /** From now on people can be put in charge on this board. */
-  allowAssigning: [];
   /** The person has moved the view away from the slide. */
   strayed: [];
   turn: [step: 1 | -1];

@@ -246,3 +246,19 @@ it('ZUS-05 AK2: with the right to edit lost before the last characters were sent
     'Lend a ladder',
   ]);
 });
+
+it('OBJ-01 AK6: with text pasted before the field was there should not take it for typed signs', () => {
+  open(createNote());
+  const text = '- Milk\n\nTomorrow';
+
+  desk.adopt({
+    ...{ text, anchor: text.length, head: text.length, isPasted: true },
+    held: [{ type: 'text', text: '- Bread', isPasted: true }],
+  });
+
+  expect(typedIn).not.toHaveBeenCalled();
+  expect(written.mock.calls).toEqual([
+    [text, { anchor: text.length, head: text.length }],
+    ['- Bread', { anchor: 7, head: 7 }],
+  ]);
+});

@@ -149,10 +149,16 @@ it('with an unreadable password file should name the key and not the path', () =
 });
 
 it.each([
-  ['local', { hasDemoContent: true, hasDemoLinks: true, hasDemoAreas: true }],
-  ['test', { hasDemoContent: true, hasDemoLinks: false, hasDemoAreas: false }],
-  ['production', { hasDemoContent: false, hasDemoLinks: false, hasDemoAreas: false }],
-  [undefined, { hasDemoContent: false, hasDemoLinks: false, hasDemoAreas: false }],
+  ['local', { hasDemoContent: true, hasDemoLinks: true, hasDemoAreas: true, hasTestPeople: false }],
+  ['test', { hasDemoContent: true, hasDemoLinks: false, hasDemoAreas: false, hasTestPeople: true }],
+  [
+    'production',
+    { hasDemoContent: false, hasDemoLinks: false, hasDemoAreas: false, hasTestPeople: false },
+  ],
+  [
+    undefined,
+    { hasDemoContent: false, hasDemoLinks: false, hasDemoAreas: false, hasTestPeople: false },
+  ],
 ])('BRD-07 AK1: with the environment %s should decide about demo content', (name, expected) => {
   const configuration = readSetupConfiguration({ ...local, ZUKUMI_ENV: name });
 

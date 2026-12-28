@@ -10,15 +10,7 @@ import {
 } from '@zukumi/model';
 import { isSameLine, routeConnector } from '../connectors/route.ts';
 import { courseOf } from '../connectors/way.ts';
-import {
-  boundsOf,
-  contains,
-  grow,
-  intersects,
-  type Size,
-  union,
-  untransformed,
-} from '../geometry.ts';
+import { boundsOf, contains, intersects, type Size, union, untransformed } from '../geometry.ts';
 import type { DrawGroup, LaidOutText } from '../kinds/draw-item.ts';
 import { captionsOn, type PlacedCaption } from '../kinds/connector.ts';
 import { viewOf } from '../kinds/index.ts';
@@ -33,6 +25,12 @@ import type { CheckOfField } from './texts.ts';
  * and texts are laid out only where someone looks.
  */
 export class Scene extends SceneObjects {
+  /** Every movement of a pointer asks several times what lies at the same point. */
+  #lastFound: {
+    readonly causes: readonly number[];
+    readonly entry: SceneObject | null;
+  } | null = null;
+
   /** Whether the person may change protected objects. */
   setMayProtect(mayProtect: boolean): void {
     if (this.protection.setMayProtect(mayProtect)) this.revision += 1;
@@ -172,8 +170,14 @@ export class Scene extends SceneObjects {
 
   /** The top note of a closed stack stands for the stack. */
   objectAt(point: Point, tolerance: number): SceneObject | null {
+    this.catchUp();
+    const causes = [this.revision, point.x, point.y, tolerance];
+    const last = this.#lastFound;
+    if (last?.causes.every((cause, index) => cause === causes[index]) === true) return last.entry;
     const found = this.layers.findLast((entry) => this.#hit(entry, point, tolerance) !== null);
-    return found === undefined ? null : (this.closedStackOf(found.object) ?? found);
+    const entry = found === undefined ? null : (this.closedStackOf(found.object) ?? found);
+    this.#lastFound = { causes, entry };
+    return entry;
   }
 
   /** The topmost object of these kinds around a point, no matter what lies on it or in it. */
@@ -203,7 +207,7 @@ export class Scene extends SceneObjects {
 
   #hit(entry: SceneObject, point: Point, tolerance: number): HitPart | null {
     const { object, extent, box, matrix, way } = entry;
-    if (!contains(grow(extent, tolerance), point)) return null;
+    if (!contains(extent, point, tolerance)) return null;
     const own = untransformed(matrix, point);
     const placement = this.texts.placementOf(object, box, way, entry.texts);
     return viewOf(object).hit(object, own, tolerance, placement);
