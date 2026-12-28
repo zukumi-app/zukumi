@@ -15,6 +15,7 @@ it.each([
   ['apps/web/app/a.ts', "import { x } from '@zukumi/server';"],
   ['apps/server/src/a.ts', "import { x } from '@zukumi/model/testing';"],
   ['apps/web/app/a.vue', '<script setup lang="ts">\nimport { Pool } from "pg";\n</script>'],
+  ['apps/web/app/a.vue', '<script setup lang="ts">\nimport { Pool } from "pg";\n</script >'],
 ])('with a forbidden import in %s should report it: %s', (path, source) => {
   expect(findForbiddenImports(path, source)).toHaveLength(1);
 });
