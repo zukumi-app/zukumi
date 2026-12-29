@@ -1,9 +1,11 @@
-import { createHash, createHmac } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import type { Id } from '@zukumi/model';
+import { readingMs } from '@zukumi/model/service';
 import { sql } from 'kysely';
-import { afterEach, beforeEach, expect, it } from 'vitest';
-import { transaction } from '../test/support/changes.ts';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { newNote, transaction } from '../test/support/changes.ts';
 import { LiveConnection } from '../test/support/live.ts';
+import { hiddenNote, startRound } from '../test/support/rounds.ts';
 import { accountOf, signIn } from '../test/support/server.ts';
 import { Scene, writingPerson } from './support/scene.ts';
 import { beginLog, everythingStored, formsOf, logSince } from './support/storage.ts';
@@ -20,6 +22,11 @@ beforeEach(async () => {
 afterEach(async () => {
   await scene.close();
 });
+
+async function databaseTime(): Promise<number> {
+  const { rows } = await sql<{ now: Date }>`select now()`.execute(scene.database);
+  return rows[0]?.now.getTime() ?? 0;
+}
 
 async function writeNote(): Promise<Id> {
   const writer = await scene.startRound({ names: 'anonymous', others: 'count', where: 'board' });
@@ -93,13 +100,9 @@ it('WRK-05 AK2, AK3: with the round revealed should keep neither the old id nor 
 
 it('OBJ-15 AK3: with a note changed and converted by whoever wrote it, after Incognito, should not store who that was', async () => {
   await writeNote();
-  const shownAt = await scene.reveal();
-  await new Promise((resolve) => {
-    setTimeout(resolve, shownAt - Date.now() + 100);
-  });
+  await scene.reveal();
+  await scene.untilIncognitoEnds();
   const note = await scene.revealedNote();
-  const off = `/api/boards/${scene.board}/rounds/${scene.round}/off`;
-  const { status } = await scene.owner.request('POST', off);
   const writing = await LiveConnection.join(
     await signIn(scene.owner.url, writingPerson),
     scene.board,
@@ -120,10 +123,79 @@ it('OBJ-15 AK3: with a note changed and converted by whoever wrote it, after Inc
   const rows = (await everythingStored(scene.database)).filter(({ text: row }) =>
     row.includes(note),
   );
-  expect([status < 300, results.map((result) => result.status)]).toEqual([
-    true,
-    ['accepted', 'accepted', 'accepted'],
-  ]);
+  expect(results.map((result) => result.status)).toEqual(['accepted', 'accepted', 'accepted']);
   expect(rows.map(({ table }) => table)).toContain('object_info');
+  expect(rows.filter(({ text: row }) => row.includes(person))).toEqual([]);
+});
+
+it('WRK-04 AK15, OBJ-15 AK3: with a note from the time after the reveal arriving after Incognito should not store who has made it', async () => {
+  await writeNote();
+  await scene.reveal();
+  await scene.untilIncognitoEnds();
+  const note = randomUUID();
+  const writing = await LiveConnection.join(
+    await signIn(scene.owner.url, writingPerson),
+    scene.board,
+  );
+  const made = transaction(newNote(note));
+  const moved = transaction({ op: 'set', object: note, props: { x: 300 } });
+
+  writing.send({
+    type: 'transactions',
+    transactions: [{ ...made, unnamedBy: scene.round }, moved],
+  });
+
+  const { results } = await writing.next('results', (message) => message.results.length === 2);
+  writing.socket.terminate();
+  await writing.closed;
+  const rows = (await everythingStored(scene.database)).filter(({ text: row }) =>
+    row.includes(note),
+  );
+  expect(results.map((result) => result.status)).toEqual(['accepted', 'accepted']);
+  expect(rows.map(({ table }) => table)).toContain('object_info');
+  expect(rows.filter(({ text: row }) => row.includes(person))).toEqual([]);
+});
+
+it('WRK-04 AK17, OBJ-15 AK3: with a note made shortly before the next round begins should not store who has made it', async () => {
+  await writeNote();
+  const shownAt = await scene.reveal();
+  await vi.waitUntil(async () => (await databaseTime()) > shownAt, 10_000);
+  await startRound(scene.owner, scene.board, { names: 'anonymous' });
+  await vi.waitUntil(async () => (await databaseTime()) > shownAt + readingMs, 10_000);
+  const note = randomUUID();
+  const writing = await LiveConnection.join(
+    await signIn(scene.owner.url, writingPerson),
+    scene.board,
+  );
+
+  writing.send({ type: 'transactions', transactions: [transaction(newNote(note))] });
+
+  const { results } = await writing.next('results');
+  writing.socket.terminate();
+  await writing.closed;
+  const rows = (await everythingStored(scene.database)).filter(({ text: row }) =>
+    row.includes(note),
+  );
+  expect(results.map((result) => result.status)).toEqual(['accepted']);
+  expect(rows.map(({ table }) => table)).toContain('board_entry');
+  expect(rows.filter(({ text: row }) => row.includes(person))).toEqual([]);
+});
+
+it('WRK-05 AK2, WRK-06 AK4: with a hidden note arriving after Incognito should not store who has written it', async () => {
+  await writeNote();
+  await scene.reveal();
+  await scene.untilIncognitoEnds();
+  const { id, place: at, look, content } = hiddenNote(scene.round);
+  const client = await signIn(scene.owner.url, writingPerson);
+
+  const { status } = await client.request(
+    'POST',
+    `/api/boards/${scene.board}/rounds/${scene.round}/late`,
+    { body: { id, place: at, look, content } },
+  );
+
+  const rows = (await everythingStored(scene.database)).filter(({ text: row }) => row.includes(id));
+  expect(status).toBe(204);
+  expect(rows.map(({ table }) => table)).toContain('board_entry');
   expect(rows.filter(({ text: row }) => row.includes(person))).toEqual([]);
 });

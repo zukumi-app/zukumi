@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { idSchema, limits, type Id } from '@zukumi/model';
-import type { Page, TrashedBoard } from '@zukumi/model/service';
+import type { BoardErase, Page, TrashedBoard } from '@zukumi/model/service';
 import { z } from 'zod';
 import { BoardAccess } from '../access/board-access.ts';
 import { AuditLog } from '../audit/audit-log.ts';
@@ -114,8 +114,8 @@ export class Trash {
     );
   }
 
-  /** Orders the deletion, once for each board. The name makes sure that it is the right one. */
-  async erase(board: Id, account: Id, name: string): Promise<void> {
+  /** Orders the deletion, once for each board. Refuses if it is not in the trash as confirmed. */
+  async erase(board: Id, account: Id, { name, trashedAt }: BoardErase): Promise<void> {
     await this.access.change(
       board,
       account,
@@ -123,9 +123,12 @@ export class Trash {
       async (transaction) => {
         const stored = await transaction
           .selectFrom('board')
-          .select('name')
+          .select(['name', 'trashed_at'])
           .where('id', '=', board)
           .executeTakeFirstOrThrow();
+        if (stored.trashed_at?.getTime() !== Date.parse(trashedAt ?? '')) {
+          throw new ProblemException('version_mismatch');
+        }
         if (stored.name !== name) throw new ProblemException('invalid_request');
         if (await isErasing(transaction, board)) return;
         await transaction

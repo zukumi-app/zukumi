@@ -1,5 +1,5 @@
 import type { ObjectTemplate } from '@zukumi/engine';
-import { kinds, shapeStartSize, without } from '@zukumi/model';
+import { kinds, without } from '@zukumi/model';
 import type { Preferences } from '@zukumi/model/service';
 
 export type ToolDefaults = Preferences['toolDefaults'];
@@ -50,6 +50,5 @@ export function templatesFrom(defaults: ToolDefaults): Templates {
 }
 
 export function shapeTemplate(shape: ToolDefaults['shape']): ObjectTemplate<'shape'> {
-  const size = shapeStartSize(shape.variant);
-  return { kind: 'shape', props: { ...kinds.shape.defaults(), ...size, ...shape } };
+  return { kind: 'shape', props: { ...kinds.shape.defaults(), ...shape } };
 }

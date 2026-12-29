@@ -34,6 +34,8 @@ export interface RequestOptions {
 }
 
 const timeoutMs = 15_000;
+/** Even a large board on a slow line is there by then. */
+const longestMs = 5 * 60_000;
 
 interface Sender {
   readonly person: { readonly id: Id };
@@ -66,6 +68,41 @@ export async function requestFile(path: string, signal: AbortSignal): Promise<Bl
   return response.blob().catch((error: unknown) => {
     throw withoutAnswer(error);
   });
+}
+
+/**
+ * Loads a large answer. It may take as long as it keeps arriving, but not for ever, and ends as soon
+ * as nobody waits for it any more.
+ */
+export async function requestLarge<T>(
+  schema: z.ZodType<T>,
+  path: string,
+  left: AbortSignal,
+): Promise<T> {
+  const silence = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waitForMore = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      silence.abort(new DOMException('Nothing arrives any more', 'TimeoutError'));
+    }, timeoutMs);
+  };
+  const signal = AbortSignal.any([silence.signal, AbortSignal.timeout(longestMs), left]);
+  waitForMore();
+  try {
+    const response = await send(path, { signal });
+    const watched = new TransformStream<BufferSource, BufferSource>({
+      transform: (part, controller) => {
+        waitForMore();
+        controller.enqueue(part);
+      },
+    });
+    return await checked(schema, new Response(response.body?.pipeThrough(watched), response));
+  } catch (error) {
+    throw signal.aborted ? withoutAnswer(signal.reason) : error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Sends a request whose answer has no content. */

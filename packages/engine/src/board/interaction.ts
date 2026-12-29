@@ -94,6 +94,11 @@ export class Interaction {
     return this.#acting.hovered;
   }
 
+  /** The pad under the pointer, if a drag would take a note off it. */
+  get padBelow(): Id | null {
+    return this.#pointing.padBelow;
+  }
+
   /** CSS pixels, null if the pointer is somewhere else. */
   get hoverPoint(): Point | null {
     return this.#acting.hoverPoint;
@@ -129,6 +134,22 @@ export class Interaction {
 
   get chosenCaption(): string | null {
     return this.#acting.chosenCaption;
+  }
+
+  get chosenLine(): Acting['chosenLine'] {
+    return this.#acting.chosenLine;
+  }
+
+  /** Without the selected one, which shows its grips anyway. */
+  get tableBelow(): Id | null {
+    const { tableBelow, selection } = this.#acting;
+    const showsGrips = tableBelow !== null && selection.has(tableBelow);
+    return showsGrips || this.isActive ? null : tableBelow;
+  }
+
+  /** The line of a table that a press would drag, or that is being dragged. */
+  get lineBelow(): Acting['lineBelow'] {
+    return this.#acting.lineBelow;
   }
 
   get docking(): { readonly object: Id; readonly at: Point | null } | null {
@@ -314,12 +335,19 @@ export class Interaction {
 
   #prepareFor({ device, button }: PointerInput): void {
     const acting = this.#acting;
+    this.#stay();
     acting.selection.isFocusShown = false;
     if (device === 'pen') acting.penInUse = true;
     acting.stopWriting();
     // Moving the view is still possible while somebody chooses.
     if (button === 0) this.#plans.giveUp();
     acting.chosenPart = null;
+  }
+
+  /** A press means what is below it right now. A slide still comes into sight afterwards. */
+  #stay(): void {
+    const { board, viewport } = this.#acting;
+    if ((board.settings.slide ?? null) === null) viewport.camera.halt();
   }
 
   #perform(effects: readonly Effect[]): void {

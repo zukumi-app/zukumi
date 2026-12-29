@@ -22,7 +22,7 @@ RUN pnpm fetch
 COPY . .
 RUN pnpm install --frozen-lockfile --offline
 RUN pnpm --recursive build
-RUN mkdir /media-data /web-files
+RUN mkdir /media-data /web-files /picture-socket /backup-exchange /status
 
 # Leads what browser tests have run back to the source. No part of the delivered image. Built in the
 # same place, because the build puts its path into the scripts.
@@ -51,5 +51,8 @@ COPY --from=build /app/apps/web/.output/public apps/web/.output/public
 # A new volume takes over the owner of its directory.
 COPY --from=build --chown=nonroot:nonroot /media-data /media-data
 COPY --from=build --chown=nonroot:nonroot /web-files /web-files
+COPY --from=build --chown=nonroot:nonroot /picture-socket /picture-socket
+COPY --from=build --chown=nonroot:nonroot /backup-exchange /backup-exchange
+COPY --from=build --chown=nonroot:nonroot /status /status
 EXPOSE 3000
 CMD ["apps/server/dist/main.js"]

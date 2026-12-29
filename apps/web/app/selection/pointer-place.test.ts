@@ -27,10 +27,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const moved = { center: { x: 1000, y: 0 }, zoom: 2 };
+
 function open(isThere = true) {
   const engine = new FakeEngine({ onIntent: vi.fn<() => void>(), onState: vi.fn<() => void>() });
   const state = shallowRef<EngineState | null>(
-    isThere ? { ...engine.state, view: { center: { x: 1000, y: 0 }, zoom: 2 } } : null,
+    isThere ? { ...engine.state, view: moved, goal: moved } : null,
   );
   return mountSetup(() => usePointerPlace(shallowRef(canvas), state));
 }

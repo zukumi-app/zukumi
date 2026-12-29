@@ -14,6 +14,7 @@ export type {
   GestureName,
   GridSession,
   Intent,
+  LineName,
   ObjectTemplate,
   Pin,
   RoomSession,
@@ -27,4 +28,10 @@ export type { TableGrid } from './kinds/table.ts';
 export type { Figure } from './kinds/kind-view.ts';
 export { loadLaterParts, needsLaterParts } from './later/index.ts';
 export { loadMinimap } from './minimap/load.ts';
-export { loadHyphenate, type Hyphenate, type PictureSlot, type TextLine } from './text/index.ts';
+export {
+  hasRightToLeft,
+  loadHyphenate,
+  type Hyphenate,
+  type PictureSlot,
+  type TextLine,
+} from './text/index.ts';

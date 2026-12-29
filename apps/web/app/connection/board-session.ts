@@ -14,7 +14,7 @@ import {
   type QueuedTransaction,
   type Right,
 } from '@zukumi/model';
-import type { BoardView } from '@zukumi/model/service';
+import type { BoardView, Incognito } from '@zukumi/model/service';
 import { untilLoaded } from '../loading/retry';
 import type { StoredHiddenNote } from '../rounds/hidden-storage';
 import type * as hidingModule from '../rounds/hidden-writing';
@@ -85,7 +85,7 @@ export class BoardSession {
       send: (presence) => {
         this.#connection.send({ type: 'presence', presence });
       },
-      isHidden: (note) => this.isHidden(note),
+      isKeptBack: (object) => this.isHidden(object) || this.#changes.isUnnamed(object),
     });
     this.#lateNotes = new LateNotes({
       view: this.view,
@@ -229,11 +229,12 @@ export class BoardSession {
   }
 
   /**
-   * While quiet, nobody learns where the person works. Afterwards only what the person does anew is
+   * During it, nobody learns where the person works. Afterwards only what the person does anew is
    * told, because everything else has come from this time.
    */
-  setQuiet(isQuiet: boolean): void {
-    this.#presence.setQuiet(isQuiet);
+  setIncognito(mode: Pick<Incognito, 'unnamedBy'> | null): void {
+    this.#presence.setQuiet(mode !== null);
+    this.#changes.setUnnamedBy(mode?.unnamedBy ?? null);
   }
 
   showPresence(change: Partial<Presence>): void {
@@ -326,7 +327,7 @@ export class BoardSession {
 
   #createStatus(right: Right): SessionStatus {
     const ports = {
-      pending: () => this.#client.pending,
+      client: this.#client,
       hidden: () => this.#hidden,
       isLive: () => this.#connection.state.type === 'live',
       changed: (state: SessionState) => {
@@ -354,6 +355,7 @@ export class BoardSession {
       steps: this.#steps,
       keeping: this.#keeping,
       status: this.#status,
+      presence: this.#presence,
       events: this.#events,
       clock: this.#ports.clock,
       newId: () => this.#ports.newId(),
@@ -386,16 +388,9 @@ export class BoardSession {
       people: this.#people,
       hiding: () => this.#hiding,
       isHidden: (note) => this.isHidden(note),
-      take: (outcome, goesOnHidden) => {
-        this.#changes.take(outcome, goesOnHidden);
-      },
+      changes: this.#changes,
+      leftWork: this.#leftWork,
       keeping: this.#keeping,
-      submit: (operations, texts) => {
-        this.#changes.submit(operations, texts);
-      },
-      send: () => {
-        this.#changes.send();
-      },
       reload: () => {
         void this.#reload();
       },
@@ -448,8 +443,8 @@ export class BoardSession {
     const old = this.#leftWork.setAside(waiting, document.epoch);
     const recent = waiting.filter(({ transaction }) => !old.has(transaction.id));
     const outcome = this.#client.load(document, recent);
-    this.#events.loaded(this.view);
-    this.#changes.take(outcome);
+    this.#events.loaded(this.view, outcome.changed);
+    this.#changes.take({ ...outcome, changed: new Set() });
   }
 
   /** The board can stay open for longer than the server recognises a change. */

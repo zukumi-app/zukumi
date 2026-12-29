@@ -20,6 +20,7 @@ import type { BoardCopy } from '../document/board-copy.ts';
 import type { BoardNumbers, Documents } from '../document/documents.ts';
 import type { Metrics } from '../metrics/metrics.ts';
 import { encode, type Connection } from './connection.ts';
+import { NamelessNotes } from './nameless-notes.ts';
 import type { CreateRoomExtension, RoomExtension } from './room-extension.ts';
 import { RoomPresence, withoutEditing } from './room-presence.ts';
 
@@ -32,6 +33,8 @@ export interface RoomContext {
   readonly metrics: Metrics;
   readonly presentPeople: PresentPeople;
   readonly extensions: readonly CreateRoomExtension[];
+  /** Those of the objects that have come with a template. */
+  thoseFromTemplates: (board: Id, objects: readonly Id[]) => Promise<ReadonlySet<Id>>;
   /** Ends those of them whose session is over. */
   endInvalidSessions: (connections: readonly Connection[]) => Promise<void>;
   /** Runs something nobody waits for. A failure is noted, the regular comparison repairs it. */
@@ -45,6 +48,7 @@ export class Room {
   /** Loaded before the first connection becomes live. */
   private copy: BoardCopy | undefined;
   private readonly presence: RoomPresence;
+  private readonly nameless: NamelessNotes;
   private readonly extensions: readonly RoomExtension[];
   private readonly stopHints: () => void;
   private lastRightsCheck: Promise<void> = Promise.resolve();
@@ -62,6 +66,7 @@ export class Room {
     this.context = context;
 
     const { bus, instance } = context;
+    this.nameless = new NamelessNotes((notes) => context.thoseFromTemplates(board, notes));
     const outlets = {
       broadcast: (message: ServerMessage) => {
         this.broadcast(message);
@@ -72,7 +77,7 @@ export class Room {
     };
     const presence = new RoomPresence(instance, {
       ...outlets,
-      isGone: (object) => this.copy?.isGone(object) ?? false,
+      isKeptBack: (object) => this.isKeptBack(object),
     });
     this.presence = presence;
     this.extensions = context.extensions.map((create) =>
@@ -141,6 +146,7 @@ export class Room {
       people: this.presence.everyone(),
     });
     const copy = await this.load();
+    await this.nameless.learn(copy.known);
     // Browsers tell once where they are, and a room that is still quiet would forget it.
     for (const extension of this.extensions) await extension.ready?.();
     // Nothing may wait in here, otherwise entries could get lost.
@@ -184,13 +190,22 @@ export class Room {
     if (accessVersion !== this.accessVersion || this.hasExpired()) {
       await this.checkRights(accessVersion);
     }
-    if (this.copy !== undefined && seq > this.copy.seq) await this.copy.refresh();
+    if (this.copy !== undefined) {
+      if (seq > this.copy.seq) await this.copy.refresh();
+      await this.nameless.learn(this.copy.known);
+    }
     await Promise.all(this.extensions.map((extension) => extension.compare(numbers)));
   }
 
   beat(): void {
     this.presence.beat();
     this.reportPeople();
+  }
+
+  private isKeptBack(id: Id): boolean {
+    if (this.copy === undefined) return false;
+    const object = this.copy.known.get(id);
+    return this.copy.isGone(id) || (object !== undefined && this.nameless.has(object));
   }
 
   /** Everybody here shares one attempt. After a failure the next one tries again. */
@@ -300,9 +315,10 @@ export class Room {
 
   private reportPeople(): void {
     const { instance, presentPeople } = this.context;
-    const people = this.presence
-      .own()
-      .map(({ account, name, color, label }) => ({ id: account, name, color, label }));
+    const people = this.presence.own().map(({ account, name, color, label, picture }) => ({
+      ...{ id: account, name, color, label },
+      ...(picture !== undefined && { picture }),
+    }));
     presentPeople.report(this.board, instance, people);
   }
 }

@@ -50,9 +50,9 @@ describe('a closed stack on the board', () => {
 
     const gone = intents.flatMap((intent) => (intent.type === 'commit' ? intent.operations : []));
     expect(gone.filter(({ op }) => op === 'delete').map(({ object }) => object)).toEqual([
-      's',
       'top',
       'low',
+      's',
     ]);
   });
 

@@ -2,7 +2,6 @@ import {
   creationOf,
   newObject,
   outerRect,
-  shapeStartSize,
   type BoardObject,
   type CreateOperation,
   type Id,
@@ -68,7 +67,7 @@ function emptied<K extends ObjectKind>(object: ObjectOf<K>): ObjectOf<K> {
   return { ...object, props: { ...object.props, groups: [] }, texts: {} };
 }
 
-const diamond = { variant: 'diamond', ...shapeStartSize('diamond') } as const;
+const diamond = { variant: 'diamond' } as const;
 
 function diamondLike(shape: ObjectOf<'shape'>): ObjectOf<'shape'> {
   const { props, ...others } = emptied(shape);

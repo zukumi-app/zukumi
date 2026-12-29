@@ -30,10 +30,7 @@ describe('taking a board out', () => {
   });
 
   it('with more than a file may hold should say so instead of writing it', async () => {
-    const large = {
-      type: 'image/png',
-      arrayBuffer: () => Promise.resolve(new ArrayBuffer(limits.boardFileBytes)),
-    };
+    const large = new Blob([new Uint8Array(limits.boardFileBytes)], { type: 'image/png' });
 
     expect(await boardFileBlob(board, [photo()], async () => Promise.resolve(large))).toBe(
       'too_large',
@@ -65,9 +62,10 @@ describe('bringing a board in', () => {
   });
 
   it('with a file that is too large should not even read it', async () => {
-    const text = vi.fn<() => Promise<string>>();
+    const file = new Blob([new Uint8Array(limits.boardFileBytes + 1)]);
+    const text = vi.spyOn(file, 'text');
 
-    expect(await openBoardFile({ size: limits.boardFileBytes + 1, text })).toEqual({
+    expect(await openBoardFile(file)).toEqual({
       ok: false,
       reason: 'too_large',
     });
@@ -110,6 +108,16 @@ describe('bringing a board in', () => {
     expect(writing).toMatchObject({ op: 'text', object: created[0] });
     expect(texts).toHaveLength(1);
     expect(created).not.toContain(original.id);
+  });
+
+  it('SVE-07 AK3: with objects from anywhere should only tell how much room they need', () => {
+    const note = boardObject('note', { x: 5_000, y: 800 });
+    const freePlace = vi.fn(() => ({ x: 100, y: 200 }));
+
+    arrangementOf([note])({ view: viewOf(), freePlace });
+
+    // Their old place would be taken for the one to look at.
+    expect(freePlace).toHaveBeenCalledExactlyOnceWith({ width: 200, height: 200 });
   });
 
   it('with objects far away should bring their corner to the free place', () => {

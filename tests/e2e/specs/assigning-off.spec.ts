@@ -15,7 +15,7 @@ import { numberIn } from '../answers.ts';
 const bar = (page: Page): Locator => page.getByRole('toolbar', { name: 'Selected objects' });
 const entry = (page: Page): Locator =>
   page.getByRole('menuitem', { name: 'Assigned to', exact: true });
-const given = (page: Page): Locator => objectOn(page, /taken care of by/);
+const given = (page: Page): Locator => objectOn(page, /assigned to/);
 const figure = (page: Page): Locator => objectOn(page, /^Figure of/);
 
 /** Drags the own figure, which is the first in the header, onto a note. */

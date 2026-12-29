@@ -47,7 +47,7 @@ describe('runs', () => {
 
   it('with an empty paragraph should have no runs', () => {
     expect(styledParagraphs({ type: 'doc', content: [{ type: 'paragraph' }] })).toEqual([
-      { text: '', runs: [], list: null, number: null },
+      { text: '', runs: [], list: null, direction: null, number: null },
     ]);
   });
 });

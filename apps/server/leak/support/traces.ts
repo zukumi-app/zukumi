@@ -11,6 +11,15 @@ export interface Heard {
 
 /** Random in every line of a log, so that a part of a secret id would be found there by chance. */
 const requestId = /"requestId":"[^"]*"/g;
+const noId = 'ffffffff-ffff-4fff-bfff-ffffffffffff';
+
+/**
+ * The server draws an id for every answer and names it in a refusal, where a part of a secret id would be
+ * found by chance. Only this one id is taken out, so another one in the same place still shows.
+ */
+export function withoutOwnId(answer: string, id: string | null): string {
+  return id === null ? answer : answer.replaceAll(`"requestId":"${id}"`, `"requestId":"${noId}"`);
+}
 
 /** Names every way on which a part of the secret has arrived, also inside of encoded data. */
 export function tracesOf(secret: string, heard: readonly Heard[]): string[] {

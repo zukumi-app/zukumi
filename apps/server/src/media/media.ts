@@ -23,6 +23,12 @@ import { needsOf } from '../needs.ts';
 /** Makes pictures known whose files are there already. Belongs into the transaction of their owner. */
 export type AddPictures = (transaction: Database) => Promise<void>;
 
+/** Who uses up storage and how many pictures they add at once. */
+export interface PictureOwner {
+  readonly person: { readonly id: Id };
+  readonly organization: Id;
+}
+
 export interface NewPicture extends CleanImage {
   readonly id: Id;
   readonly checksum: Buffer;
@@ -92,12 +98,20 @@ export class Media {
     });
   }
 
+  /** Puts the file of a picture that comes with the application into its place. */
+  async place(
+    owner: Id,
+    { bytes, checksum }: Pick<NewPicture, 'bytes' | 'checksum'>,
+  ): Promise<void> {
+    await this.store.put(keyOf(owner, checksum), bytes);
+  }
+
   /**
    * A small square picture that belongs to no board. The work makes it known, and as long as it has not,
    * the keeper deletes the file.
    */
   async addSquare<T>(
-    { person, organization }: Pick<Session, 'person' | 'organization'>,
+    { person, organization }: PictureOwner,
     body: Readable,
     side: number,
     work: (picture: NewPicture) => Promise<T>,

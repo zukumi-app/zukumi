@@ -22,7 +22,9 @@ export function moved(point: Point, by: Point): Point {
 }
 
 export function towards(from: Point, to: Point, length: number): Point {
-  const share = length / distanceBetween(from, to);
+  const distance = distanceBetween(from, to);
+  if (distance === 0) return from;
+  const share = length / distance;
   return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share };
 }
 

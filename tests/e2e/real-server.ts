@@ -2,6 +2,7 @@ import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { test as base } from './coverage.ts';
 import { isRecord, isText } from '../../scripts/json.ts';
 import { answerOf, numberIn, textIn } from './answers.ts';
+import { hasDemoLinks } from './stack.ts';
 
 export type DemoKey = 'mira' | 'jonas' | 'aylin' | 'lotte' | 'emil';
 
@@ -40,14 +41,40 @@ export const isMeasuredByTool = (text: string): boolean =>
     text,
   );
 
+/**
+ * Tests that run at the same time act as different people of the same name, each in an organization of
+ * their own. The first ones are the people everybody knows. A stack for people has no others.
+ */
+function numberOfPeople(place: number): string {
+  return place === 0 || hasDemoLinks ? '' : `-${String(place)}`;
+}
+
+/** Lets the page itself sign in as those people as well. */
+function signInWithNumber(suffix: string): void {
+  const send = window.fetch.bind(window);
+  window.fetch = (address, options) => {
+    if (address !== '/auth/demo' || typeof options?.body !== 'string')
+      return send(address, options);
+    const body = options.body.replace(/"person":"\w+/, (person) => person + suffix);
+    return send(address, { ...options, body });
+  };
+}
+
+const languageOf = (locale: string): string => locale.replace(/-.*/, '');
+
 export const test = base.extend<RealServerFixtures>({
   expected: [[], { option: true }],
-  openBrowser: async ({ browser, browserName, baseURL, expected }, use) => {
+  openBrowser: async ({ browser, browserName, baseURL, expected }, use, { parallelIndex }) => {
     const contexts: BrowserContext[] = [];
     const findings: string[] = [];
     await use(async (locale = 'en-GB') => {
       const context = await browser.newContext({ baseURL: baseURL ?? '', locale });
+      // Nobody asks the browser for its language, so the device has to remember it.
+      const value = languageOf(locale);
+      await context.addCookies([{ name: 'zukumi-language', value, url: baseURL ?? '' }]);
       contexts.push(context);
+      const suffix = numberOfPeople(parallelIndex);
+      if (suffix !== '') await context.addInitScript(signInWithNumber, suffix);
       const report = (text: string) => {
         if (browserName === 'firefox' && text.includes(harmlessInFirefox)) return;
         if (browserName === 'firefox' && isMeasuredByTool(text)) return;
@@ -71,18 +98,22 @@ export const test = base.extend<RealServerFixtures>({
     );
     expect(findings).toEqual([]);
   },
-  signIn: async ({ openBrowser, baseURL }, use) => {
-    await use(async (person, locale) => {
+  signIn: async ({ openBrowser, baseURL }, use, { parallelIndex }) => {
+    await use(async (person, locale = 'en-GB') => {
       const context = await openBrowser(locale);
       const response = await context.request.post('/auth/demo', {
-        data: { person },
+        data: { person: person + numberOfPeople(parallelIndex) },
         headers: { origin: baseURL ?? '' },
       });
-      expect(response.status()).toBe(200);
+      expect(response.status(), 'There are people for 16 workers').toBe(200);
       // The people are the same in all tests, so nobody could say who sees the hint for new ones. An
       // older server does not know it.
       await context.request.patch('/api/me/preferences', {
         data: { settingsHintShown: true },
+        headers: { origin: baseURL ?? '' },
+      });
+      await context.request.patch('/api/me/preferences', {
+        data: { language: languageOf(locale) },
         headers: { origin: baseURL ?? '' },
       });
       return context;

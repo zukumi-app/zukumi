@@ -263,7 +263,6 @@ it('with a frame that is gone as the area should not start a round', async () =>
 it.each([
   ['POST', 'reveal'],
   ['POST', 'continue'],
-  ['POST', 'off'],
   ['PUT', 'done'],
   ['DELETE', 'done'],
 ])('with %s %s for another round should leave the running one alone', async (method, action) => {

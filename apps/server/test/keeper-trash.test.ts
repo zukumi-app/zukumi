@@ -11,6 +11,7 @@ import type { Client } from './support/client.ts';
 import { asKeeper } from './support/keeper.ts';
 import { pictures } from './support/pictures.ts';
 import { startServer, type TestServer } from './support/server.ts';
+import { trashedAtOf } from './support/trash.ts';
 
 const dayMs = 24 * 60 * 60_000;
 let server: TestServer;
@@ -68,7 +69,9 @@ it('BRD-05 AK3: with the original deleted should keep the picture of its copy', 
   });
   const copy = boardDetailsSchema.parse(body).id;
   await aylin.request('POST', `/api/boards/${board}/trash`);
-  await aylin.request('POST', `/api/boards/${board}/erase`, { body: { name: 'Old plans' } });
+  await aylin.request('POST', `/api/boards/${board}/erase`, {
+    body: { name: 'Old plans', trashedAt: await trashedAtOf(server.database, board) },
+  });
 
   const executed = await executeNextOrder(keeper, files, new Date());
 

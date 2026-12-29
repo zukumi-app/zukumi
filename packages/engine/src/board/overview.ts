@@ -21,7 +21,7 @@ export class Overview {
     surface: MapSurface,
     { scene, viewport }: { readonly scene: Scene; readonly viewport: Viewport },
     { people, palette }: { people: readonly PresentPerson[]; palette: Palette },
-    onLook: (center: Point) => void,
+    onLook: (center: Point, isDragged: boolean) => void,
   ) {
     this.#map = new Minimap(surface, onLook);
     this.#scene = scene;

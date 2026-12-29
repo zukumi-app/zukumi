@@ -1,4 +1,6 @@
-import { boardEventPageSchema } from '@zukumi/model/service';
+import { boardEventPageSchema, readingMs } from '@zukumi/model/service';
+import { sql } from 'kysely';
+import { vi } from 'vitest';
 import { isOpenToLinkGuests } from '../../src/identity/link-guest-routes.ts';
 import {
   boardRequests,
@@ -82,7 +84,7 @@ const standings: Readonly<Record<string, (typeof withRights)[number]>> = {
   ...{ mira: 'full', jonas: 'edit', lotte: 'guest', emil: 'view', guest: 'guest' },
 };
 
-/** Name people, so they rest for everybody until the round is off. */
+/** Name people, so they rest for everybody until Incognito has ended. */
 const restingReads: readonly string[] = [
   'GET /api/boards/:board/reactions/:object',
   'GET /api/boards/:board/objects/:object/info',
@@ -145,6 +147,22 @@ const isPlainRead = (name: string): boolean =>
 const plainReads = exercisesWhere(isPlainRead);
 const everythingElse = exercisesWhere((name) => !isPlainRead(name));
 
+function talkVersion({ database, board }: Scene): Promise<number> {
+  return database
+    .selectFrom('board')
+    .select('talk_version')
+    .where('id', '=', board)
+    .executeTakeFirstOrThrow()
+    .then((row) => row.talk_version);
+}
+
+/** The server tells two quick changes in one message, so the first one would only sometimes arrive. */
+async function untilTalkIsKnown(scene: Scene, before: number): Promise<void> {
+  const version = await talkVersion(scene);
+  if (version === before) return;
+  await vi.waitUntil(() => scene.observers.every((each) => each.knowsTalk(version)), 10_000);
+}
+
 /** One person after the other, so that the same happens every time. Only plain reads run together. */
 export async function readInTurns(scene: Scene): Promise<void> {
   scene.changeInstances();
@@ -152,12 +170,47 @@ export async function readInTurns(scene: Scene): Promise<void> {
     // The metrics count connections, and the server notices their end a little later.
     await untilBundlesAreSent();
     for (const exercise of everythingElse) {
+      const talked = await talkVersion(scene);
       await exercise(observer, scene);
       await scene.holdNextRound();
+      await untilTalkIsKnown(scene, talked);
     }
     await Promise.all([...plainReads].map((exercise) => exercise(observer, scene)));
     observer.closeOthers();
   }
+}
+
+/**
+ * Everybody reads while Incognito goes on after the reveal. This would take longer than it lasts, so the
+ * notes count as just shown before every question. Live connections keep their own time, so nobody uses
+ * them here.
+ */
+export async function readBeforeTheEnd(scene: Scene): Promise<void> {
+  const { database, observers, round } = scene;
+  const isPast = async (milliseconds: number): Promise<boolean> => {
+    const { rows } = await sql`
+      select from round
+      where id = ${round} and shown_at <= now() - ${milliseconds} * interval '1 millisecond'
+    `.execute(database);
+    return rows.length === 1;
+  };
+  await vi.waitUntil(() => isPast(0), 10_000);
+  for (const observer of observers) {
+    for (const read of plainReads) {
+      await sql`update round set shown_at = now() where id = ${round}`.execute(database);
+      await read(observer, scene);
+      if (await isPast(readingMs)) throw new Error('Incognito has ended during a question');
+    }
+  }
+}
+
+/**
+ * A server compares the workshop with the clock only now and then. Until then, whoever arrives would
+ * still hear of the mode that has just ended.
+ */
+export async function untilEverybodyKnowsTheEnd(scene: Scene): Promise<void> {
+  await scene.untilIncognitoEnds();
+  await vi.waitUntil(() => scene.observers.every((each) => each.knowsTheEnd()), 10_000);
 }
 
 /** Whatever nobody has asked for comes in bundles. */

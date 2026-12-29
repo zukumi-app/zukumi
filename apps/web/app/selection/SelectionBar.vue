@@ -51,6 +51,7 @@ const {
   isReadOnly,
   mayProtect,
   isAnchored,
+  isPartChosen,
 } = defineProps<{
   objects: readonly BoardObject[];
   bounds: Rect;
@@ -73,6 +74,8 @@ const {
   mayProtect: boolean;
   /** Something keeps its place, because it holds what the person may not change. */
   isAnchored: boolean;
+  /** Only a part of the object is meant, so the bar leaves out what counts for all of it. */
+  isPartChosen: boolean;
   offered: ReadonlySet<ObjectAction>;
 }>();
 const emit = defineEmits<{
@@ -289,21 +292,21 @@ function openMenu(): void {
       />
       <slot v-if="free.length === 1 && free[0]" :object="free[0]" :side="panelSide" />
       <StyleControls
-        v-if="kind !== 'connector'"
+        v-if="kind !== 'connector' && !isPartChosen"
         :objects="free"
         :side="panelSide"
         @change="changeStyle"
       />
     </div>
     <slot
-      v-if="!isReadOnly && free.length === 1 && free[0]"
+      v-if="!isReadOnly && !isPartChosen && free.length === 1 && free[0]"
       name="place"
       :object="free[0]"
       :side="panelSide"
     />
     <!-- Stays in place when a narrow page has to scroll the rest. -->
     <div
-      v-if="!isReadOnly"
+      v-if="!isReadOnly && !isPartChosen"
       ref="fixedPart"
       class="sticky -end-1.5 -me-1.5 flex shrink-0 gap-1 bg-raised pe-1.5"
     >

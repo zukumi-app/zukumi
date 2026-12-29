@@ -1,8 +1,8 @@
 import type { DocumentView, Id, Operation, Point, TurnedRect } from '@zukumi/model';
 import type { Command } from '../contract.ts';
 import { clamp, union, rounded } from '../geometry.ts';
-import { canTurn, handlesOf, reshapingOf } from '../kinds/reshaping.ts';
-import { propsFor } from '../kinds/reshapes.ts';
+import { canTurn, cornerLimitsOf, handlesOf, reshapingOf } from '../kinds/reshaping.ts';
+import { asShown, propsFor } from '../kinds/reshapes.ts';
 import type { SceneView } from '../scene/open-scene.ts';
 import type { SceneObject } from '../scene/scene-object.ts';
 import { arrangeOperations } from './arrange-commands.ts';
@@ -45,7 +45,10 @@ export function editOperations(
   if (command.type === 'resize') {
     return entries
       .filter(({ object }) => handlesOf(object).length > 0)
-      .flatMap((entry) => setOperation(entry, propsFor(entry.object, resized(entry, command))));
+      .flatMap((entry) => {
+        const shown = asShown(entry.object, scene.sizesOf(entry));
+        return setOperation(entry, propsFor(shown, resized(entry, command), entry.box));
+      });
   }
   if (command.type === 'turn_to') {
     const rotation = rounded(((command.rotation % 360) + 360) % 360) % 360;
@@ -77,7 +80,10 @@ function movedTo(
 
 /** The top left corner stays. A size out of range becomes the closest one that is allowed. */
 function resized({ object, box }: SceneObject, { width, height }: Resize): TurnedRect {
-  const { keepsRatio, least, most } = reshapingOf(object).limits;
+  // The height of a text follows from its letters.
+  const isCorner = width === undefined && height !== undefined;
+  const limits = isCorner ? cornerLimitsOf(object, box) : reshapingOf(object).limits;
+  const { keepsRatio, least, most } = limits;
   const share = width === undefined ? (height ?? box.height) / box.height : width / box.width;
   const wanted = keepsRatio
     ? { width: box.width * share, height: box.height * share }
@@ -97,7 +103,10 @@ function setOperation(
   const known: Readonly<Record<string, unknown>> = { ...object.props };
   const changed = Object.entries(props)
     .map(([name, value]) => [name, typeof value === 'number' ? rounded(value) : value] as const)
-    .filter(([name, value]) => known[name] !== value);
+    .filter(
+      ([name, value]) =>
+        known[name] !== value && JSON.stringify(known[name]) !== JSON.stringify(value),
+    );
   if (changed.length === 0) return [];
   return [{ op: 'set', object: object.id, props: Object.fromEntries(changed) }];
 }

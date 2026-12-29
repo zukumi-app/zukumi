@@ -43,6 +43,18 @@ To run the built server without Docker, set `DATABASE_URL`, `VALKEY_URL`, `PUBLI
 - Every function works by dragging, by clicking and with the keyboard. Nothing on the board is animated.
 - No visible or announced text stands in the code. English is the source, every key exists in all languages.
 
+## Translations
+
+One file for each language holds all texts. To translate into one that is listed as upcoming in `packages/model`:
+
+1. `pnpm translation export es` writes what is new or has changed, each text once, in files of up to 400 lines. They explain themselves.
+2. `pnpm translation import es <files>` takes over lines of number, tab and translation, or refuses all of them and says why.
+3. `pnpm translation check es` looks for gaps, plural forms, marks, letters of other languages, length and the terms in `apps/web/i18n/glossary`.
+
+A variant such as `pt-PT` only holds what differs. The build takes everything else from the broader language and at last from English. Dates, numbers and plurals always follow the code of the variant. A region below a country is written `de-DE-x-by`.
+
+`pnpm check:rules` refuses offered languages with gaps, texts left in English and values that do not fit their text. Words that are the same in both languages belong into `apps/web/i18n/same-texts.json`.
+
 ## Tests
 
 - New behaviour comes with a test. A bug first gets the test that shows it.

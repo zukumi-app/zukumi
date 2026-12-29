@@ -1,4 +1,4 @@
-const shaders = /[\\/]render[\\/][a-z-]*shaders?\.ts$/;
+const shaders = /[\\/]render[\\/](gpu[\\/])?[a-z-]*shaders?\.ts$/;
 
 /** The same without indentation and lines that only explain. Every line keeps its number. */
 export function withoutComments(source: string): string {

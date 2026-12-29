@@ -1,6 +1,8 @@
+import { prefersWebGpu } from '~/settings/web-gpu';
 import type { Engine } from '@zukumi/engine';
 import { saveVisit } from '~/api/routes';
 import { openBoard } from '~/connection/open-board';
+import { recallCarried } from '~/first-sentence/carried';
 import { isMac } from '~/keyboard/platform';
 import { useAskAgain } from '~/loading/use-ask-again';
 import { untilLoaded } from '~/loading/retry';
@@ -9,6 +11,7 @@ import { currentMe, refreshSessionEnd } from '~/session/session';
 import { templatesFrom, type ToolDefaults } from '~/toolbar/templates';
 import { Desk, type DeskOptions } from '../desk';
 import { linkedObject, openingOf } from '../opening';
+import { emptyView } from '../readable';
 import type { Pictures } from '~/media/use-pictures';
 import type { CreateEngine, EngineLook, EngineRules } from '~/board/view/types';
 import type { BoardCore } from './core';
@@ -89,6 +92,7 @@ export function useBoardLook(core: BoardCore): BoardLookPart {
       laser: core.pointers.laserColor.value,
       wheel: core.habits.wheel.value,
       notePaper: core.habits.notePaper.value,
+      prefersWebGpu: prefersWebGpu.value,
       authors: core.authorship.shownAuthors.value,
       figures: core.figures.figures.value,
       mayProtect: core.habits.mayProtect.value,
@@ -105,7 +109,8 @@ export function useBoardLook(core: BoardCore): BoardLookPart {
       closedPads: core.pads.closed.value,
       apart: core.objects.apart,
       slide: props.slide,
-      readOnly: !core.phase.mayEdit.value,
+      // What somebody draws before the board is there would have nowhere to go.
+      readOnly: true,
       boardLanguage: props.board.language,
       hyphenate: null,
       templates: templatesFrom(core.connection.requiredDefaults()),
@@ -127,13 +132,16 @@ export function useBoardOpening(core: BoardCore): BoardOpeningPart {
 
   function deskOptions(element: HTMLElement, createEngine: CreateEngine): DeskOptions {
     return {
-      createEngine: (handlers): Engine =>
-        createEngine({
+      createEngine: (handlers): Engine => {
+        const engine = createEngine({
           host: element,
           ...core.look.engineLook(),
           ...core.look.engineRules(),
           ...handlers,
-        }),
+        });
+        engine.camera.jumpTo(emptyView);
+        return engine;
+      },
       openSession: (events) =>
         openBoard(
           {
@@ -141,6 +149,7 @@ export function useBoardOpening(core: BoardCore): BoardOpeningPart {
             person: currentMe.value?.person.id ?? '',
             right: props.board.right,
             clock: props.clock,
+            loadDocument: props.loadDocument,
             askAgain: core.contents.askAgain,
           },
           events,
@@ -179,18 +188,20 @@ export function useBoardStart(core: BoardCore): BoardStartPart {
   watch(core.state.engineState, later.loadSoon, { once: true });
 
   async function start(element: HTMLElement): Promise<void> {
-    // The canvas measures text, which only is right once the typeface is there.
+    // The canvas measures text, which only is right once the typeface is there. It tells about a
+    // failure itself, and loads the italic one when a text needs it.
     const [{ createEngine }] = await Promise.all([
       import('@zukumi/engine'),
-      document.fonts.load('16px Figtree'),
-      document.fonts.load('italic 16px Figtree'),
+      document.fonts.load('16px Figtree').catch(() => undefined),
     ]);
     // The page may have been left meanwhile, and then nobody would end what begins here.
     if (core.elements.host.value !== element) return;
     core.desk = new Desk(core.opening.deskOptions(element, createEngine));
-    core.desk.setQuiet(props.incognito !== null);
+    core.desk.setIncognito(props.incognito);
     await core.desk.open();
+    await recallFirstSentence(() => core.elements.host.value === element);
     if (core.elements.host.value !== element) return;
+    core.desk.engine.update({ readOnly: !core.phase.mayEdit.value });
     core.authorship.authors.notice(core.desk.session?.view.ids() ?? []);
     core.links.forgetLink();
     void core.contents.pictures.begin(core.desk);
@@ -199,6 +210,13 @@ export function useBoardStart(core: BoardCore): BoardStartPart {
     core.desk.engine.setBadges(core.pads.badges.value);
     core.desk.choosePointers(core.pointers.pointers.value);
     await finishOpening(core.desk);
+  }
+
+  /** Without its code the text stays stored for the next time. */
+  async function recallFirstSentence(isStillOpen: () => boolean): Promise<void> {
+    const person = currentMe.value?.person.id ?? '';
+    const ready = core.tellers.text('overview.first.ready');
+    await recallCarried(person, props.board.id, ready, isStillOpen).catch(() => undefined);
   }
 
   async function finishOpening(opened: Desk): Promise<void> {

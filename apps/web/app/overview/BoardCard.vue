@@ -70,6 +70,7 @@ const present = computed(() =>
               :id="person.id"
               :key="person.id"
               :color="person.color"
+              :picture="person.picture"
               class="h-7"
             />
           </span>

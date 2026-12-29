@@ -11,6 +11,15 @@ it.each([
   expect(pastTime(time, now, language)).toEqual({ type: 'relative', text });
 });
 
+it('SPR-05 AK1: with two nights in between should not say "yesterday" after 26 hours', () => {
+  const [visited, later] = [new Date(2026, 0, 5, 23), new Date(2026, 0, 7, 1)];
+
+  expect(pastTime(visited.toISOString(), later.getTime(), 'en')).toEqual({
+    type: 'relative',
+    text: '2 days ago',
+  });
+});
+
 it.each(['2026-01-02T11:59:40Z', '2026-01-02T12:05:00Z'])(
   'with %s, moments ago or ahead of the own clock, should count as now',
   (time) => {

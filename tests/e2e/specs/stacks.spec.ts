@@ -128,6 +128,6 @@ test('ZFL-10 AK4: with a note dropped on the stack should lie on top of it', asy
 
   await expect(objectOn(page, 'Stack of 4 notes, on top: Sugar')).toBeVisible();
   // At another place, because twice at the same one would open the note for writing.
-  await page.mouse.click(x - 60, y - 60);
+  await page.mouse.click(x - 40, y - 40);
   await expect(bar(page).getByRole('button', { name: 'Next note' })).toBeVisible();
 });

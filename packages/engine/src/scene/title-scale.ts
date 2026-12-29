@@ -1,5 +1,5 @@
-/** On the screen a title has at least three quarters of the size it has at 100 %: 12 pixels. */
-const LEAST_ZOOM = 0.75;
+/** From here on a title grows with the board. Further out it keeps its 16 pixels on the screen. */
+const LEAST_ZOOM = 1;
 const MOST = 8;
 /** Titles grow in steps of about a fifth, so that not every change of the zoom draws them anew. */
 const STEPS_PER_DOUBLING = 4;

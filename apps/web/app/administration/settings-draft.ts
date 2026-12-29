@@ -1,6 +1,7 @@
 import type { Language } from '@zukumi/model';
 import {
-  organizationPatchSchema,
+  linkDaysSchema,
+  organizationChangeSchema,
   organizationSettingsSchema,
   settingNames,
   type LinkRight,
@@ -10,9 +11,9 @@ import {
   type SettingName,
 } from '@zukumi/model/service';
 
-const { longestLinkDays, retention, quotas } = organizationSettingsSchema.shape;
+const { retention, quotas } = organizationSettingsSchema.shape;
 const numbers = {
-  longestLinkDays,
+  longestLinkDays: linkDaysSchema,
   'retention.trashDays': retention.shape.trashDays,
   'retention.deletedObjectDays': retention.shape.deletedObjectDays,
   'retention.automaticVersionDays': retention.shape.automaticVersionDays,
@@ -74,7 +75,7 @@ export function readDraft(base: Organization, draft: SettingsDraft): DraftResult
     const [group = '', key] = setting.split('.');
     patch[group] = key === undefined ? value : { ...(patch[group] ?? {}), [key]: value };
   }
-  const result = organizationPatchSchema.safeParse(patch);
+  const result = organizationChangeSchema.safeParse(patch);
   if (result.success) return { type: 'patch', patch: result.data };
   const paths = result.error.issues.map(({ path }) => path.join('.'));
   return {

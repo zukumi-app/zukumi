@@ -1,12 +1,13 @@
 import { expect, type Page } from '@playwright/test';
 import {
-  centerOf,
-  expectAt,
   clickObject,
-  openBoardSettings,
+  expectAt,
   objectOn,
   openBoardPage,
+  openBoardSettings,
   pasteInto,
+  settledCenterOf,
+  showUnitsAsPixels,
   statusLine,
   writeNotes,
   writingField,
@@ -42,8 +43,9 @@ if (needsServer) {
     const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Writing'));
 
     await writeNotes(page, 'One', 'Two', 'Three');
+    await showUnitsAsPixels(page);
 
-    const one = await centerOf(objectOn(page, 'Note, Straw: One'));
+    const one = await settledCenterOf(objectOn(page, 'Note, Straw: One'));
     // Two notes of 200 with a gap of 20 lie between the middles.
     await expectAt(objectOn(page, 'Note, Straw: Three'), one.x + 440, one.y);
   });
@@ -288,8 +290,9 @@ if (needsServer) {
     await expect(page.locator('p[aria-live="polite"]')).toContainText('Note added, next to “One”.');
     await page.keyboard.type('Two');
     await page.keyboard.press('Escape');
+    await showUnitsAsPixels(page);
 
-    const one = await centerOf(objectOn(page, 'Note, Straw: One'));
+    const one = await settledCenterOf(objectOn(page, 'Note, Straw: One'));
     await expectAt(objectOn(page, 'Note, Straw: Two'), one.x, one.y + 220);
   });
 

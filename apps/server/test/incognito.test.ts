@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { kinds, type Presence } from '@zukumi/model';
+import { kinds, type Id, type Operation, type Presence } from '@zukumi/model';
 import {
   problemSchema,
+  readingMs,
   voteInfoSchema,
-  workshopStateSchema,
   type RoundSettings,
 } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { transaction } from './support/changes.ts';
-import { startRound, wholeView } from './support/rounds.ts';
+import { hiddenNote, startRound, wholeView } from './support/rounds.ts';
 import { accountOf } from './support/server.ts';
 import { askThread, saying } from './support/talk.ts';
 import {
@@ -18,23 +18,22 @@ import {
   aylin,
   center,
   emil,
+  endIncognito,
   join,
   jonas,
   nothing,
   objectOn,
+  pointUntilSeen,
   prepareTests,
+  shiftReveal,
   shownRound,
-  signInAgain,
   stateFor,
-  turnOff,
   untilSentBefore,
 } from './incognito-setup.ts';
 
 prepareTests();
 
-const minute = 60_000;
-
-const day = 24 * 60 * minute;
+const hour = 60 * 60_000;
 
 function codeOf({ body }: { readonly body: unknown }): string {
   return problemSchema.parse(body).code;
@@ -76,7 +75,7 @@ it('WRK-04 AK14: with the moderator calling everybody should still bring them th
   expect(await writing.next('summoned')).toMatchObject({ view });
 });
 
-it('WRK-04 AK15, WRK-06 AK5: with the notes shown should let everybody vote before the mode is off', async () => {
+it('WRK-04 AK15, WRK-06 AK5: with the notes shown should let everybody vote before the mode has ended', async () => {
   const { board, writing } = await shownRound();
   const note = await addOpenNote(writing);
   const path = `/api/boards/${board}/votes`;
@@ -115,75 +114,167 @@ it('WRK-04 AK5: with the notes shown should still tell nobody who points, select
   expect(JSON.stringify(moderating.messages)).not.toContain(presence.selection[0]);
 });
 
-it('ZUS-12 AK4: with the laser pointer used should tell nobody until the mode is turned off', async () => {
-  const { board, round, moderating, writing } = await shownRound();
+it('ZUS-12 AK4: with the laser pointer used should tell nobody until the mode has ended', async () => {
+  const { board, moderating, writing } = await shownRound();
   const pointing = (x: number): Presence => ({ ...nothing, pointer: { x, y: 1 }, laser: true });
   writing.send({ type: 'presence', presence: pointing(77.25) });
   await untilSentBefore(moderating, jonas, board);
   const before = JSON.stringify(moderating.messages);
 
-  await turnOff(aylin, board, round);
-  await writing.next('workshop', ({ state }) => state.incognito === null);
-  writing.send({ type: 'presence', presence: pointing(88.5) });
+  endIncognito();
+  await pointUntilSeen(writing, moderating, pointing(88.5));
 
   // Afterwards it arrives, so the test would notice it before.
-  await moderating.next('presence', ({ changed }) =>
-    changed.some(({ presence }) => presence.pointer?.x === 88.5 && presence.laser === true),
-  );
+  expect(JSON.stringify(moderating.messages)).toContain('laser');
   expect(before).not.toContain('laser');
   expect(JSON.stringify(moderating.messages)).not.toContain('77.25');
 });
 
-it('WRK-04 AK14: with the mode turned off should show the next movement and nothing from before', async () => {
-  const { board, round, moderating, writing } = await shownRound();
+it('WRK-04 AK14: with the mode over should show the next movement and nothing from before', async () => {
+  const { moderating, writing } = await shownRound();
   writing.send({ type: 'presence', presence: { ...nothing, pointer: { x: 77.25, y: 1 } } });
 
-  const { status, body } = await turnOff(aylin, board, round);
-  await writing.next('workshop', ({ state }) => state.incognito === null);
-  writing.send({ type: 'presence', presence: { ...nothing, pointer: { x: 88.5, y: 1 } } });
+  endIncognito();
+  await pointUntilSeen(writing, moderating, { ...nothing, pointer: { x: 88.5, y: 1 } });
 
-  await moderating.next('presence', ({ changed }) =>
-    changed.some(({ presence }) => presence.pointer?.x === 88.5),
-  );
-  expect(status).toBe(200);
-  expect(workshopStateSchema.parse(body).incognito).toBeNull();
   expect(JSON.stringify(moderating.messages)).not.toContain('77.25');
 });
 
-it('WRK-04 AK16: with somebody turning it off who may moderate but does not should work, with others not', async () => {
-  const { board, round } = await shownRound();
+it('WRK-04 AK14: with somebody coming shortly after the reveal and somebody after the mode should tell both nothing from the round', async () => {
+  const { board, moderating, writing } = await shownRound();
+  const presence = { ...nothing, pointer: { x: 77.25, y: 1 }, selection: [randomUUID()] };
+  writing.send({ type: 'presence', presence });
+  const reloaded = await join(emil, board);
 
-  const refused = await turnOff(emil, board, round);
-  const { status } = await turnOff(jonas, board, round);
+  endIncognito();
+  const late = await join(emil, board);
+  const before = JSON.stringify([reloaded.messages, late.messages]);
+  await pointUntilSeen(writing, moderating, { ...nothing, pointer: { x: 88.5, y: 1 } });
 
-  expect([refused.status, status]).toEqual([403, 200]);
+  await reloaded.next('presence', ({ changed }) =>
+    changed.some((person) => person.presence.pointer?.x === 88.5),
+  );
+  const heard = JSON.stringify([reloaded.messages, late.messages]);
+  expect(before).not.toContain('88.5');
+  expect(heard).not.toContain('77.25');
+  expect(heard).not.toContain(presence.selection[0]);
 });
 
-it('WRK-04 AK2: with the notes still hidden should not turn the mode off', async () => {
+it('WRK-04 AK14: with somebody working on a note without a name after the mode should tell nobody', async () => {
+  const { moderating, writing } = await shownRound({ names: 'withheld' });
+  const nameless = await addOpenNote(writing);
+  endIncognito();
+  const named = await addOpenNote(writing);
+  const moving = { objects: [nameless], dx: 1, dy: 1 };
+  const pointer = { x: 88.5, y: 1 };
+
+  await pointUntilSeen(writing, moderating, {
+    ...{ pointer, moving, writing: nameless, selection: [nameless, named] },
+  });
+
+  const shown = moderating
+    .of('presence')
+    .flatMap(({ changed }) => changed.map(({ presence }) => presence))
+    .filter((presence) => presence.pointer?.x === pointer.x);
+  expect(shown).toContainEqual({ pointer, moving: null, writing: null, selection: [named] });
+  expect(JSON.stringify(shown)).not.toContain(nameless);
+});
+
+it.each<[string, (note: Id) => Operation[]]>([
+  [
+    'deleted and brought back',
+    (object) => [
+      { op: 'delete', object },
+      { op: 'restore', object },
+    ],
+  ],
+  ['turned into a card', (object) => [{ op: 'convert', object, kind: 'card' }]],
+])(
+  'WRK-04 AK14: with a note without a name %s after the mode should tell nobody who works on it',
+  async (_change, operations) => {
+    const { board, moderating, writing } = await shownRound({ names: 'anonymous' });
+    const nameless = await addOpenNote(writing);
+    endIncognito();
+    const transactions = operations(nameless).map((operation) => transaction(operation));
+    writing.send({ type: 'transactions', transactions });
+    await writing.next('results', ({ results }) => results.length === transactions.length);
+
+    await pointUntilSeen(writing, moderating, {
+      ...{ pointer: { x: 88.5, y: 1 }, moving: null, writing: nameless, selection: [nameless] },
+    });
+
+    const late = await join(emil, board);
+    const heard = [...moderating.of('presence'), ...late.of('welcome')];
+    expect(await objectOn(board, nameless)).toBeDefined();
+    expect(JSON.stringify(heard)).toContain('88.5');
+    expect(JSON.stringify(heard)).not.toContain(nameless);
+  },
+);
+
+it.each(['withheld', 'anonymous'] as const)(
+  'WRK-04 AK15: with names %s and a note from the time after the reveal arriving late should leave out the name only there',
+  async (names) => {
+    const { board, round, writing } = await shownRound({ names });
+    endIncognito();
+    await shiftReveal(round, '23 hours 59 minutes');
+
+    const late = await addOpenNote(writing, round);
+    const later = await addOpenNote(writing);
+
+    expect(await objectOn(board, late)).toMatchObject({ props: { author: null } });
+    expect(await objectOn(board, later)).toMatchObject({ props: { author: accountOf('jonas') } });
+  },
+);
+
+it('WRK-04 AK15: with a note arriving a day after a round without names should refuse it instead of naming somebody', async () => {
+  const { round, writing } = await shownRound({ names: 'withheld' });
+  endIncognito();
+  await shiftReveal(round, '24 hours');
+
+  const added = addOpenNote(writing, round);
+
+  await expect(added).rejects.toThrow('The note was refused');
+});
+
+it('WRK-04 AK15: with the round of another board given should refuse the note', async () => {
+  const { round } = await shownRound({ names: 'withheld' });
+  const { writing } = await shownRound({ names: 'shown' });
+  endIncognito();
+
+  const added = addOpenNote(writing, round);
+
+  await expect(added).rejects.toThrow('The note was refused');
+});
+
+it('WRK-06 AK4: with a hidden note arriving after the mode should still take it, without a name', async () => {
+  const { board, round } = await shownRound({ names: 'withheld' });
+  endIncognito();
+  const { id, place, look, content } = hiddenNote(round);
+
+  const { status } = await jonas.request('POST', `/api/boards/${board}/rounds/${round}/late`, {
+    body: { id, place, look, content },
+  });
+
+  expect(status).toBe(204);
+  expect(await objectOn(board, id)).toMatchObject({ props: { author: null } });
+});
+
+it('WRK-04 AK2: with the notes still hidden should not end by itself', async () => {
   const board = await aylin.createBoard();
-  const { id: round } = await startRound(aylin, board);
-  advance(announcementMs);
+  await startRound(aylin, board);
 
-  const answer = await turnOff(aylin, board, round);
+  advance(announcementMs + hour);
 
-  expect([answer.status, codeOf(answer)]).toEqual([409, 'round_running']);
-  expect((await stateFor(aylin, board)).incognito).not.toBeNull();
+  expect((await stateFor(aylin, board)).incognito).toMatchObject({ endsAt: null });
 });
 
-it('WRK-04 AK16: with nobody turning it off should end a day after the reveal', async () => {
+it('WRK-04 AK16: with nobody doing anything should end once everybody has had time to read', async () => {
   const { board } = await shownRound();
-  advance(day - minute);
-  await signInAgain();
-  const [moderating, writing] = [await join(aylin, board), await join(jonas, board)];
+  advance(readingMs - 1);
   const before = (await stateFor(aylin, board)).incognito;
 
-  advance(minute);
+  advance(1);
 
-  await writing.next('workshop', ({ state }) => state.incognito === null);
-  writing.send({ type: 'presence', presence: { ...nothing, pointer: { x: 99.5, y: 1 } } });
-  await moderating.next('presence', ({ changed }) =>
-    changed.some(({ presence }) => presence.pointer?.x === 99.5),
-  );
   expect(before).not.toBeNull();
   expect((await stateFor(aylin, board)).incognito).toBeNull();
 });
@@ -195,10 +286,10 @@ it.each<[RoundSettings['names'], string | null]>([
 ])(
   'WRK-04 AK15: with names %s and a note made after the reveal should follow the same rule',
   async (names, author) => {
-    const { board, round, writing } = await shownRound({ names });
+    const { board, writing } = await shownRound({ names });
 
     const during = await addOpenNote(writing);
-    await turnOff(aylin, board, round);
+    endIncognito();
     const later = await addOpenNote(await join(jonas, board));
 
     expect(await objectOn(board, during)).toMatchObject({ props: { author } });
@@ -225,8 +316,8 @@ it('WRK-05 AK3: with a shape turned into a note after an anonymous round should 
   expect(await objectOn(board, object)).toMatchObject({ kind: 'note', props: { author: null } });
 });
 
-it('WRK-04 AK15: with the notes shown should refuse comments and reactions until the mode is off', async () => {
-  const { board, round, writing } = await shownRound();
+it('WRK-04 AK15: with the notes shown should refuse comments and reactions until the mode has ended', async () => {
+  const { board, writing } = await shownRound();
   const note = await addOpenNote(writing);
   const react = (method: string) =>
     jonas.request(
@@ -240,7 +331,7 @@ it('WRK-04 AK15: with the notes shown should refuse comments and reactions until
     await react('PUT'),
     await react('GET'),
   ];
-  await turnOff(aylin, board, round);
+  endIncognito();
   const after = [
     await askThread(jonas, board, saying('Whose?')),
     await react('PUT'),

@@ -5,6 +5,7 @@ import { ownPreferences } from '../preferences.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 import {
+  insertIdeas,
   sides,
   widths,
   collisions,
@@ -13,6 +14,7 @@ import {
   withholdSize,
   recordToolbar,
 } from '../support/layout.ts';
+import { openList } from '../support/outline.ts';
 
 if (needsServer) {
   for (const toolbarSide of sides) {
@@ -42,6 +44,44 @@ if (needsServer) {
         expect(await overflow(page)).toBe(0);
       });
     }
+  }
+
+  for (const handedness of ['right', 'left'] as const) {
+    test(`PER-02 AK2: with the view at the top and the ${handedness} hand should open a panel beside it, down to the toolbar`, async ({
+      signIn,
+      baseURL,
+    }) => {
+      const mira = await signIn('mira');
+      const page = await mira.newPage();
+      await page.setViewportSize({ width: 967, height: 759 });
+      await ownPreferences(page, { handedness });
+      await showBoard(page, await createBoard(mira, baseURL, 'Layout'));
+      await insertIdeas(page, 40);
+      const view = page.getByRole('toolbar', { name: 'View', exact: true });
+      const before = await boxOf(view);
+
+      await page.getByRole('banner').getByRole('button', { name: 'Comments' }).click();
+
+      const panel = page.locator('[data-area=panel]');
+      await expect(panel).toBeVisible();
+      const [box, bar] = [await boxOf(panel), await boxOf(tools(page))];
+      expect(await boxOf(view)).toEqual(before);
+      expect(box.y).toBe(before.y);
+      const distance =
+        handedness === 'right' ? before.x - box.x - box.width : box.x - before.x - before.width;
+      expect(distance).toBeGreaterThanOrEqual(8);
+      expect(distance).toBeLessThanOrEqual(16);
+      await expect.poll(() => collisions(page)).toEqual([]);
+
+      // A panel is only as high as what it shows, and the list has more than fits.
+      await openList(page);
+
+      const full = await boxOf(panel);
+      expect(full.y).toBe(before.y);
+      expect(bar.y - full.y - full.height).toBeGreaterThanOrEqual(0);
+      expect(bar.y - full.y - full.height).toBeLessThanOrEqual(16);
+      await expect.poll(() => collisions(page)).toEqual([]);
+    });
   }
 
   for (const width of [1440, 1280, 1000]) {

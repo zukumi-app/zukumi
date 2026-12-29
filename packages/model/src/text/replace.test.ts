@@ -68,9 +68,8 @@ function listedAfterwards(content: RichText): TextField {
   opened.transact(() => {
     const fragment = textFragment(opened);
     let lineBreak = -1;
-    for (const { attrs, content: nodes = [] } of content.content) {
-      if (lineBreak >= 0 && attrs !== undefined)
-        firstText(fragment).format(lineBreak, 1, attributesOfParagraph(attrs));
+    for (const { content: nodes = [], ...look } of content.content) {
+      if (lineBreak >= 0) firstText(fragment).format(lineBreak, 1, attributesOfParagraph(look));
       lineBreak += nodes.reduce((sum, { text }) => sum + text.length, 1);
     }
   });

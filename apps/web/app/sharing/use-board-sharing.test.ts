@@ -24,6 +24,7 @@ const choice = { right: 'view', expiresAt: '2026-12-30T12:00:00Z' } as const;
 type ActiveLink = BoardSharing['links'][number];
 const made: ActiveLink = {
   ...{ id: link, state: 'active', createdBy: personOf(), usedBy: 0 },
+  ...{ viewOnlyFrom: null, unusedUntil: null },
   ...choice,
 };
 const listed = (more: Partial<ActiveLink> = {}): BoardSharing => ({
@@ -36,6 +37,7 @@ const guest: LinkPerson = {
   person: personOf({ id: 'guest-1', name: 'Pia' }),
   right: 'view',
   link,
+  withoutLink: 'none',
 };
 
 function signIn(id: string): void {
@@ -104,6 +106,8 @@ const unsuitable: readonly (readonly [string, Partial<ActiveLink>, Choice])[] = 
   ['that allows something else now', { right: 'comment' }, choice],
   ['that ends much sooner', {}, { ...choice, expiresAt: '2026-12-30T13:01:00Z' }],
   ['that lasts longer than wanted', {}, { ...choice, expiresAt: '2026-12-30T11:59:00Z' }],
+  ['that ends without viewing', {}, { ...choice, afterwards: 'view' }],
+  ['that allows viewing afterwards', { viewOnlyFrom: choice.expiresAt }, choice],
 ];
 
 it.each(unsuitable)(
@@ -176,6 +180,18 @@ it('with a refusal should keep the reason and allow another attempt', async () =
   expect(isBusy(link)).toBe(false);
 });
 
+it('ZUG-04: with a link changed should tell the server and load the list again', async () => {
+  vi.mocked(routes.changeLink).mockResolvedValue(undefined);
+  const { change, sharing: loaded } = useBoardSharing(board);
+  vi.mocked(routes.loadSharing).mockResolvedValue(listed({ right: 'edit' }));
+
+  const isDone = await change(link, { ...choice, right: 'edit' });
+
+  expect(isDone).toBe(true);
+  expect(routes.changeLink).toHaveBeenCalledWith(board, link, { ...choice, right: 'edit' });
+  expect(loaded.value?.links[0]?.right).toBe('edit');
+});
+
 it('ZUG-04 AK4: with one link being revoked should still let the person copy and revoke others', async () => {
   const other = '1c7e4c1e-52a5-4c8f-8a55-7f6f3f6f9d10';
   vi.mocked(routes.revokeLink).mockReturnValueOnce(Promise.withResolvers<never>().promise);
@@ -202,6 +218,18 @@ it('ZUG-04 AK4: with a link revoked should show that before the list has been lo
     expect(loaded.value?.links[0]?.state).toBe('revoked');
   });
   expect(isBusy(link)).toBe(false);
+});
+
+it('ZUG-04 AK3: with a link revoked should tell that rights may have changed, but not if it is refused', async () => {
+  const afterChange = vi.fn<() => void>();
+  const { revoke } = useBoardSharing(board, afterChange);
+  vi.mocked(routes.revokeLink).mockRejectedValueOnce(new ApiError('forbidden'));
+  await revoke(link);
+  const refused = afterChange.mock.calls.length;
+
+  await revoke(link);
+
+  expect([refused, afterChange.mock.calls.length]).toEqual([0, 1]);
 });
 
 it('with an older answer arriving last should keep the newer list', async () => {

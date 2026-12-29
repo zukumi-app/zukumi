@@ -269,3 +269,34 @@ it('with a text longer than allowed should leave what is marked to the character
   expect(deleteAhead(marked(most))?.docChanged).toBe(true);
   expect(deleteAhead(marked(more))).toBeNull();
 });
+
+it('with a direction chosen for several lines should give it to each, and to the next one', () => {
+  const state = stateOf(linesOf(['one', bullet], ['מים 14'], ['three']), 2, 8);
+
+  const chosen = run(state, { type: 'direction', direction: 'rtl' });
+  const next = chosen.apply(splitLine(chosen));
+  const automatic = run(chosen, { type: 'direction', direction: null });
+
+  const directionsOf = ({ doc }: EditorState) =>
+    contentOf(doc).content.map(({ direction }) => direction);
+  expect(directionsOf(chosen)).toEqual(['rtl', 'rtl', undefined]);
+  expect(lookOf(chosen).direction).toBe('rtl');
+  expect(directionsOf(next)).toEqual(['rtl', 'rtl', undefined]);
+  expect(contentOf(automatic.doc)).toEqual(contentOf(state.doc));
+});
+
+it.each([
+  ['only Latin letters', linesOf(['Glue (14)']), false],
+  ['Arabic letters further down', linesOf(['Glue'], ['14 غراء']), true],
+  ['Hebrew letters', linesOf(['דבק']), true],
+  ['a chosen direction', docOfDirected('Glue'), true],
+])('with %s should offer the direction only if it matters', (_case, content, isAsking) => {
+  expect(lookOf(stateOf(content, 1)).asksForDirection).toBe(isAsking);
+});
+
+function docOfDirected(text: string): RichText {
+  return {
+    type: 'doc',
+    content: [{ type: 'paragraph', direction: 'ltr', content: [{ type: 'text', text }] }],
+  };
+}

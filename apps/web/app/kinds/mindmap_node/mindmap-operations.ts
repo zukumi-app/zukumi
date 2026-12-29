@@ -102,13 +102,13 @@ function sideOf(topic: Topic, view: DocumentView): Side {
 }
 
 function creationOf(
-  { props: { x, y, color, parent } }: Topic,
+  { props: { x, y, density, color, parent } }: Topic,
   object: Id,
   view: DocumentView,
   place: Pick<Topic['props'], 'branch' | 'side' | 'rank'>,
 ): CreateOperation {
   const order = orderBetween(highestOrder(view), null);
-  const props = { ...kinds.mindmap_node.defaults(), color, parent, ...place, x, y };
+  const props = { ...kinds.mindmap_node.defaults(), density, color, parent, ...place, x, y };
   return { op: 'create', object, kind: 'mindmap_node', props: { ...props, order } };
 }
 

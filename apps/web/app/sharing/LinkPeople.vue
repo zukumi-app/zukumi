@@ -26,9 +26,16 @@ const usedLink = computed(() =>
         :key="entry.person.id"
         class="flex min-h-11 items-center gap-3"
       >
-        <PersonFigure :id="entry.person.id" :color="entry.person.color" class="h-10" />
+        <PersonFigure
+          :id="entry.person.id"
+          :color="entry.person.color"
+          :picture="entry.person.picture"
+          class="h-10"
+        />
         <div class="min-w-0 flex-1">
-          <p class="break-words">{{ personName(entry.person) }}</p>
+          <p class="break-words">
+            <bdi>{{ personName(entry.person) }}</bdi>
+          </p>
           <p class="text-small text-ink-soft">{{ text('links.through') }}</p>
         </div>
         <span class="text-small text-ink-soft">{{ text(`share.rights.${entry.right}`) }}</span>

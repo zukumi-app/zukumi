@@ -12,6 +12,7 @@ import {
   finish,
   type FoundCaption,
   type FoundCheck,
+  type FoundGrip,
   type Gesture,
   handleTolerance,
   hasMoved,
@@ -36,9 +37,18 @@ function onHandle(press: PointerInput, context: ToolContext): Step | null {
   if (context.readOnly) return null;
   const tolerance = handleTolerance[press.device];
   const found = context.gripAt(press.at, tolerance);
-  if (found !== null) return reshape(press, found, context);
+  if (found !== null && !isAdding(press, found, context)) return reshape(press, found, context);
   const point = context.connectionPointAt(press.at, tolerance);
   return point === null ? null : continueWith(connect(press, point));
+}
+
+/** Whoever adds to the selection means the whole object, not the line below the pointer. */
+function isAdding(
+  { adds }: PointerInput,
+  { object }: FoundGrip,
+  { selection }: ToolContext,
+): boolean {
+  return adds && object !== null && !selection.includes(object);
 }
 
 /** A box to tick, or the name of a person. Whoever chooses several objects means the whole object. */

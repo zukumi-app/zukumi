@@ -43,13 +43,16 @@ export function preparation(
       return;
     }
     const isElsewhere = !isFree(document.activeElement);
-    context.early = earlyWriting(context, composed, { engine, parent });
+    const early = earlyWriting(context, composed, { engine, parent });
+    context.early = early;
     context.begun = surroundings.begun.read();
     beginFirst(context, parts, session);
     if (isElsewhere) surroundings.earlyKeys.close();
     else void surroundings.earlyKeys.replay();
 
     const [{ WritingDesk }, { openTextField }, { WritingHandover: Handover }] = await loadField();
+    // The board has closed meanwhile, and what was typed waits for the next time.
+    if (context.early !== early) return;
     const openIn =
       (element: HTMLElement): OpenField =>
       (options) =>
@@ -90,8 +93,15 @@ function beginFirst(
   session: WrittenSession,
 ): void {
   const { wish, begun, surroundings } = context;
+  const carried = surroundings.takeCarried();
+  carried?.openOn(context, invitation);
   if (wish !== null) starts.begin(wish);
-  else if (surroundings.mayEdit.value && session.isUntouched && begun.length === 0)
+  else if (
+    carried === null &&
+    surroundings.mayEdit.value &&
+    session.isUntouched &&
+    begun.length === 0
+  )
     invitation.lay();
   context.wish = null;
 }

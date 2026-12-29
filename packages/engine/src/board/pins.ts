@@ -2,6 +2,7 @@ import { tokens } from '@zukumi/design';
 import type { Id, Point, Rect } from '@zukumi/model';
 import type { Pin, Theme } from '../contract.ts';
 import type { Size } from '../geometry.ts';
+import { fontStack } from '../text/index.ts';
 import type { Sign } from './sign.ts';
 
 /** CSS pixels. All pins are equally wide, so that several fit in a row without measuring them. */
@@ -129,7 +130,7 @@ function plateStyle(theme: Theme, isOpen: boolean): string {
     `border:1px solid ${scheme.edge};border-radius:${round} ${round} ${round} ${String(tokens.rounded.note)}px;` +
     `background:${isOpen ? scheme.active : scheme.raised};color:${isOpen ? scheme.onActive : scheme.ink};` +
     `box-shadow:0 1px 2px ${scheme.shadowNear};` +
-    `font:${String(tiny.fontWeight)} ${String(tiny.fontSize)}px/1 "${tiny.fontFamily}";` +
+    `font:${String(tiny.fontWeight)} ${String(tiny.fontSize)}px/1 ${fontStack(tiny.fontFamily)};` +
     'font-variant-numeric:tabular-nums;'
   );
 }

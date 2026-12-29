@@ -2,7 +2,8 @@
 import FollowBar from '~/follow/FollowBar.vue';
 import SummonsBar from '~/follow/SummonsBar.vue';
 import PresentationBar from '~/presentation/PresentationBar.vue';
-import RoundNext from '~/rounds/RoundNext.vue';
+import RevealStrip from '~/rounds/RevealStrip.vue';
+import { isBeforeReveal, useQuiet } from '~/rounds/use-quiet';
 import VoteBar from '~/votes/VoteBar.vue';
 import WorkshopStrip from '~/workshop/WorkshopStrip.vue';
 import { can } from '@zukumi/model';
@@ -14,13 +15,12 @@ import type { PageCore } from './core';
 /** What stands above the board while others are led. */
 const { core, laser } = defineProps<{ core: PageCore; laser: LaserSwitch | null }>();
 const { right, isVisit } = core.access;
-const { boardView, workshopMenu } = core.view;
+const { boardView } = core.view;
 const {
   workshop,
   powers,
   gathering,
   round,
-  incognito,
   voting,
   shownVote,
   hideResult,
@@ -32,13 +32,16 @@ const {
   workshopState,
 } = core.workshop;
 const { presentation, fullScreen, presenter, isFull, personName } = core.presenting;
+const { isLed } = gathering;
 const { togglePanel } = core.panels;
-const { sortRound } = core.people;
-const { openRoundStart } = core.agenda;
 const { rarePart } = core.later;
 const withTexts = useAreaLoader();
 // The strip says at once what everybody does, even before the part about the round is there.
 const { RoundBar } = core.parts;
+const revealing = computed(() =>
+  roundMoment.value !== null && isBeforeReveal(roundMoment.value) ? roundMoment.value : null,
+);
+const isQuiet = useQuiet(roundMoment);
 const TurnsBar = rarePart(withTexts(['turns'], () => import('~/turns/TurnsBar.vue')));
 </script>
 
@@ -53,18 +56,22 @@ const TurnsBar = rarePart(withTexts(['turns'], () => import('~/turns/TurnsBar.vu
     @full="$event ? fullScreen.enter() : fullScreen.exit()"
     @notes="togglePanel('speaker')"
   />
-  <RoundNext
-    v-if="incognito && !roundMoment && powers.mayModerate"
+  <FollowBar v-if="followed && !missed" :name="personName(followed)" @stop="gathering.stop" />
+  <RevealStrip
+    v-if="revealing && boardView"
+    :key="revealing.round.id"
+    :moment="revealing"
+    :board="boardView"
+    :load-ahead="boardView.notesAhead"
+    :is-led="isLed || presenter !== null"
     :may-control="powers.mayControl"
     :is-busy="round.isBusy.value"
-    @sort="sortRound"
-    @vote="workshopMenu?.prepareVote()"
-    @again="openRoundStart()"
-    @turn-off="round.turnOff(incognito.round)"
+    @continue="round.goOn"
   />
-  <FollowBar v-if="followed && !missed" :name="personName(followed)" @stop="gathering.stop" />
+  <!-- Stays there unseen, because the end of the time still has to sound. -->
   <WorkshopStrip
     v-if="workshopState"
+    v-show="!revealing && !isQuiet"
     :workshop="workshop"
     :may-control="powers.mayControl"
     :is-audible="currentMe?.preferences.timerSound ?? true"
@@ -77,10 +84,8 @@ const TurnsBar = rarePart(withTexts(['turns'], () => import('~/turns/TurnsBar.vu
         :frames-of="() => boardView?.frames() ?? []"
         :is-done="round.isDone.value"
         :may-write="can(right, 'edit_objects') && !isVisit"
-        :may-control="powers.mayControl"
         :is-busy="round.isBusy.value"
         @done="round.tellDone"
-        @continue="round.goOn"
       />
     </template>
   </WorkshopStrip>

@@ -19,6 +19,7 @@ import {
   writeHidden,
   askingPairs,
 } from './support/hidden-rounds.ts';
+import { writersPicture } from './support/scene-setup.ts';
 import { Scene, writingPerson, type HiddenRound } from './support/scene.ts';
 import { everythingStored } from './support/storage.ts';
 import { numbersOf, shapesOf } from './support/shapes.ts';
@@ -50,6 +51,7 @@ async function playRound(
   await readEverything(scene);
   // While a round is on, nobody can bring back a version.
   await scene.endOtherRound();
+  await scene.untilIncognitoEnds();
   for (const exercise of afterReveal) await everybody(scene, exercise);
   // Comments, reactions and more rest until now.
   await readEverything(scene, silentWays(scene));
@@ -57,11 +59,13 @@ async function playRound(
   return { duringRound, shownAt };
 }
 
+const signsOfTheWriter = ['Aylin Torun', accountOf(writingPerson), writersPicture];
+
 function namingTheWriter(duringRound: readonly Heard[]): readonly Heard[] {
   return duringRound
     .filter(({ channel }) => !listsOfPeople.some((list) => channel.endsWith(list)))
     .map(withoutAccess)
-    .filter(({ text }) => text.includes('Aylin Torun') || text.includes(accountOf(writingPerson)));
+    .filter(({ text }) => signsOfTheWriter.some((sign) => text.includes(sign)));
 }
 
 const hasFoundNothing = (heard: readonly Heard[], route: string): boolean =>
@@ -148,6 +152,13 @@ describe.each(kindsOfRounds)('with names $names and $others on the $where', (rou
     const readers = tracesOf(secret, scene.heard).filter((trace) => trace.includes('/document'));
 
     expect(readers).toHaveLength(scene.observers.length);
+  });
+
+  // Otherwise the silence about the picture elsewhere would prove nothing.
+  it('WRK-04 AK2: should show the picture of the writer where people are listed', () => {
+    const shown = played.duringRound.filter(({ text }) => text.includes(writersPicture));
+
+    expect(shown.map(({ channel }) => channel)).toContain('mira: GET /api/accounts');
   });
 
   it('WRK-04 AK2: should tell nobody during the round who has written a note', () => {

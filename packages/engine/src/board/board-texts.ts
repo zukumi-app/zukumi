@@ -82,7 +82,11 @@ export class BoardTexts {
   setTextTools(isAffected?: (object: BoardObject) => boolean): void {
     if (!this.#isFontReady || !this.#board.graphics.hasText) return;
     const { boardLanguage, hyphenate } = this.#board.settings;
-    const measure = createBrowserMeasure(this.#board.probe, this.#board.viewport.pixelRatio);
+    const measure = createBrowserMeasure(
+      this.#board.probe,
+      this.#board.viewport.pixelRatio,
+      boardLanguage,
+    );
     this.#board.graphics.setMeasure(measure);
     const tools = {
       measure,

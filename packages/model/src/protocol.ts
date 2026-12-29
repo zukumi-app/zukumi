@@ -19,7 +19,7 @@ import { voteServerMessages } from './vote.ts';
 import { workshopServerMessages } from './workshop.ts';
 import { workshopClientMessages } from './workshop-control.ts';
 
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /** Presence goes to everyone on the board with every movement, so it has to stay small. */
 const presentObjectsSchema = z.array(idSchema).max(limits.presenceObjects);
@@ -51,6 +51,7 @@ export const presentPersonSchema = z.object({
   account: idSchema,
   name: z.string(),
   color: z.enum(personColors),
+  picture: idSchema.exactOptional(),
   label: z.literal('guest').nullable(),
   presence: presenceSchema,
 });

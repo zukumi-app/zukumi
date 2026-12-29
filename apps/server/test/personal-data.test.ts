@@ -180,6 +180,9 @@ const leftOut = [
   'former_person.id',
   'guest.id',
   'guest.sealed',
+  // The secret for asking the provider goes with its session and is given to nobody.
+  'provider_grant.sealed_token',
+  'provider_grant.session_hash',
   'session.guest_id',
   'session.token_hash',
 ];

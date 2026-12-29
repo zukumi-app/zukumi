@@ -1,28 +1,41 @@
-import { plainText, type Rect, type TextField } from '@zukumi/model';
+import { plainText, type Density, type Rect, type TextField } from '@zukumi/model';
 import type { Size } from '../geometry.ts';
 import { fixedSize, lineHeightOf } from '../text/index.ts';
 import type { DrawItem, LaidOutText } from './draw-item.ts';
 import type { TextPlace } from './kind-view.ts';
 import { firstLines } from './one-line.ts';
 
-const FONT_SIZE = 16;
-const HEIGHT = lineHeightOf(FONT_SIZE);
+const FONT_SIZE = { compact: 16, regular: 26 } as const;
 const GAP = 8;
-/** Room for the sign that a title goes on. */
-const MORE_WIDTH = FONT_SIZE;
 /** Average width of a letter in relation to its height. */
 const LETTER_WIDTH = 0.55;
 
+export interface Titled extends Size {
+  readonly density: Density;
+}
+
+/** From afar every title has the same size, however large its letters are otherwise. */
+function measuresOf(
+  density: Density,
+  titleScale: number,
+): { readonly fontSize: number; readonly height: number; readonly scale: number } {
+  const fontSize = FONT_SIZE[density];
+  const scale = Math.max(1, (titleScale * FONT_SIZE.compact) / fontSize);
+  return { fontSize, height: lineHeightOf(fontSize), scale };
+}
+
 /** A title above an object, so that it covers nothing of the content. */
-export function titlePlace(width: number, titleScale = 1): TextPlace {
+export function titlePlace({ width, density }: Titled, titleScale = 1): TextPlace {
+  const { fontSize, height, scale } = measuresOf(density, titleScale);
   return {
     x: 0,
-    y: -HEIGHT - GAP,
-    scale: titleScale,
-    width: Math.max(1, width / titleScale - MORE_WIDTH),
-    height: HEIGHT,
+    y: -height - GAP,
+    scale,
+    // Beside it there is room for the sign that a title goes on.
+    width: Math.max(1, width / scale - fontSize),
+    height,
     align: 'start',
-    attempts: fixedSize(FONT_SIZE),
+    attempts: fixedSize(fontSize),
     color: 'ink-soft',
     growsTo: null,
   };
@@ -34,7 +47,7 @@ export function titleItems(
   { x, y, scale, color }: TextPlace,
 ): DrawItem[] {
   if (title === null || (title.layout.lines[0]?.width ?? 0) === 0) return [];
-  return firstLines(title, 1, MORE_WIDTH).map(({ text, start }) => ({
+  return firstLines(title, 1, title.layout.fontSize).map(({ text, start }) => ({
     type: 'text',
     text,
     color,
@@ -45,18 +58,24 @@ export function titleItems(
 }
 
 /** About where the title stands. Its exact width only matters for drawing. */
-export function titleArea(title: TextField | undefined, width: number, titleScale = 1): Rect {
+export function titleArea(
+  title: TextField | undefined,
+  { width, density }: Titled,
+  titleScale = 1,
+): Rect {
+  const { fontSize, height, scale } = measuresOf(density, titleScale);
   const letters = title === undefined ? 0 : plainText(title.content).length;
   return {
     x: 0,
-    y: (-HEIGHT - GAP) * titleScale,
-    width: Math.min(width, letters * FONT_SIZE * LETTER_WIDTH * titleScale),
-    height: (HEIGHT + GAP) * titleScale,
+    y: (-height - GAP) * scale,
+    width: Math.min(width, letters * fontSize * LETTER_WIDTH * scale),
+    height: (height + GAP) * scale,
   };
 }
 
 /** Around the object and its title. */
-export function withTitleAbove({ width, height }: Size, titleScale = 1): Rect {
-  const above = (HEIGHT + GAP) * titleScale;
+export function withTitleAbove({ width, height, density }: Titled, titleScale = 1): Rect {
+  const title = measuresOf(density, titleScale);
+  const above = (title.height + GAP) * title.scale;
   return { x: 0, y: -above, width, height: height + above };
 }

@@ -16,6 +16,13 @@ it.each<[string, ClientMessage]>([
     'transactions',
     { type: 'transactions', transactions: [transaction(testId(9), createNote(note))] },
   ],
+  [
+    'a change made during a round without names',
+    {
+      type: 'transactions',
+      transactions: [{ ...transaction(testId(9), createNote(note)), unnamedBy: testId(8) }],
+    },
+  ],
   ['presence', { type: 'presence', presence }],
   ['a laser pointer', { type: 'presence', presence: { ...presence, laser: true } }],
 ])('with %s from a browser should accept the message unchanged', (_, message) => {

@@ -165,7 +165,7 @@ void load();
       <div class="flex flex-wrap items-center gap-3">
         <TeamMark :team="team" class="size-9!" />
         <h1 ref="heading" tabindex="-1" class="min-w-0 text-display break-words">
-          {{ team.name }}
+          <bdi>{{ team.name }}</bdi>
         </h1>
         <div class="flex flex-wrap gap-2 md:ms-auto">
           <UButton

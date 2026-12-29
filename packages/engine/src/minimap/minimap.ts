@@ -77,15 +77,15 @@ export class Minimap {
   #view: MapView | null = null;
   #isDragging = false;
 
-  /** `onLook` gets the point of the board that should move into the middle. */
-  constructor({ canvas, sheet }: MapSurface, onLook: (center: Point) => void) {
+  /** `onLook` gets the point of the board that should move into the middle, and whether by dragging. */
+  constructor({ canvas, sheet }: MapSurface, onLook: (center: Point, isDragged: boolean) => void) {
     this.#canvas = canvas;
     this.#context = canvas.getContext('2d');
     this.#sheet = sheet;
     const { signal } = this.#events;
-    const look = (event: MapPress): void => {
+    const look = (event: MapPress, isDragged = true): void => {
       if (!this.#isDragging || this.#view === null) return;
-      onLook(pointOnBoard(this.#view, { x: event.offsetX, y: event.offsetY }));
+      onLook(pointOnBoard(this.#view, { x: event.offsetX, y: event.offsetY }), isDragged);
     };
     const stop = (): void => {
       this.#isDragging = false;
@@ -96,11 +96,17 @@ export class Minimap {
         if (event.button !== 0) return;
         canvas.setPointerCapture(event.pointerId);
         this.#isDragging = true;
+        look(event, false);
+      },
+      { signal },
+    );
+    canvas.addEventListener(
+      'pointermove',
+      (event) => {
         look(event);
       },
       { signal },
     );
-    canvas.addEventListener('pointermove', look, { signal });
     canvas.addEventListener('pointerup', stop, { signal });
     canvas.addEventListener('pointercancel', stop, { signal });
   }

@@ -9,9 +9,10 @@ import {
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { newNote, transaction } from './support/changes.ts';
-import type { Client } from './support/client.ts';
+import type { Answer, Client } from './support/client.ts';
 import { LiveConnection } from './support/live.ts';
 import { accountOf, startServer, type TestServer } from './support/server.ts';
+import { trashedAtOf } from './support/trash.ts';
 
 const dayMs = 24 * 60 * 60 * 1000;
 let server: TestServer;
@@ -32,8 +33,13 @@ afterAll(async () => {
 const discard = (client: Client, board: Id) => client.request('POST', `/api/boards/${board}/trash`);
 const restore = (client: Client, board: Id) =>
   client.request('DELETE', `/api/boards/${board}/trash`);
-const erase = (client: Client, board: Id, name: string) =>
-  client.request('POST', `/api/boards/${board}/erase`, { body: { name } });
+
+/** Confirms what the list shows right now, or what it has shown before. */
+async function erase(client: Client, board: Id, name: string, trashedAt?: string): Promise<Answer> {
+  return client.request('POST', `/api/boards/${board}/erase`, {
+    body: { name, trashedAt: trashedAt ?? (await trashedAtOf(server.database, board)) },
+  });
+}
 
 async function discardedBoard(name = 'Test board'): Promise<Id> {
   const board = await aylin.createBoard(name);
@@ -249,10 +255,35 @@ it('BRD-05 AK3: with another name should order nothing', async () => {
   expect(await ordersFor(board)).toEqual([]);
 });
 
+it('BRD-05 AK3: with a board brought back and thrown away again since should order nothing', async () => {
+  const board = await discardedBoard('Old plans');
+  const shown = await trashedAtOf(server.database, board);
+  await restore(aylin, board);
+  server.advanceTime(1);
+  await discard(aylin, board);
+
+  const { status } = await erase(aylin, board, 'Old plans', shown);
+
+  expect(await ordersFor(board)).toEqual([]);
+  expect(status).toBe(412);
+});
+
+it('BRD-05 AK3: with a tab that does not say when it was thrown away should ask to look again', async () => {
+  const board = await discardedBoard('Old plans');
+
+  const { status, body } = await aylin.request('POST', `/api/boards/${board}/erase`, {
+    body: { name: 'Old plans' },
+  });
+
+  expect(status).toBe(412);
+  expect(body).toMatchObject({ code: 'version_mismatch' });
+  expect(await ordersFor(board)).toEqual([]);
+});
+
 it('BRD-05 AK3: with a board outside the trash should order nothing', async () => {
   const board = await aylin.createBoard('In use');
 
-  const { status } = await erase(aylin, board, 'In use');
+  const { status } = await erase(aylin, board, 'In use', new Date().toISOString());
 
   expect(status).toBe(404);
   expect(await ordersFor(board)).toEqual([]);

@@ -17,7 +17,8 @@
       "nothing": "Nothing found"
     },
     "language": {
-      "label": "Language"
+      "label": "Language",
+      "unread": "No native speaker has read this translation yet."
     },
     "scheme": {
       "label": "Colour scheme",
@@ -101,9 +102,11 @@
       "discardedOn": "Moves to the trash on {date} unless somebody opens it",
       "present": "{names} here now",
       "loading": "Your boards are loading",
-      "emptyTitle": "Your first board is waiting",
-      "emptyHint": "Start with an empty canvas and one note.",
-      "emptyAction": "Start a board",
+      "first": {
+        "question": "What is on your mind?",
+        "kept": "Your text stays in this note.",
+        "ready": "Your board is ready. Just go on writing."
+      },
       "errorTitle": "Your boards could not be loaded",
       "shareBoard": "Share {board}",
       "previewEmpty": "Nothing on it yet",
@@ -145,6 +148,7 @@
       "nothingFound": "No board here has “{text}” in its name.",
       "searchContents": "Search the contents of all boards",
       "showAll": "Show all boards",
+      "arrange": "Filter, sort and select",
       "toBoards": "Go to the boards",
       "projectsOf": "Projects of {team}",
       "layout": "View",
@@ -167,8 +171,8 @@
       "trashedAll": "{count} board is in the trash. | {count} boards are in the trash.",
       "trashedSome": "{count} of {all} boards are in the trash. The others are still selected.",
       "trashedUntil": "{count} of {all} boards are in the trash. {reason} The others are still selected.",
-      "notRestored": "{count} board could not be brought back. It is in the trash. | {count} boards could not be brought back. They are in the trash.",
-      "restoring": "Bringing back {count} board | Bringing back {count} boards"
+      "notRestored": "{count} board could not be restored. It is in the trash. | {count} boards could not be restored. They are in the trash.",
+      "restoring": "Restoring {count} board | Restoring {count} boards"
     },
     "board": {
       "untitled": "Untitled board"
@@ -218,7 +222,7 @@
       "leaving": "Leaving the board …",
       "leaveHint": "To come back you need the link. The others will then see you as a new person.",
       "unsaved": "{count} change is not saved yet and will be lost. | {count} changes are not saved yet and will be lost.",
-      "unsavedUnknown": "Your browser does not tell whether changes on this device are still waiting to be saved. They may be lost."
+      "unsavedUnknown": "Your browser cannot tell whether changes on this device are still waiting to be saved. They may be lost."
     }
   },
   "administration": {
@@ -230,7 +234,7 @@
         "audit": "Audit log"
       },
       "problem": {
-        "belongings_changed": "Others now use different personal boards. Check the boards and confirm again.",
+        "belongings_changed": "The personal boards used by others have changed. Check the boards and confirm again.",
         "not_found": "This account no longer exists.",
         "invalid_request": "Someone else has changed this account in the meantime. You now see the latest state.",
         "last_owner": "The organisation needs at least one owner. Make someone else an owner first.",
@@ -250,13 +254,13 @@
         "active": "Active",
         "blocked": "Blocked",
         "blockedForLong": "Blocked for more than 12 months",
-        "deleting": "Blocked, will be deleted for good on {time}",
-        "deletionPaused": "Blocked, deletion ordered"
+        "deleting": "Blocked, will be deleted for good on {time}"
       },
       "account": {
         "own": "This is your own account. Another owner or admin can change it.",
         "owner": "Only owners can change the account of an owner.",
         "role": "Role",
+        "providedAdmins": "A group in your organisation’s sign-in service decides who is an admin.",
         "access": "Sign-in",
         "blockHint": "Ends all sessions and closes open boards within 5 seconds. Nothing is deleted.",
         "block": "Block account",
@@ -289,12 +293,12 @@
         "boards": "{count} personal board is lost for good. | {count} personal boards are lost for good.",
         "shared": "{count} personal board is also used by others. They lose access unless you hand it over first. | {count} personal boards are also used by others. They lose access unless you hand them over first.",
         "stays": "Contributions to shared boards stay and are marked “Former member”. The name may remain in texts written by others, and in backups until these expire.",
+        "returns": "If this person may still sign in at your organisation’s sign-in service, they get a new, empty account the next time, even if the old one was blocked. To keep them out, end their access there as well.",
         "sharedToo": "Also delete the board others use | Also delete the {count} boards others use",
-        "when": "The account is blocked at once. You can take the deletion back until {time}. After that, it is final.",
+        "when": "The account is blocked at once. You can cancel the deletion until {time}. After that, it is final.",
         "confirm": "Delete account now",
-        "until": "You can take the deletion back until {time}. The account then stays blocked.",
-        "paused": "The deletion has been ordered but is not carried out at the moment. You can take it back at any time. The account then stays blocked.",
-        "cancel": "Take deletion back",
+        "until": "You can cancel the deletion until {time}. The account stays blocked even if you do.",
+        "cancel": "Cancel deletion",
         "teams": "{count} team has no other owner. Hand it over first, otherwise the account cannot be deleted. | {count} teams have no other owner. Hand them over first, otherwise the account cannot be deleted."
       },
       "settings": {
@@ -319,11 +323,11 @@
         },
         "defaultLanguage": {
           "label": "Default language",
-          "hint": "Used for people who have not chosen a language and whose browser asks for one that is not offered."
+          "hint": "Used for people who have not chosen a language."
         },
         "allowedDomains": {
           "label": "Allowed domains",
-          "hint": "Only people with an e-mail address of these domains can get new access. This applies to invitations, teams, links and guests who become members. Whoever has access already keeps it. It does not apply to guests without an account or to signing in. If the list is empty, every domain is allowed. One domain per line."
+          "hint": "For invitations, teams, links and guests who become members, only e-mail addresses of these domains are allowed, or any address if the list is empty. The first sign-in follows a different rule: if no group in your organisation’s sign-in service decides who may sign in, the address must belong to one of these domains, and an empty list lets nobody in. Existing access and guests without an account are not affected. Enter one domain per line."
         },
         "allowsGuests": {
           "label": "Guests without an account",
@@ -344,7 +348,7 @@
           },
           "deletedObjectDays": {
             "label": "Deleted objects and comments, in days",
-            "hint": "After that, nobody can restore them."
+            "hint": "After that, nobody can bring them back."
           },
           "automaticVersionDays": {
             "label": "Automatic versions, in days",
@@ -366,7 +370,7 @@
           }
         },
         "longerLinks": "{count} link in use is valid for longer than this. It stays valid until it ends or someone revokes it. | {count} links in use are valid for longer than this. They stay valid until they end or someone revokes them.",
-        "outside": "{count} person with an account has another domain. They keep their access, but get nothing new. | {count} people with an account have another domain. They keep their access, but get nothing new.",
+        "outside": "{count} person with an account has an e-mail address with another domain. They keep their access, but cannot get any new access. | {count} people with an account have an e-mail address with another domain. They keep their access, but cannot get any new access.",
         "saveAnyway": "Save anyway"
       },
       "audit": {
@@ -411,18 +415,19 @@
           "sign_in": "Signed in",
           "sign_in_failed": "Sign-in failed",
           "account": {
+            "created": "Account created",
             "blocked": "Account blocked",
             "unblocked": "Account unblocked",
             "role_changed": "Role changed",
-            "deletion_ordered": "Account deletion ordered",
-            "deletion_cancelled": "Account deletion taken back",
+            "deletion_ordered": "Account deletion requested",
+            "deletion_cancelled": "Account deletion cancelled",
             "deleted": "Account deleted",
             "data_exported": "Personal data downloaded"
           },
           "team": {
             "created": "Team created",
             "deleted": "Team deleted",
-            "member_changed": "Team member changed",
+            "member_changed": "Team membership changed",
             "rights_removed": "Access within a team removed"
           },
           "project": {
@@ -446,6 +451,7 @@
           },
           "link": {
             "created": "Link created",
+            "changed": "Link changed",
             "revoked": "Link revoked",
             "replaced": "Link replaced"
           },
@@ -506,7 +512,7 @@
         "figure": "Figure of {name}",
         "unnamedFigure": "Figure without a name",
         "away": "not here",
-        "assigned": "{object}, taken care of by {name}"
+        "assigned": "{object}, assigned to {name}"
       },
       "invitation": "Empty board. Start typing, or press Tab for more options.",
       "language": "Language of the board",
@@ -592,6 +598,7 @@
       "offline": "Offline, {count} object not saved yet | Offline, {count} objects not saved yet",
       "reconnecting": "Reconnecting",
       "holdingBack": "This will go ahead as soon as your changes are saved.",
+      "unreadable": "{count} object cannot be shown. It is still stored. | {count} objects cannot be shown. They are still stored.",
       "attention": "Something was not saved",
       "open": "Show unsaved changes",
       "title": "Unsaved changes",
@@ -620,7 +627,7 @@
       "storage": "This browser cannot keep changes for later. Do not close the page before everything is saved.",
       "rejected": {
         "forbidden": "You do not have permission to edit this board.",
-        "limit_reached": "This board has reached its limit. Reading and deleting still work.",
+        "limit_reached": "This board has reached its limit. Viewing and deleting still work.",
         "protected": "This object is protected. Your change has been undone.",
         "locked_by_round": "This area cannot be changed until the reveal. Your change has been undone.",
         "other": "A change could not be saved because of a technical error and has been undone."
@@ -671,7 +678,9 @@
       "out": "Zoom out",
       "all": "Show everything",
       "menu": "Zoom {percent}, more options",
+      "view": "View, zoom {percent}",
       "hundred": "100%",
+      "toHundred": "Zoom {percent}, set to 100%",
       "selection": "Show the selection",
       "setStart": "Set as start view",
       "removeStart": "Remove start view",
@@ -682,7 +691,7 @@
     },
     "done": {
       "startSet": "Everyone who opens the board for the first time now starts here.",
-      "startRemoved": "Everyone who opens the board for the first time sees all of it again.",
+      "startRemoved": "From now on, everyone who opens the board for the first time sees all of it.",
       "undoNothing": "Nothing to undo.",
       "redoNothing": "Nothing to redo.",
       "deleted": "{count} object deleted. | {count} objects deleted.",
@@ -719,7 +728,7 @@
     "writing": {
       "next": "Next note",
       "ticked": "Done",
-      "unticked": "Open",
+      "unticked": "Not done",
       "notLoaded": "The editor could not be loaded. Your text is still here.",
       "stillNotLoaded": "The editor is still missing. Copy your text, then reload the page."
     },
@@ -779,8 +788,8 @@
       "more": "Insert more",
       "template": "Choose a template",
       "list": "Insert a list",
-      "templateDone": "{name} is on the board.",
-      "templateWithAgenda": "{name} is on the board. You find its agenda in the workshop menu."
+      "templateDone": "“{name}” is now on the board.",
+      "templateWithAgenda": "“{name}” is now on the board. You can find its agenda in the “Workshop” menu."
     },
     "picture": {
       "refused": {
@@ -801,7 +810,8 @@
     "rounds": {
       "openStays": "Incognito has begun. Your last note stays visible to everyone, and you go on in a hidden one.",
       "overtaken": "Incognito had already begun. {count} note of yours is hidden now. | Incognito had already begun. {count} notes of yours are hidden now.",
-      "placesHidden": "Pointers and names are hidden for everyone until Incognito is turned off.",
+      "ended": "Incognito has ended.",
+      "placesHidden": "Pointers and names are hidden for everyone until Incognito ends.",
       "shown": "{count} note is visible now. | {count} notes are visible now.",
       "show": "Show"
     }
@@ -844,7 +854,7 @@
     },
     "ended": {
       "accessTitle": "You no longer have access to this board.",
-      "accessHint": "Ask {name} if you still need it.",
+      "accessHint": "If you still need it, ask {name}.",
       "signedOutTitle": "Your session has ended.",
       "signedOutHint": "Your changes are kept here and are saved once you have signed in again.",
       "versionTitle": "A new version of Zukumi is available.",
@@ -879,6 +889,7 @@
       "small": "Small",
       "medium": "Medium",
       "large": "Large",
+      "largest": "Very large",
       "sizeNow": "Text size: {size}"
     },
     "shape": {
@@ -914,7 +925,7 @@
       "severalHint": "Choose the objects one after the other.",
       "severalDone": "Done",
       "protected": "Protected",
-      "onlyFull": "Protected. Changing this takes full access.",
+      "onlyFull": "Protected. Only people with full access can change this.",
       "anchored": "Holds something protected",
       "veiled": "Contents hidden",
       "hide": "Hide from others …",
@@ -966,7 +977,7 @@
       "done": "Done"
     },
     "guest": {
-      "endedHint": "The link has expired or was revoked, or someone removed you. Ask {name} if you want to go on."
+      "endedHint": "The link has expired or was revoked, or someone removed you. If you want to go on, ask {name}."
     },
     "connector": {
       "next": {
@@ -1033,21 +1044,21 @@
       "named": "{short}, {name}",
       "nobody": "Nobody",
       "mixed": "Mixed",
-      "all": "All …",
+      "all": "Show everyone …",
       "search": "Search by name",
       "found": "{count} person found | {count} people found",
       "here": "Here now",
       "away": "Others with access",
-      "count": "{count} assigned",
+      "count": "Assigned objects: {count}",
       "you": "{name} (me)",
-      "keep": "Hold Shift to give several notes to the same person.",
+      "keep": "Hold Shift to assign several notes to the same person.",
       "hold": "Click the notes, cards and shapes to assign to {name}.",
       "holdSelf": "Click the notes, cards and shapes to assign to yourself.",
       "noMatch": "No matching person"
     },
     "commands": {
       "info": "Info",
-      "assign_me": "Assign to me, or remove it",
+      "assign_me": "Assign to me or remove assignment",
       "unassign": "Remove assignment",
       "assign": "Assign to …",
       "select_all": "Select all",
@@ -1219,7 +1230,7 @@
       "hint": "Texts, labels, reactions and assigned people disappear for everybody, free texts completely. Titles of frames, lanes and columns and header rows stay, and so do kind, colour, size and place. You can undo it.",
       "kept": "{count} locked or protected object stays as it is. | {count} locked or protected objects stay as they are.",
       "confirm": "Clear contents",
-      "done": "{count} object cleared. | {count} objects cleared.",
+      "done": "Contents of {count} object cleared. | Contents of {count} objects cleared.",
       "partly": "{count} cleared, {kept} unchanged because they are locked or protected.",
       "nothing": "There is nothing to clear here.",
       "onlyKept": "Nothing was cleared. Everything with contents is locked or protected.",
@@ -1234,8 +1245,8 @@
     "room": {
       "hint": "Drag in the direction where you want room. A click makes room for a note.",
       "nothing": {
-        "x": "Nothing to the right of the line can move.",
-        "y": "Nothing below the line can move."
+        "x": "There is nothing to the right of the line that can be moved.",
+        "y": "There is nothing below the line that can be moved."
       },
       "x": "To the right",
       "y": "Down",
@@ -1309,7 +1320,7 @@
         "recording": {
           "label": "Record who creates and changes objects",
           "hint": "“Info” in the menu of an object then shows the name, the date and the time. There is no history.",
-          "askOn": "From now on Zukumi stores who created each object and who changed it last, with date and time. Everyone on this board except guests can see it. Guests are recorded without their name. Nothing is stored during Incognito.",
+          "askOn": "From now on Zukumi stores who created each object and who changed it last, with date and time. Everyone on this board except guests can see it. Guests are recorded without their name. This recording pauses during Incognito.",
           "askOff": "Everything recorded on this board will be deleted at once. This cannot be undone.",
           "on": "Turn on",
           "off": "Turn off and delete"
@@ -1353,7 +1364,7 @@
       "giveAccess": "Give access",
       "room": "{count} character left | {count} characters left",
       "tooLong": "{count} character too many | {count} characters too many",
-      "paused": "Comments are paused until Incognito is turned off.",
+      "paused": "Comments are paused until Incognito ends.",
       "former": "Former member",
       "gone": "This comment no longer exists.",
       "placeGone": "The object you were commenting on no longer exists. Your text is still in the field.",
@@ -1362,6 +1373,7 @@
       "pin": "{count} comment, started by {name} | {count} comments, started by {name}",
       "pinUnread": "New: {count} comment, started by {name} | New: {count} comments, started by {name}",
       "answers": "{count} reply | {count} replies",
+      "unreadOne": "Unread",
       "filter": {
         "label": "Show",
         "open": "Open",
@@ -1376,7 +1388,7 @@
         "resolved": "No resolved comments yet."
       },
       "rescued": "Someone deleted the comment. Your text is kept and stands in the field for a new comment.",
-      "excluded": "This person has been excluded from the board. You can change that under “Share”.",
+      "excluded": "This person is kept out of the board. You can change that under “Share”.",
       "tooManyInvited": "That was a lot of invitations in a short time. Try again in an hour.",
       "loading": "Loading comments",
       "pinUnnamed": "{count} comment | {count} comments",
@@ -1422,6 +1434,7 @@
       "smallFrames": "Export the frames instead of the whole board.",
       "smallNoFrames": "Put frames around the parts of the board and export those.",
       "missing": "{count} picture could not be loaded and stays blank. | {count} pictures could not be loaded and stay blank.",
+      "unreadable": "{count} object cannot be shown and is missing here. | {count} objects cannot be shown and are missing here.",
       "download": "Download",
       "working": "Creating the file",
       "failed": "The file could not be created. Try a smaller size or a single frame.",
@@ -1485,25 +1498,29 @@
       }
     },
     "closing": {
-      "frames": "Frames",
-      "cards": "Cards",
-      "frame": "{title}, {count} text | {title}, {count} texts",
-      "ranked": "{place}. {name}, {count} vote | {place}. {name}, {count} votes",
-      "card": {
-        "taken": "{title}",
-        "takenDue": "{title}, due on {due}",
-        "open": "{title}, assigned to nobody",
-        "openDue": "{title}, assigned to nobody, due on {due}",
-        "assigned": "{title}, assigned to {person}",
-        "assignedDue": "{title}, assigned to {person}, due on {due}",
-        "done": "{card}, done"
+      "sheet": {
+        "title": "Result",
+        "notes": "{count} note | {count} notes",
+        "voters": "{count} person has voted | {count} people have voted",
+        "chosen": "What matters most to us",
+        "moreChosen": "{count} more is among the first three places. | {count} more are among the first three places.",
+        "steps": "What happens next",
+        "moreSteps": "{count} more is on the board. | {count} more are on the board.",
+        "nobody": "nobody yet",
+        "due": "by {due}",
+        "noDay": "no date",
+        "frames": "What we have collected",
+        "where": "{count} note is in the frame “{frame}”. | {count} notes are in the frame “{frame}”.",
+        "place": "Put on the board",
+        "placed": "The sheet is on the board now."
       },
-      "empty": "There are no frames or cards on the board, and nobody has voted.",
-      "copy": "Copy summary",
-      "copied": "The summary has been copied.",
+      "frame": "{title}, {count} text | {title}, {count} texts",
+      "empty": "There is nothing for a result sheet yet: no votes, no open cards and no frames with text.",
+      "copy": "Copy",
+      "copied": "The result has been copied.",
       "notCopied": "The browser did not allow copying. Select the text and copy it yourself.",
       "keep": "Keep the result",
-      "about": "This ends the current phase, the timer and the moderation for everybody. The board and the agenda stay as they are.",
+      "about": "This ends the current phase, the timer and the facilitation for everybody. The board and the agenda stay as they are.",
       "version": "Workshop finished"
     }
   },
@@ -1517,17 +1534,17 @@
       "more": "More for {name}",
       "place": "Put on the board",
       "placeIn": "Put into the frame “{frame}”",
-      "assign": "Give “{object}” to this person",
-      "release": "Take “{object}” back from this person",
+      "assign": "Assign “{object}” to this person",
+      "release": "Remove assignment of “{object}”",
       "hold": "Assign several notes",
-      "hint": "You can also drag a figure onto the board: onto a note, a card or a shape to give it to the person, elsewhere to put the figure there.",
+      "hint": "You can also drag a figure onto the board: onto a note, a card or a shape to assign that object to the person, elsewhere to put the figure there.",
       "hintPlain": "You can also drag a figure onto the board, to the place where it should stand.",
       "plan": {
         "open": "Groups and frames",
         "title": "Place people",
         "what": "What do you want to do?",
         "all": "Everybody onto the board",
-        "groups": "Groups by chance",
+        "groups": "Random groups",
         "frames": "Spread over the frames",
         "split": "Divide by",
         "by": {
@@ -1560,7 +1577,11 @@
       "check": "Checklist",
       "indent": "Increase indent",
       "outdent": "Decrease indent",
-      "tick": "Tick or untick"
+      "tick": "Tick or untick",
+      "direction": "Text direction",
+      "automatic": "Automatic",
+      "ltr": "Left to right",
+      "rtl": "Right to left"
     }
   },
   "hiding": {
@@ -1576,7 +1597,7 @@
         "object": "Hide “{name}”?",
         "hintFrame": "Others see only the title until you show the contents. People with full access still see them. Whoever already had the board open may have seen them.",
         "hintObject": "Others no longer see it until you show it. People with full access still see it. Whoever already had the board open may have seen it.",
-        "above": "{count} object lies on the frame without belonging to it and stays visible. | {count} objects lie on the frame without belonging to it and stay visible.",
+        "above": "{count} object is placed on the frame but is not part of it, so it stays visible. | {count} objects are placed on the frame but are not part of it, so they stay visible.",
         "confirm": "Hide"
       },
       "show": {
@@ -1606,7 +1627,7 @@
   "history": {
     "history": {
       "versions": "Versions",
-      "name": "Name for the board as it is now",
+      "name": "Name of the version",
       "save": "Save version",
       "keep": "Rename",
       "saved": "Version “{name}” saved.",
@@ -1634,7 +1655,7 @@
       "back": "Back to the board",
       "restored": "The version is on the board now, for everyone. What was there before is saved as a version.",
       "same": "The board already looks like this.",
-      "refused": "You cannot restore this version. If it changes protected objects, that takes full access.",
+      "refused": "You cannot restore this version. Restoring a version that changes protected objects requires full access.",
       "gone": "This version no longer exists.",
       "paused": "Versions are paused until the reveal.",
       "changed": "The board has just changed, so nothing was restored. Look at it and restore the version again if you still want to.",
@@ -1642,7 +1663,7 @@
     },
     "deleted": {
       "title": "Deleted objects",
-      "hint": "You can bring back deleted objects for {count} day. | You can bring back deleted objects for {count} days.",
+      "hint": "Deleted objects can be brought back within {count} day. | Deleted objects can be brought back within {count} days.",
       "loading": "Loading deleted objects",
       "none": "Nothing has been deleted in the last day. | Nothing has been deleted in the last {count} days.",
       "objects": "{count} object | {count} objects",
@@ -1679,7 +1700,7 @@
         "edit": "Moved to a team, where everyone can edit the board",
         "full": "Moved to a team, where everyone has full access",
         "out": "Taken out of the team, which no longer has access",
-        "project": "Project changed, which can change who has access"
+        "project": "Moved to another project, which can change who has access"
       },
       "link": {
         "view": "Link for viewing created",
@@ -1692,6 +1713,7 @@
       "versionRestored": "Version from {date} restored",
       "round": "Incognito started",
       "vote": "Vote started: {question}",
+      "voteUnnamed": "Vote started",
       "trashed": "Moved to the trash",
       "untrashed": "Restored from the trash"
     },
@@ -1699,6 +1721,7 @@
       "title": "Board as a file",
       "save": "Save the board as a file",
       "saveHint": "The file contains all objects with their texts and pictures, but no names of people, comments or versions.",
+      "unreadable": "{count} object cannot be shown and is missing in the file. | {count} objects cannot be shown and are missing in the file.",
       "saveNow": "Save file",
       "tooLargeToSave": "The board with its pictures is larger than 50 MB and does not fit into one file.",
       "tooManyToSave": "The board has more than 20,000 objects and does not fit into one file.",
@@ -1768,7 +1791,7 @@
         "keywordHint": "Suggests groups of notes that share a word. This happens in your browser.",
         "summary": "{notes} notes in {columns} columns",
         "one": "All {notes} notes end up in the same column.",
-        "leftOut": "{count} note without a writer stays where it is. | {count} notes without a writer stay where they are.",
+        "leftOut": "{count} note without an author stays where it is. | {count} notes without an author stay where they are.",
         "nothing": "There is nothing to sort by {by}."
       },
       "column": {
@@ -1782,7 +1805,7 @@
         "to": "Deal to",
         "people": "People on this board",
         "frames": "Frames",
-        "targets": "Notes for each",
+        "targets": "Notes for each person or frame",
         "untitled": "Untitled frame",
         "count": "{count} note | {count} notes",
         "again": "Shuffle again",
@@ -1813,17 +1836,16 @@
         "counted": "{reaction}, {count}"
       },
       "next": {
-        "title": "All notes are visible now.",
         "sort": "Sort notes"
       },
       "pad": {
-        "take": "Take a note",
-        "hint": "Drag notes off the pad once it is no longer selected, or choose “Take a note”.",
+        "take": "Peel off a note",
+        "hint": "Drag notes off the pad once it is no longer selected, or choose “Peel off a note”.",
         "limit": "Notes for each person",
         "unlimited": "No limit",
         "each": "{count} note each | {count} notes each",
         "left": "You can take {count} more note. | You can take {count} more notes.",
-        "share": "One pad for everyone here",
+        "share": "A pad for each person here",
         "shareHint": "Only the person named on a pad can take notes from it. While Incognito is on, these pads are closed."
       }
     }
@@ -1846,7 +1868,7 @@
         "access_requested": "Access requests",
         "access_answered": "Answers to my access requests",
         "board_unused": "Boards nobody has used for a long time",
-        "reported": "Reports on boards I may moderate"
+        "reported": "Reports on boards where I may facilitate"
       },
       "by": {
         "mention": "{name} mentioned you on “{board}”.",
@@ -1883,7 +1905,6 @@
     "insert": {
       "search": "Search",
       "nothing": "Nothing found for “{search}”.",
-      "inserting": "Inserting “{name}” …",
       "lines": "One line per note",
       "linesHint": "Type the lines or paste a list or a table. Each cell of a table becomes a note.",
       "count": "{count} note | {count} notes",
@@ -1961,25 +1982,35 @@
       "rows": {
         "add": "Add row",
         "limit": "A table can have up to {count} rows.",
-        "all": "Rows",
-        "name": "{number}. {text}",
         "size": "Height",
         "back": "Move up",
         "forth": "Move down",
         "insert": "Insert a row below",
-        "remove": "Delete row"
+        "remove": "Delete row",
+        "choose": "Choose a row",
+        "place": "Row {number} of {count}",
+        "previous": "Row above",
+        "next": "Row below",
+        "insertBefore": "Insert a row above",
+        "sizeAndPlace": "Height and place"
       },
       "columns": {
         "add": "Add column",
         "limit": "A table can have up to {count} columns.",
-        "all": "Columns",
-        "name": "{number}. {text}",
         "size": "Width",
         "back": "Move left",
         "forth": "Move right",
         "insert": "Insert a column on the right",
-        "remove": "Delete column"
-      }
+        "remove": "Delete column",
+        "choose": "Choose a column",
+        "place": "Column {number} of {count}",
+        "previous": "Column on the left",
+        "next": "Column on the right",
+        "insertBefore": "Insert a column on the left",
+        "sizeAndPlace": "Width and place"
+      },
+      "fit": "Fit to the text",
+      "whole": "Back to the whole table"
     },
     "card": {
       "done": "Done",
@@ -2059,18 +2090,18 @@
         "account": "For your account, Zukumi stores your name, your email address, your settings, your permissions and when you signed in. For guests without an account, it stores the name, the settings, the last view of the board and when they last used it.",
         "work": "It also stores your boards with everything on them, comments, reactions, templates, favourites and notifications. Zukumi also stores when you last opened a board and which part of it you saw. What you vote for is only stored while the vote is open.",
         "names": "With each note, Zukumi stores who created it. If somebody starts Incognito with “Never store names”, it does not. Whoever runs the server can still find out with technical effort who sends something. With “Do not show names”, Zukumi deletes the names at the reveal. If a board never shows the names on notes, they are still stored and can be read with technical means.",
-        "actions": "Zukumi stores with name and time who renames, shares or moves a board, puts it in the trash or takes it out again. The same goes for versions and for starting Incognito and votes.",
+        "actions": "When someone renames, shares or moves a board, puts it in the trash or takes it out again, Zukumi stores their name and the time. The same goes for versions and for starting Incognito and votes.",
         "log": "A log records who changes permissions, sharing links, teams or the place of a board, who deletes something for good and what the administration does. It also contains sign-ins of the administration and failed sign-ins. Only the administration of the organization can read it.",
         "objects": "On a board, the setting “Record who creates and changes objects” may be turned on. Zukumi then stores who created each object and who changed it last, with date and time. On new boards, it is turned off.",
-        "changes": "Zukumi keeps single changes to the content with their time for seven days. Who made them is only kept with new notes."
+        "changes": "Zukumi keeps individual changes to the content, with their time, for seven days. It keeps who made a change only when the change adds a new note."
       },
       "seenTitle": "Who can see it",
       "seen": {
         "board": "Everyone with access to a board sees its content, the names on it and who is there right now. Until the reveal, Zukumi shows hidden notes only to the person who writes them.",
         "hidden": "Frames and objects that somebody has hidden are only shown to that person and to people with full access. Zukumi stores who has hidden them.",
-        "changes": "Where Zukumi stores who has changed a board or its objects, everyone with access except guests can see it. Changes to sharing and permissions are only shown to people with full access.",
-        "visits": "Zukumi shows only you which boards you opened last. If you come to a board through a link, everyone with full access to that board can see it.",
-        "administration": "Zukumi shows your email address only to you and to the administration of the organization. The administration also sees your role, your teams and your permissions. It can open and edit boards of teams for one hour if it gives a reason. It can only open personal boards that somebody shares with it.",
+        "changes": "If Zukumi stores who has changed a board or its objects, everyone with access except guests can see it. Changes to sharing and permissions are only shown to people with full access.",
+        "visits": "Zukumi shows only you which boards you opened last. If you come to a board through a link, everyone with full access to that board can see that you did.",
+        "administration": "Zukumi shows your email address only to you and to the administration of the organization. The administration also sees your role, your teams and your permissions. It can open and edit boards of teams for one hour if it gives a reason. Of the personal boards, it can open only those that somebody shares with it.",
         "operator": "Whoever runs the server can read all stored content, including hidden content."
       },
       "notTitle": "What Zukumi does not store",
@@ -2105,15 +2136,16 @@
       },
       "names": {
         "label": "Names",
-        "shown": "Show names after turning it off",
+        "shown": "Show names after the reveal",
         "withheld": "Do not show names",
         "anonymous": "Never store names"
       },
       "promise": {
         "hidden": "Until the reveal, Zukumi shows what you write only to you.",
-        "shown": "Until the reveal, Zukumi shows what you write only to you. Names appear once Incognito is turned off.",
+        "shown": "Until the reveal, Zukumi shows what you write only to you. Names appear once Incognito ends.",
         "withheld": "Names are not shown and are deleted at the reveal.",
         "anonymous": "Names are not stored and will never appear.",
+        "pointers": "After the reveal, pointers are visible again. They can show who is writing what.",
         "limit": "Zukumi stores no names with your notes. Whoever runs the server can read the text and, with technical effort, find out who sends it."
       },
       "warning": {
@@ -2121,7 +2153,7 @@
         "severalFrames": "Notes stay in their frame. If a group works there, the group can be recognised.",
         "cannotWrite": "{count} person here cannot write on this board and does not count towards those who are done. | {count} people here cannot write on this board and do not count towards those who are done."
       },
-      "openForAll": "Allow editing for this workshop",
+      "openForAll": "Let everyone edit during this workshop",
       "others": {
         "label": "Before the reveal, others see",
         "sheets": "Blank sheets",
@@ -2131,7 +2163,7 @@
       "announced": "Incognito starts in {count}",
       "countdown": "Reveal in {count}",
       "revealing": "Revealing …",
-      "progress": "{done} of {total} done",
+      "progress": "{done} of {total} people done",
       "notes": "{count} note | {count} notes",
       "inFrame": "{name}: {count} note | {name}: {count} notes",
       "outsideFrames": "Outside of frames: {count} note | Outside of frames: {count} notes",
@@ -2159,10 +2191,7 @@
         "addAnother": "Add as another note",
         "discard": "Discard"
       },
-      "areaMark": "Area for Incognito",
-      "stillOn": "Pointers and names are still hidden.",
-      "turnOff": "Turn off Incognito",
-      "again": "Start another round"
+      "areaMark": "Area for Incognito"
     }
   },
   "search": {
@@ -2187,6 +2216,10 @@
   },
   "settings": {
     "mySpace": {
+      "picture": {
+        "label": "Show my picture",
+        "hint": "Others see the picture from your sign-in service. Switched off, they see your figure."
+      },
       "title": "My settings",
       "forYou": "Everything here applies only to you, on all your devices.",
       "search": "Search settings",
@@ -2199,6 +2232,7 @@
       },
       "section": {
         "general": "General",
+        "overview": "Overview",
         "accessibility": "Accessibility",
         "toolbar": "Toolbar",
         "board": "Board",
@@ -2212,7 +2246,13 @@
       "hidden": "Hidden settings",
       "stillActive": "Your level hides this setting, but it still applies: {names} | Your level hides these settings, but they still apply: {names}",
       "show": "Show",
-      "hide": "Hide"
+      "hide": "Hide",
+      "webGpu": {
+        "label": "WebGPU (beta)",
+        "hint": "Draws the board with the newer graphics interface of the browser. Applies only on this device.",
+        "missing": "This browser or device does not support WebGPU.",
+        "failed": "WebGPU has failed. The board continues with the usual graphics."
+      }
     },
     "settings": {
       "level": {
@@ -2240,11 +2280,22 @@
           "dark": "Dark"
         }
       },
+      "overviewTeams": {
+        "label": "Teams beside the boards",
+        "hint": "“Automatic” shows them there from 6 teams on, otherwise in a row above the boards.",
+        "keywords": "column, sidebar, list, row, start page, projects",
+        "options": {
+          "automatic": "Automatic",
+          "always": "Always",
+          "never": "Never"
+        }
+      },
       "overviewLayout": {
         "label": "Boards in the overview",
-        "hint": "Applies to the overview and to teams.",
+        "hint": "“Automatic” shows tiles for up to 50 boards, otherwise a list. Applies to teams and projects too.",
         "keywords": "view, tiles, list, picture, start page, teams",
         "options": {
+          "automatic": "Automatic",
           "tiles": "Tiles",
           "list": "List"
         }
@@ -2440,7 +2491,7 @@
     "toolChoice": {
       "earlier": "Move {tool} forward",
       "later": "Move {tool} back",
-      "name": "Save the present tools as",
+      "name": "Save the current tools as",
       "save": "Save",
       "remove": "Delete “{name}”",
       "full": "You have saved {count} toolsets, which is the most possible."
@@ -2526,8 +2577,18 @@
     "links": {
       "title": "Link",
       "right": "People with the link",
-      "validFor": "Valid for",
-      "days": "{count} day | {count} days",
+      "validDays": "Valid for (days)",
+      "daysOutOfRange": "Enter a whole number from 1 to {max}.",
+      "afterwards": {
+        "label": "After that",
+        "view": "View only",
+        "none": "No access"
+      },
+      "lapses": "If nobody uses it, it lapses after {count} hour. | If nobody uses it, it lapses after {count} hours.",
+      "unusedHours": "Valid while unused (hours)",
+      "hoursOutOfRange": "Enter a whole number from 1 to {max}.",
+      "edit": "Change",
+      "save": "Save",
       "copy": "Copy link",
       "allows": {
         "view": "Whoever has the link can see everything on this board.",
@@ -2541,12 +2602,15 @@
       "once": "Once you reload the page or sign out, this link can no longer be copied. Replace it with a new one then.",
       "list": "Valid links",
       "until": "Valid until {date}",
+      "untilThenView": "Valid until {date}, then view only until {end}",
       "unused": "Not used yet",
+      "unusedUntil": "Not used yet, otherwise lapses on {date}",
       "used": "Used by {count} person | Used by {count} people",
       "replaced": "No longer accepts new people",
       "replace": "Replace",
       "revoke": "Revoke",
       "revokeUsed": "{count} person will lose access at once. | {count} people will lose access at once.",
+      "revokeLowered": "{count} person will keep access, but can do less. | {count} people will keep access, but can do less.",
       "revokeUnused": "Nobody will be able to join with this link any more.",
       "revokeNow": "Revoke link",
       "people": "People who joined with a link",
@@ -2581,6 +2645,20 @@
       "persons": "Fictional people",
       "signingIn": "Signing you in …",
       "privacy": "Among other things, Zukumi stores your name, your settings, your boards with everything on them, and which boards you opened.",
+      "provider": {
+        "title": "Sign in",
+        "intro": "You sign in with the account of your organisation. Zukumi never sees your password.",
+        "start": "Continue to sign in",
+        "shared": "Do others use this device as well?",
+        "leave": "Sign out of your organisation’s account too"
+      },
+      "problem": {
+        "expired": "Signing in took too long or was already completed. Please start again.",
+        "failed": "Your organisation’s sign-in service could not confirm who you are. Please try again.",
+        "not_admitted": "You cannot use Zukumi with this account. Ask the administration of your organisation for access.",
+        "rate_limited": "Too many attempts. Wait a minute and try again.",
+        "unavailable": "Your organisation’s sign-in service does not answer. Please try again later."
+      },
       "persona": {
         "owner": {
           "role": "Owner",
@@ -2805,7 +2883,7 @@
       "loading": "Loading team",
       "empty": "This team has no boards yet.",
       "delete": "Delete team",
-      "deleteAsk": "Delete the team {team}? This works only without boards, also in the trash. It cannot be undone.",
+      "deleteAsk": "Delete the team {team}? This only works if it has no boards left, including boards in the trash. It cannot be undone.",
       "form": {
         "create": "Create team",
         "change": "Edit team",
@@ -2964,7 +3042,7 @@
         "empty": "This project has no boards yet.",
         "full": "This team already has {count} projects, more are not possible. Owners and admins of the team can delete projects that nobody needs any more.",
         "access": "Access to this project",
-        "accessHint": "Applies to all boards of the project, unless a board says otherwise for the person.",
+        "accessHint": "Applies to all boards of the project, unless a person has been given different access on a board.",
         "usual": "Same as the team",
         "delete": "Delete project",
         "deleteAsk": "Delete this project? Its boards stay in the team. Access given for the project ends."
@@ -2999,7 +3077,7 @@
         "not_found": "This team does not exist, or you do not belong to it.",
         "last_owner": "The team needs at least one owner. Make someone else an owner first.",
         "team_not_empty": "The team still has boards, maybe in the trash. Move them or delete them for good first.",
-        "quota_exceeded": "No more fit in. Remove one that is no longer needed."
+        "quota_exceeded": "The limit has been reached. First remove something that is no longer needed."
       }
     }
   },
@@ -3013,14 +3091,24 @@
       "category": {
         "all": "All",
         "own": "Saved",
-        "team": "Team",
+        "retrospectives": "Retrospectives",
         "ideas": "Ideas and decisions",
-        "planning": "Planning"
+        "planning": "Planning",
+        "meetings": "Meetings",
+        "processes": "Processes and diagrams",
+        "team": "Team and introductions",
+        "product": "Product and research",
+        "strategy": "Strategy",
+        "personal": "Personal",
+        "teaching": "Teaching"
       },
       "found": "{count} template found | {count} templates found",
       "nothing": "No template matches this search.",
       "minutes": "{from} to {to} minutes",
       "people": "{from} to {to} people",
+      "exactly": "{count} person | {count} people",
+      "use": "Use template",
+      "back": "Back to all templates",
       "paused": "Incognito is running. You can insert templates again after the reveal.",
       "full": "This board has no room left for the template. Delete objects you no longer need.",
       "noneSaved": "Nobody has saved a template for you yet. Open a board and choose “Save as template” in its menu.",
@@ -3041,7 +3129,7 @@
         "frame": "Frame: {name}",
         "unnamed": "Untitled frame",
         "audience": "Who can use it",
-        "hint": "The template contains no names of authors, no comments, votes or hidden content. It is a separate copy: what you change or delete on the board later stays in the template.",
+        "hint": "The template contains no names of authors, no comments, votes or hidden content. It is a separate copy: changing or deleting something on the board later does not change the template.",
         "submit": "Save template",
         "working": "Saving the template “{name}” …",
         "done": "Template “{name}” saved.",
@@ -3067,11 +3155,11 @@
       "plan": {
         "what": "What do you need?",
         "order": "An order for everybody",
-        "draw": "One person by lot",
+        "draw": "One person at random",
         "people": "Who takes part?",
         "none": "Choose at least one person.",
         "preview": "Order",
-        "drawn": "Drawn: {name}",
+        "drawn": "Chosen at random: {name}",
         "up": "Move {name} up",
         "down": "Move {name} down",
         "again": "Shuffle again"
@@ -3089,7 +3177,7 @@
       "step": "Step {number} of {count}",
       "turns": "Order of turns",
       "back": "Back to the workshop",
-      "brief": "Brief",
+      "brief": "Instructions",
       "timer": {
         "title": "Timer",
         "left": "Time left: {time}",
@@ -3121,7 +3209,7 @@
         "hint": "People with full access always may.",
         "mode": "Facilitating on this board",
         "editors": "Everyone who may edit",
-        "editorsHint": "Guests only if you select them below.",
+        "editorsHint": "Guests may only facilitate if you select them below.",
         "named": "Only selected people",
         "people": "Selected people",
         "none": "There is nobody to select right now.",
@@ -3137,7 +3225,7 @@
         "takeOver": "Take over",
         "successor": "Hand over to",
         "handOn": "Hand over",
-        "notAllowed": "{name} may not facilitate this board.",
+        "notAllowed": "{name} may not facilitate on this board.",
         "asked": "{name} has been asked.",
         "wish": "{name} would like to facilitate."
       },
@@ -3176,7 +3264,7 @@
       "guestsHint": "Guests could vote more than once.",
       "start": "Start vote",
       "left": "{left} of {total} votes left",
-      "progress": "{done} of {total} done",
+      "progress": "{done} of {total} people done",
       "done": "I'm done",
       "notDone": "Keep voting",
       "end": "End vote",
@@ -3222,7 +3310,7 @@
       "save": "Save agenda",
       "kind": "Kind",
       "activity": {
-        "open": "Work openly",
+        "open": "Work visibly to everyone",
         "hidden": "Write incognito",
         "vote": "Vote",
         "show": "Present"
@@ -3267,12 +3355,11 @@
     "reports": {
       "title": "Reported content",
       "ask": "Report this content?",
-      "promise": "Whoever may facilitate this board will see the content after a few minutes. Zukumi does not store who reported it.",
+      "promise": "Whoever may facilitate on this board will see the content after a few minutes. Zukumi does not store who reported it.",
       "send": "Report",
       "sent": "The content has been reported.",
-      "notThere": "This cannot be reported, because it has been deleted or not everyone can see it.",
+      "notThere": "This cannot be reported, because it has been deleted or is hidden from some people.",
       "tooMany": "You have reported a lot in a short time. Try again in an hour.",
-      "hint": "Zukumi does not know who reported something.",
       "loading": "Loading reports …",
       "none": "There are no open reports.",
       "show": "Show on the board",
@@ -3331,7 +3418,7 @@
           "Choose “Workshop” and “Start Incognito”.",
           "Until the reveal, Zukumi shows your new notes only to you. Others see blank sheets or just the number.",
           "With “Reveal” or at the end of a time limit, everybody sees the notes at the same moment.",
-          "Pointers and names stay hidden until “Turn off Incognito”."
+          "Pointers and names stay hidden until Incognito ends a few seconds after the reveal."
         ]
       },
       {
@@ -3347,7 +3434,7 @@
         "title": "Search and replace",
         "steps": [
           "Press Ctrl+F or ⌘+F, or choose “Search this board” at the top.",
-          "Enter goes to the next result. “Filters” narrow them down by type, colour or label.",
+          "Enter goes to the next result. “Filters” narrow them down by kind, colour or label.",
           "“Replace” changes single results or all. “Undo” only helps until you reload the page."
         ]
       },
@@ -3356,7 +3443,7 @@
         "steps": [
           "Choose “Share” and “Copy link”, then send the link.",
           "Whoever opens it only enters a name. If guests are not allowed, an account is needed.",
-          "Under “Share”, you also remove guests, revoke the link or add people with an account. They find the board in their overview."
+          "Under “Share”, you can also remove guests, revoke the link or add people with an account. They will find the board in their overview."
         ]
       },
       {
@@ -3365,7 +3452,7 @@
           "Draw a frame for every slide. The list of frames sets the order.",
           "Choose “Workshop” and “Start presentation”. The others see a notice and can stay where they are.",
           "Turn pages: arrow keys, space bar or buttons, on the full screen also swiping.",
-          "Everything beside the frame is only covered. Whoever may open the board can find it there."
+          "Everything outside the frame is only covered. Whoever may open the board can find it there."
         ]
       },
       {
@@ -3380,7 +3467,7 @@
         "title": "Work without a connection",
         "steps": [
           "Keep writing. Changes stay on this device until the server has saved them.",
-          "The line at the top shows when everything is saved."
+          "The line at the top shows whether everything is saved."
         ]
       }
     ],

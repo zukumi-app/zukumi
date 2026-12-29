@@ -182,6 +182,11 @@ export async function reveal(page: Page): Promise<void> {
   await strip(page).getByRole('button', { name: 'Reveal', exact: true }).click();
 }
 
+/** Everybody has had time to read, and the names and pointers are back. */
+export async function untilEnded(page: Page): Promise<void> {
+  await expect(page.getByText('Incognito has ended.')).toBeVisible(longWait);
+}
+
 /** The moment in which the text appears, by a clock that no page can set. */
 export function appearanceOf(page: Page, text: string): Promise<number> {
   return page.evaluate(

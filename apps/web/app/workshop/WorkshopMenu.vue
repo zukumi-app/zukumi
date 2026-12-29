@@ -37,6 +37,7 @@ const {
   voting,
   reports,
   framesOf,
+  countNotes,
 } = defineProps<{
   workshop: Workshop;
   own: Id;
@@ -55,6 +56,7 @@ const {
   reports: number | null;
   /** Asked for when the menu opens. */
   framesOf: () => readonly VoteArea[];
+  countNotes: () => number;
 }>();
 const emit = defineEmits<{ leave: [to: WorkshopExit] }>();
 const text = useText();
@@ -67,6 +69,7 @@ const prepared = shallowRef<'timer' | 'vote' | null>(null);
 /** Decided when the menu opens, so that a new report moves nothing below the pointer. */
 const hasReports = shallowRef(false);
 const frames = shallowRef<readonly VoteArea[]>([]);
+const canSort = shallowRef(false);
 /** Typed but not sent yet. A click beside the menu must not take it away. */
 const brief = shallowRef<string | null>(null);
 const question = shallowRef('');
@@ -78,6 +81,7 @@ watch(isOpen, (opens) => {
   }
   hasReports.value = reports !== 0;
   frames.value = framesOf();
+  canSort.value = countNotes() > 1;
 });
 const moderation = computed(() => moderationOf(state, own, powers));
 
@@ -98,6 +102,9 @@ const tools = computed(() => {
  */
 const further = computed(() => [
   { to: 'summon' as const, label: text('follow.summon'), isIdle: present.length === 0 },
+  ...(mayHide
+    ? [{ to: 'sort' as const, label: text('notes.next.sort'), isIdle: !canSort.value }]
+    : []),
   ...(offersTurns ? [{ to: 'turns' as const, label: text('workshop.turns') }] : []),
   ...(state.vote !== null && state.vote.result !== null
     ? [{ to: 'ranking' as const, label: text('vote.ranking') }]
@@ -132,11 +139,6 @@ function leave(to: WorkshopExit): void {
 
 defineExpose({
   open: () => {
-    isOpen.value = true;
-  },
-  /** Opens the menu with the settings of a new vote. */
-  prepareVote: () => {
-    prepared.value = 'vote';
     isOpen.value = true;
   },
 });

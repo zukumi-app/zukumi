@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { languages } from '@zukumi/model';
 import { failureCode } from '~/api/request';
+import FirstNote from '~/first-sentence/FirstNote.vue';
+import { unfinishedSentence } from '~/first-sentence/kept-sentence';
 import { partOfDay } from '~/format/time';
+import { listenForEarlyKeys } from '~/keyboard/early-keys';
+import { isFree } from '~/keyboard/free-focus';
+import { isMac } from '~/keyboard/platform';
 import AppIcon from '~/look/AppIcon.vue';
 import AppMascot from '~/look/AppMascot.vue';
 import BoardCommands from '~/overview/BoardCommands.vue';
@@ -63,6 +68,30 @@ function choose(change: Partial<BoardChoice>): void {
 /** Guests work on boards they have been invited to. */
 const mayCreate = computed(() => currentMe.value?.role !== 'guest');
 
+const person = currentMe.value?.person.id ?? '';
+const shownBoards = computed(() =>
+  list.value.state === 'ready' ? list.value.visited.map(({ id }) => id) : [],
+);
+/** Whoever has begun to write goes on, whatever the list says meanwhile. */
+const isWriting = shallowRef(false);
+const isFirst = computed(
+  () =>
+    mayCreate.value &&
+    (isWriting.value ||
+      isEmpty.value ||
+      (list.value.state === 'ready' && unfinishedSentence(person, shownBoards.value) !== null)),
+);
+
+/** Whoever types before the list is there may mean the note. */
+const earlyKeys = listenForEarlyKeys({ isMac, isFree: () => isFree(document.activeElement) });
+watch(
+  () => list.value.state !== 'loading',
+  // The note takes the focus once it is on the page.
+  () => void nextTick().then(earlyKeys.replay),
+  { once: true, flush: 'post' },
+);
+onScopeDispose(earlyKeys.close);
+
 const isChoosingTemplate = shallowRef(false);
 let templateAttempt: TemplateAttempt | null = null;
 
@@ -102,7 +131,8 @@ void load();
         <AppMascot v-if="isGreeted" :pose="part" class="size-full" />
       </div>
       <h1 ref="heading" tabindex="-1" class="min-w-0 text-display">{{ greeting }}</h1>
-      <div v-if="mayCreate" class="flex flex-wrap gap-2 md:ms-auto">
+      <!-- Keeps its room. The first note leads to a board and to the templates by itself. -->
+      <div v-if="mayCreate" class="flex flex-wrap gap-2 md:ms-auto" :class="{ invisible: isFirst }">
         <UButton
           color="neutral"
           variant="outline"
@@ -111,19 +141,21 @@ void load();
         >
           <template #leading><AppIcon name="template" /></template>
         </UButton>
-        <!-- Keeps its room, so that the one beside it does not move. -->
-        <UButton
-          :class="{ invisible: isEmpty }"
-          :label="text('overview.newBoard')"
-          :disabled="isCreating"
-          @click="create()"
-        >
+        <UButton :label="text('overview.newBoard')" :disabled="isCreating" @click="create()">
           <template #leading><AppIcon name="add" /></template>
         </UButton>
       </div>
     </div>
 
-    <div v-if="list.state === 'loading'" class="late" role="status">
+    <FirstNote
+      v-if="isFirst"
+      :person="person"
+      :boards="shownBoards"
+      @begun="isWriting = true"
+      @template="isChoosingTemplate = true"
+    />
+
+    <div v-else-if="list.state === 'loading'" class="late" role="status">
       <span class="sr-only">{{ text('overview.loading') }}</span>
       <div class="sheets" aria-hidden="true">
         <div v-for="index in 4" :key="index" class="flex flex-col gap-3">
@@ -142,24 +174,9 @@ void load();
       </div>
     </div>
 
-    <p v-else-if="isEmpty && !mayCreate" class="max-w-[70ch] text-ink-soft">
+    <p v-else-if="isEmpty" class="max-w-[70ch] text-ink-soft">
       {{ text('overview.emptyForGuests') }}
     </p>
-
-    <button
-      v-else-if="isEmpty"
-      type="button"
-      class="first mx-auto my-6 flex flex-col items-center justify-center gap-3 rounded-note bg-note-straw p-6 text-center text-note-ink"
-      :disabled="isCreating"
-      @click="create()"
-    >
-      <span class="text-title">{{ text('overview.emptyTitle') }}</span>
-      <span class="text-note-meta">{{ text('overview.emptyHint') }}</span>
-      <span class="mt-2 flex items-center gap-2 text-label">
-        <AppIcon name="add" />
-        {{ text('overview.emptyAction') }}
-      </span>
-    </button>
 
     <BoardCommands
       v-else-if="list.state === 'ready'"
@@ -192,13 +209,5 @@ void load();
   display: grid;
   gap: var(--zk-spacing-6) var(--zk-spacing-5);
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
-}
-
-.first {
-  width: min(100%, 340px);
-  aspect-ratio: 340 / 260;
-  border-block-start: 14px solid var(--zk-color-note-edge-shade);
-  box-shadow: var(--shadow-above);
-  rotate: -1.5deg;
 }
 </style>

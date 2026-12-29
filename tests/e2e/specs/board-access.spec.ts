@@ -73,6 +73,8 @@ if (needsServer) {
   }) => {
     // Somebody with few boards, however many the other tests have left behind.
     const emil = await signIn('emil', 'de-DE');
+    // Without any there is a note to write on instead of the button.
+    await createBoard(emil, baseURL, 'First board');
     const start = await emil.newPage();
     await start.goto('/');
     await start.getByRole('button', { name: 'Neues Board' }).click();

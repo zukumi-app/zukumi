@@ -22,7 +22,7 @@ defineSlots<{
   strip: () => unknown;
   hints: () => unknown;
   invitation: () => unknown;
-  zoom: (props: { isColumn: boolean; side: 'left' | 'right' }) => unknown;
+  zoom: (props: { isColumn: boolean; isPhone: boolean; side: 'left' | 'right' }) => unknown;
   panel: () => unknown;
 }>();
 
@@ -91,31 +91,36 @@ onBeforeUnmount(release);
 
 <template>
   <div ref="root" class="pointer-events-none absolute inset-0">
-    <!-- No stop of its own for Tab, which Firefox gives to whatever scrolls. -->
+    <!--
+      Left and right mean the sides of the screen in every language. Only the texts keep their direction.
+      No stop of its own for Tab, which Firefox gives to whatever scrolls.
+    -->
     <div
-      class="places absolute inset-3 grid"
+      class="places absolute inset-3 grid rtl:[direction:ltr]"
       :style="grid"
       tabindex="-1"
       @scroll.passive.self="tellScrolled"
     >
       <div
-        class="part @container/strip w-[800px] max-w-full justify-self-center pb-3 [grid-area:strip]"
+        class="part @container/strip w-[800px] max-w-full justify-self-center pb-3 [grid-area:strip] rtl:[direction:rtl]"
         data-strip-room
       >
         <slot name="strip" />
       </div>
-      <div class="flex flex-col items-center justify-self-center [grid-area:hints]">
+      <div
+        class="flex flex-col items-center justify-self-center [grid-area:hints] rtl:[direction:rtl]"
+      >
         <slot name="hints" />
       </div>
       <div :class="plan.isBaseApart ? 'grid [grid-area:base]' : 'contents'" :style="base">
         <div
-          class="flex [grid-area:toolbar]"
+          class="flex [grid-area:toolbar] rtl:[direction:rtl]"
           :class="[
             {
               bottom: 'flex-col items-center gap-3 self-end pt-3',
               top: 'flex-col items-center pb-3',
-              left: 'items-center self-center pe-3',
-              right: 'items-center self-center ps-3',
+              left: 'items-center self-center pe-3 rtl:ps-3 rtl:pe-0',
+              right: 'items-center self-center ps-3 rtl:ps-0 rtl:pe-3',
             }[plan.side],
             isAcross ? 'across' : 'min-w-0 max-w-full',
             { 'justify-self-center': plan.side === 'bottom', 'pointer-coarse:hidden': !hasToolbar },
@@ -129,7 +134,7 @@ onBeforeUnmount(release);
         </div>
         <div
           v-if="plan.side !== 'bottom'"
-          class="flex justify-center self-end pt-3 [grid-area:invitation]"
+          class="flex justify-center self-end pt-3 [grid-area:invitation] rtl:[direction:rtl]"
         >
           <slot name="invitation" />
         </div>
@@ -138,19 +143,24 @@ onBeforeUnmount(release);
           :class="[
             plan.zoom === 'left' ? 'justify-self-start pe-3' : 'justify-self-end ps-3',
             plan.isZoomUp ? 'self-start' : 'self-end pt-3',
+            { 'zoom-row': plan.panel === 'sheet' },
           ]"
         >
-          <slot name="zoom" :is-column="plan.isZoomUp" :side="plan.zoom" />
+          <slot
+            name="zoom"
+            :is-column="plan.isZoomUp"
+            :is-phone="plan.panel === 'sheet'"
+            :side="plan.zoom"
+          />
         </div>
       </div>
       <div
-        class="part panel z-20 flex min-h-0 flex-col [grid-area:panel]"
+        class="part panel z-20 flex min-h-0 flex-col [grid-area:panel] rtl:[direction:rtl]"
         :class="{
-          'panel-width max-h-full justify-self-start pe-3': plan.panel === 'left',
-          'panel-width max-h-full justify-self-end ps-3': plan.panel === 'right',
+          'panel-width max-h-full justify-self-start pe-3 rtl:ps-3 rtl:pe-0': plan.panel === 'left',
+          'panel-width max-h-full justify-self-end ps-3 rtl:ps-0 rtl:pe-3': plan.panel === 'right',
           'max-h-[60dvh]': plan.panel === 'sheet',
-          // Below the view, or above the toolbar of a phone.
-          'pt-3': plan.isZoomUp,
+          'pt-3': plan.panel === 'sheet',
         }"
         :style="{ marginBlockEnd: plan.panel === 'sheet' ? `${covered}px` : undefined }"
       >
@@ -186,6 +196,13 @@ onBeforeUnmount(release);
 
   .panel {
     min-block-size: var(--least-panel-height);
+  }
+
+  /* Larger than what shows. So it counts as covered at the top, and objects come to lie below it. */
+  .zoom-row {
+    display: grid;
+    min-block-size: 48px;
+    min-inline-size: 160px;
   }
 }
 

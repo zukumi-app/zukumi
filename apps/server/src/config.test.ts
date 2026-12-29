@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { usualClaims } from './identity/claim-names.ts';
 import { ConfigurationError, readConfiguration, readSetupConfiguration } from './config.ts';
 
 const local = {
@@ -68,6 +70,139 @@ it.each(['http://localhost:7440', 'http://[::1]:7440', 'https://localhost'])(
     expect(configuration.publicOrigin.origin).toBe(origin);
   },
 );
+
+const providerSecret = randomUUID();
+
+function provider(
+  changes: Record<string, string | undefined> = {},
+): Record<string, string | undefined> {
+  const file = join(directory, 'client');
+  writeFileSync(file, `${providerSecret}\n`);
+  return {
+    ...local,
+    ZUKUMI_ENV: 'production',
+    PUBLIC_ORIGIN: 'https://board.example.org',
+    OIDC_ISSUER: 'https://id.example.org/realms/club',
+    OIDC_CLIENT_ID: 'zukumi',
+    OIDC_CLIENT_SECRET_FILE: file,
+    ...changes,
+  };
+}
+
+it('ZUG-01: with a provider should start in production and on a public address', () => {
+  const { oidc, publicOrigin } = readConfiguration(
+    provider({ OIDC_GROUP: 'boards', OIDC_ADMIN_GROUP: 'admins' }),
+  );
+
+  expect(publicOrigin.origin).toBe('https://board.example.org');
+  expect(oidc).toEqual({
+    issuer: new URL('https://id.example.org/realms/club'),
+    clientId: 'zukumi',
+    clientSecret: providerSecret,
+    admittedGroup: 'boards',
+    adminGroup: 'admins',
+    claims: usualClaims,
+    scopes: [],
+    picture: { from: 'claim', claim: 'picture', hosts: ['id.example.org'] },
+  });
+});
+
+it('ZUG-01: with other names for claims and further scopes should pass them on', () => {
+  const { oidc } = readConfiguration(
+    provider({
+      ...{ OIDC_GROUP_CLAIM: 'roles', OIDC_NAME_CLAIM: 'label', OIDC_EMAIL_CLAIM: 'contact' },
+      ...{ OIDC_EMAIL_VERIFIED_CLAIM: 'is_checked', OIDC_SCOPES: ' offline_access  groups ' },
+    }),
+  );
+
+  expect(oidc).toMatchObject({
+    claims: { groups: 'roles', name: 'label', email: 'contact', emailVerified: 'is_checked' },
+    scopes: ['offline_access', 'groups'],
+  });
+});
+
+const photos = 'https://photos.example.org/me/photo';
+
+it.each([
+  [
+    'at a provider with a port of its own',
+    { OIDC_ISSUER: 'https://id.example.org:8443' },
+    { from: 'claim', claim: 'picture', hosts: ['id.example.org:8443'] },
+  ],
+  ['switched off', { OIDC_PICTURE: 'off' }, null],
+  ['at a fixed address', { OIDC_PICTURE_URL: photos }, { from: 'address', url: new URL(photos) }],
+  [
+    'in another claim and on other hosts',
+    { OIDC_PICTURE_CLAIM: 'avatar', OIDC_PICTURE_HOSTS: 'a.example.org, B.example.org' },
+    { from: 'claim', claim: 'avatar', hosts: ['a.example.org', 'b.example.org'] },
+  ],
+])(
+  'ZUG-01: with pictures of people %s should say where they come from',
+  (_case, given, picture) => {
+    expect(readConfiguration(provider(given)).oidc?.picture).toEqual(picture);
+  },
+);
+
+it.each([
+  ['no pictures but an address', { OIDC_PICTURE: 'off', OIDC_PICTURE_URL: photos }],
+  ['no pictures but a claim', { OIDC_PICTURE: 'off', OIDC_PICTURE_CLAIM: 'avatar' }],
+  ['an address and hosts', { OIDC_PICTURE_URL: photos, OIDC_PICTURE_HOSTS: 'a.example.org' }],
+  ['an address without HTTPS', { OIDC_PICTURE_URL: 'http://photos.example.org' }],
+  ['a password in the address', { OIDC_PICTURE_URL: `https://me:${providerSecret}@example.org` }],
+  ['something other than off', { OIDC_PICTURE: 'claim' }],
+  ['a host with a path', { OIDC_PICTURE_HOSTS: 'a.example.org/photos' }],
+  ['no host', { OIDC_PICTURE_HOSTS: '' }],
+])('ZUG-01: with %s should not start', (_case, given) => {
+  const read = () => readConfiguration(provider(given));
+
+  expect(read).toThrow(ConfigurationError);
+  expect(read).toThrow('OIDC_PICTURE');
+  expect(read).not.toThrow(providerSecret);
+});
+
+it.each([
+  ['no address of the provider', { OIDC_ISSUER: undefined }, 'OIDC_ISSUER'],
+  ['no name of the client', { OIDC_CLIENT_ID: undefined }, 'OIDC_CLIENT_ID'],
+  ['no secret', { OIDC_CLIENT_SECRET_FILE: undefined }, 'OIDC_CLIENT_SECRET_FILE'],
+  [
+    'another address and no word on what verifies it',
+    { OIDC_EMAIL_CLAIM: 'contact' },
+    'OIDC_EMAIL_VERIFIED_CLAIM',
+  ],
+  [
+    'pictures but no provider',
+    {
+      OIDC_ISSUER: undefined,
+      OIDC_CLIENT_ID: undefined,
+      OIDC_CLIENT_SECRET_FILE: undefined,
+      OIDC_PICTURE: 'off',
+    },
+    'OIDC_ISSUER',
+  ],
+  ['a provider without HTTPS', { OIDC_ISSUER: 'http://id.example.org' }, 'OIDC_ISSUER'],
+  ['a local provider without HTTPS', { OIDC_ISSUER: 'http://localhost:8080' }, 'OIDC_ISSUER'],
+  ['a public address without HTTPS', { PUBLIC_ORIGIN: 'http://example.org' }, 'PUBLIC_ORIGIN'],
+  ['a public address and the environment local', { ZUKUMI_ENV: 'local' }, 'ZUKUMI_ENV'],
+  ['a public address and the environment test', { ZUKUMI_ENV: 'test' }, 'ZUKUMI_ENV'],
+])('ZUG-01: with %s should not start and name the key', (_case, changes, named) => {
+  const read = () => readConfiguration(provider(changes));
+
+  expect(read).toThrow(ConfigurationError);
+  expect(read).toThrow(named);
+  expect(read).not.toThrow(providerSecret);
+});
+
+it('ZUG-01: with a provider and the own machine as address should do without HTTPS there', () => {
+  const { publicOrigin } = readConfiguration(provider({ PUBLIC_ORIGIN: local.PUBLIC_ORIGIN }));
+
+  expect(publicOrigin.origin).toBe(local.PUBLIC_ORIGIN);
+});
+
+it('VWC-08 AK3: with an address for the first owner should pass it to the setup', () => {
+  const setup = readSetupConfiguration({ ...local, FIRST_OWNER_EMAIL: 'mira@example.org' });
+
+  expect(setup.firstOwnerEmail).toBe('mira@example.org');
+});
 
 it.each([
   ['a time offset', 'TEST_TIME_OFFSET_MS', '1000'],
@@ -198,4 +333,19 @@ it('with passwords for roles should read them from their files', () => {
     ['zukumi_app', 'p@ss/word'],
     ['zukumi_keeper', 'another one'],
   ]);
+});
+
+it('B9: with a container for pictures should tell the server where it is', () => {
+  const configuration = readConfiguration({ ...local, PICTURE_SOCKET: '/pictures/socket' });
+
+  expect(configuration.pictureSocket).toBe('/pictures/socket');
+});
+
+it('with a password for the role that makes backups should read it from its file', () => {
+  const path = join(directory, 'backup');
+  writeFileSync(path, 'for backups\n');
+
+  const { rolePasswords } = readSetupConfiguration({ ...local, BACKUP_PASSWORD_FILE: path });
+
+  expect(rolePasswords).toEqual([['zukumi_backup', 'for backups']]);
 });

@@ -248,3 +248,46 @@ it('WRK-13 AK2: with a hidden picture that comes back with a deleted object shou
   expect([back?.status, copy.status, template.status]).toEqual(['accepted', 201, 201]);
   expect([inCopy, inTemplate]).toEqual([[], []]);
 });
+
+it.each(['frames', 'objects'])(
+  'WRK-13 AK2: with a frame hidden among the %s should keep back the question of its closed vote until it is shown',
+  async (kind) => {
+    const { board, frame } = await boardWithFrame();
+    await closeVote(board, idIn(await startVote(board, frame)));
+    const path = `/api/boards/${board}/${kind}/${frame}`;
+    const answers = () =>
+      Promise.all(
+        ['workshop', 'votes', 'events'].map(async (area) => {
+          const { body } = await emil.request('GET', `/api/boards/${board}/${area}`);
+          return JSON.stringify(body).includes('Which first?');
+        }),
+      );
+
+    await aylin.request('POST', `${path}/hide`);
+    const whileHidden = await answers();
+    await aylin.request('POST', `${path}/show`);
+    waitUntilShown();
+
+    expect(whileHidden).toEqual([false, false, false]);
+    expect(await answers()).toEqual([true, true, true]);
+  },
+);
+
+it('WRK-13 AK2: with a frame hidden should copy only the votes that are not about it', async () => {
+  const { board, frame } = await boardWithFrame();
+  await closeVote(board, idIn(await startVote(board, frame)));
+  await closeVote(board, idIn(await startVote(board, null)));
+  await hide(aylin, board, frame);
+
+  const copy = await aylin.request('POST', `/api/boards/${board}/copies`, {
+    headers: { 'idempotency-key': randomUUID() },
+    body: { name: 'Copy', withVoteResults: true },
+  });
+
+  const copied = await first.database
+    .selectFrom('vote')
+    .select('id')
+    .where('board_id', '=', idIn(copy))
+    .execute();
+  expect(copied).toHaveLength(1);
+});

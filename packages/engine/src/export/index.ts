@@ -1,5 +1,6 @@
 // Public entry for exports. It works without WebGL, and nobody loads it before it is needed.
 import {
+  type BrowserMeasure,
   createBrowserMeasure,
   createWordSplitter,
   type Hyphenate,
@@ -30,10 +31,18 @@ export {
   smallestPrintedText,
 } from './paper.ts';
 export { type PdfOptions, toPdf } from './pdf/to-pdf.ts';
-export { type PictureScale, pictureScales, pictureSize, usefulScales } from './picture-size.ts';
-export { isHardToRead, smallestTextInPoints } from './readability.ts';
-export { type SvgOptions, toSvg } from './svg.ts';
 export {
+  type PictureScale,
+  pictureScales,
+  pictureSize,
+  usefulScales,
+  wholePixels,
+} from './picture-size.ts';
+export { isHardToRead, smallestTextInPoints } from './readability.ts';
+export { type PicturePart, type SvgOptions, toSvg } from './svg.ts';
+export { measureWith, type TextFacts, textFactsOf } from './text-facts.ts';
+export {
+  blobOf,
   drawInTurns,
   drawOn,
   type PictureOptions,
@@ -47,12 +56,12 @@ export async function createTextTools(
   host: HTMLElement,
   language: Language,
   hyphenate: Hyphenate | null,
-): Promise<TextTools> {
+): Promise<TextTools & { readonly measure: BrowserMeasure }> {
   const { ownerDocument: document } = host;
   await Promise.all([loadBoardFont(document), loadBoardFont(document, 'italic')]);
   const pixelRatio = document.defaultView?.devicePixelRatio ?? 1;
   return {
-    measure: createBrowserMeasure(host, pixelRatio),
+    measure: createBrowserMeasure(host, pixelRatio, language),
     splitWord: createWordSplitter(language, hyphenate),
   };
 }

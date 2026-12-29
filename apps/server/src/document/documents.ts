@@ -130,6 +130,14 @@ export class Documents implements OnApplicationBootstrap {
     return copy.read(({ state }) => use(state));
   }
 
+  /**
+   * Resolves once everybody may see everything saved until now. Whoever reads contents past this class
+   * asks afterwards, because something could be shown while they are reading.
+   */
+  async untilShown(board: Id): Promise<void> {
+    await this.read(board, () => undefined);
+  }
+
   /** Does not keep the board in memory, because the overview shows many of them. */
   async preview(board: Id): Promise<BoardPreview> {
     const copy = this.copies.get(board);

@@ -5,8 +5,15 @@ import { setRolePassword } from './database/application-role.ts';
 import { connect } from './database/database.ts';
 import { migrations } from './database/migrations.ts';
 import { migrate } from './database/migrator.ts';
-import { createDemoAreas, createDemoContent, createTestPeople } from './demo/demo-content.ts';
+import {
+  createDemoAreas,
+  createDemoContent,
+  createDemoPortraits,
+  createTestPeople,
+} from './demo/demo-content.ts';
 import { createDemoLinks } from './demo/demo-links.ts';
+import { prepareOrganization } from './identity/prepare-organization.ts';
+import { refuseDemoPeople } from './identity/refuse-demo-people.ts';
 import { createLogger, describeError } from './log.ts';
 import { indexMissing } from './search/index-boards.ts';
 import { keepWebFiles } from './web-files/keep-web-files.ts';
@@ -24,6 +31,7 @@ try {
     hasDemoAreas,
     hasTestPeople,
     auditMonths,
+    firstOwnerEmail = null,
     webFilesDirectory,
   } = readSetupConfiguration(process.env);
   // Before any new instance starts, so that both versions find the files of the other one.
@@ -37,7 +45,15 @@ try {
     for (const [role, password] of rolePasswords) await setRolePassword(database, role, password);
     if (hasDemoContent) {
       const boards = await createDemoContent(database, createClock());
+      await createDemoPortraits(database);
       logger.log('demo content completed', { boards });
+    } else {
+      await refuseDemoPeople(database);
+    }
+    if (!(await prepareOrganization(database, firstOwnerEmail))) {
+      logger.warn('nobody owns this installation yet', {
+        next: 'sign in with the address in FIRST_OWNER_EMAIL, which the sign-in service has to verify',
+      });
     }
     if (hasDemoAreas) {
       logger.log('demo areas completed', {

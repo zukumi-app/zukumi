@@ -2,12 +2,10 @@
 import type { Drawing } from '@zukumi/engine/export';
 import { can, type DocumentView, type Id, type Rect } from '@zukumi/model';
 import type { BoardDetails, PeopleOnBoard } from '@zukumi/model/service';
-import { shortTextOr } from '~/announce/describe-change';
-import { framesInOrder } from '~/frames/frame-order';
+import { ownHabits } from '~/session/habits';
 import {
   targetsOf,
   usualPart,
-  type Contents,
   type ExportPurpose,
   type ExportStart,
   type Format,
@@ -17,10 +15,14 @@ import {
 import { lastChoice, lastPrint, rememberChoice, rememberPrint } from './last-choice';
 import PartChoice from './PartChoice.vue';
 import { useBoardExport } from './use-board-export';
+import { useExportContents } from './use-export-contents';
 import { useExportItems } from './use-export-items';
 import { MOST_SHEETS, usePrinting } from './use-printing';
 
-/** Saves a part of the board as a file or prints it. The board stays as it was at the beginning. */
+/**
+ * Saves a part of the board as a file or prints it. The board stays as it was at the beginning,
+ * without what has been taken away since.
+ */
 const {
   purpose,
   board,
@@ -28,8 +30,10 @@ const {
   start,
   area,
   selection,
+  unreadable,
   votes,
   notePaper,
+  mayName,
   nameOf,
   loadPeople,
   loadPicture,
@@ -42,10 +46,14 @@ const {
   /** Drawn on the board and confirmed, so it goes on without another question. */
   area: Rect | null;
   selection: readonly Id[];
+  /** Objects of the board that are missing here. */
+  unreadable: number;
   /** Result of the last vote. Empty as long as people are voting. */
   votes: ReadonlyMap<Id, number>;
   /** How the person sees notes on the board. */
   notePaper: Look['notePaper'];
+  /** Whether people may be named now. */
+  mayName: boolean;
   nameOf: (account: Id) => string | null;
   /** Nobody while nobody may be named. */
   loadPeople: () => Promise<PeopleOnBoard>;
@@ -56,24 +64,28 @@ const emit = defineEmits<{ close: []; draw: []; settings: [] }>();
 const text = useText();
 const { source, hasFailed, working, decimal, fail, save } = useBoardExport({
   board,
-  view,
+  view: () => view,
   votes,
+  mayName: () => mayName,
   nameOf,
   loadPeople,
   loadPicture,
 });
 
-const frames = framesInOrder([...view.ids()].flatMap((id) => view.get(id) ?? []));
-const contents: Contents = { selection: [...selection], frames: frames.map(({ id }) => id) };
+const { contents, titles } = useExportContents(
+  () => view,
+  [...selection],
+  (number) => text('exporting.untitled', { number }),
+);
 
 const isPrinting = purpose === 'print';
-const lastSaved = isPrinting ? null : lastChoice(localStorage);
-const lastPrinted = isPrinting ? lastPrint(localStorage) : null;
+const lastSaved = isPrinting ? null : lastChoice(ownHabits);
+const lastPrinted = isPrinting ? lastPrint(ownHabits) : null;
 const last = lastSaved ?? lastPrinted;
 /** On paper as in a document every frame gets a page of its own. */
 const format = shallowRef<Format>(lastSaved?.format ?? 'pdf');
-const part = shallowRef<Part>(usualPart(format.value, contents, start, last?.part ?? null));
-const chosenFrames = shallowRef<Id[]>([...contents.frames]);
+const part = shallowRef<Part>(usualPart(format.value, contents.value, start, last?.part ?? null));
+const chosenFrames = shallowRef<Id[]>([...contents.value.frames]);
 const wantedScale = shallowRef<Look['scale']>(last?.look.scale ?? 2);
 /** Light letters would be lost on paper. */
 const scheme = shallowRef<Look['scheme']>(lastSaved?.look.scheme ?? 'light');
@@ -85,19 +97,14 @@ const isRaised = shallowRef((last?.look.notePaper ?? notePaper) === 'raised');
 const isPicture = computed(() => format.value !== 'csv');
 /** Whoever chooses nothing but a table wants the table itself. */
 const chosenTable = computed(() => {
-  const [only, other] = part.value === 'selection' ? contents.selection : [];
+  const [only, other] = part.value === 'selection' ? contents.value.selection : [];
   const object = only === undefined || other !== undefined ? undefined : view.get(only);
   return object?.kind === 'table' ? object : null;
 });
-const titles = computed(() =>
-  frames.map((object, index) =>
-    shortTextOr(object, text('exporting.untitled', { number: index + 1 })),
-  ),
-);
 /** A document shows a whole board best with a page for each frame. */
 watch(format, (chosen) => {
   if (chosen === 'pdf' && part.value === 'board')
-    part.value = usualPart(chosen, contents, 'board', null);
+    part.value = usualPart(chosen, contents.value, 'board', null);
 });
 
 /** Null while they are being drawn. */
@@ -159,13 +166,14 @@ const smallText = computed(() => {
 watch(
   [source, part, chosenFrames],
   async ([opened, chosenPart, shownFrames]) => {
-    if (opened === null) return;
     drawings.value = null;
+    if (opened === null) return;
     hasFailed.value = false;
-    const isCurrent = () => part.value === chosenPart && chosenFrames.value === shownFrames;
+    const isCurrent = () =>
+      source.value === opened && part.value === chosenPart && chosenFrames.value === shownFrames;
     try {
       const chosen = { part: chosenPart, frames: shownFrames, area };
-      const drawn = await opened.draw(targetsOf(chosen, contents));
+      const drawn = await opened.draw(targetsOf(chosen, contents.value));
       if (isCurrent()) drawings.value = drawn;
     } catch (error) {
       if (isCurrent()) fail(error);
@@ -214,9 +222,9 @@ function keepFocus(event: Event): void {
 function remember(): void {
   const kept = { part: part.value, look: { ...look.value, scale: wantedScale.value } };
   if (isPrinting) {
-    rememberPrint(localStorage, { ...kept, paper: paper.value, isSpread: isSpread.value });
+    rememberPrint(ownHabits, { ...kept, paper: paper.value, isSpread: isSpread.value });
   } else {
-    rememberChoice(localStorage, { ...kept, format: format.value });
+    rememberChoice(ownHabits, { ...kept, format: format.value });
   }
 }
 
@@ -309,8 +317,13 @@ const mayLimit = computed(() => can(board.right, 'change_settings'));
         <p v-else-if="isPicture && smallText !== null" role="status">
           {{ text('exporting.small', { points: decimal(smallText) }) }}
           <template v-if="part === 'board'">
-            {{ text(frames.length > 0 ? 'exporting.smallFrames' : 'exporting.smallNoFrames') }}
+            {{
+              text(contents.frames.length > 0 ? 'exporting.smallFrames' : 'exporting.smallNoFrames')
+            }}
           </template>
+        </p>
+        <p v-if="unreadable > 0" role="status">
+          {{ text('exporting.unreadable', { count: unreadable }) }}
         </p>
         <p v-if="isPicture && missing > 0" role="status">
           {{ text('exporting.missing', { count: missing }) }}

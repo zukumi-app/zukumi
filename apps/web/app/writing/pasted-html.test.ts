@@ -218,3 +218,11 @@ it('OBJ-01 AK6: with an empty line of this application should keep it, also in a
     'b',
   ]);
 });
+
+it('with directions should only keep those this application has written', () => {
+  const { content } = contentOfHtml(
+    el('body', {}, el('p', { dir: 'rtl' }, 'a'), el('p', { 'data-direction': 'rtl' }, 'b')),
+  );
+
+  expect(content.map(({ direction }) => direction)).toEqual([undefined, 'rtl']);
+});

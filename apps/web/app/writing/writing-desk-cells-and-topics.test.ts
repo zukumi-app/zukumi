@@ -28,6 +28,8 @@ function createTable(): BoardObject {
     y: 0,
     order: 'V00000',
     header: true,
+    density: 'regular',
+    ...{ fontSize: 24, align: 'start', verticalAlign: 'middle' },
     [`rows/${row}`]: { rank: 'V00000', height: 44 },
     [`columns/${column}`]: { rank: 'V00000', width: 160 },
   };

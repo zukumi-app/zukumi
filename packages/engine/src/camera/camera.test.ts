@@ -125,3 +125,35 @@ it('ZFL-01 AK1: with several zoom steps should keep the point below the pointer'
   expect(x).toBeCloseTo(anchor.x, 6);
   expect(y).toBeCloseTo(anchor.y, 6);
 });
+
+/** What a page 1280 px wide has left when the browser enlarges it to 400 %, with bars at both edges. */
+function createSmallCamera(): Camera {
+  const camera = new Camera();
+  camera.size = { width: 320, height: 200 };
+  camera.setObstacles([
+    { x: 40, y: 0, width: 240, height: 60 },
+    { x: 12, y: 128, width: 296, height: 60 },
+  ]);
+  return camera;
+}
+
+it('BAR-06 AK3: with bars that leave hardly any room should still show a note large enough to find', () => {
+  const camera = createSmallCamera();
+  const note = { x: 600, y: 400, width: 200, height: 200 };
+
+  camera.include(note, 1.5, 110);
+
+  const middle = camera.toScreen({ x: 700, y: 500 });
+  expect(camera.view.zoom).toBeCloseTo(1 / 3, 6);
+  expect(middle.y).toBeGreaterThan(60);
+  expect(middle.y).toBeLessThan(128);
+});
+
+it('BAR-06 AK3: with hardly any room and a smaller zoom chosen should not enlarge the board', () => {
+  const camera = createSmallCamera();
+  camera.view = { center: { x: 0, y: 0 }, zoom: 0.2 };
+
+  camera.include({ x: 600, y: 400, width: 200, height: 200 }, 1.5);
+
+  expect(camera.view.zoom).toBe(0.2);
+});

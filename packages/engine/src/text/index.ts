@@ -1,4 +1,14 @@
-export { createBrowserMeasure, lineHeightOf, loadBoardFont, type TextMeasure } from './measure.ts';
+export {
+  type BrowserMeasure,
+  createBrowserMeasure,
+  createMeasure,
+  fontStack,
+  type LayoutHabits,
+  lineHeightOf,
+  loadBoardFont,
+  type TextMeasure,
+} from './measure.ts';
+export { hasRightToLeft } from './characters.ts';
 export {
   createWordSplitter,
   loadHyphenate,

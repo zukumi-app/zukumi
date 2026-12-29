@@ -33,9 +33,20 @@ export async function openEnlargedWithVote(
   expect(response.status()).toBe(201);
   await expect(page.getByRole('button', { name: 'End vote' })).toBeEnabled();
   // With this line the bar has its final height.
-  await expect(page.getByText('0 of 1 done')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('0 of 1 people done')).toBeVisible({ timeout: 10_000 });
   await page.keyboard.press('Escape');
   return page;
+}
+
+/** The only button for the view on a phone. It says the zoom. */
+export function phoneView(page: Page): Locator {
+  return page.getByRole('button', { name: /^View, zoom \d+%$/ });
+}
+
+/** On a phone the choice stands in the menu for the view. */
+export async function showEverything(page: Page): Promise<void> {
+  await phoneView(page).click();
+  await page.getByRole('menuitem', { name: 'Show everything' }).click();
 }
 
 /** Whether nothing cuts off or covers a control. */

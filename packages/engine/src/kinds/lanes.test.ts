@@ -54,7 +54,7 @@ describe('drawing', () => {
     const [first, second, ...others] = textsOf(scene.groupOf(entry).items);
 
     expect([first?.text.paragraphs, second?.text.paragraphs]).toEqual([['Lager'], ['Kasse']]);
-    expect([first?.x, second?.x]).toEqual([24, 24]);
+    expect([first?.x, second?.x]).toEqual([32, 32]);
     expect(second?.y).toBeGreaterThan(200);
     expect(others).toEqual([]);
   });
@@ -69,7 +69,7 @@ describe('drawing', () => {
 
     const [first, second] = textsOf(scene.groupOf(entry).items);
 
-    expect([first?.x, second?.x]).toEqual([24, 224]);
+    expect([first?.x, second?.x]).toEqual([32, 232]);
     expect(first?.y).toBe(second?.y);
     expect(entry.box).toMatchObject({ width: 520, height: 800 });
   });

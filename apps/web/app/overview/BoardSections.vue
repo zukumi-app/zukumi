@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { BoardFilter, BoardSummary } from '@zukumi/model/service';
+import AppIcon from '~/look/AppIcon.vue';
 import { currentMe } from '~/session/session';
 import { arrangeBoards } from './arrange';
 import BoardCard from './BoardCard.vue';
-import { isNarrowed, type BoardChoice } from './choice';
+import { isNarrowed, layoutFor, usualChoice, type BoardChoice } from './choice';
 import type { PickedBoards } from './use-picked';
 import type { BoardsState } from './useBoards';
 
@@ -38,7 +39,6 @@ const ChosenBoards = defineAsyncComponent(() => import('./ChosenBoards.vue'));
 const BoardRow = defineAsyncComponent(() => import('./BoardRow.vue'));
 
 const text = useText();
-const hasRows = computed(() => currentMe.value?.preferences.overviewLayout === 'list');
 
 const actions = {
   share: (board: BoardSummary) => {
@@ -55,17 +55,26 @@ const actions = {
 const chosen = computed(() =>
   state.list.value.state === 'ready' ? state.list.value.chosen : null,
 );
-const isLong = computed(() => chosen.value !== null);
+const isLong = computed(() => state.list.value.state === 'ready' && state.list.value.isLong);
+const layout = computed(() =>
+  layoutFor(
+    currentMe.value?.preferences.overviewLayout ?? 'automatic',
+    state.list.value.state === 'ready' && state.list.value.isVast,
+  ),
+);
+const hasRows = computed(() => layout.value === 'list');
 const arranged = computed(() => {
   if (state.list.value.state !== 'ready') return null;
   const { visited, favorites } = state.list.value;
   return arrangeBoards({ visited, favorites, isLong: isLong.value, hasLatest: label === null });
 });
-/** Whoever looks for something needs the matches, not the familiar boards. */
-const leads = computed(() => (isLong.value && isNarrowed(choice) ? null : arranged.value));
+/** Whoever looks for something needs the matches, not the familiar boards. A few are all in the list. */
+const leads = computed(() =>
+  chosen.value !== null && (!isLong.value || isNarrowed(choice)) ? null : arranged.value,
+);
 /** A few boards of a place need no order of their own. */
 const plain = computed(() =>
-  label !== null && !isLong.value && state.list.value.state === 'ready'
+  label !== null && chosen.value === null && state.list.value.state === 'ready'
     ? state.list.value.visited
     : null,
 );
@@ -111,12 +120,19 @@ function leaveFilter(wanted: string): void {
   if (wanted === choice.text && loads === 0) void focusMatches();
 }
 
+/** Asks for the filter, or takes it back together with what has been chosen there. */
+async function toggleChoice(): Promise<void> {
+  const isOffered = chosen.value === null;
+  if (!isOffered) emit('choose', usualChoice);
+  await state.offerChoice(isOffered);
+}
+
 watch([() => choice.show, () => choice.sort, () => choice.text], reload);
 </script>
 
 <template>
   <BoardFilterField
-    v-if="isLong"
+    v-if="chosen"
     :text="choice.text"
     @search="emit('choose', { text: $event })"
     @leave="leaveFilter"
@@ -172,6 +188,7 @@ watch([() => choice.show, () => choice.sort, () => choice.text], reload);
     :state="state"
     :choice="choice"
     :filters="filters"
+    :layout="layout"
     v-on="actions"
     @choose="emit('choose', $event)"
     @drag="(event: DragEvent, board: BoardSummary) => emit('drag', event, board)"
@@ -179,6 +196,19 @@ watch([() => choice.show, () => choice.sort, () => choice.text], reload);
     @move-all="emit('moveAll', $event)"
     @trash-all="emit('trashAll', $event)"
   />
+  <!-- A few boards can be seen at a glance, so what helps with many only takes a line below them. -->
+  <div v-if="!isLong" class="-ms-3">
+    <UButton
+      color="neutral"
+      variant="ghost"
+      class="max-w-full"
+      :label="text('overview.arrange')"
+      :aria-expanded="chosen !== null"
+      @click="toggleChoice"
+    >
+      <template #leading><AppIcon name="search" /></template>
+    </UButton>
+  </div>
 </template>
 
 <style scoped>

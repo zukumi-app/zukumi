@@ -6,17 +6,16 @@ import type { RoundMoment } from './round-moment';
 import type { RoundProgress } from './use-board-round';
 
 /** Tells everybody during a round who sees what and how far the others are. Never names. */
-const { moment, progress, framesOf, isDone, mayWrite, mayControl, isBusy } = defineProps<{
+const { moment, progress, framesOf, isDone, mayWrite, isBusy } = defineProps<{
   moment: RoundMoment;
   progress: RoundProgress | null;
   /** All frames of the board with their names. */
   framesOf: () => readonly { readonly id: Id; readonly name: string }[];
   isDone: boolean;
   mayWrite: boolean;
-  mayControl: boolean;
   isBusy: boolean;
 }>();
-const emit = defineEmits<{ done: [isDone: boolean]; continue: [] }>();
+const emit = defineEmits<{ done: [isDone: boolean] }>();
 const text = useText();
 const details = useId();
 
@@ -24,15 +23,13 @@ const isOpen = shallowRef(false);
 
 const status = computed(() => {
   const { phase, count } = moment;
-  if (phase === 'revealing') return text('rounds.revealing');
-  if (count === null) return null;
-  return text(phase === 'announced' ? 'rounds.announced' : 'rounds.countdown', { count });
+  return phase === 'announced' && count !== null ? text('rounds.announced', { count }) : null;
 });
 const noteCount = computed(() =>
   (progress?.notes ?? []).reduce((sum, { count }) => sum + count, 0),
 );
 const totals = computed(() => (isOpen.value ? noteTotals(progress?.notes ?? [], framesOf()) : []));
-const isWriting = computed(() => moment.phase === 'running' || moment.phase === 'countdown');
+const isWriting = computed(() => moment.phase === 'running');
 const promises = computed(() => {
   switch (moment.round.names) {
     case 'shown':
@@ -64,18 +61,7 @@ const promises = computed(() => {
       <StripButton :aria-expanded="isOpen" :aria-controls="details" @click="isOpen = !isOpen">
         {{ text('rounds.details') }}
       </StripButton>
-      <StripButton
-        v-if="mayControl && moment.phase === 'countdown'"
-        :disabled="isBusy"
-        @click="emit('continue')"
-      >
-        {{ text('rounds.goOn') }}
-      </StripButton>
-      <StripButton
-        v-if="mayWrite && moment.phase === 'running'"
-        :disabled="isBusy"
-        @click="emit('done', !isDone)"
-      >
+      <StripButton v-if="mayWrite && isWriting" :disabled="isBusy" @click="emit('done', !isDone)">
         {{ text(isDone ? 'rounds.notDone' : 'rounds.done') }}
       </StripButton>
     </div>

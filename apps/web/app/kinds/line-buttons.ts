@@ -19,6 +19,8 @@ export interface ButtonRoom {
   readonly size: number;
   readonly canvas: Size;
   readonly obstacles: readonly Rect[];
+  /** Whether no other object lies within a distance from a point on the canvas. */
+  readonly isFree: (at: Point, reach: number) => boolean;
 }
 
 export function placeLineButtons(
@@ -48,14 +50,24 @@ function atEnd(
   const { size } = room;
   const isBelow = line === 'rows';
   const { x, y, width, height } = bounds;
-  const [edge, middle] = isBelow
-    ? [y + height, x + width / 2 - size / 2]
-    : [x + width, y + height / 2 - size / 2];
+  const [edge, start, length] = isBelow ? [y + height, x, width] : [x + width, y, height];
+  const middle = start + length / 2 - size / 2;
   const at = (along: number, away: number): Point =>
     isBelow ? { x: along, y: away } : { x: away, y: along };
   const beyond = at(middle, edge + beyondConnection(size));
-  const beside = at(middle + size + connectionDistance, edge + close);
-  return [{ line, after, append: true, ...(hasRoom(beyond, room) ? beyond : beside) }];
+  const beside = stepsAside(length, size).map((step) => at(middle + step, edge + close));
+  const place = [beyond, ...beside].find((each) => hasRoom(each, room));
+  return place === undefined ? [] : [{ line, after, append: true, ...place }];
+}
+
+/** From the middle of a side past its connection point, the closest first, clear of both corners. */
+function stepsAside(length: number, size: number): number[] {
+  const first = size + connectionDistance;
+  const count = Math.max(1, Math.floor((length / 2 - 1.5 * size - first) / size) + 1);
+  return Array.from({ length: count }, (_, index) => first + index * size).flatMap((step) => [
+    step,
+    -step,
+  ]);
 }
 
 /** How far from the object a button lies that leaves room for the connection point. */
@@ -64,9 +76,11 @@ export function beyondConnection(size: number): number {
 }
 
 /** Whether a button there is all on the canvas and nothing covers it. */
-export function hasRoom({ x, y }: Point, { size, canvas, obstacles }: ButtonRoom): boolean {
+export function hasRoom({ x, y }: Point, room: ButtonRoom): boolean {
+  const { size, canvas, obstacles, isFree } = room;
   if (x < 0 || y < 0 || x + size > canvas.width || y + size > canvas.height) return false;
-  return !obstacles.some((area) => overlaps({ x, y, width: size, height: size }, area));
+  if (obstacles.some((area) => overlaps({ x, y, width: size, height: size }, area))) return false;
+  return isFree({ x: x + size / 2, y: y + size / 2 }, size / 2);
 }
 
 function atDivider(bounds: Rect, grid: TableGrid, size: number, pointer: Point): LineButton | null {

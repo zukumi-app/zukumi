@@ -6,6 +6,7 @@ import { beginRound } from './support/running-round.ts';
 import { startServer } from './support/server.ts';
 import {
   day,
+  minute,
   voteListSchema,
   server,
   aylin,
@@ -172,6 +173,43 @@ it('with time left should not close by itself', async () => {
   const closed = await server.app.get(Votes).closeOver(board);
 
   expect(closed).toBe(false);
+});
+
+it('WRK-07 AK10: with a long vote paused after more than a day should stay open and go on', async () => {
+  const { board, notes } = await boardWithNotes(1);
+  const own = await startServer({ databaseUrl: server.databaseUrl });
+  const vote = await openVote(board, { endsAt: new Date(Date.now() + 5 * day).toISOString() });
+  own.advanceTime(2 * day);
+  const moderator = await own.signIn('aylin');
+  const changeTime = (step: string) =>
+    moderator.request('POST', `/api/boards/${board}/workshop/time`, { body: { change: step } });
+  await changeTime('pause');
+
+  const closed = await own.app.get(Votes).closeOver(board);
+
+  const given = await give(moderator, { board, vote }, notes[0] ?? '');
+  await changeTime('resume');
+  const { vote: resumed } = await stateFor(moderator, board);
+  await own.close();
+  expect([closed, given.status]).toEqual([false, 200]);
+  expect(resumed?.result).toBeNull();
+  expect(resumed?.endsAt).not.toBeNull();
+});
+
+it('WRK-07 AK10: with a vote paused for good should close when no vote may last any longer', async () => {
+  const { board } = await boardWithNotes(0);
+  await openVote(board, { endsAt: new Date(Date.now() + 5 * day).toISOString() });
+  await aylin.request('POST', `/api/boards/${board}/workshop/time`, { body: { change: 'pause' } });
+  const later = await startServer({ databaseUrl: server.databaseUrl });
+  later.advanceTime(15 * day + minute);
+  const votes = later.app.get(Votes);
+  const overdue = await votes.overdue(new Date(Date.now() + 15 * day + minute));
+
+  const closed = await votes.closeOver(board);
+
+  await later.close();
+  expect(overdue).toContain(board);
+  expect(closed).toBe(true);
 });
 
 it.each([

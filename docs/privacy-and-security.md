@@ -4,26 +4,31 @@ To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 
 ## What Zukumi stores
 
-| Data                                                                                                          | Who sees it                                                                                       |
-| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Name                                                                                                          | members, and everybody on the same board                                                          |
-| Name of a guest                                                                                               | everybody on the board                                                                            |
-| E-mail address                                                                                                | the person and the administration                                                                 |
-| Boards with everything on them                                                                                | whoever has access; the administration can open boards of teams for one hour if it gives a reason |
-| Who wrote a note                                                                                              | whoever sees the board, except after rounds without names                                         |
-| Who created an object and who changed it last, with date and time, only if somebody turns that on for a board | whoever sees the board, except guests                                                             |
-| Who renames, shares, moves or deletes a board, saves versions or starts a round or a vote, with time          | whoever sees the board, except guests; sharing and moving only with full access                   |
-| Settings, permissions, last view of a board                                                                   | the person; permissions also the administration and whoever has full access to the board          |
-| Settings under “Accessibility”, encrypted in the database                                                     | the person                                                                                        |
-| Votes, until the voting ends                                                                                  | the person                                                                                        |
-| Favourites and recently opened boards                                                                         | the person                                                                                        |
-| Sign-ins of the administration, failed sign-ins and administrative actions                                    | the administration, in the audit log                                                              |
+| Data                                                                                                          | Who sees it                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Name                                                                                                          | members, and everybody on the same board                                                                       |
+| Picture from the sign-in service, unless the operator has switched that off                                   | everybody with an account who sees the name; nobody else once the person has switched it off in their settings |
+| Name of a guest                                                                                               | everybody on the board                                                                                         |
+| E-mail address                                                                                                | the person and the administration                                                                              |
+| Boards with everything on them                                                                                | whoever has access; the administration can open boards of teams for one hour if it gives a reason              |
+| Who wrote a note                                                                                              | whoever sees the board, except after rounds without names                                                      |
+| Who created an object and who changed it last, with date and time, only if somebody turns that on for a board | whoever sees the board, except guests and the administration on a visit with a reason                          |
+| Who renames, shares, moves or deletes a board, saves versions or starts a round or a vote, with time          | whoever sees the board, except guests; sharing and moving only with full access                                |
+| Settings, permissions, last view of a board                                                                   | the person; permissions also the administration and whoever has full access to the board                       |
+| Settings under “Accessibility”, encrypted in the database                                                     | the person                                                                                                     |
+| Votes, until the voting ends                                                                                  | the person                                                                                                     |
+| Favourites and recently opened boards                                                                         | the person                                                                                                     |
+| Sign-ins of the administration, failed sign-ins and administrative actions                                    | the administration, in the audit log                                                                           |
 
 Pointers and presence are passed on and never stored. There is no evaluation of single people, not for administrators either.
 
 **Whoever runs the server can read everything on it,** hidden notes included.
 
 Hiding the authors in the settings of a board only changes what is shown. The ids of the authors still reach every browser with access. Rounds with “Never store names” never store an author. Rounds with “Do not show names” delete the authors at the reveal.
+
+After the reveal, pointers show names again. Whoever changes their own note then can be recognised by their pointer. Zukumi shows nobody who selects, writes in or moves a note without a name. On everything else a selection shows the name again, also after “Undo”.
+
+A note written during such a round can reach the server late, for example from a computer without a connection. Up to 24 hours after the reveal it is saved without a name. Later the server refuses it, and it stays in the browser of its writer until they decide what happens to it.
 
 ## How long it stays
 
@@ -43,28 +48,33 @@ The administration can shorten some of these. Boards nobody opens for 24 months 
 
 What was copied before into a template or another board stays there.
 
-Accounts can only be locked. [0.2.0](roadmap.md) turns on deleting them.
+The administration can delete an account. It is locked at once, and the deletion can be taken back for 24 hours. Then name, picture, address, settings, notifications and all personal boards that nobody has taken over are gone for good. Boards of teams, contributions on boards of others and links stay, without the name. Names that others have written in texts stay as well. Whoever may still sign in at the provider gets a new, empty account, also after a locked one was deleted. End their access there as well to keep them out.
 
 ## In the browser
 
 Zukumi loads nothing from other companies and has no trackers. The browser keeps:
 
-- a cookie for the session and one for the language
+- a cookie for the session
+- the cookie `zukumi-shown-language`, which remembers the language you last saw, for a year after your last visit. If you used Zukumi in this browser before 0.2.0, there is also `zukumi-language` from then. It lets your account keep that language, is no longer renewed and expires a year after it was last set
 - changes, pictures and hidden notes the server has not confirmed yet
 - texts and comments you have begun, in the open tab
 - your last steps for “Undo”, in the open tab
-- colour scheme, recent commands, last choices for export, which hints you have seen
+- colour scheme
+- recent commands, last choices for export and which hints you have seen, for each person apart
 
-Signing out removes all of this except language and colour scheme. Pictures you have looked at are only in the memory of the open tab, and the browser is told not to store them. The tab gives them up when you sign out, lose access or a picture is hidden from you. If you used 0.1.0 on a shared computer, clear the cache of the browser once, because that version still stored pictures there. The addresses of visited pages stay until the tab is closed.
+Signing out removes all of this except language and colour scheme. Pictures you have looked at are only in the memory of the open tab, and the browser is told not to store them. Only logos of teams may stay in its cache, and it asks the server each time before it shows one. The tab gives the pictures up when you sign out, lose access or a picture is hidden from you. If you used 0.1.0 on a shared computer, clear the cache of the browser once, because that version still stored pictures there. The addresses of visited pages stay until the tab is closed.
 
 ## How it is protected
 
 - The server checks every change while it holds the lock on the board. If it cannot determine a right, there is no access.
 - Hidden texts never leave the server before the reveal.
 - Pages run only scripts of the server itself. Requests from other sites are refused.
-- Links for guests expire after 90 days at the latest and can be withdrawn. Only a hash of them is stored.
-- Pictures are recognised by their content and encoded again in a separate process.
-- Settings that can hint at somebody's health are encrypted. The key is not in the database, so a copy of it does not reveal them. A choice for “Motion” made with 0.1.1 or earlier is encrypted with the next change of any setting.
+- Links for guests give their right for 90 days unless you choose another time, up to 365 days. The administration can set a lower limit. After that they allow only viewing, for as long as that limit, or end if you choose so. A link nobody uses lapses after 72 hours or the time you choose. You can change or withdraw a link at any time, which applies at once. Only a hash of it is stored.
+- Pictures are recognised by their content and encoded again in a container of its own, without a network, passwords or data.
+- The picture of a person comes from the provider to the server and from there to the browser, so browsers never ask the provider for it. It is encoded again like other pictures and kept until the provider has another one or none, or the account is deleted.
+- With a provider for signing in, Zukumi stores no passwords. It asks the provider every hour whether the person still belongs there, and ends the session if not, or if the answer cannot be trusted. If the provider does not answer or does not accept Zukumi, the session goes on until its usual end, 12 hours after signing in at most. A check can take rights away, but only signing in gives new ones. The secret for that is encrypted and deleted with the session.
+- Settings that can hint at somebody's health are encrypted. The key is not in the database, so a copy of it alone does not reveal them. A choice for “Motion” made with 0.1.1 or earlier is encrypted with the next change of any setting.
+- On a server, backups are encrypted with a key whose other half does not have to be there. They also contain the key for the settings.
 - The database role of the server can neither change tables nor delete history.
 - The npm packages are pinned, at least seven days old and checked for known vulnerabilities.
 

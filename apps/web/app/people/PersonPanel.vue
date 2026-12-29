@@ -121,8 +121,10 @@ function become({ key, name }: DemoPerson): Promise<void> {
     progress.value = text('menu.switching', { name });
     const former = currentMe.value?.person.id;
     await signInAs({ person: key });
-    if (former !== undefined) forgetTabData(former);
-    forgetHabits();
+    if (former !== undefined) {
+      forgetTabData(former);
+      forgetHabits(former);
+    }
     // Starts afresh, so that nothing of the former person stays on the page.
     globalThis.location.assign('/');
   });
@@ -142,12 +144,19 @@ if (!isLinkGuest.value) {
     class="flex max-h-(--reka-popover-content-available-height) w-80 flex-col gap-4 overflow-y-auto p-4"
   >
     <div class="flex items-center gap-3">
-      <PersonFigure :id="currentMe.person.id" :color="currentMe.person.color" class="h-14" />
+      <PersonFigure
+        :id="currentMe.person.id"
+        :color="currentMe.person.color"
+        :picture="currentMe.person.picture"
+        class="h-14"
+      />
       <div class="min-w-0">
-        <p class="truncate text-title">{{ personName(currentMe.person) }}</p>
+        <p class="truncate text-title">
+          <bdi>{{ personName(currentMe.person) }}</bdi>
+        </p>
         <p class="text-small text-ink-soft">{{ text(`role.${currentMe.role}`) }}</p>
         <p v-if="currentMe.organization" class="text-small text-ink-soft break-words">
-          {{ currentMe.organization.name }}
+          <bdi>{{ currentMe.organization.name }}</bdi>
         </p>
       </div>
     </div>
@@ -282,7 +291,9 @@ if (!isLinkGuest.value) {
             @click="become(person)"
           >
             <PersonFigure :id="person.id" :color="person.color" class="h-8" />
-            <span class="truncate">{{ person.name }}</span>
+            <span class="truncate"
+              ><bdi>{{ person.name }}</bdi></span
+            >
           </button>
         </li>
       </ul>

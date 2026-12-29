@@ -91,9 +91,12 @@ it('SVE-04 AK1: with deleted objects should also say how long they are kept', as
 it('SVE-04 AK4: with a step erased for good should name only this step', async () => {
   const asked = answer(new Response(null, { status: 202 }));
 
-  await routes.eraseDeleted(board, [12]);
+  await routes.eraseDeleted(board, { seq: 12, at, ids: [id], fingerprint: 'seen', objects: [] });
 
-  expect(asked()).toMatchObject({ method: 'POST', body: { steps: [12] } });
+  expect(asked()).toMatchObject({
+    method: 'POST',
+    body: { steps: [12], fingerprints: ['seen'] },
+  });
 });
 
 it('SVE-08 AK1: with the history of the board should give its events', async () => {

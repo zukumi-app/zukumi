@@ -31,7 +31,12 @@ const visitText = useVisitText();
   <div class="row relative" :class="{ picked: isPicked }">
     <TeamMark v-if="board.place.type === 'team'" :team="board.place.team" class="mark" />
     <span v-else class="mark grid w-6 place-items-center">
-      <PersonFigure :id="board.place.owner.id" :color="board.place.owner.color" class="h-7" />
+      <PersonFigure
+        :id="board.place.owner.id"
+        :color="board.place.owner.color"
+        :picture="board.place.owner.picture"
+        class="h-7"
+      />
     </span>
     <BoardName
       :board="board"

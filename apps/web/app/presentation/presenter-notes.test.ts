@@ -120,3 +120,57 @@ it('WRK-11 AK2: with the panel closed after a failure should still save for the 
 
   expect(save).toHaveBeenCalledTimes(3);
 });
+
+/** A server that keeps whatever arrives last, and answers only when told to. */
+function slowServer(): {
+  readonly kept: () => string | undefined;
+  readonly answer: (() => void)[];
+} {
+  const answer: (() => void)[] = [];
+  let kept: string | undefined;
+  save.mockImplementation(
+    (_frame, text) =>
+      new Promise((resolve) => {
+        answer.push(() => {
+          kept = text;
+          resolve();
+        });
+      }),
+  );
+  return { kept: () => kept, answer };
+}
+
+it('WRK-11 AK2: with a slow save still on its way should send the newer text after it', async () => {
+  const { answer, kept } = slowServer();
+  const { write } = await open();
+  write('Old');
+  await vi.advanceTimersByTimeAsync(800);
+  write('New');
+  await vi.advanceTimersByTimeAsync(800);
+
+  // The one sent last arrives first.
+  while (answer.length > 0) {
+    answer.pop()?.();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  expect(kept()).toBe('New');
+});
+
+it('WRK-11 AK2: with the page hidden during a slow save should send at once and settle the order', async () => {
+  const { answer, kept } = slowServer();
+  const { write } = await open();
+  write('Old');
+  await vi.advanceTimersByTimeAsync(800);
+  write('New');
+
+  page.visibilityState = 'hidden';
+  page.dispatchEvent(new Event('visibilitychange'));
+
+  expect(save).toHaveBeenLastCalledWith('a', 'New');
+  while (answer.length > 0) {
+    answer.pop()?.();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  expect(kept()).toBe('New');
+});

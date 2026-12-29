@@ -6,6 +6,7 @@ import {
   objectOn,
   openBoardPage,
   showBoard,
+  showUnitsAsPixels,
   writeNotes,
   writingField,
 } from '../board-page.ts';
@@ -270,6 +271,7 @@ if (needsServer) {
     const mira = await signIn('mira');
     const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Size'));
     await writeNotes(page, 'One');
+    await showUnitsAsPixels(page);
     await clickObject(page, 'Note, Straw: One');
     const object = objectOn(page, 'Note, Straw: One');
     const { x, y } = await centerOf(object);

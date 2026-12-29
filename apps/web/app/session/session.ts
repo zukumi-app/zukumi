@@ -1,24 +1,23 @@
 import type { Language } from '@zukumi/model';
 import type { Me, Preferences, PreferencesPatch } from '@zukumi/model/service';
 import { computed, readonly, shallowRef } from 'vue';
+import { sourceLanguage } from '../../i18n/languages';
 import { actFor } from '../api/request';
 import * as routes from '../api/routes';
 import { dismissAllNotices } from '../notice/notices';
 import type { OwnKeys } from '../commands/own-keys';
-import { languageFor, offeredLanguage } from './language';
+import { chooseEarly, earlyChoice, returnToLanguage, takeEarlyChoice } from './early-choice';
 import { forgetMemory } from './tab-memory';
 
 /** What the preferences act on, supplied by the framework. */
 export interface PreferenceTargets {
-  setLanguage: (language: string) => Promise<void>;
+  setLanguage: (language: Language) => Promise<void>;
   setColorScheme: (scheme: Preferences['colorScheme']) => void;
   /** A choice made before signing in could not be kept at the account. */
   notKept: (error: unknown) => void;
 }
 
 const me = shallowRef<Me | null>(null);
-/** Chosen on the sign-in page, where no account exists yet. */
-const early = shallowRef<PreferencesPatch>({});
 
 export const currentMe = readonly(me);
 export const ownKeys = computed<OwnKeys>(() => me.value?.preferences.shortcuts ?? {});
@@ -28,8 +27,7 @@ export async function startSession(targets: PreferenceTargets): Promise<void> {
   const loaded = await routes.loadMe();
   actFor(loaded);
   me.value = loaded;
-  const chosen = early.value;
-  early.value = {};
+  const chosen = takeEarlyChoice();
   // No page has to wait until the choice is saved.
   if (Object.keys(chosen).length > 0) {
     changePreferences(chosen, targets).catch((error: unknown) => {
@@ -50,17 +48,19 @@ export async function changePreferences(
 ): Promise<void> {
   const before = me.value;
   if (before === null) {
-    early.value = { ...early.value, ...change };
-    await applyChoice(change, targets);
+    await chooseBeforeSignIn(change, targets);
     return;
   }
   changes += 1;
   const own = changes;
   // Whoever has signed in meanwhile keeps their own settings.
   const isSamePerson = (): boolean => me.value?.person.id === before.person.id;
-  const request = saving.then(() => (isSamePerson() ? routes.savePreferences(change) : null));
-  saving = request.catch(() => undefined);
-  await show(changed(before.preferences, change), targets);
+  // A language whose texts are missing must not be saved, or it comes back with the next visit.
+  const shown = show(changed(before.preferences, change), targets);
+  const request = Promise.all([shown, saving]).then(() =>
+    isSamePerson() ? routes.savePreferences(change) : null,
+  );
+  saving = Promise.allSettled([saving, request]);
   try {
     const saved = await request;
     // The answer to an earlier change does not know the later ones yet.
@@ -70,6 +70,21 @@ export async function changePreferences(
     if (current !== undefined && isSamePerson()) {
       await show(changed(current, former(before, change)), targets);
     }
+    throw error;
+  }
+}
+
+/** Whoever signs in while the texts are still loading keeps the choice. */
+async function chooseBeforeSignIn(
+  change: PreferencesPatch,
+  targets: PreferenceTargets,
+): Promise<void> {
+  const earlier = earlyChoice();
+  chooseEarly(change);
+  try {
+    await applyChoice(change, targets);
+  } catch (error) {
+    if (earlyChoice().language === change.language) returnToLanguage(earlier);
     throw error;
   }
 }
@@ -84,20 +99,25 @@ function former({ preferences }: Me, change: PreferencesPatch): PreferencesPatch
   return Object.fromEntries(Object.entries(preferences).filter(([key]) => key in change));
 }
 
+/** The own picture appears and disappears with the choice, without asking the server. */
+function ownPerson({ person, picture }: Me, { showOwnPicture }: Preferences): Me['person'] {
+  const { id, name, color, label } = person;
+  return { id, name, color, label, ...(showOwnPicture && picture !== null && { picture }) };
+}
+
 async function show(preferences: Preferences, targets: PreferenceTargets): Promise<void> {
   if (me.value === null) return;
-  me.value = { ...me.value, preferences };
+  me.value = { ...me.value, person: ownPerson(me.value, preferences), preferences };
   await applyPreferences(preferences, targets);
 }
 
-/** For people who have not signed in: applies unless they or their browser have named another one. */
+/** For people who have not signed in: applies unless they have chosen one themselves. */
 export async function suggestLanguage(
   language: Language,
-  targets: PreferenceTargets,
+  present: (language: Language) => Promise<void>,
 ): Promise<void> {
-  const isKnown = me.value !== null || (early.value.language ?? null) !== null;
-  if (isKnown || offeredLanguage(navigator.languages) !== null) return;
-  await targets.setLanguage(language);
+  if (me.value !== null || (earlyChoice().language ?? null) !== null) return;
+  await present(language);
 }
 
 /** The administration has changed what everybody sees of the organization. */
@@ -128,7 +148,7 @@ async function applyPreferences(
 ): Promise<void> {
   targets.setColorScheme(preferences.colorScheme);
   const byOrganization = me.value?.organization?.defaultLanguage;
-  await targets.setLanguage(languageFor(preferences.language, navigator.languages, byOrganization));
+  await targets.setLanguage(preferences.language ?? byOrganization ?? sourceLanguage);
 }
 
 async function applyChoice(
@@ -136,5 +156,5 @@ async function applyChoice(
   targets: PreferenceTargets,
 ): Promise<void> {
   if (colorScheme !== undefined) targets.setColorScheme(colorScheme);
-  if (language !== undefined) await targets.setLanguage(languageFor(language, navigator.languages));
+  if (language !== undefined) await targets.setLanguage(language ?? sourceLanguage);
 }

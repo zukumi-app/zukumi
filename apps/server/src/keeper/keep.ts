@@ -1,6 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import type { LoggerService } from '@nestjs/common';
-import { accountDeletion } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import type { Clock } from '../clock.ts';
 import type { Database } from '../database/database.ts';
@@ -31,8 +30,7 @@ export async function keep(keeping: Keeping, signal: AbortSignal): Promise<void>
       await deleteByPeriod(keeping);
       await deleteByOrder(keeping, signal);
       const now = await safeNow(keeping.database, keeping.clock);
-      const isDue = accountDeletion.isOffered && now >= accountsFrom;
-      if (isDue && !(await deleteAccounts(keeping, now))) {
+      if (now >= accountsFrom && !(await deleteAccounts(keeping, now))) {
         accountsFrom = new Date(now.getTime() + pauseAfterFailedAccountMs);
       }
     } catch (error) {

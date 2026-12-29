@@ -13,18 +13,26 @@ export interface BoardHandlePart {
 
 /** What the page can ask of the board. */
 export function useBoardHandle(core: BoardCore): BoardHandlePart {
+  const loadAhead = untilLoaded(() => import('./notes-ahead'), core.contents.askAgain);
   const handle: BoardShown = {
+    notesAhead: async () => (await loadAhead()).notesAhead(core),
     reveal: core.comments.reveal,
     placing: () => core.figures.placing.value,
     assignable: () => core.assigning.assignable.value,
     counts: () => core.assigning.counts.value,
     hold: core.holding.hold,
+    assign: core.holding.assign,
+    place: (person, frame) => {
+      core.figures.whenPlacing((placing) => {
+        placing.place(person, frame);
+      });
+    },
     loadPeople: core.naming.loadNamedPeople,
     placeFor: (anchor: ThreadAnchor): ThreadAnchor => {
       const isGone =
         anchor.type === 'object' && (core.desk?.engine.bounds(anchor.object) ?? null) === null;
       return isGone
-        ? { type: 'point', at: core.state.engineState.value?.view.center ?? { x: 0, y: 0 } }
+        ? { type: 'point', at: core.state.engineState.value?.goal.center ?? { x: 0, y: 0 } }
         : anchor;
     },
     bringBack: core.returning.bringBack,
@@ -35,9 +43,9 @@ export function useBoardHandle(core: BoardCore): BoardHandlePart {
     insertFromFile: core.files.insertFromFile,
     allObjects: core.files.allObjects,
     changeStart: core.acting.changeStart,
-    view: () => core.state.engineState.value?.view ?? null,
+    view: () => core.state.engineState.value?.goal ?? null,
     show: (view: BoardDetails['view']) => {
-      if (view !== null) core.desk?.engine.camera.jumpTo(view);
+      if (view !== null) core.desk?.engine.camera.glideTo(view);
     },
     summon: (view: BoardDetails['view']) => {
       if (view !== null) core.desk?.session?.summon(view);
@@ -84,7 +92,7 @@ export function useBoardLookups(core: BoardCore): BoardLookupsPart {
     },
     areaOf: (object: Id) => core.desk?.engine.bounds(object) ?? null,
     showArea: (area: Rect) => {
-      core.desk?.engine.camera.jumpTo(viewOfRect(area, core.elements.canvasSize.value));
+      core.desk?.engine.camera.glideTo(viewOfRect(area, core.elements.canvasSize.value));
     },
     isBusy: core.acting.isBusy,
     isActing: core.acting.isActing,

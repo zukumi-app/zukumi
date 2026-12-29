@@ -54,12 +54,11 @@ export const tokens = {
     "noticeBar": { "backgroundColor": "notice", "textColor": "onNotice", "typography": "label", "rounded": 20, "height": 44, "padding": 16 }
   },
   "boardObjects": {
-    "shape": { "width": 180, "height": 120 },
-    "diamond": { "width": 180, "height": 140 },
-    "text": { "fontSize": 24, "maxWidthEm": 24 },
+    "shape": { "width": 240, "height": 160 },
+    "text": { "fontSize": 26, "maxWidthEm": 24 },
     "frame": { "width": 960, "height": 540 },
-    "card": { "width": 240, "height": 110 },
-    "table": { "columns": 3, "rows": 3, "columnWidth": 160, "rowHeight": 48 },
+    "card": { "width": 328, "height": 110 },
+    "table": { "columns": 3, "rows": 3, "columnWidth": 220, "rowHeight": 64, "fontSize": 26 },
     "image": { "maxShareOfView": 0.6 },
     "series": { "gap": 20, "perRow": 6 },
     "pad": { "thickness": 8 }

@@ -150,7 +150,9 @@ function show(frame: Id): void {
           <span class="picture shrink-0 overflow-hidden rounded-frame bg-canvas">
             <PreviewPicture :picture="picture" />
           </span>
-          <span class="truncate text-small">{{ title }}</span>
+          <span class="truncate text-small"
+            ><bdi>{{ title }}</bdi></span
+          >
         </button>
         <UDropdownMenu v-if="!isReadOnly" :items="menuFor(index)">
           <BarButton :label="text('frames.order', { title })"><AppIcon name="more" /></BarButton>

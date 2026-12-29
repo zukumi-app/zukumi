@@ -8,21 +8,9 @@ import {
   writeNotes,
   writingField,
 } from '../board-page.ts';
-import { fullField, holdFieldBack, plainField } from '../first-field.ts';
+import { fullField, holdBoardBack, holdFieldBack, plainField } from '../first-field.ts';
 import { createBoard, test } from '../real-server.ts';
 import { savedText } from '../typing-together.ts';
-
-/** What is on the board arrives only once the test lets it. */
-async function holdBoardBack(page: Page): Promise<() => void> {
-  const { promise: isWanted, resolve } = Promise.withResolvers<undefined>();
-  await page.route('**/document', async (route) => {
-    await isWanted;
-    await route.continue();
-  });
-  return () => {
-    resolve(undefined);
-  };
-}
 
 const tool = (page: Page, name: string) =>
   page.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name, exact: true });

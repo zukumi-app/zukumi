@@ -1,17 +1,31 @@
-import { limits, type SentOperation, type OwnText } from '@zukumi/model';
+import {
+  limits,
+  newObject,
+  targetsFirst,
+  type BoardObject,
+  type OwnText,
+  type SentOperation,
+} from '@zukumi/model';
 
 /** Leaves room for what surrounds the operations in a message. */
 const largest = limits.messageBytes / 2;
 
 /**
  * Divides a large change, so that every part stays below the limits of the server. If new objects take
- * the place of deleted ones, each deletion stays together with what follows it.
+ * the place of deleted ones, each deletion stays together with what follows it. Otherwise objects come
+ * after what they refer to, because a part lets go of everything that is not there yet.
  */
 export function transactionParts(
   operations: readonly SentOperation[],
   replacesDeleted = false,
 ): SentOperation[][] {
-  const units = replacesDeleted ? replacements(operations) : operations.map((one) => [one]);
+  if (replacesDeleted) return divided(replacements(operations));
+  const parts = divided(operations.map((one) => [one]));
+  if (parts.length <= 1) return parts;
+  return divided(targetsFirst(operations, createdBy).map((one) => [one]));
+}
+
+function divided(units: readonly (readonly SentOperation[])[]): SentOperation[][] {
   const parts: SentOperation[][] = [];
   let bytes = 0;
   let texts = 0;
@@ -35,6 +49,10 @@ export function transactionParts(
     texts += added;
   }
   return parts;
+}
+
+function createdBy(operation: SentOperation): BoardObject | undefined {
+  return operation.op === 'create' ? (newObject(operation, null, 0) ?? undefined) : undefined;
 }
 
 function bytesOf(operation: SentOperation): number {

@@ -1,8 +1,10 @@
-import { expect } from '@playwright/test';
-import { expectAccessible, overflow, test } from '../fixtures.ts';
+import { expect, type Page } from '@playwright/test';
+import { expectAccessible, overflow, selectOption, test } from '../fixtures.ts';
 import { board } from '../mock-api.ts';
 import { settingKeys, settings } from '../../../packages/model/src/settings/index.ts';
 import { texts, openMySpace, choose, schemeOf, dialogOf, looks } from '../support/my-space.ts';
+
+test.use({ asksForCard: true });
 
 test('PER-01 AK1: with the person menu should open and give the focus back when closed', async ({
   quietPage,
@@ -108,17 +110,17 @@ test('PER-01 AK2: with everything reset should return to the start, and back wit
   await quietPage.goto('/');
   await openMySpace(quietPage);
   await choose(quietPage, 'Dark');
-  await choose(quietPage, 'Zooms');
+  await choose(quietPage, 'Left');
   await quietPage.getByRole('switch', { name: 'Show my pointer to others' }).click();
 
   await quietPage.getByRole('button', { name: 'Reset everything' }).click();
 
   await expect(schemeOf(quietPage).getByRole('radio', { name: 'Same as device' })).toBeChecked();
-  await expect(quietPage.getByRole('radio', { name: 'Moves the view' })).toBeChecked();
+  await expect(quietPage.getByRole('radio', { name: 'Bottom' })).toBeChecked();
   await expect(quietPage.getByRole('switch', { name: 'Show my pointer to others' })).toBeChecked();
   await expect(quietPage.getByRole('button', { name: 'Reset everything' })).toBeDisabled();
   await quietPage.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(quietPage.getByRole('radio', { name: 'Zooms' })).toBeChecked();
+  await expect(quietPage.getByRole('radio', { name: 'Left' })).toBeChecked();
   await expect(quietPage.locator('html')).toHaveClass(/dark/);
 });
 
@@ -131,12 +133,8 @@ for (const level of ['Simple', 'Advanced', 'Expert']) {
     await quietPage.goto('/');
     await openMySpace(quietPage);
     await quietPage.getByRole('radio', { name: new RegExp(`^${level}`) }).click();
-    const languages = quietPage.getByRole('radiogroup', { name: 'Language', exact: true });
 
-    await languages
-      .locator('[data-slot=item]')
-      .filter({ hasText: /^Deutsch$/ })
-      .click();
+    await selectOption(quietPage, 'Language', 'Deutsch');
 
     await expect(quietPage.locator('html')).toHaveAttribute('lang', 'de');
     await expect(quietPage.getByRole('dialog', { name: 'Meine Einstellungen' })).toBeVisible();
@@ -161,10 +159,10 @@ test('PER-07 AK1: with the highest level should show every setting with the cont
     const shown = {
       switch: quietPage.getByRole('switch', { name: label }),
       choice: quietPage.getByRole('radiogroup', { name: label, exact: true }),
-      language: quietPage.getByRole('radiogroup', { name: label, exact: true }),
+      language: quietPage.getByRole('combobox', { name: label, exact: true }),
       number: quietPage.getByRole('spinbutton', { name: label }),
       tools: quietPage.getByRole('checkbox', { name: 'Select' }),
-      toolsets: quietPage.getByRole('textbox', { name: 'Save the present tools as' }),
+      toolsets: quietPage.getByRole('textbox', { name: 'Save the current tools as' }),
       shortcuts: quietPage.getByRole('button', { name: 'Change shortcuts' }),
     }[control];
     await expect(shown, key).toBeVisible();
@@ -178,6 +176,7 @@ test('PER-01 AK2: with a section reset should leave the other sections alone', a
   api.boards(board(1));
   await quietPage.goto('/');
   await openMySpace(quietPage);
+  await quietPage.getByRole('radio', { name: 'Expert' }).click();
   await choose(quietPage, 'Zooms');
   await quietPage.getByRole('switch', { name: 'Show my pointer to others' }).click();
 
@@ -189,13 +188,14 @@ test('PER-01 AK2: with a section reset should leave the other sections alone', a
   ).not.toBeChecked();
 });
 
-test('PER-03, NOT-14 AK1: with the simple level should offer 3D notes with a switch of two values', async ({
+test('PER-03, NOT-14 AK1: with the middle level should offer 3D notes with a switch of two values', async ({
   quietPage,
   api,
 }) => {
   api.boards(board(1));
   await quietPage.goto('/');
   await openMySpace(quietPage);
+  await quietPage.getByRole('radio', { name: 'Advanced' }).click();
   const paper = quietPage.getByRole('radiogroup', { name: '3D notes' });
 
   await paper.locator('[data-slot=item]').filter({ hasText: /^On$/ }).click();
@@ -228,7 +228,7 @@ test('PER-04 AK1: with the present tools saved under a name should offer them ag
   await openMySpace(quietPage);
   await quietPage.getByRole('radio', { name: 'Expert' }).click();
   await quietPage.getByRole('button', { name: 'Present', exact: true }).click();
-  await quietPage.getByRole('textbox', { name: 'Save the present tools as' }).fill('Review');
+  await quietPage.getByRole('textbox', { name: 'Save the current tools as' }).fill('Review');
 
   await quietPage.getByRole('button', { name: 'Save', exact: true }).click();
 
@@ -288,4 +288,69 @@ test('PER-02 AK4: with 390 px should show every setting without scrolling sidewa
   const body = quietPage.getByRole('dialog').locator('[data-slot=body]');
   expect(await body.evaluate((part) => part.scrollWidth - part.clientWidth)).toBe(0);
   expect(await overflow(quietPage)).toBe(0);
+});
+
+const webGpu = (page: Page) => page.getByRole('switch', { name: 'WebGPU (beta)' });
+
+async function offerWebGpu(page: Page, isOffered: boolean): Promise<void> {
+  await page.addInitScript((hasCard) => {
+    const adapter = hasCard ? { info: { isFallbackAdapter: false } } : null;
+    const gpu = { requestAdapter: () => Promise.resolve(adapter) };
+    Object.defineProperty(navigator, 'gpu', { value: gpu, configurable: true });
+  }, isOffered);
+}
+
+test('PER-10 AK1, AK6: with a graphics card should offer WebGPU to experts and keep it on this device', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(board(1));
+  await offerWebGpu(quietPage, true);
+  await quietPage.goto('/');
+  await openMySpace(quietPage);
+  await expect(webGpu(quietPage)).toHaveCount(0);
+
+  await quietPage.getByRole('radio', { name: 'Expert' }).click();
+  await expect(webGpu(quietPage)).not.toBeChecked();
+  await webGpu(quietPage).click();
+  await quietPage.reload();
+  await openMySpace(quietPage);
+
+  await expect(webGpu(quietPage)).toBeChecked();
+});
+
+test('PER-10 AK2: with a browser without WebGPU should not offer it', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(board(1));
+  await offerWebGpu(quietPage, false);
+  await quietPage.goto('/');
+  await openMySpace(quietPage);
+
+  await quietPage.getByRole('radio', { name: 'Expert' }).click();
+
+  await expect(quietPage.getByRole('switch', { name: 'Show comments' })).toBeVisible();
+  await expect(webGpu(quietPage)).toHaveCount(0);
+});
+
+test('PER-10 AK2, AK4: with WebGPU switched on and gone from this device should say why until it is off', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(board(1));
+  await offerWebGpu(quietPage, true);
+  await quietPage.goto('/');
+  await openMySpace(quietPage);
+  await quietPage.getByRole('radio', { name: 'Expert' }).click();
+  await webGpu(quietPage).click();
+
+  await offerWebGpu(quietPage, false);
+  await quietPage.reload();
+  await openMySpace(quietPage);
+
+  await expect(webGpu(quietPage)).toBeChecked();
+  await expect(quietPage.getByText('does not support WebGPU')).toBeVisible();
+  await webGpu(quietPage).click();
+  await expect(webGpu(quietPage)).toHaveCount(0);
 });

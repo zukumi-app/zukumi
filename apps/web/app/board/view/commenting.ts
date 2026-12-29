@@ -3,6 +3,7 @@ import type { ThreadAnchor } from '@zukumi/model/service';
 import type { BoardAction } from '~/commands/command';
 import { showNotice } from '~/notice/notices';
 import type { BuildingBlock } from '~/insert/building-blocks';
+import { ownHabits } from '~/session/habits';
 import { currentMe } from '~/session/session';
 import { suggestsLevel } from '~/settings/level-hint';
 import { openMySpace } from '~/settings/my-space';
@@ -38,7 +39,7 @@ export function useBoardComments(core: BoardCore): BoardCommentsPart {
     emit(
       'comment',
       object === undefined || object === null
-        ? { type: 'point', at: state.view.center }
+        ? { type: 'point', at: state.goal.center }
         : { type: 'object', object },
     );
   }
@@ -141,7 +142,7 @@ export function useBoardPalette(core: BoardCore): BoardPalettePart {
 
   /** Suggests a higher level once, when somebody keeps looking behind "More". */
   function noticeMoreUsed(): void {
-    if (!suggestsLevel(currentMe.value?.preferences.levelHintShown ?? true, localStorage)) return;
+    if (!suggestsLevel(currentMe.value?.preferences.levelHintShown ?? true, ownHabits)) return;
     core.choices.savePreference({ levelHintShown: true });
     showNotice({
       text: core.tellers.text('levelHint.text'),

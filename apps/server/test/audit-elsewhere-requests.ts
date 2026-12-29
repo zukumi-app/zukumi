@@ -15,7 +15,7 @@ import {
   server,
   type Ask,
 } from './audit-elsewhere-setup.ts';
-import { offerDeletion, orderDeletion } from './support/account-deletion.ts';
+import { orderDeletion } from './support/account-deletion.ts';
 import { Client, idIn } from './support/client.ts';
 import { createLink, join } from './support/guests.ts';
 import { putLogo } from './support/logos.ts';
@@ -87,12 +87,9 @@ export const requests: Readonly<Record<string, () => Promise<Ask> | Ask>> = {
     await made(mira, 'PUT', accountPath('aylin', '/block'));
     return () => mira.request('DELETE', accountPath('aylin', '/block'));
   },
-  'POST /api/organization/accounts/:account/deletion': () => {
-    offerDeletion(true);
-    return () => orderDeletion(mira, accountOf('aylin'));
-  },
+  'POST /api/organization/accounts/:account/deletion': () => () =>
+    orderDeletion(mira, accountOf('aylin')),
   'DELETE /api/organization/accounts/:account/deletion': async () => {
-    offerDeletion(true);
     await orderDeletion(mira, accountOf('aylin'));
     return () => mira.request('DELETE', accountPath('aylin', '/deletion'));
   },

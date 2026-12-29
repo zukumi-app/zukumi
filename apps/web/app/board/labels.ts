@@ -23,6 +23,7 @@ type Translate = (
     | 'board.describe.stack'
     | 'board.describe.figure'
     | 'board.describe.unnamedFigure'
+    | 'notes.pad.take'
     | 'picture.noWords'
     | `kind.${BoardObject['kind']}`
     | `color.${Extract<BoardObject, { kind: 'note' }>['props']['color']}`
@@ -52,6 +53,7 @@ export function engineLabels(text: Translate, describing: Describing = nothingMo
   return {
     personName: shortName,
     fullName: personName,
+    takeNote: () => text('notes.pad.take'),
     canvas: text('board.canvas'),
     total: (count) => text('board.total', { count }),
     describe: (object) => {

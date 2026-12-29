@@ -5,7 +5,7 @@ import {
   type PersonRef,
   type Preferences,
   type Team,
-  type Template,
+  type TemplateOffer,
 } from '@zukumi/model/service';
 import { shallowRef } from 'vue';
 
@@ -24,6 +24,7 @@ export function preferencesOf(change: Partial<Preferences> = {}): Preferences {
 export function meOf(change: Partial<Me> = {}): Me {
   return {
     person: personOf(),
+    picture: null,
     role: 'member',
     board: null,
     sessionExpiresAt: '2027-01-01T00:00:00.000Z',
@@ -54,15 +55,16 @@ export function boardDetailsOf(change: Partial<BoardDetails> = {}): BoardDetails
   };
 }
 
-export function templateOf(change: Partial<Template> = {}): Template {
+export function templateOf(change: Partial<TemplateOffer> = {}): TemplateOffer {
   return {
-    key: 'decision',
-    name: 'Prepare a decision',
-    purpose: 'Find the best way',
+    key: 'swot',
+    group: 'strategy',
+    name: 'SWOT analysis',
+    purpose: 'See where you stand',
+    words: '',
     minutes: { from: 30, to: 60 },
     people: { from: 2, to: 8 },
-    activities: [],
-    objects: [],
+    picture: { width: 100, height: 60, layers: [] },
     ...change,
   };
 }

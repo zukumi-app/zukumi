@@ -1,6 +1,5 @@
-import type { BoardDocument, Id, Right } from '@zukumi/model';
+import type { BoardDocument, Id, Right, Unreadable } from '@zukumi/model';
 import { failureCode } from '../api/request';
-import { loadDocument } from '../api/board-content';
 import { loadBoard, loadMe } from '../api/routes';
 import { loadEngineParts } from '../board/engine-parts';
 import { BoardSession } from './board-session';
@@ -19,17 +18,18 @@ export interface BoardAddress {
   readonly person: Id;
   readonly right: Right;
   readonly clock: Pick<ServerClock, 'at'>;
+  readonly loadDocument: () => Promise<BoardDocument & Unreadable>;
   /** Tells the person that a part of the page is missing. */
   readonly askAgain: AskAgain;
 }
 
 /** Opens a board with the means of the browser. The caller has to stop the session. */
 export async function openBoard(
-  { board, person, right, clock, askAgain }: BoardAddress,
+  { board, person, right, clock, loadDocument, askAgain }: BoardAddress,
   events: SessionEvents,
 ): Promise<BoardSession> {
   // At once, because the storage can take a while.
-  let early: Promise<BoardDocument> | null = loadWithParts(board);
+  let early: Promise<BoardDocument & Unreadable> | null = loadWithParts(loadDocument);
   // Whoever waits for it hears about a failure.
   early.catch(() => undefined);
   const storage = await openBrowserQueue(person, board).catch(() => {
@@ -50,7 +50,7 @@ export async function openBoard(
       hiddenStorage,
       openSocket: socketTo(`/api/boards/${board}/live`),
       loadDocument: () => {
-        const document = early ?? loadWithParts(board);
+        const document = early ?? loadWithParts(loadDocument);
         early = null;
         return document;
       },
@@ -75,11 +75,13 @@ export async function openBoard(
 }
 
 /** Begins with both at once, so that the first picture is complete without a second way to the server. */
-async function loadWithParts(board: Id): Promise<BoardDocument> {
+async function loadWithParts(
+  loadDocument: BoardAddress['loadDocument'],
+): Promise<BoardDocument & Unreadable> {
   // The engine itself asks again for what is missing, and says so.
   const parts = loadEngineParts().catch(() => undefined);
   const [document, { needsLaterParts }] = await Promise.all([
-    loadDocument(board),
+    loadDocument(),
     import('@zukumi/engine'),
   ]);
   if (document.objects.some(needsLaterParts)) await parts;

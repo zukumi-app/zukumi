@@ -78,14 +78,19 @@ export class BoardPicture {
     const elapsed = clamp(now - this.#lastFrame, 0, LONGEST_FRAME);
     this.#lastFrame = now;
     interaction.wait(now);
+    // Nothing slips away below a text or a hand.
+    if (this.written !== null) viewport.camera.arrive();
+    const isGoingElsewhere = !interaction.isActive && viewport.camera.advance(now);
     viewport.watchZoom();
-    const isInMotion = [interaction.panAtEdge(elapsed), foreign.advance(elapsed, now)].includes(
-      true,
-    );
+    const isInMotion = [
+      isGoingElsewhere,
+      interaction.panAtEdge(elapsed),
+      foreign.advance(elapsed, now),
+    ].includes(true);
     const isBusy = isInMotion || interaction.isActive || !viewport.isZoomSettled;
     const budget = isBusy ? TEXT_BUDGET_IN_MOTION : TEXT_BUDGET;
     texts.followPointed();
-    this.#showFullName();
+    this.#showHint();
     scene.setZoom(viewport.camera.view.zoom);
     const isRouting = scene.route(ROUTE_BUDGET);
     const isRenewing = scene.renewTexts(
@@ -141,23 +146,32 @@ export class BoardPicture {
     return this.writing === null || this.writing.isWaiting ? null : this.writing.object;
   }
 
-  /** The object under the pointer or in focus, if it hides a part of its text. */
+  /** The object under the pointer or in focus, if it hides a part of its text, or the pad to take from. */
   get #expanded(): SceneObject | null {
     const id = this.#board.interaction.hovered ?? this.#board.selection.shownFocus;
     const entry = id === null ? undefined : this.#board.scene.get(id);
-    if (entry === undefined || id === null) return null;
+    if (entry === undefined || id === null || this.#isBusyWith(id)) return null;
     // A longer sheet would push the name away that the person is about to press.
     if (this.#board.interaction.isOverAssignee) return null;
-    const isBusy =
-      this.#board.interaction.isActive || this.written === id || this.#board.hand.holds(id);
-    return !isBusy && this.#board.scene.hidesText(entry) ? entry : null;
+    return this.#offersNote || this.#board.scene.hidesText(entry) ? entry : null;
   }
 
-  /** The foot of an object only has room for a short name. */
-  #showFullName(): void {
-    const person = this.#board.interaction.assigneeBelow;
-    const name = person === null ? null : (this.#board.settings.labels.fullName?.(person) ?? null);
-    if (this.#board.root.title !== (name ?? '')) this.#board.root.title = name ?? '';
+  #isBusyWith(id: Id): boolean {
+    const { interaction, hand } = this.#board;
+    return interaction.isActive || this.written === id || hand.holds(id);
+  }
+
+  get #offersNote(): boolean {
+    return this.#board.interaction.padBelow !== null;
+  }
+
+  /** The foot of an object only has room for a short name, and a pad has no words at all. */
+  #showHint(): void {
+    const { interaction, settings, root } = this.#board;
+    const person = interaction.assigneeBelow;
+    const name = person === null ? '' : (settings.labels.fullName?.(person) ?? '');
+    const hint = this.#offersNote ? (settings.labels.takeNote?.() ?? '') : name;
+    if (root.title !== hint) root.title = hint;
   }
 
   report(visible: readonly SceneObject[]): void {
@@ -178,11 +192,14 @@ export class BoardPicture {
       canFormGrid: interaction.canFormGrid,
       focus: selection.focus,
       chosenCaption: interaction.chosenCaption,
+      chosenLine: interaction.chosenLine,
       gesture,
       view: camera.view,
+      goal: camera.goal,
       contentDirection:
         visible.length > 0 ? null : directionOfContent(camera.view.center, scene.layers),
       graphics: graphics.status,
+      webGpu: graphics.webGpu,
     });
   }
 

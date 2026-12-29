@@ -67,10 +67,9 @@ test('ZUS-06 AK1: with a new version rolled out should let an open tab go on wor
   );
   expect([...new Set(states)]).toEqual([200]);
   later.length = 0;
-  await oldTab
-    .getByRole('banner')
-    .getByRole('button', { name: /^Comments/ })
-    .click();
+  // Only loads when somebody opens it.
+  await oldTab.getByRole('button', { name: /people here, show all$/ }).click();
+  await expect(oldTab.getByRole('complementary', { name: 'People' })).toBeVisible();
   await expect.poll(() => later.length).toBeGreaterThan(0);
   expect(later.map((response) => [response.status(), isOfNextVersion(response.url())])).toEqual(
     later.map(() => [200, false]),

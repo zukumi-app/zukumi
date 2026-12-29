@@ -37,6 +37,14 @@ it('with a colour one note already has should leave that note out', () => {
   ]);
 });
 
+it('OBJ-02: with larger letters chosen should widen a growing text, so that its lines stay', () => {
+  const text = boardObject('text', { sizing: 'auto', width: 120, fontSize: 24 }, { id: 't' });
+
+  const operations = changeObjects([text], 'text', { fontSize: 40 });
+
+  expect(operations).toEqual([{ op: 'set', object: 't', props: { fontSize: 40, width: 200 } }]);
+});
+
 it('OBJ-03 AK2: with another variant should keep place, size and text', () => {
   expect(changeObjects([shape], 'shape', { variant: 'diamond' })).toEqual([
     { op: 'set', object: 'c', props: { variant: 'diamond' } },

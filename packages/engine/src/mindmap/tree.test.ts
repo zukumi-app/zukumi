@@ -13,6 +13,7 @@ function topic(id: string, branch: string | null, values: Partial<Topic> = {}): 
     rank: id,
     side: 'right',
     collapsed: false,
+    density: 'compact',
     width: 100,
     height: 40,
     ...values,

@@ -14,9 +14,12 @@ type Drawings = Awaited<ReturnType<OpenedExport['draw']>>;
 
 export interface ExportedBoard {
   readonly board: BoardDetails;
-  readonly view: DocumentView;
+  /** As it is now. */
+  readonly view: () => DocumentView;
   /** Result of the last vote. Empty as long as people are voting. */
   readonly votes: ReadonlyMap<Id, number>;
+  /** Whether people may be named now. */
+  readonly mayName: () => boolean;
   readonly nameOf: (account: Id) => string | null;
   /** Nobody while nobody may be named. */
   readonly loadPeople: () => Promise<PeopleOnBoard>;
@@ -56,14 +59,23 @@ class OpenExport {
   /** Of people in charge of cards, also of those who have left. */
   names: ReadonlyMap<Id, string> = new Map();
   #isClosed = false;
+  #attempts = 0;
 
   hasClosed(): boolean {
     return this.#isClosed;
   }
 
-  take(opened: OpenedExport): void {
-    if (this.#isClosed) opened.close();
-    else this.source.value = opened;
+  /** Lets go of the one before, and answers how to hand over the next one. */
+  begin(): (opened: OpenedExport) => void {
+    const { value: former } = this.source;
+    this.source.value = null;
+    if (this.working.value === null) former?.close();
+    this.#attempts += 1;
+    const attempt = this.#attempts;
+    return (opened) => {
+      if (this.#isClosed || attempt !== this.#attempts) opened.close();
+      else this.source.value = opened;
+    };
   }
 
   /** Answers whether something is still being made. */
@@ -76,11 +88,44 @@ class OpenExport {
 
   finish(opened: OpenedExport): void {
     this.working.value = null;
-    if (this.#isClosed) opened.close();
+    const { value: current } = this.source;
+    if (opened !== current) opened.close();
+    if (this.#isClosed) current?.close();
   }
 }
 
-/** Files of the board as it is when the component appears. One that is being made outlives it. */
+/** Stays the same, whatever happens on the board. */
+function stillOf(view: DocumentView): DocumentView {
+  const objects = new Map(
+    [...view.ids()].flatMap((id) => view.get(id) ?? []).map((object) => [object.id, object]),
+  );
+  return { size: objects.size, get: (id) => objects.get(id), ids: () => objects.keys() };
+}
+
+/** Opens the board as it is now, and again once something in it may no longer be seen. */
+function useStill(
+  { view, mayName }: ExportedBoard,
+  open: (still: DocumentView) => void,
+): () => void {
+  const still = shallowRef(stillOf(view()));
+  const hasLost = computed(() => {
+    const now = view();
+    return [...still.value.ids()].some((id) => now.get(id) === undefined);
+  });
+  function start(): void {
+    still.value = stillOf(view());
+    open(still.value);
+  }
+  watch([hasLost, mayName], ([isLost, isNamed], [, wasNamed]) => {
+    if (isLost || isNamed !== wasNamed) start();
+  });
+  return start;
+}
+
+/**
+ * Files of the board as it is when the component appears, without what has been taken away since.
+ * One that is being made outlives it.
+ */
 export function useBoardExport(exported: ExportedBoard): BoardSaving {
   const text = useText();
   const region = useFormats();
@@ -119,9 +164,10 @@ export function useBoardExport(exported: ExportedBoard): BoardSaving {
     }
   };
 
-  onMounted(() => {
-    open(state).catch(fail);
+  const start = useStill(exported, (still) => {
+    open(state, still).catch(fail);
   });
+  onMounted(start);
   onBeforeUnmount(() => {
     if (!state.close()) return;
     showNotice({ text: text('exporting.working'), stays: true, topic: 'export' });
@@ -131,12 +177,13 @@ export function useBoardExport(exported: ExportedBoard): BoardSaving {
 }
 
 function useOpening(
-  { board, view, votes, nameOf, loadPicture }: ExportedBoard,
+  { board, votes, nameOf, loadPicture }: ExportedBoard,
   decimal: (value: number) => string,
-): (into: OpenExport) => Promise<void> {
+): (into: OpenExport, view: DocumentView) => Promise<void> {
   const text = useText();
   const { locale } = useI18n();
-  return async (into: OpenExport): Promise<void> => {
+  return async (into, view) => {
+    const take = into.begin();
     const spoken = languages.find(({ code }) => code === locale.value)?.code ?? sourceLanguage;
     const results = [...votes].map(([object, count]) => {
       const alternative = { text: text('exporting.votes', { count }), language: spoken };
@@ -160,7 +207,7 @@ function useOpening(
         ),
       onError: reportError,
     });
-    into.take(opened);
+    take(opened);
   };
 }
 

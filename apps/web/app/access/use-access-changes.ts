@@ -20,7 +20,7 @@ interface ChangedEntry {
 
 type SavingList = ReturnType<typeof useAccessList>;
 
-export interface AccessChanges extends Pick<SavingList, 'access' | 'take' | 'isSaving'> {
+export interface AccessChanges extends Pick<SavingList, 'access' | 'take' | 'reload' | 'isSaving'> {
   readonly problem: Ref<unknown>;
   readonly failure: ComputedRef<string>;
   readonly changed: Readonly<ShallowRef<ChangedEntry | null>>;
@@ -46,10 +46,10 @@ export interface AccessChanges extends Pick<SavingList, 'access' | 'take' | 'isS
   showInvited: (now: InvitedPerson) => Promise<void>;
 }
 
-/** Changes who has access to a board. */
-export function useAccessChanges(board: Id): AccessChanges {
+/** Changes who has access to a board. Tells afterwards, because links show something of it as well. */
+export function useAccessChanges(board: Id, afterChange: () => void): AccessChanges {
   const text = useText();
-  const accessList = useAccessList(board);
+  const accessList = useAccessList(board, afterChange);
   const { access, take, isSaving } = accessList;
   useSavingNotice(accessList, text('common.saving'));
   const trouble = useAccessProblem();
@@ -75,6 +75,7 @@ export function useAccessChanges(board: Id): AccessChanges {
   return {
     access,
     take,
+    reload: () => accessList.reload().catch(tell),
     isSaving,
     problem,
     failure: computed(() =>

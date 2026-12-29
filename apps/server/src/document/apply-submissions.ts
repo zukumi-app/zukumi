@@ -11,6 +11,7 @@ import {
   type TextField,
   type SentTransaction,
   type TransactionResult,
+  type TransactionRule,
 } from '@zukumi/model';
 import { yjsTextMerger } from '@zukumi/model/text';
 import type { BoardChanges, SavedTransaction } from './document-store.ts';
@@ -33,6 +34,8 @@ export interface Knowledge {
   readonly deleted: ReadonlyMap<Id, BoardObject>;
   readonly rulesFor: BoardRules['rulesFor'];
   readonly isUnnamed?: boolean;
+  /** Changes made during these get no name, even if they arrive later. */
+  readonly unnamedRounds?: ReadonlySet<Id>;
   /** Pictures of the board, at least the named ones. */
   readonly media: ReadonlySet<Id>;
   /** People with access to the board, at least the named ones. */
@@ -49,7 +52,7 @@ export interface AppliedSubmissions {
   readonly results: readonly TransactionResult[][];
   /** Own writes per submission, for the rest of it. */
   readonly chains: readonly ReadonlyMap<string, Seq>[];
-  /** Who has made each new entry. It is never stored. */
+  /** Who has made each new entry, unless it comes late from a round without names. Never stored. */
   readonly actors: ReadonlyMap<Seq, Id>;
   /** Transactions refused because of a mistake on this side, which somebody has to hear about. */
   readonly failures: readonly { readonly transaction: Id; readonly error: unknown }[];
@@ -82,6 +85,19 @@ export function applySubmissions(
   return { ...run.outcome(), results, chains };
 }
 
+/** Refuses a name a note did not have before. One that comes back keeps the name it had. */
+function neverNamed(deleted: ReadonlyMap<Id, BoardObject>): TransactionRule {
+  return ({ object, before = deleted.get(object), after }) => {
+    if (after?.kind !== 'note' || after.props.author === null) return null;
+    return after.props.author === authorIn(before) ? null : 'locked_by_round';
+  };
+}
+
+/** Another kind retains the author for the time it is a note again. */
+function authorIn(object: BoardObject | undefined): unknown {
+  return object?.kind === 'note' ? object.props.author : object?.retained?.['author'];
+}
+
 /** What one transaction after the other has changed. */
 class Run {
   private readonly knowledge: Knowledge;
@@ -111,7 +127,8 @@ class Run {
       return repeated.result;
     }
     const applied = this.attempt(actor, transaction, chain);
-    if ('state' in applied) this.keep(actor, transaction.id, applied);
+    if ('state' in applied)
+      this.keep(this.isLate(transaction) ? null : actor, transaction.id, applied);
     return applied.result;
   }
 
@@ -135,14 +152,19 @@ class Run {
     transaction: SentTransaction,
     chain: Map<string, Seq>,
   ): AppliedTransaction {
-    const { rights, rulesFor, isUnnamed = false, media, accounts, objectLimit } = this.knowledge;
+    const { rights, rulesFor, media, accounts, objectLimit } = this.knowledge;
+    const isUnnamed = this.knowledge.isUnnamed === true || this.isLate(transaction);
     try {
       return applyTransaction(this.state, transaction, {
         ...{ actor, chain, isUnnamed, media, accounts, objectLimit },
         right: rights.get(actor) ?? 'none',
         text: yjsTextMerger,
         deleted: this.deletedObjects,
-        rules: rulesFor(actor),
+        // What names a round and still would get a name comes too late, and its writer has to decide.
+        rules: [
+          ...rulesFor(actor),
+          ...(transaction.unnamedBy === undefined ? [] : [neverNamed(this.deletedObjects)]),
+        ],
         removedTexts: this.removedTexts,
       });
     } catch (error) {
@@ -151,12 +173,18 @@ class Run {
     }
   }
 
-  private keep(actor: Id, transaction: Id, applied: AcceptedTransaction): void {
+  /** Whether it was made during a round without names that is over by now. */
+  private isLate({ unnamedBy }: SentTransaction): boolean {
+    const { isUnnamed = false, unnamedRounds } = this.knowledge;
+    return !isUnnamed && unnamedBy !== undefined && unnamedRounds?.has(unnamedBy) === true;
+  }
+
+  private keep(actor: Id | null, transaction: Id, applied: AcceptedTransaction): void {
     const { entry, result } = applied;
     this.state = applied.state;
     this.known.set(transaction, { entry, result });
     this.added.push({ entry, result });
-    this.actors.set(entry.seq, actor);
+    if (actor !== null) this.actors.set(entry.seq, actor);
     for (const operation of entry.operations) {
       if (operation.op !== 'create') continue;
       const { id } = operation.object;

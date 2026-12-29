@@ -9,7 +9,8 @@ import {
   type Rect,
 } from '@zukumi/model';
 import type * as copies from '../clipboard/copies';
-import { clipHtml, clipText, readClip, type Clip } from '../clipboard/board-clip';
+import { clipHtml, clipText, isLargeClip, readClip, type Clip } from '../clipboard/board-clip';
+import { readLargeClip } from '../clipboard/read-large-clip';
 import { besideOthers, nextOffset, type LastCopy } from '../clipboard/repeat-offset';
 import { highestOrder } from '../connection/adoption';
 import { takesClipboard } from '../keyboard/areas';
@@ -83,16 +84,23 @@ export class ObjectClipboard {
     if (!this.#isForBoard(event) || clipboardData === null) return;
     if (!this.#surroundings.mayEdit.value) return;
     const text = clipboardData.getData('text/plain');
-    const clip = readClip(clipboardData.getData('text/html'));
-    const hasTaken = clip === null && this.#hasTakenFiles(clipboardData);
-    // Text goes on where the person is about to write.
-    if (!hasTaken && clip === null && isWaitingForText()) return;
+    const html = clipboardData.getData('text/html');
+    const isLarge = isLargeClip(html) && !isWaitingForText();
+    if (isLarge) void this.#prepare(this.#pasteLarge(html, text));
+    else if (!this.#hasPasted(clipboardData, text, readClip(html))) return;
     event.preventDefault();
     // Otherwise the field that waits for text would take the objects.
     event.stopPropagation();
-    if (hasTaken) return;
+  }
+
+  /** Text goes on where the person is about to write. */
+  #hasPasted(clipboardData: DataTransfer, text: string, clip: Clip | null): boolean {
+    const hasTaken = clip === null && this.#hasTakenFiles(clipboardData);
+    if (hasTaken) return true;
+    if (clip === null && isWaitingForText()) return false;
     if (clip === null) this.#pasteText(text);
     else void this.#prepare(this.#pasteClip(clip));
+    return true;
   }
 
   /** Office programs add a picture of the text. Files bring their name along, but no markup. */
@@ -104,7 +112,8 @@ export class ObjectClipboard {
   async #take(item: ClipboardItem): Promise<void> {
     const read = async (type: string): Promise<string> =>
       item.types.includes(type) ? (await item.getType(type)).text() : '';
-    const clip = readClip(await read('text/html'));
+    const html = await read('text/html');
+    const clip = await (isLargeClip(html) ? readLargeClip(html) : readClip(html));
     const picture = item.types.find((type) => type.startsWith('image/'));
     const text = await read('text/plain');
     if (clip !== null) await this.#prepare(this.#pasteClip(clip));
@@ -112,10 +121,16 @@ export class ObjectClipboard {
     else this.#pasteText(text);
   }
 
-  async #pasteClip(clip: Clip): Promise<void> {
-    const { board, bringPictures, placeToPaste } = this.#surroundings;
-    // Taken before the wait, because the pointer may move on meanwhile.
-    const at = placeToPaste();
+  async #pasteLarge(html: string, text: string): Promise<void> {
+    const at = this.#surroundings.placeToPaste();
+    const clip = await readLargeClip(html);
+    if (clip === null) this.#pasteText(text);
+    else await this.#pasteClip(clip, at);
+  }
+
+  /** The place is taken before the wait, because the pointer may move on meanwhile. */
+  async #pasteClip(clip: Clip, at = this.#surroundings.placeToPaste()): Promise<void> {
+    const { board, bringPictures } = this.#surroundings;
     const isOwn = clip.board === board;
     await this.#pasteObjects(isOwn ? clip.objects : await bringPictures(clip), at);
   }

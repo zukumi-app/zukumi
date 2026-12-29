@@ -6,6 +6,7 @@ import {
   openBoardPage,
   settledCenterOf,
   showBoard,
+  showUnitsAsPixels,
   writeNotes,
 } from '../board-page.ts';
 import { ownPreferences } from '../preferences.ts';
@@ -169,6 +170,7 @@ if (needsServer) {
     await ownPreferences(page, { nudgeStep: 20 });
     await showBoard(page, await createBoard(mira, baseURL, 'Keys'));
     await writeNotes(page, 'One');
+    await showUnitsAsPixels(page);
     const note = objectOn(page, 'Note, Straw: One');
     const before = await settledCenterOf(note);
 

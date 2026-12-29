@@ -1,7 +1,7 @@
-import { languages } from '@zukumi/model';
 import { boardDetailsSchema, invitationSchema } from '@zukumi/model/service';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createClock } from '../src/clock.ts';
+import { demoLanguages } from '../src/demo/demo-board.ts';
 import { createDemoLinks, demoLinkToken } from '../src/demo/demo-links.ts';
 import { demoId } from '../src/identity/demo-persons.ts';
 import { Client } from './support/client.ts';
@@ -19,7 +19,7 @@ afterAll(async () => {
   await server.close();
 });
 
-it.each(languages)(
+it.each(demoLanguages)(
   'BRD-07 AK2: with the demo link for the language %s should let a guest edit the demo board',
   async (language) => {
     const guest = await joinedGuest(server.url, demoLinkToken(language));

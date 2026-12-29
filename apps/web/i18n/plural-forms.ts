@@ -1,4 +1,4 @@
-import { languages } from './languages.ts';
+import { languages, sourceLanguage } from './languages.ts';
 
 const order = ['zero', 'one', 'two', 'few', 'many', 'other'] as const;
 
@@ -9,13 +9,19 @@ export function pluralForms(language: string): Intl.LDMLPluralRule[] {
 }
 
 /** Finds the place of the form for a count. */
-export function pluralRule(language: string): (count: number) => number {
+export type PluralRule = (count: number) => number;
+
+export function pluralRule(language: string): PluralRule {
   const rules = new Intl.PluralRules(language);
   const forms = pluralForms(language);
   return (count) => forms.indexOf(rules.select(count));
 }
 
-/** Without a rule, the library knows only those of English. */
-export const pluralRules = Object.fromEntries(
-  languages.map(({ code }) => [code, pluralRule(code)]),
-);
+export type PluralRules = Readonly<Record<string, PluralRule>> &
+  Readonly<Record<typeof sourceLanguage, PluralRule>>;
+
+/** The rules of the languages people can choose. */
+export const pluralRules: PluralRules = {
+  [sourceLanguage]: pluralRule(sourceLanguage),
+  ...Object.fromEntries(languages.map(({ code }) => [code, pluralRule(code)])),
+};

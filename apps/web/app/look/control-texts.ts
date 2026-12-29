@@ -1,4 +1,5 @@
-import { computed, provide, type ComputedRef } from 'vue';
+import { computed, provide, type ComputedRef, type InjectionKey } from 'vue';
+import { directionFor } from '~~/i18n/languages';
 
 /** What the library asks its table for, as far as the app uses the controls. */
 export interface ControlTexts {
@@ -12,6 +13,10 @@ export interface ControlTexts {
   };
 }
 
+/** The library offers this name for others. */
+export const controlTextsKey: InjectionKey<ComputedRef<ControlTexts>> =
+  Symbol.for('nuxt-ui.locale-context');
+
 /** The few words that controls of the library say by themselves, in the language of the person. */
 export function useControlTexts(): ComputedRef<ControlTexts> {
   const text = useText();
@@ -22,7 +27,7 @@ export function useControlTexts(): ComputedRef<ControlTexts> {
     return {
       name: locale.value,
       code: locale.value,
-      dir: 'ltr',
+      dir: directionFor(locale.value),
       messages: {
         modal: { close },
         slideover: { close },
@@ -37,6 +42,5 @@ export function useControlTexts(): ComputedRef<ControlTexts> {
  * brings messages, tooltips and dialogs along, which the app does not use.
  */
 export function provideControlTexts(): void {
-  // The library offers this name for others.
-  provide(Symbol.for('nuxt-ui.locale-context'), useControlTexts());
+  provide(controlTextsKey, useControlTexts());
 }

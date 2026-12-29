@@ -69,6 +69,7 @@ function pagePolicy(nonce: string): string {
   return [
     "default-src 'none'",
     `script-src 'self' 'nonce-${nonce}'`,
+    "worker-src 'self'",
     // Component libraries and the text editor insert style elements at runtime.
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self'",

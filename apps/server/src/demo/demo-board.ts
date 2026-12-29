@@ -32,6 +32,9 @@ const contentSchema = z.strictObject({
 });
 type DemoBoardContent = z.infer<typeof contentSchema>;
 
+/** Languages with boards to try, few enough to keep the overview clear. */
+export const demoLanguages: readonly Language[] = ['en', 'de'];
+
 export function demoBoard(language: Language): DemoBoardContent {
   return contentSchema.parse(readContent(language, 'demo-board'));
 }

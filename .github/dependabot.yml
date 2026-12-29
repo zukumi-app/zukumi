@@ -34,7 +34,7 @@ updates:
 
   # Tests and measurements use the same images as the stack, so all of them change together.
   - package-ecosystem: docker-compose
-    directories: [/, /apps/server/test, /apps/server/measure, /tests/measure/load]
+    directories: [/, /deploy, /apps/server/test, /apps/server/measure, /tests/measure/load]
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
     commit-message: { prefix: build }

@@ -1,11 +1,6 @@
 <script setup lang="ts">
-import type { Aside, Id, Seq } from '@zukumi/model';
-import type {
-  BoardDetails,
-  BoardVersion,
-  RestoredVersion,
-  VersionContents,
-} from '@zukumi/model/service';
+import type { Aside, DocumentView, Id, Seq } from '@zukumi/model';
+import type { BoardDetails, BoardVersion, RestoredVersion } from '@zukumi/model/service';
 import LoadProblem from '~/look/LoadProblem.vue';
 import { useReturnFocus } from '~/look/return-focus';
 import StripButton from '~/look/StripButton.vue';
@@ -14,15 +9,18 @@ import BoardStill from './BoardStill.vue';
 import * as routes from './routes';
 import { useHistoryAttempt } from './use-history-attempt';
 import { useMoment } from './use-moment';
+import { useVersionContents } from './use-version-contents';
 import { useVersionCopy } from './use-version-copy';
 import { wayBack } from './way-back';
 
 /** One earlier state, over the board of today. */
-const { board, version, mayCopy } = defineProps<{
+const { board, version, mayCopy, viewNow } = defineProps<{
   board: BoardDetails;
   version: BoardVersion;
   /** Whether a new board may come from it. */
   mayCopy: boolean;
+  /** The board as it is now. */
+  viewNow: () => DocumentView | null;
 }>();
 const emit = defineEmits<{ close: []; restored: [step: Aside | null] }>();
 
@@ -38,17 +36,10 @@ const { isCopying, copy } = useVersionCopy({
 const view = useTemplateRef<HTMLElement>('view');
 useReturnFocus(view);
 
-const contents = shallowRef<VersionContents | null>(null);
-const problem = shallowRef<unknown>(null);
-
-async function load(): Promise<void> {
-  problem.value = null;
-  try {
-    contents.value = await routes.loadVersion(board.id, version.id);
-  } catch (error) {
-    problem.value = error;
-  }
-}
+const { contents, problem, load } = useVersionContents(
+  () => routes.loadVersion(board.id, version.id),
+  () => viewNow(),
+);
 
 async function restore(): Promise<void> {
   const done = await restored(version.id);
@@ -86,8 +77,6 @@ async function bringBack(id: Id, ifUnchangedSince: Seq): Promise<Seq | null> {
   });
   return answers[0]?.seq ?? null;
 }
-
-void load();
 </script>
 
 <template>
@@ -107,6 +96,9 @@ void load();
           {{ version.name ?? text(`history.kind.${version.kind}`) }}, {{ momentOf(version.at) }}
         </p>
         <p class="text-small">{{ text('history.hint') }}</p>
+        <p v-if="contents?.unreadable" role="status" class="text-small">
+          {{ text('saving.unreadable', { count: contents.unreadable.length }) }}
+        </p>
       </div>
       <div class="flex flex-wrap items-center gap-1">
         <StripButton :disabled="isBusy || !contents" @click="restore">

@@ -29,6 +29,7 @@ const when = computed(() => {
       v-if="notification.by"
       :id="notification.by.id"
       :color="notification.by.color"
+      :picture="notification.by.picture"
       class="h-9"
     />
     <span class="flex min-w-0 flex-1 flex-col gap-0.5">

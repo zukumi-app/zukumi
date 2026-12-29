@@ -36,7 +36,9 @@ async function keep(): Promise<void> {
   <li class="flex flex-col gap-3 py-4">
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div class="min-w-60 flex-1">
-        <h2 :id="id" class="text-label break-words">{{ board.name }}</h2>
+        <h2 :id="id" class="text-label break-words">
+          <bdi>{{ board.name }}</bdi>
+        </h2>
         <p class="text-small text-ink-soft">
           {{ placeText.place(board.place) }}
         </p>

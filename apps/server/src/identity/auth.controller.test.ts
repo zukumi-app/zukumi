@@ -15,6 +15,7 @@ const session: Session = {
   organization: '00000000-0000-4000-8000-000000000003',
   board: null,
   expiresAt: new Date(0),
+  awaitsLanguage: false,
 };
 
 /** Signs out while Jonas is signed in. */
@@ -26,7 +27,7 @@ function signOut(sender: Record<string, string>) {
   const unused = (): Promise<never> => Promise.reject(new Error('Nobody signs in here'));
   const limiter = { take: () => true, isExhausted: () => false };
   const controller = new AuthController(
-    { identify: unused },
+    { persons: [], identify: unused },
     { end, resolve: () => Promise.resolve(session), start: unused, endAll: unused },
     cookie,
     { signInsPerAddress: limiter, failedSignInsPerAddress: limiter },

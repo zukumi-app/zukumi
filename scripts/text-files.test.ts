@@ -63,9 +63,17 @@ it('SPR-02 AK5: with the list of a language should name what loads later and not
   expect(named.map(([, , file]) => file)).toEqual(laterAreas);
 });
 
-it('SPR-01 AK2: with an area missing should stop the build', () => {
-  const others = without(textsIn('de'), 'board');
-  writeFileSync(join(source, 'de.json'), JSON.stringify(others));
+it('SPR-01 AK5: with an area missing in a language should take the English one', () => {
+  writeFileSync(join(source, 'de.json'), JSON.stringify(without(textsIn('de'), 'board')));
+
+  cutTexts(source, target);
+
+  expect(cut('de/board.json')).toEqual({ board: { title: 'board en' } });
+  expect(cut('de/notes.json')).toEqual({ notes: { title: 'notes de' } });
+});
+
+it('SPR-01 AK2: with an area missing in the source should stop the build', () => {
+  writeFileSync(join(source, 'en.json'), JSON.stringify(without(textsIn('en'), 'board')));
 
   expect(() => {
     cutTexts(source, target);
@@ -100,10 +108,10 @@ it('with a text changed during development should cut it again', () => {
   };
   freshTexts(source, target).configureServer({ watcher });
   const path = join(source, 'de.json');
-  writeFileSync(path, JSON.stringify({ ...textsIn('de'), board: { title: 'Neu' } }));
+  writeFileSync(path, JSON.stringify({ ...textsIn('de'), board: { board: { title: 'Neu' } } }));
 
   watcher.on.mock.calls[0]?.[1](path);
 
   expect(watcher.add).toHaveBeenCalledWith(source);
-  expect(cut('de/board.json')).toEqual({ title: 'Neu' });
+  expect(cut('de/board.json')).toEqual({ board: { title: 'Neu' } });
 });

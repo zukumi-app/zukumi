@@ -40,9 +40,9 @@ test('OBJ-10 AK3: with the plus beside a kanban board and between two columns sh
   const kanban = objectOn(page, /^Kanban board/);
   await settledCenterOf(kanban);
   const box = await kanban.boundingBox();
-  // Four columns of 264 with gaps of 12 in between and around them.
-  const scale = (box?.width ?? 0) / 1116;
-  await page.mouse.move((box?.x ?? 0) + 282 * scale, (box?.y ?? 0) + 2, { steps: 3 });
+  // Four columns of 360 with gaps of 16 in between and around them.
+  const scale = (box?.width ?? 0) / 1520;
+  await page.mouse.move((box?.x ?? 0) + 384 * scale, (box?.y ?? 0) + 2, { steps: 3 });
   await page.getByRole('button', { name: 'Insert a column on the right', exact: true }).click();
   await expect(field).toBeFocused();
   await page.keyboard.type('Next');

@@ -19,11 +19,8 @@ beforeEach(async () => {
   vi.stubGlobal('useNuxtApp', () => ({
     $areas: { prepare: () => Promise.resolve() },
     $i18n: {
-      localeCodes: { value: ['en', 'de'] },
       t: (key: string) => key,
-      loadLocaleMessages: () => Promise.resolve(),
       setLocale: () => Promise.resolve(),
-      te: () => true,
     },
   }));
   vi.mocked(routes.loadMe).mockResolvedValue(meOf({ role: 'member', preferences }));

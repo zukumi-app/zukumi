@@ -100,6 +100,8 @@ if (needsServer) {
   for (const { name, text, steps } of [
     { name: 'a long word', text: 'Bring the Haftpflichtversicherungsbescheinigung', steps: 0 },
     { name: 'an enlarged view', text: 'Lend ladders at the weekend', steps: 1 },
+    { name: 'Arabic beside English', text: 'مرحبا Mira, نلتقي في (Room 14) يوم 3.5', steps: 0 },
+    { name: 'English beside Arabic', text: 'Bring غراء الخشب (2 kg) to مريم at 14:30', steps: 1 },
     { name: 'emoji', text: 'Saw 🪚 back ✅ at two 🎉', steps: 1 },
   ]) {
     test(`OBJ-01 AK1: with ${name} should not move any text when writing ends`, async ({
@@ -112,6 +114,7 @@ if (needsServer) {
       await page.bringToFront();
       await expect(writingField(page)).toBeFocused();
       await page.keyboard.insertText(text);
+      await expect(writingField(page)).toHaveText(text);
       for (let step = 0; step < steps; step += 1) {
         await page.getByRole('button', { name: 'Zoom in' }).click();
       }

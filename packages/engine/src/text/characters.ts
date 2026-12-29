@@ -1,3 +1,5 @@
+import type { TextDirection } from '@zukumi/model';
+
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 export function graphemes(text: string): string[] {
@@ -13,14 +15,19 @@ export function hasPicture(text: string): boolean {
   return PICTURE.test(text);
 }
 
+const EMOJI = /\p{Emoji_Presentation}|[\u{FE0F}\u{20E3}]/u;
+
+/** Whether a text contains anything from the emoji font. Arrows and stars come from other fonts. */
+export function hasEmoji(text: string): boolean {
+  return EMOJI.test(text);
+}
+
 const RIGHT_TO_LEFT =
   /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Adlam}]/u;
 
 export function hasRightToLeft(text: string): boolean {
   return RIGHT_TO_LEFT.test(text);
 }
-
-export type TextDirection = 'ltr' | 'rtl';
 
 /** The first letter decides, as with `dir="auto"`. */
 export function directionOf(text: string): TextDirection {

@@ -40,7 +40,7 @@ const widthItems: { value: number; label: string }[] = shapeStrokeWidths.map((va
   value,
   label: `${String(value)} px`,
 }));
-const sizeItems = [12, 14, 18, 24, 32, 40, 64].map((value) => ({ value, label: String(value) }));
+const sizeItems = [12, 14, 18, 26, 32, 40, 64].map((value) => ({ value, label: String(value) }));
 const opacityItems = computed(() => {
   const percent = new Intl.NumberFormat(formats.value, { style: 'percent' });
   return [1, 0.75, 0.5, 0.25].map((value) => ({ value, label: percent.format(value) }));

@@ -93,11 +93,11 @@ function useBoardGathering(
       });
     },
   });
-  // Whoever follows somebody stops where they are.
-  watch(incognito, (isOn, before) => {
-    if (isOn === null || before !== null) return;
-    gathering.stop();
-    showNotice({ text: text('rounds.placesHidden') });
+  watch(incognito, (now, before) => {
+    if (now !== null && before !== null) return;
+    // Whoever follows somebody stops where they are.
+    if (now !== null) gathering.stop();
+    showNotice({ text: text(now === null ? 'rounds.ended' : 'rounds.placesHidden') });
   });
   return gathering;
 }

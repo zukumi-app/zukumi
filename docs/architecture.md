@@ -40,9 +40,15 @@ Changes made without a connection wait in the browser. Each one names the state 
 
 ## Drawing
 
-The engine draws the board with WebGL 2. It turns objects into one list of shapes, and screen, PNG, SVG and PDF all come from that list. Text is measured and broken into lines by the engine as well, so it looks the same everywhere.
+The engine draws the board with WebGL 2, or with WebGPU for people who have switched on this beta. If WebGPU fails, WebGL 2 takes over. The engine turns objects into one list of shapes, and screen, PNG, SVG and PDF all come from that list. Text is measured and broken into lines by the engine as well, so it looks the same everywhere.
 
 Screen readers cannot see a canvas. Next to it, the engine keeps a tree of elements with the kind, text and state of each object.
+
+## Long work
+
+Exports, printed sheets, board files and large clipboards are made in a worker, so the board goes on answering. Each job has a worker of its own that ends with it. If the browser cannot start one, the page does the same work itself.
+
+The content policy lets a worker load nothing. The page hands over all it needs, such as fonts and pictures, and every worker is a single file. Long lists go over in parts.
 
 ## Hidden writing
 

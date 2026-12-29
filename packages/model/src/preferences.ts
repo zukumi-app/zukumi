@@ -17,6 +17,8 @@ const everyPreference = z.strictObject({
   ...settingSchemas,
   /** Kinds of notifications the person wants to get. */
   notifications: z.record(z.enum(notificationKinds), z.boolean()),
+  /** Whether others see the picture from the sign-in service. Otherwise they see the figure. */
+  showOwnPicture: z.boolean(),
   /** The shapes used last, the latest first. */
   recentShapes: z.array(z.enum(shapeVariants)).max(limits.recentShapes),
   /** A higher level is suggested only once. */
@@ -42,8 +44,10 @@ export const preferencesSchema = everyPreference.partial({
   largerText: true,
   strongerContrast: true,
   largerTargets: true,
+  overviewTeams: true,
   overviewLayout: true,
   settingsHintShown: true,
+  showOwnPicture: true,
 });
 
 /** Kinds that are not named stay as they are, because an older tab does not know all of them. */
@@ -89,6 +93,7 @@ export function completePreferences(stored: StoredPreferences = {}): Preferences
   return {
     ...completed(ownSchemas, stored, {
       ...initialSettings,
+      showOwnPicture: true,
       recentShapes: [],
       levelHintShown: false,
       settingsHintShown: false,

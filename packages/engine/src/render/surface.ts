@@ -1,10 +1,11 @@
 import type { Point } from '@zukumi/model';
 import type { Run } from './instances.ts';
 import type { Palette } from './palette.ts';
+import type { AnyCanvas } from './pencil.ts';
 import type { PixelView } from './text-atlas.ts';
 
 /** Pixels the browser can hand over, with their size. */
-export type PictureSource = ImageBitmap | HTMLCanvasElement;
+export type PictureSource = ImageBitmap | AnyCanvas;
 
 /** Whether paper lies flat, or its lower corners stand off the board. */
 export type Paper = 'flat' | 'raised';
@@ -39,4 +40,11 @@ export interface Surface {
   dropPicture: (key: string) => void;
   draw: (view: PixelView, palette: Palette, passes: readonly Pass[], paper: Paper) => void;
   destroy: () => void;
+}
+
+/** A surface that starts and fails on its own time. */
+export interface OpenedSurface {
+  readonly surface: Surface;
+  /** Settles once the graphics card has forgotten everything or refuses to draw, never by itself. */
+  readonly lost: Promise<void>;
 }

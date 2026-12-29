@@ -76,17 +76,6 @@ export class RoundsController {
     return this.workshops.stateOf(board);
   }
 
-  @Post(':round/off')
-  @HttpCode(200)
-  async turnOff(
-    @CurrentSession() session: Session,
-    @Param('board', idPipe) board: Id,
-    @Param('round', idPipe) round: Id,
-  ): Promise<WorkshopState> {
-    await this.rounds.turnOff(board, session, round);
-    return this.workshops.stateOf(board);
-  }
-
   @Post(':round/late')
   @HttpCode(204)
   addLateNote(

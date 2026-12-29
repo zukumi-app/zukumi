@@ -2,10 +2,12 @@ import {
   inkColors,
   linkSchema,
   listLevels,
+  textDirections,
   type InkColor,
   type Mark,
   type Paragraph,
   type ParagraphAttrs,
+  type TextDirection,
   type RichText,
 } from '@zukumi/model';
 import { marksOf } from '@zukumi/model/text';
@@ -30,6 +32,7 @@ interface Look {
 interface Surroundings {
   readonly look: Look;
   readonly list: ParagraphAttrs | null;
+  readonly direction: TextDirection | null;
   /** Lists around the place, the inner ones further in. */
   readonly depth: number;
   /** Spaces and line breaks count as they are. */
@@ -48,6 +51,7 @@ const blocks = new Set(
 const plain: Surroundings = {
   look: { bold: false, italic: false, underline: false, strike: false, color: null, link: null },
   list: null,
+  direction: null,
   depth: 0,
   isExact: false,
 };
@@ -104,6 +108,7 @@ class Reader {
     const inside = {
       look: lookIn(node, styles, around.look),
       list: listIn(node, styles, around),
+      direction: directionOf(node) ?? around.direction,
       depth: around.depth + (isList(node) ? 1 : 0),
       isExact: isExactIn(node, styles, around.isExact),
     };
@@ -157,8 +162,12 @@ class Reader {
     this.#hasBreak = true;
   }
 
-  #open({ list }: Surroundings): Paragraph {
-    this.#line ??= { type: 'paragraph', ...(list !== null && { attrs: list }) };
+  #open({ list, direction }: Surroundings): Paragraph {
+    this.#line ??= {
+      type: 'paragraph',
+      ...(list !== null && { attrs: list }),
+      ...(direction !== null && { direction }),
+    };
     return this.#line;
   }
 
@@ -259,6 +268,12 @@ function ownItem(node: PastedNode): ParagraphAttrs | null {
   if (kind !== 'bullet' && kind !== 'number' && kind !== 'check') return null;
   const isTicked = attributeOf(node, 'data-checked') === 'true';
   return itemOf(kind, Number(attributeOf(node, 'data-level')), isTicked);
+}
+
+/** Only as this application writes it, because others give one to every line. */
+function directionOf(node: PastedNode): TextDirection | null {
+  const own = attributeOf(node, 'data-direction');
+  return textDirections.find((known) => known === own) ?? null;
 }
 
 /** Word knows no lists in HTML and describes them in a style of its own. */

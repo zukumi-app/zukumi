@@ -1,4 +1,4 @@
-import { kinds, type LinkCardProps, type ObjectOf } from '@zukumi/model';
+import { kinds, type Density, type LinkCardProps, type ObjectOf } from '@zukumi/model';
 import { contains, grow } from '../geometry.ts';
 import { fixedSize } from '../text/index.ts';
 import type { DrawItem } from './draw-item.ts';
@@ -6,14 +6,26 @@ import type { KindView } from './kind-view.ts';
 import { firstLines } from './one-line.ts';
 import { ellipsePath, roundedPath } from './paths.ts';
 
-const RADIUS = 6;
-const PADDING = 12;
-/** The sign for a link on the left, and the texts beside it. */
-const SIGN = 24;
-const TEXT_LEFT = PADDING + SIGN + PADDING;
-const TITLE = { fontSize: 16, height: 42 };
-const HOST = { fontSize: 13, height: 17 };
-const MORE_WIDTH = TITLE.fontSize;
+interface Measures {
+  readonly radius: number;
+  readonly padding: number;
+  /** The sign for a link, on the left of the texts. */
+  readonly sign: number;
+  readonly title: { readonly fontSize: number; readonly height: number };
+  readonly host: { readonly fontSize: number; readonly height: number };
+}
+const MEASURES: Readonly<Record<Density, Measures>> = {
+  compact: {
+    ...{ radius: 6, padding: 12, sign: 24 },
+    title: { fontSize: 16, height: 42 },
+    host: { fontSize: 13, height: 17 },
+  },
+  regular: {
+    ...{ radius: 12, padding: 16, sign: 36 },
+    title: { fontSize: 26, height: 68 },
+    host: { fontSize: 20, height: 26 },
+  },
+};
 
 /** What people recognise a site by, or the address behind a link for mail. */
 export function hostOf({ url }: LinkCardProps): string {
@@ -36,16 +48,18 @@ export const linkCardView: KindView<'link_card'> = {
   textBox(object, field) {
     const isTitle = field === 'title';
     const { width, height } = sizeOf(object);
+    const { padding, sign, title, host } = MEASURES[object.props.density];
+    const left = padding + sign + padding;
     return {
-      x: TEXT_LEFT,
-      y: isTitle ? PADDING : height - PADDING - HOST.height,
+      x: left,
+      y: isTitle ? padding : height - padding - host.height,
       scale: 1,
       // Behind the last line there is always room for the sign that the text goes on.
-      width: width - TEXT_LEFT - PADDING - MORE_WIDTH,
-      height: isTitle ? TITLE.height : HOST.height,
+      width: width - left - padding - title.fontSize,
+      height: isTitle ? title.height : host.height,
       align: 'start',
       verticalAlign: 'top',
-      attempts: fixedSize(isTitle ? TITLE.fontSize : HOST.fontSize),
+      attempts: fixedSize(isTitle ? title.fontSize : host.fontSize),
       color: isTitle ? 'ink' : 'ink-soft',
       growsTo: null,
     };
@@ -53,18 +67,19 @@ export const linkCardView: KindView<'link_card'> = {
 
   draw(object, context) {
     const { width, height: usualHeight } = sizeOf(object);
-    const missing = Math.max(0, context.sizeOf('title').height - TITLE.height);
+    const { radius, padding, sign, title, host } = MEASURES[object.props.density];
+    const missing = Math.max(0, context.sizeOf('title').height - title.height);
     const more = context.expanded ? missing : 0;
     const height = usualHeight + more;
     const texts = [
-      { field: 'title', room: TITLE.height + more, down: 0 },
-      { field: 'host', room: HOST.height, down: more },
+      { field: 'title', room: title.height + more, down: 0 },
+      { field: 'host', room: host.height, down: more },
     ].flatMap(({ field, room, down }): DrawItem[] => {
       const text = context.text(field);
       if (text === null) return [];
       const { x, y, color } = linkCardView.textBox(object, field, context.way, context);
       const lines = Math.floor(room / text.layout.lineHeight);
-      return firstLines(text, lines, MORE_WIDTH).map((part) => ({
+      return firstLines(text, lines, title.fontSize).map((part) => ({
         type: 'text',
         text: part.text,
         color,
@@ -76,11 +91,11 @@ export const linkCardView: KindView<'link_card'> = {
     return [
       {
         type: 'path',
-        path: roundedPath({ x: 0, y: 0, width, height }, RADIUS),
+        path: roundedPath({ x: 0, y: 0, width, height }, radius),
         fill: 'raised',
         stroke: { color: 'frame-line', width: 1, style: 'solid' },
       },
-      ...linkSign(PADDING, PADDING),
+      ...linkSign(padding, sign),
       ...texts,
     ];
   },
@@ -94,13 +109,20 @@ export const linkCardView: KindView<'link_card'> = {
 };
 
 /** A globe: what leaves the board. */
-function linkSign(x: number, y: number): DrawItem[] {
+function linkSign(corner: number, size: number): DrawItem[] {
   const stroke = { color: 'ink-soft', width: 1.5, style: 'solid' } as const;
-  const globe = { x: x + 2, y: y + 2, width: SIGN - 4, height: SIGN - 4 };
-  const middle = { x: x + SIGN / 2, y: y + SIGN / 2 };
+  const edge = size / 12;
+  const globe = {
+    x: corner + edge,
+    y: corner + edge,
+    width: size - 2 * edge,
+    height: size - 2 * edge,
+  };
+  const middle = corner + size / 2;
+  const meridian = (size * 3) / 8;
   return [
     ellipsePath(globe),
-    ellipsePath({ ...globe, x: middle.x - 4.5, width: 9 }),
-    [['M', globe.x, middle.y] as const, ['L', globe.x + globe.width, middle.y] as const],
+    ellipsePath({ ...globe, x: middle - meridian / 2, width: meridian }),
+    [['M', globe.x, middle] as const, ['L', globe.x + globe.width, middle] as const],
   ].map((path) => ({ type: 'path', path, fill: null, stroke }));
 }

@@ -38,6 +38,6 @@ export async function forgetAndClose(
 
 function forget(person: Id): Promise<boolean> {
   forgetTabData(person);
-  forgetHabits();
+  forgetHabits(person);
   return forgetPerson(person);
 }

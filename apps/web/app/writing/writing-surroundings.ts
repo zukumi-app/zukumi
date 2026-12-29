@@ -1,6 +1,7 @@
 import type { EngineState } from '@zukumi/engine';
 import type { BoardObject, Id, Operation } from '@zukumi/model';
 import type { ComputedRef, Ref, ShallowRef } from 'vue';
+import type { CarriedField } from '../first-sentence/carried';
 import type { EarlyKeys } from '../keyboard/early-keys';
 import type { AskAgain } from '../loading/retry';
 import type { Templates } from '../toolbar/templates';
@@ -17,6 +18,8 @@ export interface WritingSurroundings {
   readonly begun: BegunStorage;
   /** Pressed while the board was loading. */
   readonly earlyKeys: EarlyKeys;
+  /** Hands over the field somebody has come here with, once. */
+  readonly takeCarried: () => CarriedField | null;
   readonly engineState: Readonly<ShallowRef<EngineState | null>>;
   readonly mayEdit: ComputedRef<boolean>;
   /** Whether the next character goes on with the chosen object. During a vote and in a menu, keys mean something else. */
@@ -66,6 +69,8 @@ export interface Writing {
   readonly insert: (text: string) => void;
   /** Back into the open field after something else had the focus, or its place has changed. */
   readonly refocus: () => void;
+  /** Back into the open field if nothing else has the focus. Says whether the field has it now. */
+  readonly regainFocus: () => boolean;
   readonly changed: (ids: ReadonlySet<Id>) => void;
   readonly revertText: (phase: Id, direction: 'undo' | 'redo') => void;
   /** Goes on in a new note. Says whether the last one stays with its text. */

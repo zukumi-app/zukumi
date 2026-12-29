@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { newNote } from './support/changes.ts';
+import { idIn } from './support/client.ts';
 import { accountOf } from './support/server.ts';
 import {
   aylin,
@@ -16,6 +17,7 @@ import {
   documentFor,
   withheldFor,
   startVote,
+  closeVote,
   startRound,
   codeOf,
   protect,
@@ -84,6 +86,21 @@ it('with a round running should refuse to hide a frame', async () => {
 
   expect([answer.status, codeOf(answer)]).toEqual([409, 'round_running']);
   expect(await withheldFor(jonas, board)).toEqual([]);
+});
+
+it('with a vote about the frame should hide it as an object only when the vote is over', async () => {
+  const { board, frame, note } = await boardWithFrame();
+  const vote = idIn(await startVote(board, frame));
+  const hideObject = (object: string) =>
+    aylin.request('POST', `/api/boards/${board}/objects/${object}/hide`);
+
+  const during = await hideObject(frame);
+  const noteDuring = await hideObject(note);
+  await closeVote(board, vote);
+  const after = await hideObject(frame);
+
+  expect(codeOf(during)).toBe('vote_running');
+  expect([noteDuring.status, after.status]).toEqual([204, 204]);
 });
 
 it('with a vote about the frame should refuse to hide it', async () => {

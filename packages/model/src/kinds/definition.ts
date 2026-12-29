@@ -1,3 +1,4 @@
+import { tokens } from '@zukumi/design';
 import { z } from 'zod';
 import { idPattern, idSchema, isRecord, type Id, type Point } from '../base.ts';
 import { limits } from '../limits.ts';
@@ -33,6 +34,8 @@ export function toLength(value: number): number {
 }
 
 export const fontSizeSchema = z.number().min(8).max(400);
+/** Text of new objects, about 16 pixels high at 100 %. */
+export const usualFontSize = tokens.boardObjects.text.fontSize;
 
 /** Every kind has these properties. */
 export const baseShape = {

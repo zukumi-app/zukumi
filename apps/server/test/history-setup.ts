@@ -87,7 +87,7 @@ export function newFrame(object: Id): Operation {
     op: 'create',
     object,
     kind: 'frame',
-    props: { ...place, width: 100, height: 100, fill: 'none' },
+    props: { ...place, width: 100, height: 100, density: 'regular', fill: 'none' },
   };
 }
 

@@ -35,6 +35,21 @@ export const personalDataSections: readonly PersonalDataSection[] = [
         .executeTakeFirstOrThrow(),
   },
   {
+    name: 'picture',
+    columns: ['account_picture.account_id', 'account_picture.id', 'account_picture.sha256'],
+    isPrivate: false,
+    read: async (database: Database, person: Id): Promise<unknown> => {
+      const row = await database
+        .selectFrom('account_picture')
+        .select(['id', 'type', 'bytes'])
+        .where('account_id', '=', person)
+        .executeTakeFirst();
+      if (row === undefined) return null;
+      const { id, ...picture } = row;
+      return { ...picture, address: `/api/accounts/${person}/picture/${id}` };
+    },
+  },
+  {
     // Some of them hint at the person's health.
     name: 'preferences',
     columns: ['preference.account_id', 'preference.sealed'],
@@ -128,6 +143,8 @@ export const personalDataSections: readonly PersonalDataSection[] = [
           'access_right as right',
           'created_at as createdAt',
           'expires_at as expiresAt',
+          'view_only_from as viewOnlyFrom',
+          'unused_until as unusedUntil',
           'revoked_at as revokedAt',
         ])
         .where('created_by', '=', person)

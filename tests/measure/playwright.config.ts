@@ -4,7 +4,7 @@ import { defineConfig, type Project } from '@playwright/test';
 const COMPOSITION = '**/composition.spec.ts';
 /** What the engine does is the same at every pixel ratio, only where texts lie is not. */
 const BEHAVIOUR =
-  '**/engine/{board,access,badges,changing,connectors,people,frames,stacks,graphics-lost,pace}.spec.ts';
+  '**/engine/{board,access,badges,changing,connectors,gliding,people,frames,stacks,graphics-lost,pace}.spec.ts';
 const window = { width: 1300, height: 2600 };
 const size = `--window-size=${String(window.width)},${String(window.height)}`;
 

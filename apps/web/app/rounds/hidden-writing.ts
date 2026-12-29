@@ -125,6 +125,11 @@ export class HiddenWriting {
     };
   }
 
+  /** The round that hides what is written now. */
+  get hidingRound(): Id | null {
+    return this.isHiding ? (this.#round?.id ?? null) : null;
+  }
+
   /** Whether every new note is hidden, wherever it is made. */
   get isHiding(): boolean {
     const phase = this.#phase;

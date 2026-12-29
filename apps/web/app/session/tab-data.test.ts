@@ -21,6 +21,8 @@ beforeEach(() => {
     'zukumi-more-used',
     'zukumi-seen-vote',
     'added-next-year',
+    'zukumi-palette/mira',
+    'zukumi-palette/pia',
     'zukumi-scheme',
     unsent,
   );
@@ -38,14 +40,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('ZUG-03 AK1: with habits kept on the device should leave only the colour scheme and unsent work', () => {
-  forgetHabits();
+it('ZUG-03 AK1: with habits kept on the device should leave only the colour scheme, unsent work and those of others', () => {
+  forgetHabits('mira');
 
-  expect(Object.keys(device)).toEqual(['zukumi-scheme', unsent]);
+  expect(Object.keys(device)).toEqual(['zukumi-palette/pia', 'zukumi-scheme', unsent]);
 });
 
 it('ZUG-03 AK1: with something in the tab that names nobody should remove it', () => {
-  forgetHabits();
+  forgetHabits('mira');
 
   expect(Object.keys(tab)).toEqual(['zukumi-comments/pia/board', 'zukumi-comments/mira/board']);
 });

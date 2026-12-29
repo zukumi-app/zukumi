@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { textIcons, type TextIconName } from './text-icons';
-
-defineProps<{ name: TextIconName }>();
+defineProps<{ path: string }>();
 </script>
 
 <template>
@@ -12,6 +10,6 @@ defineProps<{ name: TextIconName }>();
     stroke-linejoin="round"
     aria-hidden="true"
   >
-    <path :d="textIcons[name]" />
+    <path :d="path" />
   </svg>
 </template>

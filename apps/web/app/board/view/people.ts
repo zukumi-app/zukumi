@@ -22,6 +22,8 @@ export function useBoardNaming(core: BoardCore): BoardNamingPart {
     return props.board.allowsAssigning ? 'on' : 'off';
   });
 
+  const isUnnamed = (): boolean => assigningState.value === 'unnamed';
+
   /** Names on cards, which the board itself only knows as accounts. */
   const peopleRevision = shallowRef(0);
   const people = new NamedPeople({
@@ -44,7 +46,11 @@ export function useBoardNaming(core: BoardCore): BoardNamingPart {
   }
 
   async function loadNamedPeople(): Promise<PeopleOnBoard> {
-    return props.incognito === null ? people.all() : { people: [], assignable: [] };
+    const nobody = { people: [], assignable: [] };
+    if (isUnnamed()) return nobody;
+    const onBoard = await people.all();
+    // It may have begun while the answer was on its way.
+    return isUnnamed() ? nobody : onBoard;
   }
 
   return {

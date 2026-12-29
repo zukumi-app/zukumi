@@ -2,7 +2,7 @@ import { isGuest, type Id, type PersonRole } from '@zukumi/model';
 import type { Place } from '@zukumi/model/service';
 import type { Database } from '../database/database.ts';
 import { ProblemException } from '../http/problem.ts';
-import { accountRef } from '../identity/people.ts';
+import { accountRef, shownPicture } from '../identity/people.ts';
 import { chosenLook } from '../teams/team-look.ts';
 
 /**
@@ -28,6 +28,7 @@ export async function placesOf(
       'owner.id as ownerId',
       'owner.display_name as ownerName',
       'owner.color as ownerColor',
+      shownPicture('owner.id').as('ownerPicture'),
       'team.id as teamId',
       'team.name as teamName',
       'team.color as teamColor',
@@ -53,6 +54,7 @@ type PlaceRow = Nullable<{
   ownerColor: PersonalPlace['owner']['color'];
   teamId: Id;
   teamName: string;
+  ownerPicture: Id;
   teamColor: TeamPlace['team']['color'];
   teamSign: TeamPlace['team']['sign'];
   teamIcon: string;
@@ -63,11 +65,12 @@ type PlaceRow = Nullable<{
 }>;
 
 function placeOf(row: PlaceRow): Place {
-  const { ownerId, ownerName, ownerColor, teamId, teamName, teamColor, teamSign } = row;
+  const { ownerId, ownerName, ownerColor, ownerPicture, teamId, teamName, teamColor, teamSign } =
+    row;
   if (ownerId !== null && ownerName !== null && ownerColor !== null) {
     return {
       type: 'personal',
-      owner: accountRef({ id: ownerId, name: ownerName, color: ownerColor }),
+      owner: accountRef({ id: ownerId, name: ownerName, color: ownerColor, picture: ownerPicture }),
     };
   }
   if (teamId === null || teamName === null || teamColor === null || teamSign === null) {

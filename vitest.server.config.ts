@@ -20,7 +20,7 @@ export default defineConfig({
       // Entry points run as processes of their own, where nothing is counted.
       exclude: [
         '**/*.test.ts',
-        'apps/server/src/{main,migrate,keeper}.ts',
+        'apps/server/src/{main,migrate,owner,keeper,pictures,backup,recovery,watch}.ts',
         'apps/server/src/media/image-process.ts',
       ],
       reporter: [['text', { skipFull: true }]],

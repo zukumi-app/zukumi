@@ -1,7 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { clickObject, objectOn } from '../board-page.ts';
+import { centerOf, clickObject, objectOn, settledCenterOf } from '../board-page.ts';
 import { test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { phoneView, showEverything } from '../support/narrow.ts';
 import {
   voteBar,
   buttons,
@@ -128,14 +129,14 @@ if (needsServer) {
     await startVote(mira, baseURL, board);
     await expect(voteBar(other)).toBeVisible();
     await expect(voteBar(other).getByText(/votes left/)).toBeHidden();
-    const all = other.getByRole('button', { name: 'Show everything' });
-    const before = [await voteBar(other).boundingBox(), await all.boundingBox()];
+    const view = phoneView(other);
+    const before = [await voteBar(other).boundingBox(), await view.boundingBox()];
 
     answer();
 
     await expect(voteBar(other).getByText('3 of 3 votes left')).toBeVisible();
-    await expect(voteBar(other).getByText('0 of 2 done')).toBeVisible();
-    expect([await voteBar(other).boundingBox(), await all.boundingBox()]).toEqual(before);
+    await expect(voteBar(other).getByText('0 of 2 people done')).toBeVisible();
+    expect([await voteBar(other).boundingBox(), await view.boundingBox()]).toEqual(before);
   });
 
   test('WRK-07 AK2: with a phone should keep the votes clear of the bar for the note', async ({
@@ -147,7 +148,7 @@ if (needsServer) {
     await other.setViewportSize({ width: 390, height: 844 });
     await expect(voteBar(other)).toBeVisible();
     // The notes lay beyond the edge of the smaller window.
-    await other.getByRole('button', { name: 'Show everything' }).click();
+    await showEverything(other);
 
     await clickObject(other, 'Note, Straw: Soup');
 
@@ -170,7 +171,11 @@ if (needsServer) {
       await startVote(mira, baseURL, board);
       await page.setViewportSize({ width: 844, height: 390 });
       await expect(voteBar(page)).toBeVisible();
+      const soup = objectOn(page, 'Note, Straw: Soup');
+      const before = await settledCenterOf(soup);
       await page.getByRole('button', { name: 'Show everything' }).click();
+      // Its element stays at the former place until the view has stopped.
+      await expect.poll(() => centerOf(soup)).not.toEqual(before);
 
       await clickObject(page, 'Note, Straw: Soup');
 

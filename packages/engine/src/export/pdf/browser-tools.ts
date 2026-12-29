@@ -1,5 +1,5 @@
 import type { GlyphFace } from '@zukumi/design/glyphs';
-import type { CanvasMaker } from '../../render/pencil.ts';
+import type { AnyCanvas, CanvasMaker, Pencil } from '../../render/pencil.ts';
 import { drawEmoji } from '../../render/picture-canvas.ts';
 import { prepareContext } from '../../text/measure.ts';
 import { CanvasPainter, type CanvasTools, contextOf } from '../canvas-painter.ts';
@@ -27,18 +27,20 @@ export function createPictureTools(look: Look, tools: CanvasTools): PictureTools
 
   return {
     widthOf(characters, face) {
-      if (measuredFace !== face) prepareContext(measuring, MEASURED_SIZE, face);
+      if (measuredFace !== face)
+        prepareContext(measuring, tools.measure.language, MEASURED_SIZE, face);
       measuredFace = face;
       return measuring.measureText(characters).width / MEASURED_SIZE;
     },
 
     drawSnippet({ text, line, fontSize, lineHeight, width, color }: TextSnippet) {
       const margin = SNIPPET_MARGIN * fontSize;
-      const context = canvasOf(
+      const pixels = canvasOf(
         document,
         (width + 2 * margin) * SHARPNESS,
         (lineHeight + 2 * margin) * SHARPNESS,
       );
+      const { context } = pixels;
       context.scale(SHARPNESS, SHARPNESS);
       context.translate(margin, margin);
       const layout = { fontSize, lineHeight, offsetTop: 0, lines: [line], width, overflows: false };
@@ -47,7 +49,7 @@ export function createPictureTools(look: Look, tools: CanvasTools): PictureTools
         color,
         pixelRatio: SHARPNESS,
       });
-      return { picture: pixelsOf(context), margin };
+      return { picture: pixelsOf(pixels), margin };
     },
 
     async drawImage({ media, ...place }) {
@@ -57,20 +59,28 @@ export function createPictureTools(look: Look, tools: CanvasTools): PictureTools
 
     drawEmoji(emoji) {
       const source = drawEmoji(document, emoji);
-      const context = canvasOf(document, source.width, source.height);
-      context.drawImage(source, 0, 0);
-      return pixelsOf(context);
+      const pixels = canvasOf(document, source.width, source.height);
+      pixels.context.drawImage(source, 0, 0);
+      return pixelsOf(pixels);
     },
   };
 }
 
-function canvasOf(document: CanvasMaker, width: number, height: number): CanvasRenderingContext2D {
+/** A canvas whose pixels can be read back. */
+interface PixelCanvas {
+  readonly canvas: AnyCanvas;
+  readonly context: PixelPencil;
+}
+type PixelPencil = Pencil & Pick<CanvasRenderingContext2D, 'getImageData'>;
+
+function canvasOf(document: CanvasMaker<AnyCanvas>, width: number, height: number): PixelCanvas {
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.ceil(width));
   canvas.height = Math.max(1, Math.ceil(height));
-  const context = canvas.getContext('2d');
+  const flat: { readonly getContext: (kind: '2d') => PixelPencil | null } = canvas;
+  const context = flat.getContext('2d');
   if (context === null) throw new Error('No canvas context for a picture.');
-  return context;
+  return { canvas, context };
 }
 
 type ImagePlace = Omit<Parameters<PictureTools['drawImage']>[0], 'media'>;
@@ -79,7 +89,7 @@ type ImagePlace = Omit<Parameters<PictureTools['drawImage']>[0], 'media'>;
 async function pictureOf(
   image: ImageBitmap,
   { crop, width, height }: ImagePlace,
-  document: CanvasMaker,
+  document: CanvasMaker<AnyCanvas>,
 ): Promise<PdfPicture> {
   const [shownWidth, shownHeight] = [crop.width * image.width, crop.height * image.height];
   const share = Math.min(
@@ -87,8 +97,8 @@ async function pictureOf(
     Math.max((width * SHARPNESS) / shownWidth, (height * SHARPNESS) / shownHeight),
     Math.sqrt(MOST_IMAGE_PIXELS / (shownWidth * shownHeight)),
   );
-  const context = canvasOf(document, shownWidth * share, shownHeight * share);
-  const { canvas } = context;
+  const pixels = canvasOf(document, shownWidth * share, shownHeight * share);
+  const { canvas, context } = pixels;
   context.imageSmoothingQuality = 'high';
   context.drawImage(
     image,
@@ -101,9 +111,9 @@ async function pictureOf(
     canvas.width,
     canvas.height,
   );
-  const { alpha, colors } = pixelsOf(context);
+  const { alpha, colors } = pixelsOf(pixels);
   // The format knows nothing translucent, and browsers would darken it. The mask does the rest.
-  if (alpha !== null) paintOpaque(context, colors.bytes);
+  if (alpha !== null) paintOpaque(pixels, colors.bytes);
   const blob = await blobOf(canvas, 'image/jpeg', JPEG_QUALITY);
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const { width: columns, height: rows } = canvas;
@@ -111,8 +121,8 @@ async function pictureOf(
 }
 
 /** Fills the canvas with three bytes for each pixel, and nothing shines through any more. */
-function paintOpaque(context: CanvasRenderingContext2D, colors: Uint8Array): void {
-  const { width, height } = context.canvas;
+function paintOpaque({ canvas, context }: PixelCanvas, colors: Uint8Array): void {
+  const { width, height } = canvas;
   const picture = context.createImageData(width, height);
   picture.data.fill(255);
   for (let index = 0; index < width * height; index += 1) {
@@ -121,8 +131,8 @@ function paintOpaque(context: CanvasRenderingContext2D, colors: Uint8Array): voi
   context.putImageData(picture, 0, 0);
 }
 
-function pixelsOf(context: CanvasRenderingContext2D): PdfPicture {
-  const { width, height } = context.canvas;
+function pixelsOf({ canvas, context }: PixelCanvas): PdfPicture {
+  const { width, height } = canvas;
   const { data } = context.getImageData(0, 0, width, height);
   const count = width * height;
   const colors = new Uint8Array(3 * count);

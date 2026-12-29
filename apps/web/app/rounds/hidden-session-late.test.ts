@@ -266,6 +266,41 @@ it('WRK-04 AK7: with two tabs writing in the same note at once should show both 
   expect(second.session.state.status).toBe('saved');
 });
 
+it.each([
+  { when: 'before', greetingTakes: 0 },
+  { when: 'after', greetingTakes: 100 },
+])(
+  'WRK-04 AK7: with a text written offline and more saved elsewhere should keep both, with the list $when the answer',
+  async ({ greetingTakes }) => {
+    const { session, hiddenNotes } = await openMira();
+    begin();
+    const note = createNote(session);
+    write(session, note, 'start');
+    await pass();
+    server.disconnect();
+    write(session, note, 'written offline');
+    const known = rounds.saved.get(note);
+    if (known === undefined) throw new Error('The first text was not saved');
+    const content = richText('written elsewhere');
+    rounds.saved.set(note, { ...known, version: known.version + 5, content });
+    rounds.greetingTakes = greetingTakes;
+
+    server.isReachable = true;
+    session.reconnect();
+    await pass(500);
+    await vi.dynamicImportSettled();
+    await pass();
+
+    const texts = [...rounds.saved.values()].map((saved) =>
+      plainText(saved.content ?? richText('')),
+    );
+    expect(texts.toSorted()).toEqual(['written elsewhere', 'written offline']);
+    expect(textOf(session, note)).toBe('written elsewhere');
+    expect(hiddenNotes.notes.size).toBe(0);
+    expect(session.state.status).toBe('saved');
+  },
+);
+
 it('WRK-04 AK8: with an overtaken note that cannot be stored as hidden should keep the change', async () => {
   const tab = await openMira();
   server.rules = [lockedByRound];

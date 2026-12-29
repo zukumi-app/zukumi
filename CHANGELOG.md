@@ -2,6 +2,97 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.0] - 2026-12-29
+
+### Added
+
+- Sign in with the account of your organisation, through a service for OpenID Connect. Its groups can decide who may sign in and who is an admin, and settings say how the service names groups, names and addresses. Every hour, Zukumi checks who may stay signed in
+- People have the picture from their sign-in service instead of the figure, if there is one. Everybody can stay with the figure in their settings, and the operator can switch pictures off. The demo people have pictures of their own, to try it without such a service
+- Accounts are deleted for good 24 hours after somebody asked for it. Until then the deletion can be cancelled
+- For a link you choose how long it is valid, up to 365 days, and whether people can still view the board afterwards. You can change both later. If nobody uses a link, it lapses. Where the administration has allowed 90 days so far, that stays the limit until it raises it
+- Menus and messages in nine more languages: Spanish, French, Italian, Portuguese, Russian, Arabic with pages that run from right to left, Hindi, Chinese and Japanese. AI agents have translated them, and no native speaker has read them yet. The built-in templates speak them too
+- Installation on a server, with your own web server or with Caddy
+- `sudo deploy/zukumi owner` makes somebody the first owner who has signed in already, for sign-in services that do not verify addresses. It only works while there is no owner
+- Encrypted backups of the database, the pictures and the key for the settings. What has been deleted since stays deleted after a recovery, with the exceptions in [operation](docs/operation.md)
+- An alarm when a server, a disk, a backup or the sign-in service has a problem
+- A setting for the teams in the overview: beside the boards always, never, or by itself from 6 teams on
+- Filter, sort and select a few boards too, with a button below them
+- Before an account is deleted, Zukumi says that the person gets a new one if they may still sign in at the sign-in service
+- Without a board yet, you simply write in the note on the overview. The first character creates the board, you go on writing in the same note, and the board is named after its first line until somebody renames it
+- “Finish workshop” shows a sheet with the result: the notes with the most votes, the next steps, who takes care of them and until when. You can put it on the board as a frame, or copy it with its headings and lists
+- 45 new templates in place of the seven former ones, in groups and with a search that also knows other names for them. Choose one to see all of it before you use it. Boards made from the former templates and your own templates stay as they are
+- For each paragraph you choose whether it runs from left to right or from right to left. The choice shows where a text has Arabic or Hebrew letters
+- Tables have a font size, and their texts stand at the top, in the middle or at the bottom, on the left, in the middle or on the right
+- Drag a corner or a side of a table to change all of it
+- Drag a corner of a text to make its letters larger or smaller. A side still changes only the width, and the height can be entered as a number too
+- Click the grip of a row or column to choose it. Delete removes it, the arrow keys move it, and the bar shows what else is possible, also without dragging
+- WebGPU as a beta: a second way to draw boards, for this device only. It is off at first and stands in the settings on the level Expert. If it fails, the board goes on with WebGL 2, and the setting says so. In our tests, one first start failed that way
+
+### Changed
+
+- Zukumi starts in English instead of the language of the browser, until you or your organisation choose another one. Whoever has used Zukumi before keeps the language of their device. Administrators: set the language of your organisation in the administration, it applies to everybody who has not chosen one
+- Letters that our typeface does not have, such as Cyrillic, Chinese or Japanese ones, now appear in the font of your system instead of one with serifs. Lines of such texts can break elsewhere than before, on boards you already have too. Latin letters stay where they are
+- With an input method, for example for Japanese, Enter only confirms the characters and no longer renames or sends something at the same time
+- A board with a damaged object opens all the same and says how many objects are missing
+- Exports, printed sheets and board files are made in the background, so the board keeps answering meanwhile
+- Pictures are decoded in a container without a network
+- With up to 5 teams, the overview has its full width again and shows them in a row above the boards. Without a team, “New team” stands beside the trash below the boards
+- Unless you choose tiles or a list yourself, more than 50 boards show as a list and fewer as tiles
+- What is on a board loads as soon as you open its page, and a large board on a slow line keeps loading as long as something arrives
+- The settings show 3D notes from the level Advanced on and the mouse wheel on the level Expert. The menu beside the zoom still has both on every level
+- The view glides to another place instead of jumping there, for example to a comment or a search result, unless you have chosen reduced motion. Objects never move with it
+- If your session runs out and somebody else signs in at the same browser, they no longer take over your recent commands, last choices for export and the hints you have seen. Signing out still removes them
+- The trail of the laser pointer runs out from its beginning to its end instead of vanishing all at once, unless you have chosen reduced motion
+- What used to be 65% is now 100%, the size a new board opens with. Boards, saved views and links look as before, only the number beside them has changed
+- Text in new shapes and beside new lines is larger, and titles of frames keep 16 pixels on the screen however far you zoom out
+- Search, comments, the list of objects and every other panel open beside the bar for the view where it stands at the top, not below it, and use the whole height
+- On a phone, only the zoom shows at the top right. Everything else for the view is in its menu
+- On a phone, one button filters, sorts and selects the boards in the overview, and the list of a board opens from its menu instead of the toolbar
+- Incognito ends by itself a few seconds after the reveal, and pointers and names are back as they were before. Nobody has to turn it off, and a message that goes by itself says so. Nobody sees who selects, moves or writes in a note without a name, and a note made during a round without names gets none if it reaches the server up to 24 hours late. After that it stays in your browser until you decide. Sorting the notes and starting a vote are in the menu “Workshop”
+- After the update, reload every Zukumi tab that is still open. Until then, boards ask for it, and other pages may fail to load, such as the audit log
+- English and German texts are clearer in many places. A “brief” is now called “Instructions”
+- New tables, cards, Kanban boards, mind maps, link cards, frames, lanes, shapes and texts are larger and have larger letters, so that everything suits the notes. Existing objects keep their size and look, and what you add to an existing table, Kanban board or mind map looks like the rest of it
+- There is a fourth size for texts, “Very large”
+- A pad looks like a pad of sheets, with a glued edge and a folded corner that lifts when you point at it. Existing pads look the same way and stay as large as they were
+- The lines of a table can be dragged without selecting it first, and its grips show as soon as the pointer is over it
+- The lists of rows and columns with their numbers are gone from the bar of a table
+
+### Fixed
+
+- A shape added with Ctrl or ⌘ and an arrow, or with a click on a connection point, no longer disappears again. Since 0.1.0 this has happened with some sizes of ellipses, diamonds, triangles, stars and a few other shapes
+- Another picture put in the place of one is no longer refused with some sizes. This has happened since 0.1.0
+- A plus of a table, a Kanban board, lanes or a mind map keeps clear of other objects, and so do the points where connectors begin. A click there chooses the object instead
+- With Shift held, a click on something that lies below a plus of a table, a Kanban board or a mind map chooses it too, instead of adding a row, column, card or topic
+- Moving the pointer over a large table with a lot of text no longer makes the board stutter
+- With a row or column of a table chosen that somebody else has just deleted, the Delete key no longer deletes the whole table. The same goes for a text on a connector. Held down, the key deletes only once
+- A text that grows with what you write keeps its lines when you choose another size for its letters
+- Two fingers on a trackpad zoom the board over the bars too and no longer enlarge the whole page. Where a page is already enlarged, they make it smaller again everywhere
+- Presenter notes keep what you wrote last, also if saving takes long
+- The first note of an empty board always opens for writing unless you have turned to something else, and what you type goes into the open text also if the browser has lost the focus
+- On the way from the overview to its board, the first note stays in sight until the board can show its text
+- Copying, importing, deleting and bringing back thousands of objects at once keeps connectors at their objects and notes in their frames
+- Pausing a vote with an end no longer closes it if it has been open for more than a day
+- Votes for a note that has left the frame of the vote can be taken back
+- A connector with right angles between two shapes on one level no longer stays invisible in rare cases. Those that are on your boards already show again
+- A connector with right angles keeps its way when you move it together with everything around it. Before, it sometimes took another way of the same length
+- Somebody you put in charge of a note right after you have opened the board is put in charge, even if the board is still loading its later parts
+- The list of people with access also names accounts that only came through a link, and administrators of the organisation who are in the team. It no longer says that only you have access while somebody else has it through a link
+- Text written offline in a hidden note goes on in a new note beside it if you have written more in the same note on another device meanwhile. In two cases text can still get lost, see [known issues](docs/known-issues.md)
+- Before you revoke a link, Zukumi tells apart who loses access and who keeps a smaller right, and the list shows the new rights at once
+- When Zukumi says how many days ago something was, it counts by the calendar. Two nights are no longer “yesterday”
+
+### Security
+
+These gaps are in 0.1.3 and earlier versions too:
+
+- When the contents of a frame are hidden, the results of closed votes about it, their questions in the history and their results in copies of the board are hidden from others too
+- A frame can no longer be hidden on its own while a vote about it runs, just as its contents could not be before
+- An earlier version or an export somebody has open is loaded again when something that was on the board at that moment is hidden
+- An earlier version somebody has open closes when they lose access to the board
+- A note written offline during a round without names no longer gets the name of its writer without a question if it arrives after the reveal. What reaches the server within 24 hours stays without a name, and after that you decide in your browser. The same goes if a round with names has begun meanwhile
+- What was hidden and is shown again no longer appears a moment early to somebody who opens an earlier version, a copy of it or the deleted objects just then
+- An SVG or a PDF of a part of the board leaves out texts, links and parts of pictures outside of it, and an SVG no longer contains what you have cropped from a picture. A little at the edge can still be in the file, such as the corners of a turned picture, see [known issues](docs/known-issues.md). Files from earlier versions can contain more than they show. If you have passed one on, export it again
+
 ## [0.1.3] - 2026-12-28
 
 Nothing you write gets lost or doubled while a board loads, and large boards do less work.
@@ -13,6 +104,9 @@ Nothing you write gets lost or doubled while a board loads, and large boards do 
 
 ### Fixed
 
+- Deleting a board for good refuses if somebody has brought it back and thrown it away again since you opened the trash
+- Deleting objects for good refuses if they belong together with hidden ones that somebody has shown since you opened the list
+- A deleted picture no longer comes back empty while its only copy is hidden. It is listed again once the copy is shown
 - Text written into several notes while a board loads stays in its notes if you reload meanwhile, and no longer shows twice after a second reload
 - A character still being composed while the board loads is no longer lost if you leave the text
 - Text pasted while a board loads stays as it was, and signs in it no longer begin a list
@@ -215,6 +309,7 @@ The first release.
 - Interface in English and German, light and dark scheme
 - Local stack with Docker Compose and fictional demo content
 
+[0.2.0]: https://github.com/zukumi-app/zukumi/releases/tag/v0.2.0
 [0.1.3]: https://github.com/zukumi-app/zukumi/releases/tag/v0.1.3
 [0.1.2]: https://github.com/zukumi-app/zukumi/releases/tag/v0.1.2
 [0.1.1]: https://github.com/zukumi-app/zukumi/releases/tag/v0.1.1

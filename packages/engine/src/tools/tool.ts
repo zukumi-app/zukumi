@@ -1,5 +1,5 @@
-import type { Handle, Id, Point, Rect, Side, TurnedRect } from '@zukumi/model';
-import type { GestureName, ObjectTemplate } from '../contract.ts';
+import type { Handle, Id, Point, Rect, ResizeLimits, Side, TurnedRect } from '@zukumi/model';
+import type { GestureName, LineName, ObjectTemplate } from '../contract.ts';
 import type { Reshaping } from '../kinds/reshaping.ts';
 import type { DraggedEdges, Guide, Snap } from '../snapping/snap.ts';
 
@@ -77,6 +77,13 @@ export interface FoundGrip {
   readonly grip: Grip;
 }
 
+/** An object whose size or angle can be changed. */
+export interface Reshapable extends Reshaping {
+  readonly box: TurnedRect;
+  /** What counts instead when a corner is dragged. */
+  readonly cornerLimits: ResizeLimits;
+}
+
 /** Several selected objects that can be made larger or smaller together. */
 export interface Scalable {
   /** Around all of them. */
@@ -139,7 +146,7 @@ export interface ToolContext {
   ) => { readonly object: Id; readonly side: Side } | null;
   objectsIn: (area: Rect) => Id[];
   /** Place, size and angle of an object, and what may become of them. */
-  reshapingOf: (object: Id) => (Reshaping & { readonly box: TurnedRect }) | null;
+  reshapingOf: (object: Id) => Reshapable | null;
   /** The note a pad gives away right now, null for anything else. */
   noteFrom: (object: Id) => ObjectTemplate<'note'> | null;
   /** Whether something else lies over the canvas at this point. */
@@ -222,6 +229,8 @@ export type Effect =
     }
   /** Makes a row or a column as large as its content needs. */
   | { readonly type: 'fit_line'; readonly object: Id; readonly grip: LineGrip }
+  /** The next key means only this row or column. */
+  | { readonly type: 'choose_line'; readonly object: Id; readonly line: LineName }
   /** Lets a connector find its way by itself again. */
   | { readonly type: 'unbend'; readonly object: Id }
   /** Brings all selected objects from one rectangle around them to another. */

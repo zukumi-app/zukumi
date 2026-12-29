@@ -1,4 +1,4 @@
-import type { Id, Seq } from '@zukumi/model';
+import { tolerant, type Id, type Seq, type Unreadable } from '@zukumi/model';
 import {
   boardEventPageSchema,
   boardVersionSchema,
@@ -9,6 +9,7 @@ import {
   type BoardEvent,
   type BoardVersion,
   type DeletedPage,
+  type DeletedStep,
   type Page,
   type RestoredVersion,
   type VersionContents,
@@ -28,8 +29,8 @@ export function loadVersions(board: Id, cursor: string | null): Promise<Page<Boa
 }
 
 /** Without what is hidden right now. */
-export function loadVersion(board: Id, version: Id): Promise<VersionContents> {
-  return request(versionContentsSchema, `${root(board)}/versions/${version}`);
+export function loadVersion(board: Id, version: Id): Promise<VersionContents & Unreadable> {
+  return request(tolerant(versionContentsSchema), `${root(board)}/versions/${version}`);
 }
 
 /** Keeps the board as it is now. Without a name only for some time. */
@@ -70,7 +71,8 @@ export function loadDeleted(board: Id, cursor: string | null): Promise<DeletedPa
   return request(deletedPageSchema, withCursor(`${root(board)}/deleted`, cursor));
 }
 
-/** For good, also from versions. */
-export function eraseDeleted(board: Id, steps: readonly Seq[]): Promise<void> {
-  return command(`${root(board)}/deleted/erase`, { method: 'POST', body: { steps } });
+/** For good, also from versions. The server refuses if the step has other objects by now. */
+export function eraseDeleted(board: Id, { seq, fingerprint }: DeletedStep): Promise<void> {
+  const body = { steps: [seq], ...(fingerprint !== undefined && { fingerprints: [fingerprint] }) };
+  return command(`${root(board)}/deleted/erase`, { method: 'POST', body });
 }

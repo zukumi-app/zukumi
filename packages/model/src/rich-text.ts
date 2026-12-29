@@ -27,6 +27,10 @@ const paragraphAttrsSchema = z.strictObject({
 /** Makes a paragraph an item of a list. */
 export type ParagraphAttrs = z.infer<typeof paragraphAttrsSchema>;
 
+/** A paragraph without one follows its first letter. */
+export const textDirections = ['ltr', 'rtl'] as const;
+export type TextDirection = (typeof textDirections)[number];
+
 export interface TextNode {
   type: 'text';
   text: string;
@@ -35,6 +39,7 @@ export interface TextNode {
 export interface Paragraph {
   type: 'paragraph';
   attrs?: ParagraphAttrs;
+  direction?: TextDirection;
   content?: TextNode[];
 }
 export interface RichText {
@@ -50,6 +55,7 @@ const textNodeSchema: z.ZodType<TextNode> = z.looseObject({
 const paragraphSchema: z.ZodType<Paragraph> = z.looseObject({
   type: z.literal('paragraph'),
   attrs: paragraphAttrsSchema.exactOptional(),
+  direction: z.enum(textDirections).exactOptional(),
   content: z.array(textNodeSchema).exactOptional(),
 });
 export const richTextSchema: z.ZodType<RichText> = z.looseObject({

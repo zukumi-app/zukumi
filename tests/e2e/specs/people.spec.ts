@@ -116,7 +116,7 @@ if (needsServer) {
 
     await dragPerson(host, x, y);
 
-    await expect(objectOn(other, /Paint.*taken care of by Aylin Torun/)).toBeVisible();
+    await expect(objectOn(other, /Paint.*assigned to Aylin Torun/)).toBeVisible();
     await expect(figure(other, 'Aylin Torun')).toHaveCount(0);
   });
 
@@ -127,8 +127,8 @@ if (needsServer) {
     const { host } = await openTogether(signIn, baseURL);
     await clickObject(host, /^Note, Straw: Paint/);
 
-    await choose(host, 'Aylin Torun', 'Give “Paint” to this person');
-    await expect(objectOn(host, /taken care of by Aylin Torun/)).toBeVisible();
+    await choose(host, 'Aylin Torun', 'Assign “Paint” to this person');
+    await expect(objectOn(host, /assigned to Aylin Torun/)).toBeVisible();
     await panel(host).getByRole('button', { name: 'More for Aylin Torun' }).focus();
     await host.keyboard.press('Enter');
     await expect(host.getByRole('menuitem', { name: 'Put on the board' })).toBeFocused();
@@ -145,7 +145,7 @@ if (needsServer) {
     const note = objectOn(host, /^Note, Straw: Paint/);
     const { x, y } = await settledCenterOf(note);
     await dragPerson(host, x, y);
-    await expect(objectOn(host, /taken care of by Aylin Torun/)).toBeVisible();
+    await expect(objectOn(host, /assigned to Aylin Torun/)).toBeVisible();
     await host.keyboard.press('Escape');
     const name = await nameOn(note);
 
@@ -156,7 +156,7 @@ if (needsServer) {
     await row(host).getByRole('button', { name: 'Aylin Torun', pressed: true }).click();
     await expect(row(host)).toHaveCount(0);
 
-    await expect(objectOn(other, /taken care of/)).toHaveCount(0);
+    await expect(objectOn(other, /assigned to/)).toHaveCount(0);
   });
 
   test('WRK-09 AK8: with the name pulled off a note should leave it to nobody, and undo should bring it back', async ({
@@ -167,7 +167,7 @@ if (needsServer) {
     const note = objectOn(host, /^Note, Straw: Paint/);
     const { x, y } = await settledCenterOf(note);
     await dragPerson(host, x, y);
-    await expect(objectOn(host, /taken care of by Aylin Torun/)).toBeVisible();
+    await expect(objectOn(host, /assigned to Aylin Torun/)).toBeVisible();
     const name = await nameOn(note);
 
     await host.mouse.move(name.x, name.y);
@@ -175,11 +175,11 @@ if (needsServer) {
     await host.mouse.move(240, 500, { steps: 10 });
     await host.mouse.up();
 
-    await expect(objectOn(host, /taken care of/)).toHaveCount(0);
+    await expect(objectOn(host, /assigned to/)).toHaveCount(0);
     await expect(figure(host, 'Aylin Torun')).toHaveCount(0);
     expect(await settledCenterOf(note)).toEqual({ x, y });
     await host.keyboard.press('ControlOrMeta+z');
-    await expect(objectOn(host, /taken care of by Aylin Torun/)).toBeVisible();
+    await expect(objectOn(host, /assigned to Aylin Torun/)).toBeVisible();
   });
 
   test('WRK-09 AK8: with the name pulled onto another note should change both at once and take it back in one step', async ({
@@ -192,7 +192,7 @@ if (needsServer) {
     const [paint, brush] = [objectOn(page, /: Paint\b/), objectOn(page, /: Brush\b/)];
     await clickObject(page, /: Paint\b/);
     await page.keyboard.press('ControlOrMeta+Shift+m');
-    await expect(paint).toHaveAccessibleName(/taken care of by Mira Sandhoff/);
+    await expect(paint).toHaveAccessibleName(/assigned to Mira Sandhoff/);
     const name = await nameOn(paint);
     const goal = await settledCenterOf(brush);
 
@@ -201,11 +201,11 @@ if (needsServer) {
     await page.mouse.move(goal.x, goal.y, { steps: 10 });
     await page.mouse.up();
 
-    await expect(brush).toHaveAccessibleName(/taken care of by Mira Sandhoff/);
-    await expect(paint).not.toHaveAccessibleName(/taken care of/);
+    await expect(brush).toHaveAccessibleName(/assigned to Mira Sandhoff/);
+    await expect(paint).not.toHaveAccessibleName(/assigned to/);
     await page.keyboard.press('ControlOrMeta+z');
-    await expect(paint).toHaveAccessibleName(/taken care of by Mira Sandhoff/);
-    await expect(brush).not.toHaveAccessibleName(/taken care of/);
+    await expect(paint).toHaveAccessibleName(/assigned to Mira Sandhoff/);
+    await expect(brush).not.toHaveAccessibleName(/assigned to/);
   });
 
   test('NOT-08 AK4: with the pointer over the short name should show the whole one, and not beside it', async ({
@@ -216,7 +216,7 @@ if (needsServer) {
     const page = await openBoardPage(mira, await createAssigningBoard(mira, baseURL, 'Whole name'));
     await writeNotes(page, 'Paint');
     await page.keyboard.press('ControlOrMeta+Shift+m');
-    const note = objectOn(page, /taken care of by Mira Sandhoff/);
+    const note = objectOn(page, /assigned to Mira Sandhoff/);
     const name = await nameOn(note);
     const tooltip = page.locator('[data-area=canvas] [title="Mira Sandhoff"]');
 
@@ -237,7 +237,7 @@ if (needsServer) {
 
     await dragPerson(host, x, y, 'own');
 
-    await expect(objectOn(host, /taken care of by Mira Sandhoff/)).toBeVisible();
+    await expect(objectOn(host, /assigned to Mira Sandhoff/)).toBeVisible();
   });
 
   test('OBJ-09 AK3: with several notes selected should assign them from the menu in one step', async ({
@@ -252,7 +252,7 @@ if (needsServer) {
 
     await row(page).getByRole('button', { name: 'Me, Mira Sandhoff' }).click();
 
-    const mine = objectOn(page, /taken care of by Mira Sandhoff/);
+    const mine = objectOn(page, /assigned to Mira Sandhoff/);
     await expect(mine).toHaveCount(2);
     await page.keyboard.press('ControlOrMeta+z');
     await expect(mine).toHaveCount(0);
@@ -267,14 +267,14 @@ if (needsServer) {
     await writeNotes(page, 'Paint', 'Brush');
     await clickObject(page, /: Paint\b/);
     await page.keyboard.press('ControlOrMeta+Shift+m');
-    await expect(objectOn(page, /taken care of/)).toHaveCount(1);
+    await expect(objectOn(page, /assigned to/)).toHaveCount(1);
     await page.keyboard.press('ControlOrMeta+a');
     await askWhoTakesCare(page);
     await expect(row(page).getByText('Mixed')).toBeVisible();
 
     await row(page).getByRole('button', { name: 'Nobody' }).click();
 
-    await expect(objectOn(page, /taken care of/)).toHaveCount(0);
+    await expect(objectOn(page, /assigned to/)).toHaveCount(0);
   });
 
   test('OBJ-09 AK3: with assigning turned on should offer it in the menu, but not in the bar', async ({
@@ -298,7 +298,7 @@ if (needsServer) {
     await expect(page.getByRole('button', { name: 'Assigned to' })).toHaveCount(0);
     await chooseWithin(page, 'Assigned to', 'Assign to …');
     await row(page).getByRole('button', { name: 'Me, Mira Sandhoff' }).click();
-    await expect(objectOn(page, /taken care of by Mira Sandhoff/)).toBeVisible();
+    await expect(objectOn(page, /assigned to Mira Sandhoff/)).toBeVisible();
   });
 
   test('OBJ-09 AK3: with a touch screen should assign from the menu behind "More"', async ({
@@ -331,7 +331,7 @@ if (needsServer) {
     await page.getByRole('menuitem', { name: 'Assign to …' }).tap();
     await row(page).getByRole('button', { name: 'Me, Mira Sandhoff' }).tap();
 
-    await expect(objectOn(page, /taken care of by Mira Sandhoff/)).toBeVisible();
+    await expect(objectOn(page, /assigned to Mira Sandhoff/)).toBeVisible();
     await phone.close();
   });
 
@@ -349,10 +349,10 @@ if (needsServer) {
     await expect(row(page).getByRole('button', { name: 'Me, Mira Sandhoff' })).toBeFocused();
 
     await page.keyboard.press('Enter');
-    await expect(objectOn(page, /taken care of by Mira Sandhoff/)).toBeVisible();
+    await expect(objectOn(page, /assigned to Mira Sandhoff/)).toBeVisible();
     await page.keyboard.press('ControlOrMeta+Shift+m');
 
-    await expect(objectOn(page, /taken care of/)).toHaveCount(0);
+    await expect(objectOn(page, /assigned to/)).toHaveCount(0);
   });
 
   test('WRK-09 AK6: with a frame chosen from the menu should put the figure into it', async ({
@@ -388,7 +388,7 @@ if (needsServer) {
   }) => {
     const { host, other } = await openTogether(signIn, baseURL);
     await panel(host).getByRole('button', { name: 'Groups and frames' }).click();
-    await plan(host).getByRole('radio', { name: 'Groups by chance' }).click();
+    await plan(host).getByRole('radio', { name: 'Random groups' }).click();
     await expect(plan(host).getByText('Group 2', { exact: true })).toBeVisible();
     await expectAccessible(host);
     await plan(host).getByRole('button', { name: 'Shuffle again' }).click();
@@ -412,7 +412,7 @@ if (needsServer) {
     const { host } = await openTogether(signIn, baseURL);
     await fixChance(host, 1);
     await panel(host).getByRole('button', { name: 'Groups and frames' }).click();
-    await plan(host).getByRole('radio', { name: 'Groups by chance' }).click();
+    await plan(host).getByRole('radio', { name: 'Random groups' }).click();
     const members = plan(host).getByRole('definition');
     await expect(members).toHaveCount(2);
     const before = await members.allInnerTexts();

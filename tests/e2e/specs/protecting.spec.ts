@@ -30,7 +30,7 @@ test('ZFL-09 AK2: with a note protected by the owner should let nobody else chan
   await expect(objectOn(other, /Rules.*Protected/)).toBeVisible();
   await clickObject(other, /Rules.*Protected/);
   const bar = other.getByRole('toolbar', { name: 'Selected objects' });
-  await expect(bar).toContainText('Changing this takes full access');
+  await expect(bar).toContainText('Only people with full access can change this');
   await expect(bar.getByRole('button', { name: 'Unlock' })).toHaveCount(0);
   await expectAccessible(other);
   await other.keyboard.press('Delete');
@@ -51,7 +51,7 @@ test('ZFL-09 AK3: with a protected note and the right to edit should still react
   await chooseWithin(page, 'More', 'Protect');
   const other = await openBoardPage(jonas, board);
   await clickObject(other, /Rules.*Protected/);
-  await expect(bar(other)).toContainText('Changing this takes full access');
+  await expect(bar(other)).toContainText('Only people with full access can change this');
 
   await bar(other).getByRole('button', { name: 'React' }).click();
   await other.getByRole('button', { name: 'Heart' }).click();

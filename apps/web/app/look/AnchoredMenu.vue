@@ -29,7 +29,6 @@ const content = computed(() => ({
   reference: at,
   side,
   align,
-  'aria-label': at.getAttribute('aria-label') ?? undefined,
   onCloseAutoFocus: returnFocus,
   onInteractOutside: stayForButton,
 }));
@@ -37,7 +36,8 @@ const content = computed(() => ({
 
 <template>
   <UDropdownMenu open :modal="false" :items="items" :content="content" @update:open="emit('close')">
-    <span class="hidden" aria-hidden="true" />
+    <!-- The menu takes its name from here. -->
+    <span class="hidden" :aria-label="at.getAttribute('aria-label') ?? undefined" />
     <template v-for="(_, name) in slots" #[name]><slot :name="name" /></template>
   </UDropdownMenu>
 </template>

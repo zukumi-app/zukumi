@@ -1,15 +1,27 @@
-import type {
-  AnyObjectOf,
-  ObjectKind,
-  ObjectOf,
-  Point,
-  PropsByKind,
-  TurnedRect,
+import {
+  type AnyObjectOf,
+  type BoardObject,
+  columnsOf,
+  kinds,
+  leastTableCell,
+  type ObjectKind,
+  type ObjectOf,
+  type Point,
+  type PropsByKind,
+  rowsOf,
+  type TurnedRect,
 } from '@zukumi/model';
 import { rounded, type Size } from '../geometry.ts';
+import type { SizeOf } from './kind-view.ts';
 import { type Scaling, sizeAtScaleOne } from './reshaping.ts';
+import { withHeights, withShownRows, withWidths } from './table-sizes.ts';
 
-type Fit<K extends ObjectKind> = (object: ObjectOf<K>, box: TurnedRect) => Partial<PropsByKind[K]>;
+type Fit<K extends ObjectKind> = (
+  object: ObjectOf<K>,
+  box: TurnedRect,
+  /** The size it is shown with until then, if that is known. */
+  from?: Size,
+) => Partial<PropsByKind[K]>;
 
 interface Reshapes<K extends ObjectKind> {
   /** What gives it this place, size and angle. */
@@ -39,7 +51,7 @@ function resizable<K extends ObjectKind>(fit: Fit<K>): Reshapes<K> {
       const [width, height] = [box.width * factor, box.height * factor];
       const middle = place({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
       const corner = { x: middle.x - width / 2, y: middle.y - height / 2 };
-      return fit(object, { ...box, ...corner, width, height });
+      return fit(object, { ...box, ...corner, width, height }, box);
     },
   };
 }
@@ -56,18 +68,71 @@ const steady = {
   scale: cornerScaled,
 };
 
+/** Letters and width together, so that lines break the same way. */
+function lettersScaled(
+  { props: { sizing, fontSize } }: ObjectOf<'text'>,
+  width: number,
+  factor: number,
+): Partial<PropsByKind['text']> {
+  // Rounded down, the last word of a text that grows with its content would break.
+  const wide = sizing === 'auto' ? Math.ceil(width) : width;
+  return { width: rounded(wide), fontSize: rounded(fontSize * factor) };
+}
+
 const text: Reshapes<'text'> = {
-  fit: ({ props }, box) => ({
-    ...turned(box),
+  fit: (object, box, from) => {
+    // Its height follows from its letters, so another one means larger or smaller letters.
+    if (from !== undefined && box.height !== from.height) {
+      return { ...turned(box), ...lettersScaled(object, box.width, box.height / from.height) };
+    }
     // Turning alone must not end that it grows with its content.
-    ...(box.width !== props.width && { width: rounded(box.width), sizing: 'fixed' }),
-  }),
-  scale: ({ props: { sizing, fontSize } }, box, { factor, place }) => {
-    const width = box.width * factor;
-    // Rounded down, the last word of a text that grows with its content would break.
-    const wide = sizing === 'auto' ? Math.ceil(width) : width;
-    return { ...placed(place(box)), width: rounded(wide), fontSize: rounded(fontSize * factor) };
+    const isWider = box.width !== (from?.width ?? object.props.width);
+    return { ...turned(box), ...(isWider && { width: rounded(box.width), sizing: 'fixed' }) };
   },
+  scale: (object, box, { factor, place }) => ({
+    ...placed(place(box)),
+    ...lettersScaled(object, box.width * factor, factor),
+  }),
+};
+
+/** Shares a length among parts as they were shared before. None gets smaller than the least. */
+function shared(sizes: readonly number[], total: number, least: number): number[] {
+  let left = Math.max(total, least * sizes.length);
+  let rest = sizes.reduce((sum, size) => sum + size, 0);
+  return sizes.map((size, index) => {
+    const most = left - least * (sizes.length - index - 1);
+    const next = Math.max(least, Math.min(most, Math.round((left * size) / rest)));
+    left -= next;
+    rest -= size;
+    return next;
+  });
+}
+
+const table: Reshapes<'table'> = {
+  fit: ({ props }, box) => {
+    const before = kinds.table.size(props);
+    const widths = columnsOf(props).map(({ value }) => value.width);
+    const heights = rowsOf(props).map(({ value }) => value.height);
+    return {
+      ...placed(box),
+      ...(box.width !== before.width &&
+        withWidths(props, shared(widths, box.width, leastTableCell.width))),
+      ...(box.height !== before.height &&
+        withHeights(props, shared(heights, box.height, leastTableCell.height))),
+    };
+  },
+  scale: ({ props }, box, { factor, place }) => ({
+    ...placed(place(box)),
+    fontSize: rounded(props.fontSize * factor),
+    ...withWidths(
+      props,
+      columnsOf(props).map(({ value }) => rounded(value.width * factor)),
+    ),
+    ...withHeights(
+      props,
+      rowsOf(props).map(({ value }) => rounded(value.height * factor)),
+    ),
+  }),
 };
 
 const connector: Reshapes<'connector'> = {
@@ -100,15 +165,16 @@ const reshapes: { readonly [K in ObjectKind]: Reshapes<K> } = {
   person_figure: steady,
   stack: steady,
   stroke: steady,
-  table: steady,
+  table,
 };
 
 /** The properties that give an object this place, size and angle. */
 export function propsFor<K extends ObjectKind>(
   object: ObjectOf<K>,
   box: TurnedRect,
+  from?: Size,
 ): Partial<PropsByKind[K]> {
-  return reshapes[object.kind].fit(object, box);
+  return reshapes[object.kind].fit(object, box, from);
 }
 
 /** The properties of an object that is scaled together with others. */
@@ -120,12 +186,18 @@ export function propsScaled<K extends ObjectKind>(
   return reshapes[object.kind].scale(object, box, scaling);
 }
 
-/** The object with this place, size and angle. */
+/** The object as large as it is shown, if its texts have made it larger than it was chosen. */
+export function asShown(object: BoardObject, sizeOf: SizeOf): BoardObject {
+  return object.kind === 'table' ? withShownRows(object, sizeOf) : object;
+}
+
+/** The object with this place, size and angle, worked out from how it is shown. */
 export function fittedTo<K extends ObjectKind>(
   object: ObjectOf<K>,
   box: TurnedRect,
+  { object: shown, box: from }: { readonly object: ObjectOf<K>; readonly box: Size },
 ): AnyObjectOf<K> {
-  return { ...object, props: { ...object.props, ...propsFor(object, box) } };
+  return { ...object, props: { ...object.props, ...propsFor(shown, box, from) } };
 }
 
 /** The object scaled together with others. */

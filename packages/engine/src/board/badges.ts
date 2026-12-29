@@ -3,6 +3,7 @@ import type { Id, Point, Rect } from '@zukumi/model';
 import type { Badge, Theme } from '../contract.ts';
 import type { Size } from '../geometry.ts';
 import { SMALLEST_READABLE } from '../render/text-atlas.ts';
+import { fontStack } from '../text/index.ts';
 import { badgeHeight as HEIGHT } from './badge-place.ts';
 import type { Sign } from './sign.ts';
 
@@ -122,7 +123,7 @@ function plateStyle(theme: Theme, isStrong: boolean): string {
     `min-width:${String(HEIGHT)}px;height:${String(HEIGHT)}px;padding:0 ${String(tokens.spacing[2])}px;` +
     `border:1px solid ${isStrong ? scheme.fill : scheme.edge};border-radius:${String(tokens.rounded.full)}px;` +
     `background:${isStrong ? scheme.fill : scheme.raised};color:${isStrong ? scheme.onFill : scheme.ink};` +
-    `font:${String(tiny.fontWeight)} 1em/1 "${tiny.fontFamily}";` +
+    `font:${String(tiny.fontWeight)} 1em/1 ${fontStack(tiny.fontFamily)};` +
     'font-variant-numeric:tabular-nums;'
   );
 }

@@ -57,6 +57,18 @@ it.each([
   },
 );
 
+it.each(['not_found', 'signed_out'] as const)(
+  'ZUG-04 AK3: with a guest told %s before the board was there should tell that the access has ended',
+  (code) => {
+    signedIn.value = meOf({ role: 'link_guest' });
+    const { problem, hasLostAccess } = open(null);
+
+    problem.value = new ApiError(code);
+
+    expect(hasLostAccess.value).toBe(true);
+  },
+);
+
 it('with a board that was never there should call it missing instead of ended', () => {
   signedIn.value = meOf();
   const { problem, hasLostAccess, isMissing } = open(null);

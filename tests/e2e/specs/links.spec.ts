@@ -49,6 +49,7 @@ function shareLinks(api: MockApi, links: unknown[] = [], people: unknown[] = [])
       status: 201,
       body: { link, token: 'next-secret' },
     }))
+    .on('PUT /api/boards/*/links/*', () => ({ status: 204 }))
     .on('DELETE /api/boards/*/links/*', () => ({ status: 204 }))
     .on('DELETE /api/boards/*/guests/*', () => ({ status: 204 }));
 }
@@ -73,9 +74,9 @@ test('ZUG-04 AK1: with one click on "Copy link" should create a link and copy it
   await expect(quietPage.getByText('Link copied.')).toBeVisible();
   await expect.poll(copied).toBe(`${baseURL ?? ''}/join#new-secret`);
   const created = api.requests.find(({ method }) => method === 'POST')?.body;
-  expect(created?.['right']).toBe('comment');
+  expect(created).toMatchObject({ right: 'comment', afterwards: 'view' });
   const days = (Date.parse(String(created?.['expiresAt'])) - Date.now()) / 86_400_000;
-  expect(days).toBeCloseTo(7, 1);
+  expect(days).toBeCloseTo(90, 1);
 });
 
 /** The server lists the links it has made, so that the dialog finds them again. */
@@ -84,7 +85,8 @@ function keepLinks(api: MockApi): void {
   shareLinks(api, made);
   api.on('POST /api/boards/*/links', ({ body }) => {
     const id = linkId.replace(/..$/, String(made.length + 10));
-    made.push({ ...link, ...body, id });
+    // From the end that was asked for on, the link only allows viewing.
+    made.push({ ...link, ...body, viewOnlyFrom: body['expiresAt'], id });
     return { status: 201, body: { link: made.at(-1), token: `secret-${String(made.length)}` } };
   });
 }
@@ -154,12 +156,34 @@ test('ZUG-04: with another right and time chosen should create the link with the
   shareLinks(api);
   await openDialog(quietPage);
   await selectOption(quietPage, 'People with the link', 'Can edit');
-  await selectOption(quietPage, 'Valid for', '30 days');
+  await quietPage.getByLabel('Valid for (days)').fill('12');
+  await selectOption(quietPage, 'After that', 'No access');
 
   await quietPage.getByRole('button', { name: 'Copy link' }).click();
 
   await expect(quietPage.getByText('Link copied.')).toBeVisible();
-  expect(api.requests.find(({ method }) => method === 'POST')?.body['right']).toBe('edit');
+  const created = api.requests.find(({ method }) => method === 'POST')?.body;
+  expect(created).toMatchObject({ right: 'edit', afterwards: 'none' });
+  const days = (Date.parse(String(created?.['expiresAt'])) - Date.now()) / 86_400_000;
+  expect(days).toBeCloseTo(12, 1);
+});
+
+test('ZUG-04: with a link changed should send the new terms and return to the button', async ({
+  quietPage,
+  api,
+}) => {
+  shareLinks(api, [link]);
+  await openDialog(quietPage);
+  const entry = quietPage.getByRole('list', { name: 'Valid links' }).getByRole('listitem');
+  await entry.getByRole('button', { name: 'Change' }).click();
+  await entry.getByRole('combobox', { name: 'People with the link' }).click();
+  await quietPage.getByRole('option', { name: 'Can view' }).click();
+
+  await entry.getByRole('button', { name: 'Save' }).click();
+
+  await expect(entry.getByRole('button', { name: 'Change' })).toBeFocused();
+  const changed = api.requests.find(({ method }) => method === 'PUT')?.body;
+  expect(changed).toEqual({ right: 'view', expiresAt: link.expiresAt, afterwards: 'none' });
 });
 
 test('ZUG-04: with tighter rules of the organisation should offer nothing beyond them', async ({
@@ -172,10 +196,11 @@ test('ZUG-04: with tighter rules of the organisation should offer nothing beyond
   }));
   await openDialog(quietPage);
 
-  await quietPage.getByRole('combobox', { name: 'Valid for' }).click();
+  await expect(quietPage.getByLabel('Valid for (days)')).toHaveValue('14');
+  await quietPage.getByLabel('Valid for (days)').fill('15');
+  await quietPage.getByRole('button', { name: 'Copy link' }).click();
 
-  await expect(quietPage.getByRole('option')).toHaveText(['1 day', '7 days', '14 days']);
-  await quietPage.keyboard.press('Escape');
+  await expect(quietPage.getByText('Enter a whole number from 1 to 14.')).toBeVisible();
   await quietPage.getByRole('combobox', { name: 'People with the link' }).click();
   await expect(quietPage.getByRole('option')).toHaveText(['Can view', 'Can comment']);
 });
@@ -229,6 +254,41 @@ test('ZUG-04 AK3: with a link to revoke should first say how many lose access', 
   await expect(quietPage.getByRole('list', { name: 'Valid links' })).toHaveCount(0);
   await expect(quietPage.getByRole('heading', { name: 'Link', exact: true })).toBeFocused();
   expect(api.requests.some(({ method }) => method === 'DELETE')).toBe(true);
+});
+
+test('ZUG-04 AK3: with somebody who keeps a smaller right should say so and show it after revoking', async ({
+  quietPage,
+  api,
+}) => {
+  const through = { right: 'edit', link: linkId };
+  shareLinks(
+    api,
+    [link],
+    [
+      { person: guest, ...through, withoutLink: 'none' },
+      { person: persons.aylin, ...through, withoutLink: 'view' },
+    ],
+  );
+  api.on('GET /api/boards/*/access', () => ({
+    body: accessList({ person: persons.aylin, right: 'edit', source: 'link' }),
+  }));
+  await openDialog(quietPage);
+  await quietPage.getByRole('button', { name: 'Revoke' }).click();
+  await expect(
+    quietPage.getByText(
+      '1 person will lose access at once. 1 person will keep access, but can do less.',
+    ),
+  ).toBeVisible();
+  api.on('GET /api/boards/*/links', () => ({ body: { links: [], people: [], limits } }));
+  api.on('GET /api/boards/*/access', () => ({
+    body: accessList({ person: persons.aylin, right: 'view' }),
+  }));
+
+  await quietPage.getByRole('button', { name: 'Revoke link' }).click();
+
+  await expect(quietPage.getByRole('combobox', { name: 'Access for Aylin Torun' })).toHaveText(
+    'Can view',
+  );
 });
 
 test('ZUG-06 AK7: with a guest removed should warn and offer to replace the link', async ({
@@ -291,6 +351,24 @@ test('ZUG-12 AK2: with an account that came through a link should say so and off
   await expect(quietPage.getByRole('button', { name: 'Remove Aylin Torun' })).toHaveCount(0);
   await quietPage.getByRole('combobox', { name: 'Access for Aylin Torun' }).click();
   await expect(quietPage.getByRole('option', { name: 'No access' })).toBeVisible();
+});
+
+test('ZUG-12 AK1: with guests nobody can count should not claim that only the owner has access', async ({
+  quietPage,
+  api,
+}) => {
+  shareLinks(api);
+  api.on('GET /api/boards/*/access', () => ({
+    body: { memberDefault: null, memberCount: 0, entries: [] },
+  }));
+  api.on('GET /api/boards/*/links', () => problem(503, 'unavailable'));
+  await quietPage.goto('/');
+  const answered = quietPage.waitForResponse('**/api/boards/*/links');
+  await quietPage.getByRole('button', { name: 'Share Tool wall' }).click();
+  await answered;
+
+  await expect(quietPage.getByRole('list', { name: 'People with access' })).toBeVisible();
+  await expect(quietPage.getByText('Only you have access.')).toHaveCount(0);
 });
 
 test('with a server that offers no links should show the dialog without them', async ({

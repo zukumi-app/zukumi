@@ -12,7 +12,7 @@ import type { PageCore } from './core';
 /** Dialogs over the board. */
 const { core, board } = defineProps<{ core: PageCore; board: BoardDetails }>();
 const { id } = core.base;
-const { board: found, isSharing, areSettingsOpen } = core.opened;
+const { board: found, session, isSharing, areSettingsOpen } = core.opened;
 const { right } = core.access;
 const { boardView, roundPlaces } = core.view;
 const {
@@ -109,6 +109,7 @@ function showRanked(object: Id): void {
     v-if="isFileOpen && boardView"
     :board="board"
     :objects="() => boardView?.allObjects() ?? []"
+    :unreadable="session?.unreadable ?? 0"
     :may-edit="can(right, 'edit_objects')"
     :insert="boardView.insertFromFile"
     @close="isFileOpen = false"

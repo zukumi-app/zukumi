@@ -7,6 +7,10 @@ it.each([
   ['fr', ['one', 'many', 'other'], [0, 0, 2, 2]],
   ['pl', ['one', 'few', 'many', 'other'], [2, 0, 1, 2]],
   ['ja', ['other'], [0, 0, 0, 0]],
+  // Brazil counts nothing like one, Portugal does not.
+  ['pt', ['one', 'many', 'other'], [0, 0, 2, 2]],
+  ['pt-PT', ['one', 'many', 'other'], [2, 0, 2, 2]],
+  ['de-DE-x-by', ['one', 'other'], [1, 0, 1, 1]],
 ])(
   'SPR-01 AK3, AK5: with %s should choose among its own forms',
   (language, forms, [none, one, two, five]) => {

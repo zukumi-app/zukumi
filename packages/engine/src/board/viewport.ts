@@ -28,6 +28,7 @@ export class Viewport {
 
   /** The top left corner stays where it is, as in every other window. */
   resize(width: number, height: number): void {
+    this.camera.arrive();
     const { size: before, view } = this.camera;
     const size = { width: Math.max(1, width), height: Math.max(1, height) };
     this.camera.size = size;

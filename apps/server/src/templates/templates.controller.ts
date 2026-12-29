@@ -8,28 +8,32 @@ import {
   Param,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { idSchema, languageSchema, type Id, type Language } from '@zukumi/model';
 import {
-  templateKeySchema,
   templateSaveSchema,
   type InsertedTemplate,
   type OwnTemplate,
   type Page,
-  type TemplateKey,
-  type TemplateList,
   type TemplateSave,
 } from '@zukumi/model/service';
+import type { FastifyReply } from 'fastify';
+import { z } from 'zod';
+import { sendJson } from '../http/compression.ts';
 import { cursorSchema } from '../http/cursor.ts';
 import { ProblemException } from '../http/problem.ts';
 import { RequestLimits } from '../http/request-limits.ts';
 import { idPipe, SchemaPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
+import { isTemplateKey, type TemplateKey } from './catalogue.ts';
 import { OwnTemplates } from './own-templates.ts';
 import { Templates } from './templates.ts';
 import { Inject } from '../inject.ts';
+
+const templateKeySchema = z.string().refine(isTemplateKey);
 
 @Controller('api')
 @UseGuards(SessionGuard)
@@ -48,9 +52,31 @@ export class TemplatesController {
     this.limits = limits;
   }
 
+  @Get('template-offers')
+  async offers(
+    @Query('language', new SchemaPipe(languageSchema)) language: Language,
+    @Headers('accept-encoding') accepted: string | undefined,
+    @Res() reply: FastifyReply,
+  ): Promise<void> {
+    await sendJson(reply, this.templates.offersIn(language), accepted);
+  }
+
+  /** What a template puts on a board, for whoever wants to see it before. */
+  @Get('template-offers/:template')
+  async preview(
+    @Param('template', new SchemaPipe(templateKeySchema, 'not_found')) template: TemplateKey,
+    @Query('language', new SchemaPipe(languageSchema)) language: Language,
+    @Headers('accept-encoding') accepted: string | undefined,
+    @Res() reply: FastifyReply,
+  ): Promise<void> {
+    const objects = this.templates.objectsOf(language, template);
+    await sendJson(reply, JSON.stringify({ objects }), accepted);
+  }
+
+  /** Tabs that were open before an update only know templates that no longer exist. */
   @Get('templates')
-  list(@Query('language', new SchemaPipe(languageSchema)) language: Language): TemplateList {
-    return { templates: this.templates.list(language) };
+  list(): { templates: readonly never[] } {
+    return { templates: [] };
   }
 
   @Post('boards/:board/templates/:template')

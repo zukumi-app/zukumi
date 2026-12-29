@@ -27,8 +27,6 @@ export interface RoundTables {
     remaining_ms: number | null;
     /** When everybody sees the notes. Empty until they are revealed. */
     shown_at: Date | null;
-    /** When somebody has turned the mode off. It also ends by itself some time after the reveal. */
-    turned_off_at: Date | null;
     /** Until then, one instance tries to reveal the round. */
     claimed_until: Date | null;
     attempts: Generated<number>;

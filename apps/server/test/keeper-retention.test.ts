@@ -33,8 +33,7 @@ afterEach(async () => {
 
 async function waitingForLock(): Promise<number> {
   const { rows } = await sql`
-    select from pg_stat_activity
-    where datname = current_database() and wait_event_type = 'Lock'
+    select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'
   `.execute(owner);
   return rows.length;
 }
@@ -403,6 +402,7 @@ it('VWC-05 AK1: with a finished run should record numbers only', async () => {
         unused_boards: 0,
         objects: 0,
         sessions: 2,
+        sign_in_attempts: 0,
         share_links: 0,
         guest_sessions: 0,
         left_traces: 0,
@@ -419,6 +419,7 @@ it('VWC-05 AK1: with a finished run should record numbers only', async () => {
         invitation_counts: 0,
         admin_visits: 0,
         creation_keys: 0,
+        recovery_records: 0,
         unused_pictures: 0,
       },
     },
@@ -460,6 +461,7 @@ it('VWC-05 AK1: with a rule that fails should name it and apply the others', asy
     boards: 0,
     unused_boards: 0,
     objects: 0,
+    sign_in_attempts: 0,
     share_links: 0,
     left_traces: 0,
     entries: 0,
@@ -475,6 +477,7 @@ it('VWC-05 AK1: with a rule that fails should name it and apply the others', asy
     invitation_counts: 0,
     admin_visits: 0,
     creation_keys: 0,
+    recovery_records: 0,
     unused_pictures: 0,
   });
 });

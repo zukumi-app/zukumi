@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Patch, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Patch, Query, UseGuards } from '@nestjs/common';
 import {
   preferencesPatchSchema,
   type Me,
@@ -11,6 +11,7 @@ import { cursorSchema } from '../http/cursor.ts';
 import { ProblemException } from '../http/problem.ts';
 import { SchemaPipe } from '../http/schema.pipe.ts';
 import { Accounts } from './accounts.ts';
+import { FormerLanguage } from './former-language.ts';
 import { PreferencesStore } from './preferences.ts';
 import { CurrentSession, SessionGuard } from './session.guard.ts';
 import type { Session } from './sessions.ts';
@@ -21,24 +22,33 @@ import { Inject } from '../inject.ts';
 export class MeController {
   private readonly preferences: PreferencesStore;
   private readonly accounts: Accounts;
+  private readonly formerLanguage: FormerLanguage;
 
   constructor(
     @Inject(PreferencesStore) preferences: PreferencesStore,
     @Inject(Accounts) accounts: Accounts,
+    @Inject(FormerLanguage) formerLanguage: FormerLanguage,
   ) {
     this.preferences = preferences;
     this.accounts = accounts;
+    this.formerLanguage = formerLanguage;
   }
 
   @Get('me')
-  async me(@CurrentSession() session: Session): Promise<Me> {
+  async me(
+    @CurrentSession() session: Session,
+    @Headers('cookie') cookies: string | undefined,
+  ): Promise<Me> {
     const { person, role, board, expiresAt } = session;
-    const [preferences, organization] = await Promise.all([
+    // Before the preferences are read, so that the page never starts in another language.
+    if (session.awaitsLanguage) await this.formerLanguage.keep(session, cookies);
+    const [preferences, organization, picture] = await Promise.all([
       this.preferences.of(session),
       role === 'link_guest' ? null : this.accounts.organization(session.organization),
+      role === 'link_guest' ? null : this.accounts.pictureOf(person.id),
     ]);
     const sessionExpiresAt = expiresAt.toISOString();
-    return { person, role, board, sessionExpiresAt, organization, preferences };
+    return { person, picture, role, board, sessionExpiresAt, organization, preferences };
   }
 
   @Patch('me/preferences')

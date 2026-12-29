@@ -33,7 +33,7 @@ it('BRD-05 AK1: with a board moved to the trash should take it off every section
   await state.trash(tools);
 
   expect(routes.moveToTrash).toHaveBeenCalledExactlyOnceWith(tools.id);
-  expect(visitedIn(state)).toHaveLength(11);
+  expect(visitedIn(state)).toHaveLength(12);
   expect(chosenIn(state).boards).toEqual([garden]);
 });
 
@@ -56,6 +56,32 @@ it('BRD-04: with a favourite set while the list loads anew should still show it 
 
   expect(chosenIn(state).boards).toEqual([garden, { ...tools, isFavorite: true }]);
   expect(readyList(state).favorites.map(({ id }) => id)).toEqual(['garden', 'tools']);
+});
+
+it('BRD-04 AK3: with a star taken off and given again should show the board among the favourites', async () => {
+  let chosen = choice;
+  const state = await loaded(long, () => chosen);
+  await state.setFavorite(garden, false);
+  await state.setFavorite(garden, true);
+  const starred = { ...garden, isFavorite: true };
+  answer({ ...long, favorites: [starred] });
+
+  chosen = { ...choice, show: 'favorites' };
+  await state.loadChosen();
+
+  expect(chosenIn(state).boards).toEqual([starred]);
+});
+
+it('BRD-01: with a board renamed by somebody else afterwards should show the latest name', async () => {
+  const state = await loaded(long);
+  vi.mocked(routes.loadBoard).mockResolvedValue(boardDetailsOf());
+  await state.rename(tools, 'Tool wall');
+  const renamed = { ...tools, name: 'Workbench' };
+  answer({ ...long, chosen: { '': page([garden, renamed]) } });
+
+  await state.loadChosen();
+
+  expect(chosenIn(state).boards).toEqual([garden, renamed]);
 });
 
 it('BRD-05 AK1: with a board moved to the trash while another choice loads should not bring it back', async () => {

@@ -1,4 +1,5 @@
 import type { Id, SearchHit } from '@zukumi/model';
+import { fullSize } from '@zukumi/model/service';
 import { describe, expect, it } from 'vitest';
 import { Scene } from '../scene/scene.ts';
 import type { SceneObject } from '../scene/scene-object.ts';
@@ -10,7 +11,7 @@ scene.setTextTools({ measure: testMeasure, splitWord: () => [] });
 scene.load(
   new TestDocument(
     testObject('text', 'text', { x: 1000, sizing: 'fixed', width: 400 }, 'Holz und Leim und Lack'),
-    testObject('turned', 'shape', { width: 200, height: 101, rotation: 90 }, 'Holz'),
+    testObject('turned', 'shape', { width: 200, height: 100, rotation: 90 }, 'Holz'),
     testObject('full', 'note', { x: 2000 }, `${'Holz '.repeat(400)}Leim`),
     testObject('unseen', 'text', { x: 3000, sizing: 'fixed', width: 400 }, 'Leim'),
     testObject('stack', 'stack', { x: 4000 }),
@@ -128,7 +129,9 @@ describe('view of a hit', () => {
   it('SVE-01 AK2: with an object too small to see should come closer', () => {
     const found = { object: 'full', place: null };
 
-    expect(viewOfHit(found, entry('full'), scene, 0.05).fit).toMatchObject({ maxZoom: 1 });
+    expect(viewOfHit(found, entry('full'), scene, 0.05).fit).toMatchObject({
+      maxZoom: fullSize,
+    });
     expect(viewOfHit(found, entry('full'), scene, 0.5).fit).toBeNull();
   });
 });

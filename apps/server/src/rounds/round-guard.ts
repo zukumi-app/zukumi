@@ -3,10 +3,10 @@ import { personalPadRule, roundFrameRule, roundRule, sheetRule, type Id } from '
 import type { Clock } from '../clock.ts';
 import type { Database } from '../database/database.ts';
 import { Documents } from '../document/documents.ts';
-import type { BoardRules, TransactionGuard } from '../document/guards.ts';
+import type { BoardRules, Named, TransactionGuard } from '../document/guards.ts';
 import { CLOCK } from '../tokens.ts';
 import { workshopOf } from '../workshop/workshop-store.ts';
-import { areaOf, incognitoMode, phaseAt } from './round-store.ts';
+import { areaOf, incognitoMode, phaseAt, unnamedAmong, unnamedBy } from './round-store.ts';
 import { Inject } from '../inject.ts';
 
 /** Keeps open changes from getting in the way of a round, and from telling something about it. */
@@ -24,21 +24,24 @@ export class RoundGuard implements TransactionGuard, OnModuleInit {
     this.documents.guardWith(this);
   }
 
-  async load(board: Id, _actors: readonly Id[], transaction: Database): Promise<BoardRules> {
+  async load(board: Id, { rounds }: Named, transaction: Database): Promise<BoardRules> {
     const now = this.clock.now();
     const { round = null, begun = null } = (await incognitoMode(transaction, board, now)) ?? {};
     const phase = round === null ? null : phaseAt(round, now);
     // Without names in the round, the notes that come after it have none either.
-    const isUnnamed = begun !== null && begun.names !== 'shown';
+    const names = {
+      isUnnamed: unnamedBy({ begun }) !== null,
+      unnamedRounds: await unnamedAmong(transaction, board, rounds, now),
+    };
     const throughout = begun === null ? [sheetRule] : [sheetRule, personalPadRule];
-    if (round === null || phase === 'over') return { rulesFor: () => throughout, isUnnamed };
+    if (round === null || phase === 'over') return { rulesFor: () => throughout, ...names };
     const area = areaOf(round);
     const always = [...throughout, roundFrameRule(area)];
-    if (phase === 'announced') return { rulesFor: () => always, isUnnamed };
+    if (phase === 'announced') return { rulesFor: () => always, ...names };
     const { moderator_id: moderator } = await workshopOf(transaction, board);
     return {
       rulesFor: (actor) => [...always, roundRule(area, { mayPlaceOpenly: actor === moderator })],
-      isUnnamed,
+      ...names,
     };
   }
 }

@@ -22,13 +22,14 @@ const hasFailed = shallowRef(false);
 
 async function load(): Promise<void> {
   hasFailed.value = false;
-  const language = languages.find((offered) => offered === locale.value) ?? 'en';
-  try {
-    texts.value = await loadHelpTexts(language);
-  } catch {
-    // The file could not be fetched. The person sees that and can try again.
-    hasFailed.value = true;
-  }
+  const wanted = locale.value;
+  const language = languages.find((offered) => offered === wanted) ?? 'en';
+  // Without the file, the person sees that and can try again.
+  const loaded = await loadHelpTexts(language).catch(() => null);
+  // Another language has been chosen meanwhile.
+  if (wanted !== locale.value) return;
+  texts.value = loaded;
+  hasFailed.value = loaded === null;
 }
 
 /** Opens in a tab of its own, which does not know the person yet. */

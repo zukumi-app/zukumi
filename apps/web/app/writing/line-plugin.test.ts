@@ -40,6 +40,7 @@ function open({ composing = false } = {}) {
     get frame() {
       return current;
     },
+    isPlaced: true,
     setContent: vi.fn(() => current),
     onFrame: (listener: (next: TextFrame) => void) => {
       tell = listener;

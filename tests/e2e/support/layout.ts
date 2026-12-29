@@ -1,4 +1,5 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { leaveFirstNote, objectOn } from '../board-page.ts';
 
 export const sides = ['bottom', 'left', 'right', 'top'] as const;
 
@@ -32,6 +33,32 @@ export async function collisions(page: Page): Promise<string[]> {
 }
 
 export const tools = (page: Page): Locator => page.getByRole('toolbar', { name: 'Tools' });
+
+/** Runs the page from right to left with its English texts, also after it sets its direction again. */
+export async function turnAround(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    const turn = (): void => {
+      if (root.dir !== 'rtl') root.dir = 'rtl';
+    };
+    new MutationObserver(turn).observe(root, { attributeFilter: ['dir'] });
+    turn();
+  });
+}
+
+/** Fills an empty board with notes from a list. */
+export async function insertIdeas(page: Page, count: number): Promise<void> {
+  await leaveFirstNote(page);
+  await page.getByRole('button', { name: 'Insert a list' }).click();
+  const panel = page.getByRole('dialog', { name: 'Insert a list' });
+  await panel
+    .getByRole('textbox')
+    .fill(Array.from({ length: count }, (_, index) => `Idea ${String(index)}`).join('\n'));
+  await panel.getByRole('button', { name: 'Insert', exact: true }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(objectOn(page, /Idea/)).toHaveCount(count);
+  await page.keyboard.press('Escape');
+}
 
 type Side = (typeof sides)[number];
 

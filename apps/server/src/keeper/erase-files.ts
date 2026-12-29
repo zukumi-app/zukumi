@@ -3,7 +3,7 @@ import type { Database } from '../database/database.ts';
 import type { BoardFiles } from './board-files.ts';
 
 /** Tables whose rows have pictures of their own. A test finds those that are missing. */
-export const ownersOfFiles = ['board', 'template', 'team_logo'] as const;
+export const ownersOfFiles = ['board', 'template', 'team_logo', 'account_picture'] as const;
 
 /**
  * Deletes the pictures of something that no longer exists or was never finished. If it exists, they

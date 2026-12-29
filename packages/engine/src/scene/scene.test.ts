@@ -49,7 +49,7 @@ it('ZFL-11 AK3: with an object that is not on the board should tell its real siz
 
   const { width, height } = scene.sizeOf(testObject('card', 'card'));
 
-  expect(width).toBe(240);
+  expect(width).toBe(328);
   expect(height).toBeGreaterThan(0);
   expect(height).toBeLessThan(width);
   expect(idsOf(scene)).toEqual([]);
@@ -87,7 +87,9 @@ it('ZFL-04 AK4: with a point inside an empty shape should reach what lies within
 
 it('ZFL-06: with a turned object should find it where it lies now', () => {
   const scene = sceneOf(
-    new TestDocument(testObject('a', 'shape', { width: 200, height: 40, rotation: 90 })),
+    new TestDocument(
+      testObject('a', 'shape', { width: 200, height: 40, fontSize: 18, rotation: 90 }),
+    ),
   );
 
   // Its middle stays at 100, 20, and it reaches from -80 to 120 now.

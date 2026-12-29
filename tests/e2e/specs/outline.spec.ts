@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import {
+  inBoardMenu,
   clickObject,
   drawFrame,
   objectOn,
@@ -131,6 +132,28 @@ if (needsServer) {
     await expect(entry(other, 'Bread')).toHaveCount(0);
     await expect(list(page).locator('[data-entry]')).toHaveCount(2);
     await expect.poll(() => focused(page)).toMatch(/Soup of the day|Punch/);
+  });
+
+  test('BAR-02 AK1: with the key for deleting held down should delete one entry only', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Held'));
+    await writeNotes(page, 'Soup', 'Punch', 'Bread');
+    await openList(page);
+    const entries = list(page).locator('[data-entry]');
+    await expect(entries).toHaveCount(3);
+
+    await page.keyboard.down('Delete');
+    await expect(entries).toHaveCount(2);
+    await expect(entries.and(page.locator(':focus'))).toHaveCount(1);
+    // While a key is down, every further press counts as a repetition.
+    await page.keyboard.down('Delete');
+    await page.keyboard.up('Delete');
+
+    await page.keyboard.press('Delete');
+    await expect(entries).toHaveCount(1);
   });
 
   test('BAR-02 AK2: with the same entry pressed twice should select it and take it out again', async ({
@@ -336,7 +359,7 @@ if (needsServer) {
   }
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`BAR-08 AK1, BAR-02 AK3: with a phone in ${colorScheme} should offer the list in the toolbar without violation`, async ({
+    test(`BAR-08 AK1, BAR-02 AK3: with a phone in ${colorScheme} should offer the list in the menu of the board without violation`, async ({
       signIn,
       baseURL,
     }) => {
@@ -346,10 +369,7 @@ if (needsServer) {
       await page.emulateMedia({ colorScheme });
       await page.setViewportSize({ width: 390, height: 844 });
 
-      await page
-        .getByRole('toolbar', { name: 'Tools' })
-        .getByRole('button', { name: 'List' })
-        .click();
+      await (await inBoardMenu(page, 'Open as list')).click();
       await entry(page, 'Soup').click();
       await expect(actions(page, 'Note: Soup')).toBeVisible();
 

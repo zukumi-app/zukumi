@@ -18,11 +18,11 @@ export class WritingInvitation {
   lay(): void {
     const { desk, surroundings, invitation } = this.#context;
     if (desk === null) return;
-    const placed = this.#newNote(desk);
+    const placed = this.newNote(desk);
     if (placed === null) return;
     invitation.value = placed.id;
     // Whoever has already begun with something else keeps the focus.
-    if (this.#takesFocus()) {
+    if (this.takesFocus()) {
       this.#starts.begin({
         type: 'write',
         object: placed,
@@ -43,7 +43,7 @@ export class WritingInvitation {
     surroundings.earlyKeys.close();
   }
 
-  #newNote({ engine }: WritingBoard): ObjectOf<'note'> | null {
+  newNote({ engine }: WritingBoard): ObjectOf<'note'> | null {
     const { kind, props } = this.#context.surroundings.templates().note;
     const note = newObject(
       {
@@ -61,9 +61,12 @@ export class WritingInvitation {
     return { ...note, props: { ...note.props, ...place } };
   }
 
-  #takesFocus(): boolean {
+  /** Unless the person is about to do something else. */
+  takesFocus(): boolean {
     const { engineState } = this.#context.surroundings;
-    return engineState.value?.tool === 'select' && isFree(document.activeElement);
+    // Before the first picture nobody can have chosen a tool.
+    const tool = engineState.value?.tool ?? 'select';
+    return tool === 'select' && isFree(document.activeElement);
   }
 
   /** The first object is there, whoever has made it. The invitation does not come back. */

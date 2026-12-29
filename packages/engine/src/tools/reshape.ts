@@ -1,3 +1,4 @@
+import { later } from '../later/index.ts';
 import {
   resizedTo,
   snapAngle,
@@ -8,7 +9,7 @@ import {
   type TurnedRect,
 } from '@zukumi/model';
 import type { Size } from '../geometry.ts';
-import { placeOfHandle, type Reshaping } from '../kinds/reshaping.ts';
+import { placeOfHandle } from '../kinds/reshaping.ts';
 import { reconnect } from './connect.ts';
 import type { DraggedEdges, Guide } from '../snapping/snap.ts';
 import {
@@ -18,9 +19,9 @@ import {
   type FoundGrip,
   type Gesture,
   type Grip,
-  hasMoved,
   isLineGrip,
   type PointerInput,
+  type Reshapable,
   type Step,
   type ToolContext,
 } from './tool.ts';
@@ -38,21 +39,7 @@ export function reshape(
   if (grip === 'start' || grip === 'end' || grip === 'middle') {
     return continueWith(reconnect(press, { object, grip }, context));
   }
-  if (isLineGrip(grip)) {
-    if (press.clicks === 2 && grip.startsWith('size/')) {
-      return finish({ type: 'fit_line', object, grip });
-    }
-    const from = context.toBoard(press.at);
-    const show = (to: Point): Effect => ({ type: 'rearrange', object, grip, from, to });
-    // A hand is never quite still, and a click changes nothing.
-    let isDragged = false;
-    return continueWith(
-      following(press, 'scale', show, (input, current) => {
-        isDragged ||= hasMoved(press, input);
-        return isDragged ? current.toBoard(input.at) : from;
-      }),
-    );
-  }
+  if (isLineGrip(grip)) return later().rearrange(press, { object, grip }, context);
   const before = context.reshapingOf(object);
   if (before === null) return finish();
   const start = context.toBoard(press.at);
@@ -68,8 +55,9 @@ function resizing(
   press: PointerInput,
   start: Point,
   { object, handle }: { readonly object: Id; readonly handle: Handle },
-  { box, limits, heights }: Reshaping & { readonly box: TurnedRect },
+  { box, heights, ...reshaping }: Reshapable,
 ): Gesture {
+  const limits = isCorner(handle) ? reshaping.cornerLimits : reshaping.limits;
   const at = placeOfHandle(box, handle);
   // Hardly anyone hits the handle exactly.
   const grabbed = { x: start.x - at.x, y: start.y - at.y };
@@ -181,7 +169,7 @@ interface Reshaped {
   readonly guides: readonly Guide[];
 }
 
-function following<T>(
+export function following<T>(
   press: PointerInput,
   name: Gesture['name'],
   show: (reshaped: T) => Effect,

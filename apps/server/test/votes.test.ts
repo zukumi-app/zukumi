@@ -229,6 +229,26 @@ it('WRK-07 AK1: with a frame as the area should count votes for what is in it on
   expect(answers.map(({ status }) => status)).toEqual([200, 404]);
 });
 
+it('WRK-07 AK7: with a note moved out of the frame should take votes back one by one, but give no more', async () => {
+  const { board } = await boardWithNotes(0);
+  const [frame, moved] = [randomUUID(), randomUUID()];
+  const props = { ...kinds.frame.defaults(), x: 5_000, y: 0, order: 'V00000' };
+  await change(
+    board,
+    { op: 'create', object: frame, kind: 'frame', props },
+    newNote(moved, { x: 5_100, y: 100, parent: frame }),
+  );
+  const vote = await openVote(board, { frame, perObject: 3 });
+  await give(mira, { board, vote }, moved, 2);
+  await change(board, { op: 'set', object: moved, props: { x: 0, parent: null } });
+
+  const more = await give(mira, { board, vote }, moved, 3);
+  const fewer = await give(mira, { board, vote }, moved, 1);
+
+  expect([more.status, fewer.status]).toEqual([404, 200]);
+  expect((await ownVotes(mira, board, vote)).choices).toEqual([{ object: moved, votes: 1 }]);
+});
+
 it.each([
   ['may vote', true, 200],
   ['may not vote', false, 403],

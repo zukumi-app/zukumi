@@ -3,6 +3,7 @@ import {
   changeNotice,
   dismissNotice,
   dismissNotices,
+  dismissPassingNotices,
   dismissTopic,
   holdNotices,
   notices,
@@ -97,6 +98,16 @@ it('with one notice closed should keep the others', () => {
   dismissNotice(notices.value[0]?.id ?? 0);
 
   expect(texts()).toEqual(['Second']);
+});
+
+it('BAR-06 AK3: with the passing ones dismissed should keep what nobody finds anywhere else', () => {
+  showNotice({ text: 'Session ends', stays: true });
+  showNotice({ text: 'Deleted', action: undo });
+  showNotice({ text: 'Saved' });
+
+  dismissPassingNotices();
+
+  expect(texts()).toEqual(['Session ends']);
 });
 
 it('with the held notice closed should let the next one end by itself', () => {

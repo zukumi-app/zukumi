@@ -2,7 +2,7 @@
 import type { EngineState, ObjectTemplate, Tool, ToolKind } from '@zukumi/engine';
 import { isAvailable, type CommandContext } from '~/commands/command';
 import type { ConnectorProps, ShapeVariant, StickerName } from '@zukumi/model';
-import type { Level, Preferences, Template, ToolName } from '@zukumi/model/service';
+import type { Level, Preferences, ToolName } from '@zukumi/model/service';
 import { buildingBlocks, type BuildingBlock } from '~/insert/building-blocks';
 import type { InsertMenu } from '~/insert/use-inserting';
 import type { ToolbarSide } from '~/layout/slots';
@@ -36,8 +36,6 @@ const {
   menu,
   eraser,
   context,
-  useTemplate,
-  isOutlineOpen,
 } = defineProps<{
   state: EngineState;
   /** Tools of a higher level are left out. */
@@ -60,8 +58,6 @@ const {
   recentShapes: readonly ShapeVariant[];
   /** Decides which tools are there. */
   context: CommandContext;
-  useTemplate: (template: Template) => Promise<void>;
-  isOutlineOpen: boolean;
 }>();
 const emit = defineEmits<{
   choose: [tool: Tool, keep: boolean];
@@ -83,8 +79,6 @@ const emit = defineEmits<{
   sticker: [sticker: StickerName];
   undo: [];
   redo: [];
-  /** On a narrow page the header has no room for it. */
-  outline: [];
   help: [];
   cancel: [];
   /** The handle is being dragged. */
@@ -203,7 +197,6 @@ function chooseConnector(route: ConnectorProps['route'], event: MouseEvent): voi
         :eraser="eraser"
         :recent-shapes="recentShapes"
         :can-point="context.canPoint"
-        :use-template="useTemplate"
         :drag-out="dragOut"
         @choose-shape="emit('chooseShape', $event)"
         @place-shape="emit('placeShape', $event)"
@@ -291,14 +284,6 @@ function chooseConnector(route: ConnectorProps['route'], event: MouseEvent): voi
         word
       }}</span>
       <span class="divider shrink-0 bg-line" />
-      <BarButton
-        :label="text('outline.title')"
-        :aria-expanded="isOutlineOpen"
-        class="md:hidden"
-        @click="emit('outline')"
-      >
-        <AppIcon name="list" />
-      </BarButton>
       <template v-if="context.mayEdit">
         <BarButton :label="text('tools.undo')" :keys="keysOf('undo')" @click="emit('undo')">
           <AppIcon name="undo" />

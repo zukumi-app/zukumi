@@ -3,6 +3,7 @@ import { intersects, rectBetween } from '../geometry.ts';
 import { bent, elbowPoints, middleOf } from './route-elbow.ts';
 import { between, distanceBetween, moved, moveOut, towards } from './route-geometry.ts';
 import type { RouteInput } from './route-input.ts';
+import { seenFromStart, wayToBoard } from './route-place.ts';
 
 export { distanceToRoute, isSameLine, touches } from './route-lines.ts';
 
@@ -41,12 +42,14 @@ export function bendPoint(input: RouteInput): Point {
     // Halfway along a curve its control points count three times as much as its ends.
     return moved(between(between(start, end), between(first, second), 0.75), by);
   }
-  return moved(middleOf(elbowPoints(input).points).at, by);
+  return moved(moved(middleOf(elbowPoints(seenFromStart(input)).points).at, start), by);
 }
 
 function acrossMiddle(input: RouteInput): Point {
   if (input.route === 'elbow') {
-    return middleOf(elbowPoints(input).points).isLevel ? { x: 0, y: 1 } : { x: 1, y: 0 };
+    return middleOf(elbowPoints(seenFromStart(input)).points).isLevel
+      ? { x: 0, y: 1 }
+      : { x: 1, y: 0 };
   }
   const { start, end } = input;
   const length = distanceBetween(start, end);
@@ -82,8 +85,8 @@ function sideFacing(from: Point, to: Point): Side {
 }
 
 function elbowPath(input: RouteInput): PathCommand[] {
-  const { points, obstacles } = elbowPoints(input);
-  return roundedPath(bent(points, input.bend ?? 0), obstacles);
+  const { points, obstacles } = elbowPoints(seenFromStart(input));
+  return wayToBoard(roundedPath(bent(points, input.bend ?? 0), obstacles), input);
 }
 
 /** Corners stay sharp where a round one would cut into an obstacle. */

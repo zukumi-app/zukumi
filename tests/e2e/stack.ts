@@ -41,10 +41,12 @@ export function connectionsOpenedBy(instance: 1 | 2): number {
   const read = `fetch('http://127.0.0.1:3000/health/metrics').then((r) => r.text()).then(console.log)`;
   const container = `${project}-server-${String(instance)}`;
   const metrics = execFileSync('docker', ['exec', container, '/nodejs/bin/node', '--eval', read]);
-  const count = /^zukumi_connections_opened_total (\d+)$/m.exec(metrics.toString())?.[1];
-  if (count === undefined)
+  const name = 'zukumi_connections_opened_total';
+  const text = metrics.toString();
+  if (!text.includes(`# TYPE ${name} counter`))
     throw new Error(`Instance ${String(instance)} does not count connections`);
-  return Number(count);
+  // Without a line of its own until the first one.
+  return Number(new RegExp(`^${name} (\\d+)$`, 'm').exec(text)?.[1] ?? 0);
 }
 
 /** Starts what is missing and waits until it answers. Leaves everything else as it is. */

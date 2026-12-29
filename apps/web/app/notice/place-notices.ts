@@ -10,7 +10,8 @@ const distanceToEdge = 24;
 
 /**
  * Place of the notices on a board: above the toolbar in the middle, else at the side, else at the
- * upper edge. They never cover a bar, and the selection only if it leaves no room at all.
+ * upper edge. They cover the selection only if it leaves no room at all, and a bar only if they
+ * would not be in sight otherwise.
  */
 export function placeNotices(
   size: Size,
@@ -28,7 +29,12 @@ export function placeNotices(
     place.y >= 0 &&
     place.y + size.height <= canvas.height &&
     !selection.some((area) => touches({ ...place, ...size }, area));
-  return places.find(isFree) ?? places[0] ?? middle;
+  return places.find(isFree) ?? inSight(places[0] ?? middle, size, canvas);
+}
+
+/** If there are more than fit, the newest one at the lower end stays in sight. */
+function inSight({ x, y }: Point, size: Size, canvas: Size): Point {
+  return { x, y: Math.min(Math.max(gap, y), canvas.height - gap - size.height) };
 }
 
 /** The lowest place in a column that no bar needs. */

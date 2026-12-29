@@ -220,7 +220,26 @@ test('BRD-05 AK3: with a final deletion should name the board and ask first', as
   await expect(quietPage.getByText('Being deleted for good')).toBeVisible();
   expect(api.requests.find(({ path }) => path.endsWith('/erase'))?.body).toEqual({
     name: 'Tool wall',
+    trashedAt: trashed.trashedAt,
   });
+});
+
+test('BRD-05 AK3: with a board thrown away again since should delete nothing and ask anew', async ({
+  quietPage,
+  api,
+}) => {
+  const lists = [trashed, { ...trashed, name: 'Tool wall, continued' }];
+  api
+    .on('GET /api/trash', () => ({ body: { items: [lists.shift()], next: null } }))
+    .on('POST /api/boards/*/erase', () => problem(412, 'version_mismatch'));
+  await quietPage.goto('/trash');
+  await quietPage.getByRole('button', { name: 'Delete for good' }).click();
+
+  await quietPage.getByRole('button', { name: 'Delete board for good' }).click();
+
+  await expect(quietPage.getByRole('heading', { name: 'Tool wall, continued' })).toBeVisible();
+  await expect(quietPage.getByText('has changed the board in the meantime')).toBeVisible();
+  await expect(quietPage.getByRole('button', { name: 'Delete board for good' })).toHaveCount(0);
 });
 
 test('BRD-05 AK1: with a refused restore should keep the board in the trash', async ({

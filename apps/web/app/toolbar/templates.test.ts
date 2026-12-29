@@ -20,10 +20,10 @@ it('NOT-01 AK1, ZFL-10 AK6: with the last choices of the person should create ob
   expect(text.props).toMatchObject({ fontSize: 40, color: 'petrol', sizing: 'auto' });
 });
 
-it('with a diamond should take the usual size of a diamond', () => {
+it('with a diamond should be as large as every shape', () => {
   const template = templatesFrom(defaults).shape;
 
-  expect(template.props).toMatchObject({ variant: 'diamond', height: 140 });
+  expect(template.props).toMatchObject({ variant: 'diamond', width: 240, height: 160 });
   expect(
     kinds.shape.createSchema.safeParse({ ...template.props, x: 0, y: 0, order: 'V00000' }).success,
   ).toBe(true);

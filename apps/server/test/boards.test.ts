@@ -104,7 +104,7 @@ it.each([
   ['no name', { name: ' ', language: 'en' }],
   ['a name that is too long', { name: 'a'.repeat(121), language: 'en' }],
   ['a line break in the name', { name: 'a\nb', language: 'en' }],
-  ['an unknown language', { name: 'a', language: 'fr' }],
+  ['an unknown language', { name: 'a', language: 'nl' }],
   ['an unknown property', { name: 'a', language: 'en', owner: 'b' }],
 ])('with %s should not create a board', async (_case, body) => {
   const answer = await create(aylin, randomUUID(), body);

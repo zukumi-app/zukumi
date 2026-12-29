@@ -1,11 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Id } from '@zukumi/model';
-import { organizationSchema } from '@zukumi/model/service';
+import { currentOrganizationSchema, organizationSchema } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { demoId } from '../src/identity/demo-persons.ts';
-import { offerDeletion } from './support/account-deletion.ts';
 import { createLink, joinedGuest } from './support/guests.ts';
 import { byText } from './by-text.ts';
 import { LiveConnection } from './support/live.ts';
@@ -61,9 +60,6 @@ it.each([
 ])(
   'VWC-03 AK3: with an administrator should not let them %s',
   async (_case, method, path, body) => {
-    // Switched off, the deletion would be refused to everybody.
-    offerDeletion(true);
-
     const { status } = await jonas.request(method, path, { body });
 
     expect(status).toBe(403);
@@ -131,7 +127,7 @@ it('VWC-01 AK1: with every setting changed should record each with its old and n
       ['defaultLanguage', 'en', 'de'],
       ['allowedDomains', null, null],
       ['allowsGuests', true, false],
-      ['longestLinkDays', 90, 30],
+      ['longestLinkDays', 365, 30],
       ['highestLinkRight', 'edit', 'comment'],
       ['retention.trashDays', 30, 7],
       ['retention.deletedObjectDays', 30, 14],
@@ -142,6 +138,16 @@ it('VWC-01 AK1: with every setting changed should record each with its old and n
     ].toSorted(byText),
   );
   expect(new Set(events.map(({ actor }) => actor?.id))).toEqual(new Set([accountOf('mira')]));
+});
+
+it.each([
+  ['a tab that understands every validity of links', '?linkDays=365', 365],
+  ['a tab of 0.1, which refuses more than 90 days,', '', 90],
+  ['a tab that says something odd', '?linkDays=many', 90],
+])('ZUG-04: with %s should name what it understands', async (_case, query, expected) => {
+  const { body } = await mira.request('GET', `/api/organization${query}`);
+
+  expect(currentOrganizationSchema.parse(body).longestLinkDays).toBe(expected);
 });
 
 it('with settings somebody else has changed meanwhile should refuse the change', async () => {
@@ -155,7 +161,7 @@ it('with settings somebody else has changed meanwhile should refuse the change',
 });
 
 it('with the values that apply already should record nothing', async () => {
-  const { body } = await changeSettings(mira, { longestLinkDays: 90, allowedDomains: [] });
+  const { body } = await changeSettings(mira, { longestLinkDays: 365, allowedDomains: [] });
 
   expect(organizationSchema.parse(body).version).toBe(0);
   expect(await eventsOf('organization.changed')).toEqual([]);
@@ -230,7 +236,7 @@ it.each([
   ['a longer period for the trash', { retention: { trashDays: 31 } }],
   ['a longer period for deleted objects', { retention: { deletedObjectDays: 31 } }],
   ['a longer period for versions', { retention: { automaticVersionDays: 31 } }],
-  ['a longer life of links than allowed', { longestLinkDays: 91 }],
+  ['a longer life of links than allowed', { longestLinkDays: 366 }],
   ['a higher right for links than allowed', { highestLinkRight: 'full' }],
   ['more space than allowed', { quotas: { boardMegabytes: 501 } }],
   ['something that is no domain', { allowedDomains: ['*'] }],

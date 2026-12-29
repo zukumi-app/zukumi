@@ -4,6 +4,7 @@ import { createPool, connect, type Database } from './database/database.ts';
 import type { Migrations } from './database/migrations.ts';
 import { Readiness } from './health/readiness.ts';
 import { RequestLimits } from './http/request-limits.ts';
+import type { OidcSettings } from './identity/oidc-client.ts';
 import { Metrics } from './metrics/metrics.ts';
 import { StopPoints } from './stop-points.ts';
 import {
@@ -11,6 +12,7 @@ import {
   CLOCK,
   DATABASE,
   MIGRATIONS,
+  OIDC,
   PUBLIC_ORIGIN,
   REQUESTS_PER_MINUTE,
   SETTINGS_KEY,
@@ -30,6 +32,8 @@ export interface CoreOptions {
   readonly migrations: Migrations;
   /** Place at which a test ends the process. */
   readonly stopAt?: string | null;
+  /** The provider everybody signs in with. Without one, people pick a demo person. */
+  readonly oidc?: OidcSettings | null;
 }
 
 /** What every module needs. Closes the database when all others are done. */
@@ -55,6 +59,7 @@ export class CoreModule implements OnApplicationShutdown {
       valueFor(CLOCK, options.clock),
       valueFor(BUS_URL, options.busUrl),
       valueFor(PUBLIC_ORIGIN, options.publicOrigin),
+      valueFor(OIDC, options.oidc ?? null),
       valueFor(REQUESTS_PER_MINUTE, options.requestsPerMinute),
       valueFor(SETTINGS_KEY, options.settingsKey),
       { provide: Metrics, useValue: metrics },

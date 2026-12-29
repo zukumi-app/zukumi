@@ -89,6 +89,30 @@ it.each([
   expect(open().canGetVotes(id)).toBe(expected);
 });
 
+it('WRK-07 AK7: with own votes for a note moved out of the frame should let them be taken back one by one', async () => {
+  vote.value = { ...openVote(5 * minute), frame: 'frame', perObject: 3 };
+  own.value = votes([{ object: 'outside', votes: 2 }], 1);
+  select('outside');
+  const ballot = open();
+
+  await ballot.give(-1);
+
+  expect(give).toHaveBeenCalledExactlyOnceWith('outside', -1);
+  expect(ballot.canGetVotes('outside')).toBe(true);
+  expect(ballot.bounds.value).toEqual(bounds);
+  expect(ballot.refusals()).toEqual({ give: 'object_full', take: null });
+});
+
+it('WRK-07 AK7: with own votes for a note moved out of the frame should give it no more', async () => {
+  vote.value = { ...openVote(5 * minute), frame: 'frame', perObject: 3 };
+  own.value = votes([{ object: 'outside', votes: 2 }], 1);
+
+  await open().give(1, 'outside');
+
+  expect(give).not.toHaveBeenCalled();
+  expect(announcement.value).toContain('vote.refused.object_full');
+});
+
 it('WRK-07 AK9: with somebody who does not take part should let nothing get votes', () => {
   own.value = null;
 

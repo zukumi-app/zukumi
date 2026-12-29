@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { demoId } from '../src/identity/demo-persons.ts';
-import { confirmedOrder, offerDeletion, orderDeletion } from './support/account-deletion.ts';
+import { confirmedOrder, orderDeletion } from './support/account-deletion.ts';
 import { createLink } from './support/guests.ts';
 import { accountOf } from './support/server.ts';
 import {
@@ -24,7 +24,6 @@ prepareTests();
 // Deletion
 
 it('VWC-04 AK3: with an ordered deletion should block at once and name the time', async () => {
-  offerDeletion(true);
   const orderedAt = Date.now();
 
   const { status, body } = await orderDeletion(mira, accountOf('aylin'));
@@ -39,7 +38,6 @@ it('VWC-04 AK3: with an ordered deletion should block at once and name the time'
 });
 
 it('with a deletion ordered twice should keep the first time', async () => {
-  offerDeletion(true);
   const first = await orderDeletion(mira, accountOf('aylin'));
   server.advanceTime(hour);
 
@@ -50,7 +48,6 @@ it('with a deletion ordered twice should keep the first time', async () => {
 });
 
 it('VWC-04 AK3: with a deletion taken back in time should keep the account blocked', async () => {
-  offerDeletion(true);
   await orderDeletion(mira, accountOf('aylin'));
 
   const { status } = await mira.request('DELETE', pathOf('aylin', '/deletion'));
@@ -60,7 +57,6 @@ it('VWC-04 AK3: with a deletion taken back in time should keep the account block
 });
 
 it('VWC-04 AK3: with the time reached but the account still there should take the deletion back', async () => {
-  offerDeletion(true);
   await orderDeletion(mira, accountOf('aylin'));
   server.advanceTime(24 * hour);
   const later = await server.signIn('mira');
@@ -76,7 +72,6 @@ it('VWC-04 AK3: with the time reached but the account still there should take th
 });
 
 it('VWC-03 AK3: with two last owners deleting each other at the same time should keep one', async () => {
-  offerDeletion(true);
   await changeRole(mira, 'jonas', 'owner');
 
   const [ofJonas, ofMira] = [
@@ -97,7 +92,6 @@ it('VWC-03 AK3: with two last owners deleting each other at the same time should
 });
 
 it('VWC-04 AK4: with boards others use should delete them only if exactly their number is confirmed', async () => {
-  offerDeletion(true);
   const [shared, forGuests] = [await aylin.createBoard(), await aylin.createBoard()];
   await aylin.createBoard('Only mine');
   await aylin.share(shared, accountOf('emil'), 'view');
@@ -120,7 +114,6 @@ it('VWC-04 AK4: with boards others use should delete them only if exactly their 
 });
 
 it('VWC-04 AK4: with a board shared after the confirmation should ask again', async () => {
-  offerDeletion(true);
   const board = await aylin.createBoard();
   const body = await confirmedOrder(mira, accountOf('aylin'));
   await aylin.share(board, accountOf('emil'), 'edit');
@@ -128,34 +121,6 @@ it('VWC-04 AK4: with a board shared after the confirmation should ask again', as
   const answer = await mira.request('POST', pathOf('aylin', '/deletion'), { body });
 
   expect(answer).toMatchObject({ status: 409, body: { code: 'belongings_changed' } });
-});
-
-it('VWC-04 AK3: with nothing that deletes accounts should refuse the order and leave the account', async () => {
-  offerDeletion(false);
-
-  const { status } = await orderDeletion(mira, accountOf('aylin'));
-
-  expect(status).toBe(403);
-  expect(await rowOf('aylin')).toMatchObject({ state: 'active', deletionAt: null });
-  expect(await eventsOf('account.deletion_ordered')).toEqual([]);
-});
-
-it('VWC-04 AK3: with an open order from before should take it back even after its time', async () => {
-  offerDeletion(true);
-  await orderDeletion(mira, accountOf('aylin'));
-  offerDeletion(false);
-  server.advanceTime(48 * hour);
-  const later = await server.signIn('mira');
-
-  const { status } = await later.request('DELETE', pathOf('aylin', '/deletion'));
-
-  const row = await server.database
-    .selectFrom('account')
-    .select(['deletion_at', 'blocked_at'])
-    .where('id', '=', accountOf('aylin'))
-    .executeTakeFirstOrThrow();
-  expect(status).toBe(204);
-  expect(row).toEqual({ deletion_at: null, blocked_at: expect.any(Date) as unknown });
 });
 
 // Handing over

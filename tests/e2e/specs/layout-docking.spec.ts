@@ -13,9 +13,38 @@ import {
 import { ownPreferences } from '../preferences.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
-import { sides, collisions, tools, opposite, boxOf, sideOf, edgeOf } from '../support/layout.ts';
+import {
+  sides,
+  collisions,
+  tools,
+  opposite,
+  boxOf,
+  sideOf,
+  edgeOf,
+  turnAround,
+} from '../support/layout.ts';
 
 if (needsServer) {
+  test('SPR-06 AK3: with a script from right to left should move along the toolbar the way the arrows point', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Layout'));
+    await leaveFirstNote(page);
+    await turnAround(page);
+    const note = tools(page).getByRole('button', { name: 'Note' });
+    const text = tools(page).getByRole('button', { name: 'Text', exact: true });
+    await note.focus();
+
+    await page.keyboard.press('ArrowLeft');
+    await expect(text).toBeFocused();
+    expect((await boxOf(text)).x).toBeLessThan((await boxOf(note)).x);
+
+    await page.keyboard.press('ArrowRight');
+    await expect(note).toBeFocused();
+  });
+
   test('PER-02 AK1: with the handle dragged to each edge should dock the toolbar there', async ({
     signIn,
     baseURL,
@@ -144,6 +173,24 @@ if (needsServer) {
       await page.keyboard.type('Dropped');
       await page.keyboard.press('Escape');
       await expectAt(objectOn(page, 'Note, Straw: Dropped'), 600, 330);
+    });
+
+    test(`SPR-06 AK3: with a script from right to left and the toolbar ${toolbarSide} should keep it at that side of the screen`, async ({
+      signIn,
+      baseURL,
+    }) => {
+      const mira = await signIn('mira');
+      const page = await mira.newPage();
+      await ownPreferences(page, { toolbarSide, level: 'advanced' });
+      await showBoard(page, await createBoard(mira, baseURL, 'Layout'));
+      const before = await boxOf(tools(page));
+
+      await turnAround(page);
+
+      await expect(tools(page)).toHaveCSS('direction', 'rtl');
+      const after = await boxOf(tools(page));
+      expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1);
+      await expect.poll(() => collisions(page)).toEqual([]);
     });
 
     test(`PER-02 AK2: with the toolbar ${toolbarSide}, map, panel and a selected note should cover nothing`, async ({

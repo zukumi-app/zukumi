@@ -43,6 +43,7 @@ export const recorded: Readonly<Record<string, RecordedAction | readonly Recorde
   'POST /api/boards/:board/links': 'link.created',
   // The former one and the one that takes its place.
   'POST /api/boards/:board/links/:link/replace': ['link.created', 'link.replaced'],
+  'PUT /api/boards/:board/links/:link': 'link.changed',
   'DELETE /api/boards/:board/links/:link': 'link.revoked',
   'PUT /api/boards/:board/place': 'board.place_changed',
   'DELETE /api/boards/:board/versions/:version': 'board.version_deleted',
@@ -132,7 +133,6 @@ export const notRecorded: Readonly<Record<string, readonly string[]>> = {
     'DELETE /api/boards/:board/rounds/:round/done',
     'POST /api/boards/:board/rounds/:round/reveal',
     'POST /api/boards/:board/rounds/:round/continue',
-    'POST /api/boards/:board/rounds/:round/off',
     'POST /api/boards/:board/votes',
     'POST /api/boards/:board/votes/:vote/close',
     'PUT /api/boards/:board/votes/:vote/choices/:object',

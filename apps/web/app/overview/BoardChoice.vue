@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { BoardFilter } from '@zukumi/model/service';
-import { boardOrders, type BoardChoice, type BoardLayout } from './choice';
+import { boardLayouts, boardOrders, type BoardChoice, type BoardLayout } from './choice';
 
 /** Which boards of a long list are shown, in which order and how. */
 const { choice, filters, layout } = defineProps<{
@@ -14,7 +14,6 @@ const emit = defineEmits<{
 }>();
 const text = useText();
 
-const layouts = ['list', 'tiles'] as const;
 const filterItems = computed(() =>
   filters.map((value) => ({ value, label: text(`overview.showing.${value}`) })),
 );
@@ -29,7 +28,7 @@ const orderItems = computed(() =>
       <USelect
         :model-value="choice.show"
         :items="filterItems"
-        class="w-40"
+        class="min-w-40"
         @update:model-value="emit('choose', { show: $event })"
       />
     </UFormField>
@@ -37,13 +36,13 @@ const orderItems = computed(() =>
       <USelect
         :model-value="choice.sort"
         :items="orderItems"
-        class="w-40"
+        class="min-w-40"
         @update:model-value="emit('choose', { sort: $event })"
       />
     </UFormField>
     <div role="group" :aria-label="text('overview.layout')" class="flex gap-1">
       <UButton
-        v-for="name in layouts"
+        v-for="name in boardLayouts"
         :key="name"
         color="neutral"
         variant="ghost"

@@ -12,6 +12,7 @@ import type {
   Right,
   ServerMessage,
   TextChange,
+  Unreadable,
   WritingPhase,
 } from '@zukumi/model';
 import type * as textFormat from '@zukumi/model/text';
@@ -35,7 +36,7 @@ export interface SessionPorts {
   /** Apart from the queue, so that nothing hidden is ever sent as an ordinary change. */
   readonly hiddenStorage: HiddenStorage;
   readonly openSocket: OpenSocket;
-  readonly loadDocument: () => Promise<BoardDocument>;
+  readonly loadDocument: () => Promise<BoardDocument & Unreadable>;
   /** What only a round needs. The first picture does without it. */
   readonly loadHiding: () => Promise<Pick<typeof hiding, 'HiddenWriting'>>;
   /** Only after a second failure. The board goes on working meanwhile, but without a connection. */
@@ -54,6 +55,8 @@ export interface SessionState {
   readonly status: SaveStatus;
   /** Objects with changes the server has not confirmed. */
   readonly waitingObjects: number;
+  /** Objects of the board that are missing here, because they are not valid. */
+  readonly unreadable: number;
   readonly right: Right;
   readonly people: readonly PresentPerson[];
   readonly keptTexts: readonly StoredText[];
@@ -92,8 +95,8 @@ export type WorkshopMessage =
 export type TalkMessage = Extract<ServerMessage, { type: 'threads' | 'notified' }>;
 
 export interface SessionEvents {
-  /** The whole document is new. */
-  readonly loaded: (view: DocumentView) => void;
+  /** The whole board, with the objects that are different from before. */
+  readonly loaded: (view: DocumentView, changed: ReadonlySet<Id>) => void;
   readonly changed: (ids: ReadonlySet<Id>) => void;
   /** Undo would now take back something else than before. */
   readonly stepped: () => void;

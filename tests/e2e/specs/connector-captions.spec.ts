@@ -3,6 +3,7 @@ import {
   inBoardMenu,
   objectOn,
   openWithUsualTools,
+  showUnitsAsPixels,
   writeNotes,
   writingField,
 } from '../board-page.ts';
@@ -19,7 +20,10 @@ const connector = (page: Page, texts: string): Locator => objectOn(page, `Connec
 
 async function placeEllipse(page: Page, x: number, text: string): Promise<void> {
   await page.keyboard.press('o');
-  await page.mouse.click(x, LEVEL);
+  await page.mouse.move(x - 90, LEVEL - 60);
+  await page.mouse.down();
+  await page.mouse.move(x + 90, LEVEL + 60, { steps: 4 });
+  await page.mouse.up();
   await expect(writingField(page)).toBeFocused();
   await page.keyboard.type(text);
   await page.keyboard.press('Escape');
@@ -29,6 +33,7 @@ async function placeEllipse(page: Page, x: number, text: string): Promise<void> 
 /** Two ellipses on one level, 180 wide, with a selected connector from 290 to 750 between them. */
 async function connectEllipses(page: Page): Promise<void> {
   await writeNotes(page, 'One');
+  await showUnitsAsPixels(page);
   await placeEllipse(page, 200, 'First');
   await placeEllipse(page, 840, 'Second');
   await page.keyboard.press('l');
@@ -290,10 +295,10 @@ test('OBJ-04 AK21: with the direction and size chosen should change all texts of
     page.getByRole('dialog').getByRole('button', { name, exact: true });
   await expect(choice('Level')).toHaveAttribute('aria-pressed', 'true');
   await choice('Along the line').click();
-  await choice('24').click();
+  await choice('32').click();
 
   await expect(choice('Along the line')).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(() => textsOn(page, board)).toMatchObject({ direction: 'along', fontSize: 24 });
+  await expect.poll(() => textsOn(page, board)).toMatchObject({ direction: 'along', fontSize: 32 });
 });
 
 test('OBJ-04 AK21: with a text on a narrow page should fit all of the bar', async ({
@@ -385,7 +390,7 @@ test('OBJ-04 AK22, SVE-03 AK2: with an earlier version should show and bring bac
   await expect(connector(page, 'Yes, No')).toBeVisible();
   await (await inBoardMenu(page, 'Versions', { within: 'Versions and history' })).click();
   const list = page.getByRole('complementary', { name: 'Versions' });
-  await list.getByRole('textbox', { name: 'Name for the board as it is now' }).fill('Both');
+  await list.getByRole('textbox', { name: 'Name of the version' }).fill('Both');
   await list.getByRole('button', { name: 'Save version' }).click();
   await expect(page.getByText('Version “Both” saved.')).toBeVisible();
   await page.mouse.click(520, LEVEL);

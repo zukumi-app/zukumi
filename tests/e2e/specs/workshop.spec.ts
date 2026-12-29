@@ -89,7 +89,7 @@ if (needsServer) {
     const mira = await signIn('mira');
     const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Brief'));
     await menuButton(page).click();
-    await page.getByRole('textbox', { name: 'Brief' }).fill('Collect ideas for the yard');
+    await page.getByRole('textbox', { name: 'Instructions' }).fill('Collect ideas for the yard');
 
     await page.getByRole('button', { name: 'Save', exact: true }).click();
 
@@ -102,7 +102,7 @@ if (needsServer) {
   }) => {
     const mira = await signIn('mira');
     const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Half a brief'));
-    const brief = page.getByRole('textbox', { name: 'Brief' });
+    const brief = page.getByRole('textbox', { name: 'Instructions' });
     await menuButton(page).click();
     await brief.fill('Collect ideas');
     await page.keyboard.press('Escape');
@@ -122,7 +122,7 @@ if (needsServer) {
     const board = await createBoard(mira, baseURL, 'Typed back');
     await patch(mira, baseURL, board, { brief: 'Collect ideas' });
     const page = await openBoardPage(mira, board);
-    const brief = page.getByRole('textbox', { name: 'Brief' });
+    const brief = page.getByRole('textbox', { name: 'Instructions' });
     await menuButton(page).click();
     await brief.pressSequentially('!');
     await brief.press('Backspace');
@@ -145,7 +145,7 @@ if (needsServer) {
       if (route.request().method() === 'PATCH') await isAllowed;
       await route.continue();
     });
-    const brief = page.getByRole('textbox', { name: 'Brief' });
+    const brief = page.getByRole('textbox', { name: 'Instructions' });
     await menuButton(page).click();
     await brief.fill('Collect ideas');
     await page.getByRole('button', { name: 'Save', exact: true }).click();

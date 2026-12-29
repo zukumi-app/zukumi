@@ -56,8 +56,8 @@ describe('drawing', () => {
   it('OBJ-05: with a title should place it above the frame', () => {
     const [title] = titlesOf(draw(frame(), 'Rückblick'));
 
-    // One line of 21 and a gap of 8.
-    expect(title).toMatchObject({ x: 0, y: -29, color: 'ink-soft' });
+    // One line of 34 and a gap of 8.
+    expect(title).toMatchObject({ x: 0, y: -42, color: 'ink-soft' });
   });
 
   it('ZFL-03 AK2: with the board far away should draw the title larger, right above the frame', () => {
@@ -73,19 +73,28 @@ describe('drawing', () => {
 
     // Its lower edge keeps its distance in relation to its size.
     const lowerEdge = (place.y + (place.height ?? 0)) * place.scale;
-    expect(place.scale).toBe(4);
-    expect(lowerEdge).toBe(-32);
+    expect(place.scale * 26).toBe(4 * 16);
+    expect(lowerEdge).toBeCloseTo(-8 * place.scale);
     expect(extent?.y).toBe(place.y * place.scale);
     expect(place.width * place.scale).toBeLessThanOrEqual(object.props.width);
   });
 
   it('OBJ-05: with a title longer than the frame should show one line and three dots', () => {
-    const [first, more, ...others] = titlesOf(draw(frame({ width: 116 }), 'Plan fürs Frühjahr'));
+    const [first, more, ...others] = titlesOf(draw(frame({ width: 189 }), 'Plan fürs Frühjahr'));
 
     // Up to 12 letters fit beside the dots.
     expect(first?.text.layout.lines).toMatchObject([{ start: 0, end: 9 }]);
-    expect(more).toMatchObject({ x: 72, text: { paragraphs: ['…'] } });
+    expect(more).toMatchObject({ x: 117, text: { paragraphs: ['…'] } });
     expect(others).toEqual([]);
+  });
+
+  it('OBJ-05: with a long title from right to left should put the dots right beside its line', () => {
+    const narrow = frame({ width: 189, density: 'compact' });
+    const [first, more] = titlesOf(draw(narrow, 'תוכנית לאביב הקרוב והבא'));
+
+    // The box of the title is 16 narrower than the frame, and the dots are 16 wide.
+    const start = 173 - (first?.text.layout.lines[0]?.width ?? 0) - 16;
+    expect(more).toMatchObject({ x: start, text: { paragraphs: ['…'], boxWidth: 16 } });
   });
 
   it('OBJ-05: without a title should draw the frame only', () => {

@@ -1,9 +1,10 @@
-import { boardDocumentSchema, languages, plainText } from '@zukumi/model';
+import { boardDocumentSchema, plainText } from '@zukumi/model';
 import { boardPageSchema } from '@zukumi/model/service';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { createClock } from '../src/clock.ts';
 import { demoAreas } from '../src/demo/demo-areas.ts';
+import { demoLanguages } from '../src/demo/demo-board.ts';
 import { createDemoAreas, createDemoContent, createTestPeople } from '../src/demo/demo-content.ts';
 import { demoId } from '../src/identity/demo-persons.ts';
 import { Client } from './support/client.ts';
@@ -74,7 +75,7 @@ it('BRD-07 AK1: with the boards of the local stack should open each of them, and
   const created = await createDemoAreas(server.database, createClock());
   const again = await createDemoAreas(server.database, createClock());
 
-  expect([created, again]).toEqual([languages.length * demoAreas.length, 0]);
+  expect([created, again]).toEqual([demoLanguages.length * demoAreas.length, 0]);
   const kinds = await Promise.all(
     demoAreas.map(async (area) => {
       const board = demoId(`board/de/${area}`);

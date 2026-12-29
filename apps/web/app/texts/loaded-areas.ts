@@ -24,7 +24,12 @@ export class LoadedAreas {
 
   /** Call before showing the language, otherwise texts would be missing for a moment. */
   async prepare(language: string): Promise<void> {
-    await Promise.all([...this.#needed].map((area) => this.#load(language, area)));
+    let loaded = 0;
+    // While these load, the page may come to need others.
+    while (loaded < this.#needed.size) {
+      loaded = this.#needed.size;
+      await Promise.all([...this.#needed].map((area) => this.#load(language, area)));
+    }
   }
 
   #load(language: string, area: LaterArea): Promise<void> {

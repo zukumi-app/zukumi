@@ -1,9 +1,19 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { objectOn } from '../board-page.ts';
 import { expectAccessible, overflow } from '../fixtures.ts';
 import { test } from '../real-server.ts';
 import { bar, insert, open } from '../support/contents.ts';
 import { boxOf } from '../support/layout.ts';
+
+/** Goes to a row of the selected table with the bar, which says how it begins. */
+async function expectRow(page: Page, number: number, text: string): Promise<void> {
+  await bar(page).getByRole('button', { name: 'Choose a row' }).click();
+  for (let at = 1; at < number; at += 1) {
+    await bar(page).getByRole('button', { name: 'Row below', exact: true }).click();
+    await expect(bar(page).getByRole('status')).toContainText(`Row ${String(at + 1)} of `);
+  }
+  await expect(bar(page).getByRole('status')).toContainText(text);
+}
 
 test('OBJ-12 AK1: with a sticker searched for should put it on the board', async ({
   signIn,
@@ -103,8 +113,7 @@ test('OBJ-08 AK2: with Tab should go through the cells and add a row behind the 
   }
   await page.keyboard.press('Escape');
 
-  await bar(page).getByRole('button', { name: 'Rows' }).click();
-  await expect(page.getByRole('group', { name: '4. Cell 10' })).toBeVisible();
+  await expectRow(page, 4, 'Cell 10');
 });
 
 test('OBJ-08 AK4: with a click below the table should start writing in the first cell of the last row', async ({
@@ -122,11 +131,10 @@ test('OBJ-08 AK4: with a click below the table should start writing in the first
   await expect(field).toBeFocused();
   await page.keyboard.type('Last');
   await page.keyboard.press('Escape');
-  await bar(page).getByRole('button', { name: 'Rows' }).click();
-  await expect(page.getByRole('group', { name: '4. Last' })).toBeVisible();
+  await expectRow(page, 4, 'Last');
 });
 
-test('OBJ-08 AK1: with the list of rows should order and delete them without dragging', async ({
+test('OBJ-08 AK1: with a row chosen in the bar should order and delete them without dragging', async ({
   signIn,
   baseURL,
 }) => {
@@ -137,20 +145,20 @@ test('OBJ-08 AK1: with the list of rows should order and delete them without dra
   await page.keyboard.press('ArrowDown');
   await page.keyboard.type('Second');
   await page.keyboard.press('Escape');
-  await bar(page).getByRole('button', { name: 'Rows' }).click();
+  const place = bar(page).getByRole('status');
+  await bar(page).getByRole('button', { name: 'Choose a row' }).click();
+  await expect(place).toContainText('Row 1 of 3 First');
   await expectAccessible(page, true);
 
-  await page
-    .getByRole('group', { name: '1. First' })
-    .getByRole('button', { name: 'Move down' })
-    .click();
-  await expect(page.getByRole('group', { name: '2. First' })).toBeVisible();
-  await page
-    .getByRole('group', { name: '1. Second' })
-    .getByRole('button', { name: 'Delete row' })
-    .click();
+  await bar(page).getByRole('button', { name: 'Height and place' }).click();
+  await page.getByRole('button', { name: 'Move down' }).click();
+  await expect(place).toContainText('Row 2 of 3 First');
+  await page.keyboard.press('Escape');
+  await bar(page).getByRole('button', { name: 'Row above', exact: true }).click();
+  await expect(place).toContainText('Row 1 of 3 Second');
+  await bar(page).getByRole('button', { name: 'Delete row' }).click();
 
-  await expect(page.getByRole('group', { name: '1. First' })).toBeVisible();
+  await expect(place).toContainText('Row 1 of 2 First');
 });
 
 test('OBJ-09 AK1: with a card written should mark it as done from the bar', async ({

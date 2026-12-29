@@ -4,8 +4,9 @@ import {
   accountPageSchema,
   auditPageSchema,
   belongingsSchema,
+  currentOrganizationSchema,
+  longestLinkDays,
   orderedDeletionSchema,
-  organizationSchema,
   organizationUsageSchema,
   type AccountRow,
   type AuditEvent,
@@ -23,10 +24,12 @@ import { command, request, requestFile } from '../api/request';
 import { collect, withCursor } from '../api/routes';
 
 const base = '/api/organization';
+/** Tells the server that this tab understands every validity of links. */
+const withLinkDays = `${base}?linkDays=${String(longestLinkDays)}`;
 const pathOf = (account: Id) => `${base}/accounts/${account}`;
 
 export function loadOrganization(): Promise<Organization> {
-  return request(organizationSchema, base);
+  return request(currentOrganizationSchema, withLinkDays);
 }
 
 export function changeOrganization(
@@ -34,7 +37,7 @@ export function changeOrganization(
   version: number,
 ): Promise<Organization> {
   const headers = { 'if-match': `"${String(version)}"` };
-  return request(organizationSchema, base, { method: 'PATCH', body, headers });
+  return request(currentOrganizationSchema, withLinkDays, { method: 'PATCH', body, headers });
 }
 
 /** Accounts that would keep their access with this list, but get nothing new. */

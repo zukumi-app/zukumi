@@ -1,6 +1,7 @@
 import type { PointerRoot } from './pointer-events.ts';
 import {
   captionsOf,
+  propsOf,
   type BoardObject,
   type ConnectorEnd,
   type DocumentView,
@@ -12,6 +13,7 @@ import {
   type Rect,
 } from '@zukumi/model';
 import type {
+  LineName,
   EngineOptions,
   EngineSettings,
   Intent,
@@ -25,11 +27,12 @@ import type { Scene } from '../scene/scene.ts';
 import type { SceneObject } from '../scene/scene-object.ts';
 import type { Guide } from '../snapping/snap.ts';
 import { GestureRunner } from '../tools/gesture-runner.ts';
-import type { ConnectorEndGrip, PointerInput, Scalable } from '../tools/tool.ts';
+import type { ConnectorEndGrip, LineGrip, PointerInput, Scalable } from '../tools/tool.ts';
 import type { ChosenCaption } from './captions.ts';
 import type { ChosenEnd } from './connector-ends.ts';
 import type { Hand } from './hand.ts';
 import type { LaterPart } from './later-part.ts';
+import type { ChosenLine } from './chosen-lines.ts';
 import type { LaterWork } from './load-later-work.ts';
 import type { Previews } from './previews.ts';
 import { withHolders } from './saving.ts';
@@ -76,6 +79,8 @@ export class Acting {
   hovered: Id | null = null;
   /** CSS pixels, null if the pointer is somewhere else. */
   hoverPoint: Point | null = null;
+  /** The table at the pointer, whose rows and columns can be taken without selecting it. */
+  tableBelow: Id | null = null;
   /** On the board, while somebody draws a rectangle to select what is in it. */
   marquee: Rect | null = null;
   /** The object the pointer is at or close to, if connectors can begin there. */
@@ -84,8 +89,10 @@ export class Acting {
   approachedAt = 0;
   /** The end of a connector as a person leads it right now. */
   led: ConnectorEnd | null = null;
-  /** What of a connector the keyboard moves. */
-  chosenPart: ChosenEnd | ChosenCaption | null = null;
+  /** What of a connector or a table the keyboard moves. */
+  chosenPart: ChosenEnd | ChosenCaption | ChosenLine | null = null;
+  /** The line of a table that a press would drag, or that is being dragged. */
+  lineBelow: { readonly object: Id; readonly grip: LineGrip } | null = null;
   isSnappingOff = false;
   /** Lines that show why something has snapped. */
   guides: readonly Guide[] = [];
@@ -222,6 +229,27 @@ export class Acting {
     const { object, caption } = chosen;
     const isThere = captionsOf(connector).some(({ field }) => field === caption);
     return connector.id === object && isThere ? caption : null;
+  }
+
+  /** The row or column that the keyboard moves, as long as its table is selected alone. */
+  get chosenLine(): LineName | null {
+    const chosen = this.chosenPart;
+    const table = this.resizable?.object;
+    if (chosen === null || !('line' in chosen) || table?.kind !== 'table') return null;
+    const isThere = table.id === chosen.object && Boolean(propsOf(table)[chosen.line]);
+    return isThere ? chosen.line : null;
+  }
+
+  /** Whether keys mean only a part of the selected object. */
+  get hasChosenPart(): boolean {
+    return [this.chosenEnd, this.chosenCaption, this.chosenLine].some((part) => part !== null);
+  }
+
+  /** Whether somebody else has removed the part of the selected object that keys were to mean. */
+  get hasLostPart(): boolean {
+    const { chosenPart, resizable } = this;
+    if (chosenPart === null || this.hasChosenPart) return false;
+    return resizable?.object.id === chosenPart.object;
   }
 
   /** How far the hand has moved, as it is shown and saved. */

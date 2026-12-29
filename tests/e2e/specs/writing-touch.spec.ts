@@ -36,7 +36,7 @@ if (needsServer) {
       await page.mouse.click(150, 450);
       await expect(writingField(page)).toBeFocused();
 
-      for (let line = 1; line <= 16; line += 1) {
+      for (let line = 1; line <= 26; line += 1) {
         await page.keyboard.type(`Line ${String(line)}`);
         await page.keyboard.press('Enter');
       }

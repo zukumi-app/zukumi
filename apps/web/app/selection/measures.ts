@@ -38,9 +38,11 @@ export function measuresOf(
     return canBend(object) ? [{ name: 'bend', value: Math.round(object.props.bend) }] : [];
   }
   const { resizes, turnsAround } = kinds[object.kind].abilities;
+  // Another height gives a text larger or smaller letters.
+  const own = object.kind === 'text' ? sides.free : sides[resizes];
   const rotation = 'rotation' in object.props ? object.props.rotation : 0;
   return [
-    ...sides[resizes].map((name) => ({ name, value: Math.round(box[name]), min: 1 })),
+    ...own.map((name) => ({ name, value: Math.round(box[name]), min: 1 })),
     ...(isAnchored ? [] : (['x', 'y'] as const)).map((name) => ({
       name,
       value: Math.round(outer[name]),

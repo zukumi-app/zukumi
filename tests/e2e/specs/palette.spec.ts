@@ -326,7 +326,8 @@ if (needsServer) {
 
     // What another device knows: the account, but not how often something was used here.
     await page.evaluate(() => {
-      localStorage.removeItem('zukumi-more-used');
+      const counts = Object.keys(localStorage).filter((key) => key.startsWith('zukumi-more-used'));
+      for (const key of counts) localStorage.removeItem(key);
     });
     await page.reload();
     await clickObject(page, 'Note, Straw: One');

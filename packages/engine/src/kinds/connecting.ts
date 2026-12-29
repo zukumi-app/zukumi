@@ -7,7 +7,7 @@ import {
   type Side,
   type TurnedRect,
 } from '@zukumi/model';
-import { type Matrix, transformed } from '../geometry.ts';
+import { clamp, type Matrix, transformed } from '../geometry.ts';
 
 export const SIDES: readonly [Side, ...Side[]] = ['top', 'right', 'bottom', 'left'];
 
@@ -41,11 +41,14 @@ export function outlineOf(object: BoardObject): ShapeVariant {
   return object.kind === 'shape' ? object.props.variant : 'rectangle';
 }
 
-/** Where a connector touches the middle of a side, as shares of width and height. */
+/**
+ * Where a connector touches the middle of a side, as shares of width and height. Without the limits,
+ * rounding could place it a hair outside, which the server would refuse.
+ */
 export function anchorOf({ object, box }: Placed, side: Side): Point {
   const { width, height } = box;
   const { x, y } = connectionPoints(outlineOf(object), width, height)[side];
-  return { x: x / width, y: y / height };
+  return { x: clamp(x / width, 0, 1), y: clamp(y / height, 0, 1) };
 }
 
 /** The same place on the board. */

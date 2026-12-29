@@ -16,9 +16,13 @@ export const host = accountOf('mira');
 const guest = randomUUID();
 /** Columns that never contain the id of an account. */
 const columnsWithoutAccount = [
+  'account_picture.id',
+  'account_picture.sha256',
   'guest.id',
   'guest.sealed',
   'preference.sealed',
+  'provider_grant.sealed_token',
+  'provider_grant.session_hash',
   'session.guest_id',
   'session.token_hash',
 ];
@@ -65,8 +69,16 @@ async function fillAccount(): Promise<void> {
     where id = ${person}
   `.execute(owner);
   await sql`
+    insert into account_picture (id, account_id, type, bytes, sha256)
+    values (gen_random_uuid(), ${person}, 'image/webp', 1, '\\x04')
+  `.execute(owner);
+  await sql`
     insert into session (token_hash, account_id, created_at, expires_at)
     values ('\\x01', ${person}, now(), now() + interval '1 day')
+  `.execute(owner);
+  await sql`
+    insert into provider_grant (session_hash, sealed_token, next_check_at)
+    values ('\\x01', '\\x03', now())
   `.execute(owner);
   await sql`
     insert into preference (account_id, data, updated_at) values (${person}, '{}', now())

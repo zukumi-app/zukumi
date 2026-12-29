@@ -184,7 +184,7 @@ test('OBJ-13 AK3: with a lane deleted should leave its note where it is', async 
 });
 
 /** Lanes of their first size, in the units of the board. */
-const START = { lane: 200, length: 960 };
+const START = { lane: 200, length: 1100 };
 
 /**
  * Drags from one point of the lanes to another, both in units of the board from their upper left
@@ -226,7 +226,7 @@ test('OBJ-13 AK1, AK2: with the end of a lane dragged should make it larger, mov
   await dragLanes(page, { x: 12, y: 100 }, { x: 12, y: 230 });
   const before = await settledCenterOf(note(page));
 
-  const scale = await dragLanes(page, { x: 90, y: START.lane }, { x: 90, y: START.lane + 60 });
+  const scale = await dragLanes(page, { x: 110, y: START.lane }, { x: 110, y: START.lane + 60 });
   await expectAt(note(page), before.x, before.y + 60 * scale);
   await page.getByRole('button', { name: 'Undo' }).click();
 

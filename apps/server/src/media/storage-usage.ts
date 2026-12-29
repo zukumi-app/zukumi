@@ -56,6 +56,9 @@ export class StorageUsage {
             union all
             select bytes from team_logo join team on team.id = team_id
             where team.organization_id = organization.id
+            union all
+            select bytes from account_picture join account on account.id = account_id
+            where account.organization_id = organization.id
           ) as stored
         )`.as('used'),
         'organization.organization_megabytes as limit',

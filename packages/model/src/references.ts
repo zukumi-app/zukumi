@@ -24,6 +24,43 @@ export function targetsOf(object: BoardObject): Map<string, Id | null> {
 }
 
 /**
+ * The same items, each object after what it refers to. Whatever comes alone lets go of everything that
+ * is not there. Of objects that refer to each other, one has to be the first.
+ */
+export function targetsFirst<Item>(
+  items: readonly Item[],
+  objectOf: (item: Item) => BoardObject | undefined,
+): Item[] {
+  const waiting = new Map<Id, [Item, BoardObject]>();
+  for (const item of items) {
+    const object = objectOf(item);
+    if (object !== undefined) waiting.set(object.id, [item, object]);
+  }
+  const ordered = new Set<Item>();
+  const takeOne = (ids: Iterable<Id | null>): [Item, BoardObject][] => {
+    const id = [...ids].find((each) => each !== null && waiting.has(each)) ?? '';
+    const found = waiting.get(id);
+    waiting.delete(id);
+    return found === undefined ? [] : [found];
+  };
+  for (const item of items) {
+    const object = objectOf(item);
+    if (object === undefined) ordered.add(item);
+    // A chain can be as long as the board is large, too long for a function that calls itself.
+    const path = object === undefined ? [] : takeOne([object.id]);
+    for (let last = path.at(-1); last !== undefined; last = path.at(-1)) {
+      const next = takeOne(targetsOf(last[1]).values());
+      if (next.length > 0) path.push(...next);
+      else {
+        ordered.add(last[0]);
+        path.pop();
+      }
+    }
+  }
+  return [...ordered];
+}
+
+/**
  * Properties to set so that no reference names a missing object, `null` if there is none. Connectors
  * end where they touched the object last.
  */
@@ -71,7 +108,10 @@ export function keepReferred(
   }
 }
 
-/** Deletes objects after detaching everything that refers to them. */
+/**
+ * Deletes objects after detaching everything that refers to them. What is deleted goes before what it
+ * refers to, so that a large deletion in parts, and bringing it back in reverse, keeps the references.
+ */
 export function deleteOperations(
   ids: ReadonlySet<Id>,
   objects: DocumentView,
@@ -84,5 +124,6 @@ export function deleteOperations(
     const props = detachedReferences(object, (target) => !ids.has(target), get, height);
     return props === null ? [] : [{ op: 'set', object: id, props }];
   });
-  return [...detaching, ...[...ids].map((id): Operation => ({ op: 'delete', object: id }))];
+  const deleting = targetsFirst([...ids].reverse(), get).reverse();
+  return [...detaching, ...deleting.map((id): Operation => ({ op: 'delete', object: id }))];
 }

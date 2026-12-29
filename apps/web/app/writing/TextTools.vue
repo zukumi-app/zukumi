@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { inkColors, type InkColor } from '@zukumi/model';
+import { directionFor } from '~~/i18n/languages';
+import { useLaterParts } from '~/loading/use-later-parts';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 import ColorSwatches from '~/look/ColorSwatches.vue';
@@ -8,6 +10,7 @@ import ColorMark from '~/selection/ColorMark.vue';
 import { addressFrom, openAddress } from './address';
 import { switches, type List, type TextCommand, type TextLook } from './text-commands';
 import type { BarWish } from './text-field';
+import { textIcons } from './text-icons';
 import TextIcon from './TextIcon.vue';
 import { lookKeys, type LookKeyName } from './written-keys';
 
@@ -15,10 +18,18 @@ import { lookKeys, type LookKeyName } from './written-keys';
 const { look, isOnPaper } = defineProps<{ look: TextLook; isOnPaper: boolean }>();
 const emit = defineEmits<{ run: [command: TextCommand]; back: [] }>();
 const text = useText();
+const { locale } = useI18n();
 const { capOf } = useKeyNames();
 
 const lists = ['bullet', 'number', 'check'] as const satisfies readonly List[];
-const open = shallowRef<'color' | 'link' | 'list' | null>(null);
+const { rarePart } = useLaterParts();
+/** Whoever writes in one direction only never sees the choice, nor loads it. */
+const DirectionButton = rarePart(() => import('./DirectionButton.vue'));
+const DirectionChoices = rarePart(() => import('./DirectionChoices.vue'));
+const offersDirection = computed(
+  () => look.asksForDirection || directionFor(locale.value) === 'rtl',
+);
+const open = shallowRef<'color' | 'link' | 'list' | 'direction' | null>(null);
 const root = useTemplateRef<HTMLElement>('root');
 const address = shallowRef('');
 const isWrong = shallowRef(false);
@@ -26,7 +37,7 @@ const isWrong = shallowRef(false);
 const keysFor = (name: LookKeyName) => lookKeys[name].map(capOf);
 const tokenOf = (color: InkColor) => (isOnPaper ? paperInkToken(color) : inkToken(color));
 
-function toggle(panel: 'color' | 'list'): void {
+function toggle(panel: 'color' | 'list' | 'direction'): void {
   open.value = open.value === panel ? null : panel;
 }
 
@@ -73,7 +84,7 @@ defineExpose({ ask });
         :pressed="look.switches.includes(name)"
         @click="run({ type: name })"
       >
-        <TextIcon :name="name" />
+        <TextIcon :path="textIcons[name]" />
       </BarButton>
       <BarButton
         :label="text('text.color')"
@@ -99,6 +110,12 @@ defineExpose({ ask });
       >
         <AppIcon name="list" />
       </BarButton>
+      <DirectionButton
+        v-if="offersDirection"
+        :direction="look.direction"
+        :aria-expanded="open === 'direction'"
+        @click="toggle('direction')"
+      />
     </div>
 
     <div v-if="open === 'color'" class="flex items-center gap-1">
@@ -120,14 +137,14 @@ defineExpose({ ask });
         :pressed="look.list === list"
         @click="run({ type: 'list', list })"
       >
-        <TextIcon :name="list" />
+        <TextIcon :path="textIcons[list]" />
       </BarButton>
       <template v-if="look.list !== null">
         <BarButton :label="text('formatting.outdent')" @click="emit('run', { type: 'outdent' })">
-          <TextIcon name="outdent" />
+          <TextIcon :path="textIcons.outdent" />
         </BarButton>
         <BarButton :label="text('formatting.indent')" @click="emit('run', { type: 'indent' })">
-          <TextIcon name="indent" />
+          <TextIcon :path="textIcons.indent" />
         </BarButton>
       </template>
       <BarButton
@@ -139,6 +156,12 @@ defineExpose({ ask });
         <AppIcon name="check" />
       </BarButton>
     </div>
+
+    <DirectionChoices
+      v-else-if="open === 'direction'"
+      :chosen="look.direction"
+      @choose="run({ type: 'direction', direction: $event })"
+    />
 
     <form v-else-if="open === 'link'" class="flex flex-col gap-1.5" @submit.prevent="link">
       <div class="flex items-center gap-1.5">

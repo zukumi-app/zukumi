@@ -67,8 +67,8 @@ export class TrashController {
   async erase(
     @CurrentSession() { person }: Session,
     @Param('board', idPipe) board: Id,
-    @Body(new SchemaPipe(boardEraseSchema)) { name }: BoardErase,
+    @Body(new SchemaPipe(boardEraseSchema)) confirmed: BoardErase,
   ): Promise<void> {
-    await this.trash.erase(board, person.id, name);
+    await this.trash.erase(board, person.id, confirmed);
   }
 }

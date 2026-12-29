@@ -9,7 +9,7 @@ import type { Database, DatabaseTransaction } from '../database/database.ts';
 import { inNameOrder } from '../database/name-order.ts';
 import { recordEvent } from '../events/record-event.ts';
 import { ProblemException } from '../http/problem.ts';
-import { accountRef } from '../identity/people.ts';
+import { accountRef, shownPicture } from '../identity/people.ts';
 import type { Session } from '../identity/sessions.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { TeamChange, type Standing } from './team-change.ts';
@@ -40,7 +40,13 @@ export class TeamMembers {
     const rows = await this.database
       .selectFrom('team_member as member')
       .innerJoin('account', 'account.id', 'member.account_id')
-      .select(['account.id', 'account.display_name as name', 'account.color', 'member.role'])
+      .select([
+        'account.id',
+        'account.display_name as name',
+        'account.color',
+        shownPicture('account.id').as('picture'),
+        'member.role',
+      ])
       .where('member.team_id', '=', team)
       .orderBy(inNameOrder('account.display_name'))
       .orderBy('account.id')

@@ -100,8 +100,8 @@ it('OBJ-13 AK1: with rows turned into columns should keep every object in its la
   const operations = turnLanes(lanes, viewOf(holder, inSecond));
 
   expect(operations).toEqual([
-    { op: 'set', object: lanes.id, props: { direction: 'columns', length: 840 } },
-    // 120 behind the room for the title, which is only 60 high.
+    { op: 'set', object: lanes.id, props: { direction: 'columns', length: 980 } },
+    // 120 behind the room for the title, which is only 100 high.
     { op: 'set', object: inSecond.id, props: { x: 200, y: 180 } },
   ]);
 });

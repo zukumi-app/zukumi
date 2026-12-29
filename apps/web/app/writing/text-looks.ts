@@ -1,7 +1,8 @@
 import type { RichText } from '@zukumi/model';
 import { attributesOfMarks, attributesOfParagraph, type TextAttributes } from '@zukumi/model/text';
 
-/** Characters in a row that look the same. A line break carries the list of the line it begins. */
+/** Characters in a row that look the same. A line break carries the list and the direction of the
+ * line it begins. */
 export interface Run {
   readonly characters: string;
   readonly look: TextAttributes;
@@ -11,7 +12,7 @@ export interface Run {
 export type ChangedLook = { [Name in keyof TextAttributes]?: TextAttributes[Name] | null };
 
 export interface LookChange {
-  /** Place in the text. The break ahead of the first line, which only carries its list, is at -1. */
+  /** Place in the text. The break ahead of the first line, which only carries what belongs to it, is at -1. */
   readonly at: number;
   readonly length: number;
   readonly changed: ChangedLook;
@@ -19,8 +20,8 @@ export interface LookChange {
 
 /** All characters, beginning with the break ahead of the first line. */
 export function runsOf({ content }: RichText): Run[] {
-  return content.flatMap(({ attrs, content: nodes = [] }) => [
-    { characters: '\n', look: attributesOfParagraph(attrs) },
+  return content.flatMap(({ content: nodes = [], ...paragraph }) => [
+    { characters: '\n', look: attributesOfParagraph(paragraph) },
     ...nodes.map(({ text, marks }) => ({ characters: text, look: attributesOfMarks(marks) })),
   ]);
 }

@@ -299,6 +299,51 @@ test('SPR-02 AK2, AK3: with another language chosen should keep the name and joi
     .toEqual([{ token: 'secret-part', name: 'Pia Lindgren', language: 'de' }]);
 });
 
+test('SPR-02 AK1: with links of two organisations should open each in its language as long as none is chosen', async ({
+  quietPage,
+  api,
+  context,
+}) => {
+  invite(api, { defaultLanguage: 'de' });
+  await openLink(quietPage);
+  await expect(quietPage.getByLabel('Wie heißen Sie?')).toBeVisible();
+  expect(await context.cookies()).toEqual([]);
+
+  // Leaving while the page still loads files is an error in Firefox.
+  await quietPage.waitForLoadState('networkidle');
+
+  // A language that is only suggested must not stay for the next link.
+  invite(api, { defaultLanguage: 'en' });
+  await quietPage.goto('/privacy', { waitUntil: 'networkidle' });
+  await openLink(quietPage);
+
+  await expect(quietPage.getByLabel('What is your name?')).toBeVisible();
+  await expect(quietPage.locator('html')).toHaveAttribute('lang', 'en');
+});
+
+test('SPR-02 AK1, AK2: with English chosen for a German board should open the next link in English', async ({
+  quietPage,
+  api,
+}) => {
+  invite(api, { defaultLanguage: 'de' });
+  await openLink(quietPage);
+  await expect(quietPage.getByLabel('Wie heißen Sie?')).toBeVisible();
+  await selectOption(quietPage, 'Sprache', 'English');
+  await expect(quietPage.getByLabel('What is your name?')).toBeVisible();
+
+  // A new tab knows only what the device remembers.
+  await quietPage.evaluate(() => {
+    sessionStorage.clear();
+  });
+  // Leaving while the page still loads files is an error in Firefox.
+  await quietPage.waitForLoadState('networkidle');
+  await quietPage.goto('/privacy', { waitUntil: 'networkidle' });
+  await openLink(quietPage);
+
+  await expect(quietPage.getByLabel('What is your name?')).toBeVisible();
+  await expect(quietPage.locator('html')).toHaveAttribute('lang', 'en');
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`BAR-08 AK1: with a phone in ${colorScheme} should fit and have no violation`, async ({
     quietPage,

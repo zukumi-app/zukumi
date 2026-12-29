@@ -22,11 +22,14 @@ import { boardFileBlob, fileName } from './take-out';
 const {
   board,
   objects,
+  unreadable,
   mayEdit,
   insert: insertOnBoard,
 } = defineProps<{
   board: Pick<BoardDetails, 'id' | 'name' | 'language'>;
   objects: () => readonly BoardObject[];
+  /** Objects of the board that are missing here. */
+  unreadable: number;
   mayEdit: boolean;
   /** Settles once the objects are on the board. Until then it counts as not saved. */
   insert: (arranging: Promise<Arrange>) => Promise<void>;
@@ -77,7 +80,7 @@ async function attempt(action: () => Promise<void>): Promise<void> {
 function takeOut(): Promise<void> {
   return attempt(async () => {
     const load = (media: Id) => requestFile(picturePath(board.id, media), stop.signal);
-    const file = await boardFileBlob(board, objects(), load);
+    const file = await boardFileBlob(board, objects(), load, stop.signal);
     if (file === 'too_large') problem.value = text('boardFile.tooLargeToSave');
     else if (file === 'too_many_objects') problem.value = text('boardFile.tooManyToSave');
     else saveFile(file, fileName(board.name));
@@ -89,7 +92,7 @@ function choose({ target }: Event): void {
   const file = target.files?.[0];
   if (file === undefined) return;
   void attempt(async () => {
-    opened.value = await openBoardFile(file);
+    opened.value = await openBoardFile(file, stop.signal);
     // The same file can be chosen once more.
     target.value = '';
   });
@@ -127,6 +130,7 @@ async function arranged(chosen: FileContents): Promise<Arrange> {
       <section class="flex flex-col items-start gap-3">
         <h2 class="text-label">{{ text('boardFile.save') }}</h2>
         <p class="text-small text-ink-soft">{{ text('boardFile.saveHint') }}</p>
+        <p v-if="unreadable > 0">{{ text('boardFile.unreadable', { count: unreadable }) }}</p>
         <UButton
           color="neutral"
           variant="outline"
@@ -154,7 +158,9 @@ async function arranged(chosen: FileContents): Promise<Arrange> {
           role="status"
           class="flex w-full flex-col gap-2 rounded-md bg-sunken p-4"
         >
-          <p class="text-label break-words">{{ contents.name }}</p>
+          <p class="text-label break-words">
+            <bdi>{{ contents.name }}</bdi>
+          </p>
           <p>
             {{ text('boardFile.objects', { count: contents.objects.length }) }}
             <template v-if="pictures > 0">

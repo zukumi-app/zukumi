@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Role } from '@zukumi/model';
-import { accountDeletion, type AccountRow, type Belongings } from '@zukumi/model/service';
+import type { AccountRow, Belongings } from '@zukumi/model/service';
 import { saveFile } from '~/api/save-file';
 import { useChoices } from '~/api/use-choices';
 import DialogFrame from '~/look/DialogFrame.vue';
@@ -11,10 +11,11 @@ import PersonFigure from '~/people/PersonFigure.vue';
 import { usePersonName } from '~/people/use-person-name';
 import { rememberPerson } from '~/session/same-person';
 import { currentMe } from '~/session/session';
-import { lockedBecause, rolesToGive } from './access';
+import { lockedBecause } from './access';
 import AccountDeletion from './AccountDeletion.vue';
 import AccountState from './AccountState.vue';
 import BoardHandover from './BoardHandover.vue';
+import { rolesToGive } from './roles-to-give';
 import { loadBelongings, loadPersonalData, revokeLinks } from './routes';
 import type { AccountsState } from './use-accounts';
 import { useAdministrationProblem } from './use-administration-problem';
@@ -34,10 +35,12 @@ const lock = computed(() =>
     : lockedBecause({ id: me.value.person.id, role: me.value.role }, account),
 );
 const roleItems = computed(() =>
-  rolesToGive(me.value?.role ?? 'guest').map((value) => ({ value, label: text(`role.${value}`) })),
+  rolesToGive(me.value?.role ?? 'guest', account).map((value) => ({
+    value,
+    label: text(`role.${value}`),
+  })),
 );
 
-const blockButton = useTemplateRef<{ $el: HTMLElement }>('block');
 const isBusy = shallowRef(false);
 const { problem, tell } = useProblem(problemText);
 
@@ -87,10 +90,6 @@ function orderDeletion(boardsUsedByOthers: number): void {
 function takeDeletionBack(): void {
   void attempt(async () => {
     await accounts.cancelDeletion(account);
-    if (accountDeletion.isOffered) return;
-    // The button that had the focus is gone with its whole section.
-    await nextTick();
-    blockButton.value?.$el.focus();
   });
 }
 
@@ -141,7 +140,12 @@ void loadBoards();
   <DialogFrame :title="personName(account.person)" @close="emit('close')">
     <div class="flex flex-col gap-6">
       <div class="flex items-center gap-3">
-        <PersonFigure :id="account.person.id" :color="account.person.color" class="h-12" />
+        <PersonFigure
+          :id="account.person.id"
+          :color="account.person.color"
+          :picture="account.person.picture"
+          class="h-12"
+        />
         <div class="min-w-0">
           <p class="break-all">{{ account.email ?? text('administration.accounts.noEmail') }}</p>
           <p role="status"><AccountState :account="account" /></p>
@@ -152,7 +156,14 @@ void loadBoards();
       <p v-if="lock" class="text-ink-soft">{{ text(`administration.account.${lock}`) }}</p>
 
       <template v-else>
-        <UFormField :label="text('administration.account.role')">
+        <UFormField
+          :label="text('administration.account.role')"
+          v-bind="
+            account.hasProvidedAdmins
+              ? { description: text('administration.account.providedAdmins') }
+              : {}
+          "
+        >
           <template #hint>
             <SavingHint :is-saving="roles.waiting(account.person.id) !== undefined" />
           </template>
@@ -183,7 +194,6 @@ void loadBoards();
             class="my-2 w-full"
           />
           <UButton
-            ref="block"
             color="neutral"
             variant="outline"
             :label="
@@ -242,7 +252,7 @@ void loadBoards();
       </section>
 
       <AccountDeletion
-        v-if="lock === null && (accountDeletion.isOffered || account.deletionAt !== null)"
+        v-if="lock === null"
         :account="account"
         :belongings="belongings"
         :is-busy="isBusy"

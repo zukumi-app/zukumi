@@ -4,7 +4,6 @@ import { boardDetailsSchema, foundBoardSchema, type PlaceChange } from '@zukumi/
 import { expect } from 'vitest';
 import { z } from 'zod';
 import type { Database } from '../../src/database/database.ts';
-import { resetDeletionOffer } from './account-deletion.ts';
 import type { Answer, Client } from './client.ts';
 import { LiveConnection } from './live.ts';
 import { accountOf, startServer, type Person, type TestServer } from './server.ts';
@@ -247,6 +246,5 @@ export async function prepare(): Promise<void> {
 }
 
 export async function reset(): Promise<void> {
-  resetDeletionOffer();
   await server.close();
 }

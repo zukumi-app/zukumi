@@ -7,6 +7,7 @@ import {
   type Point,
   type PresentPerson,
   type Rect,
+  type TurnedRect,
 } from '@zukumi/model';
 import type { Theme } from '../contract.ts';
 import { CAPTION_GAP } from '../connectors/captions.ts';
@@ -40,7 +41,7 @@ const ROUND_GRIP_SIZE = 12;
 const BEND_GRIP_SIZE = 9;
 const LABEL_DISTANCE = 8;
 const SHARED_DISTANCE = 8;
-const CONNECTION_POINT_SIZE = 9;
+export const CONNECTION_POINT_SIZE = 9;
 const DOCK_SIZE = 13;
 const CHOSEN_GRIP_SIZE = 14;
 const GUIDE_WIDTH = 1;
@@ -49,6 +50,10 @@ const GUIDE_STOP = 4;
 const TURN_GRIP_DISTANCE = 16;
 /** On shorter sides the handles of the corners need all the room. */
 const SHORTEST_SIDE = 40;
+/** From the upper to the lower grips of a low text, so that the one in between can be hit too. */
+const LEAST_GRIP_SPAN = 34;
+/** The letters of a text reach its edges, so its grips lie on the line of the frame around it. */
+const TEXT_GRIP_DISTANCE = 6;
 
 export interface Marked {
   readonly selection: readonly SceneObject[];
@@ -325,6 +330,20 @@ function sharedFrame(rect: Rect, zoom: number): Mark {
   };
 }
 
+/** Clear of the letters. The corners of a single line lie further apart than it is high. */
+function besideText(box: TurnedRect, handle: Handle, zoom: number): Point {
+  const at = placeOfHandle(box, handle);
+  const aside = TEXT_GRIP_DISTANCE / zoom;
+  const above = Math.max(aside, (LEAST_GRIP_SPAN / zoom - box.height) / 2);
+  const vertical = handle.startsWith('top') ? -above : above;
+  const way = {
+    x: handle.includes('left') ? -aside : aside,
+    y: handle.includes('-') ? vertical : 0,
+  };
+  const by = turnPoint(way, { x: 0, y: 0 }, box.rotation);
+  return { x: at.x + by.x, y: at.y + by.y };
+}
+
 /** Where an object can be taken to change its size or angle. The zoom keeps distances on the screen. */
 export function gripsOf(
   entry: SceneObject,
@@ -340,19 +359,21 @@ export function gripsOf(
       { grip: 'middle', at: clearOfCaptions(captionsAt(entry, sizeOf), middle, zoom) },
     ];
   }
-  if (isLined(object)) return later().lineGrips.gripsOfLines(object, zoom, sizeOf);
+  const lines = isLined(object) ? later().lineGrips.gripsOfLines(object, zoom, sizeOf) : [];
   const handles = handlesOf(object);
   const hasCorners = handles.includes('top-left');
   const hasRoom = (handle: Handle): boolean => {
-    if (!hasCorners || handle.includes('-')) return true;
+    if (!hasCorners || handle.includes('-') || object.kind === 'text') return true;
     const side = handle === 'top' || handle === 'bottom' ? box.width : box.height;
     return side * zoom >= SHORTEST_SIDE;
   };
+  const placeOfGrip = (handle: Handle): Point =>
+    object.kind === 'text' ? besideText(box, handle, zoom) : placeOfHandle(box, handle);
   const places = handles
     .filter(hasRoom)
-    .map((handle) => ({ grip: handle, at: placeOfHandle(box, handle) }));
-  if (!canTurn(object)) return places;
-  const corner = placeOfHandle(box, 'bottom-left');
+    .map((handle) => ({ grip: handle, at: placeOfGrip(handle) }));
+  if (!canTurn(object)) return [...places, ...lines];
+  const corner = placeOfGrip('bottom-left');
   const distance = (TURN_GRIP_DISTANCE * Math.SQRT1_2) / zoom;
   const outside = turnPoint(
     { x: corner.x - distance, y: corner.y + distance },

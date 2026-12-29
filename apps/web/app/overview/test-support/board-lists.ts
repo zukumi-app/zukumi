@@ -61,7 +61,7 @@ export async function loaded(
 }
 
 export const long: Answers = {
-  visited: page([tools, ...boards(11)]),
+  visited: page([tools, ...boards(12)]),
   favorites: [garden],
   chosen: { '': page([garden, tools], 'second'), second: page([board('zoo')]) },
 };

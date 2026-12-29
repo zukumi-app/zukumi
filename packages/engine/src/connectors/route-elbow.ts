@@ -18,6 +18,8 @@ import { findWay } from './route-search.ts';
 
 const MOST_OBSTACLES = 24;
 const OBSTACLE_REACH = 90;
+/** Ends closer than this to one level are meant to lie on it. Saved places are rounded to 0.001. */
+const SAME_LEVEL = 0.002;
 
 /** One end of the connector, with the object it is at. */
 interface End {
@@ -32,7 +34,11 @@ export function elbowPoints(input: RouteInput): {
   readonly obstacles: readonly Rect[];
 } {
   const start: End = { point: input.start, side: input.startSide, rect: input.startRect ?? null };
-  const end: End = { point: input.end, side: input.endSide, rect: input.endRect ?? null };
+  const end: End = {
+    point: levelled(input.end, input.start),
+    side: input.endSide,
+    rect: input.endRect ?? null,
+  };
   const near = [...nearObstacles(input), ...avoidable(start, end), ...avoidable(end, start)];
   const journey: Journey = {
     from: leave(start, end, near),
@@ -44,11 +50,18 @@ export function elbowPoints(input: RouteInput): {
   const obstacles = near.filter(
     (rect) => !contains(rect, journey.from) && !contains(rect, journey.to),
   );
+  const ends = { start: start.point, end: end.point };
   const way =
-    findWay(gridAround(journey, input, obstacles), journey) ??
-    findWay(gridAround(journey, input, []), journey) ??
+    findWay(gridAround(journey, ends, obstacles), journey) ??
+    findWay(gridAround(journey, ends, []), journey) ??
     [];
   return { points: bendsOf([start.point, ...way, end.point]), obstacles };
+}
+
+/** Rounding may part two ends on one level by a hair, which would leave a bend too small to draw. */
+function levelled(point: Point, other: Point): Point {
+  const near = (own: number, its: number): number => (Math.abs(own - its) < SAME_LEVEL ? its : own);
+  return { x: near(point.x, other.x), y: near(point.y, other.y) };
 }
 
 /** What is connected with something within it cannot be avoided. */

@@ -14,6 +14,9 @@ import { createBoard, test } from '../real-server.ts';
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 const listPanel = (page: Page): Locator => page.getByRole('dialog', { name: 'Insert a list' });
+const templates = (page: Page): Locator => page.getByRole('dialog', { name: 'Templates' });
+const templateCard = (page: Page, name: string): Locator =>
+  templates(page).getByRole('listitem').getByRole('button', { name });
 const lines = (page: Page): Locator => page.getByRole('textbox', { name: 'One line per note' });
 
 /** Kept free between a new object and the window or a bar. */
@@ -148,25 +151,32 @@ test('ZFL-11 AK1: with another usual word should find the block and show only it
   await expect(found).toHaveText(['Note', 'Note pad']);
 });
 
-test('ZFL-11 AK1: with a template searched for in the list should put it on the board', async ({
+test('ZFL-11 AK1: with the list open should show tools only and lead to all templates with one entry', async ({
   signIn,
   baseURL,
 }) => {
   const mira = await signIn('mira');
   const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Prepared'));
   await writeNotes(page, 'One');
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/template-offers')) asked.push(request.url());
+  });
   await page.getByRole('button', { name: 'Insert more' }).click();
   const list = page.getByRole('group', { name: 'Insert more' });
-  await expect(list.getByRole('button', { name: 'Quarterly plan' })).toBeAttached();
-  await page.getByRole('searchbox', { name: 'Search' }).fill('quarter');
-  await expect(list.getByRole('listitem')).toHaveText(['Quarterly plan']);
+  await expect(list.getByRole('button', { name: 'Table', exact: true })).toBeVisible();
+  await expect(list.getByRole('button', { name: 'SWOT analysis' })).toHaveCount(0);
+  await list.getByRole('searchbox', { name: 'Search' }).fill('swot');
+  await expect(list.getByRole('status')).toHaveText('Nothing found for “swot”.');
+  await list.getByRole('searchbox', { name: 'Search' }).fill('template');
+  await expect(list.getByRole('listitem')).toHaveText(['Template']);
   await expectAccessible(page);
+  expect(asked).toEqual([]);
 
-  await list.getByRole('button', { name: 'Quarterly plan' }).click();
+  await page.keyboard.press('Enter');
 
   await expect(list).toHaveCount(0);
-  await expect(page.getByText('Quarterly plan is on the board.')).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(templateCard(page, 'SWOT analysis')).toBeVisible();
 });
 
 test('BAR-05 AK1: with nothing found to insert should say so in a place that screen readers already know', async ({
@@ -187,7 +197,7 @@ test('BAR-05 AK1: with nothing found to insert should say so in a place that scr
   await expect(list.locator('[data-known]')).toHaveText('Nothing found for “zeppelin”.');
 });
 
-test('ZFL-11 AK1: with a template on its way from a slow server should say so and offer no other meanwhile', async ({
+test('ZFL-11 AK1, BRD-06 AK1: with a template on its way from a slow server should say so and take no other meanwhile', async ({
   signIn,
   baseURL,
 }) => {
@@ -200,19 +210,18 @@ test('ZFL-11 AK1: with a template on its way from a slow server should say so an
     await route.continue();
   });
   await page.getByRole('button', { name: 'Insert more' }).click();
-  const list = page.getByRole('group', { name: 'Insert more' });
-  const chosen = list.getByRole('button', { name: 'Quarterly plan' });
+  await page.getByRole('button', { name: 'Template', exact: true }).click();
+  await templateCard(page, 'SWOT analysis').click();
+  const use = templates(page).getByRole('button', { name: 'Use template' });
 
-  await chosen.click();
+  await use.click();
 
-  await expect(list.getByRole('status')).toHaveText('Inserting “Quarterly plan” …');
-  await expect(chosen).toHaveAttribute('aria-busy', 'true');
-  await expect(list.getByRole('button', { name: 'Prepare a decision' })).toBeDisabled();
-  await expect(list.getByRole('button', { name: 'Table' })).toBeEnabled();
+  await expect(templates(page).getByText('Preparing “SWOT analysis” …')).toBeVisible();
+  await expect(use).toBeDisabled();
   await expectAccessible(page);
   allow(undefined);
-  await expect(list).toHaveCount(0);
-  await expect(page.getByText('Quarterly plan is on the board.')).toBeVisible();
+  await expect(templates(page)).toHaveCount(0);
+  await expect(page.getByText('“SWOT analysis” is now on the board.')).toBeVisible();
 });
 
 test('ZFL-11 AK1, PER-11 AK1: with a block searched for among the commands should insert it', async ({

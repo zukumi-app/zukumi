@@ -55,12 +55,13 @@ export class BoardSigns {
 
   setReducedMotion(reducedMotion: boolean): void {
     if (this.#decorations !== null) this.#decorations.pointers.reducedMotion = reducedMotion;
+    if (this.#trails !== null) this.#trails.reducedMotion = reducedMotion;
   }
 
   point(places: readonly Point[]): void {
     const color = this.#board.settings.laser ?? null;
     if (color === null) return;
-    for (const at of places) this.#trails?.draw(null, color, at, performance.now());
+    this.#trails?.drawAll(null, color, places, performance.now());
   }
 
   stopPointing(): void {
@@ -119,6 +120,7 @@ export class BoardSigns {
     loadTrails().then(
       ({ Trails: Shown }) => {
         this.#trails = new Shown(signOn(this.#board.overlay), this.#board.palette);
+        this.#trails.reducedMotion = this.#board.settings.reducedMotion;
         if (this.#decorations !== null) this.#decorations.pointers.trails = this.#trails;
         this.#board.request();
       },
@@ -129,7 +131,7 @@ export class BoardSigns {
     );
   }
 
-  /** Puts all signs in their places. Returns whether pointers are still gliding. */
+  /** Puts all signs in their places. Returns whether pointers or trails are still moving. */
   show(elapsed: number, now: number): boolean {
     const { viewport, scene, settings, interaction } = this.#board;
     const { pixels, camera } = viewport;
@@ -138,9 +140,9 @@ export class BoardSigns {
     const isGliding =
       this.#decorations?.pointers.advance(elapsed, now, toScreen, camera.size) ?? false;
     if (interaction.gesture !== 'laser') this.#trails?.end(null, now);
-    this.#trails?.show(now, toScreen);
+    const isRunningOut = this.#trails?.show(now, toScreen) ?? false;
     this.#waitForNextChange(now);
-    return isGliding;
+    return isGliding || isRunningOut;
   }
 
   #place(toScreen: (point: Point) => Point, isUncovered: (rect: Rect) => boolean): void {
@@ -164,7 +166,7 @@ export class BoardSigns {
     clearTimeout(this.#pointerTimer);
     const next = Math.min(
       this.#decorations?.pointers.nextChange(now) ?? Infinity,
-      this.#trails?.nextChange ?? Infinity,
+      this.#trails?.nextChange(now) ?? Infinity,
     );
     if (next === Infinity || next <= now) return;
     this.#pointerTimer = this.#board.window.setTimeout(this.#board.request, next - now + 1);

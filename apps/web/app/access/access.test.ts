@@ -4,6 +4,7 @@ import {
   isFinal,
   isFixed,
   listedEntries,
+  rightsToGive,
   withoutAccess,
   withoutEntry,
   withRight,
@@ -46,6 +47,13 @@ it('ZUG-12 AK2: with a guest from a link should leave them to the list of the li
   const guest = { ...person('5', 'Kim'), label: 'guest' } as const;
 
   expect(listedEntries([entry(guest, { source: 'link' })], undefined, 'en')).toEqual([]);
+});
+
+it('ZUG-12 AK3: with a right from a link should offer nothing that the link would raise again', () => {
+  expect(rightsToGive({ source: 'link', right: 'comment' })).toEqual([
+    ...['none', 'comment', 'edit', 'full'],
+  ]);
+  expect(rightsToGive({ source: 'board_entry', right: 'edit' })).toHaveLength(5);
 });
 
 it.each(['owner', 'administration', 'team_role'] as const)(

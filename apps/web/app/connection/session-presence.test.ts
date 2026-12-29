@@ -2,6 +2,7 @@ import { limits } from '@zukumi/model';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { OpenSocket, SocketEvents } from './live-connection';
 import { jonas, newId, openTab, pass, TestServer } from './test-support';
+import { createNote } from './test-support/session-steps';
 
 let server: TestServer;
 
@@ -56,6 +57,37 @@ it('ZUS-02 AK2: with everything selected should name only as many objects as the
   expect(presence?.selection).toEqual(objects.slice(0, limits.presenceObjects));
   expect(presence?.moving?.objects).toHaveLength(limits.presenceObjects);
   expect(first.session.state.connection.type).toBe('live');
+});
+
+it('WRK-04 AK15: with a note without a name still waiting should not name it to the others before it is there', async () => {
+  const first = await openTab(server);
+  const second = await openTab(server, { person: jonas, instance: 1 });
+  await pass();
+  const known = createNote(first.session);
+  await pass();
+  server.disconnect();
+  first.session.setIncognito({ unnamedBy: newId() });
+  const note = createNote(first.session);
+  first.session.setIncognito(null);
+  first.session.showPresence({
+    selection: [known, note],
+    writing: note,
+    moving: { objects: [note], dx: 1, dy: 0 },
+  });
+  await pass();
+  second.events.stateChanged.mockClear();
+
+  server.isReachable = true;
+  first.session.reconnect();
+  second.session.reconnect();
+  await pass();
+  first.session.showPresence({ pointer: { x: 1, y: 0 } });
+  await pass();
+
+  const told = second.events.stateChanged.mock.calls.flatMap(([{ people }]) => people);
+  expect(told.at(-1)?.presence.selection).toEqual([known]);
+  expect(JSON.stringify(told)).not.toContain(note);
+  expect(second.session.view.get(note)).toBeDefined();
 });
 
 it('with the server telling everyone about everyone should not show the own person', async () => {

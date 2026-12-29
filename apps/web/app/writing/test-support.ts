@@ -68,6 +68,7 @@ function writingOnCanvas(): WritingSession {
     get frame() {
       return frameNow();
     },
+    isPlaced: true,
     setContent: frameNow,
     onFrame: () => () => undefined,
     start: startWriting,

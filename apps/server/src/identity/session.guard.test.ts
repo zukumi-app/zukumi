@@ -15,18 +15,19 @@ const session: Session = {
   organization: '00000000-0000-4000-8000-000000000003',
   board: null,
   expiresAt: new Date(0),
+  awaitsLanguage: false,
 };
 
 /** Sends a request while Jonas is signed in. */
-function requestOf(method: string, headers: Record<string, string>) {
-  const take = vi.fn(() => true);
+function requestOf(method: string, headers: Record<string, string>, url?: string) {
+  const [take, takePicture] = [vi.fn(() => true), vi.fn(() => true)];
   const guard = new SessionGuard(
     { read: () => 'token' },
     { resolve: () => Promise.resolve(session) },
-    { perPerson: { take } },
+    { perPerson: { take }, peoplePicturesPerPerson: { take: takePicture } },
   );
-  const request = { method, headers, routeOptions: {} };
-  return { passed: guard.canActivate(new ExecutionContextHost([request])), take };
+  const request = { method, headers, routeOptions: { url } };
+  return { passed: guard.canActivate(new ExecutionContextHost([request])), take, takePicture };
 }
 
 it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
@@ -45,4 +46,24 @@ it.each([
   ['a reading request of somebody else', 'GET', { 'x-zukumi-person': mira }],
 ])('with %s should let it through', async (_case, method, headers) => {
   await expect(requestOf(method, headers).passed).resolves.toBe(true);
+});
+
+it('ZUG-01: with a picture of a person should count it apart from everything else', async () => {
+  const { passed, take, takePicture } = requestOf(
+    'GET',
+    {},
+    '/api/accounts/:account/picture/:picture',
+  );
+  await passed;
+
+  expect(takePicture).toHaveBeenCalledExactlyOnceWith(jonas);
+  expect(take).not.toHaveBeenCalled();
+});
+
+it('with any other request should count it for everything', async () => {
+  const { passed, take, takePicture } = requestOf('GET', {}, '/api/me');
+  await passed;
+
+  expect(take).toHaveBeenCalledExactlyOnceWith(jonas);
+  expect(takePicture).not.toHaveBeenCalled();
 });

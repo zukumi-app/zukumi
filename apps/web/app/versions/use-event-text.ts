@@ -24,7 +24,8 @@ export function useEventText(): (event: Pick<BoardEvent, 'happening' | 'person'>
       name === null ? text('events.versionKeptUnnamed') : text('events.versionKept', { name }),
     version_restored: ({ madeAt }) => text('events.versionRestored', { date: momentOf(madeAt) }),
     round_started: () => text('events.round'),
-    vote_started: ({ question }) => text('events.vote', { question }),
+    vote_started: ({ question }) =>
+      question === '' ? text('events.voteUnnamed') : text('events.vote', { question }),
     trashed: () => text('events.trashed'),
     taken_from_trash: () => text('events.untrashed'),
   };

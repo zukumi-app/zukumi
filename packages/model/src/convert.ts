@@ -1,6 +1,7 @@
 import type { Id, Point } from './base.ts';
 import { toCoordinate } from './kinds/definition.ts';
 import { card } from './kinds/card.ts';
+import { silentDensity } from './kinds/density.ts';
 import { hasProperty, type ObjectKind, type PropsByKind } from './kinds/index.ts';
 import { note, noteSizeNear } from './kinds/note.ts';
 import { withConversion } from './object-changes.ts';
@@ -37,8 +38,10 @@ export function convertObject(
   if (!isConvertible(kind)) return null;
   if (before === kind) return object;
   const { retained = {} } = object;
+  // Only cards have a due date. One that says nothing about its density is compact.
+  const silent = Object.hasOwn(retained, 'due') ? silentDensity : {};
   const known = Object.fromEntries(
-    Object.entries({ author: actor, ...retained, ...object.props }).filter(([name]) =>
+    Object.entries({ author: actor, ...silent, ...retained, ...object.props }).filter(([name]) =>
       hasProperty(kind, name),
     ),
   );

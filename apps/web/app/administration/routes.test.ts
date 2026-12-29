@@ -93,7 +93,9 @@ it('VWC-02 AK1: with settings changed should name the version they are based on'
 
   const answer = await changeOrganization({ name: 'Halle' }, 3);
 
-  expect(asked()).toMatchObject([{ method: 'PATCH', path: base, body: { name: 'Halle' } }]);
+  expect(asked()).toMatchObject([
+    { method: 'PATCH', path: `${base}?linkDays=365`, body: { name: 'Halle' } },
+  ]);
   expect(new Headers(asked()[0]?.headers).get('if-match')).toBe('"3"');
   expect(answer).toMatchObject({ name: 'Halle', version: 4 });
 });
@@ -103,7 +105,7 @@ it('VWC-02 AK1: with the settings opened should load them', async () => {
 
   const answer = await loadOrganization();
 
-  expect(asked()).toMatchObject([{ method: 'GET', path: base }]);
+  expect(asked()).toMatchObject([{ method: 'GET', path: `${base}?linkDays=365` }]);
   expect(answer).toEqual(organization);
 });
 

@@ -92,6 +92,8 @@ export interface Fit {
 }
 
 const LARGEST_MARGIN_SHARE = 1 / 8;
+/** Of the canvas. What is shown gets at least this much, even if bars then cover some of it. */
+export const LEAST_SHARE = 1 / 3;
 
 /** Shows the whole rectangle in the part of the canvas nothing covers. */
 export function fitted(rect: Rect, size: Size, covered: Insets, { margin, maxZoom }: Fit): View {
@@ -99,8 +101,12 @@ export function fitted(rect: Rect, size: Size, covered: Insets, { margin, maxZoo
   const marginY = Math.min(margin, size.height * LARGEST_MARGIN_SHARE);
   const left = Math.max(marginX, covered.left);
   const top = Math.max(marginY, covered.top);
-  const width = Math.max(1, size.width - left - Math.max(marginX, covered.right));
-  const height = Math.max(1, size.height - top - Math.max(marginY, covered.bottom));
+  const free = {
+    width: size.width - left - Math.max(marginX, covered.right),
+    height: size.height - top - Math.max(marginY, covered.bottom),
+  };
+  const width = Math.max(size.width * LEAST_SHARE, free.width);
+  const height = Math.max(size.height * LEAST_SHARE, free.height);
   const zoom = clamp(
     Math.min(width / Math.max(rect.width, 1), height / Math.max(rect.height, 1), maxZoom),
     zoomLimits.min,
@@ -110,8 +116,8 @@ export function fitted(rect: Rect, size: Size, covered: Insets, { margin, maxZoo
   return {
     zoom,
     center: {
-      x: middle.x - (left + width / 2 - size.width / 2) / zoom,
-      y: middle.y - (top + height / 2 - size.height / 2) / zoom,
+      x: middle.x - (left + free.width / 2 - size.width / 2) / zoom,
+      y: middle.y - (top + free.height / 2 - size.height / 2) / zoom,
     },
   };
 }

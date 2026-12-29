@@ -1,4 +1,4 @@
-import type { BoardObject, Id } from '@zukumi/model';
+import { tolerant, type BoardObject, type Id } from '@zukumi/model';
 import { boardPreviewSchema } from '@zukumi/model/service';
 import { requestTagged } from './tagged-request';
 import { knownPreviews } from './board-content';
@@ -9,7 +9,7 @@ export async function loadPreview(board: Id): Promise<BoardObject[]> {
   const previews = knownPreviews;
   const known = previews.get(board);
   const answer = await requestTagged(
-    boardPreviewSchema,
+    tolerant(boardPreviewSchema),
     `/api/boards/${board}/preview`,
     known?.tag,
   );

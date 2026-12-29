@@ -1,12 +1,15 @@
 import { expect, it } from 'vitest';
+import type { Id } from './base.ts';
 import type { DocumentView } from './client/index.ts';
 import { standaloneCopies } from './copies.ts';
 import type { ConnectorEnd } from './kinds/connector.ts';
+import { limits } from './limits.ts';
 import { withConversion } from './object-changes.ts';
 import type { BoardObject } from './objects.ts';
-import { deleteOperations } from './references.ts';
+import type { Operation } from './operations.ts';
+import { deleteOperations, targetsFirst } from './references.ts';
 import { acceptedBy } from './test-support/applying.ts';
-import { noteObject, objectOf, shapeObject, testId } from './test-support/factories.ts';
+import { boardState, noteObject, objectOf, shapeObject, testId } from './test-support/factories.ts';
 
 const [note, other, line, frame] = [testId(1), testId(2), testId(3), testId(4)];
 
@@ -59,6 +62,35 @@ it('OBJ-04 AK7: with the operations of the browser should leave nothing for the 
 
   const detached = entry.operations.filter(({ op }) => op === 'set');
   expect(detached).toHaveLength(operations.filter(({ op }) => op === 'set').length);
+});
+
+it('SVE-04 AK2: with objects deleted and brought back one by one should keep what they refer to', () => {
+  const connector = objectOf('connector', line, { start: to(note), end: to(null, 900) });
+  const objects = [objectOf('frame', frame), noteObject(note, { parent: frame }), connector];
+  const deleting = deleteOperations(new Set([frame, note, line]), view(...objects));
+  const deleted = new Map<Id, BoardObject>();
+  let state = boardState(objects);
+  const apply = (operation: Operation): void => {
+    const applied = acceptedBy([...state.objects.values()], [operation], { deleted });
+    for (const each of applied.deleted) deleted.set(each.id, each);
+    state = applied.state;
+  };
+
+  for (const operation of deleting) apply(operation);
+  for (const { object } of deleting.toReversed()) apply({ op: 'restore', object });
+
+  expect(state.objects.get(note)?.props.parent).toBe(frame);
+  expect(state.objects.get(line)?.props).toMatchObject({ start: { object: note } });
+});
+
+it('Q-05: with a chain as long as a board can hold should still order every object', () => {
+  const chain = Array.from({ length: limits.objectsPerBoard }, (_, index) =>
+    objectOf('mindmap_node', testId(index + 1), { parent: testId(index + 2) }),
+  );
+
+  const ordered = targetsFirst(chain, (object) => object);
+
+  expect(ordered.map(({ id }) => id)).toEqual(chain.map(({ id }) => id).toReversed());
 });
 
 it('ZFL-16 AK2: with copies for the clipboard should leave out author, former kind and what lies outside', () => {

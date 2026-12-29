@@ -1,4 +1,5 @@
 import { matchesChord, printingKey, savingKey } from '~/commands/key-chord';
+import { isCharacter } from '~/keyboard/early-keys';
 import { focusKind, isEmptyField, type Holder } from '~/keyboard/areas';
 import type { KeyMute } from '~/keyboard/key-mute';
 import { isMac } from '~/keyboard/platform';
@@ -69,10 +70,17 @@ interface PressSurroundings {
   readonly keyActions: BoardKeyActionsPart;
   readonly tellers: Pick<BoardCore['tellers'], 'text'>;
   readonly wishes: { readonly mute: Pick<KeyMute, 'swallows'> };
-  readonly writing: { readonly writing: Pick<BoardCore['writing']['writing'], 'isReady'> };
+  readonly writing: {
+    readonly writing: Pick<BoardCore['writing']['writing'], 'isReady' | 'regainFocus'>;
+  };
   readonly connecting: {
     readonly ballot: Pick<BoardCore['connecting']['ballot'], 'press'>;
   };
+}
+
+/** Whether a key writes something, also as part of an accent or with an input method. */
+function isWritten(event: KeyboardEvent): boolean {
+  return isCharacter(event, isMac) || event.key === 'Dead' || event.key === 'Process';
 }
 
 /** What a key does. */
@@ -82,6 +90,8 @@ export function useBoardKeyPresses(core: PressSurroundings): BoardKeyPressesPart
     // Whatever the person does in between ends a double click.
     if (!event.repeat) core.click.pressed.value = null;
     core.keys.space.yieldTo(event.key, event.timeStamp, core.hasDraggedWithSpace);
+    // The browser writes the character into the field, and no command may take it.
+    if (isWritten(event) && core.writing.writing.regainFocus()) event.stopImmediatePropagation();
   }
 
   function onKeydown(event: KeyboardEvent): void {
@@ -194,6 +204,9 @@ interface ActionSurroundings {
   readonly exports: Pick<BoardCore['exports'], 'openExport'>;
 }
 
+/** Held a little too long, these keys still add or delete only once. */
+const actsOnce: ReadonlySet<FoundAction['action']['type']> = new Set(['follow', 'delete']);
+
 /** Carries out what a key means. */
 export function useBoardKeyActions(core: ActionSurroundings): BoardKeyActionsPart {
   function actOnKey(event: KeyboardEvent, { action, actsOnRelease }: FoundAction): void {
@@ -211,8 +224,7 @@ export function useBoardKeyActions(core: ActionSurroundings): BoardKeyActionsPar
       return;
     }
     event.preventDefault();
-    // A key held a little too long adds only one object.
-    if (action.type === 'follow' && event.repeat) return;
+    if (event.repeat && actsOnce.has(action.type)) return;
     if (action.type === 'export') core.exports.openExport('save', 'last');
     else if (action.type === 'print') core.exports.openExport('print', 'last');
     else core.act.act(action);

@@ -280,8 +280,8 @@ export function landingsOf(held: ReadonlySet<Id>, by: Point, scene: SceneView): 
     if (found === null) return [];
     const { column, top, others, isAbove } = found;
     const above = scene.get(others.findLast(isAbove)?.id ?? '')?.rect;
-    const { x, y } = kanban.entry.object.props;
-    const { gap } = kanbanColumn;
+    const { x, y, density } = kanban.entry.object.props;
+    const { gap } = kanbanColumn[density];
     return [
       {
         at: (above === undefined ? y + top - gap : above.y + above.height) + gap / 2,

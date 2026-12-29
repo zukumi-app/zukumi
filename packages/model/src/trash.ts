@@ -17,6 +17,10 @@ export type TrashedBoard = z.infer<typeof trashedBoardSchema>;
 
 export const trashPageSchema = pageSchema(trashedBoardSchema);
 
-/** Has to be the name of the board, so that a mistaken id deletes nothing. */
-export const boardEraseSchema = z.strictObject({ name: z.string() });
+/** What the person has confirmed, so that neither a mistaken id nor an old list deletes anything. */
+export const boardEraseSchema = z.strictObject({
+  name: z.string(),
+  /** Missing in tabs that were opened before it was needed. The server refuses them. */
+  trashedAt: z.iso.datetime().exactOptional(),
+});
 export type BoardErase = z.infer<typeof boardEraseSchema>;

@@ -247,6 +247,12 @@ export const cases: readonly TextCase[] = [
     lines: ['Responsibilities', 'for the', 'neighbourhood', 'collaboration', 'workshop'],
   },
   {
+    name: 'Russian',
+    box: 'wide note',
+    language: 'de',
+    paragraphs: ['Пожалуйста, проверьте инструменты перед возвратом в мастерскую'],
+  },
+  {
     name: 'Polish',
     box: 'note',
     language: 'de',

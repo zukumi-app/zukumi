@@ -2,8 +2,8 @@ import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
 import { fillsFor, sharedStyle, strokesFor, styleOperations } from './shared-style';
 
-const shape = boardObject('shape', { fill: 'mint', stroke: 'brick' }, { id: 'a' });
-const other = boardObject('shape', { fill: 'mint', stroke: 'ink' }, { id: 'b' });
+const shape = boardObject('shape', { fill: 'mint', stroke: 'brick', fontSize: 18 }, { id: 'a' });
+const other = boardObject('shape', { fill: 'mint', stroke: 'ink', fontSize: 18 }, { id: 'b' });
 const note = boardObject('note', { color: 'mint' }, { id: 'c' });
 const connector = boardObject('connector', {}, { id: 'd' });
 

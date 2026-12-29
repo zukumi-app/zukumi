@@ -1,6 +1,7 @@
 import type { Invitation, Joined } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/request';
+import { keptInviter } from './inviter';
 import { keptInvitation } from './kept-invitation';
 import { acceptInvitation, openInvitation } from './routes';
 import { useOpenedInvitation, type OpenedInvitation } from './use-opened-invitation';
@@ -17,11 +18,12 @@ const ports = {
 function invitationTo(
   boardName: string,
   you: 'unknown' | 'guest_of_this_link' = 'unknown',
+  invitedBy = 'Mira',
 ): Invitation {
   return {
     state: 'open',
     boardName,
-    invitedBy: 'Mira',
+    invitedBy,
     right: 'edit',
     guests: 'allowed',
     defaultLanguage: 'en',
@@ -64,6 +66,21 @@ it('with the first of two links answered last should show and join the second', 
   expect(send).toHaveBeenCalledExactlyOnceWith('second');
   expect(ports.enter).toHaveBeenCalledExactlyOnceWith({ board: 'board' });
 });
+
+it.each(['unknown', 'guest_of_this_link'] as const)(
+  'ZUG-04 AK3: with the invitation accepted by somebody it calls %s should know whom to ask on the board',
+  async (you) => {
+    vi.mocked(openInvitation).mockResolvedValue(invitationTo('First', you, `Inviter of ${you}`));
+    vi.mocked(acceptInvitation).mockResolvedValue({ board: 'board' });
+    const opened = useOpenedInvitation(ports);
+    await opened.load();
+
+    await opened.join(() => Promise.resolve({ board: 'board' }));
+
+    expect(ports.enter).toHaveBeenCalledExactlyOnceWith({ board: 'board' });
+    expect(keptInviter()).toBe(`Inviter of ${you}`);
+  },
+);
 
 it('with a guest of the first of two links should not enter its board', async () => {
   const { first, loaded } = openBoth();

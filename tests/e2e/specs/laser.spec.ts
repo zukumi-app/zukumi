@@ -5,8 +5,8 @@ import { ownPreferences } from '../preferences.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 
-/** Every trail is a rim with a line on it. */
-const trail = (page: Page): Locator => page.locator('[data-trails] path');
+/** Every trail has one line that does not fade. */
+const trail = (page: Page): Locator => page.locator('[data-trail]');
 const tools = (page: Page): Locator => page.getByRole('toolbar', { name: 'Tools' });
 
 async function press(page: Page): Promise<void> {
@@ -35,8 +35,8 @@ if (needsServer) {
 
     // The first trail of a board waits for its code, so somebody goes on drawing.
     await page.mouse.move(600, 380, { steps: 8 });
-    await expect(trail(page)).toHaveCount(2);
-    await expect(trail(other)).toHaveCount(2);
+    await expect(trail(page)).toHaveCount(1);
+    await expect(trail(other)).toHaveCount(1);
     await page.mouse.up();
     await expect(trail(other)).toHaveCount(0);
     await expect(trail(page)).toHaveCount(0);
@@ -69,7 +69,7 @@ if (needsServer) {
     await press(page);
 
     await page.mouse.move(600, 380, { steps: 8 });
-    await expect(trail(seeing)).toHaveCount(2);
+    await expect(trail(seeing)).toHaveCount(1);
     await expect(trail(other)).toHaveCount(0);
   });
 
@@ -89,7 +89,7 @@ if (needsServer) {
     await page.keyboard.press('Shift+l');
     await press(page);
     await page.mouse.move(600, 380, { steps: 8 });
-    await expect(trail(page)).toHaveCount(2);
+    await expect(trail(page)).toHaveCount(1);
   });
 
   test('ZUS-12 AK4: with Incognito beginning should take the laser pointer away from everybody', async ({
@@ -104,7 +104,7 @@ if (needsServer) {
     await other.keyboard.press('Shift+l');
     await press(other);
     await other.mouse.move(600, 380, { steps: 8 });
-    await expect(trail(page)).toHaveCount(2);
+    await expect(trail(page)).toHaveCount(1);
 
     await page.getByRole('button', { name: 'Workshop', exact: true }).click();
     await page.getByRole('button', { name: 'Start Incognito' }).click();
@@ -148,7 +148,7 @@ if (needsServer) {
     await expectAccessible(page);
     await press(page);
     await page.mouse.move(600, 380, { steps: 8 });
-    await expect(trail(page)).toHaveCount(2);
+    await expect(trail(page)).toHaveCount(1);
     await page.mouse.up();
 
     await expect(bar.getByRole('status')).toHaveText('Slide 1 of 2');

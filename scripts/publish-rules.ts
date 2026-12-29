@@ -101,6 +101,8 @@ const names = new Set([
     '.prettierignore',
   ],
   ...['Dockerfile', 'LICENSE', 'NOTICE', 'pre-commit', 'pre-push'],
+  // What an operator types on a server.
+  'zukumi',
 ]);
 const largest = 1_000_000;
 
@@ -146,7 +148,7 @@ export function findInFile(
 
 export function findInText(path: string, text: string, words: readonly RegExp[] = []): Finding[] {
   const lines = text.split('\n');
-  const isSettings = /\.(?:ya?ml|cfg)$|(?:^|\/)Dockerfile$/.test(path);
+  const isSettings = /\.(?:ya?ml|cfg)$|(?:^|\/)(?:Dockerfile|zukumi)$/.test(path);
   const known = lines.flatMap((line, index) => {
     const kinds = Object.entries(patterns).filter(([, pattern]) => pattern.test(line));
     return [

@@ -107,6 +107,9 @@ const overruledObjects = computed(() => [...new Set(state.overruled.map(({ objec
             class="flex flex-col gap-2 border-t border-line pt-3"
           >
             <p class="text-small">{{ dateOf(queued) }}</p>
+            <p v-if="queued.transaction.unnamedBy" class="text-small">
+              {{ text('saving.cause.too_late') }}
+            </p>
             <p v-if="contentOf(queued)" class="whitespace-pre-wrap">{{ contentOf(queued) }}</p>
             <div class="flex flex-wrap gap-2">
               <UButton

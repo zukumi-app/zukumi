@@ -2,6 +2,7 @@ import type { Point } from '@zukumi/model';
 import { tokens } from '@zukumi/design';
 import type { Palette } from '../render/palette.ts';
 import type { Guide } from '../snapping/snap.ts';
+import { fontStack } from '../text/index.ts';
 import type { Sign, SignElement } from './sign.ts';
 
 /** The length of equal distances, in board units, next to the lines that show them. */
@@ -41,6 +42,6 @@ function plateStyle(palette: Palette): string {
     'position:absolute;top:0;left:0;white-space:nowrap;' +
     `padding:0 ${String(spacing[1])}px;border-radius:${String(rounded.full)}px;` +
     `background:${palette.css('selection')};color:${palette.css('canvas')};` +
-    `font:${String(fontWeight)} ${String(fontSize)}px/${String(lineHeight)} "${fontFamily}";`
+    `font:${String(fontWeight)} ${String(fontSize)}px/${String(lineHeight)} ${fontStack(fontFamily)};`
   );
 }

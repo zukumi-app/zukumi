@@ -1,8 +1,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { helpArea, laterAreas, startAreas } from '../i18n/areas.ts';
+import { wholeTexts } from '../i18n/inheritance.ts';
 import { languages, sourceLanguage } from '../i18n/languages.ts';
 import { isMessageTree, pseudoLocale, pseudoLocalize } from '../i18n/pseudo-locale.ts';
+import { textsByKey, treeOf } from '../i18n/text-tree.ts';
 
 /** All texts of a language, by area. */
 export type Texts = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
@@ -62,6 +64,14 @@ function contentOf(path: string): string | null {
   }
 }
 
+/** The texts of a language, with those it lacks from the languages it inherits from. */
+function completeTexts(code: string, read: (language: string) => Texts): Texts {
+  const texts = wholeTexts(code, (one) => textsByKey(read(one)));
+  const whole = treeOf(read(sourceLanguage), texts);
+  if (!isTexts(whole)) throw new Error(`${code} has something else than areas on its first level`);
+  return whole;
+}
+
 /** Leaves alone what is the same, so that nothing is built again for it. */
 function writeChanged(path: string, content: string): void {
   if (contentOf(path) === content) return;
@@ -78,7 +88,9 @@ export function cutTexts(source: string, target: string): void {
   const write = (language: string, files: ReadonlyMap<string, string>): void => {
     for (const [name, content] of files) writeChanged(`${target}/${language}/${name}`, content);
   };
-  for (const { code } of languages) write(code, filesOf(read(code), [...tableAreas, helpArea]));
+  for (const { code } of languages) {
+    write(code, filesOf(completeTexts(code, read), [...tableAreas, helpArea]));
+  }
   write(pseudoLocale, filesOf(pseudoTexts(read(sourceLanguage))));
 }
 

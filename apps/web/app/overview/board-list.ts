@@ -22,8 +22,11 @@ export interface ReadyList {
   readonly visited: Boards;
   /** By name, only for a long list. */
   readonly favorites: Boards;
-  /** `null` if there are only a few boards. */
+  /** `null` if there are only a few boards and the person has not asked to choose from them. */
   readonly chosen: ChosenBoards | null;
+  readonly isLong: boolean;
+  /** Too many for tiles. Stays as it was when the page opened, so that the look does not change. */
+  readonly isVast: boolean;
 }
 
 export type BoardList =

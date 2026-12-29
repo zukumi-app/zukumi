@@ -40,7 +40,7 @@ if (needsServer) {
 
     await expect(dialog(page).getByRole('radio')).toHaveCount(3);
     await expect(
-      dialog(page).getByRole('radio', { name: 'Show names after turning it off' }),
+      dialog(page).getByRole('radio', { name: 'Show names after the reveal' }),
     ).toBeChecked();
     await expect(dialog(page).getByRole('combobox')).toHaveCount(0);
     await openMore(page);
@@ -266,10 +266,10 @@ if (needsServer) {
 
     await strip(second).getByRole('button', { name: "I'm done" }).click();
 
-    await expect(strip(first)).toContainText('1 of 2 done', longWait);
+    await expect(strip(first)).toContainText('1 of 2 people done', longWait);
     await expect(strip(first)).not.toContainText('Jonas');
     await strip(second).getByRole('button', { name: 'Go on writing' }).click();
-    await expect(strip(first)).toContainText('0 of 2 done', longWait);
+    await expect(strip(first)).toContainText('0 of 2 people done', longWait);
   });
 
   test('WRK-04 AK10: with somebody who may only look should offer editing only to whoever may give access', async ({
@@ -290,7 +290,7 @@ if (needsServer) {
 
       await expect(dialog(page)).toContainText('1 person here cannot write', longWait);
       await expect(
-        dialog(page).getByRole('button', { name: 'Allow editing for this workshop' }),
+        dialog(page).getByRole('button', { name: 'Let everyone edit during this workshop' }),
       ).toHaveCount(count);
     }
   });
@@ -363,7 +363,7 @@ if (needsServer) {
     await page.route('**/_nuxt/*.js', async (route) => {
       const response = await route.fetch();
       const body = await response.text();
-      if (body.includes('rounds.goOn')) await released.promise;
+      if (body.includes('rounds.notDone')) await released.promise;
       await route.fulfill({ response, body });
     });
     await showBoard(page, await createBoard(mira, baseURL, 'Late'));

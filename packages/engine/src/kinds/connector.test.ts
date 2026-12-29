@@ -134,7 +134,7 @@ describe('tips', () => {
 });
 
 it('OBJ-04 AK5: with a label should interrupt the line below it', () => {
-  const items = draw(connector({}, 'Idee'), level, 'Idee');
+  const items = draw(connector({ fontSize: 16 }, 'Idee'), level, 'Idee');
 
   // Four letters of 8 units and a gap of 4 on both sides, around the middle at 150.
   const ends = pathsOf(items).map(({ path }) => path.map(([, x]) => Math.round(Number(x))));
@@ -146,7 +146,7 @@ it('OBJ-04 AK5: with a label should interrupt the line below it', () => {
 });
 
 it('OBJ-04 AK5: with an upright way should interrupt it for the height of the label', () => {
-  const ends = pathsOf(draw(connector({}, 'Idee'), upright, 'Idee')).map(({ path }) =>
+  const ends = pathsOf(draw(connector({ fontSize: 16 }, 'Idee'), upright, 'Idee')).map(({ path }) =>
     path.map(([, , y]) => y),
   );
 
@@ -220,6 +220,7 @@ describe('several labels', () => {
   function drawWith(place: CaptionPlace, props: Partial<ConnectorProps> = {}, x = 300, y = 0) {
     const ends: Partial<ConnectorProps> = {
       route: 'straight',
+      fontSize: 16,
       start: { object: null, anchor: null, x: 0, y: 0 },
       end: { object: null, anchor: null, x, y },
     };

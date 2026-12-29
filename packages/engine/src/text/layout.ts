@@ -1,4 +1,4 @@
-import type { TextDirection } from './characters.ts';
+import type { TextDirection } from '@zukumi/model';
 import {
   breakLines,
   type Breaking,

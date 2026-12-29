@@ -105,7 +105,7 @@ if (needsServer) {
     const { guest } = await rudeBoard(signIn, baseURL);
     await askToReport(guest);
     await expect(question(guest)).toContainText(
-      'Whoever may facilitate this board will see the content after a few minutes.',
+      'Whoever may facilitate on this board will see the content after a few minutes.',
     );
     await expect(question(guest)).toContainText('Zukumi does not store who reported it.');
 

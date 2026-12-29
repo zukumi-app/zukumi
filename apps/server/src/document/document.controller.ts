@@ -4,7 +4,7 @@ import type { Id, Stand } from '@zukumi/model';
 import type { BoardPreview } from '@zukumi/model/service';
 import type { FastifyReply } from 'fastify';
 import { BoardAccess } from '../access/board-access.ts';
-import { chooseEncoding, compress } from '../http/compression.ts';
+import { sendJson } from '../http/compression.ts';
 import { idPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
@@ -33,15 +33,8 @@ export class DocumentController {
     if (await this.isCurrent(board, headers['if-none-match'], reply)) return;
 
     const document = await this.documents.open(board);
-    const text = JSON.stringify(document);
-    const encoding = chooseEncoding(headers['accept-encoding']);
-    reply.headers({ etag: tagOf(document), vary: 'accept-encoding' });
-    reply.type('application/json; charset=utf-8');
-    if (encoding === null) {
-      await reply.send(text);
-      return;
-    }
-    await reply.header('content-encoding', encoding).send(await compress(text, encoding));
+    reply.header('etag', tagOf(document));
+    await sendJson(reply, JSON.stringify(document), headers['accept-encoding']);
   }
 
   @Get('preview')

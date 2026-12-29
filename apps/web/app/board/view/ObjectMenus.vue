@@ -25,7 +25,7 @@ const { undoOffer, change } = core.undoing;
 const { reactions, presentPeople } = core.arranging;
 const { placing } = core.figures;
 const { counts } = core.assigning;
-const { hold } = core.holding;
+const { hold, assign } = core.holding;
 const { ownId } = core.pads;
 const { commandContext } = core.commands;
 const { heightOf, assigned, endAssigning, endDeleting, closeMenu } = useBoardMenuEndings(core);
@@ -66,7 +66,7 @@ const ClearDialog = rarePart(() => import('~/clearing/ClearDialog.vue'));
     :recent="placing?.recent.value ?? []"
     :counts="counts ?? new Map()"
     :load-people="loadNamedPeople"
-    @assign="placing?.assign($event, assigning.objects)"
+    @assign="assign($event, assigning.objects)"
     @hold="hold"
     @close="endAssigning"
   />

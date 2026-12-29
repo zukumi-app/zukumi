@@ -28,7 +28,10 @@ beforeAll(async () => {
   aylin = await server.signIn('aylin');
   for (const { app } of [server, other]) {
     app.get(Documents).guardWith({
-      load: () => Promise.resolve({ rulesFor: () => [guard.rule], isUnnamed: false }),
+      load: () =>
+        Promise.resolve({
+          ...{ rulesFor: () => [guard.rule], isUnnamed: false, unnamedRounds: new Set() },
+        }),
     });
   }
 });

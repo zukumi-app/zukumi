@@ -6,7 +6,7 @@ import { currentMe } from '~/session/session';
 import { openCore } from './view/core';
 import BoardFrame from './view/BoardFrame.vue';
 import type { BoardEvents, BoardProps, LaserSwitch } from './view/types';
-import type { Point, Rect } from '@zukumi/model';
+import type { DocumentView, Point, Rect } from '@zukumi/model';
 import type { ThreadAnchor } from '@zukumi/model/service';
 
 const props = withDefaults(defineProps<BoardProps>(), { pins: () => [], slide: null });
@@ -30,6 +30,9 @@ defineSlots<{
     tipOf: (anchor: ThreadAnchor) => Point | null;
     /** Not covered by a panel. */
     area: Rect;
+    /** The board as it is now. */
+    viewNow: () => DocumentView | null;
+    isEnded: boolean;
   }) => unknown;
 }>();
 
@@ -71,6 +74,8 @@ const { barBounds, gripBounds } = core.bar;
 const { commandContext } = core.commands;
 const { closeTemplates, closePalette, actFromPalette, insertFromPalette } = core.palette;
 const { boardView } = core.objects;
+/** Always the same one, so that a change on the board alone draws nothing beside it again. */
+const viewNow = (): DocumentView | null => boardView.value;
 const { rememberClick, written } = core.click;
 const { ownInput } = core.acting;
 const { right } = core.arranging;
@@ -190,7 +195,13 @@ defineExpose({ ...core.handle.handle, ...core.lookups.lookups });
         <slot name="panel" />
       </template>
     </BoardFrame>
-    <slot name="card" :tip-of="tipOf" :area="freeArea" />
+    <slot
+      name="card"
+      :tip-of="tipOf"
+      :area="freeArea"
+      :view-now="viewNow"
+      :is-ended="ended !== null"
+    />
     <WritingBars v-if="written" :core="core" />
     <ObjectMenus v-if="hasObjectMenu" :core="core" />
     <BoardWindows v-if="hasWindow" :core="core" />

@@ -9,16 +9,21 @@ const hasTools = recordOf(isRecord);
 
 /**
  * Keeps the preferences of a page to itself. They belong to the account, which tests running at the
- * same time share. Choices for single tools leave the others as they are.
+ * same time share. Choices for single tools leave the others as they are. With a picture, the person
+ * has this one, whoever they are.
  */
-export async function ownPreferences(page: Page, start: Changes = {}): Promise<void> {
+export async function ownPreferences(
+  page: Page,
+  start: Changes = {},
+  picture?: string,
+): Promise<void> {
   const { toolDefaults: chosen = {}, ...others } = start;
   // Kept here, because a request of its own could still be running when the test has ended.
   let current: Values = {};
   let changed: Values = others;
   await page.route('**/api/me', async (route) => {
     const response = await route.fetch();
-    const { preferences, ...me } = await answerOf(response, isRecord);
+    const { preferences, person, ...me } = await answerOf(response, isRecord);
     if (!isRecord(preferences) || !hasTools(preferences['toolDefaults'])) {
       throw new Error('The person has no preferences');
     }
@@ -29,7 +34,11 @@ export async function ownPreferences(page: Page, start: Changes = {}): Promise<v
       ]),
     );
     current = { ...preferences, toolDefaults, ...changed };
-    await route.fulfill({ response, json: { ...me, preferences: current } });
+    const own =
+      picture !== undefined && isRecord(person)
+        ? { picture, person: { ...person, picture } }
+        : { person };
+    await route.fulfill({ response, json: { ...me, ...own, preferences: current } });
   });
   await page.route('**/api/me/preferences', async (route) => {
     const change: unknown = route.request().postDataJSON();

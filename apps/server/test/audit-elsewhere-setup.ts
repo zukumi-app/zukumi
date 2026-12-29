@@ -4,7 +4,6 @@ import type { TemplateAudience } from '@zukumi/model/service';
 import { afterEach, beforeEach } from 'vitest';
 import { z } from 'zod';
 import { Documents } from '../src/document/documents.ts';
-import { resetDeletionOffer } from './support/account-deletion.ts';
 import { idIn, type Answer, type Client } from './support/client.ts';
 import { createLink } from './support/guests.ts';
 import { accountOf, startServer, type Person, type TestServer } from './support/server.ts';
@@ -79,7 +78,6 @@ export function prepareTests(): void {
   });
 
   afterEach(async () => {
-    resetDeletionOffer();
     await server.close();
   });
 }

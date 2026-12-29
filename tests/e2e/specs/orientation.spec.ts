@@ -9,6 +9,7 @@ import {
 } from '../board-page.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { showEverything } from '../support/narrow.ts';
 
 /** Notes below each other. Five of them are taller than every window of these tests. */
 async function writeColumn(page: Page, ...texts: string[]): Promise<void> {
@@ -19,6 +20,12 @@ async function writeColumn(page: Page, ...texts: string[]): Promise<void> {
   }
   await page.keyboard.type('Last');
   await page.keyboard.press('Escape');
+  // What is typed early becomes notes a little later, and the view follows them.
+  await expect(objectOn(page, /: Last/)).toBeVisible();
+}
+
+async function showEverythingByButton(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Show everything' }).click();
 }
 
 /** Names of the notes that a bar covers or that are not completely on the canvas. */
@@ -50,9 +57,9 @@ async function coveredNotes(page: Page): Promise<string[]> {
 }
 
 if (needsServer) {
-  for (const [device, viewport] of [
-    ['a wide window', { width: 1280, height: 720 }],
-    ['a phone', { width: 390, height: 844 }],
+  for (const [device, viewport, showAll] of [
+    ['a wide window', { width: 1280, height: 720 }, showEverythingByButton],
+    ['a phone', { width: 390, height: 844 }, showEverything],
   ] as const) {
     test(`ZFL-02 AK1: with "Show everything" on ${device} should keep every note clear of the bars`, async ({
       signIn,
@@ -67,16 +74,26 @@ if (needsServer) {
       await page.mouse.wheel(0, 3000);
       await expect(page.getByRole('button', { name: 'Back to content' })).toBeVisible();
 
-      await page.getByRole('button', { name: 'Show everything' }).click();
+      await showAll(page);
 
       await expect(objectOn(page, /^Note, Straw/)).toHaveCount(6);
       await expect.poll(() => coveredNotes(page)).toEqual([]);
     });
   }
 
-  for (const [way, before, after] of [
-    ['a phone to a laptop', { width: 390, height: 844 }, { width: 1280, height: 800 }],
-    ['a laptop to a phone', { width: 1280, height: 800 }, { width: 390, height: 844 }],
+  for (const [way, before, after, showAll] of [
+    [
+      'a phone to a laptop',
+      { width: 390, height: 844 },
+      { width: 1280, height: 800 },
+      showEverything,
+    ],
+    [
+      'a laptop to a phone',
+      { width: 1280, height: 800 },
+      { width: 390, height: 844 },
+      showEverythingByButton,
+    ],
   ] as const) {
     test(`ZFL-02 AK4: with the next visit moving from ${way} should fit what was in view`, async ({
       signIn,
@@ -87,7 +104,7 @@ if (needsServer) {
       const page = await openBoardPage(mira, board);
       await writeNotes(page, 'One', 'Two', 'Three', 'Four');
       await page.setViewportSize(before);
-      await page.getByRole('button', { name: 'Show everything' }).click();
+      await showAll(page);
       await page.waitForResponse(
         (response) => response.url().endsWith('/visit') && response.status() === 204,
       );
@@ -137,7 +154,7 @@ if (needsServer) {
     await page.getByRole('button', { name: '5 minutes', exact: true }).click();
     await expect(page.locator('[data-area=strip]')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Show everything' }).click();
+    await showEverything(page);
 
     await expect(objectOn(page, /^Note, Straw/)).toHaveCount(6);
     await expect.poll(() => coveredNotes(page)).toEqual([]);

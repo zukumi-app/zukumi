@@ -1,8 +1,9 @@
-import { cornersOf, type TurnedRect } from '@zukumi/model';
+import { cornersOf, newObject, shapeVariants, type TurnedRect } from '@zukumi/model';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { Scene } from '../scene/scene.ts';
 import { TestDocument, testObject } from '../test-support.ts';
-import { anchorOf, contactOf, placeBeside } from './connecting.ts';
+import { anchorOf, contactOf, placeBeside, SIDES } from './connecting.ts';
 
 function shapeAt(props: Parameters<typeof testObject<'shape'>>[2]) {
   const scene = new Scene(() => undefined);
@@ -45,3 +46,37 @@ describe('places for connectors', () => {
     expect(Math.max(...cornersOf(box).map((corner) => corner.y))).toBeCloseTo(150, 9);
   });
 });
+
+it.each(shapeVariants)(
+  'OBJ-04 AK14: with a %s of any size should only name places the server takes',
+  async (variant) => {
+    const shape = shapeAt({ variant });
+    const [object, connector] = [crypto.randomUUID(), crypto.randomUUID()];
+    const { props } = testObject(connector, 'connector');
+    const length = fc.integer({ min: 16_000, max: 2_000_000 }).map((value) => value / 1000);
+
+    await fc.assert(
+      fc.property(length, length, fc.constantFrom(...SIDES), (width, height, side) => {
+        const box = { ...shape.box, width, height };
+        const anchor = anchorOf({ ...shape, box }, side);
+        const end = { object, anchor, x: 0, y: 0 };
+        const sent = { ...props, start: end, end };
+        const creation = { op: 'create', object: connector, kind: 'connector', props: sent };
+        expect(
+          newObject({ ...creation, op: 'create' }, null, 0),
+          JSON.stringify(anchor),
+        ).not.toBeNull();
+      }),
+      {
+        seed: 20_261_228,
+        numRuns: 1000,
+        examples: [
+          [126, 83, 'top'],
+          [120.1, 123.1, 'top'],
+          [120, 119, 'top'],
+          [158, 81, 'top'],
+        ],
+      },
+    );
+  },
+);

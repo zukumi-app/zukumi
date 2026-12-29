@@ -59,6 +59,20 @@ export const retentionRules: readonly RetentionRule[] = [
     },
   },
   {
+    name: 'sign_in_attempts',
+    // Like sessions, found by their end alone.
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
+      const { numAffectedRows } = await sql`
+        delete from sign_in_attempt where expires_at in (
+          select expires_at from sign_in_attempt where expires_at <= ${now}::timestamptz
+          order by expires_at
+          limit ${atMost}
+        )
+      `.execute(database);
+      return Number(numAffectedRows);
+    },
+  },
+  {
     name: 'share_links',
     // Guests, their sessions and the uses of a link disappear with it. Only the id of a guest stays, so
     // that notes still tell that a guest has written them.
@@ -288,6 +302,20 @@ export const retentionRules: readonly RetentionRule[] = [
         )
       `.execute(database);
       return Number(ofBoards) + Number(ofTemplates);
+    },
+  },
+  {
+    name: 'recovery_records',
+    // Longer than any backup is kept. Usually the backup has taken them away long before.
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
+      const { numAffectedRows } = await sql`
+        delete from recovery_record where id in (
+          select id from recovery_record
+          where happened_at < ${now}::timestamptz - interval '40 days'
+          limit ${atMost}
+        )
+      `.execute(database);
+      return Number(numAffectedRows);
     },
   },
   // Last, so that it sees what the others have deleted. Only takes note.

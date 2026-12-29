@@ -110,6 +110,7 @@ async function begin(): Promise<void> {
         <p>{{ text(`rounds.promise.${names}`) }}</p>
         <template v-if="names === 'anonymous'">
           <p>{{ text('rounds.others.anonymous') }}</p>
+          <p>{{ text('rounds.promise.pointers') }}</p>
           <p class="text-ink-soft">{{ text('rounds.promise.limit') }}</p>
         </template>
         <p v-for="warning in warnings" :key="warning" class="warning">

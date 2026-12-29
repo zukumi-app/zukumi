@@ -13,6 +13,7 @@ import { migrations } from '../../src/database/migrations.ts';
 import { migrate } from '../../src/database/migrator.ts';
 import { createDemoContent } from '../../src/demo/demo-content.ts';
 import { demoId } from '../../src/identity/demo-persons.ts';
+import type { OidcSettings } from '../../src/identity/oidc-client.ts';
 import { asApplication, createDatabase } from '../database.ts';
 import { Client } from './client.ts';
 import { freePort } from './free-port.ts';
@@ -29,8 +30,12 @@ export interface TestServer {
   readonly database: Database;
   readonly app: NestFastifyApplication;
   readonly mediaDirectory: string;
+  /** What its clock says. */
+  now: () => number;
   /** Moves the clock of the server forward. */
   advanceTime: (milliseconds: number) => void;
+  /** From now on only the test moves the clock, so that nothing ends while it is still looking. */
+  stopTime: (at: number) => void;
   signIn: (person: Person) => Promise<Client>;
   close: () => Promise<void>;
 }
@@ -54,12 +59,14 @@ export async function createDemoDatabase(): Promise<string> {
 
 /** Starts the server inside the test process on a free port. */
 export async function startServer(
-  given: { readonly databaseUrl?: string } = {},
+  given: { readonly databaseUrl?: string; readonly oidc?: OidcSettings } = {},
 ): Promise<TestServer> {
-  const { databaseUrl = await createDemoDatabase() } = given;
+  const { databaseUrl = await createDemoDatabase(), oidc = null } = given;
   const directory = await mkdtemp(join(tmpdir(), 'zukumi-web-'));
   await writeFile(join(directory, '200.html'), '<html></html>');
   let offset = 0;
+  let stoppedAt: number | null = null;
+  const now = (): number => (stoppedAt ?? Date.now()) + offset;
   const port = await freePort();
   const app = await createApp({
     databaseUrl: asApplication(databaseUrl),
@@ -68,8 +75,9 @@ export async function startServer(
     requestsPerMinute: requestsPerMinute.production,
     settingsKey,
     mediaDirectory: directory,
-    clock: { now: () => new Date(Date.now() + offset) },
+    clock: { now: () => new Date(now()) },
     webRoot: pathToFileURL(`${directory}/`),
+    oidc,
   });
   app.useLogger(false);
   await app.listen(port, '127.0.0.1');
@@ -81,8 +89,12 @@ export async function startServer(
     database,
     app,
     mediaDirectory: directory,
+    now,
     advanceTime: (milliseconds) => {
       offset += milliseconds;
+    },
+    stopTime: (at) => {
+      stoppedAt = at;
     },
     signIn: async (person) => signIn(url, person),
     close: async () => {

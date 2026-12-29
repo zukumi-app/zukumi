@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { kinds, type Id, type Point, type Rect, type RoundArea } from '@zukumi/model';
+import { kinds, limits, type Id, type Point, type Rect, type RoundArea } from '@zukumi/model';
 import {
   changeTime,
   endingIn,
-  incognitoAfterRevealMs,
   phaseOf,
+  readingMs,
   restOf,
   type Incognito,
   type Phase,
@@ -44,7 +44,7 @@ export async function currentRound(
   return round ?? null;
 }
 
-/** Hides who works where, also after a reveal, and goes on without a gap from one round to the next. */
+/** Hides who works where, also shortly after a reveal, and goes on if the next round follows by then. */
 export interface IncognitoMode {
   /** The last one, which may only be announced yet. */
   readonly round: StoredRound;
@@ -53,32 +53,44 @@ export interface IncognitoMode {
   readonly begins: Date;
 }
 
+/** One whose mode still went on when the next was announced lasts until that one begins. */
+function isOver({ shown_at: shownAt }: StoredRound, latest: StoredRound, now: Date): boolean {
+  if (shownAt === null) return false;
+  const announced = latest.starts_at.getTime() - announcementMs;
+  const moment = latest.starts_at > now ? Math.min(announced, now.getTime()) : now.getTime();
+  return shownAt.getTime() + readingMs <= moment;
+}
+
 export async function incognitoMode(
   database: Database,
   board: Id,
   now: Date,
 ): Promise<IncognitoMode | null> {
-  const earliest = new Date(now.getTime() - incognitoAfterRevealMs);
   const rounds = await database
     .selectFrom('round')
     .selectAll()
     .where('board_id', '=', board)
-    .where('turned_off_at', 'is', null)
     .where((builder) =>
-      builder.or([builder('shown_at', 'is', null), builder('shown_at', '>', earliest)]),
+      builder.or([
+        builder('shown_at', 'is', null),
+        builder('shown_at', '>', new Date(now.getTime() - readingMs - announcementMs)),
+      ]),
     )
     .orderBy('starts_at', 'desc')
     .execute();
-  const [round, oldest] = [rounds[0], rounds.at(-1)];
+  const [latest] = rounds;
+  if (latest === undefined) return null;
+  const goingOn = rounds.filter((each) => !isOver(each, latest, now));
+  const [round, oldest] = [goingOn[0], goingOn.at(-1)];
   if (round === undefined || oldest === undefined) return null;
   return {
     round,
-    begun: rounds.find(({ starts_at: startsAt }) => startsAt <= now) ?? null,
+    begun: goingOn.find(({ starts_at: startsAt }) => startsAt <= now) ?? null,
     begins: oldest.starts_at,
   };
 }
 
-/** Until the mode is turned off, nothing may bring a person together with an object. */
+/** Until the mode ends, nothing may bring a person together with an object. */
 export async function refuseWhileIncognito(
   transaction: Database,
   board: Id,
@@ -89,28 +101,47 @@ export async function refuseWhileIncognito(
   }
 }
 
-/** Needs the lock of the board. */
-export async function turnOffIncognito(transaction: Database, board: Id, now: Date): Promise<void> {
-  await transaction
-    .updateTable('round')
-    .set({ turned_off_at: now })
-    .where('board_id', '=', board)
-    .where('turned_off_at', 'is', null)
-    .where('shown_at', '<=', now)
-    .execute();
+/** `null` until it is known when the notes of the last round are shown. */
+export function endOfIncognito({ round: { shown_at: shownAt } }: IncognitoMode): Date | null {
+  return shownAt === null ? null : new Date(shownAt.getTime() + readingMs);
 }
 
-/** `null` before the notes of the last round are shown. */
-export function endOfIncognito({ round: { shown_at: shownAt } }: IncognitoMode): Date | null {
-  return shownAt === null ? null : new Date(shownAt.getTime() + incognitoAfterRevealMs);
+/** Otherwise an old round would be a way to write without a name forever. */
+export function isTooLate({ shown_at: shownAt }: StoredRound, now: Date): boolean {
+  return shownAt === null || now.getTime() >= shownAt.getTime() + limits.lateFromRoundMs;
+}
+
+/** The round that keeps the names from notes made now. */
+export function unnamedBy({ begun }: Pick<IncognitoMode, 'begun'>): Id | null {
+  return begun === null || begun.names === 'shown' ? null : begun.id;
+}
+
+/** Those of the rounds that keep the names from notes made during them, however late they arrive. */
+export async function unnamedAmong(
+  database: Database,
+  board: Id,
+  rounds: readonly Id[],
+  now: Date,
+): Promise<ReadonlySet<Id>> {
+  if (rounds.length === 0) return new Set();
+  const found = await database
+    .selectFrom('round')
+    .selectAll()
+    .where('board_id', '=', board)
+    .where('id', 'in', rounds)
+    .where('names', '<>', 'shown')
+    .execute();
+  return new Set(found.filter((round) => !isTooLate(round, now)).map(({ id }) => id));
 }
 
 export function describeIncognito(mode: IncognitoMode): Incognito {
+  const unnaming = unnamedBy(mode);
   return {
     round: mode.round.id,
     center: mode.round.pointers_at,
     startsAt: mode.begins.toISOString(),
     endsAt: endOfIncognito(mode)?.toISOString() ?? null,
+    ...(unnaming !== null && { unnamedBy: unnaming }),
   };
 }
 

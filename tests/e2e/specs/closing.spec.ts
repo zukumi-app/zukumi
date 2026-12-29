@@ -1,9 +1,10 @@
 import { expect, type BrowserContext } from '@playwright/test';
 import { drawFrame, giveCardToJonas, objectOn, openBoardPage, writeNotes } from '../board-page.ts';
 import { expectAccessible } from '../fixtures.ts';
-import { createAssigningBoard, test } from '../real-server.ts';
+import { createAssigningBoard, createBoard, idOf, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 import { objectsIn, textIn } from '../answers.ts';
+import { begin } from '../support/rounds.ts';
 
 /** Lets the person vote for the only note of the board and ends the vote. */
 async function voteForNote(
@@ -33,7 +34,7 @@ async function voteForNote(
 }
 
 if (needsServer) {
-  test('WRK-12 AK2: with a workshop to finish should list frames, ranking and cards with who takes care of them', async ({
+  test('WRK-12 AK2: with a workshop to finish should show the chosen notes and the next steps with who takes care of them', async ({
     signIn,
     baseURL,
   }) => {
@@ -52,16 +53,89 @@ if (needsServer) {
 
     await page.getByRole('button', { name: 'Finish workshop' }).click();
 
-    await expect(dialog.getByRole('heading', { level: 3 })).toContainText([
-      'Frames',
-      'Ranking',
-      'Cards',
+    await expect(dialog.getByRole('heading', { level: 3 })).toHaveText([
+      'What comes first?',
+      'Keep the result',
+    ]);
+    await expect(dialog.getByRole('heading', { level: 4 })).toHaveText([
+      'What matters most to us',
+      'What happens next',
     ]);
     await expect(dialog.getByRole('listitem')).toHaveText([
-      /^Ideas, \d+ texts?$/,
-      '1. Paint, 1 vote',
-      'Buy seeds, assigned to Jonas Perlich',
+      /Paint\s*1 vote/,
+      /Buy seeds\s*Jonas Perlich · no date/,
     ]);
     await expectAccessible(page, true);
+  });
+
+  test('WRK-12 AK2: with the result put on the board should show it to everybody', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, jonas] = [await signIn('mira'), await signIn('jonas')];
+    const board = await createAssigningBoard(mira, baseURL, 'Sheet', jonas);
+    const page = await openBoardPage(mira, board);
+    await writeNotes(page, 'Paint');
+    const other = await openBoardPage(jonas, board);
+    await giveCardToJonas(page);
+    await expect(objectOn(other, /Paint/)).toHaveCount(1);
+    await voteForNote(mira, baseURL, board);
+    const dialog = page.getByRole('dialog', { name: 'Finish workshop' });
+    await page.getByRole('button', { name: 'Workshop', exact: true }).click();
+    await page.getByRole('button', { name: 'Finish workshop' }).click();
+
+    await dialog.getByRole('button', { name: 'Put on the board' }).click();
+
+    await expect(dialog.getByRole('status').filter({ hasText: 'on the board now' })).toBeVisible();
+    await expect(objectOn(other, /What comes first/)).toHaveCount(1);
+    await expect(objectOn(other, /Buy seeds.*no date.*Jonas/)).toHaveCount(1);
+  });
+
+  test('WRK-04 AK14: with Incognito begun while the result is open should name nobody on it any more', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, jonas] = [await signIn('mira'), await signIn('jonas')];
+    const board = await createAssigningBoard(mira, baseURL, 'Names', jonas);
+    const page = await openBoardPage(mira, board);
+    await writeNotes(page, 'Paint');
+    const other = await openBoardPage(jonas, board);
+    await expect(objectOn(other, /Paint/)).toHaveCount(1);
+    await giveCardToJonas(page);
+    await voteForNote(mira, baseURL, board);
+    const leading = await openBoardPage(mira, board);
+    const dialog = page.getByRole('dialog', { name: 'Finish workshop' });
+    await page.getByRole('button', { name: 'Workshop', exact: true }).click();
+    await page.getByRole('button', { name: 'Finish workshop' }).click();
+    await expect(dialog.getByRole('listitem').filter({ hasText: 'Buy seeds' })).toContainText(
+      'Jonas Perlich',
+    );
+
+    await begin(leading);
+
+    await expect(dialog.getByRole('listitem').filter({ hasText: 'Buy seeds' })).toBeVisible();
+    await expect(dialog).not.toContainText('Jonas');
+  });
+
+  test('WRK-12 AK2: with the access taken away while the result is open should close it and tell so', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, jonas] = [await signIn('mira'), await signIn('jonas')];
+    const board = await createBoard(mira, baseURL, 'Ended', jonas);
+    const page = await openBoardPage(jonas, board);
+    await writeNotes(page, 'Paint');
+    await voteForNote(jonas, baseURL, board);
+    const dialog = page.getByRole('dialog', { name: 'Finish workshop' });
+    await page.getByRole('button', { name: 'Workshop', exact: true }).click();
+    await page.getByRole('button', { name: 'Finish workshop' }).click();
+    await expect(dialog).toContainText('Paint');
+
+    await mira.request.delete(`/api/boards/${board}/access/${await idOf(jonas)}`, {
+      headers: { origin: baseURL ?? '' },
+    });
+
+    await expect(page.getByRole('alertdialog')).toBeFocused();
+    await expect(dialog).toHaveCount(0);
   });
 }

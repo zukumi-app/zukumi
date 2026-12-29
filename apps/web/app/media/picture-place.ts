@@ -39,7 +39,8 @@ export function rowsFrom(middle: Point): (size: Size) => Rect {
 /** The largest part around the middle that fills a frame, in shares of the picture. */
 export function coveringPart(picture: Size, frame: Size): Rect {
   const scale = Math.max(frame.width / picture.width, frame.height / picture.height);
-  const width = frame.width / (picture.width * scale);
-  const height = frame.height / (picture.height * scale);
+  // Rounding must not make the part larger than the picture, which the server would refuse.
+  const width = Math.min(1, frame.width / (picture.width * scale));
+  const height = Math.min(1, frame.height / (picture.height * scale));
   return { x: (1 - width) / 2, y: (1 - height) / 2, width, height };
 }

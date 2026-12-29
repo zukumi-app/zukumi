@@ -87,7 +87,7 @@ export function useBoardActing(core: BoardCore): BoardActingPart {
   /** Everybody who comes for the first time begins there. */
   function changeStart(what: 'set' | 'remove'): void {
     const before = props.board.startView;
-    const view = what === 'set' ? (core.state.engineState.value?.view ?? null) : null;
+    const view = what === 'set' ? (core.state.engineState.value?.goal ?? null) : null;
     emit('start', view);
     showNotice({
       text: core.tellers.text(view === null ? 'done.startRemoved' : 'done.startSet'),

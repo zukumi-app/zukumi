@@ -2,6 +2,7 @@ import { accessListSchema, notificationPageSchema } from '@zukumi/model/service'
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { accountOf } from './support/server.ts';
 import {
+  server,
   aylin,
   emil,
   ask,
@@ -29,6 +30,25 @@ it.each([
   expect(status).toBe(200);
   expect(body).toMatchObject({ person: { id: accountOf('emil') }, right: 'comment' });
   expect(await rightOf(emil, board)).toBe('comment');
+});
+
+it('ZUG-05 AK1: with an address that two accounts have should give neither of them access', async () => {
+  const board = await aylin.createBoard();
+  await server.database
+    .updateTable('account')
+    .set({ email: 'emil@example.org' })
+    .where('id', '=', accountOf('lotte'))
+    .execute();
+
+  const { status, body } = await invite(aylin, board, {
+    email: 'emil@example.org',
+    right: 'edit',
+  });
+
+  const { entries } = await aylin.get(`/api/boards/${board}/access`, accessListSchema);
+  expect(status).toBe(400);
+  expect(body).toMatchObject({ code: 'unknown_person' });
+  expect(entries.map(({ person }) => person.id)).toEqual([accountOf('aylin')]);
 });
 
 it('ZUG-05 AK1, ZUS-08 AK2: with an invitation should tell the person where and by whom', async () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { DemoPerson, PreferencesPatch } from '@zukumi/model/service';
-import { loadDemoPersons, signInAs } from '~/api/routes';
+import { signInProblemSchema, type DemoPerson, type PreferencesPatch } from '@zukumi/model/service';
+import { loadDemoPersons, signInAs, signOut } from '~/api/routes';
 import { partOfDay } from '~/format/time';
 import AppSign from '~/look/AppSign.vue';
 import AppMascot from '~/look/AppMascot.vue';
@@ -18,7 +18,12 @@ const part = partOfDay(new Date().getHours());
 const problemText = useProblemText();
 const preferences = usePreferences();
 
-const persons = shallowRef<DemoPerson[]>([]);
+/** Empty if everybody signs in with a provider. `null` until that is known. */
+const persons = shallowRef<DemoPerson[] | null>(null);
+const isDemo = computed(() => persons.value !== null && persons.value.length > 0);
+const title = computed(() => text(isDemo.value ? 'signIn.title' : 'signIn.provider.title'));
+/** Why the way through the provider has led back here. */
+const refusal = signInProblemSchema.safeParse(route.query['problem']).data;
 const problem = shallowRef<unknown>(null);
 /** Until the first page is there. */
 const chosen = shallowRef<DemoPerson | null>(null);
@@ -50,29 +55,50 @@ async function signIn(person: DemoPerson): Promise<void> {
   }
 }
 
+/** Leaves the page. The provider sends the browser back to where the person wanted to go. */
+function goToProvider(): void {
+  const query = new URLSearchParams({ returnTo: internalPath(route.query['returnTo']) });
+  globalThis.location.assign(`/auth/oidc/start?${query.toString()}`);
+}
+
+/** Whoever comes here may still be signed in, and nobody should be able to go on as them. */
+async function leaveProvider(): Promise<void> {
+  problem.value = null;
+  try {
+    await signOut(false);
+    globalThis.location.assign('/auth/oidc/leave');
+  } catch (error) {
+    problem.value = error;
+  }
+}
+
 function choose(change: PreferencesPatch): void {
   void preferences.change(change);
 }
 
 void load();
-useHead({ title: () => text('signIn.title') });
+useHead({ title });
 </script>
 
 <template>
   <main class="mx-auto flex min-h-dvh max-w-4xl flex-col justify-center gap-10 px-4 py-10 md:px-10">
     <header class="flex flex-col gap-3">
       <AppSign />
-      <div class="flex flex-wrap items-center gap-4">
-        <AppMascot v-if="!problem || persons.length > 0" :pose="part" class="size-16" />
-        <h1 class="min-w-0 text-display">{{ text('signIn.title') }}</h1>
-      </div>
-      <p class="max-w-[70ch] text-ink-soft">{{ text('signIn.intro') }}</p>
+      <template v-if="persons !== null">
+        <div class="flex flex-wrap items-center gap-4">
+          <AppMascot :pose="part" class="size-16" />
+          <h1 class="min-w-0 text-display">{{ title }}</h1>
+        </div>
+        <p class="max-w-[70ch] text-ink-soft">
+          {{ text(isDemo ? 'signIn.intro' : 'signIn.provider.intro') }}
+        </p>
+      </template>
     </header>
 
     <div v-if="problem" role="alert" class="flex flex-wrap items-center gap-4">
       <p>{{ problemText(problem) }}</p>
       <UButton
-        v-if="persons.length === 0"
+        v-if="persons === null"
         color="neutral"
         variant="outline"
         :label="text('common.retry')"
@@ -80,7 +106,26 @@ useHead({ title: () => text('signIn.title') });
       />
     </div>
 
-    <ul :aria-label="text('signIn.persons')" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <section v-if="persons !== null && !isDemo" class="flex flex-col items-start gap-4">
+      <p v-if="refusal !== undefined" role="alert">{{ text(`signIn.problem.${refusal}`) }}</p>
+      <UButton size="xl" :label="text('signIn.provider.start')" @click="goToProvider" />
+      <p class="text-small text-ink-soft">
+        {{ text('signIn.provider.shared') }}
+        <button
+          type="button"
+          class="text-ink underline underline-offset-4 pointer-coarse:py-4"
+          @click="leaveProvider"
+        >
+          {{ text('signIn.provider.leave') }}
+        </button>
+      </p>
+    </section>
+
+    <ul
+      v-if="isDemo"
+      :aria-label="text('signIn.persons')"
+      class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+    >
       <li v-for="person in persons" :key="person.key">
         <button
           type="button"
@@ -88,7 +133,12 @@ useHead({ title: () => text('signIn.title') });
           :disabled="chosen !== null"
           @click="signIn(person)"
         >
-          <PersonFigure :id="person.id" :color="person.color" class="h-24" />
+          <PersonFigure
+            :id="person.id"
+            :color="person.color"
+            :source="person.picture ?? null"
+            class="h-24"
+          />
           <span class="flex flex-col self-center pb-4">
             <span class="text-title">{{ person.name }}</span>
             <span class="text-small">{{ text(`signIn.persona.${person.persona}.role`) }}</span>

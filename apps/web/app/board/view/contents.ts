@@ -1,4 +1,3 @@
-import type { Template } from '@zukumi/model/service';
 import { usePictures } from '~/media/use-pictures';
 import { waitForField } from '~/loading/waiting-field';
 import { useAskAgain } from '~/loading/use-ask-again';
@@ -13,7 +12,6 @@ export interface BoardContentsPart {
   readonly pictures: ReturnType<typeof usePictures>;
   readonly templates: ReturnType<typeof useBoardTemplates>;
   readonly askAgain: ReturnType<typeof useAskAgain>;
-  readonly insertTemplate: (template: Template) => Promise<void>;
 }
 
 /** Pictures and templates. */
@@ -47,12 +45,7 @@ export function useBoardContents(core: BoardCore): BoardContentsPart {
     },
   });
 
-  async function insertTemplate(template: Template): Promise<void> {
-    await templates.insert(template);
-    core.inserting.inserting.menu.value = null;
-  }
-
-  return { pictures, templates, askAgain, insertTemplate };
+  return { pictures, templates, askAgain };
 }
 
 export interface BoardInsertingPart {

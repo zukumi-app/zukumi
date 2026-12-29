@@ -5,17 +5,15 @@ import type { OwnTemplate } from '@zukumi/model/service';
 import { currentMe } from '~/session/session';
 import { languages } from '~~/i18n/languages';
 import TemplateCard from './TemplateCard.vue';
+import TemplatePreview from './TemplatePreview.vue';
 import { deleteTemplate, loadOwnTemplates, loadTemplates } from './routes';
-import {
-  categories,
-  chooseTemplates,
-  idOf,
-  type Category,
-  type OfferedTemplate,
-} from './template-list';
+import { chooseTemplates, groupsOf, idOf, type Group, type OfferedTemplate } from './template-list';
 import { useTemplateProblem } from './use-template-problem';
 
-/** Offers prepared contents and hands over the chosen one. Stays open until that has worked. */
+/**
+ * Offers prepared contents, shows the chosen one and hands it over. Stays open until that has
+ * worked.
+ */
 const { use } = defineProps<{ use: (template: OfferedTemplate) => Promise<void> }>();
 const emit = defineEmits<{ close: [] }>();
 
@@ -28,7 +26,7 @@ const templates = shallowRef<readonly OfferedTemplate[] | null>(null);
 const isPartial = shallowRef(false);
 const problem = shallowRef('');
 const search = shallowRef('');
-const category = shallowRef<Category | null>(null);
+const group = shallowRef<Group | null>(null);
 const isBusy = shallowRef(false);
 
 /** Asks once more, because nobody can undo it. */
@@ -36,8 +34,24 @@ const doomed = shallowRef<OwnTemplate | null>(null);
 
 /** Guests neither save templates nor see those of others. */
 const hasOwn = currentMe.value !== null && !isGuest(currentMe.value.role);
-const choices = [null, ...categories.filter((name) => hasOwn || name !== 'own')];
-const found = computed(() => chooseTemplates(templates.value ?? [], search.value, category.value));
+const language = computed(
+  (): Language => languages.find(({ code }) => code === locale.value)?.code ?? 'en',
+);
+const choices = computed(() => [null, ...groupsOf(templates.value ?? [], hasOwn)]);
+const found = computed(() => chooseTemplates(templates.value ?? [], search.value, group.value));
+const count = computed(() => found.value.reduce((sum, each) => sum + each.templates.length, 0));
+
+/** The one that is shown in place of the list. */
+const chosen = shallowRef<OfferedTemplate | null>(null);
+const list = useTemplateRef<HTMLElement>('list');
+
+/** The list is still there, so the way back leads to the same place in it. */
+async function showList(): Promise<void> {
+  const id = chosen.value === null ? '' : idOf(chosen.value);
+  chosen.value = null;
+  await nextTick();
+  list.value?.querySelector<HTMLElement>(`[data-template="${id}"] button`)?.focus();
+}
 
 async function attempt(action: () => Promise<void>): Promise<void> {
   if (isBusy.value) return;
@@ -54,10 +68,9 @@ async function attempt(action: () => Promise<void>): Promise<void> {
 
 function load(): Promise<void> {
   return attempt(async () => {
-    const language: Language = languages.find(({ code }) => code === locale.value)?.code ?? 'en';
     const answers = await Promise.allSettled([
       hasOwn ? loadOwnTemplates() : [],
-      loadTemplates(language),
+      loadTemplates(language.value),
     ]);
     const failure = answers.find((answer) => answer.status === 'rejected');
     const loaded = answers.flatMap((answer): readonly OfferedTemplate[] =>
@@ -72,7 +85,7 @@ function load(): Promise<void> {
 /** Until its contents are on the board. */
 const using = shallowRef<OfferedTemplate | null>(null);
 
-function choose(template: OfferedTemplate): Promise<void> {
+function useChosen(template: OfferedTemplate): Promise<void> {
   return attempt(async () => {
     using.value = template;
     try {
@@ -110,7 +123,20 @@ void load();
       <p v-else-if="templates === null" role="status" class="late text-ink-soft">
         {{ text('templates.loading') }}
       </p>
-      <template v-if="templates !== null">
+      <TemplatePreview
+        v-if="chosen !== null"
+        :template="chosen"
+        :language="language"
+        :is-busy="isBusy"
+        @use="useChosen(chosen)"
+        @back="showList"
+      />
+      <div
+        v-if="templates !== null"
+        v-show="chosen === null"
+        ref="list"
+        class="flex flex-col gap-6"
+      >
         <UInput
           v-model="search"
           type="search"
@@ -126,62 +152,72 @@ void load();
             variant="outline"
             class="aria-pressed:bg-active aria-pressed:text-on-active"
             :label="text(`templates.category.${name ?? 'all'}`)"
-            :aria-pressed="name === category"
-            @click="category = name"
+            :aria-pressed="name === group"
+            @click="group = name"
           />
         </div>
         <p
-          v-if="found.length > 0 || !isPartial"
+          v-if="count > 0 || !isPartial"
           role="status"
-          :class="found.length === 0 ? 'text-ink-soft' : 'sr-only'"
+          :class="count === 0 ? 'text-ink-soft' : 'sr-only'"
         >
           {{
-            found.length === 0
-              ? text(
-                  category === 'own' && search === '' ? 'templates.noneSaved' : 'templates.nothing',
-                )
-              : text('templates.found', { count: found.length })
+            count === 0
+              ? text(group === 'own' && search === '' ? 'templates.noneSaved' : 'templates.nothing')
+              : text('templates.found', { count })
           }}
         </p>
-        <ul class="cards" :aria-label="text('templates.title')">
-          <li v-for="template in found" :key="idOf(template)" class="flex flex-col gap-2">
-            <TemplateCard
-              :template="template"
-              :is-disabled="isBusy"
-              class="flex-1"
-              @choose="choose(template)"
-            />
-            <template v-if="'id' in template && template.mayDelete">
-              <div v-if="doomed === template" role="alert" class="flex flex-col gap-2">
-                <p class="text-small">{{ text('templates.deleteAsk', { name: template.name }) }}</p>
-                <div class="flex flex-wrap gap-2">
-                  <UButton
-                    color="error"
-                    :label="text('templates.deleteNow')"
-                    :disabled="isBusy"
-                    @click="remove(template)"
-                  />
-                  <UButton
-                    color="neutral"
-                    variant="outline"
-                    :label="text('common.cancel')"
-                    @click="doomed = null"
-                  />
+        <section
+          v-for="part in found"
+          :key="part.group"
+          class="part flex flex-col gap-3"
+          :aria-labelledby="`templates-${part.group}`"
+        >
+          <h3 :id="`templates-${part.group}`" class="text-label">
+            {{ text(`templates.category.${part.group}`) }}
+          </h3>
+          <ul class="cards">
+            <li
+              v-for="template in part.templates"
+              :key="idOf(template)"
+              class="flex flex-col gap-2"
+              :data-template="idOf(template)"
+            >
+              <TemplateCard :template="template" class="flex-1" @choose="chosen = template" />
+              <template v-if="'id' in template && template.mayDelete">
+                <div v-if="doomed === template" role="alert" class="flex flex-col gap-2">
+                  <p class="text-small">
+                    {{ text('templates.deleteAsk', { name: template.name }) }}
+                  </p>
+                  <div class="flex flex-wrap gap-2">
+                    <UButton
+                      color="error"
+                      :label="text('templates.deleteNow')"
+                      :disabled="isBusy"
+                      @click="remove(template)"
+                    />
+                    <UButton
+                      color="neutral"
+                      variant="outline"
+                      :label="text('common.cancel')"
+                      @click="doomed = null"
+                    />
+                  </div>
                 </div>
-              </div>
-              <UButton
-                v-else
-                color="neutral"
-                variant="ghost"
-                class="self-start"
-                :label="text('templates.delete')"
-                :aria-label="text('templates.deleteNamed', { name: template.name })"
-                @click="doomed = template"
-              />
-            </template>
-          </li>
-        </ul>
-      </template>
+                <UButton
+                  v-else
+                  color="neutral"
+                  variant="ghost"
+                  class="self-start"
+                  :label="text('templates.delete')"
+                  :aria-label="text('templates.deleteNamed', { name: template.name })"
+                  @click="doomed = template"
+                />
+              </template>
+            </li>
+          </ul>
+        </section>
+      </div>
     </div>
     <template #footer>
       <p role="status">
@@ -192,6 +228,12 @@ void load();
 </template>
 
 <style scoped>
+/* Parts far below cost nothing until somebody scrolls there. */
+.part {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 20rem;
+}
+
 .cards {
   display: grid;
   gap: var(--zk-spacing-5);

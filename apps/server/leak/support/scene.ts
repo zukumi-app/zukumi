@@ -8,7 +8,13 @@ import {
   type Id,
   type Point,
 } from '@zukumi/model';
-import { meSchema, workshopStateSchema } from '@zukumi/model/service';
+import {
+  deletedPageSchema,
+  meSchema,
+  readingMs,
+  workshopStateSchema,
+  type DeletedErase,
+} from '@zukumi/model/service';
 import { textUpdateFrom } from '@zukumi/model/text';
 import { sql } from 'kysely';
 import { inject } from 'vitest';
@@ -27,6 +33,7 @@ import {
   boardName,
   createTeam,
   createTeamBoard,
+  givePicture,
   giveReason,
   keepVersion,
   recordChanges,
@@ -100,8 +107,8 @@ export class Scene {
   guest: Id = randomUUID();
   readonly thread: Id = randomUUID();
   readonly comment: Id = randomUUID();
-  /** Number of the change that has deleted something, so that it can be erased for good. */
-  deletion = 0;
+  /** Something deleted before anything was hidden, so that it can be erased for good. */
+  deleted: DeletedErase = { steps: [] };
   private readonly writers: Writer[] = [];
   private lastOrder = orderBetween(null, null);
 
@@ -141,6 +148,8 @@ export class Scene {
     place: 'personal' | 'team' = 'personal',
   ): Promise<Scene> {
     const databaseUrl = await createDemoDatabase();
+    const database = connect(databaseUrl);
+    await givePicture(database, accountOf(writingPerson));
     const processes = await Processes.create();
     const instances = await Promise.all([
       processes.startServer(databaseUrl),
@@ -160,7 +169,7 @@ export class Scene {
     const scene = new Scene({
       ...{ board, openNote: randomUUID(), pad: randomUUID() },
       ...{ picture: await uploadPicture(owner, board), vote: await startVote(owner, board) },
-      ...{ team, project, database: connect(databaseUrl), processes, instances },
+      ...{ team, project, database, processes, instances },
       ...{ owner, writer, bus },
     });
     await scene.admit(only, place);
@@ -332,6 +341,18 @@ export class Scene {
     }
   }
 
+  /** Resolves when the time everybody has for reading is over, too. */
+  async untilIncognitoEnds(): Promise<void> {
+    await this.until('Incognito did not end in time', async () => {
+      const { rows } = await sql`
+        select from round
+        where shown_at is null
+          or shown_at > now() - ${readingMs + 100} * interval '1 millisecond'
+      `.execute(this.database);
+      return rows.length === 0;
+    });
+  }
+
   /** The regular reports about the round come seconds apart, so a fast test could miss the note. */
   async untilNotesAreCounted(count: number): Promise<void> {
     const report = `"count":${String(count)}}`;
@@ -431,11 +452,18 @@ export class Scene {
     );
     const deletion = transaction({ op: 'delete', object: thrownAway });
     socket.send(JSON.stringify({ type: 'transactions', transactions: [change, deletion] }));
-    this.deletion = before + 2;
     await this.until('The board was not prepared in time', async () => {
       const { seq } = await this.stand();
-      return seq >= this.deletion;
+      return seq >= before + 2;
     });
+    const { items } = await observer.client.get(
+      `/api/boards/${this.board}/deleted`,
+      deletedPageSchema,
+    );
+    this.deleted = {
+      steps: items.map(({ seq }) => seq),
+      fingerprints: items.flatMap(({ fingerprint }) => fingerprint ?? []),
+    };
     observer.close();
     await this.until('The preparation did not end in time', () =>
       this.bus.heard.some(({ text }) => text.includes('"left":["')),

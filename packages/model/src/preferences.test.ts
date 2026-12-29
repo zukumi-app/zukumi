@@ -23,7 +23,7 @@ it('with nothing stored should return valid defaults', () => {
     wheel: 'pan',
     toolDefaults: {
       note: { format: 'normal', scale: 1, color: 'straw' },
-      text: { fontSize: 24, color: 'ink' },
+      text: { fontSize: 26, color: 'ink' },
       shape: { variant: 'rectangle', fill: 'white' },
     },
   });
@@ -50,10 +50,11 @@ it('with preferences stored before a key existed should add only the missing one
   });
 });
 
-it('BRD-10 AK7: with an unknown view of the overview stored should show tiles', () => {
+it('BRD-10 AK7: with an unknown view of the overview stored should choose by itself, and keep a known one', () => {
   const stored = storedElsewhere({ overviewLayout: 'cloud' });
 
-  expect(completePreferences(stored).overviewLayout).toBe('tiles');
+  expect(completePreferences(stored).overviewLayout).toBe('automatic');
+  expect(completePreferences({ overviewLayout: 'tiles' }).overviewLayout).toBe('tiles');
   expect(completePreferences({ overviewLayout: 'list' }).overviewLayout).toBe('list');
 });
 

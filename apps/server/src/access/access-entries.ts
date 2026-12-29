@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import type { Id, Right } from '@zukumi/model';
 import type { AccessList, AccessReason, AuditAction } from '@zukumi/model/service';
-import { sql } from 'kysely';
+import { sql, type RawBuilder } from 'kysely';
 import { AuditLog } from '../audit/audit-log.ts';
 import type { Clock } from '../clock.ts';
 import type { Database, DatabaseTransaction } from '../database/database.ts';
 import { inNameOrder } from '../database/name-order.ts';
 import { recordEvent } from '../events/record-event.ts';
 import { ProblemException } from '../http/problem.ts';
-import { accountRef } from '../identity/people.ts';
+import { accountRef, shownPicture } from '../identity/people.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { isAllowed, requireAllowedDomain } from './allowed-domains.ts';
 import { BoardAccess } from './board-access.ts';
@@ -59,9 +59,14 @@ export class AccessEntries {
       .select(['member_default as memberDefault', 'team_id as team'])
       .where('id', '=', board)
       .executeTakeFirstOrThrow();
-    const people = await this.peopleAt(board);
+    const found = await this.peopleAt(board);
+    const rights = await this.access.rightsOf(
+      board,
+      found.map(({ id }) => id),
+    );
+    // Whoever has used a link need not have the right from it, or any at all.
+    const people = found.filter(({ id, isNamed }) => isNamed || rights.get(id)?.source === 'link');
     const ids = people.map(({ id }) => id);
-    const rights = await this.access.rightsOf(board, ids);
     const members =
       team === null
         ? []
@@ -190,7 +195,10 @@ export class AccessEntries {
     });
   }
 
-  /** The owner, everybody with a role that counts and everybody with an entry. */
+  /**
+   * The owner, everybody with a role that counts and everybody with an entry. Besides, whoever has used
+   * a link.
+   */
   private peopleAt(board: Id) {
     return this.database
       .selectFrom('board')
@@ -213,18 +221,13 @@ export class AccessEntries {
         'account.id',
         'account.display_name as name',
         'account.color',
+        shownPicture('account.id').as('picture'),
         'entry.access_right as entry',
         isAllowed(sql.ref('account.email')).as('canReturn'),
+        isNamed.as('isNamed'),
       ])
       .where('board.id', '=', board)
-      .where((where) =>
-        where.or([
-          where('account.id', '=', where.ref('board.owner_id')),
-          where('member.role', 'in', ['owner', 'admin']),
-          where('entry.access_right', 'is not', null),
-          where('project_entry.access_right', 'is not', null),
-        ]),
-      )
+      .where(sql<boolean>`(${isNamed} or ${hasUsedLinkTo(board)})`)
       .orderBy(inNameOrder('account.display_name'))
       .orderBy('account.id')
       .execute();
@@ -236,6 +239,23 @@ export class AccessEntries {
   ): Promise<void> {
     await this.audit.record(transaction, { ...event, target: { type: 'board', id: board } });
   }
+}
+
+/** Stands in the list in any case. The administration only does as part of the team. */
+const isNamed = sql<boolean>`(
+  account.id = board.owner_id
+  or member.role in ('owner', 'admin')
+  or (member.role is not null and account.role in ('owner', 'admin'))
+  or entry.access_right is not null
+  or project_entry.access_right is not null
+) is true`;
+
+function hasUsedLinkTo(board: Id): RawBuilder<boolean> {
+  return sql<boolean>`account.id in (
+    select share_link_use.account_id from share_link_use
+    join share_link on share_link.id = share_link_use.link_id
+    where share_link.board_id = ${board}
+  )`;
 }
 
 async function removeEntry(

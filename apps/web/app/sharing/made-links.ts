@@ -1,5 +1,5 @@
 import type { Id } from '@zukumi/model';
-import type { BoardSharing, CreatedLink, ShareLinkCreate } from '@zukumi/model/service';
+import type { BoardSharing, CreatedLink, ShareLinkWish } from '@zukumi/model/service';
 import { watch } from 'vue';
 import { currentMe } from '../session/session';
 
@@ -26,15 +26,16 @@ export function rememberLink({ link, token }: CreatedLink): void {
 /** The secret of a link that does the same as a new one would. */
 export function knownToken(
   { links }: Pick<BoardSharing, 'links'>,
-  { right, expiresAt }: ShareLinkCreate,
+  { right, expiresAt, afterwards = 'none' }: ShareLinkWish,
 ): string | null {
   const wanted = Date.parse(expiresAt);
   const same = links.find((link) => {
-    const end = Date.parse(link.expiresAt);
+    const end = Date.parse(link.viewOnlyFrom ?? link.expiresAt);
     return (
       tokens.has(link.id) &&
       link.state === 'active' &&
       link.right === right &&
+      (link.viewOnlyFrom === null) === (afterwards === 'none') &&
       end <= wanted &&
       end >= wanted - toleranceMs
     );

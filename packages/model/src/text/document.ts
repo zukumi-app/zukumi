@@ -4,7 +4,6 @@ import type { Base64, Id } from '../base.ts';
 import {
   emptyTextField,
   type Paragraph,
-  type ParagraphAttrs,
   type RichText,
   type TextField,
   type TextNode,
@@ -17,6 +16,7 @@ import {
   marksOf,
   paragraphAttrsOf,
   runsSchema,
+  type ParagraphLook,
   type TextAttributes,
 } from './format.ts';
 
@@ -84,8 +84,7 @@ export function readRichText(doc: Y.Doc): RichText {
   return { type: 'doc', content: paragraphs.length > 0 ? paragraphs : [{ type: 'paragraph' }] };
 }
 
-interface OpenParagraph {
-  attrs?: ParagraphAttrs;
+interface OpenParagraph extends ParagraphLook {
   readonly nodes: TextNode[];
 }
 
@@ -159,7 +158,7 @@ export function recorded(doc: Y.Doc, change: () => void): Base64 {
 
 function newParagraph(content: RichText): Y.XmlElement {
   const element = new Y.XmlElement(paragraphName);
-  setAttributes(element, attributesOfParagraph(content.content[0]?.attrs));
+  setAttributes(element, attributesOfParagraph(content.content[0] ?? {}));
   const runs = runsOf(content);
   if (runs.length === 0) return element;
   const text = new Y.XmlText();
@@ -177,8 +176,8 @@ export interface TextRun {
 
 /** Characters with their look, line breaks included. */
 export function runsOf({ content }: RichText): TextRun[] {
-  const all = content.flatMap(({ attrs, content: nodes = [] }, index) => [
-    ...(index === 0 ? [] : [{ insert: '\n', attributes: attributesOfParagraph(attrs) }]),
+  const all = content.flatMap(({ content: nodes = [], ...paragraph }, index) => [
+    ...(index === 0 ? [] : [{ insert: '\n', attributes: attributesOfParagraph(paragraph) }]),
     ...nodes.map(({ text, marks }) => ({ insert: text, attributes: attributesOfMarks(marks) })),
   ]);
   const runs: typeof all = [];

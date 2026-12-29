@@ -18,6 +18,7 @@ import {
   invitedRights,
   isFixed,
   listedEntries,
+  rightsToGive,
   withoutAccess,
   type AccessEntry,
 } from './access';
@@ -39,12 +40,14 @@ const LinkPeople = defineAsyncComponent(() => import('~/sharing/LinkPeople.vue')
 const { locale } = useI18n();
 const text = useText();
 const personName = usePersonName();
-const linkState = useBoardSharing(board.id);
+// Each shows something that the other changes.
+const linkState = useBoardSharing(board.id, () => void reload());
 const { sharing } = linkState;
 
 const {
   access,
   take,
+  reload,
   isSaving,
   problem,
   failure,
@@ -58,7 +61,7 @@ const {
   setDefault,
   invite,
   showInvited,
-} = useAccessChanges(board.id);
+} = useAccessChanges(board.id, () => void linkState.load());
 const persons = shallowRef<readonly PersonRef[]>([]);
 const requests = shallowRef<AccessRequests['requests']>([]);
 const chosen = shallowRef<string | undefined>();
@@ -90,13 +93,13 @@ const chosenPerson = computed(() => candidates.value.find(({ id }) => id === cho
 const personItems = computed(() =>
   candidates.value.map((person) => ({ value: person.id, label: personName(person) })),
 );
-const rightItems = computed(() =>
-  givenRights.map((value) => ({ value, label: text(`share.rights.${value}`) })),
-);
+const itemsOf = <R extends Right>(rights: readonly R[]) =>
+  rights.map((value) => ({ value, label: text(`share.rights.${value}`) }));
+const rightItems = computed(() => itemsOf(givenRights));
+/** Only what makes a difference for this person. */
+const rightItemsFor = (entry: AccessEntry) => itemsOf(rightsToGive(entry));
 
-const invitedRightItems = computed(() =>
-  invitedRights.map((value) => ({ value, label: text(`share.rights.${value}`) })),
-);
+const invitedRightItems = computed(() => itemsOf(invitedRights));
 
 const summary = computed(() => {
   const count =
@@ -109,7 +112,9 @@ const summary = computed(() => {
       ...(count === 0 ? [] : [text('share.single', { count })]),
     ];
   }
-  return [count === 0 ? text('share.onlyYou') : text('share.others', { count })];
+  if (count > 0) return [text('share.others', { count })];
+  // Guests are only known with the links.
+  return sharing.value === null ? [] : [text('share.onlyYou')];
 });
 const rightByLink = computed(() => (sharing.value === null ? null : openRight(sharing.value)));
 
@@ -297,8 +302,15 @@ void load();
           class="flex flex-col gap-1 max-sm:gap-4"
         >
           <li v-if="owner" class="flex min-h-11 items-center gap-3">
-            <PersonFigure :id="owner.id" :color="owner.color" class="h-10" />
-            <span class="min-w-0 flex-1 truncate">{{ personName(owner) }}</span>
+            <PersonFigure
+              :id="owner.id"
+              :color="owner.color"
+              :picture="owner.picture"
+              class="h-10"
+            />
+            <span class="min-w-0 flex-1 truncate"
+              ><bdi>{{ personName(owner) }}</bdi></span
+            >
             <span class="text-small text-ink-soft">{{ text('share.owner') }}</span>
           </li>
           <li v-if="team" class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
@@ -324,9 +336,16 @@ void load();
             :key="entry.person.id"
             class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1"
           >
-            <PersonFigure :id="entry.person.id" :color="entry.person.color" class="h-10" />
+            <PersonFigure
+              :id="entry.person.id"
+              :color="entry.person.color"
+              :picture="entry.person.picture"
+              class="h-10"
+            />
             <div class="min-w-14 flex-1 max-sm:min-w-40">
-              <p class="break-words">{{ personName(entry.person) }}</p>
+              <p class="break-words">
+                <bdi>{{ personName(entry.person) }}</bdi>
+              </p>
               <p v-if="!isSaving(entry.person.id)" class="text-small text-ink-soft">
                 {{ sourceOf(entry) }}
               </p>
@@ -338,7 +357,7 @@ void load();
             <USelect
               v-else
               :model-value="entry.right"
-              :items="rightItems"
+              :items="rightItemsFor(entry)"
               :aria-label="text('share.right', { name: personName(entry.person) })"
               class="min-w-36 shrink-0 max-sm:ms-10 sm:min-w-44"
               @update:model-value="choose(entry, $event)"

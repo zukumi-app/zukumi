@@ -12,5 +12,3 @@ export const textIcons = {
   indent: 'M4 4.5h12M9.5 10H16M4 15.5h12M4 8l2.4 2L4 12',
   outdent: 'M4 4.5h12M9.5 10H16M4 15.5h12M6.4 8L4 10l2.4 2',
 } as const;
-
-export type TextIconName = keyof typeof textIcons;

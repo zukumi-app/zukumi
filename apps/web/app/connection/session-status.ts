@@ -1,11 +1,11 @@
-import type { QueuedTransaction, Right } from '@zukumi/model';
+import type { BoardClient, Right } from '@zukumi/model';
 import type { HiddenWriting } from '../rounds/hidden-writing';
 import type { ConnectionState } from './live-connection';
 import { offlineAfter, saveStatus } from './save-status';
 import type { SessionState } from './session-contract';
 
 export interface StatusPorts {
-  readonly pending: () => readonly QueuedTransaction[];
+  readonly client: Pick<BoardClient, 'pending' | 'unreadable'>;
   readonly hidden: () => Pick<HiddenWriting, 'waiting' | 'waitingSince'> | null;
   readonly isLive: () => boolean;
   readonly changed: (state: SessionState) => void;
@@ -32,6 +32,7 @@ export class SessionStatus {
       connection,
       status: 'saved',
       waitingObjects: 0,
+      unreadable: 0,
       right,
       people: [],
       keptTexts: [],
@@ -93,7 +94,13 @@ export class SessionStatus {
     clearTimeout(this.#timer);
     const now = Date.now();
     const { status, nextChange } = this.#saving(now);
-    this.state = { ...this.state, ...change, status, waitingObjects: this.#countWaiting() };
+    this.state = {
+      ...this.state,
+      ...change,
+      status,
+      waitingObjects: this.#countWaiting(),
+      unreadable: this.#ports.client.unreadable,
+    };
     if (this.state.waitingObjects === 0) {
       for (const goOn of this.#unconfirmed.splice(0)) goOn(undefined);
     }
@@ -118,7 +125,7 @@ export class SessionStatus {
 
   #waitingSince(): number | null {
     const since = [
-      this.#ports.pending()[0]?.createdAt ?? null,
+      this.#ports.client.pending[0]?.createdAt ?? null,
       this.#ports.hidden()?.waitingSince ?? null,
       this.#unsentSince,
       ...[...this.#preparing].map((change) => change.since),
@@ -127,9 +134,9 @@ export class SessionStatus {
   }
 
   #countWaiting(): number {
-    const objects = this.#ports
-      .pending()
-      .flatMap(({ transaction }) => transaction.operations.map(({ object }) => object));
+    const objects = this.#ports.client.pending.flatMap(({ transaction }) =>
+      transaction.operations.map(({ object }) => object),
+    );
     return new Set([...objects, ...(this.#ports.hidden()?.waiting ?? [])]).size;
   }
 }

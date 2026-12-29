@@ -54,15 +54,21 @@ it('with a kind of message it does not know should go on', async () => {
   expect(results).toMatchObject([{ status: 'accepted' }]);
 });
 
-it('with a protocol it does not speak should say so', async () => {
-  const connection = await open(aylin, await sharedBoard());
-  const stand = { epoch: randomUUID(), seq: 0 };
-  connection.send({ type: 'hello', protocol: PROTOCOL_VERSION + 1, stand });
+it.each([
+  ['of the version before', PROTOCOL_VERSION - 1],
+  ['of a later version', PROTOCOL_VERSION + 1],
+])(
+  'ZUS-06 AK2: with the protocol %s should say that it does not speak it',
+  async (_case, protocol) => {
+    const connection = await open(aylin, await sharedBoard());
+    const stand = { epoch: randomUUID(), seq: 0 };
+    connection.send({ type: 'hello', protocol, stand });
 
-  const { reason } = await connection.next('bye');
+    const { reason } = await connection.next('bye');
 
-  expect(reason).toBe('protocol_unsupported');
-});
+    expect(reason).toBe('protocol_unsupported');
+  },
+);
 
 it('B8: with a flood of messages should end the connection and say when to return', async () => {
   const connection = await join(aylin, await sharedBoard());
@@ -239,6 +245,8 @@ it('with the metrics should count without naming anybody', async () => {
   expect(text).toMatch(/^zukumi_connections 1$/m);
   expect(text).toMatch(/^zukumi_bus_up 1$/m);
   expect(text).toMatch(/^zukumi_saving_seconds_count [1-9]/m);
+  expect(text).toMatch(/^zukumi_responses_total\{outcome="answered"\} [1-9]/m);
+  expect(text).toMatch(/^zukumi_oldest_deletion_seconds \d/m);
   expect(text).not.toContain(board);
   expect(people.filter((person) => text.includes(accountOf(person)))).toEqual([]);
 });

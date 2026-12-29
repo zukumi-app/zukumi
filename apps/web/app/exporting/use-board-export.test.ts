@@ -2,9 +2,9 @@ import type { Drawing } from '@zukumi/engine/export';
 import { cellField, columnsOf, rowsOf, tableOf, type DocumentView } from '@zukumi/model';
 import type { PersonRef } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
 import { saveFile } from '../api/save-file';
-import { boardObject, mountSetup, withTexts } from '../board/test-support';
+import { boardObject, mountSetup, viewOf, withTexts } from '../board/test-support';
 import { dismissNotices, notices } from '../notice/notices';
 import { openBoardExport, type ExportSource, type OpenedExport } from './board-export';
 import type { Look } from './choices';
@@ -22,12 +22,9 @@ const openExport = vi.mocked(openBoardExport, { partial: true });
 const look: Look = { scale: 1, scheme: 'light', background: true, notePaper: 'flat' };
 const card = { ...boardObject('card', { assignee: 'mira' }), id: 'card' };
 const note = { ...boardObject('note'), id: 'note' };
-const objects = new Map([card, note].map((object) => [object.id, object]));
-const view: DocumentView = {
-  size: objects.size,
-  get: (id) => objects.get(id),
-  ids: () => objects.keys(),
-};
+const whole = viewOf(card, note);
+const view = shallowRef<DocumentView>(whole);
+const mayName = shallowRef(true);
 const mira: PersonRef = { id: 'mira', name: 'Mira Sandhoff', color: 'ocean', label: null };
 const drawings = (...titles: (string | null)[]) =>
   titles.map((title): Drawing => ({
@@ -46,7 +43,8 @@ function mount() {
   mounted = mountSetup(() =>
     useBoardExport({
       board: boardDetailsOf({ name: 'Tool wall', language: 'de' }),
-      ...{ view, votes: new Map([['note', 1200]]), loadPeople },
+      ...{ view: () => view.value, votes: new Map([['note', 1200]]), loadPeople },
+      mayName: () => mayName.value,
       ...{ nameOf: () => null, loadPicture: vi.fn() },
     }),
   );
@@ -73,11 +71,13 @@ beforeEach(() => {
   vi.clearAllMocks();
   locale = 'en';
   signIn('mira');
+  view.value = whole;
+  mayName.value = true;
   create.mockReset().mockImplementation((format) => Promise.resolve(new Blob([format])));
   openExport.mockReset().mockResolvedValue({ create, close });
   loadPeople.mockReset().mockResolvedValue({ people: [mira], assignable: [] });
   for (const [name, value] of Object.entries({
-    ...{ computed, nextTick, onBeforeUnmount, onMounted, shallowRef, reportError: reported },
+    ...{ computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch, reportError: reported },
     useText:
       () =>
       (key: string, values: Record<string, unknown> = {}) =>
@@ -248,6 +248,87 @@ it('with the dialog closed before the export is open should close it at once', a
   await vi.waitUntil(() => close.mock.calls.length > 0);
 
   expect(result.source.value).toBeNull();
+});
+
+it('WRK-13 AK2: with something hidden while the export is open should open another one without it', async () => {
+  const { source } = await ready();
+  const before = source.value;
+  openExport.mockResolvedValue({ create, close });
+
+  view.value = viewOf(card);
+  await vi.waitUntil(() => source.value !== null && source.value !== before);
+
+  expect([...sourceGiven().view.ids()]).toEqual(['card']);
+  expect(openExport).toHaveBeenCalledTimes(2);
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it('WRK-04 AK14: with names protected while the export is open should let go of what names people', async () => {
+  const { source } = await ready();
+  openExport.mockReturnValue(Promise.withResolvers<Partial<OpenedExport>>().promise);
+
+  mayName.value = false;
+  await nextTick();
+
+  expect(source.value).toBeNull();
+  expect(openExport).toHaveBeenCalledTimes(2);
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it('WRK-13 AK2: with something hidden before the export is open should not use the outdated one', async () => {
+  const outdated = Promise.withResolvers<Partial<OpenedExport>>();
+  openExport.mockReturnValueOnce(outdated.promise);
+  const { result } = mount();
+  view.value = viewOf(card);
+  await vi.waitUntil(() => result.source.value !== null);
+  const current = result.source.value;
+
+  outdated.resolve({ create, close });
+  await vi.waitUntil(() => close.mock.calls.length > 0);
+
+  expect(result.source.value).toBe(current);
+});
+
+it('WRK-13 AK2: with something added while the export opens and hidden later should never have it', async () => {
+  const objects = new Map([card, note].map((object) => [object.id, object]));
+  view.value = { size: 2, get: (id) => objects.get(id), ids: () => objects.keys() };
+  const { result } = mount();
+
+  objects.set('later', { ...note, id: 'later' });
+  await vi.waitUntil(() => result.source.value !== null);
+
+  expect([...sourceGiven().view.ids()]).toEqual(['card', 'note']);
+});
+
+it('SVE-05 AK2: with the dialog closed after another export has opened beside a file should close both', async () => {
+  const making = Promise.withResolvers<Blob>();
+  create.mockReturnValue(making.promise);
+  const { save, source } = await ready();
+  const saving = save('png', drawings(null), look);
+  await vi.waitUntil(() => create.mock.calls.length > 0);
+  const closeNext = vi.fn<() => void>();
+  openExport.mockResolvedValue({ create, close: closeNext });
+  view.value = viewOf(card);
+  await vi.waitUntil(() => openExport.mock.calls.length === 2 && source.value !== null);
+  mounted?.unmount();
+  mounted = undefined;
+
+  making.resolve(new Blob());
+  await saving;
+
+  expect(close).toHaveBeenCalledOnce();
+  expect(closeNext).toHaveBeenCalledOnce();
+});
+
+it('SVE-05 AK2: with more on the board while the export is open should leave it as it was', async () => {
+  const { source } = await ready();
+  const before = source.value;
+
+  view.value = viewOf(card, note, { ...note, id: 'later' });
+  await nextTick();
+
+  expect(source.value).toBe(before);
+  expect(openExport).toHaveBeenCalledOnce();
 });
 
 it('SVE-05 AK2: with the dialog closed while a file is made should say so and still save it', async () => {

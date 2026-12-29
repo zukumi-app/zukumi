@@ -73,9 +73,19 @@ export interface Section {
 
 export const own = randomUUID();
 const ids = Object.fromEntries(
-  ['link', 'frame', 'object', 'note', 'gone', 'thread', 'comment', 'asked', 'task', 'figure'].map(
-    (name) => [name, new Map([person, other].map((whom) => [whom, randomUUID()]))],
-  ),
+  [
+    'link',
+    'frame',
+    'object',
+    'note',
+    'gone',
+    'thread',
+    'comment',
+    'asked',
+    'task',
+    'figure',
+    'picture',
+  ].map((name) => [name, new Map([person, other].map((whom) => [whom, randomUUID()]))]),
 );
 export function idOf(name: string, whom: Id = person): Id {
   const id = ids[name]?.get(whom);

@@ -5,7 +5,9 @@ import {
   objectSize,
   type BoardObject,
   type ObjectKind,
+  type ObjectOf,
   type Operation,
+  widthWithLetters,
 } from '@zukumi/model';
 import { type ChangeByKind, ofKind, type SizeStep } from './properties';
 
@@ -33,12 +35,21 @@ export function changeObjects<K extends keyof ChangeByKind>(
   });
 }
 
-/** Size and place that have to follow, so that the centre of a note stays where it is. */
+/** What has to follow: the centre of a note stays where it is, and a text keeps its lines. */
 function followingProps(
   object: BoardObject,
   change: ChangeByKind[keyof ChangeByKind],
 ): Record<string, unknown> {
-  if (object.kind !== 'note') return {};
+  if (object.kind === 'text' && 'fontSize' in change) {
+    return { width: widthWithLetters(object.props, change.fontSize) };
+  }
+  return object.kind === 'note' ? followingNote(object, change) : {};
+}
+
+function followingNote(
+  object: ObjectOf<'note'> & BoardObject,
+  change: ChangeByKind[keyof ChangeByKind],
+): Record<string, unknown> {
   const scale = 'scale' in change ? change.scale : undefined;
   const format = 'format' in change ? change.format : undefined;
   if (scale === undefined) {

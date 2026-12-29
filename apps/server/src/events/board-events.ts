@@ -17,6 +17,7 @@ import { ProblemException } from '../http/problem.ts';
 import { knownPeople } from '../identity/people.ts';
 import type { Session } from '../identity/sessions.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
+import { hiddenIds } from '../withheld/withheld-store.ts';
 import type { StoredHappening } from './tables.ts';
 import { Inject } from '../inject.ts';
 
@@ -91,6 +92,7 @@ export class BoardEvents {
       rows.flatMap(({ by, subject }) => [by, ...(subject === null ? [] : [subject])]),
     );
     const people = await knownPeople(this.database, [...ids], this.clock.now());
+    const toldVotes = await this.toldVotes(board, rows);
     const names = can(right, 'see_history')
       ? await this.versionNames(board, rows)
       : new Map<Id, string | null>();
@@ -103,13 +105,31 @@ export class BoardEvents {
         by: people.get(by)?.ref ?? null,
         person: people.get(subject ?? '')?.ref ?? null,
         happening: boardHappeningSchema.parse(
-          happening.kind === 'version_kept'
-            ? { kind: happening.kind, name: names.get(happening.version) ?? null }
-            : happening,
+          shownHappening(happening, { names, tellsQuestion: toldVotes.has(at.getTime()) }),
         ),
       }),
       ({ at, id }) => ({ at, id }),
     );
+  }
+
+  /** When the votes began whose question everybody may know, because it is not about a hidden frame. */
+  private async toldVotes(
+    board: Id,
+    events: readonly { readonly at: Date; readonly happening: StoredHappening }[],
+  ): Promise<ReadonlySet<number>> {
+    const starts = events.flatMap(({ at, happening }) =>
+      happening.kind === 'vote_started' ? [at] : [],
+    );
+    if (starts.length === 0) return new Set();
+    const votes = await this.database
+      .selectFrom('vote')
+      .select(['started_at as at', 'frame_id as frame'])
+      .where('board_id', '=', board)
+      .where('started_at', 'in', starts)
+      .execute();
+    const hidden = await hiddenIds(this.database, board);
+    const told = votes.filter(({ frame }) => frame === null || !hidden.has(frame));
+    return new Set(told.map(({ at }) => at.getTime()));
   }
 
   /** As the versions are called now. */
@@ -129,4 +149,15 @@ export class BoardEvents {
       .execute();
     return new Map(versions.map(({ id, name }) => [id, name]));
   }
+}
+
+function shownHappening(
+  happening: StoredHappening,
+  { names, tellsQuestion }: { names: ReadonlyMap<Id, string | null>; tellsQuestion: boolean },
+): BoardHappening {
+  if (happening.kind === 'version_kept') {
+    return { kind: happening.kind, name: names.get(happening.version) ?? null };
+  }
+  if (happening.kind === 'vote_started' && !tellsQuestion) return { ...happening, question: '' };
+  return happening;
 }

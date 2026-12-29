@@ -1,4 +1,4 @@
-import { mostCaptions, type ObjectOf } from '@zukumi/model';
+import { mostCaptions, type ConnectorProps, type ObjectOf } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { boardObject, withTexts } from '../board/test-support';
 import { captionLook, hasRoomForCaption } from './caption-bar';
@@ -38,7 +38,8 @@ it.each([
 
 it('OBJ-04 AK22: with texts added by their field should count as written', () => {
   const id = crypto.randomUUID();
-  const written = withTexts(boardObject('connector', { [`captions/${id}`]: place }), {
+  const captions: Partial<ConnectorProps> = { [`captions/${id}`]: place };
+  const written = withTexts(boardObject('connector', { ...captions, fontSize: 16 }), {
     [`caption/${id}`]: 'Yes',
   });
 

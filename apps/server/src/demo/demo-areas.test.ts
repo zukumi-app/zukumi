@@ -1,7 +1,8 @@
-import { languages, pairsOf, plainText, type BoardObject, type ObjectKind } from '@zukumi/model';
+import { pairsOf, plainText, type BoardObject, type ObjectKind } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import { demoPersons } from '../identity/demo-persons.ts';
 import { demoAreaBoards, type DemoArea } from './demo-areas.ts';
+import { demoLanguages } from './demo-board.ts';
 
 const accountOf = (key: string): string => {
   const person = demoPersons.find((candidate) => candidate.key === key);
@@ -19,7 +20,7 @@ const shown: Readonly<Record<DemoArea, readonly ObjectKind[]>> = {
 const textsOf = (objects: readonly BoardObject[]): string[] =>
   objects.flatMap(({ texts }) => Object.values(texts).map(({ content }) => plainText(content)));
 
-describe.each(languages)('in the language %s', (language) => {
+describe.each(demoLanguages)('in the language %s', (language) => {
   const boards = new Map(demoAreaBoards(language, accountOf).map((board) => [board.area, board]));
 
   it.each(pairsOf(shown))(
@@ -58,7 +59,7 @@ describe.each(languages)('in the language %s', (language) => {
 });
 
 it('BRD-07 AK2: with every language should fill the same boards', () => {
-  const contents = languages.map((language) =>
+  const contents = demoLanguages.map((language) =>
     demoAreaBoards(language, accountOf).map(({ area, objects }) => [
       area,
       objects.map(({ kind }) => kind),

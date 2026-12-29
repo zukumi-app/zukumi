@@ -466,3 +466,23 @@ it('OBJ-01 AK4: with both writing the same where something was deleted should ke
 
   expect(mira.text).toBe('Halloo');
 });
+
+it('with a direction chosen by one and words written by another should show both to both', () => {
+  mira.run({ type: 'direction', direction: 'rtl' });
+  aylin.type(' مرحبا (14)');
+
+  exchange(mira, aylin);
+
+  const [line] = mira.content.content;
+  expect(line).toEqual({
+    type: 'paragraph',
+    direction: 'rtl',
+    content: [{ type: 'text', text: 'Hallo مرحبا (14)' }],
+  });
+  expect(aylin.content).toEqual(mira.content);
+
+  aylin.run({ type: 'direction', direction: null });
+  exchange(mira, aylin);
+
+  expect(mira.content.content[0]?.direction).toBeUndefined();
+});

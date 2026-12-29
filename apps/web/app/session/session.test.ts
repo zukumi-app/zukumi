@@ -27,7 +27,6 @@ const targets = {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.stubGlobal('navigator', { languages: ['de-DE'] });
   vi.mocked(routes.loadMe).mockResolvedValue(me);
   forgetSession();
   return async () => {
@@ -49,8 +48,7 @@ it('SPR-02 AK3: with a language saved at the account should apply it on this dev
   expect(targets.setLanguage).toHaveBeenLastCalledWith('en');
 });
 
-it('SPR-02 AK1: with a browser in no offered language should show the language of the organisation', async () => {
-  vi.stubGlobal('navigator', { languages: ['fr-FR'] });
+it('SPR-02 AK1: with no language chosen should show the one of the organisation', async () => {
   const organization = { name: 'Tool library', defaultLanguage: 'de' } as const;
   vi.mocked(routes.loadMe).mockResolvedValue({ ...me, organization });
 
@@ -59,26 +57,31 @@ it('SPR-02 AK1: with a browser in no offered language should show the language o
   expect(targets.setLanguage).toHaveBeenLastCalledWith('de');
 });
 
-it.each([
-  ['a browser in no offered language', ['fr-FR'], [['de']]],
-  ['a browser in an offered language', ['en-GB'], []],
-])(
-  'SPR-02 AK1: with a link and %s should decide about the suggested language',
-  async (_case, languages, shown) => {
-    vi.stubGlobal('navigator', { languages });
+it('SPR-02 AK1: with nothing chosen by anybody should show English, whatever the browser asks for', async () => {
+  vi.stubGlobal('navigator', { languages: ['de-DE'] });
+  vi.mocked(routes.loadMe).mockResolvedValue({ ...me, organization: null });
 
-    await suggestLanguage('de', targets);
+  await startSession(targets);
 
-    expect(targets.setLanguage.mock.calls).toEqual(shown);
-  },
-);
+  expect(targets.setLanguage.mock.calls).toEqual([['en']]);
+});
+
+it('SPR-02 AK1: with a link should show the suggested language to whoever has chosen none', async () => {
+  const show = vi.fn(() => Promise.resolve());
+
+  await suggestLanguage('de', show);
+
+  expect(show.mock.calls).toEqual([['de']]);
+});
 
 it('SPR-02 AK2: with a language chosen before should not suggest another one', async () => {
-  vi.stubGlobal('navigator', { languages: ['fr-FR'] });
   await changePreferences({ language: 'en' }, targets);
 
-  await suggestLanguage('de', targets);
+  const show = vi.fn(() => Promise.resolve());
 
+  await suggestLanguage('de', show);
+
+  expect(show).not.toHaveBeenCalled();
   expect(targets.setLanguage).toHaveBeenLastCalledWith('en');
 });
 
@@ -109,7 +112,9 @@ it('SPR-02 AK2: with a language chosen before signing in should save it at the a
 
   await startSession(targets);
 
-  expect(routes.savePreferences).toHaveBeenCalledExactlyOnceWith({ language: 'en' });
+  await vi.waitFor(() => {
+    expect(routes.savePreferences).toHaveBeenCalledExactlyOnceWith({ language: 'en' });
+  });
   expect(currentMe.value?.preferences.language).toBe('en');
 });
 

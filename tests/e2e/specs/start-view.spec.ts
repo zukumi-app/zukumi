@@ -42,7 +42,7 @@ if (needsServer) {
 
     await (await inBoardMenu(page, 'Remove start view', { within: 'View' })).click();
 
-    await expect(page.getByText('sees all of it again')).toBeVisible();
+    await expect(page.getByText('sees all of it')).toBeVisible();
   });
 
   test('ZFL-02 AK6: with a start view set should offer to remove it and to undo that', async ({
@@ -55,7 +55,7 @@ if (needsServer) {
     await choose(page, 'Set as start view');
     await expect(page.getByText('now starts here')).toBeVisible();
     await choose(page, 'Remove start view');
-    await expect(page.getByText('sees all of it again')).toBeVisible();
+    await expect(page.getByText('sees all of it')).toBeVisible();
 
     await page.getByRole('button', { name: 'Undo', exact: true }).last().click();
 

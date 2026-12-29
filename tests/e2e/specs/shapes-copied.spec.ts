@@ -35,13 +35,14 @@ test('ZFL-16 AK2, OBJ-14 AK9: with a shape copied should paste it under the poin
   const other = await openBoardPage(mira, await createBoard(mira, baseURL, 'To'));
   await writeNotes(other, 'Two');
 
-  await other.mouse.move(320, 240);
+  // Clear of the bar over the note, which is not part of the board.
+  await other.mouse.move(320, 480);
   await other.keyboard.press(`${mod}+v`);
 
   const pasted = objectOn(other, 'Ellipse: Travels');
   await expect(pasted).toBeVisible();
   const { x, y } = await centerOf(pasted);
-  expect([Math.round(x), Math.round(y)]).toEqual([320, 240]);
+  expect([Math.round(x), Math.round(y)]).toEqual([320, 480]);
 });
 
 test('ZFL-16 AK2: with a shape pasted where it lies should not hide the original', async ({

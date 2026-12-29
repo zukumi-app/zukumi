@@ -7,10 +7,6 @@ import { licenseNotices } from './build/license-notices';
 import { neededAhead } from './build/needed-ahead';
 import { cutTexts, freshTexts } from './build/text-files';
 import { withoutFetch } from './build/without-fetch';
-import { withoutLaterTables } from './build/without-later-tables';
-import { laterAreas, startAreas } from './i18n/areas';
-import { languages, sourceLanguage } from './i18n/languages';
-import { pseudoLocale } from './i18n/pseudo-locale';
 
 const dataDirectory = fileURLToPath(new URL('./.data', import.meta.url));
 const textDirectory = fileURLToPath(new URL('./i18n/locales', import.meta.url));
@@ -20,10 +16,6 @@ cutTexts(textDirectory, tableDirectory);
 /** Files that only the build can write, delivered under their own name. */
 const builtFiles = `${dataDirectory}/public`;
 mkdirSync(builtFiles, { recursive: true });
-
-function tablesOf(language: string, areas: readonly string[]): string[] {
-  return areas.map((area) => `${language}/${area}.json`);
-}
 
 const look = fileURLToPath(new URL('./app/look', import.meta.url));
 
@@ -36,9 +28,6 @@ const notices = licenseNotices(
 const controlLibrary =
   /[\\/]node_modules[\\/](?:reka-ui|@nuxt[\\/]ui|@floating-ui|@vueuse|@tanstack|@internationalized|tailwind-[a-z]+|aria-hidden)[\\/]|%23build%2Fui%2F|[\\/]nuxt-link\.js$|[\\/]ControlIcon\.vue/;
 const frameworkLink = /[\\/]nuxt-link\.js$/;
-
-/** No language. The module compiles only tables it knows, so the later ones are listed under it. */
-const laterTables = 'later';
 
 const ahead = neededAhead();
 
@@ -55,15 +44,10 @@ const sameRulesAsEverywhere = {
     dataAttributes: ['data-*'],
   },
 };
-// What this file uses without an import is only known in the app, whose rules apply to it.
-const outsideTheApp = {
-  ...sameRulesAsEverywhere,
-  exclude: ['../i18n/i18n.config.ts', '../i18n/i18n.config.test.ts'],
-};
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
-  modules: ['@nuxt/ui', '@nuxtjs/i18n'],
+  modules: ['@nuxt/ui'],
   ssr: false,
   telemetry: false,
   // Neither the app nor what it uses of the library declares components the older way.
@@ -93,8 +77,11 @@ export default defineNuxtConfig({
     // Tells the linter that these files are components. The type checker reads them itself.
     shim: true,
     tsConfig: sameRulesAsEverywhere,
-    nodeTsConfig: outsideTheApp,
-    sharedTsConfig: outsideTheApp,
+    nodeTsConfig: {
+      ...sameRulesAsEverywhere,
+      include: [...sameRulesAsEverywhere.include, '../i18n/**/*'],
+    },
+    sharedTsConfig: sameRulesAsEverywhere,
   },
 
   // Fonts and icons are part of the build. Nothing is fetched from other servers.
@@ -104,28 +91,12 @@ export default defineNuxtConfig({
   // Stores the scheme only after a person has chosen one.
   colorMode: { storageKey: 'zukumi-scheme', persistOnLoad: false },
 
-  i18n: {
-    strategy: 'no_prefix',
-    defaultLocale: sourceLanguage,
-    langDir: tableDirectory,
-    locales: languages.map(({ code, name }) => ({
-      code,
-      name,
-      files: tablesOf(code, startAreas),
-    })),
-    // Tables are compiled during the build.
-    // Texts only come from the function for them, so its components and directives stay out as well.
-    bundle: { dropMessageCompiler: true, fullInstall: false },
-    detectBrowserLanguage: { useCookie: true, cookieKey: 'zukumi-language' },
-  },
-
   vite: {
     // Keeps unused code of zod away from browsers. The server has a build of its own.
     plugins: [
       leanZod(),
       leanShaders(),
       withoutFetch(),
-      withoutLaterTables(laterTables),
       ahead.plugin,
       freshTexts(textDirectory, tableDirectory),
       notices,
@@ -152,6 +123,12 @@ export default defineNuxtConfig({
         },
       },
     },
+    // One file for each worker, because the content policy lets a worker load nothing.
+    worker: {
+      format: 'es',
+      plugins: () => [leanZod()],
+      rolldownOptions: { output: { codeSplitting: false } },
+    },
     resolve: {
       alias: [
         // The app draws the icons of all controls and its messages itself and has texts of its own, so
@@ -161,6 +138,11 @@ export default defineNuxtConfig({
           replacement: `${look}/ControlIcon.vue`,
         },
         { find: /^\.\/Toaster\.vue$/, replacement: `${look}/NoToaster.vue` },
+        // Its own way to say from which side controls run needs a package the app does not have.
+        {
+          find: /^\.\.?\/shared\/useDirection\.js$/,
+          replacement: `${look}/control-direction.ts`,
+        },
         { find: /^\.\.\/locale\/en(?:\.js)?$/, replacement: `${look}/no-control-texts.ts` },
       ],
     },
@@ -192,17 +174,6 @@ export default defineNuxtConfig({
       for (const file of Object.values(manifest)) file.prefetch = false;
       // The size check needs to know which files a page loads.
       writeFileSync(`${dataDirectory}/manifest.json`, JSON.stringify(manifest));
-    },
-    // Built like any other table, but loaded only when a test selects it.
-    'i18n:registerModule': (register) => {
-      const codes = [pseudoLocale, ...languages.map(({ code }) => code)];
-      register({
-        langDir: tableDirectory,
-        locales: [
-          { code: pseudoLocale, files: tablesOf(pseudoLocale, startAreas) },
-          { code: laterTables, files: codes.flatMap((code) => tablesOf(code, laterAreas)) },
-        ],
-      });
     },
   },
 });

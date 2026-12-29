@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { boardDocumentSchema, kinds, plainText, without, type Id } from '@zukumi/model';
-import { boardEventPageSchema, type AgendaStep } from '@zukumi/model/service';
+import { boardEventPageSchema, readingMs, type AgendaStep } from '@zukumi/model/service';
 import { describe, expect, it, vi } from 'vitest';
 import { newNote, richText, textOf, transaction } from './support/changes.ts';
 import type { LiveConnection } from './support/live.ts';
@@ -9,9 +9,11 @@ import { accountOf } from './support/server.ts';
 import {
   addOpenNote,
   advance,
+  announceUnheard,
   announcementMs,
   aylin,
   center,
+  endIncognito,
   jonas,
   nothing,
   objectOn,
@@ -20,14 +22,13 @@ import {
   showAnother,
   shownRound,
   stateFor,
-  turnOff,
   untilRevealMs,
   untilSentBefore,
 } from './incognito-setup.ts';
 
 prepareTests();
 
-describe('with another round started without turning the mode off', () => {
+describe('with another round started before the mode has ended', () => {
   it('WRK-04 AK17: should tell nobody who works where, also not before it begins', async () => {
     const { board, moderating, writing } = await shownRound();
     const next = { x: 5, y: 6 };
@@ -51,7 +52,7 @@ describe('with another round started without turning the mode off', () => {
     expect(await objectOn(board, note)).toMatchObject({ props: { author: null } });
   });
 
-  it('WRK-04 AK17: should leave the notes of the anonymous one without an author after the mode is off', async () => {
+  it('WRK-04 AK17: should leave the notes of the anonymous one without an author after the mode has ended', async () => {
     const { board, writing } = await shownRound();
     for (const names of ['anonymous', 'shown'] as const) {
       const { id: round } = await startRound(aylin, board, { names });
@@ -64,26 +65,96 @@ describe('with another round started without turning the mode off', () => {
       }, patience);
     }
 
-    const { incognito } = await stateFor(aylin, board);
-    const { status } = await turnOff(aylin, board, incognito?.round ?? '');
+    endIncognito();
 
     const { objects } = await aylin.get(`/api/boards/${board}/document`, boardDocumentSchema);
     const authors = objects.map((object) => [
       plainText(textOf(object).content),
       object.kind === 'note' ? object.props.author : undefined,
     ]);
-    expect(status).toBe(200);
     expect(Object.fromEntries(authors)).toEqual({ anonymous: null, shown: accountOf('jonas') });
   });
 
-  it('WRK-04 AK16, AK17: should turn all of them off at once', async () => {
+  it('WRK-04 AK16, AK17: should end with the last of them', async () => {
     const { board } = await shownRound();
-    const round = await showAnother(board);
+    await showAnother(board);
 
-    const { status } = await turnOff(aylin, board, round);
+    endIncognito();
 
-    expect(status).toBe(200);
     expect((await stateFor(aylin, board)).incognito).toBeNull();
+  });
+});
+
+describe('with the time to read over before the next round begins', () => {
+  it.each(['anonymous', 'withheld'] as const)(
+    'WRK-04 AK17: should keep the names back until it begins, although the time to read is over, after one with names %s',
+    async (names) => {
+      const { board, round, writing } = await shownRound({ names });
+      await startRound(aylin, board, { names: 'shown' });
+      advance(readingMs);
+
+      const { incognito, serverTime } = await stateFor(jonas, board);
+      const note = await addOpenNote(writing);
+      advance(announcementMs - readingMs);
+      const { incognito: next } = await stateFor(jonas, board);
+
+      expect(incognito).toMatchObject({ unnamedBy: round, endsAt: null });
+      expect(Date.parse(incognito?.startsAt ?? '')).toBeLessThan(Date.parse(serverTime));
+      expect(await objectOn(board, note)).toMatchObject({ props: { author: null } });
+      expect(next).not.toHaveProperty('unnamedBy');
+    },
+  );
+
+  it('WRK-04 AK16: should name new notes if it was announced only after the mode has ended', async () => {
+    const { board, writing } = await shownRound({ names: 'anonymous' });
+    endIncognito();
+    await startRound(aylin, board, { names: 'shown' });
+
+    const note = await addOpenNote(writing);
+
+    const { incognito } = await stateFor(jonas, board);
+    expect(incognito).not.toHaveProperty('unnamedBy');
+    expect(await objectOn(board, note)).toMatchObject({ props: { author: accountOf('jonas') } });
+  });
+});
+
+describe('with somebody pointing after the time to read, before the next round begins', () => {
+  it('WRK-04 AK17: should show no pointer after a change of the workshop', async () => {
+    const { board, moderating, writing } = await shownRound({ names: 'anonymous' });
+    await startRound(aylin, board, { names: 'shown' });
+    advance(readingMs);
+    const { version } = await stateFor(aylin, board);
+    const brief = 'Look around';
+
+    await aylin.request('PATCH', `/api/boards/${board}/workshop`, {
+      body: { brief },
+      headers: { 'if-match': `"${String(version)}"` },
+    });
+    for (const connection of [moderating, writing]) {
+      await connection.next('workshop', ({ state }) => state.brief === brief);
+    }
+    writing.send({ type: 'presence', presence: { ...nothing, pointer: { x: 88.25, y: 1 } } });
+
+    await untilSentBefore(moderating, jonas, board);
+    expect(JSON.stringify(moderating.messages)).not.toContain('88.25');
+  });
+
+  it('WRK-04 AK17: should show no pointer if the news of the next round got lost', async () => {
+    const { board, round, moderating, writing } = await shownRound({ names: 'anonymous' });
+    await announceUnheard(board);
+    advance(readingMs);
+    // Every instance has noticed by then that the time to read is over.
+    for (const connection of [moderating, writing]) {
+      await connection.next(
+        'workshop',
+        ({ state: { incognito } }) => incognito !== null && incognito.round !== round,
+      );
+    }
+
+    writing.send({ type: 'presence', presence: { ...nothing, pointer: { x: 99.25, y: 1 } } });
+
+    await untilSentBefore(moderating, jonas, board);
+    expect(JSON.stringify(moderating.messages)).not.toContain('99.25');
   });
 });
 
@@ -150,13 +221,13 @@ async function padOn(moderating: LiveConnection, writing: LiveConnection, assign
 }
 
 it.each(['shown', 'withheld'] as const)(
-  'NOT-09 AK4: with names %s should give no note from a personal pad until Incognito is turned off',
+  'NOT-09 AK4: with names %s should give no note from a personal pad until Incognito has ended',
   async (names) => {
-    const { board, round, moderating, writing } = await shownRound({ names });
+    const { moderating, writing } = await shownRound({ names });
     const { take } = await padOn(moderating, writing, accountOf('jonas'));
 
     const during = await take();
-    await turnOff(aylin, board, round);
+    endIncognito();
     const afterwards = await take();
 
     expect(during.result).toMatchObject({ status: 'rejected', reason: 'locked_by_round' });

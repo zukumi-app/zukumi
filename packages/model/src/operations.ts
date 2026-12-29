@@ -77,6 +77,8 @@ export interface Transaction {
   operations: Operation[];
   /** If one of these objects is gone, nothing of the transaction applies. */
   onlyIf?: Id[];
+  /** The round without names that was in force when it was made. It may arrive after the round. */
+  unnamedBy?: Id;
 }
 
 const conditionsSchema = z.custom<Record<string, Seq>>(
@@ -144,6 +146,7 @@ export const transactionSchema = z.strictObject({
   id: idSchema,
   operations: z.array(operationSchema),
   onlyIf: z.array(idSchema).max(limits.presenceObjects).exactOptional(),
+  unnamedBy: idSchema.exactOptional(),
 });
 /** As it arrives, before anybody has looked at kinds and properties. */
 export type SentTransaction = z.infer<typeof transactionSchema>;

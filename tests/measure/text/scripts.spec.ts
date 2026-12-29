@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from '../coverage.ts';
-import { boardFont } from '../../../packages/engine/src/text/measure.ts';
+import { BOARD_FONT, boardFont } from '../../../packages/engine/src/text/measure.ts';
 import { cases } from './cases.ts';
 import { comparePixels, LARGEST_OFFSET, openBench, show } from './compare.ts';
 
@@ -18,14 +18,16 @@ for (const [language, letters] of [
   test(`OBJ-01 AK5: with ${language} letters should find all of them in the board font`, async ({
     page,
   }) => {
+    // Without the font of the system, which has all of these letters and would hide that one is missing.
+    const font = `${String(BOARD_FONT.fontWeight)} 40px ${BOARD_FONT.fontFamily}`;
     // A letter that the font lacks is as wide as in the font that stands in for it. The last one is
     // Cyrillic and shows that this is noticed. Some browsers have one font for both generic names.
     const missing = await page.evaluate(
-      ([font, text]) => {
+      ([family, text]) => {
         const context = document.createElement('canvas').getContext('2d');
         if (context === null) throw new Error('There is no canvas context.');
         const widthWith = (substitute: string, letter: string): number => {
-          context.font = `${font}, ${substitute}`;
+          context.font = `${family}, ${substitute}`;
           return context.measureText(letter).width;
         };
         return Array.from(text).filter(
@@ -34,7 +36,7 @@ for (const [language, letters] of [
             widthWith('"Times New Roman", serif', letter),
         );
       },
-      [FONT, `${letters}Ж`] as const,
+      [font, `${letters}Ж`] as const,
     );
 
     expect(missing).toEqual(['Ж']);

@@ -6,7 +6,10 @@ import { signedIn, somebody, preferencesOf } from '../session/test-support';
 import { closeMySpace, firstSearch, isMySpaceOpen } from './my-space';
 import { useSettingsHint } from './use-settings-hint';
 
-vi.mock(import('../composables/useText'), () => ({ useText: () => (key: string) => key }));
+let words = '';
+vi.mock(import('../composables/useText'), () => ({
+  useText: () => (key: string) => `${words}${key}`,
+}));
 vi.mock(import('../composables/usePreferences'), () => {
   const change = vi.fn(() => Promise.resolve());
   const others = { start: () => Promise.resolve(), suggest: () => Promise.resolve() };
@@ -29,6 +32,7 @@ function start(settingsHintShown: boolean): void {
 }
 
 beforeEach(() => {
+  words = '';
   vi.stubGlobal('useRouter', () => ({ currentRoute: route }));
   route.value = { path: '/' };
   scope = effectScope();
@@ -56,6 +60,15 @@ it('BAR-09 AK4: with the hint followed should open the settings at the right pla
 
   expect([isMySpaceOpen.value, firstSearch.value]).toEqual([true, 'settingsHint.open']);
   expect(change).toHaveBeenCalledOnce();
+});
+
+it('BAR-09 AK4: with another language chosen since should look for the settings in that one', () => {
+  start(false);
+  words = 'Deutsch ';
+
+  notices.value[0]?.action?.run();
+
+  expect(firstSearch.value).toBe('Deutsch settingsHint.open');
 });
 
 it('BAR-09 AK4: with the hint shown before should stay silent', () => {

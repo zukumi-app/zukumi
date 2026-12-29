@@ -1,8 +1,8 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { saveNote } from '../presentation/presenter-notes';
 import { loadBoards, loadPersons } from './routes';
-import { actFor, ApiError, command, request } from './request';
+import { actFor, ApiError, command, request, requestLarge } from './request';
 
 const requestId = '3f0c2f5e-8a53-4b0e-9d6f-0d5a4c1f7b11';
 
@@ -114,4 +114,71 @@ it('with nobody signed in should name no person', async () => {
   await command('/auth/demo', { method: 'POST' });
 
   expect(fetched.mock.calls[0]?.[1]?.headers).toEqual({});
+});
+
+/** Arrives in parts, and breaks off like the one of a browser when nobody wants it any more. */
+function arriving() {
+  let part: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>> | undefined;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>((_path, options) => {
+      const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
+        start: (controller) => {
+          part = controller;
+          options?.signal?.addEventListener('abort', () => {
+            controller.error(options.signal?.reason);
+          });
+        },
+      });
+      return Promise.resolve(new Response(body));
+    }),
+  );
+  return {
+    send: (text: string) => part?.enqueue(new TextEncoder().encode(text)),
+    end: () => part?.close(),
+  };
+}
+const load = (left = new AbortController().signal) =>
+  requestLarge(z.array(z.number()), '/api/x', left);
+
+describe('a large answer', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    return () => {
+      vi.useRealTimers();
+    };
+  });
+
+  it('BRD-05: with parts that keep arriving for longer than the usual limit should wait for all', async () => {
+    const answered = arriving();
+    const loading = load();
+
+    for (const text of ['[1', ',2', ',3]']) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      answered.send(text);
+    }
+    answered.end();
+
+    expect(await loading).toEqual([1, 2, 3]);
+  });
+
+  it('BRD-05: with nothing arriving any more should say that it took too long', async () => {
+    const answered = arriving();
+    const failure = expect(load()).rejects.toMatchObject({ code: 'timed_out' });
+    answered.send('[1');
+
+    await vi.advanceTimersByTimeAsync(16_000);
+
+    await failure;
+  });
+
+  it('with nobody waiting any more should end at once', async () => {
+    arriving();
+    const leaving = new AbortController();
+    const failure = expect(load(leaving.signal)).rejects.toMatchObject({ code: 'offline' });
+
+    leaving.abort();
+
+    await failure;
+  });
 });

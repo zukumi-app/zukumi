@@ -78,7 +78,11 @@ export class Ballots {
       const current = sumOf(choices) - sumOf(others);
       if (before !== undefined && before !== current) return choices;
       if (votes > 0) {
-        if (!isVotable(objects, object, rules.frame_id)) throw new ProblemException('not_found');
+        // Votes for something that has left the frame can still be taken back, one by one.
+        const isMore = votes > current;
+        if (isMore && !isVotable(objects, object, rules.frame_id)) {
+          throw new ProblemException('not_found');
+        }
         if (votes > rules.per_object || sumOf(others) + votes > rules.per_person) {
           throw new ProblemException('no_votes_left');
         }

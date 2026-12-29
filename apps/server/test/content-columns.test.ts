@@ -59,8 +59,8 @@ it('VWC-05 AK1: with a column that names pictures should find those of a single 
 it('BRD-04 AK1: with everything that has pictures of its own should be known before files are deleted', async () => {
   const { rows } = await sql<{ name: string }>`
     select distinct case
-      -- A logo is replaced as a whole, so its file lies under its own id.
-      when pictures.relname = 'team_logo' then pictures.relname
+      -- These are replaced as a whole, so the file lies under the id of the picture.
+      when pictures.relname in ('team_logo', 'account_picture') then pictures.relname
       else owner.relname
     end as name
     from pg_constraint as link

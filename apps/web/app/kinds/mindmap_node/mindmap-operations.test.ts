@@ -126,3 +126,17 @@ it('OBJ-11 AK1: with a topic next to the root should be able to change sides, fu
     false,
   ]);
 });
+
+it.each(['compact', 'regular'] as const)(
+  'OBJ-11: with a %s topic should add others of the same size',
+  (density) => {
+    const beside = topic(6, { branch: root.id, density });
+    const around = viewOf(root, beside);
+
+    const [child] = addChild(beside, added, around);
+    const [sibling] = addSibling(beside, added, around);
+
+    expect(child).toMatchObject({ op: 'create', props: { density } });
+    expect(sibling).toMatchObject({ op: 'create', props: { density } });
+  },
+);

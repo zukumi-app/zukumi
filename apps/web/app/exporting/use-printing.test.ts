@@ -10,7 +10,7 @@ vi.mock('./print-sheets');
 
 const look: Look = { scale: 1, scheme: 'light', background: true, notePaper: 'flat' };
 const printed = vi.mocked(printSheets);
-const drawSheet = vi.fn<BoardExport['drawSheet']>();
+const drawSheets = vi.fn<BoardExport['drawSheets']>();
 const reported = vi.fn();
 
 const view = { x: 0, y: 0, width: 1, height: 1 };
@@ -28,14 +28,16 @@ const sheetOf = (paper: Paper, index: number): Sheet => ({
 function open(count: number) {
   const sheetsOf: BoardExport['sheetsOf'] = (all, paper, isSpread) =>
     all.flatMap(() => Array.from({ length: isSpread ? count : 1 }, (_, i) => sheetOf(paper, i)));
-  const source = shallowRef<Parameters<typeof usePrinting>[0]['value']>({ sheetsOf, drawSheet });
+  const source = shallowRef<Parameters<typeof usePrinting>[0]['value']>({ sheetsOf, drawSheets });
   const drawings = shallowRef<readonly Drawing[] | null>([drawing]);
   return { source, drawings, ...usePrinting(source, drawings, { paper: 'a4', isSpread: true }) };
 }
 
 beforeEach(() => {
   printed.mockReset().mockResolvedValue();
-  drawSheet.mockReset().mockImplementation(() => Promise.resolve(new Blob()));
+  drawSheets
+    .mockReset()
+    .mockImplementation((sheets) => Promise.resolve(sheets.map(() => new Blob())));
   reported.mockReset();
   for (const [name, value] of Object.entries({
     computed,
@@ -96,20 +98,20 @@ it('SVE-09 AK1: with fonts or drawings still on their way should have nothing to
 });
 
 it('SVE-09 AK1: with sheets being prepared should not begin a second time', async () => {
-  const drawn = Promise.withResolvers<Blob>();
-  drawSheet.mockReturnValueOnce(drawn.promise);
+  const drawn = Promise.withResolvers<Blob[]>();
+  drawSheets.mockReturnValueOnce(drawn.promise);
   const { print } = open(1);
   const first = print(look);
 
   await expect(print(look)).resolves.toBe(false);
 
-  drawn.resolve(new Blob());
+  drawn.resolve([new Blob()]);
   await expect(first).resolves.toBe(true);
   expect(printed).toHaveBeenCalledOnce();
 });
 
 it('SVE-09 AK1: with a sheet that cannot be drawn should say so and allow another attempt', async () => {
-  drawSheet.mockRejectedValueOnce(new Error('too large'));
+  drawSheets.mockRejectedValueOnce(new Error('too large'));
   const { print, hasFailed, isPossible } = open(1);
   const first = await print(look);
   const after = [hasFailed.value, isPossible.value];

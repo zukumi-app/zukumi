@@ -31,7 +31,7 @@ useHead({ title: () => text('administration.title') });
           <div>
             <h1 class="text-display">{{ text('administration.title') }}</h1>
             <p v-if="currentMe?.organization" class="text-ink-soft break-words">
-              {{ currentMe.organization.name }}
+              <bdi>{{ currentMe.organization.name }}</bdi>
             </p>
           </div>
         </header>

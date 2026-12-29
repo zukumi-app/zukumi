@@ -20,13 +20,15 @@ import { BoardAccess } from '../access/board-access.ts';
 import { Bus } from '../bus/bus.ts';
 import { PresentPeople } from '../bus/present-people.ts';
 import type { Clock } from '../clock.ts';
+import type { Database } from '../database/database.ts';
 import { Documents } from '../document/documents.ts';
 import { Readiness } from '../health/readiness.ts';
 import { Sessions, type Session } from '../identity/sessions.ts';
 import { parseJson } from '../json.ts';
 import { describeError } from '../log.ts';
 import { Metrics } from '../metrics/metrics.ts';
-import { CLOCK } from '../tokens.ts';
+import { thoseFromTemplates } from '../object-info/record-marks.ts';
+import { CLOCK, DATABASE } from '../tokens.ts';
 import { Connection } from './connection.ts';
 import type { CreateRoomExtension } from './room-extension.ts';
 import { Room, type RoomContext } from './room.ts';
@@ -52,6 +54,7 @@ const unknownMessageSchema = z.object({
 });
 
 interface LiveBoardsNeeds {
+  readonly database: Database;
   readonly bus: Bus;
   readonly documents: Documents;
   readonly sessions: Sessions;
@@ -62,6 +65,7 @@ interface LiveBoardsNeeds {
   readonly clock: Clock;
 }
 export const liveBoardsNeeds = needsOf<LiveBoardsNeeds>('LiveBoards', {
+  database: DATABASE,
   bus: Bus,
   documents: Documents,
   sessions: Sessions,
@@ -93,8 +97,10 @@ export class LiveBoards implements OnApplicationBootstrap, BeforeApplicationShut
 
   constructor(
     @liveBoardsNeeds.injected
-    { bus, documents, sessions, readiness, metrics, access, presentPeople, clock }: LiveBoardsNeeds,
+    needs: LiveBoardsNeeds,
   ) {
+    const { database, bus, documents, sessions, readiness, metrics, access } = needs;
+    const { presentPeople, clock } = needs;
     this.bus = bus;
     this.documents = documents;
     this.sessions = sessions;
@@ -110,6 +116,7 @@ export class LiveBoards implements OnApplicationBootstrap, BeforeApplicationShut
       metrics,
       presentPeople,
       extensions: this.extensions,
+      thoseFromTemplates: (board, objects) => thoseFromTemplates(database, board, objects),
       endInvalidSessions: (connections) => this.endInvalidSessions(connections),
       inBackground: (task) => {
         task().catch((error: unknown) => {

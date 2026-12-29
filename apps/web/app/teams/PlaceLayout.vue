@@ -4,11 +4,18 @@ import type { BoardSummary, PlaceChoice, Project } from '@zukumi/model/service';
 import AppIcon from '~/look/AppIcon.vue';
 import PageHeader from '~/look/PageHeader.vue';
 import { showNotice } from '~/notice/notices';
+import { currentMe } from '~/session/session';
+import { countTeams, hasManyTeams, recallAnyTeam, recallManyTeams } from './many-teams';
+import NewTeam from './NewTeam.vue';
+import PlaceLink from './PlaceLink.vue';
 import TeamMark from './TeamMark.vue';
 import TeamNav from './TeamNav.vue';
 import { areTeamsLoaded, knownTeams, refreshTeams } from './use-teams';
 
-/** Page of a place with the way to all others beside it, or behind a button in a narrow window. */
+/**
+ * Page of a place with the way to all others. A few stand in a row above it. Many stand beside it, or
+ * behind a button in a narrow window.
+ */
 const {
   name,
   team = null,
@@ -30,14 +37,35 @@ const text = useText();
 const problemText = useProblemText();
 const route = useRoute();
 const openTeam = computed(() => knownTeams.value.find(({ id }) => id === team));
-/** Until then the list only keeps its room. Everything else is there at once. */
+recallManyTeams(localStorage);
+/** Until then the teams only keep their room. */
 const isSettled = shallowRef(areTeamsLoaded.value);
+const isMany = computed(() => hasManyTeams.value === true);
+const look = computed(() => {
+  const wanted = currentMe.value?.preferences.overviewTeams;
+  if (wanted === 'always') return 'column';
+  return wanted !== 'never' && isMany.value ? 'column' : 'row';
+});
+/** In a narrow window, a long list would push the boards out of sight. */
+const isFolded = computed(() => look.value === 'column' || isMany.value);
+const hasTrash = computed(
+  () => look.value === 'row' && currentMe.value?.role !== 'guest' && route.path !== '/trash',
+);
+/** Does not follow a team created here, whose form would go before it has saved everything. */
+const hasTeams = shallowRef(
+  areTeamsLoaded.value ? knownTeams.value.length > 0 : recallAnyTeam(localStorage),
+);
+/** Without a team, the overview is the only place, so a row would lead nowhere else. */
+const isOnlyPlace = computed(() => look.value === 'row' && !hasTeams.value && route.path === '/');
 const isShowingPlaces = shallowRef(false);
 const content = useTemplateRef<HTMLElement>('content');
 
 async function load(): Promise<void> {
   try {
     await refreshTeams();
+    if (!areTeamsLoaded.value) return;
+    countTeams(knownTeams.value.length, localStorage);
+    hasTeams.value = knownTeams.value.length > 0;
   } catch (error) {
     showNotice({ text: problemText(error) });
   } finally {
@@ -59,22 +87,25 @@ void load();
     <PageHeader />
     <main class="mx-2 mb-2 flex-1 rounded-lg bg-surface px-4 py-6 md:mx-3 md:mb-3 md:p-10">
       <button
+        v-if="isFolded"
         type="button"
         class="skip rounded-sm bg-active px-3 text-label text-on-active"
         @click="content?.focus()"
       >
         {{ text('overview.toBoards') }}
       </button>
-      <div class="beside mx-auto">
+      <div class="mx-auto" :class="look === 'column' ? 'beside' : 'below'">
         <TeamNav
-          class="side"
-          :class="{ invisible: !isSettled }"
+          v-if="!isOnlyPlace"
+          :look="look"
+          :class="{ side: look === 'column', wide: isFolded, invisible: !isSettled }"
           :team="team"
           :projects="projects"
           :project="project"
           @drop="(board, place) => emit('drop', board, place)"
         />
         <UButton
+          v-if="isFolded"
           color="neutral"
           variant="outline"
           class="places mb-6 max-w-full"
@@ -90,10 +121,23 @@ void load();
           :title="text('overview.places')"
           @close="isShowingPlaces = false"
         >
-          <TeamNav :team="team" :projects="projects" :project="project" />
+          <TeamNav look="column" :team="team" :projects="projects" :project="project" />
         </DialogFrame>
-        <div ref="content" tabindex="-1" class="flex min-w-0 flex-col gap-10 outline-none">
+        <!-- A row may need several lines, so the page waits a moment for the teams. -->
+        <div
+          ref="content"
+          tabindex="-1"
+          class="flex min-w-0 flex-col gap-10 outline-none"
+          :class="{ late: look === 'row' && !isSettled }"
+        >
           <slot />
+          <div v-if="hasTrash" class="-ms-3 flex flex-wrap items-center gap-1">
+            <NewTeam v-if="isOnlyPlace" />
+            <PlaceLink to="/trash" :is-current="false">
+              <AppIcon name="trash" />
+              {{ text('overview.trash') }}
+            </PlaceLink>
+          </div>
         </div>
       </div>
     </main>
@@ -121,7 +165,17 @@ void load();
   margin-block-end: var(--zk-spacing-4);
 }
 
-.side {
+.below {
+  max-inline-size: 1280px;
+}
+
+.below > nav {
+  margin-block-end: var(--zk-spacing-6);
+  /* The names of the places stand in line with the page. */
+  margin-inline: -12px;
+}
+
+.wide {
   display: none;
 }
 
@@ -141,9 +195,12 @@ void load();
     display: none;
   }
 
+  .wide {
+    display: block;
+  }
+
   .side {
     position: sticky;
-    display: block;
     overflow: auto;
     align-self: start;
     inset-block-start: 12px;

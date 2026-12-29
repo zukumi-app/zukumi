@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import {
   completeObject,
@@ -6,12 +6,13 @@ import {
   limits,
   seqSchema,
   standaloneCopies,
+  targetsFirst,
   withoutHidden,
   type BoardObject,
   type Id,
   type Seq,
 } from '@zukumi/model';
-import type { DeletedPage, DeletedStep } from '@zukumi/model/service';
+import type { DeletedErase, DeletedPage, DeletedStep } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { BoardAccess } from '../access/board-access.ts';
 import { AuditLog } from '../audit/audit-log.ts';
@@ -22,7 +23,7 @@ import { Documents } from '../document/documents.ts';
 import { decodeCursor, toPage } from '../http/cursor.ts';
 import { ProblemException } from '../http/problem.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
-import { deletedAmongHidden, hiddenIds } from '../withheld/withheld-store.ts';
+import { deletedAmongHidden, emptyAmong, hiddenIds } from '../withheld/withheld-store.ts';
 import { needsOf } from '../needs.ts';
 
 /** A single one can contain thousands of objects. */
@@ -80,6 +81,7 @@ export class DeletedObjects {
         step,
       ]),
     );
+    await this.documents.untilShown(board);
     const { items, next } = toPage(
       numbers,
       stepsPerPage,
@@ -104,12 +106,18 @@ export class DeletedObjects {
     return days;
   }
 
-  /** Orders to delete everything of the steps for good, also from versions and entries. */
-  async erase(board: Id, person: Id, steps: readonly Seq[]): Promise<void> {
+  /**
+   * Orders to delete everything of the steps for good, also from versions and entries. Refuses if one
+   * of them no longer has exactly the objects that were confirmed.
+   */
+  async erase(board: Id, person: Id, { steps, fingerprints = [] }: DeletedErase): Promise<void> {
     await this.access.change(board, person, 'erase_history', async (transaction) => {
       const found = await stepsOf(transaction, board, steps);
+      const now = new Map(found.map((step) => [step.seq, fingerprintOf(step)]));
+      const isAsSeen = (seq: Seq, index: number) =>
+        now.has(seq) && now.get(seq) === fingerprints[index];
+      if (!steps.every(isAsSeen)) throw new ProblemException('version_mismatch');
       const objects = found.flatMap((step) => step.objects.map(({ id }) => id));
-      if (objects.length === 0) throw new ProblemException('not_found');
       await transaction
         .insertInto('deletion_order')
         .values({
@@ -167,6 +175,11 @@ async function stepsOf(
   const hidden = new Set([
     ...(await hiddenIds(database, board)),
     ...(await deletedAmongHidden(database, board, ids)),
+    ...(await emptyAmong(
+      database,
+      board,
+      rows.map(({ object }) => object),
+    )),
   ]);
   return [...Map.groupBy(rows, ({ seq }) => seq)].flatMap(([seq, deleted]) => {
     const [first] = deleted;
@@ -181,13 +194,22 @@ async function stepsOf(
   });
 }
 
-function describe({ seq, at, objects }: StoredStep): DeletedStep {
+/** The same for the same objects, in whatever order the database returns them. */
+function fingerprintOf({ objects }: StoredStep): string {
+  const ids = objects.map(({ id }) => id).toSorted();
+  return createHash('sha256').update(ids.join()).digest('hex');
+}
+
+function describe(step: StoredStep): DeletedStep {
+  const { seq, at, objects } = step;
   const known = new Map(objects.map((object) => [object.id, object]));
   const shown = layerOrder(objects).slice(-limits.previewObjects);
   return {
     seq,
     at: at.toISOString(),
-    ids: objects.map(({ id }) => id),
+    // Many come back in parts, and then nothing may come before what it refers to.
+    ids: targetsFirst(objects, (object) => object).map(({ id }) => id),
+    fingerprint: fingerprintOf(step),
     objects: standaloneCopies(shown, (id) => known.get(id)),
   };
 }

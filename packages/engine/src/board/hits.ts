@@ -1,4 +1,5 @@
 import { outerRectOf, type Id, type Rect, type SearchHit } from '@zukumi/model';
+import { fullSize } from '@zukumi/model/service';
 import type { Fit } from '../camera/view.ts';
 import { centerOf, transformed, union } from '../geometry.ts';
 import type { Mark } from '../render/encode.ts';
@@ -76,8 +77,8 @@ export function viewOfHit(hit: SearchHit, entry: SceneObject, scene: Scene, zoom
   const [line] = rects;
   if (line === undefined) {
     const { rect } = entry;
-    const isSmall = zoom < 1 && Math.max(rect.width, rect.height) * zoom < SMALLEST_OBJECT;
-    return { rect, fit: isSmall ? { margin: MARGIN, maxZoom: 1 } : null };
+    const isSmall = zoom < fullSize && Math.max(rect.width, rect.height) * zoom < SMALLEST_OBJECT;
+    return { rect, fit: isSmall ? { margin: MARGIN, maxZoom: fullSize } : null };
   }
   const rect = union(
     rects.map((each) =>

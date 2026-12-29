@@ -48,7 +48,9 @@ test('VWC-02 AK1: with domains that leave accounts outside should tell the numbe
   await quietPage.goto('/administration/settings');
   await quietPage.getByLabel('Allowed domains').fill('example.org');
   await quietPage.getByRole('button', { name: 'Save changes' }).click();
-  await expect(quietPage.getByRole('alert')).toContainText('2 people with an account have another');
+  await expect(quietPage.getByRole('alert')).toContainText(
+    '2 people with an account have an e-mail address with another domain',
+  );
   expect(isSaved()).toBe(false);
 
   await quietPage.getByRole('button', { name: 'Save anyway' }).click();

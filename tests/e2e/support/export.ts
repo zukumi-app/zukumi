@@ -45,10 +45,15 @@ export async function insertNotes(page: Page, ...texts: string[]): Promise<void>
       text: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] },
     },
   }));
+  await insertObjects(page, objects);
+}
+
+/** Puts objects on the board from a file. */
+export async function insertObjects(page: Page, objects: readonly object[]): Promise<void> {
   const file = {
     format: 'zukumi-board',
     version: 1,
-    name: 'Notes',
+    name: 'Objects',
     language: 'en',
     objects,
     images: {},
@@ -61,8 +66,17 @@ export async function insertNotes(page: Page, ...texts: string[]): Promise<void>
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(file)),
   });
-  await page.getByRole('button', { name: `Insert ${String(texts.length)} objects` }).click();
+  await page.getByRole('button', { name: `Insert ${String(objects.length)} objects` }).click();
   await expect(page.getByRole('dialog', { name: 'Board as a file' })).toHaveCount(0);
+}
+
+/** The names of all parts of a PNG up to the end of the file. */
+export function partsOf(png: Buffer): string[] {
+  const names: string[] = [];
+  for (let at = 8; at < png.length; at += png.readUInt32BE(at) + 12) {
+    names.push(png.toString('latin1', at + 4, at + 8));
+  }
+  return names;
 }
 
 /** Width and height as the header of the file has them. */

@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { placeNotices } from './place-notices';
 
 const canvas = { width: 1280, height: 660 };
@@ -50,4 +50,22 @@ it('with a selection that fills the canvas should at least keep the bars free', 
   const selected = { x: -500, y: -500, width: 3000, height: 3000 };
 
   expect(placeNotices(notice, canvas, [toolbar], [selected])).toEqual({ x: 510, y: 516 });
+});
+
+describe('BAR-06 AK3: with a page enlarged to 400 %', () => {
+  const small = { width: 320, height: 200 };
+  const bars = [
+    { x: 12, y: 128, width: 296, height: 60 },
+    { x: 252, y: 12, width: 56, height: 32 },
+  ];
+
+  it('with two notices and no room between the bars should keep both in sight', () => {
+    expect(placeNotices({ width: 278, height: 104 }, small, bars, [])).toEqual({ x: 21, y: 12 });
+  });
+
+  it('with more notices than fit should keep the newest in sight', () => {
+    const { y } = placeNotices({ width: 278, height: 240 }, small, bars, []);
+
+    expect(y + 240).toBe(188);
+  });
 });

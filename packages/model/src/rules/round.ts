@@ -58,8 +58,8 @@ export function roundRule(
 }
 
 /**
- * Until Incognito is turned off, nobody takes a note from the pad of a single person. The note keeps
- * which pad it comes from, and that would name its writer.
+ * Until Incognito ends, nobody takes a note from the pad of a single person. The note keeps which pad
+ * it comes from, and that would name its writer.
  */
 export const personalPadRule: TransactionRule = (effect) => {
   const { after, get } = effect;

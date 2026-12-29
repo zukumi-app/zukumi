@@ -159,7 +159,7 @@ if (needsServer) {
   }) => {
     const { host, other } = await openTogether(signIn, baseURL, 'New task');
     await host.getByRole('button', { name: 'Workshop', exact: true }).click();
-    await host.getByRole('textbox', { name: 'Brief' }).fill('Collect ideas for the yard');
+    await host.getByRole('textbox', { name: 'Instructions' }).fill('Collect ideas for the yard');
 
     await host.getByRole('button', { name: 'Save', exact: true }).click();
 
@@ -196,6 +196,8 @@ if (needsServer) {
     const arrival = nextPlaceOfNote(other);
     await host.getByRole('button', { name: 'Workshop', exact: true }).click();
     const everybody = host.getByRole('button', { name: 'Bring everyone to me' });
+    // It only takes the focus once the other person is known here.
+    await expect(everybody).toBeEnabled();
     await everybody.focus();
 
     const calledAt = Date.now();
@@ -208,7 +210,8 @@ if (needsServer) {
     });
     // Generous for a crowded machine. A warning beforehand would take far longer.
     expect(elapsed).toBeLessThan(1_500);
-    expect(await placeOfNote(other)).toEqual(await placeOfNote(host));
+    // The view glides there, so it has to come to rest first.
+    await expect.poll(() => placeOfNote(other)).toEqual(await placeOfNote(host));
     await expect(host.getByText('You have brought everyone to you.')).toBeVisible();
     await expect(other.getByText('Mira Sandhoff has brought everyone together.')).toBeVisible();
     await other.getByRole('button', { name: 'Go back' }).click();

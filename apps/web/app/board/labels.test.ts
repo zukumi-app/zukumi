@@ -21,6 +21,15 @@ it('BAR-01 AK1, BAR-06 AK2: with a note should name kind, colour and text', () =
   expect(name).toBe('board.describe.note color.mint Repair corner');
 });
 
+it('with a board that has just opened should ask for no text that comes later', () => {
+  translate.mockClear();
+
+  engineLabels(translate);
+
+  const asked = translate.mock.calls.map(([key]) => key);
+  expect(asked.filter((key) => !key.startsWith('board.'))).toEqual([]);
+});
+
 it('NOT-08 AK1: with labels on a note should name them after its text', () => {
   const { describe } = engineLabels(translate);
 

@@ -24,7 +24,7 @@ const BoardPick = defineAsyncComponent(() => import('./BoardPick.vue'));
     @pick="emit('pick', $event)"
   />
   <RouterLink v-else :to="`/boards/${board.id}`" class="link break-words">
-    {{ board.name }}
+    <bdi>{{ board.name }}</bdi>
   </RouterLink>
 </template>
 

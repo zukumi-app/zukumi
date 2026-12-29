@@ -94,7 +94,7 @@ function place(element: HTMLElement, frame: TextFrame): void {
   lastFrame = frame;
   element.style.width = `${String(frame.width)}px`;
   element.style.paddingTop = `${String(frame.offsetTop)}px`;
-  element.style.font = `450 ${String(frame.fontSize)}px Figtree`;
+  element.style.font = `450 ${String(frame.fontSize)}px Figtree, system-ui, sans-serif`;
   element.style.lineHeight = `${String(frame.lineHeight)}px`;
   element.style.color = frame.color;
   element.style.transform = `matrix(${frame.matrix.join(', ')})`;

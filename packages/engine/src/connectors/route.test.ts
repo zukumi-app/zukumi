@@ -423,6 +423,28 @@ describe('selecting with a rectangle', () => {
   });
 });
 
+it('OBJ-04: with ends that miss one level by a rounding error should run straight', () => {
+  const path = routeConnector(
+    input({ start: { x: 0, y: -88.00000000000001 }, end: { x: 60, y: -88.00000000000003 } }),
+  );
+
+  expect(path).toEqual([
+    ['M', 0, -88.00000000000001],
+    ['L', 60, -88.00000000000001],
+  ]);
+});
+
+it('OBJ-04: with an end between two saved places should still begin and end exactly there', () => {
+  const [start, end] = [
+    { x: 0.0004, y: 0.0004 },
+    { x: 300.0004, y: 200.0004 },
+  ];
+
+  const path = routeConnector(input({ start, end }));
+
+  expect([stops(path).at(0), stops(path).at(-1)]).toEqual([start, end]);
+});
+
 describe('places on the way', () => {
   it('OBJ-04: with a point beside the line should return the distance', () => {
     const path = routeConnector(input({ end: { x: 300, y: 0 } }));

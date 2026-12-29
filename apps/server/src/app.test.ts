@@ -117,6 +117,7 @@ it('WRK-09 AK4: with a page should allow no foreign source and no inline script'
   expect(/script-src [^;]+/.exec(policy)?.[0]).not.toContain('blob:');
   expect(policy).toContain("img-src 'self' blob:;");
   expect(policy).toContain("manifest-src 'self';");
+  expect(policy).toContain("worker-src 'self';");
 });
 
 it.each(['/', '/_nuxt/entry.js', '/health/live', '/api/unknown'])(

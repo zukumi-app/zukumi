@@ -1,9 +1,11 @@
 import {
   inkColors,
+  textDirections,
   type Mark as TextMark,
   type Paragraph,
   type ParagraphAttrs,
   type RichText,
+  type TextDirection,
 } from '@zukumi/model';
 import { Schema, type Mark, type Node } from 'prosemirror-model';
 
@@ -18,8 +20,13 @@ export const editorSchema = new Schema({
     doc: { content: 'paragraph+' },
     paragraph: {
       content: 'text*',
-      attrs: { list: { default: null }, level: { default: 0 }, checked: { default: false } },
-      toDOM: () => ['p', 0],
+      attrs: {
+        list: { default: null },
+        level: { default: 0 },
+        checked: { default: false },
+        direction: { default: null },
+      },
+      toDOM: (node) => ['p', { dir: directionIn(node) }, 0],
       parseDOM: [{ tag: 'p' }],
     },
     text: {},
@@ -59,6 +66,7 @@ export function contentOf(doc: Node): RichText {
 
 function paragraphOf(node: Node): Paragraph {
   const attrs = listOf(node);
+  const direction = directionIn(node);
   const content = node.children.map(({ text = '', marks }) => ({
     type: 'text' as const,
     text,
@@ -67,6 +75,7 @@ function paragraphOf(node: Node): Paragraph {
   return {
     type: 'paragraph',
     ...(attrs !== null && { attrs }),
+    ...(direction !== null && { direction }),
     ...(content.length > 0 && { content }),
   };
 }
@@ -80,6 +89,11 @@ export function listOf({ attrs }: Node): ParagraphAttrs | null {
   if (list === undefined) return null;
   const level = Number(attrs['level']);
   return { list, level, ...(list === 'check' && { checked: attrs['checked'] === true }) };
+}
+
+/** `null` if the first letter decides. */
+export function directionIn({ attrs }: Node): TextDirection | null {
+  return textDirections.find((known) => known === attrs['direction']) ?? null;
 }
 
 function textMarkOf({ type, attrs }: Mark): TextMark {
@@ -96,10 +110,10 @@ export function docFrom({ content }: RichText): Node {
   return editorSchema.node(
     'doc',
     null,
-    content.map(({ attrs = null, content: nodes = [] }) =>
+    content.map(({ attrs, direction = null, content: nodes = [] }) =>
       editorSchema.node(
         'paragraph',
-        attrs,
+        { ...attrs, direction },
         nodes.map(({ text, marks = [] }) => editorSchema.text(text, marks.map(editorMark))),
       ),
     ),

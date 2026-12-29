@@ -136,8 +136,8 @@ it.each<[string, BoardObject, Way]>([
     'the size of a lane',
     lanes,
     [
-      [-360, -150],
-      [-360, -90],
+      [-340, -150],
+      [-340, -90],
     ],
   ],
   [
@@ -189,8 +189,8 @@ it.each<[string, BoardObject, Way]>([
 
 it('should name the note if it counted', () => {
   const way: Way = [
-    [-360, -150],
-    [-360, -90],
+    [-340, -150],
+    [-340, -90],
   ];
 
   expect(JSON.stringify(sent(lanes, way, 'counted'))).toContain('own');

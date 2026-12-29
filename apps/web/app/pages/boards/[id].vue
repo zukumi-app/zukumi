@@ -69,7 +69,7 @@ const { receiveWorkshop, receiveTalk } = core.receiving;
 const { votes, mayStartRound } = core.people;
 const { openRoundStart } = core.agenda;
 const { goOn } = core.exits;
-const { refresh } = core.loading;
+const { refresh, loadDocument } = core.loading;
 const { changesUnderWay, change } = core.saving;
 const { withChoice } = core.favorite;
 const { WorkshopMenu, PageStrip, PagePanel, PageDialogs } = core.parts;
@@ -77,7 +77,6 @@ const hasStrip = computed(
   () =>
     missed.value !== null ||
     presenter.value !== null ||
-    incognito.value !== null ||
     followed.value !== null ||
     workshopState.value !== null ||
     shownVote.value !== null,
@@ -158,6 +157,9 @@ const hasDialog = computed(
             :voting="voting"
             :reports="openReports"
             :frames-of="() => boardView?.frames() ?? []"
+            :count-notes="
+              () => boardView?.allObjects().filter(({ kind }) => kind === 'note').length ?? 0
+            "
             :may-name="can(right, 'manage_access') && !isVisit"
             :may-hide="mayStartRound"
             :offers-turns="areTurnsOffered"
@@ -179,6 +181,7 @@ const hasDialog = computed(
           v-model:searching="isSearchOpen"
           :board="board"
           :clock="workshop.clock"
+          :load-document="loadDocument"
           :early-keys="earlyKeys"
           :voting="voting"
           :is-result-shown="shownVote !== null"
@@ -186,9 +189,6 @@ const hasDialog = computed(
           :may-comment="can(right, 'comment')"
           :round="roundMoment"
           :incognito="incognito"
-          :is-moderating="
-            currentMe !== null && workshopState?.moderator?.person.id === currentMe.person.id
-          "
           :phase-tools="workshopState?.tools ?? null"
           :leads-round="powers.mayControl"
           :may-start-round="mayStartRound"
@@ -218,8 +218,8 @@ const hasDialog = computed(
           <template #panel>
             <PagePanel v-if="panel !== null" :core="core" :board="board" />
           </template>
-          <template #card="{ tipOf, area }">
-            <PageCard :core="core" :board="board" :tip-of="tipOf" :area="area" />
+          <template #card="place">
+            <PageCard :core="core" :board="board" v-bind="place" />
           </template>
         </BoardView>
       </main>

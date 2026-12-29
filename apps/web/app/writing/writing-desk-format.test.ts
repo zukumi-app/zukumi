@@ -20,7 +20,14 @@ import {
 beforeEach(prepareDesk);
 
 const format: TextFormat = {
-  look: { switches: ['bold'], color: null, link: null, list: null },
+  look: {
+    switches: ['bold'],
+    color: null,
+    link: null,
+    list: null,
+    direction: null,
+    asksForDirection: false,
+  },
   marked: null,
 };
 

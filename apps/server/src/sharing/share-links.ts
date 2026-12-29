@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { Id } from '@zukumi/model';
-import type { BoardSharing, CreatedLink, LinkRight, ShareLinkCreate } from '@zukumi/model/service';
+import {
+  longestLinkDaysInOldTabs,
+  usualUnusedHours,
+  type BoardSharing,
+  type CreatedLink,
+  type ShareLinkCreate,
+} from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
 import { linkRight } from '../access/link-right.ts';
 import { AuditLog } from '../audit/audit-log.ts';
@@ -17,12 +23,15 @@ import {
 } from '../identity/people.ts';
 import { createToken, hashOf } from '../identity/token.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
+import { linkLimitsOf } from './link-limits.ts';
 import { stateOf } from './link-state.ts';
+import { termsFor, unusedUntil, withinLimits, type LinkTerms } from './link-terms.ts';
 import { Inject } from '../inject.ts';
 
-/** Browsers choose the end by their own clock, which may be ahead. */
-const clockToleranceMs = 5 * 60 * 1000;
-const dayMs = 24 * 60 * 60 * 1000;
+interface NewLink extends LinkTerms {
+  /** Then it lapses, unless somebody uses it before. */
+  readonly waitsUntil: Date;
+}
 
 /** Links of a board, for people who may share it. */
 @Injectable()
@@ -46,28 +55,22 @@ export class ShareLinks {
 
   /** Whoever may share the board has to be checked before. */
   async sharingOf(board: Id): Promise<BoardSharing> {
-    const [links, people, limits] = await Promise.all([
+    const [links, people, { right, days }] = await Promise.all([
       this.linksOf(board),
       this.peopleOf(board),
-      limitsOf(this.database, board),
+      linkLimitsOf(this.database, board),
     ]);
+    const limits = { right, days: Math.min(days, longestLinkDaysInOldTabs), longestDays: days };
     return { links, people, limits };
   }
 
   /** A right above the limit of the organization is lowered when the link is used. */
-  create(
-    board: Id,
-    creator: NamedPerson,
-    { right, expiresAt }: ShareLinkCreate,
-  ): Promise<CreatedLink> {
+  create(board: Id, creator: NamedPerson, wish: ShareLinkCreate): Promise<CreatedLink> {
     return this.access.change(board, creator.id, 'manage_access', async (transaction) => {
-      const { days } = await limitsOf(transaction, board);
-      const end = new Date(expiresAt);
-      const restMs = end.getTime() - this.clock.now().getTime();
-      if (restMs <= 0 || restMs > days * dayMs + clockToleranceMs) {
-        throw new ProblemException('invalid_request');
-      }
-      return this.insert(transaction, board, creator, { right, expiresAt: end });
+      const now = this.clock.now();
+      const terms = termsFor(wish, await linkLimitsOf(transaction, board), now);
+      const waitsUntil = unusedUntil(wish.unusedHours ?? usualUnusedHours, now);
+      return this.insert(transaction, board, creator, { ...terms, waitsUntil });
     });
   }
 
@@ -80,6 +83,8 @@ export class ShareLinks {
         .select([
           'access_right as right',
           'expires_at as expiresAt',
+          'view_only_from as viewOnlyFrom',
+          'unused_until as unusedUntil',
           'revoked_at as revokedAt',
           'replaced_at as replacedAt',
         ])
@@ -98,7 +103,9 @@ export class ShareLinks {
         action: 'link.replaced',
         target: { type: 'link', id: link },
       });
-      return this.insert(transaction, board, creator, old);
+      const terms = withinLimits(old, await linkLimitsOf(transaction, board), now);
+      const waitsUntil = unusedUntil(usualUnusedHours, now);
+      return this.insert(transaction, board, creator, { ...terms, waitsUntil });
     });
   }
 
@@ -132,7 +139,7 @@ export class ShareLinks {
     transaction: DatabaseTransaction,
     board: Id,
     creator: NamedPerson,
-    { right, expiresAt }: { right: LinkRight; expiresAt: Date },
+    { right, expiresAt, viewOnlyFrom, waitsUntil }: NewLink,
   ): Promise<CreatedLink> {
     const id = randomUUID();
     const token = createToken();
@@ -146,6 +153,8 @@ export class ShareLinks {
         created_by: creator.id,
         created_at: this.clock.now(),
         expires_at: expiresAt,
+        view_only_from: viewOnlyFrom,
+        unused_until: waitsUntil,
       })
       .execute();
     await this.auditLog.record(transaction, {
@@ -156,8 +165,18 @@ export class ShareLinks {
     });
     const origin = { by: creator.id, at: this.clock.now() };
     await recordEvent(transaction, board, { kind: 'link_created', right }, origin);
-    const link = { id, right, expiresAt: expiresAt.toISOString(), createdBy: creator };
-    return { link: { ...link, usedBy: 0, state: 'active' }, token };
+    const link = {
+      id,
+      right,
+      chosenRight: right,
+      expiresAt: expiresAt.toISOString(),
+      viewOnlyFrom: viewOnlyFrom?.toISOString() ?? null,
+      unusedUntil: waitsUntil.toISOString(),
+      createdBy: creator,
+      usedBy: 0,
+      state: 'active',
+    } as const;
+    return { link, token };
   }
 
   /** Newest first. Links that ended long ago are left out. */
@@ -169,8 +188,11 @@ export class ShareLinks {
       .innerJoin('organization', 'organization.id', 'board.organization_id')
       .select((builder) => [
         'link.id',
-        linkRight('link.access_right', 'organization.highest_link_right').as('right'),
+        linkRight('link', 'organization.highest_link_right', now).as('right'),
+        'link.access_right as chosenRight',
         'link.expires_at as expiresAt',
+        'link.view_only_from as viewOnlyFrom',
+        'link.unused_until as unusedUntil',
         'link.revoked_at as revokedAt',
         'link.replaced_at as replacedAt',
         'link.created_by as creator',
@@ -198,7 +220,10 @@ export class ShareLinks {
     return rows.map((row) => ({
       id: row.id,
       right: row.right,
+      chosenRight: row.chosenRight,
       expiresAt: row.expiresAt.toISOString(),
+      viewOnlyFrom: row.viewOnlyFrom?.toISOString() ?? null,
+      unusedUntil: row.unusedUntil?.toISOString() ?? null,
       createdBy: creators.get(row.creator)?.ref ?? formerMemberRef(row.creator),
       usedBy: (row.guests ?? 0) + (row.accounts ?? 0),
       state: stateOf(row, now),
@@ -225,21 +250,11 @@ export class ShareLinks {
       this.access.rightsOf(board, ids),
       knownPeople(this.database, ids, this.clock.now()),
     ]);
-    return [...rights].flatMap(([id, { right, link }]) => {
+    return [...rights].flatMap(([id, { right, link, withoutLink }]) => {
       const person = known.get(id)?.ref;
       // A link gives neither nothing nor everything.
       if (person === undefined || link === null || right === 'none' || right === 'full') return [];
-      return [{ person, right, link }];
+      return [{ person, right, link, withoutLink }];
     });
   }
-}
-
-/** What the organization allows for links of this board. */
-async function limitsOf(database: Database, board: Id): Promise<BoardSharing['limits']> {
-  return database
-    .selectFrom('board')
-    .innerJoin('organization', 'organization.id', 'board.organization_id')
-    .select(['highest_link_right as right', 'longest_link_days as days'])
-    .where('board.id', '=', board)
-    .executeTakeFirstOrThrow();
 }

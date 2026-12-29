@@ -65,8 +65,10 @@ export const calm: EngineState = {
   focus: null,
   gesture: 'none',
   view: { center: { x: 0, y: 0 }, zoom: 1 },
+  goal: { center: { x: 0, y: 0 }, zoom: 1 },
   contentDirection: null,
   graphics: 'ok',
+  webGpu: 'off',
 };
 
 /** Records what the page asks of the canvas and lets a test act in its place. */
@@ -108,6 +110,7 @@ export class FakeEngine {
   readonly tableGrid = vi.fn<Engine['tableGrid']>(() => null);
   readonly cardsTop = vi.fn<Engine['cardsTop']>(() => null);
   readonly middleOf = vi.fn<Engine['middleOf']>(() => null);
+  readonly isFreeBeside = vi.fn<Engine['isFreeBeside']>(() => true);
   readonly beginWriting = vi.fn<Engine['beginWriting']>();
   readonly focus = vi.fn<Engine['focus']>();
   readonly destroy = vi.fn<Engine['destroy']>();
@@ -115,6 +118,12 @@ export class FakeEngine {
     view: calm.view,
     jumpTo: vi.fn<Engine['camera']['jumpTo']>((view) => {
       this.camera.view = view;
+    }),
+    glideTo: vi.fn<Engine['camera']['glideTo']>((view) => {
+      this.camera.view = view;
+    }),
+    atOnce: vi.fn<Engine['camera']['atOnce']>((move) => {
+      move();
     }),
     zoomBy: vi.fn<Engine['camera']['zoomBy']>(),
     resetZoom: vi.fn<Engine['camera']['resetZoom']>(),

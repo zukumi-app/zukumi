@@ -321,12 +321,11 @@ components:
     height: 44px
     padding: 16px
 board-objects:
-  shape: { width: 180, height: 120 }
-  diamond: { width: 180, height: 140 }
-  text: { fontSize: 24, maxWidthEm: 24 }
+  shape: { width: 240, height: 160 }
+  text: { fontSize: 26, maxWidthEm: 24 }
   frame: { width: 960, height: 540 }
-  card: { width: 240, height: 110 }
-  table: { columns: 3, rows: 3, columnWidth: 160, rowHeight: 48 }
+  card: { width: 328, height: 110 }
+  table: { columns: 3, rows: 3, columnWidth: 220, rowHeight: 64, fontSize: 26 }
   image: { maxShareOfView: 0.6 }
   series: { gap: 20, perRow: 6 }
   pad: { thickness: 8 }
@@ -392,13 +391,13 @@ In the dark scheme, higher surfaces are lighter. Notes are muted but keep their 
 
 ## Type
 
-One typeface, **Figtree**, from our own server. No text is smaller than 12 px, except on the board when somebody zooms out.
+One typeface, **Figtree**, from our own server. Letters it does not have, such as Cyrillic, Arabic or Japanese ones, come from the font of the system. No text is smaller than 12 px, except on the board when somebody zooms out.
 
 ## Layout
 
 - The toolbar floats above the board, on any of the four sides. It never cuts off contents.
 - The bar for a selection stands next to the object.
-- Panels are 348 px wide. Below 820 px they come from the bottom.
+- Panels are 348 px wide and begin below the header. Where the bar for the view stands at the top, they open beside it. Below 820 px they come from the bottom.
 - Controls are 40 px high, 44 px for touch. Nothing is smaller than 24 px.
 - Everything works at a width of 320 px.
 - Texts may be 40 % longer than in English.
@@ -413,7 +412,11 @@ Paper is nearly square, tools are round, circles belong to people. Symbols are d
 
 ## Motion
 
-**Nothing on the board is animated.** It answers in the next picture and then stands still. The only exception: pointers of others, and objects others are dragging, glide between two messages. With reduced motion, that stops too.
+**Nothing on the board is animated.** It answers in the next picture and then stands still. There are three exceptions, and with reduced motion all of them stop:
+
+- Pointers of others, and objects others are dragging, glide between two messages.
+- The view glides to another place instead of jumping there, in 200 to 400 ms, so that nobody loses track of where they are. Only the view moves, never an object. The first picture already shows it move, a long way zooms out in between, and any input takes over at once. Opening a board, single zoom steps and writing never glide.
+- The trail of the laser pointer runs out from its beginning to its end, as quickly as it was drawn and within 1.5 seconds. Its end gets thinner and fainter. With reduced motion it goes as a whole.
 
 Menus and panels may have short transitions. Nobody ever has to wait for them.
 

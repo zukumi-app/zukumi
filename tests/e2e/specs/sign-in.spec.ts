@@ -65,6 +65,71 @@ test('ZUG-02 AK7: with the sign-in page should show the privacy hint and lead to
   await expect(quietPage.getByRole('heading', { name: 'Privacy notice' })).toBeVisible();
 });
 
+/** What a provider answers in place of the real one. */
+const pageOfProvider = (title: string) => ({
+  contentType: 'text/html',
+  body: `<!doctype html><title>${title}</title>`,
+});
+
+test.describe('with a provider', () => {
+  test.beforeEach(({ api }) => {
+    api.signedOut().on('GET /auth/demo', () => ({ body: { persons: [] } }));
+  });
+
+  test('ZUG-01 AK1: with a board address opened should go to the provider and name the board', async ({
+    quietPage,
+  }) => {
+    await quietPage.route('**/auth/oidc/start*', (route) =>
+      route.fulfill(pageOfProvider('Provider')),
+    );
+    await quietPage.goto('/boards/00000000-0000-4000-8000-000000000107');
+    await expect(quietPage.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+
+    await quietPage.getByRole('button', { name: 'Continue to sign in' }).click();
+
+    await expect(quietPage).toHaveTitle('Provider');
+    const { searchParams } = new URL(quietPage.url());
+    expect(searchParams.get('returnTo')).toBe('/boards/00000000-0000-4000-8000-000000000107');
+  });
+
+  test('ZUG-01 AK2, AK6: with a refused sign-in should say what to do and show the privacy hint', async ({
+    quietPage,
+  }) => {
+    await quietPage.goto('/sign-in?problem=not_admitted');
+
+    await expect(quietPage.getByRole('alert')).toContainText('Ask the administration');
+    await expect(quietPage.getByRole('button', { name: 'Continue to sign in' })).toBeEnabled();
+    await expect(quietPage.getByText('Zukumi stores your name')).toBeVisible();
+    await expect(quietPage.getByRole('list', { name: 'Fictional people' })).toHaveCount(0);
+    await expectAccessible(quietPage);
+  });
+
+  test('ZUG-03 AK1: with signing out at the provider as well should end the own session first', async ({
+    quietPage,
+    api,
+  }) => {
+    api.on('POST /auth/logout', () => ({ status: 204 }));
+    await quietPage.route('**/auth/oidc/leave', (route) =>
+      route.fulfill(pageOfProvider('Signed out there')),
+    );
+    await quietPage.goto('/sign-in');
+
+    await quietPage.getByRole('button', { name: 'Sign out of your organisation' }).click();
+
+    await expect(quietPage).toHaveTitle('Signed out there');
+    expect(api.requests.some(({ path }) => path === '/auth/logout')).toBe(true);
+  });
+
+  test('ZUG-01: with a made-up reason in the address should show no message', async ({
+    quietPage,
+  }) => {
+    await quietPage.goto('/sign-in?problem=pay_now');
+
+    await expect(quietPage.getByRole('button', { name: 'Continue to sign in' })).toBeVisible();
+    await expect(quietPage.getByRole('alert')).toHaveCount(0);
+  });
+});
+
 test.describe('on a phone', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
@@ -91,15 +156,11 @@ test.describe('on a phone', () => {
   });
 });
 
-for (const [locale, title, language] of [
-  ['en-GB', english, 'en'],
-  ['de-AT', german, 'de'],
-  ['fr-FR', english, 'en'],
-] as const) {
+for (const locale of ['en-GB', 'de-AT', 'fr-FR']) {
   test.describe(`browser language ${locale}`, () => {
     test.use({ locale });
 
-    test(`SPR-02 AK1: with ${locale} preferred should show an offered language`, async ({
+    test(`SPR-02 AK1: with ${locale} preferred by the browser should start in English`, async ({
       quietPage,
       api,
     }) => {
@@ -107,8 +168,8 @@ for (const [locale, title, language] of [
 
       await quietPage.goto('/');
 
-      await expect(quietPage.getByRole('heading', { name: title })).toBeVisible();
-      await expect(quietPage.locator('html')).toHaveAttribute('lang', language);
+      await expect(quietPage.getByRole('heading', { name: english })).toBeVisible();
+      await expect(quietPage.locator('html')).toHaveAttribute('lang', 'en');
     });
   });
 }
@@ -195,14 +256,63 @@ test('SPR-06 AK1: with texts 40 % longer on a phone should not overflow', async 
   expect(await overflow(quietPage)).toBe(0);
 });
 
+test('SPR-02 AK2: with a language chosen on the sign-in page should keep it for the next visit', async ({
+  quietPage,
+  api,
+}) => {
+  api.signedOut();
+  await quietPage.goto('/');
+
+  await quietPage.getByRole('combobox', { name: 'Language' }).click();
+  await quietPage.getByRole('option', { name: 'Deutsch' }).click();
+  await expect(quietPage.locator('html')).toHaveAttribute('lang', 'de');
+  await quietPage.reload();
+
+  await expect(quietPage.locator('html')).toHaveAttribute('lang', 'de');
+});
+
+test('SPR-01: with a translated language chosen should say that no native speaker has read it', async ({
+  quietPage,
+  api,
+}) => {
+  api.signedOut();
+  await quietPage.goto('/');
+
+  await selectOption(quietPage, 'Language', 'العربية');
+
+  await expect(quietPage.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(quietPage.getByRole('combobox', { name: 'اللغة' })).toHaveAccessibleDescription(
+    'لم يقرأ هذه الترجمة بعد أي شخص لغته الأم هي العربية.',
+  );
+  expect(await overflow(quietPage)).toBe(0);
+});
+
 test.describe('browser language de-DE', () => {
   test.use({ locale: 'de-DE' });
+
+  test('SPR-02 AK1: with nothing chosen should start in English all the same', async ({
+    quietPage,
+    api,
+    context,
+  }) => {
+    api.signedOut();
+
+    await quietPage.goto('/');
+
+    await expect(quietPage.getByRole('button', { name: 'Mira Sandhoff' })).toBeVisible();
+    await expect(quietPage.locator('html')).toHaveAttribute('lang', 'en');
+    // The server would take it for the choice of somebody who has been here before.
+    expect(await context.cookies()).toEqual([]);
+  });
 
   test('SPR-07 AK3: with German active should show the privacy notice in German', async ({
     quietPage,
     api,
+    context,
+    baseURL,
   }) => {
     api.signedOut();
+    await context.addCookies([{ name: 'zukumi-language', value: 'de', url: baseURL ?? '' }]);
 
     await quietPage.goto('/privacy');
 

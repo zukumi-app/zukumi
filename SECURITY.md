@@ -15,7 +15,7 @@ Only the latest release gets security updates.
 
 Before 1.0.0, a fix always comes as a new release.
 
-Zukumi is not meant for a network or for real data yet. No independent expert has tested its security.
+**Do not use Zukumi with real people or real data yet. No human expert has checked the security.**
 
 ## What counts
 

@@ -49,6 +49,7 @@ export class Commanding {
       ...this.#choosing(),
       ...this.#holding(),
       ...this.#connecting(),
+      ...this.#lines(),
       ...this.#changing(),
       ...this.#editing(),
     };
@@ -153,6 +154,23 @@ export class Commanding {
     };
   }
 
+  /** What counts for the chosen row or column of a table. */
+  #lines(): Pick<Handlers, 'choose_line' | 'fit_line'> {
+    const acting = this.#acting;
+    return {
+      choose_line: ({ line }) => {
+        const { onlySelected } = acting;
+        const isMeant = onlySelected !== null && line !== null;
+        acting.chosenPart = isMeant ? { object: onlySelected, line } : null;
+      },
+      fit_line: () => {
+        const { chosenLine, onlySelected } = acting;
+        if (chosenLine === null || onlySelected === null) return;
+        this.#doers.joining.fitLine(onlySelected, `size/${chosenLine}`);
+      },
+    };
+  }
+
   #changing(): Pick<
     Handlers,
     'delete' | 'place_at_center' | 'nudge' | 'take_note' | 'frame_selection' | 'group'
@@ -235,7 +253,7 @@ export class Commanding {
     const acting = this.#acting;
     const { plans, abort, setTool } = this.#doers;
     if (acting.gestures.isActive) abort();
-    else if (acting.chosenEnd !== null || acting.chosenCaption !== null) acting.chosenPart = null;
+    else if (acting.hasChosenPart) acting.chosenPart = null;
     else if (plans.isOpen) plans.giveUp();
     else if (acting.tool !== 'select') setTool('select');
     else acting.selection.set([], 'keyboard');
@@ -280,7 +298,7 @@ export class Commanding {
   #delete(): void {
     const acting = this.#acting;
     const { document, settings } = acting.board;
-    if (this.#deleteCaption()) return;
+    if (this.#deletePart()) return;
     const saved = acting
       .movable(acting.selection.ids)
       .filter((id) => document.get(id) !== undefined);
@@ -296,9 +314,20 @@ export class Commanding {
     acting.selection.set([], 'keyboard');
   }
 
-  /** Returns whether a text on a connector was meant instead of the selection. */
-  #deleteCaption(): boolean {
+  /** Returns whether a part of the selected object was meant instead of all of it. */
+  #deletePart(): boolean {
     const acting = this.#acting;
+    if (acting.hasLostPart) {
+      // Whoever meant a part must not lose all of it. The next key means the object.
+      acting.chosenPart = null;
+      return true;
+    }
+    if (acting.chosenLine !== null) {
+      acting.withLaterWork(({ deleteChosenLine }) => {
+        deleteChosenLine(acting);
+      });
+      return true;
+    }
     const { chosenCaption } = acting;
     const connector = this.#chosenConnector;
     if (chosenCaption === null || connector === null) return false;
@@ -327,11 +356,17 @@ export class Commanding {
     board.reveal(first);
   }
 
-  /** Returns whether an end of a connector or a text on it was meant instead of the selection. */
+  /** Returns whether a part of the selected object was meant instead of all of it. */
   #nudgePart(by: Point): boolean {
     const acting = this.#acting;
     const { chosenEnd, chosenCaption, resizable } = acting;
     if (resizable === null) return false;
+    if (acting.chosenLine !== null) {
+      acting.withLaterWork(({ nudgeChosenLine }) => {
+        nudgeChosenLine(acting, by);
+      });
+      return true;
+    }
     if (chosenEnd !== null) {
       this.#doers.joining.nudgeEnd(resizable, chosenEnd, by);
       return true;

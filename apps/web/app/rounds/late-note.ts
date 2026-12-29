@@ -63,7 +63,7 @@ function isInView({ draft, names }: StoredHiddenNote, board: DocumentView): bool
 
 /** Words with links, looks and check marks. How the characters are divided makes no difference. */
 function runsOf({ content }: RichText): string {
-  const paragraphs = content.map(({ attrs = null, content: nodes = [] }) => {
+  const paragraphs = content.map(({ attrs = null, direction = null, content: nodes = [] }) => {
     const runs: { text: string; look: string }[] = [];
     for (const { text, marks = [] } of nodes) {
       const look = JSON.stringify(marks);
@@ -71,7 +71,7 @@ function runsOf({ content }: RichText): string {
       if (last?.look === look) last.text += text;
       else runs.push({ text, look });
     }
-    return [attrs !== null && [attrs.list, attrs.level, attrs.checked ?? null], runs];
+    return [attrs !== null && [attrs.list, attrs.level, attrs.checked ?? null], direction, runs];
   });
   return JSON.stringify(paragraphs);
 }

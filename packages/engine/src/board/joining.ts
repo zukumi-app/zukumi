@@ -181,6 +181,7 @@ export class Joining {
     const object = openDocument.get(id);
     const entry = scene.get(id);
     if (!isLined(object) || entry === undefined) return;
+    this.#acting.lineBelow = { object: id, grip };
     const by = { x: to.x - from.x, y: to.y - from.y };
     const { lineDragged, withMoved } = later().lineGrips;
     const change = lineDragged(object, grip, by, scene.sizesOf(entry));

@@ -2,8 +2,9 @@ import { ensureStartTexts } from '~/texts/start-texts';
 
 let isLeaving = false;
 
-/** The module for translations goes on without a table that has not arrived. */
+/** Starts the page again if its first texts have not arrived. */
 export default defineNuxtPlugin({
+  name: 'start-texts',
   // Has to listen before any texts load.
   enforce: 'pre',
   setup: () => {

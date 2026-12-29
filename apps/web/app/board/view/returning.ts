@@ -67,7 +67,7 @@ export function useBoardFiles(core: BoardCore): BoardFilesPart {
     const state = core.state.engineState.value;
     const view = core.desk?.session?.view;
     if (state === null || view === undefined) return null;
-    return startPlaces(view, state.view, core.elements.canvasSize.value);
+    return startPlaces(view, state.goal, core.elements.canvasSize.value);
   }
 
   function allObjects(): BoardObject[] {

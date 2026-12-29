@@ -2,14 +2,14 @@ import type { IncomingHttpHeaders } from 'node:http';
 
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 
-/** Cookie that holds the session. Browsers accept its strict form only over HTTPS. */
+/** Cookie that holds a secret, usually the session. Browsers accept its strict form only over HTTPS. */
 export class SessionCookie {
   private readonly name: string;
   private readonly attributes: string;
 
-  constructor(origin: URL) {
+  constructor(origin: URL, purpose: 'session' | 'sign_in' = 'session') {
     const isSecure = origin.protocol === 'https:';
-    this.name = isSecure ? '__Host-zukumi_session' : 'zukumi_session';
+    this.name = `${isSecure ? '__Host-' : ''}zukumi_${purpose}`;
     this.attributes = `Path=/; HttpOnly; SameSite=Lax${isSecure ? '; Secure' : ''}`;
   }
 

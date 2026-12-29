@@ -5,8 +5,8 @@ const idle: Presence = { pointer: null, selection: [], writing: null, moving: nu
 
 export interface OwnPresencePorts {
   readonly send: (presence: Presence) => void;
-  /** Only the own person has these notes, so naming one would name its writer. */
-  readonly isHidden: (note: Id) => boolean;
+  /** The others do not have the object, so naming it would tell who has made it. */
+  readonly isKeptBack: (object: Id) => boolean;
 }
 
 /** Where the person works, as the others learn it. */
@@ -53,7 +53,7 @@ export class OwnPresence {
   /** Names at most as many objects as the server accepts. More would end the connection. */
   send(): void {
     const { selection, moving, writing, ...rest } = this.#presence;
-    const isOpen = (id: Id): boolean => !this.#ports.isHidden(id);
+    const isOpen = (id: Id): boolean => !this.#ports.isKeptBack(id);
     const some = (ids: readonly Id[]): Id[] => ids.filter(isOpen).slice(0, limits.presenceObjects);
     this.#ports.send({
       ...rest,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { directionFor } from '~~/i18n/languages';
 import { announcement } from '~/announce/announcer';
 import { useExpiry } from '~/connection/use-expiry';
 import { provideControlTexts } from '~/look/control-texts';
@@ -37,7 +38,11 @@ useSessionWarning();
 useSettingsHint();
 
 useHead({
-  htmlAttrs: { lang: locale, class: () => lookOfPage(currentMe.value?.preferences) },
+  htmlAttrs: {
+    lang: locale,
+    dir: () => directionFor(locale.value),
+    class: () => lookOfPage(currentMe.value?.preferences),
+  },
   title: () => text('app.name'),
 });
 </script>

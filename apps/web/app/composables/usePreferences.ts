@@ -7,6 +7,7 @@ import {
   suggestLanguage,
   type PreferenceTargets,
 } from '../session/session';
+import { languageCookie, languageIn } from '../texts/language-cookie';
 
 /** Connects the session with the language and the colour scheme of the page. */
 export function usePreferences(): {
@@ -18,15 +19,7 @@ export function usePreferences(): {
   const colorMode = useColorMode();
   const problemText = useProblemText();
   const targets: PreferenceTargets = {
-    setLanguage: async (language) => {
-      const locale = $i18n.localeCodes.value.find((code) => code === language);
-      if (locale === undefined) throw new Error(`There are no texts in ${language}`);
-      await Promise.all([$areas.prepare(language), $i18n.loadLocaleMessages(locale)]);
-      // A table that is missing is no failure for the module, but people would see keys.
-      if (!$i18n.te('app.name', locale))
-        throw new Error(`The first texts of ${locale} are missing`);
-      await $i18n.setLocale(locale);
-    },
+    setLanguage: (language) => $i18n.setLocale(language, () => $areas.prepare(language)),
     setColorScheme: (scheme) => {
       colorMode.preference = scheme;
     },
@@ -36,7 +29,20 @@ export function usePreferences(): {
   };
   return {
     start: () => startSession(targets),
-    change: (change) => changePreferences(change, targets),
-    suggest: (language) => suggestLanguage(language, targets),
+    change: async (change) => {
+      await changePreferences(change, targets);
+      // A choice is remembered as such, also one of the language the page starts in anyway.
+      const { language = null } = change;
+      if (language !== null && language === $i18n.locale.value) {
+        document.cookie = languageCookie(language);
+      }
+    },
+    suggest: async (language) => {
+      // What this device remembers goes first.
+      if (languageIn(document.cookie) !== null) return;
+      await suggestLanguage(language, (suggested) =>
+        $i18n.suggestLocale(suggested, () => $areas.prepare(suggested)),
+      );
+    },
   };
 }

@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-A collaborative whiteboard for the browser, made for workshops and everyday teamwork. Several people write on the same board at once, in English or German.
+A collaborative whiteboard for the browser, made for workshops and everyday teamwork. Several people write on the same board at once, each with menus in one of eleven languages.
 
 ![A Zukumi board for a repair day: sticky notes, a flow chart, a Kanban board, a mind map, a table and a floor plan, with the pointers of three other people](docs/images/board.png)
 
@@ -24,6 +24,8 @@ Open <http://127.0.0.1:7440> and pick a demo person. The address works only on y
 ## What works
 
 - Notes, text, shapes, connectors, frames, pen, images, tables, Kanban boards and mind maps
+- Sign-in with the account of your organisation through OpenID Connect
+- [Installation on a server](docs/operation.md) with encrypted backups and alarms
 - Live pointers, comments, reactions and following a person
 - Writing without a connection: changes wait in the browser and are sent later
 - Workshops with agenda, timer, voting, templates, presentation and guests who join by link
@@ -36,14 +38,13 @@ Fonts, icons and scripts come from your own server.
 
 ## What is missing
 
-**Do not run Zukumi on a network or with real data yet.**
+**Do not use Zukumi with real people or real data yet. No human expert has checked the security.**
 
-- There is no real sign-in, you pick a fictional person.
-- Accounts can be locked but not deleted.
-- No independent expert has tested the security.
+- The sign-in has only been tried with Keycloak on a single machine, and nobody has tried the installation on a new server. On your own machine you still pick a fictional person.
+- Zukumi sends no e-mails, not even for invitations.
 - Nobody has tried it by hand in Safari, with a screen reader or on a tablet.
 
-The [known issues](docs/known-issues.md) list the rest, the [roadmap](docs/roadmap.md) says what comes next.
+If you write in the same hidden note on two devices, text can get lost. The [known issues](docs/known-issues.md) say how to avoid that and list the rest, the [roadmap](docs/roadmap.md) says what comes next.
 
 ## Made with AI
 

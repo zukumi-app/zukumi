@@ -33,7 +33,7 @@ const { attachMap } = core.frameList;
 const { barFocus } = core.room;
 const { laser } = core.pointers;
 const { shownDesk } = core.objects;
-const { MiniMap } = core.parts;
+const { MiniMap, ZoomMenu } = core.parts;
 </script>
 
 <template>
@@ -73,11 +73,16 @@ const { MiniMap } = core.parts;
     <template #toolbar="{ side, canMove, grab }">
       <ToolbarArea :core="core" :side="side" :can-move="canMove" :grab="grab" />
     </template>
-    <template #zoom="{ isColumn, side }">
+    <template #zoom="{ isColumn, isPhone, side }">
       <div
         :ref="core.elements.zoomBar"
         class="flex gap-3"
-        :class="[isColumn ? 'flex-row' : 'flex-col', side === 'left' ? 'items-start' : 'items-end']"
+        :class="[
+          isColumn || 'flex-col',
+          side === 'left' || isPhone ? 'items-start' : 'items-end',
+          // The button of a phone keeps its place when the map appears.
+          isPhone && ['justify-end', { 'flex-row-reverse': side === 'left' }],
+        ]"
         @click="barFocus.onClick"
         @focusin="barFocus.onFocusin"
       >
@@ -87,23 +92,36 @@ const { MiniMap } = core.parts;
           :zoom="engineState.view.zoom"
           :size="arrangement.toolbarSize"
           :has-names="hasToolNames(arrangement.toolbarLabels, level)"
-          :wheel="wheel"
-          :note-paper="notePaper"
           :is-column="isColumn"
-          :has-selection="engineState.selection.length > 0"
-          :start="startState"
+          :is-phone="isPhone"
+          :is-moving="engineState.gesture !== 'none'"
           :has-map="isMapOpen"
           :has-frame-list="isFrameListOpen"
           @map="act({ type: 'map' })"
           @frames="act({ type: 'frames' })"
-          @wheel="savePreference({ wheel: $event })"
-          @paper="savePreference({ notePaper: $event })"
-          @selection="act({ type: 'show_selection' })"
           @step="act({ type: $event === 1 ? 'zoom_in' : 'zoom_out' })"
-          @reset="act({ type: 'zoom_reset' })"
           @all="act({ type: 'show_all' })"
-          @start="changeStart"
-        />
+        >
+          <template #menu="{ at, percent, close }">
+            <ZoomMenu
+              :at="at"
+              :percent="percent"
+              :wheel="wheel"
+              :note-paper="notePaper"
+              :is-phone="isPhone"
+              :side="side"
+              :has-selection="engineState.selection.length > 0"
+              :start="startState"
+              :has-map="isMapOpen"
+              :has-frame-list="isFrameListOpen"
+              @act="act({ type: $event })"
+              @wheel="savePreference({ wheel: $event })"
+              @paper="savePreference({ notePaper: $event })"
+              @start="changeStart"
+              @close="close"
+            />
+          </template>
+        </ZoomBar>
       </div>
     </template>
     <template #panel>

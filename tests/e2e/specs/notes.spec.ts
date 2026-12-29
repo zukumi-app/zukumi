@@ -5,6 +5,7 @@ import {
   openBoardPage,
   settledCenterOf,
   showBoard,
+  showUnitsAsPixels,
   writeNotes,
   writingField,
 } from '../board-page.ts';
@@ -67,6 +68,8 @@ if (needsServer) {
 
       const created = objectOn(page, 'Note, Mint: Same');
       await expect(created).toBeVisible();
+      await showUnitsAsPixels(page);
+      await settledCenterOf(created);
       const box = await created.boundingBox();
       // 200 high in the usual size, a wide one is 1.7 times as wide.
       expect(box?.height).toBeCloseTo(280, 0);
@@ -81,6 +84,7 @@ if (needsServer) {
     const mira = await signIn('mira');
     const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Shadow'));
     await writeNotes(page, 'One');
+    await showUnitsAsPixels(page);
     const { x, y } = await settledCenterOf(objectOn(page, 'Note, Straw: One'));
     /** Below the lower edge of the note at its new place, away from its connection point. */
     const brightness = async () =>

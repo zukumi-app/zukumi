@@ -112,7 +112,7 @@ export function listenForEarlyKeys({ isMac, isFree }: EarlyKeysOptions): EarlyKe
   };
 }
 
-function isCharacter(event: KeyboardEvent, isMac: boolean): boolean {
+export function isCharacter(event: KeyboardEvent, isMac: boolean): boolean {
   if (event.isComposing || Array.from(event.key).length !== 1 || isViewKey(event)) return false;
   if (event.getModifierState('AltGraph')) return true;
   return !event.ctrlKey && !event.metaKey && (isMac || !event.altKey);
@@ -133,7 +133,9 @@ function pass(event: KeyboardEvent): void {
   const target = document.activeElement ?? document.body;
   const isLeft = target.dispatchEvent(new KeyboardEvent(event.type, event));
   if (!isLeft || event.type !== 'keydown') return;
-  if (!target.matches('input, textarea, [contenteditable="true"]')) return;
-  if (event.key === 'Backspace') eraseIn(target);
-  else typeInto(target, written('', event));
+  // The key may have led into a field, where the browser would write it.
+  const field = document.activeElement;
+  if (field?.matches('input, textarea, [contenteditable="true"]') !== true) return;
+  if (event.key === 'Backspace') eraseIn(field);
+  else typeInto(field, written('', event));
 }

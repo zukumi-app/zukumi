@@ -1,0 +1,3490 @@
+{
+  "common": {
+    "app": {
+      "name": "Zukumi"
+    },
+    "common": {
+      "close": "閉じる",
+      "retry": "再試行",
+      "cancel": "キャンセル",
+      "undo": "元に戻す",
+      "toOverview": "ホームへ",
+      "loading": "読み込み中",
+      "saving": "保存中…",
+      "reload": "ページを再読み込み",
+      "missing": "このページの一部を読み込めませんでした。",
+      "stillMissing": "このページの一部がまだ表示されていません。再読み込みすると表示されます。",
+      "nothing": "見つかりませんでした"
+    },
+    "language": {
+      "label": "言語",
+      "unread": "この翻訳は、日本語を母語とする人がまだ確認していません。"
+    },
+    "scheme": {
+      "label": "配色",
+      "system": "デバイスの設定に合わせる",
+      "light": "ライト",
+      "dark": "ダーク"
+    },
+    "signIn": {
+      "privacyLink": "プライバシーに関するお知らせを読む"
+    },
+    "menu": {
+      "open": "{name}、設定とログアウト",
+      "openAsGuest": "{name}、設定とボードからの退出",
+      "notifications": "通知",
+      "unread": "未読の通知{count}件",
+      "search": "検索"
+    },
+    "problem": {
+      "offline": "サーバーに接続できません。ネットワークを確認して、もう一度お試しください。",
+      "timed_out": "応答に時間がかかっています。しばらくしてからもう一度お試しください。",
+      "board_closed": "変更がすべて保存される前にボードが閉じられたため、処理は行われませんでした。ボードを開いて、もう一度始めてください。",
+      "unavailable": "現在Zukumiを利用できません。数分後にもう一度お試しください。",
+      "rate_limited": "短時間に操作が集中しました。1分ほど待ってから、もう一度お試しください。",
+      "not_found": "このボードは存在しないか、アクセス権がありません。",
+      "forbidden": "この操作を行う権限がありません。",
+      "signed_out": "このブラウザーでのログインが終了したか、別の人がログインしました。未送信のテキストがあればコピーしてから、ページを再読み込みしてください。",
+      "version_mismatch": "その間に、ほかの人がボードを変更しました。最新の状態を確認して、もう一度お試しください。",
+      "other": "問題が発生しました。もう一度お試しください。繰り返し発生する場合は、この番号を添えてお知らせください：{id}",
+      "otherWithoutId": "問題が発生しました。もう一度お試しください。",
+      "domain_not_allowed": "このメールアドレスのドメインは、組織で許可されていません。"
+    },
+    "waiting": {
+      "long": "30日以上保存されていない変更が残っているボードがあります。ボードを開いて、保存するか破棄してください。",
+      "open": "ボードを開く"
+    },
+    "error": {
+      "pageTitle": "このページは存在しません",
+      "pageHint": "アドレスの一部が欠けている可能性があります。",
+      "failedTitle": "Zukumiを起動できませんでした"
+    },
+    "people": {
+      "you": "自分",
+      "here": "このボードにいる人",
+      "more": "ほか{count}人が参加中",
+      "joined": "{name}さんが参加しました",
+      "follow": "{name}さんをフォロー",
+      "formerMember": "元メンバー",
+      "imported": "インポート",
+      "open": "{count}人が参加中、全員を表示",
+      "openWithOwn": "自分を含む{count}人が参加中、全員を表示",
+      "openMany": "自分 +{rest}、{count}人が参加中、全員を表示"
+    },
+    "ended": {
+      "signIn": "再ログイン",
+      "soon": "セッションは{time}に終了します。",
+      "soonInRound": "セッションは{time}に終了します。再度ログインすると、公開されるまで自分の付箋は表示されません。"
+    },
+    "guest": {
+      "soon": "ゲストとしてのアクセスは{time}に終了します。",
+      "named": "{name}（ゲスト）",
+      "unnamed": "ゲスト"
+    }
+  },
+  "overview": {
+    "overview": {
+      "greeting": {
+        "morning": "{name}さん、おはようございます",
+        "day": "{name}さん、こんにちは",
+        "evening": "{name}さん、こんばんは",
+        "night": "{name}さん、こんばんは"
+      },
+      "continue": "続きから",
+      "recent": "最近開いたボード",
+      "all": "すべてのボード",
+      "more": "その他のボード",
+      "newBoard": "新規ボード",
+      "creating": "ボードを作成中",
+      "opened": "最終表示：{time}",
+      "openedOn": "最終表示：{date}",
+      "neverOpened": "新着",
+      "discardedOn": "誰も開かなければ{date}にゴミ箱へ移動",
+      "present": "{names}が参加中",
+      "loading": "ボードを読み込み中",
+      "first": {
+        "question": "今、気になっていることは？",
+        "kept": "入力したテキストはこの付箋に残ります。",
+        "ready": "ボードの準備ができました。そのまま書き続けてください。"
+      },
+      "errorTitle": "ボードを読み込めませんでした",
+      "shareBoard": "「{board}」を共有",
+      "previewEmpty": "まだ何もありません",
+      "openedNow": "最終表示：たった今",
+      "emptyForGuests": "ほかの人から共有されたボードがここに表示されます。",
+      "favorites": "お気に入り",
+      "addFavorite": "「{board}」をお気に入りに追加",
+      "show": "表示",
+      "showing": {
+        "all": "すべてのボード",
+        "favorites": "お気に入り",
+        "own": "マイボード",
+        "shared": "共有されたボード"
+      },
+      "sort": "並べ替え",
+      "sorting": {
+        "name": "名前",
+        "visited": "最近開いた順"
+      },
+      "noMatch": "条件に合うボードはありません。",
+      "more_actions": "「{board}」のその他の操作",
+      "trashed": "「{board}」をゴミ箱に移動しました。",
+      "trash": "ゴミ箱",
+      "copied": "「{board}」の準備ができました。",
+      "open": "開く",
+      "places": "ホームとチーム",
+      "myOverview": "ホーム",
+      "newTeam": "新規チーム",
+      "copying": "コピーを作成中…",
+      "moving": "「{board}」を移動中…",
+      "moved": "「{board}」を移動しました。",
+      "fromTemplate": "テンプレートから作成",
+      "allFavorites": "すべてのお気に入り",
+      "showMore": "ボードをさらに表示",
+      "count": "{count}個のボード",
+      "countOfMore": "{count}個を超えるボード",
+      "filter": "ボードを名前で絞り込む",
+      "found": "「{text}」を含むボード",
+      "nothingFound": "名前に「{text}」を含むボードはここにはありません。",
+      "searchContents": "すべてのボードの内容を検索",
+      "showAll": "すべてのボードを表示",
+      "arrange": "絞り込み、並べ替え、選択",
+      "toBoards": "ボード一覧へ移動",
+      "projectsOf": "{team}のプロジェクト",
+      "layout": "表示方法",
+      "layouts": {
+        "list": "リスト",
+        "tiles": "タイル"
+      },
+      "pick": "選択",
+      "picked": "{count}個を選択中",
+      "pickedBoards": "選択したボード",
+      "pickLimit": "一度に選択できるボードは{count}個までです。",
+      "movePicked": "移動",
+      "trashPicked": "ゴミ箱に移動",
+      "endPicking": "選択を終了",
+      "workingOn": "{count}個のボードを処理中",
+      "progress": "{done}/{all}",
+      "movedAll": "{count}個のボードを移動しました。",
+      "movedSome": "{all}個中{count}個のボードを移動しました。残りは選択されたままです。",
+      "movedUntil": "{all}個中{count}個のボードを移動しました。{reason}残りは選択されたままです。",
+      "trashedAll": "{count}個のボードをゴミ箱に移動しました。",
+      "trashedSome": "{all}個中{count}個のボードをゴミ箱に移動しました。残りは選択されたままです。",
+      "trashedUntil": "{all}個中{count}個のボードをゴミ箱に移動しました。{reason}残りは選択されたままです。",
+      "notRestored": "{count}個のボードを復元できませんでした。ゴミ箱に残っています。",
+      "restoring": "{count}個のボードを復元中"
+    },
+    "board": {
+      "untitled": "無題のボード"
+    },
+    "place": {
+      "personal": "個人用",
+      "sharedBy": "{name}さんが共有",
+      "sharedWith": "個人用、{count}人と共有中",
+      "team": "チーム「{team}」",
+      "inProject": "{team}、{project}"
+    },
+    "settingsHint": {
+      "text": "文字やボタンを大きくしたり、コントラストを強くしたりできます。",
+      "open": "アクセシビリティ"
+    }
+  },
+  "account": {
+    "menu": {
+      "help": "ヘルプ",
+      "settings": "設定",
+      "switchTo": "ユーザーを切り替え",
+      "switching": "{name}さんとしてログイン中…",
+      "signOut": "ログアウト",
+      "signOutEverywhere": "すべてのデバイスでログアウト",
+      "signingOut": "ログアウト中…",
+      "signedOutEverywhere": "すべてのデバイスでログアウトしました。",
+      "unsaved": "{count}件の変更がまだ保存されていません。今ログアウトすると失われます。",
+      "unsavedUnknown": "このデバイスに保存待ちの変更が残っているかどうかを、ブラウザーから確認できません。今ログアウトすると、変更が失われる可能性があります。",
+      "notForgotten": "一部のデータをこのブラウザーから削除できませんでした。削除するには、ブラウザーの設定でウェブサイトのデータを消去してください。",
+      "stay": "ログインしたままにする",
+      "discard": "破棄してログアウト",
+      "mySpace": "自分の設定…",
+      "administration": "管理",
+      "ownData": "自分のデータをダウンロード",
+      "ownDataComing": "データを集めています…",
+      "signOutHidden": "今ログアウトすると、公開されるまで自分の付箋は表示されません。"
+    },
+    "role": {
+      "owner": "オーナー",
+      "admin": "管理者",
+      "member": "メンバー",
+      "guest": "ゲスト",
+      "link_guest": "ゲスト"
+    },
+    "guest": {
+      "leave": "ボードから退出",
+      "leaving": "ボードから退出中…",
+      "leaveHint": "戻るにはリンクが必要です。戻ったときは、ほかの人には新しい参加者として表示されます。",
+      "unsaved": "{count}件の変更がまだ保存されておらず、失われます。",
+      "unsavedUnknown": "このデバイスに保存待ちの変更が残っているかどうかを、ブラウザーから確認できません。変更が失われる可能性があります。"
+    }
+  },
+  "administration": {
+    "administration": {
+      "title": "管理",
+      "pages": {
+        "accounts": "アカウント",
+        "settings": "設定",
+        "audit": "監査ログ"
+      },
+      "problem": {
+        "belongings_changed": "ほかの人が使っている個人用ボードの状況が変わりました。ボードを確認して、もう一度確定してください。",
+        "not_found": "このアカウントはもう存在しません。",
+        "invalid_request": "その間に、ほかの人がこのアカウントを変更しました。現在は最新の状態が表示されています。",
+        "last_owner": "組織には少なくとも1人のオーナーが必要です。先にほかの人をオーナーにしてください。",
+        "version_mismatch": "その間に、ほかの人が設定を変更しました。入力内容は残っていますが、保存されていません。確認して、もう一度保存してください。",
+        "domain_not_allowed": "このメールアドレスのドメインは許可されていません。先に設定の「許可するドメイン」に追加してください。"
+      },
+      "accounts": {
+        "search": "名前またはメールアドレスで検索",
+        "count": "{count}件のアカウント",
+        "noMatch": "該当するアカウントはありません",
+        "loading": "アカウントを読み込み中",
+        "failed": "アカウントを読み込めませんでした",
+        "noEmail": "メールアドレスなし",
+        "blockedForLong": "{count}件のアカウントが12か月以上停止されています。まだ必要かどうかを判断してください。"
+      },
+      "state": {
+        "active": "有効",
+        "blocked": "停止中",
+        "blockedForLong": "12か月以上停止中",
+        "deleting": "停止中、{time}に完全に削除"
+      },
+      "account": {
+        "own": "これは自分のアカウントです。変更できるのは、ほかのオーナーまたは管理者です。",
+        "owner": "オーナーのアカウントを変更できるのはオーナーだけです。",
+        "role": "役割",
+        "providedAdmins": "管理者は、組織のログインサービスのグループによって決まります。",
+        "access": "ログイン",
+        "blockHint": "すべてのセッションを終了し、開いているボードを5秒以内に閉じます。何も削除されません。",
+        "block": "アカウントを停止",
+        "unblockHint": "以前と同じアクセス権で、再びログインできるようになります。",
+        "unblock": "アカウントの停止を解除",
+        "data": "個人データ",
+        "dataHint": "このファイルには、この人について保存されている情報が含まれます。個人用ボードの名前など、本人だけが見られる情報は含まれず、何が省かれたかが一覧で示されます。ダウンロードは監査ログに記録されます。",
+        "download": "データをダウンロード"
+      },
+      "boards": {
+        "title": "チームと個人用ボード",
+        "loading": "ボードを読み込み中",
+        "failed": "ボードを読み込めませんでした。",
+        "none": "個人用ボードはありません。",
+        "count": "個人用ボードが{count}個あります。名前と内容は表示されません。",
+        "shared": "そのうち{count}個は、ほかの人も使っています。",
+        "blockFirst": "引き継ぐには、先にアカウントを停止してください。",
+        "usedBy": "使用者：{names}",
+        "usedByIn": "使用者：{names}、最終使用：{month}",
+        "newOwner": "新しいオーナー",
+        "choose": "ユーザーを選択",
+        "handOver": "引き継ぐ",
+        "handedOver": "{name}さんがオーナーになりました。",
+        "team": "チーム「{team}」、ほかにオーナーなし"
+      },
+      "deletion": {
+        "title": "アカウントを削除",
+        "start": "アカウントを削除",
+        "goes": "名前、メールアドレス、設定、通知、すべての個人用ボードが削除されます。",
+        "boards": "{count}個の個人用ボードが完全に失われます。",
+        "shared": "{count}個の個人用ボードは、ほかの人も使っています。先に引き継がないと、その人たちはアクセスできなくなります。",
+        "stays": "共有ボードに追加した内容は残り、「元メンバー」と表示されます。名前は、ほかの人が書いたテキストに残ることがあります。バックアップには、その保存期限が切れるまで残ることがあります。",
+        "returns": "この人が組織のログインサービスで引き続きログインできる場合、元のアカウントが停止されていた場合でも、次回ログイン時に新しい空のアカウントが作成されます。ログインできないようにするには、ログインサービス側のアクセス権も取り消してください。",
+        "sharedToo": "ほかの人が使っている{count}個のボードも削除",
+        "when": "アカウントはすぐに停止されます。削除は{time}まで取り消せます。それ以降は取り消せません。",
+        "confirm": "今すぐアカウントを削除",
+        "until": "削除は{time}まで取り消せます。取り消しても、アカウントは停止されたままです。",
+        "cancel": "削除を取り消す",
+        "teams": "{count}個のチームには、ほかにオーナーがいません。先に引き継がないと、アカウントを削除できません。"
+      },
+      "settings": {
+        "loading": "設定を読み込み中",
+        "failed": "設定を読み込めませんでした",
+        "groups": {
+          "general": "全般",
+          "access": "ゲストとリンク",
+          "retention": "保存期間",
+          "quotas": "上限"
+        },
+        "save": "変更を保存",
+        "discard": "変更を破棄",
+        "changed": "{count}件の変更がまだ保存されていません。",
+        "saved": "設定を保存しました。5秒以内に反映されます。",
+        "range": "{min}から{max}までの整数を入力してください。",
+        "invalidName": "60文字以内で名前を入力してください。",
+        "invalidDomains": "1行に1つずつドメインを入力してください（例：example.org）。",
+        "name": {
+          "label": "組織名",
+          "hint": "アカウントを持つ全員のメニューに、この名前が表示されます。"
+        },
+        "defaultLanguage": {
+          "label": "既定の言語",
+          "hint": "言語を選んでいない場合に使われます。"
+        },
+        "allowedDomains": {
+          "label": "許可するドメイン",
+          "hint": "招待、チーム、リンク、ゲストからメンバーへの変更で使えるのは、ここにあるドメインのメールアドレスだけです。空欄の場合は、すべてのアドレスを使えます。初回ログインでは扱いが異なります。ログインできる人を組織のログインサービスのグループで決めていない場合は、ここにあるドメインのメールアドレスが必要で、空欄のままでは誰も新たにログインできません。既存のアクセス権と、アカウントを持たないゲストには影響しません。1行に1つずつ入力してください。"
+        },
+        "allowsGuests": {
+          "label": "アカウントのないゲスト",
+          "hint": "オフにすると、ゲストはすぐにすべてのボードにアクセスできなくなり、リンクを開くとログインページが表示されます。"
+        },
+        "highestLinkRight": {
+          "label": "リンクで許可できる最大の権限",
+          "hint": "これを超える権限のリンクは、この権限に引き下げられます。"
+        },
+        "longestLinkDays": {
+          "label": "リンクの最長有効期間（日）",
+          "hint": "新しいリンクの有効期間は、これより長くできません。"
+        },
+        "retention": {
+          "trashDays": {
+            "label": "ゴミ箱のボード（日）",
+            "hint": "この期間を過ぎると、ボードはすべてのバージョンと画像を含めて完全に削除されます。"
+          },
+          "deletedObjectDays": {
+            "label": "削除されたオブジェクトとコメント（日）",
+            "hint": "この期間を過ぎると、誰も復元できません。"
+          },
+          "automaticVersionDays": {
+            "label": "自動バージョン（日）",
+            "hint": "この期間を過ぎると、自動バージョンは削除されます。名前を付けたバージョンは残ります。"
+          }
+        },
+        "quotas": {
+          "boardObjects": {
+            "label": "ボードごとのオブジェクト数",
+            "hint": "上限に達したボードには、新しいオブジェクトを追加できません。閲覧と削除は引き続きできます。"
+          },
+          "boardMegabytes": {
+            "label": "ボードごとの画像容量（MB）",
+            "hint": "この容量を超えると、ボードに新しい画像を追加できません。"
+          },
+          "organizationMegabytes": {
+            "label": "組織全体の画像容量（MB）",
+            "hint": "この容量を超えると、どのボードにも新しい画像を追加できません。"
+          }
+        },
+        "longerLinks": "使用中の{count}件のリンクは、有効期間がこれより長く設定されています。期限が切れるか、誰かが無効にするまで有効です。",
+        "outside": "アカウントを持つ{count}人が、別のドメインのメールアドレスを使っています。現在のアクセス権は維持されますが、新たに得ることはできません。",
+        "saveAnyway": "このまま保存"
+      },
+      "audit": {
+        "hint": "ログインの記録は最長90日間、それ以外の記録は最長12か月間保存されます。このログを開いたり、さらに読み込んだりしたことも、そのつど記録されます。",
+        "filterAction": "操作",
+        "allActions": "すべての操作",
+        "filterActor": "ユーザー",
+        "everybody": "全員",
+        "search": "名前で検索",
+        "noPerson": "該当する人はいません",
+        "list": "記録、新しい順",
+        "loading": "記録を読み込み中",
+        "empty": "該当する記録はありません",
+        "more": "以前の記録を読み込む",
+        "by": "実行者：{name}",
+        "nobody": "ログインなし",
+        "former": "元メンバー",
+        "unknown": "不明",
+        "target": "{type}：{name}",
+        "change": "{before} → {after}",
+        "setting": "{setting}：{value}",
+        "notRecorded": "値の記録なし",
+        "on": "オン",
+        "off": "オフ",
+        "noAccess": "アクセス権なし",
+        "boardLink": "ボードへのリンク",
+        "personalLink": "個人用ボードへのリンク",
+        "personalBoard": "個人用ボード",
+        "targets": {
+          "account": "アカウント",
+          "team": "チーム",
+          "project": "プロジェクト",
+          "board": "ボード",
+          "link": "リンク",
+          "organization": "組織",
+          "audit_log": "監査ログ",
+          "version": "バージョン",
+          "guest": "ゲスト",
+          "template": "テンプレート"
+        },
+        "action": {
+          "sign_in": "ログイン",
+          "sign_in_failed": "ログイン失敗",
+          "account": {
+            "created": "アカウントの作成",
+            "blocked": "アカウントの停止",
+            "unblocked": "アカウントの停止解除",
+            "role_changed": "役割の変更",
+            "deletion_ordered": "アカウント削除の依頼",
+            "deletion_cancelled": "アカウント削除の取り消し",
+            "deleted": "アカウントの削除",
+            "data_exported": "個人データのダウンロード"
+          },
+          "team": {
+            "created": "チームの作成",
+            "deleted": "チームの削除",
+            "member_changed": "チームメンバーの変更",
+            "rights_removed": "チーム内のアクセス権の削除"
+          },
+          "project": {
+            "access_changed": "プロジェクトのアクセス権の変更",
+            "deleted": "プロジェクトの削除"
+          },
+          "board": {
+            "access_changed": "ボードのアクセス権の変更",
+            "default_changed": "ボードの既定のアクセス権の変更",
+            "place_changed": "ボードの移動",
+            "owner_changed": "ボードの引き継ぎ",
+            "erased": "ボードの完全な削除",
+            "objects_erased": "オブジェクトの完全な削除",
+            "version_deleted": "ボードのバージョンの削除",
+            "guest_removed": "ボードからのゲストの削除",
+            "export_changed": "ボードの書き出し権限の変更",
+            "opened_with_reason": "管理者によるボードの表示"
+          },
+          "template": {
+            "deleted": "テンプレートの削除"
+          },
+          "link": {
+            "created": "リンクの作成",
+            "changed": "リンクの変更",
+            "revoked": "リンクの無効化",
+            "replaced": "リンクの置き換え"
+          },
+          "invitation": {
+            "created": "招待の作成"
+          },
+          "organization": {
+            "changed": "設定の変更"
+          },
+          "audit_log": {
+            "read": "監査ログの表示"
+          }
+        },
+        "about": "対象：{name}",
+        "nothing": "なし",
+        "ended": "{target}、変更前：{right}"
+      },
+      "usage": {
+        "share": "画像の使用容量は{limit}MB中{used}MBです。",
+        "nearly_full": "組織の画像容量がまもなくいっぱいになります。不要なボードや画像を削除してください。",
+        "full": "組織の画像容量がいっぱいで、新しい画像を追加できません。閲覧と削除は引き続きできます。",
+        "failed": "使用容量を読み込めませんでした。"
+      },
+      "links": {
+        "title": "ほかの人のボードへのリンク",
+        "also": "この人がほかの人のボードに作成した{count}件のリンクも無効にする",
+        "left": "この人がほかの人のボードに作成した{count}件のリンクは、まだ有効です。",
+        "hint": "これらのリンクから参加した人は、すぐにアクセスできなくなります。",
+        "revoke": "リンクを無効にする"
+      }
+    }
+  },
+  "board": {
+    "board": {
+      "loading": "ボードを読み込み中",
+      "name": "ボード名",
+      "canvas": "ボード。Tabキーでオブジェクト間を移動、Enterキーで開いて入力、F6キーでツールに移動します。",
+      "total": "ボード上に{count}個のオブジェクト",
+      "viewOnly": "このボードは閲覧のみ可能です。編集するには、{name}さんに編集権限を依頼してください。",
+      "commentOnly": "このボードでは閲覧とコメントができます。編集するには、{name}さんに編集権限を依頼してください。",
+      "backToContent": "コンテンツに戻る",
+      "graphicsRestoring": "キャンバスを復元しています。",
+      "graphicsMissing": "このブラウザーではキャンバスを表示できないため、ボードをリスト表示で開いています。ブラウザーを更新するか、Chrome、Edge、Firefox、Safariをお使いください。",
+      "describe": {
+        "note": "付箋、{color}：{text}",
+        "text": "テキスト：{text}",
+        "shape": "{variant}：{text}",
+        "empty": "空",
+        "connector": "コネクタ：{text}",
+        "frame": "フレーム：{text}",
+        "other": "{kind}：{text}",
+        "labelled": "付箋、{color}：{text}。ラベル：{labels}",
+        "by": "{object}。作成者：{name}",
+        "locked": "{object}。ロック中",
+        "protected": "{object}。保護中",
+        "veiled": "{object}。内容は非公開",
+        "stack": "{count}枚の付箋の束、一番上：{text}",
+        "figure": "{name}さんの人物コマ",
+        "unnamedFigure": "名前のない人物コマ",
+        "away": "不在",
+        "assigned": "{object}、担当：{name}"
+      },
+      "invitation": "空のボードです。そのまま入力を始めるか、Tabキーでほかの操作を選べます。",
+      "language": "ボードの言語",
+      "more": "その他",
+      "visitWaits": "このボードではシークレットモードを実行中です。管理者として表示しているため、公開後に再び編集できるようになります。",
+      "savesItself": "ボードは自動で保存されます。",
+      "exportRefused": "ボードは自動で保存されます。ここでは書き出しが許可されていません。",
+      "printRefused": "ここでは印刷が許可されていません。",
+      "printHint": "印刷するには、ボードの「その他」から「書き出しとファイル」、「印刷」の順に開いてください。",
+      "pointers": {
+        "hide": "ほかの人のポインターを隠す",
+        "show": "ほかの人のポインターを表示",
+        "hidden": "ほかの人のポインターを隠しています。",
+        "shown": "ほかの人のポインターを表示しています。"
+      }
+    },
+    "share": {
+      "button": "共有"
+    },
+    "color": {
+      "straw": "麦わら色",
+      "salmon": "サーモン",
+      "mint": "ミント",
+      "sky": "空色",
+      "lilac": "ライラック",
+      "sand": "砂色",
+      "mist": "ミスト",
+      "white": "白",
+      "yellow": "黄",
+      "none": "なし",
+      "ink": "墨色",
+      "brick": "レンガ色",
+      "amber": "琥珀色",
+      "green": "緑",
+      "petrol": "青緑",
+      "blue": "青",
+      "violet": "紫",
+      "grey": "グレー"
+    },
+    "kind": {
+      "note": "付箋",
+      "text": "テキスト",
+      "shape": "図形",
+      "connector": "コネクタ",
+      "frame": "フレーム",
+      "stroke": "手描き",
+      "image": "画像",
+      "table": "表",
+      "card": "カード",
+      "kanban": "カンバンボード",
+      "mindmap_node": "マインドマップのトピック",
+      "sticker": "ステッカー",
+      "link_card": "リンクカード",
+      "lanes": "スイムレーン",
+      "stack": "付箋の束",
+      "person_figure": "人物コマ",
+      "hidden_sheet": "非公開の付箋",
+      "pad": "付箋パッド"
+    },
+    "variant": {
+      "rectangle": "長方形",
+      "ellipse": "楕円",
+      "diamond": "ひし形",
+      "rounded_rectangle": "角丸長方形",
+      "triangle": "三角形",
+      "parallelogram": "平行四辺形",
+      "trapezoid": "台形",
+      "pentagon": "五角形",
+      "hexagon": "六角形",
+      "octagon": "八角形",
+      "star": "星",
+      "arrow": "矢印",
+      "process": "工程",
+      "speech_bubble": "吹き出し",
+      "cylinder": "円柱"
+    },
+    "ended": {
+      "unsentHint": "未送信のコメントがあります。再読み込みする前に、送信するかコピーしてください。"
+    },
+    "saving": {
+      "saved": "保存済み",
+      "saving": "保存中",
+      "offline": "オフライン、{count}個のオブジェクトが未保存",
+      "reconnecting": "再接続中",
+      "holdingBack": "変更が保存され次第、続行します。",
+      "unreadable": "{count}個のオブジェクトを表示できません。データは保存されたままです。",
+      "attention": "保存されなかったものがあります",
+      "open": "未保存の変更を表示",
+      "title": "未保存の変更",
+      "keptTitle": "保管されたテキスト",
+      "cause": {
+        "deleted": "誰かがこの付箋を削除しました。入力したテキストは保管されています。",
+        "text_replaced": "誰かがこのテキストを置き換えました。入力したテキストは保管されています。",
+        "changed": "その間に、誰かがここを変更しました。入力したテキストは保管されています。",
+        "forbidden": "このボードを編集する権限がありません。入力したテキストは保管されています。",
+        "limit_reached": "テキストが長すぎるか、ボードが上限に達しています。入力したテキストは保管されています。",
+        "protected": "このオブジェクトは保護されています。入力したテキストは保管されています。",
+        "locked_by_round": "この範囲は、公開されるまで変更できません。入力したテキストは保管されています。",
+        "too_late": "公開から24時間以上たっているため、この付箋はもう追加できません。入力したテキストは保管されています。挿入すると、新しい付箋に自分の名前が表示されます。",
+        "technical": "技術的なエラーのため、サーバーがこのテキストを処理できませんでした。入力したテキストは保管されています。"
+      },
+      "insert": "新しい付箋として挿入",
+      "discard": "破棄",
+      "overruled": "自分の変更のうち{count}件が、より新しい変更に置き換えられました",
+      "overruledHint": "同じ箇所を、ほかの人が後から変更しました。ボードにはその内容が反映されています。",
+      "show": "ボード上で表示",
+      "understood": "OK",
+      "undecidedTitle": "以前の変更",
+      "undecidedHint": "古い変更のため、自動では保存できません。どうするかを選んでください。",
+      "adopt": "適用",
+      "when": "{date}の変更",
+      "storage": "このブラウザーでは、変更を一時的に保管できません。すべて保存されるまでページを閉じないでください。",
+      "rejected": {
+        "forbidden": "このボードを編集する権限がありません。",
+        "limit_reached": "このボードは上限に達しています。閲覧と削除は引き続きできます。",
+        "protected": "このオブジェクトは保護されています。変更は元に戻されました。",
+        "locked_by_round": "この範囲は、公開されるまで変更できません。変更は元に戻されました。",
+        "other": "技術的なエラーのため変更を保存できず、元に戻しました。"
+      },
+      "disconnected": "オフライン"
+    },
+    "tools": {
+      "label": "ツール",
+      "kept": "{tool}を選択したままにします",
+      "undo": "元に戻す",
+      "redo": "やり直す",
+      "help": "ショートカット",
+      "place": "ツールバーを移動",
+      "at": {
+        "bottom": "下",
+        "left": "左",
+        "right": "右",
+        "top": "上"
+      },
+      "all": "すべてのツール",
+      "pad": "付箋パッド"
+    },
+    "note": {
+      "color": "色",
+      "format": "形式",
+      "normal": "正方形",
+      "wide": "横長",
+      "size": "サイズ",
+      "small": "小",
+      "medium": "中",
+      "large": "大"
+    },
+    "shape": {
+      "choose": "図形を選択"
+    },
+    "selection": {
+      "lock": "ロック",
+      "unlock": "ロック解除",
+      "clipboardRefused": "このブラウザーでは、ここからクリップボードにアクセスできません。コピーと貼り付けにはキーボードショートカットをお使いください。",
+      "protect": "保護",
+      "unprotect": "保護を解除",
+      "holdsProtected": "保護されたものを含んでいるため、そのまま残ります。移動や削除ができるのは、フルアクセスを持つ人だけです。",
+      "holdsHidden": "内容が非公開のフレームを含んでいるため、そのまま残ります。先に内容を全員に表示してください。"
+    },
+    "zoom": {
+      "label": "表示方法",
+      "in": "拡大",
+      "out": "縮小",
+      "all": "全体を表示",
+      "menu": "表示倍率{percent}、その他のオプション",
+      "view": "表示、倍率{percent}",
+      "hundred": "100%",
+      "toHundred": "表示倍率{percent}、100%に設定",
+      "selection": "選択範囲を表示",
+      "setStart": "開始時の表示に設定",
+      "removeStart": "開始時の表示を解除",
+      "wheel": "マウスホイールでズーム",
+      "wheelHint": "トラックパッドの2本指操作でもズームします。",
+      "paper": "3D付箋",
+      "map": "ミニマップ"
+    },
+    "done": {
+      "startSet": "初めてボードを開く人には、今後ここが最初に表示されます。",
+      "startRemoved": "今後、初めてボードを開く人には、全体が表示されます。",
+      "undoNothing": "元に戻す操作はありません。",
+      "redoNothing": "やり直す操作はありません。",
+      "deleted": "{count}個のオブジェクトを削除しました。",
+      "added": "{kind}を追加しました。",
+      "addedNextTo": "「{text}」の隣に{kind}を追加しました。",
+      "changed": "{count}個のオブジェクトを変更しました。",
+      "kept": "自分のオブジェクトのうち{count}個は、ほかの人も編集したため残ります。",
+      "others": "ほかの人が{count}個のオブジェクトを変更しました。",
+      "severalAdded": "{count}個のオブジェクトを追加しました。",
+      "locked": "{count}個のオブジェクトをロックしました。",
+      "unlocked": "{count}個のオブジェクトのロックを解除しました。",
+      "protected": "{count}個のオブジェクトを保護しました。変更できるのは、フルアクセスを持つ人だけです。",
+      "unprotected": "{count}個のオブジェクトの保護を解除しました。"
+    },
+    "keys": {
+      "control": "Ctrl",
+      "shift": "Shift",
+      "delete": "Delete",
+      "backspace": "Backspace",
+      "enter": "Enter",
+      "tab": "Tab",
+      "escape": "Esc",
+      "space": "スペース",
+      "alt": "Alt",
+      "command": "Command",
+      "option": "Option",
+      "pageUp": "Page Up",
+      "pageDown": "Page Down",
+      "arrowUp": "上矢印",
+      "arrowDown": "下矢印",
+      "arrowLeft": "左矢印",
+      "arrowRight": "右矢印"
+    },
+    "writing": {
+      "next": "次の付箋",
+      "ticked": "完了",
+      "unticked": "未完了",
+      "notLoaded": "エディターを読み込めませんでした。入力したテキストは残っています。",
+      "stillNotLoaded": "エディターをまだ読み込めません。テキストをコピーしてから、ページを再読み込みしてください。"
+    },
+    "commands": {
+      "select": "選択",
+      "hand": "手のひら",
+      "note": "付箋",
+      "text": "テキスト",
+      "shape": "図形",
+      "rectangle": "長方形",
+      "ellipse": "楕円",
+      "pen": "ペン",
+      "marker": "マーカー",
+      "eraser": "消しゴム",
+      "comment": "コメント",
+      "report": "コンテンツを報告…",
+      "undo": "元に戻す",
+      "redo": "やり直す",
+      "zoom_in": "拡大",
+      "zoom_out": "縮小",
+      "connector": "コネクタ",
+      "frame": "フレーム",
+      "outline": "リスト表示で開く"
+    },
+    "levelHint": {
+      "text": "表示レベルを上げると、これらのコマンドが直接表示されます。",
+      "show": "表示レベルを見る"
+    },
+    "boardSearch": {
+      "title": "このボードを検索",
+      "replaced": "{count}件を置き換えました。",
+      "partly": "{count}件を置き換えました。{left}件は変更されていません。",
+      "notReplaced": "何も置き換えられませんでした。{reason}"
+    },
+    "link": {
+      "copied": "リンクをコピーしました。開くと、ボードのこのオブジェクトが表示されます。",
+      "gone": "このオブジェクトはもう存在しません。",
+      "shown": "このブラウザーでは、ここからコピーできません。リンクはこちらです：{address}"
+    },
+    "frames": {
+      "label": "フレーム"
+    },
+    "toolset": {
+      "write": "書く",
+      "draw": "描く",
+      "facilitate": "進行",
+      "present": "発表"
+    },
+    "outline": {
+      "title": "リスト"
+    },
+    "comments": {
+      "title": "コメント",
+      "unread": "未読{count}件"
+    },
+    "insert": {
+      "more": "その他を挿入",
+      "template": "テンプレートを選択",
+      "list": "リストを挿入",
+      "templateDone": "「{name}」をボードに追加しました。",
+      "templateWithAgenda": "「{name}」をボードに追加しました。アジェンダはワークショップメニューにあります。"
+    },
+    "picture": {
+      "refused": {
+        "unsupported": "Zukumiではこのファイルを読み込めません。PNG、JPEG、GIF、WebP、AVIF、SVGを使えます。HEIC画像は、先にJPEGで保存してください。",
+        "unreadable": "この画像を開けません。ファイルが破損している可能性があります。",
+        "too_large": "この画像は大きすぎます。小さくしてから、もう一度お試しください。"
+      },
+      "storage": "このブラウザーでは、画像を一時的に保管できません。すべての画像がアップロードされるまでページを閉じないでください。",
+      "noWords": "代替テキストなし",
+      "missing": "{count}枚の画像をコピーできませんでした。",
+      "gone": "保存されていない画像があるため、ボードに表示されていません。もう一度追加してください。"
+    },
+    "kanban": {
+      "todo": "未着手",
+      "doing": "進行中",
+      "finished": "完了"
+    },
+    "rounds": {
+      "openStays": "シークレットモードが始まりました。最後の付箋は全員に表示されたままです。続きは非公開の付箋に入力されます。",
+      "overtaken": "シークレットモードはすでに始まっていました。自分の付箋{count}枚が非公開になりました。",
+      "ended": "シークレットモードが終了しました。",
+      "placesHidden": "シークレットモードが終了するまで、ポインターと名前は誰にも表示されません。",
+      "shown": "{count}枚の付箋が表示されました。",
+      "show": "表示"
+    }
+  },
+  "boardParts": {
+    "board": {
+      "rename": "ボードの名前を変更",
+      "renamed": "ボードの名前を「{name}」に変更しました。",
+      "languageHint": "スペルチェックとハイフネーションに使う言語です。改行位置が変わることがありますが、テキスト自体は変わりません。",
+      "menu": {
+        "versions": "バージョン",
+        "deleted": "削除されたオブジェクト",
+        "events": "履歴",
+        "template": "テンプレートとして保存…",
+        "file": "ボードファイルを保存・挿入…",
+        "board": "ボード",
+        "view": "表示方法",
+        "past": "バージョンと履歴",
+        "files": "書き出しとファイル",
+        "new": "新規ボード",
+        "duplicate": "複製…",
+        "move": "移動先を選択…",
+        "favorite": "お気に入りに追加",
+        "unfavorite": "お気に入りから外す",
+        "favorited": "ボードをお気に入りに追加しました。",
+        "unfavorited": "ボードをお気に入りから外しました。",
+        "details": "詳細…",
+        "showComments": "コメントを表示",
+        "commentsShown": "コメントを表示しています。",
+        "commentsHidden": "コメントを隠しています。",
+        "pointers": "ほかの人のポインターを表示",
+        "grid": "グリッドに合わせる",
+        "gridOn": "オブジェクトをグリッドに合わせます。",
+        "gridOff": "オブジェクトをグリッドに合わせません。",
+        "fullScreen": "全画面表示",
+        "fullScreenRefused": "このブラウザーでは、ここで全画面表示にできません。",
+        "mySpace": "自分の設定",
+        "settings": "ボードの設定…"
+      }
+    },
+    "ended": {
+      "accessTitle": "このボードへのアクセス権がなくなりました。",
+      "accessHint": "引き続き必要な場合は、{name}さんに依頼してください。",
+      "signedOutTitle": "セッションが終了しました。",
+      "signedOutHint": "変更はここに保管されており、再度ログインすると保存されます。",
+      "versionTitle": "Zukumiの新しいバージョンがあります。",
+      "versionHint": "変更はここに保管されています。",
+      "load": "今すぐ更新",
+      "tabsTitle": "このボードを開いている場所が多すぎます。",
+      "tabsHint": "別のタブやデバイスでボードを閉じてから、もう一度お試しください。",
+      "fullTitle": "現在、このボードは満員です。",
+      "fullHint": "すでに{count}人のゲストが参加しています。数分後にもう一度お試しください。",
+      "visitTitle": "アクセスの期限が切れました。",
+      "visitHint": "理由を選択してのアクセスは60分間有効です。続けるには、もう一度理由を選択してください。",
+      "visitAgain": "もう一度理由を選択"
+    },
+    "tools": {
+      "options": "次の{tool}のオプション",
+      "connector": "コネクタ",
+      "frame": "フレーム",
+      "stroke": "ペン",
+      "image": "画像",
+      "table": "表",
+      "card": "カード",
+      "kanban": "カンバンボード",
+      "mindmap_node": "マインドマップ",
+      "sticker": "ステッカー",
+      "link_card": "リンクカード",
+      "lanes": "スイムレーン",
+      "template": "テンプレート"
+    },
+    "text": {
+      "size": "文字サイズ",
+      "color": "文字の色",
+      "small": "小",
+      "medium": "中",
+      "large": "大",
+      "largest": "特大",
+      "sizeNow": "文字サイズ：{size}"
+    },
+    "shape": {
+      "fill": "塗りつぶし",
+      "stroke": "枠線",
+      "strokeWidth": "線の太さ",
+      "strokeStyle": "線の種類",
+      "solid": "実線",
+      "dashed": "破線",
+      "dotted": "点線",
+      "opacity": "不透明度",
+      "align": "文字の配置",
+      "start": "左",
+      "center": "中央",
+      "end": "右",
+      "recent": "最近使った図形",
+      "all": "すべての図形",
+      "connectors": "コネクタ",
+      "change": "図形を変更",
+      "horizontal": "横",
+      "vertical": "縦",
+      "top": "上",
+      "middle": "中央",
+      "bottom": "下"
+    },
+    "selection": {
+      "label": "選択したオブジェクト",
+      "count": "{count}個のオブジェクトを選択中",
+      "more": "その他",
+      "edit": "編集",
+      "delete": "削除",
+      "locked": "ロック中",
+      "severalHint": "オブジェクトを1つずつ選択してください。",
+      "severalDone": "完了",
+      "protected": "保護中",
+      "onlyFull": "保護されています。変更にはフルアクセスが必要です。",
+      "anchored": "保護されたものを含んでいます",
+      "veiled": "内容は非公開",
+      "hide": "非公開にする…",
+      "show": "全員に表示…"
+    },
+    "move": {
+      "title": "オブジェクトを移動",
+      "goal": "移動先",
+      "to": {
+        "frame": "フレームの中",
+        "object": "別のオブジェクト",
+        "position": "位置"
+      },
+      "target": "基準のオブジェクト",
+      "side": "方向",
+      "right": "右側",
+      "below": "下側",
+      "left": "左側",
+      "above": "上側",
+      "confirm": "移動",
+      "x": "X（左端）",
+      "y": "Y（上端）",
+      "search": "テキストで検索",
+      "object": "{kind}：{text}"
+    },
+    "zoom": {
+      "mapHint": "ボードのミニマップです。クリックまたはドラッグすると、表示位置が移動します。"
+    },
+    "shortcuts": {
+      "title": "ショートカット",
+      "or": "または",
+      "arrows": "選択範囲または表示位置を移動（Shiftキーで10倍）",
+      "topics": "マインドマップの次のトピックに移動",
+      "space": "フォーカス中のオブジェクトを選択、長押しで表示位置を移動",
+      "room": "スペースを空ける：押したままドラッグ",
+      "straight": "45°単位の直線：描くときに押し続ける",
+      "exact": "スナップなし：ドラッグ中に押し続ける",
+      "singleOff": "1文字のショートカットは、設定でオフになっています。",
+      "section": {
+        "tools": "ツール",
+        "edit": "編集",
+        "view": "表示方法",
+        "navigation": "移動",
+        "text": "テキスト"
+      },
+      "change": "ショートカットを変更"
+    },
+    "writing": {
+      "done": "完了"
+    },
+    "guest": {
+      "endedHint": "リンクの期限が切れたか無効になった、またはボードから外された可能性があります。続けるには、{name}さんに依頼してください。"
+    },
+    "connector": {
+      "next": {
+        "same": "同じ図形",
+        "diamond": "ひし形",
+        "note": "付箋",
+        "text": "テキスト"
+      },
+      "none": "つなぐには、ボードに2つ以上のオブジェクトが必要です。",
+      "connect": "つなぐ",
+      "route": "線の経路",
+      "straight": "直線",
+      "curved": "曲線",
+      "elbow": "直角",
+      "line": "線",
+      "width": "{value} px",
+      "color": "色",
+      "addText": "文字を追加",
+      "caption": {
+        "label": "線上のテキスト",
+        "direction": "向き",
+        "level": "水平",
+        "along": "線に沿う",
+        "chosen": "テキスト「{text}」を選択しました。矢印キーで移動できます。"
+      },
+      "mixed": "複数の値",
+      "start": "始点",
+      "end": "終点",
+      "tip": {
+        "none": "なし",
+        "arrow": "矢印",
+        "triangle": "三角形",
+        "dot": "点"
+      },
+      "follow": {
+        "label": "次を追加",
+        "right": "右へ",
+        "bottom": "下",
+        "left": "左へ",
+        "top": "上"
+      },
+      "from": "接続元",
+      "to": "接続先"
+    },
+    "info": {
+      "created": {
+        "by": "作成：{name}さん、{at}。",
+        "byGuest": "作成：ゲスト、{at}。",
+        "at": "作成：{at}。"
+      },
+      "changed": {
+        "by": "最終変更：{name}さん、{at}。",
+        "byGuest": "最終変更：ゲスト、{at}。",
+        "at": "最終変更：{at}。"
+      },
+      "fromTemplate": "テンプレートから作成されました。",
+      "nothing": "このオブジェクトの記録はありません。"
+    },
+    "assign": {
+      "label": "担当者",
+      "me": "自分を担当にする",
+      "releaseMe": "自分の担当を外す",
+      "self": "自分",
+      "named": "{short}、{name}",
+      "nobody": "なし",
+      "mixed": "複数",
+      "all": "全員を表示…",
+      "search": "名前で検索",
+      "found": "{count}人見つかりました",
+      "here": "参加中",
+      "away": "アクセス権を持つほかの人",
+      "count": "{count}個を担当",
+      "you": "{name}（自分）",
+      "keep": "Shiftキーを押したままにすると、同じ人に複数の付箋を割り当てられます。",
+      "hold": "{name}さんに割り当てる付箋、カード、図形をクリックしてください。",
+      "holdSelf": "自分に割り当てる付箋、カード、図形をクリックしてください。",
+      "noMatch": "該当する人はいません"
+    },
+    "commands": {
+      "info": "情報",
+      "assign_me": "自分を担当にする、または外す",
+      "unassign": "担当を外す",
+      "assign": "担当を割り当て…",
+      "select_all": "すべて選択",
+      "several": "複数選択",
+      "copy": "コピー",
+      "cut": "切り取り",
+      "paste": "貼り付け",
+      "duplicate": "複製",
+      "connect": "つなぐ相手を選択…",
+      "follow_right": "右につないで追加",
+      "follow_bottom": "下につないで追加",
+      "follow_left": "左につないで追加",
+      "follow_top": "上につないで追加",
+      "copy_style": "書式をコピー",
+      "paste_style": "書式を貼り付け",
+      "select_similar": "類似のものをすべて選択",
+      "group": "グループ化",
+      "ungroup": "グループ解除",
+      "lock": "ロック・ロック解除",
+      "move": "移動先を選択…",
+      "delete": "削除",
+      "open": "テキストを編集",
+      "zoom_reset": "100%",
+      "show_all": "全体を表示",
+      "show_selection": "選択範囲を表示",
+      "focus_next": "次を追加",
+      "focus_previous": "前のオブジェクト",
+      "next_area": "次の領域",
+      "menu": "コンテキストメニューを開く",
+      "cancel": "キャンセルまたは選択を解除",
+      "help": "ショートカットを表示",
+      "palette": "コマンドを検索",
+      "align_left": "左揃え",
+      "align_center": "左右中央揃え",
+      "align_right": "右揃え",
+      "align_top": "上揃え",
+      "align_middle": "上下中央揃え",
+      "align_bottom": "下揃え",
+      "distribute_x": "左右に整列",
+      "distribute_y": "上下に整列",
+      "grid": "グリッド状に配置",
+      "frame_selection": "選択範囲をフレームで囲む",
+      "to_front": "前面へ移動",
+      "to_back": "背面へ移動",
+      "to_top": "最前面へ移動",
+      "to_bottom": "最背面へ移動",
+      "convert_note": "付箋に変換",
+      "convert_shape": "図形に変換",
+      "sort": "付箋を並べ替え",
+      "deal": "付箋を配る",
+      "measures": "サイズと位置…",
+      "search": "このボードを検索",
+      "copy_link": "リンクをコピー",
+      "frames": "フレーム一覧",
+      "map": "ミニマップ",
+      "export": "書き出し…",
+      "print": "印刷…",
+      "pointers": "ほかの人のポインターを表示・非表示",
+      "bend": "曲げる…",
+      "reverse": "線の両端を入れ替え",
+      "add_caption": "文字を追加",
+      "choose_caption": "矢印キーでテキストを移動",
+      "insert_step": "工程を挿入",
+      "loosen_ends": "両端を自動で接続",
+      "choose_start": "矢印キーで始点を移動",
+      "choose_end": "矢印キーで終点を移動",
+      "room": "スペースを空ける",
+      "laser": "レーザーポインター",
+      "make_room": "スペースを空ける、数値指定…",
+      "protect": "保護・保護を解除",
+      "templates": "テンプレートを挿入",
+      "even_sizes": "文字サイズをそろえる",
+      "free_sizes": "文字サイズを自動調整",
+      "stack": "付箋を重ねる",
+      "hidden_writing": "シークレットモードを開始",
+      "hide_from_others": "非公開にする、または再び全員に表示",
+      "clear_contents": "内容を消去…"
+    },
+    "commandWords": {
+      "hidden_writing": "シークレット、匿名、とくめい、秘密、ひみつ、非公開、ひこうかい、隠す、かくす、インコグニート"
+    },
+    "arrange": {
+      "label": "配置",
+      "align": "左右の揃え",
+      "alignVertically": "上下の揃え",
+      "distribute": "整列",
+      "together": "まとめる",
+      "columns": "{count}列",
+      "fewer": "列を減らす",
+      "more": "列を増やす",
+      "confirm": "適用",
+      "grip": "グリッド状に配置、ドラッグで列数を変更",
+      "gripKeys": "矢印キーで列数を変更し、Enterキーで適用します。"
+    },
+    "quota": {
+      "objects": {
+        "nearly_full": "このボードはまもなく上限に達します。オブジェクトは{limit}個中{used}個です。",
+        "full": "このボードは、オブジェクト{limit}個の上限に達しました。閲覧と削除は引き続きできます。"
+      },
+      "megabytes": {
+        "nearly_full": "このボードの画像は、{limit}MB中{used}MBを使用しています。",
+        "full": "このボードには、これ以上画像を追加できません。閲覧と削除は引き続きできます。"
+      },
+      "organization": {
+        "nearly_full": "組織の画像容量がまもなくいっぱいになります。",
+        "full": "組織の画像容量がいっぱいで、新しい画像を追加できません。閲覧と削除は引き続きできます。"
+      }
+    },
+    "measures": {
+      "width": "幅",
+      "height": "高さ",
+      "x": "X（左端）",
+      "y": "Y（上端）",
+      "rotation": "角度",
+      "bend": "曲がり",
+      "bendHint": "コネクタの中央を左右どちらかにずらします。",
+      "automatic": "自動"
+    },
+    "boardSearch": {
+      "previous": "前の結果",
+      "next": "次の結果",
+      "count": "{count}件中{current}件目",
+      "nothing": "見つかりませんでした",
+      "hint": "テキストを入力するか、フィルターを選択してください。",
+      "filter": "フィルター",
+      "filtered": "フィルター（{count}件適用中）",
+      "clear": "フィルターを解除",
+      "kinds": "種類",
+      "colors": "色",
+      "labels": "ラベル",
+      "selectAll": "結果をすべて選択",
+      "replace": "置換",
+      "with": "置換後のテキスト",
+      "replaceAll": "すべて置換（{count}）",
+      "left": "{count}件の結果はそのまま残ります。オブジェクトがロックまたは保護されています。"
+    },
+    "frames": {
+      "none": "このボードにはまだフレームがありません。",
+      "add": "フレームを描く",
+      "untitled": "無題のフレーム",
+      "order": "リスト内で「{title}」を移動",
+      "earlier": "上へ移動",
+      "later": "下へ移動",
+      "first": "一番上へ移動",
+      "last": "一番下へ移動",
+      "moved": "「{title}」は{count}個中{place}番目になりました。"
+    },
+    "outline": {
+      "add": "追加",
+      "addTo": "「{frame}」に追加",
+      "outside": "フレームの外",
+      "within": "「{holder}」内",
+      "leads": "「{from}」から「{to}」へ",
+      "loose": "接続なし",
+      "empty": "このボードにはまだオブジェクトがありません。",
+      "hint": "矢印キーで項目間を移動し、Enterキーで項目を選択または選択解除します。",
+      "actions": "{object}の操作"
+    },
+    "authors": {
+      "label": "付箋の作成者名",
+      "never": "表示しない",
+      "stored": "名前は保存されたままですが、表示されません。",
+      "on_hover": "付箋にポインターを合わせたとき",
+      "always": "常に表示",
+      "anonymous": "名前なしで付箋を集めるには、シークレットモードを開始し、「名前を一切保存しない」を選択してください。"
+    },
+    "clearing": {
+      "title": "{count}個のオブジェクトの内容を消去しますか？",
+      "hint": "テキスト、ラベル、リアクション、担当者が全員の画面から消えます。フレームに属さない単独のテキストは、オブジェクトごと消えます。フレーム、レーン、列のタイトルと見出し行は残り、種類、色、サイズ、位置も変わりません。この操作は元に戻せます。",
+      "kept": "ロックまたは保護された{count}個のオブジェクトは、そのまま残ります。",
+      "confirm": "内容を消去",
+      "done": "{count}個のオブジェクトの内容を消去しました。",
+      "partly": "{count}個の内容を消去しました。{kept}個はロックまたは保護されているため、変更されていません。",
+      "nothing": "ここには消去できる内容がありません。",
+      "onlyKept": "何も消去されませんでした。内容のあるものはすべて、ロックまたは保護されています。",
+      "notCleared": "何も消去されませんでした。{reason}",
+      "reactionsLeft": "リアクションだけは元のまま残っています。{reason}"
+    },
+    "deleting": {
+      "title": "ほかの人の付箋{count}枚を削除しますか？",
+      "hint": "ボードにいる全員の画面にすぐ反映されます。この操作は元に戻せます。",
+      "confirm": "{count}枚の付箋を削除"
+    },
+    "room": {
+      "hint": "スペースを空けたい方向にドラッグします。クリックすると、付箋1枚分のスペースが空きます。",
+      "nothing": {
+        "x": "線の右側に、移動できるものがありません。",
+        "y": "線の下側に、移動できるものがありません。"
+      },
+      "x": "右へ",
+      "y": "下へ",
+      "direction": "方向",
+      "distance": "距離",
+      "held": "{count}個のオブジェクトは移動しません。ロックまたは保護されているか、公開されるまで変更できません。"
+    },
+    "laser": {
+      "unseen": "ほかの人には自分のポインターが表示されていないため、レーザーポインターも見えません。",
+      "showPointer": "自分のポインターを表示"
+    }
+  },
+  "boards": {
+    "boards": {
+      "menu": {
+        "rename": "名前を変更",
+        "move": "移動",
+        "duplicate": "複製",
+        "trash": "ゴミ箱に移動"
+      },
+      "rename": {
+        "title": "ボードの名前を変更",
+        "name": "ボード名",
+        "save": "名前を変更"
+      },
+      "copy": {
+        "title": "「{board}」を複製",
+        "name": "名前",
+        "suggestion": "{board}のコピー",
+        "votes": "投票結果を含める",
+        "hint": "コメント、削除されたコンテンツ、非公開のコンテンツ、ほかの人のアクセス権はコピーされません。",
+        "create": "コピーを作成"
+      },
+      "trash": {
+        "title": "ゴミ箱",
+        "hint": "ゴミ箱にあるボードは誰も開けません。復元すると、すべての内容と、同じ人たちのアクセス権が元に戻ります。",
+        "loading": "ゴミ箱を読み込み中",
+        "failed": "ゴミ箱を読み込めませんでした",
+        "empty": "ゴミ箱は空です。",
+        "list": "ゴミ箱にあるボード",
+        "since": "{date}からゴミ箱にあります",
+        "until": "{date}に完全に削除予定",
+        "erasing": "完全に削除中",
+        "restore": "復元",
+        "restored": "「{board}」をホームに戻しました。",
+        "erase": "完全に削除",
+        "ask": "「{board}」を完全に削除しますか？すべての内容、バージョン、画像が削除され、ボードを使っていた全員が見られなくなります。この操作は元に戻せません。",
+        "confirm": "ボードを完全に削除"
+      },
+      "details": {
+        "title": "「{board}」の詳細",
+        "owner": "オーナー",
+        "place": "場所",
+        "objects": "オブジェクト",
+        "created": "作成日",
+        "changed": "最終変更日",
+        "unknown": "不明",
+        "never": "変更なし",
+        "loading": "詳細を読み込み中"
+      },
+      "settings": {
+        "title": "ボードの設定",
+        "forAll": "変更は、このボードの全員にすぐ適用されます。",
+        "readOnly": "この設定は、このボードの全員に適用されます。変更できるのは、フルアクセスを持つ人だけです。",
+        "on": "オン",
+        "off": "オフ",
+        "assigning": {
+          "label": "担当の割り当て",
+          "hint": "付箋、カード、図形に担当者を割り当てられます。オフにすると、新しく割り当てることはできなくなります。すでにある割り当ては表示されたままで、外すことができます。"
+        },
+        "recording": {
+          "label": "オブジェクトの作成者と変更者を記録",
+          "hint": "オンにすると、オブジェクトのメニューの「情報」に名前と日時が表示されます。履歴は残りません。",
+          "askOn": "今後Zukumiは、各オブジェクトの作成者と最後に変更した人を、日時とともに保存します。ゲストを除く、このボードの全員が見られます。ゲストは名前なしで記録されます。シークレットモード中は、この記録は一時停止します。",
+          "askOff": "このボードの記録は、すべてすぐに削除されます。この操作は元に戻せません。",
+          "on": "オンにする",
+          "off": "オフにして削除"
+        },
+        "start": {
+          "label": "開始時の表示",
+          "set": "初めてボードを開く人には、指定した場所が最初に表示されます。",
+          "unset": "初めてボードを開く人には、全体が表示されます。"
+        }
+      }
+    }
+  },
+  "comments": {
+    "comments": {
+      "one": "コメント",
+      "new": "新しいコメント",
+      "resolved": "解決済み",
+      "thread": "このスレッドのコメント",
+      "write": "コメントを入力",
+      "reply": "返信を入力",
+      "send": "送信",
+      "save": "保存",
+      "edit": "編集",
+      "delete": "削除",
+      "report": "報告…",
+      "edited": "（編集済み）",
+      "now": "たった今",
+      "more": "{name}さんのコメントのオプション",
+      "resolve": "解決済みにする",
+      "reopen": "再開",
+      "copyLink": "リンクをコピー",
+      "linkCopied": "リンクをコピーしました。",
+      "linkShown": "このブラウザーでは、ここからコピーできません。リンクはこちらです：{address}",
+      "deleted": "コメントを削除しました。",
+      "done": "コメントを解決済みにしました。",
+      "mention": "メンション",
+      "people": "参加者",
+      "offers": "{count}人見つかりました",
+      "noAccess": "アクセス権なし",
+      "invite": "{name}さんには、まだこのボードへのアクセス権がありません。閲覧とコメントを許可しますか？",
+      "giveAccess": "アクセスを許可",
+      "room": "残り{count}文字",
+      "tooLong": "{count}文字超過",
+      "paused": "シークレットモードが終了するまで、コメントは停止しています。",
+      "former": "元メンバー",
+      "gone": "このコメントはもう存在しません。",
+      "placeGone": "コメント先のオブジェクトはもう存在しません。入力したテキストは入力欄に残っています。",
+      "notReachable": "メンションした人のうち、このボードへのアクセス権がなくなった人がいます。",
+      "full": "ここには、これ以上コメントを追加できません。",
+      "pin": "{count}件のコメント、最初の投稿者：{name}",
+      "pinUnread": "新着：{count}件のコメント、最初の投稿者：{name}",
+      "answers": "{count}件の返信",
+      "unreadOne": "未読",
+      "filter": {
+        "label": "表示",
+        "open": "未解決",
+        "unread": "未読",
+        "mine": "自分宛て",
+        "resolved": "解決済み"
+      },
+      "empty": {
+        "open": "未解決のコメントはありません。「コメント」を選択し、ボード上の場所を選んでください。",
+        "unread": "すべて読み終えました。",
+        "mine": "未解決のコメントに、自分宛てのメンションはありません。",
+        "resolved": "解決済みのコメントはまだありません。"
+      },
+      "rescued": "誰かがコメントを削除しました。入力したテキストは保管され、新しいコメントの入力欄に入っています。",
+      "excluded": "この人はボードから除外されています。「共有」で変更できます。",
+      "tooManyInvited": "短時間に多くの招待が送られました。1時間後にもう一度お試しください。",
+      "loading": "コメントを読み込み中",
+      "pinUnnamed": "{count}件のコメント",
+      "nameHidden": "名前は非表示"
+    }
+  },
+  "exporting": {
+    "exporting": {
+      "title": "ボードを書き出し",
+      "format": "ファイル",
+      "formats": {
+        "pdf": "文書（PDF）",
+        "png": "画像（PNG）",
+        "svg": "図（SVG）",
+        "csv": "表（CSV）"
+      },
+      "part": "内容",
+      "parts": {
+        "board": "ボード全体",
+        "selection": "選択範囲、{count}個のオブジェクト",
+        "frames": "フレーム",
+        "area": "範囲を指定"
+      },
+      "frames": "フレームを選択",
+      "allFrames": "すべてのフレーム",
+      "noFrame": "フレームを1つ以上選択してください。",
+      "untitled": "フレーム{number}（無題）",
+      "size": "サイズ",
+      "sizes": "{scale}×、{width}×{height}ピクセル",
+      "colors": "色",
+      "schemes": {
+        "light": "ライト",
+        "dark": "ダーク"
+      },
+      "background": "背景を含める",
+      "raised": "3D付箋",
+      "preview": "書き出しのプレビュー",
+      "firstPage": "プレビューには最初のページが表示されます。",
+      "firstFile": "プレビューには最初のフレームが表示されます。フレームごとに別々のファイルになります。",
+      "preparing": "プレビューを準備中",
+      "empty": "書き出せる内容がまだありません。",
+      "small": "A4で印刷すると、最も小さい文字が{points}ポイントになり、読みにくくなります。",
+      "smallFrames": "ボード全体ではなく、フレームごとに書き出してください。",
+      "smallNoFrames": "ボードの各部分をフレームで囲み、フレームを書き出してください。",
+      "missing": "{count}枚の画像を読み込めなかったため、空白になります。",
+      "unreadable": "{count}個のオブジェクトを表示できないため、ここには含まれていません。",
+      "download": "ダウンロード",
+      "working": "ファイルを作成中",
+      "failed": "ファイルを作成できませんでした。サイズを小さくするか、フレームを1つだけ選んでお試しください。",
+      "area": {
+        "about": "次に、書き出したい範囲をボード上で囲んでください。",
+        "draw": "範囲を指定",
+        "again": "別の範囲を指定",
+        "hint": "ドラッグして囲むか、対角の2点をタップしてください。",
+        "keys": "矢印キーで移動し、Shiftキーと矢印キーでサイズを変更します。",
+        "size": "{width}×{height}",
+        "confirm": "書き出し",
+        "back": "戻る"
+      },
+      "votes": "{count}票",
+      "connector": "「{from}」から「{to}」へのコネクタ",
+      "right": {
+        "label": "書き出せる人",
+        "view": "アクセス権を持つ全員",
+        "edit": "編集権限を持つ人のみ",
+        "hint": "この設定は、書き出し機能を隠すだけです。ボードを見られる人は、スクリーンショットを撮ることができます。"
+      },
+      "aboutTable": "表には、テキストとそのフレーム、色、ラベル、票数、担当者が含まれます。",
+      "aboutOneTable": "ファイルには、選択した表の行と列が含まれます。",
+      "writers": "付箋を誰が書いたかは、ファイルに含まれません。",
+      "columns": {
+        "kind": "種類",
+        "text": "テキスト",
+        "description": "説明",
+        "frame": "フレーム",
+        "color": "色",
+        "labels": "ラベル",
+        "votes": "票数",
+        "assignee": "担当者",
+        "due": "期限",
+        "done": "完了"
+      },
+      "finished": "ファイルを作成しました。",
+      "done": {
+        "yes": "はい",
+        "no": "いいえ"
+      },
+      "print": {
+        "title": "ボードを印刷",
+        "paper": "用紙",
+        "papers": {
+          "a4": "A4",
+          "a3": "A3",
+          "letter": "レター"
+        },
+        "layout": "レイアウト",
+        "one": "1ページに収める",
+        "oneEach": "各フレームを1ページに収める",
+        "several": "実寸で複数ページに分ける",
+        "pages": "{count}ページです。",
+        "tooMany": "{most}ページを超えて印刷することはできません。範囲を小さくするか、1ページに収めてください。",
+        "small": "印刷すると、最も小さい文字が{points}ポイントになり、読みにくくなります。複数ページに分けるか、フレームごとに印刷してください。",
+        "start": "印刷",
+        "working": "ページを準備中",
+        "failed": "印刷ダイアログを開けませんでした。ボードをPDFで書き出し、そのファイルを印刷してください。",
+        "writers": "付箋を誰が書いたかは、印刷されません。"
+      }
+    },
+    "closing": {
+      "sheet": {
+        "title": "結果",
+        "notes": "{count}枚の付箋",
+        "voters": "{count}人が投票",
+        "chosen": "私たちが最も大切にしたいこと",
+        "moreChosen": "上位3位以内に、ほかに{count}枚の付箋があります。",
+        "steps": "これからやること",
+        "moreSteps": "ボードには、ほかに{count}枚のカードがあります。",
+        "nobody": "担当者未定",
+        "due": "期限：{due}",
+        "noDay": "期限なし",
+        "frames": "みんなで集めた内容",
+        "where": "フレーム「{frame}」には付箋が{count}枚あります。",
+        "place": "ボードに置く",
+        "placed": "結果シートをボードに置きました。"
+      },
+      "frame": "{title}、{count}件のテキスト",
+      "empty": "結果シートに載せる内容がまだありません。投票、未完了のカード、テキストのあるフレームがいずれもありません。",
+      "copy": "コピー",
+      "copied": "結果をコピーしました。",
+      "notCopied": "ブラウザーがコピーを許可しませんでした。テキストを選択し、手動でコピーしてください。",
+      "keep": "結果を残す",
+      "about": "現在のフェーズ、タイマー、ファシリテーターの担当が、全員に対して終了します。ボードとアジェンダはそのまま残ります。",
+      "version": "ワークショップ終了"
+    }
+  },
+  "figures": {
+    "figures": {
+      "title": "参加者",
+      "alone": "まだほかの参加者はいません。",
+      "invite": "招待",
+      "you": "{name}（自分）",
+      "follow": "フォロー",
+      "more": "{name}のその他の操作",
+      "place": "ボードに置く",
+      "placeIn": "フレーム「{frame}」に置く",
+      "assign": "「{object}」の担当にする",
+      "release": "「{object}」の担当から外す",
+      "hold": "複数の付箋を割り当てる",
+      "hint": "人物コマをボードにドラッグすることもできます。付箋、カード、図形の上に置くとその人が担当になり、それ以外の場所ではコマが置かれます。",
+      "hintPlain": "人物コマをボードにドラッグして、好きな場所に置くこともできます。",
+      "plan": {
+        "open": "グループとフレーム",
+        "title": "参加者を配置",
+        "what": "何をしますか？",
+        "all": "全員をボードに置く",
+        "groups": "ランダムにグループ分け",
+        "frames": "フレームに振り分け",
+        "split": "分け方",
+        "by": {
+          "groups": "グループ数",
+          "size": "1グループの人数"
+        },
+        "people": "誰が参加しますか？",
+        "group": "グループ{number}",
+        "preview": "プレビュー",
+        "again": "もう一度シャッフル"
+      }
+    }
+  },
+  "formatting": {
+    "formatting": {
+      "tools": "テキストの書式",
+      "bold": "太字",
+      "italic": "斜体",
+      "underline": "下線",
+      "strike": "取り消し線",
+      "link": "リンク",
+      "address": "ウェブまたはメールアドレス",
+      "saveLink": "リンクを保存",
+      "openLink": "リンクを開く",
+      "removeLink": "リンクを削除",
+      "wrongAddress": "ウェブまたはメールアドレスを入力してください（例：example.org）。",
+      "list": "リスト",
+      "bullet": "箇条書き",
+      "number": "番号付きリスト",
+      "check": "チェックリスト",
+      "indent": "インデントを増やす",
+      "outdent": "インデントを減らす",
+      "tick": "チェックを付ける・外す",
+      "direction": "テキストの方向",
+      "automatic": "自動",
+      "ltr": "左から右",
+      "rtl": "右から左"
+    }
+  },
+  "hiding": {
+    "hiding": {
+      "sign": {
+        "own": "ほかの人には非公開",
+        "by": "{name}さんが非公開に設定",
+        "contents": "内容は非公開",
+        "open": "{sign}：{name}。全員に表示…"
+      },
+      "hide": {
+        "frame": "「{name}」の内容を非公開にしますか？",
+        "object": "「{name}」を非公開にしますか？",
+        "hintFrame": "内容を全員に表示するまで、ほかの人に見えるのはタイトルだけです。フルアクセスを持つ人には、引き続き内容が表示されます。すでにボードを開いていた人は、内容を見ている可能性があります。",
+        "hintObject": "全員に表示するまで、ほかの人には見えなくなります。フルアクセスを持つ人には、引き続き表示されます。すでにボードを開いていた人は、見ている可能性があります。",
+        "above": "{count}個のオブジェクトは、フレームに重なっていますがフレームに属していないため、表示されたままです。",
+        "confirm": "非公開にする"
+      },
+      "show": {
+        "frame": "「{name}」の内容を全員に表示しますか？",
+        "object": "「{name}」を全員に表示しますか？",
+        "hint": "{count}個のオブジェクトが、全員に同時に表示されます。",
+        "confirm": "全員に表示"
+      },
+      "done": {
+        "hidden": "ほかの人に非公開にしました。",
+        "shown": "全員に表示しました。"
+      },
+      "news": {
+        "hidden": "「{name}」の内容が非公開になりました。",
+        "shown": "「{name}」の内容が全員に表示されました。"
+      },
+      "problem": {
+        "vote": "これについて投票が行われています。投票が終わってから非公開にしてください。",
+        "round": "シークレットモードの実行中は、非公開にできません。",
+        "hidden": "ここには非公開のものがほかにあります。先にそれを全員に表示してください。",
+        "gone": "すでに表示または削除されています。",
+        "protected": "保護されたものが含まれています。非公開にしたり全員に表示したりできるのは、フルアクセスを持つ人だけです。",
+        "notAllowed": "この操作を行う権限がなくなりました。"
+      }
+    }
+  },
+  "history": {
+    "history": {
+      "versions": "バージョン",
+      "name": "バージョン名",
+      "save": "バージョンを保存",
+      "keep": "名前を変更",
+      "saved": "バージョン「{name}」を保存しました。",
+      "loading": "バージョンを読み込み中",
+      "opening": "バージョンを開いています",
+      "none": "まだバージョンはありません。変更が行われている間は、10分ごとに保存されます。",
+      "older": "以前のものを表示",
+      "rename": "名前を変更",
+      "deleteAsk": "バージョンを削除…",
+      "delete": "バージョンを削除",
+      "forGood": "削除すると、このバージョンは誰も閲覧、復元できなくなります。ボード自体は変わりません。",
+      "by": "作成：{name}",
+      "more": "「{name}」、{date}のオプション",
+      "kind": {
+        "automatic": "自動保存",
+        "named": "名前付きバージョン",
+        "before_restore": "以前のバージョンを復元する前"
+      },
+      "viewing": "{date}のバージョン",
+      "hint": "以前のバージョンを表示しています。非公開のコンテンツは含まれていません。",
+      "restore": "このバージョンを復元",
+      "copy": "新しいボードにコピー",
+      "copyName": "{board}、{date}",
+      "copyPaused": "公開されるまで、このバージョンから新しいボードは作成できません。",
+      "back": "ボードに戻る",
+      "restored": "このバージョンが、全員のボードに反映されました。以前の内容は、バージョンとして保存されています。",
+      "same": "ボードはすでにこの状態です。",
+      "refused": "このバージョンは復元できません。保護されたオブジェクトが変わる場合は、フルアクセスが必要です。",
+      "gone": "このバージョンはもう存在しません。",
+      "paused": "公開されるまで、バージョンは停止しています。",
+      "changed": "ボードが変更されたばかりのため、何も復元されませんでした。ボードを確認し、必要であればもう一度復元してください。",
+      "full": "名前付きバージョンの数が、このボードの上限に達しています。不要なものを削除してください。"
+    },
+    "deleted": {
+      "title": "削除されたオブジェクト",
+      "hint": "削除されたオブジェクトは{count}日間、復元できます。",
+      "loading": "削除されたオブジェクトを読み込み中",
+      "none": "過去{count}日間に削除されたものはありません。",
+      "objects": "{count}個のオブジェクト",
+      "restore": "復元",
+      "eraseAsk": "完全に削除…",
+      "erase": "完全に削除",
+      "forGood": "すべてのバージョンからもオブジェクトが削除され、元に戻せません。バックアップには、その保存期限が切れるまで残ります。"
+    },
+    "events": {
+      "title": "ボードの履歴",
+      "hint": "ボード全体に関する出来事です。誰が何を編集したかは表示されません。",
+      "loading": "履歴を読み込み中",
+      "none": "まだ何もありません。名前の変更、バージョン、シークレットモード、投票などがここに表示されます。",
+      "renamed": "新しい名前：{name}",
+      "access": {
+        "none": "{person}：アクセス権なし",
+        "view": "{person}：ボードを閲覧可",
+        "comment": "{person}：コメント可",
+        "edit": "{person}：ボードを編集可",
+        "full": "{person}：フルアクセス",
+        "removed": "{person}に与えたアクセス権を削除"
+      },
+      "team": {
+        "none": "チームの一部のメンバーのみアクセス可",
+        "view": "チームの全員がボードを閲覧可",
+        "comment": "チームの全員がコメント可",
+        "edit": "チームの全員がボードを編集可",
+        "full": "チームの全員がフルアクセス"
+      },
+      "moved": {
+        "none": "一部のメンバーのみアクセスできるチームに移動",
+        "view": "全員がボードを閲覧できるチームに移動",
+        "comment": "全員がコメントできるチームに移動",
+        "edit": "全員がボードを編集できるチームに移動",
+        "full": "全員がフルアクセスを持つチームに移動",
+        "out": "チームから外し、チームのアクセス権を終了",
+        "project": "別のプロジェクトに移動。アクセスできる人が変わる場合があります"
+      },
+      "link": {
+        "view": "閲覧用リンクを作成",
+        "comment": "コメント用リンクを作成",
+        "edit": "編集用リンクを作成",
+        "revoked": "リンクの無効化"
+      },
+      "versionKept": "バージョン「{name}」を保存",
+      "versionKeptUnnamed": "バージョンを保存",
+      "versionRestored": "{date}のバージョンを復元",
+      "round": "シークレットモードを開始",
+      "vote": "投票を開始：{question}",
+      "voteUnnamed": "投票を開始",
+      "trashed": "ゴミ箱に移動",
+      "untrashed": "ゴミ箱から復元"
+    },
+    "boardFile": {
+      "title": "ボードファイル",
+      "save": "ボードをファイルに保存",
+      "saveHint": "ファイルには、すべてのオブジェクトがテキストと画像とともに含まれます。人の名前、コメント、バージョンは含まれません。",
+      "unreadable": "{count}個のオブジェクトを表示できないため、ファイルには含まれていません。",
+      "saveNow": "ファイルを保存",
+      "tooLargeToSave": "画像を含むボードが50MBを超えているため、1つのファイルに収まりません。",
+      "tooManyToSave": "ボードのオブジェクトが20,000個を超えているため、1つのファイルに収まりません。",
+      "insert": "ファイルからオブジェクトを挿入",
+      "insertHint": "オブジェクトがこのボードに追加されます。すでにある内容は変わりません。",
+      "choose": "Zukumiのファイル",
+      "insertNow": "{count}個のオブジェクトを挿入",
+      "objects": "{count}個のオブジェクト",
+      "pictures": "画像{count}枚を含む",
+      "storing": "画像を送信中：{done}/{total}",
+      "leftOut": "次のオブジェクトは挿入できません：",
+      "unknown": "不明な種類「{kind}」：{count}個",
+      "damaged": "破損した「{kind}」：{count}個",
+      "nameless": "読み取れない項目：{count}件",
+      "noRoom": "画像を保存する容量が足りません。何も挿入されませんでした。",
+      "refused": {
+        "no_board": "これはZukumiのボードではありません。",
+        "newer_version": "このファイルは、より新しいバージョンのZukumiで作成されています。ページを再読み込みして、もう一度お試しください。",
+        "too_many_objects": "このファイルには、1つのボードの上限を超える数のオブジェクトが含まれています。",
+        "too_large": "このファイルは50MBを超えています。"
+      }
+    }
+  },
+  "joining": {
+    "join": {
+      "title": "ボードに参加",
+      "loading": "招待を読み込み中",
+      "invitedBy": "{name}さんがこのボードに招待しています。",
+      "may": {
+        "view": "すべての内容を閲覧できます。",
+        "comment": "すべての内容の閲覧と、コメントができます。",
+        "edit": "すべての内容を閲覧、編集できます。"
+      },
+      "name": "お名前を教えていただけますか？",
+      "nameMissing": "名前を入力してください。",
+      "nameInvalid": "この名前には、ほかの人に見えない文字が含まれています。もう一度入力してください。",
+      "full": "現在、このボードのゲストが多すぎます。しばらくしてからもう一度お試しください。",
+      "privacy": "Zukumiは、名前と、このボードに追加した内容を保存します。どちらも、ボードへのアクセス権を持つ全員が見られます。非公開の付箋も保存されますが、公開されるまで、Zukumiは本人にだけ表示します。",
+      "join": "参加",
+      "joining": "ボードを開いています…",
+      "withAccount": "アカウントでログイン",
+      "signedInAs": "{name}さんとしてログインしています。",
+      "accountNeeded": "このボードにはアカウントが必要です。",
+      "signIn": "ログイン",
+      "endedTitle": "このリンクは無効になりました",
+      "endedHint": "期限が切れたか、無効にされました。{name}さんに新しいリンクを依頼してください。",
+      "unknownTitle": "このリンクは使えません",
+      "unknownHint": "リンクが途中で切れていないか確認するか、送ってくれた人に問い合わせてください。",
+      "domainNotAllowed": "このメールアドレスのドメインは、ここでは許可されていません。{name}さんに相談してください。"
+    },
+    "guest": {
+      "leftTitle": "ボードから退出しました",
+      "leftHint": "追加した内容はボードに残ります。自分のデータは、このブラウザーから削除されました。"
+    }
+  },
+  "notes": {
+    "notes": {
+      "sort": {
+        "title": "付箋を並べ替え",
+        "by": "並べ替え",
+        "color": "色",
+        "label": "ラベル",
+        "person": "ユーザー",
+        "personHint": "名前が列のタイトルとしてボードに表示され、全員に見えるようになります。",
+        "votes": "票数",
+        "keyword": "共通する言葉",
+        "keywordHint": "同じ言葉を含む付箋のグループを提案します。この処理はブラウザー内で行われます。",
+        "summary": "{notes}枚の付箋を{columns}列に分けます",
+        "one": "{notes}枚の付箋がすべて同じ列に入ります。",
+        "leftOut": "作成者のいない付箋{count}枚は、そのまま残ります。",
+        "nothing": "{by}で並べ替えられるものがありません。"
+      },
+      "column": {
+        "noLabel": "ラベルなし",
+        "noWord": "その他すべて",
+        "votes": "{count}票",
+        "person": "不明な人"
+      },
+      "deal": {
+        "title": "付箋を配る",
+        "to": "配る先",
+        "people": "このボードにいる人",
+        "frames": "フレーム",
+        "targets": "それぞれに配る付箋",
+        "untitled": "無題のフレーム",
+        "count": "{count}枚の付箋",
+        "again": "もう一度シャッフル",
+        "noFrames": "このボードにはまだフレームがありません。",
+        "none": "1つ以上選択してください。"
+      },
+      "apply": "適用",
+      "label": {
+        "button": "ラベル",
+        "add": "新しいラベル",
+        "hint": "{most}文字まで",
+        "remove": "ラベル「{label}」を外す",
+        "suggestions": "このボードのラベル",
+        "tooMany": "1枚の付箋に付けられるラベルは{most}個までです。"
+      },
+      "reaction": {
+        "button": "リアクション",
+        "thumbs_up": "いいね",
+        "heart": "ハート",
+        "celebrate": "お祝い",
+        "laugh": "笑い",
+        "idea": "アイデア",
+        "question": "質問",
+        "withdraw": "取り消す：{reaction}",
+        "people": "誰がリアクションしましたか？",
+        "by": "{reaction}：{names}",
+        "nobody": "まだリアクションはありません。",
+        "counted": "{reaction}、{count}"
+      },
+      "next": {
+        "sort": "付箋を並べ替え"
+      },
+      "pad": {
+        "take": "付箋を1枚取る",
+        "hint": "付箋パッドの選択を解除してから付箋をドラッグして取り出すか、「付箋を1枚取る」を選択してください。",
+        "limit": "1人あたりの付箋",
+        "unlimited": "制限なし",
+        "each": "1人{count}枚",
+        "left": "あと{count}枚取れます。",
+        "share": "参加者全員に1つずつ用意",
+        "shareHint": "付箋パッドから付箋を取れるのは、パッドに名前のある人だけです。シークレットモードがオンの間は、これらのパッドを使えません。"
+      }
+    }
+  },
+  "notifications": {
+    "notifications": {
+      "title": "通知",
+      "unread": "未読",
+      "loading": "通知を読み込み中",
+      "empty": "まだ通知はありません。メンション、返信、担当の割り当てがあると、ここに表示されます。",
+      "readAll": "すべて既読にする",
+      "older": "以前のものを表示",
+      "now": "たった今",
+      "choose": "通知を受け取る項目",
+      "kind": {
+        "mention": "メンション",
+        "reply": "自分のコメントへの返信",
+        "assigned": "自分が担当になったオブジェクト",
+        "invited": "ボードへの招待",
+        "access_requested": "アクセス権のリクエスト",
+        "access_answered": "自分のアクセス権リクエストへの回答",
+        "board_unused": "長い間使われていないボード",
+        "reported": "自分が進行できるボードでの報告"
+      },
+      "by": {
+        "mention": "「{board}」で{name}さんからメンションされました。",
+        "reply": "「{board}」のあなたのコメントに、{name}さんが返信しました。",
+        "assigned": "「{board}」で担当に割り当てられました。",
+        "invited": "{name}さんから「{board}」に招待されました。",
+        "access_requested": "{name}さんが「{board}」へのアクセス権をリクエストしています。",
+        "nobody_decides": "{name}さんが「{board}」へのアクセス権をリクエストしていますが、チームに承認できる人がいません。チームにオーナーを設定してください。",
+        "access_answered": "{name}さんが「{board}」へのリクエストに回答しました。",
+        "board_unused": "「{board}」は長い間使われていません。",
+        "reported": "「{board}」で報告がありました。"
+      },
+      "without": {
+        "mention": "「{board}」でメンションされました。",
+        "reply": "「{board}」で自分のコメントに返信がありました。",
+        "assigned": "「{board}」で担当に割り当てられました。",
+        "invited": "「{board}」に招待されました。",
+        "access_requested": "「{board}」へのアクセス権がリクエストされています。",
+        "nobody_decides": "「{board}」へのアクセス権がリクエストされていますが、チームに承認できる人がいません。チームにオーナーを設定してください。",
+        "access_answered": "「{board}」へのリクエストに回答がありました。",
+        "board_unused": "「{board}」は長い間使われていません。",
+        "reported": "「{board}」で報告がありました。"
+      },
+      "allowed": {
+        "view": "{name}さんが「{board}」を閲覧できるようになりました。",
+        "comment": "{name}さんが「{board}」にコメントできるようになりました。",
+        "edit": "{name}さんが「{board}」を編集できるようになりました。"
+      },
+      "declined": "リクエストを拒否しました。{name}さんには通知されません。",
+      "settled": "このリクエストには、すでにほかの人が回答しています。"
+    }
+  },
+  "objects": {
+    "insert": {
+      "search": "検索",
+      "nothing": "「{search}」に一致するものはありません。",
+      "lines": "1行につき付箋1枚",
+      "linesHint": "行を入力するか、リストや表を貼り付けてください。表のセルは、それぞれ1枚の付箋になります。",
+      "count": "{count}枚の付箋",
+      "tooMany": "一度に挿入できる付箋は{most}枚までです。{count}行減らしてください。",
+      "confirm": "挿入",
+      "stickers": "すべてのステッカー",
+      "linkTo": "{target}へのリンクカード",
+      "as": {
+        "label": "挿入形式",
+        "table": "表",
+        "notes": "付箋"
+      },
+      "tooLarge": "表は100行、30列までです。",
+      "words": {
+        "template": "テンプレート、ひな形、ひながた、型、見本、プリセット",
+        "frame": "フレーム、枠、わく、区画、範囲、エリア",
+        "image": "画像、がぞう、写真、しゃしん、図、スクリーンショット、ファイル、アップロード",
+        "table": "表、ひょう、グリッド、行、列、テーブル、スプレッドシート、エクセル、Excel",
+        "card": "タスク、作業、課題、やること、チケット",
+        "kanban": "タスク、タスクボード、カンバン、かんばん、スクラム、やること",
+        "lanes": "レーン、フローチャート、部門間、プロセス、ワークフロー、業務フロー、担当",
+        "mindmap_node": "ブレインストーミング、ブレスト、アイデア、ツリー、マインドマップ",
+        "sticker": "絵文字、えもじ、スマイリー、記号、アイコン、スタンプ",
+        "link_card": "ブックマーク、URL、アドレス、ウェブサイト、ホームページ、ハイパーリンク",
+        "list": "箇条書き、かじょうがき、複数の付箋、行、リスト",
+        "connector": "矢印、やじるし、線、せん、接続、つなぐ",
+        "note": "付箋、ふせん、メモ、ポストイット",
+        "text": "見出し、みだし、キャプション、文字、もじ、テキストボックス",
+        "shape": "長方形、四角、しかく、正方形、円、まる、三角形、ひし形、矢印、図形",
+        "stroke": "描く、かく、手描き、てがき、フリーハンド、スケッチ",
+        "pad": "付箋、ふせん、メモパッド、ポストイット、付箋パッド",
+        "room": "スペース、余白、よはく、間隔、距離、押す、ずらす、広げる",
+        "laser": "指す、強調、光、レーザー、ポインター、発表、プレゼン"
+      }
+    },
+    "link": {
+      "open": "リンクを開く",
+      "edit": "リンクカードを編集",
+      "title": "タイトル",
+      "address": "アドレス",
+      "invalid": "ウェブまたはメールアドレスではありません。例：https://example.com",
+      "save": "保存",
+      "example": "https://example.com"
+    },
+    "picture": {
+      "preparing": "{count}枚の画像を準備中",
+      "sending": "{count}枚の画像をアップロード中",
+      "waiting": "{count}枚の画像が接続を待っています",
+      "progress": "アップロードの進行状況",
+      "failed": "{count}枚の画像をアップロードできませんでした。",
+      "reason": {
+        "forbidden": "このボードを編集する権限がありません。",
+        "quota_exceeded": "このボードには、画像を追加する容量が残っていません。",
+        "payload_too_large": "ファイルが大きすぎます。",
+        "other": "技術的なエラーが発生しました。"
+      },
+      "discard": "破棄",
+      "words": "代替テキスト",
+      "addWords": "代替テキストを追加",
+      "wordsHint": "画像を見ることができない人のために、何が写っているかを説明してください。",
+      "save": "保存",
+      "replace": "画像を差し替え",
+      "crop": "画像を切り抜き",
+      "cropHint": "切り抜く割合（%）",
+      "whole": "画像全体を表示",
+      "side": {
+        "left": "左",
+        "top": "上",
+        "right": "右",
+        "bottom": "下"
+      }
+    },
+    "table": {
+      "header": "最初の行を見出しにする",
+      "rows": {
+        "add": "行を追加",
+        "limit": "表の行は{count}行までです。",
+        "size": "高さ",
+        "back": "上へ移動",
+        "forth": "下へ移動",
+        "insert": "下に行を挿入",
+        "remove": "行を削除",
+        "choose": "行を選択",
+        "place": "{count}行中{number}行目",
+        "previous": "上の行",
+        "next": "下の行",
+        "insertBefore": "上に行を挿入",
+        "sizeAndPlace": "高さと位置"
+      },
+      "columns": {
+        "add": "列を追加",
+        "limit": "表の列は{count}列までです。",
+        "size": "幅",
+        "back": "左へ移動",
+        "forth": "右へ移動",
+        "insert": "右に列を挿入",
+        "remove": "列を削除",
+        "choose": "列を選択",
+        "place": "{count}列中{number}列目",
+        "previous": "左の列",
+        "next": "右の列",
+        "insertBefore": "左に列を挿入",
+        "sizeAndPlace": "幅と位置"
+      },
+      "fit": "テキストに合わせる",
+      "whole": "表全体に戻る"
+    },
+    "card": {
+      "done": "完了",
+      "details": "期限とラベル",
+      "due": "期限",
+      "labels": "ラベル",
+      "addLabel": "追加",
+      "removeLabel": "ラベル「{name}」を外す"
+    },
+    "kanban": {
+      "columns": "列",
+      "unnamed": "列{number}",
+      "card": "カードを追加",
+      "cardBelow": "下にカードを追加",
+      "addCard": "「{column}」にカードを追加",
+      "move": "カードを移動",
+      "column": "列",
+      "limit": "カンバンボードの列は{count}列までです。"
+    },
+    "mindmap": {
+      "child": "サブトピックを追加",
+      "childOn": {
+        "left": "左にサブトピックを追加",
+        "right": "右にサブトピックを追加"
+      },
+      "sibling": "下にトピックを追加",
+      "collapse": "ブランチを折りたたむ",
+      "expand": "ブランチを展開",
+      "arrange": "ブランチを移動",
+      "hangOn": "接続先",
+      "otherSide": "反対側へ"
+    },
+    "pen": {
+      "tool": "ツール",
+      "color": "色",
+      "erase": {
+        "label": "消しゴムで消す範囲",
+        "whole": "線全体",
+        "part": "一部分のみ"
+      }
+    },
+    "lanes": {
+      "all": "レーン",
+      "unnamed": "レーン{number}",
+      "size": "サイズ",
+      "add": "レーンを追加",
+      "insert": "このレーンの後に追加",
+      "limit": "スイムレーンのレーンは{count}本までです。",
+      "remove": "レーンを削除",
+      "move": "レーンに移動",
+      "length": "全レーンの長さ",
+      "direction": "方向",
+      "rows": "横",
+      "columns": "縦"
+    },
+    "stack": {
+      "previous": "前の付箋",
+      "next": "次の付箋",
+      "fan": "広げる",
+      "order": "シャッフル・並べ替え",
+      "shuffle": "シャッフル",
+      "sort": {
+        "color": "色で並べ替え",
+        "label": "ラベルで並べ替え",
+        "person": "人で並べ替え",
+        "votes": "票数で並べ替え"
+      },
+      "layOut": "すべての付箋を並べる"
+    }
+  },
+  "privacy": {
+    "privacy": {
+      "title": "プライバシーに関するお知らせ",
+      "back": "戻る",
+      "storedTitle": "Zukumiが保存する情報",
+      "stored": {
+        "account": "アカウントについて、Zukumiは名前、メールアドレス、設定、権限、ログインした日時を保存します。アカウントのないゲストについては、名前、設定、ボードで最後に表示していた位置、最後に利用した日時を保存します。",
+        "work": "ボードとそのすべての内容、コメント、リアクション、テンプレート、お気に入り、通知も保存します。さらに、ボードを最後に開いた日時と、そのとき表示していた部分も保存します。何に投票したかは、投票が行われている間だけ保存されます。",
+        "names": "Zukumiは、付箋ごとに作成者を保存します。「名前を一切保存しない」を選んでシークレットモードが開始された場合は、保存しません。それでも、サーバーの運営者は、技術的な手間をかければ、誰が送信したかを突き止めることができます。「名前を表示しない」の場合、Zukumiは公開時に名前を削除します。ボードで付箋の名前を表示しない設定にしていても、名前は保存されており、技術的な手段で読み取ることができます。",
+        "actions": "ボードの名前の変更、共有、移動、ゴミ箱への移動、ゴミ箱からの復元を行った人の名前と日時を、Zukumiは保存します。バージョンの操作や、シークレットモードと投票の開始についても同様です。",
+        "log": "権限、共有リンク、チーム、ボードの場所を変更した人、完全な削除を行った人、管理者が行った操作は、ログに記録されます。管理者のログインと、失敗したログインも含まれます。このログを読めるのは、組織の管理者だけです。",
+        "objects": "ボードによっては、「オブジェクトの作成者と変更者を記録」という設定がオンになっている場合があります。その場合、Zukumiは各オブジェクトの作成者と最後に変更した人を、日時とともに保存します。新しいボードでは、この設定はオフです。",
+        "changes": "Zukumiは、内容に対する個々の変更を、その日時とともに7日間保存します。誰が変更したかは、新しい付箋についてのみ保存されます。"
+      },
+      "seenTitle": "情報を見られる人",
+      "seen": {
+        "board": "ボードへのアクセス権を持つ全員が、その内容、表示されている名前、現在参加している人を見られます。公開されるまで、Zukumiは非公開の付箋を、書いた本人にだけ表示します。",
+        "hidden": "誰かが非公開にしたフレームやオブジェクトは、その本人とフルアクセスを持つ人にだけ表示されます。Zukumiは、誰が非公開にしたかを保存します。",
+        "changes": "ボードやオブジェクトを変更した人をZukumiが保存している場合、ゲストを除く、アクセス権を持つ全員がそれを見られます。共有と権限の変更は、フルアクセスを持つ人にだけ表示されます。",
+        "visits": "Zukumiは、どのボードを最後に開いたかを本人にだけ表示します。リンクからボードに参加した場合は、そのボードのフルアクセスを持つ全員が、そのことを確認できます。",
+        "administration": "Zukumiがメールアドレスを表示するのは、本人と組織の管理者だけです。管理者は、本人の役割、チーム、権限も見られます。管理者は、理由を選択すれば、チームのボードを1時間、開いて編集できます。個人用ボードは、管理者に共有されたものだけを開けます。",
+        "operator": "サーバーの運営者は、非公開のコンテンツを含め、保存されているすべてのコンテンツを読むことができます。"
+      },
+      "notTitle": "Zukumiが保存しない情報",
+      "not": "Zukumiは、内容の変更ごとに人の名前を示すような履歴を残しません。ボードにどれだけの時間いたかも保存しません。トラッカーは含まれておらず、他社のサービスも利用していません。",
+      "localTitle": "このデバイスに保管される情報",
+      "local": {
+        "work": "変更、画像、非公開の付箋は、サーバーが受け取りを確認するか、ログアウトするまで、このデバイスに残ります。書きかけのコメントは、送信、削除、ログアウトするか、タブを閉じるまで残ります。開いているタブには、「元に戻す」のための直近の操作もその内容とともに、ログアウトするかタブを閉じるまで保管されます。",
+        "settings": "1つのCookieでログイン状態を保ち、もう1つのCookieで言語を記憶します。ブラウザーは、配色、最近使ったコマンド、前回の書き出しの設定、表示済みのヒントも記憶します。言語と配色は、ログアウト後も残ります。アクセスしたページのアドレスも、タブを閉じるまで残ります。"
+      },
+      "demoTitle": "このサイトについて",
+      "demo": "これはデモです。人物とボードはすべて架空のものです。実際のデータは入力しないでください。"
+    }
+  },
+  "rounds": {
+    "rounds": {
+      "title": "シークレットモード",
+      "hint": "全員が同時に書き、互いの内容は読めません。ポインターと名前は誰にも表示されません。",
+      "open": "シークレットモードを開始",
+      "start": "開始",
+      "more": "その他の設定",
+      "area": {
+        "label": "範囲",
+        "board": "ボード全体",
+        "view": "現在表示している範囲",
+        "frame": "フレーム：{name}",
+        "unnamed": "無題のフレーム"
+      },
+      "duration": {
+        "label": "時間",
+        "minutes": "{count}分",
+        "unlimited": "時間制限なし"
+      },
+      "names": {
+        "label": "名前",
+        "shown": "公開後に名前を表示",
+        "withheld": "名前を表示しない",
+        "anonymous": "名前を一切保存しない"
+      },
+      "promise": {
+        "hidden": "公開されるまで、Zukumiは書いた内容を本人にだけ表示します。",
+        "shown": "公開されるまで、Zukumiは書いた内容を本人にだけ表示します。名前は、シークレットモードが終了すると表示されます。",
+        "withheld": "名前は表示されず、公開時に削除されます。",
+        "anonymous": "名前は保存されず、今後も表示されることはありません。",
+        "pointers": "公開後は、ポインターが再び表示されます。誰が何を書いているかがわかる場合があります。",
+        "limit": "Zukumiは、付箋とともに名前を保存しません。サーバーの運営者は、テキストを読むことができ、技術的な手間をかければ、誰が送信したかを突き止めることができます。"
+      },
+      "warning": {
+        "smallGroup": "参加者が4人未満の場合、誰が何を書いたかをほかの人に推測される可能性があります。",
+        "severalFrames": "付箋は元のフレームに残ります。グループで1つのフレームを使っている場合、どのグループが書いたかがわかります。",
+        "cannotWrite": "参加者のうち{count}人はこのボードに書き込めないため、完了した人の数に含まれません。"
+      },
+      "openForAll": "このワークショップ中は全員の編集を許可",
+      "others": {
+        "label": "公開前にほかの人に見えるもの",
+        "sheets": "白紙の付箋",
+        "count": "付箋の枚数のみ",
+        "anonymous": "ほかの人には付箋の枚数だけが表示され、付箋はすべて同じ見た目になります。"
+      },
+      "announced": "シークレットモード開始まで{count}秒",
+      "countdown": "公開まで{count}秒",
+      "revealing": "公開処理中…",
+      "progress": "{total}人中{done}人が完了",
+      "notes": "{count}枚の付箋",
+      "inFrame": "{name}：{count}枚の付箋",
+      "outsideFrames": "フレームの外：{count}枚の付箋",
+      "done": "完了",
+      "notDone": "続けて書く",
+      "reveal": "公開",
+      "goOn": "カウントダウンを中止",
+      "wholeBoard": "ボード全体の新しい付箋に適用されます。以前からある付箋は、引き続き全員が閲覧、編集できます。",
+      "details": "誰に何が見えるか",
+      "said": {
+        "announced": "シークレットモードは5秒後に始まります。",
+        "running": "シークレットモードが始まりました。公開されるまで、Zukumiは付箋を、書いた本人にだけ表示します。",
+        "countdown": "5秒後に公開されます。書きかけの文は最後まで入力できます。",
+        "over": "すべての付箋が表示されました。"
+      },
+      "emptyStays": "この付箋は全員が読めるため、今は空のままになります。隣にある非公開の付箋に入力しています。",
+      "openObjects": "非公開になるのは付箋だけです。図形、テキストなど、それ以外に追加したものは、すぐに全員に表示されます。",
+      "late": {
+        "title": "公開後の付箋",
+        "new": "この付箋は、公開までに保存されませんでした。",
+        "single": "後から1枚だけ追加された付箋は目立ちます。",
+        "earlier": "この付箋の以前の内容は、すでに表示されています。",
+        "deleted": "この付箋を削除しましたが、その前に公開されていました。",
+        "add": "全員に見える形で追加",
+        "addAnother": "別の付箋として追加",
+        "discard": "破棄"
+      },
+      "areaMark": "シークレットモードの範囲"
+    }
+  },
+  "search": {
+    "search": {
+      "title": "検索",
+      "label": "すべてのボードを検索",
+      "hint": "{count}文字以上入力すると、内容とコメントも検索されます。",
+      "loading": "検索中",
+      "nothing": "「{text}」に一致するものはありません。",
+      "count": "{count}件見つかりました",
+      "countOfMore": "{count}件を超える項目が見つかりました",
+      "teams": "チームとプロジェクト",
+      "boards": "ボード",
+      "more": "ボードをさらに表示",
+      "moreOnBoard": "ボード上には、ほかにも一致するものがあります。",
+      "kind": {
+        "name": "名前",
+        "object": "ボード上",
+        "comment": "コメント"
+      }
+    }
+  },
+  "settings": {
+    "mySpace": {
+      "picture": {
+        "label": "自分の画像を表示",
+        "hint": "ログインサービスに登録されている自分の画像が、ほかの人に表示されます。オフにすると、代わりに自分の人物コマが表示されます。"
+      },
+      "title": "自分の設定",
+      "forYou": "ここでの設定は自分だけに適用され、すべてのデバイスで有効です。",
+      "search": "設定を検索",
+      "found": "{count}件の設定が見つかりました",
+      "fromLevel": "表示レベル「{level}」以上",
+      "about": {
+        "simple": "特に重要なツールを名前付きで表示",
+        "advanced": "より多くのツールと、すべてのコマンドをメニューに直接表示",
+        "expert": "すべてのツールとすべての設定を表示"
+      },
+      "section": {
+        "general": "全般",
+        "overview": "ホーム",
+        "accessibility": "アクセシビリティ",
+        "toolbar": "ツールバー",
+        "board": "ボード",
+        "input": "マウスとキーボード",
+        "notifications": "お知らせとサウンド"
+      },
+      "undoIn": "「{section}」の最後の変更を元に戻す",
+      "resetIn": "「{section}」をリセット",
+      "reset": "リセット",
+      "resetAll": "すべてリセット",
+      "hidden": "表示されていない設定",
+      "stillActive": "現在の表示レベルでは次の設定が隠れていますが、引き続き有効です：{names}",
+      "show": "表示",
+      "hide": "非表示",
+      "webGpu": {
+        "label": "WebGPU（ベータ版）",
+        "hint": "ブラウザーの新しいグラフィックス機能でボードを描画します。このデバイスにのみ適用されます。",
+        "missing": "このブラウザーまたはデバイスは WebGPU に対応していません。",
+        "failed": "WebGPU が停止しました。ボードは通常のグラフィックスで引き続き動作します。"
+      }
+    },
+    "settings": {
+      "level": {
+        "label": "表示レベル",
+        "hint": "Zukumiに表示される項目の量です。できることは、どの表示レベルでも同じです。",
+        "keywords": "初心者、しょしんしゃ、上級者、プロ、ツール、メニュー、レベル",
+        "options": {
+          "simple": "シンプル",
+          "advanced": "アドバンス",
+          "expert": "エキスパート"
+        }
+      },
+      "language": {
+        "label": "言語",
+        "hint": "メニューとメッセージの言語です。ボードの内容は変わりません。",
+        "keywords": "翻訳、ほんやく、言語、げんご、英語、ドイツ語、日本語"
+      },
+      "colorScheme": {
+        "label": "配色",
+        "hint": "付箋と図形の色は変わりません。ダークでは、付箋が落ち着いた色合いで表示されます。",
+        "keywords": "ダーク、ライト、暗い、明るい、夜、テーマ、外観",
+        "options": {
+          "system": "デバイスの設定に合わせる",
+          "light": "ライト",
+          "dark": "ダーク"
+        }
+      },
+      "overviewTeams": {
+        "label": "ボードの横にチームを表示",
+        "hint": "「自動」では、チームが6つ以上あるとボードの横に、それより少ないとボードの上に1行で表示します。",
+        "keywords": "列、サイドバー、リスト、行、ホーム、スタートページ、プロジェクト",
+        "options": {
+          "automatic": "自動",
+          "always": "常に表示",
+          "never": "表示しない"
+        }
+      },
+      "overviewLayout": {
+        "label": "ホームのボード",
+        "hint": "「自動」では、ボードが50個まではタイル、それを超えるとリストで表示します。チームとプロジェクトにも適用されます。",
+        "keywords": "表示、タイル、リスト、画像、ホーム、スタートページ、チーム",
+        "options": {
+          "automatic": "自動",
+          "tiles": "タイル",
+          "list": "リスト"
+        }
+      },
+      "largerText": {
+        "label": "文字を大きくする",
+        "hint": "ボード上を除く、すべての文字に適用されます。ボード上の文字は、ズームで拡大できます。",
+        "keywords": "フォント、文字、もじ、サイズ、読む、アクセシビリティ"
+      },
+      "strongerContrast": {
+        "label": "コントラストを強くする",
+        "hint": "薄い文字、線、境界がはっきり見えるようになります。",
+        "keywords": "色、いろ、線、読む、フォーカス、コントラスト、アクセシビリティ"
+      },
+      "largerTargets": {
+        "label": "ボタンと入力欄を大きくする",
+        "hint": "タッチスクリーンと同じ大きさになり、押しやすくなります。",
+        "keywords": "クリック、タップ、ボタン、マウス、サイズ、アクセシビリティ"
+      },
+      "motion": {
+        "label": "動き",
+        "hint": "ほかの人が動かすポインターやオブジェクトは、滑らかに移動します。動きを減らすと、瞬時に切り替わります。",
+        "keywords": "アニメーション、滑らか、動き、控えめ、アクセシビリティ",
+        "options": {
+          "system": "デバイスの設定に合わせる",
+          "reduced": "減らす",
+          "full": "標準"
+        }
+      },
+      "toolbarSide": {
+        "label": "ツールバーの位置",
+        "hint": "ボードでは、ハンドルをドラッグしてツールバーを動かすこともできます。幅の狭いウィンドウでは、下に表示されます。",
+        "keywords": "ドック、移動、端、位置、いち",
+        "options": {
+          "bottom": "下",
+          "left": "左",
+          "right": "右",
+          "top": "上"
+        }
+      },
+      "toolbarSize": {
+        "label": "ツールバーの大きさ",
+        "hint": "大きくすると、ツールが押しやすくなります。",
+        "keywords": "小さい、大きい、ボタン、サイズ",
+        "options": {
+          "small": "小",
+          "medium": "中",
+          "large": "大"
+        }
+      },
+      "toolbarLabels": {
+        "label": "ツール名",
+        "hint": "ツール名を表示しない場合は、ツールにポインターを合わせると名前が表示されます。",
+        "keywords": "ラベル、名前、文字、アイコン",
+        "options": {
+          "by_level": "「シンプル」のみ",
+          "always": "常に表示",
+          "never": "表示しない"
+        }
+      },
+      "tools": {
+        "label": "ツールバーのツール",
+        "hint": "ツールとその順序を選択します。ほかのツールは、コマンドの検索で見つかります。",
+        "keywords": "順序、並べ替え、選択、カスタマイズ"
+      },
+      "toolsets": {
+        "label": "ツールセット",
+        "hint": "作業に合ったツールに、1回のクリックで切り替えます。",
+        "keywords": "書く、描く、進行、発表、保存"
+      },
+      "handedness": {
+        "label": "利き手",
+        "hint": "パネルとズームが、利き手の側に表示されます。",
+        "keywords": "左利き、右利き、ひだりきき、みぎきき、パネル、ズーム",
+        "options": {
+          "right": "右",
+          "left": "左"
+        }
+      },
+      "toolbarHides": {
+        "label": "使わないときはツールバーを隠す",
+        "hint": "ポインターを端に近づけるか、F6キーを押すと表示されます。",
+        "keywords": "自動、スペース、広く、全画面、隠す"
+      },
+      "notePaper": {
+        "label": "3D付箋",
+        "hint": "付箋が、下の端が反った紙のように見えます。",
+        "keywords": "紙、かみ、反り、平ら、影、付箋、立体",
+        "options": {
+          "flat": "オフ",
+          "raised": "オン"
+        }
+      },
+      "showOwnPointer": {
+        "label": "自分のポインターをほかの人に表示",
+        "hint": "自分が指している場所が、名前とともにほかの人に表示されます。",
+        "keywords": "マウス、カーソル、プライバシー"
+      },
+      "showOtherPointers": {
+        "label": "ほかの人のポインターを表示",
+        "hint": "ほかの人が指している場所が、名前とともに表示されます。",
+        "keywords": "マウス、カーソル、気が散る、集中"
+      },
+      "snapping": {
+        "label": "オブジェクトに合わせる",
+        "hint": "ドラッグ中に、ほかのオブジェクトの端や中央に合わせます。Ctrlキー（Macでは⌘キー）を押している間は、一時的にオフになります。",
+        "keywords": "スナップ、吸着、ガイド、そろえる、整列",
+        "options": {
+          "off": "オフ",
+          "soft": "弱め",
+          "strong": "強め"
+        }
+      },
+      "grid": {
+        "label": "グリッドに合わせる",
+        "hint": "間隔は10、20、50単位です。ほかのオブジェクトの端が優先されます。",
+        "keywords": "グリッド、方眼、そろえる、精度、間隔",
+        "options": {
+          "off": "オフ",
+          "fine": "細かい",
+          "medium": "中",
+          "coarse": "粗い"
+        }
+      },
+      "wheel": {
+        "label": "マウスホイール",
+        "hint": "トラックパッドの2本指操作にも適用されます。",
+        "keywords": "スクロール、ズーム、トラックパッド、ホイール",
+        "options": {
+          "pan": "表示位置を移動",
+          "zoom": "ズーム"
+        }
+      },
+      "singleKeyShortcuts": {
+        "label": "1文字のショートカット",
+        "hint": "例：Nキーで付箋。複数のキーを使うショートカットは、常に使えます。",
+        "keywords": "キーボード、キー、文字、アクセシビリティ"
+      },
+      "nudgeStep": {
+        "label": "矢印キーの移動量",
+        "hint": "1回押すごとに選択範囲が動く距離です（1～20）。Shiftキーを押すと、10倍になります。",
+        "keywords": "キーボード、移動、距離、精度"
+      },
+      "shortcuts": {
+        "label": "独自のショートカット",
+        "hint": "各コマンドのキーを自由に設定できます。",
+        "keywords": "キーボード、キー、ホットキー、キー割り当て"
+      },
+      "announceOthers": {
+        "label": "ほかの人の変更を読み上げる",
+        "hint": "ほかの人が変更したオブジェクトの数を、スクリーンリーダーが読み上げます。",
+        "keywords": "スクリーンリーダー、音声、読み上げ、アクセシビリティ"
+      },
+      "timerSound": {
+        "label": "タイマー終了時に音を鳴らす",
+        "hint": "音が聞こえるのは自分だけです。",
+        "keywords": "音、おと、ベル、時間、静か、タイマー"
+      },
+      "showComments": {
+        "label": "ボードにコメントを表示",
+        "hint": "隠してもコメントは一覧に残り、ボタンには新着の件数が表示されます。",
+        "keywords": "ピン、隠す、気が散る、コメント"
+      }
+    },
+    "ownKeys": {
+      "open": "ショートカットを変更",
+      "close": "一覧を閉じる",
+      "none": "なし",
+      "change": "変更",
+      "changeFor": "「{command}」のショートカットを変更",
+      "press": "新しいキーを押してください",
+      "remove": "ショートカットを削除",
+      "usual": "既定に戻す",
+      "takeOver": "このまま使う",
+      "taken": "これらのキーは「{command}」に割り当てられています。ここで使うと、「{command}」のショートカットはなくなります。",
+      "unusable": "これらのキーがないキーボードもあります。別のキーを選んでください。",
+      "reserved": {
+        "browser": "これらのキーはブラウザーが使用しています。別のキーを選んでください。",
+        "system": "これらのキーはOSが使用しています。別のキーを選んでください。",
+        "writing": "これらのキーは文字の入力に使われます。別のキーを選んでください。",
+        "board": "これらのキーは、ボード上で常に同じ操作に使われます。別のキーを選んでください。"
+      }
+    },
+    "palette": {
+      "title": "コマンド",
+      "search": "コマンドや設定を検索",
+      "results": "検索結果",
+      "nothing": "見つかりませんでした",
+      "on": "オン",
+      "off": "オフ",
+      "toolset": "ツール：{name}"
+    },
+    "toolChoice": {
+      "earlier": "{tool}を前へ移動",
+      "later": "{tool}を後ろへ移動",
+      "name": "現在のツールに付ける名前",
+      "save": "保存",
+      "remove": "「{name}」を削除",
+      "full": "保存済みのツールセットが{count}個になり、上限に達しています。"
+    }
+  },
+  "sharing": {
+    "share": {
+      "title": "「{board}」を共有",
+      "onlyYou": "アクセスできるのは自分だけです。",
+      "others": "自分とほか{count}人がアクセスできます。",
+      "people": "アクセス権を持つ人",
+      "owner": "オーナー",
+      "right": "{name}さんのアクセス権",
+      "rights": {
+        "none": "アクセス権なし",
+        "view": "閲覧可",
+        "comment": "コメント可",
+        "edit": "編集可",
+        "full": "フルアクセス"
+      },
+      "add": "ユーザーを追加",
+      "choose": "ユーザーを選択",
+      "search": "名前で検索",
+      "noMatch": "該当する人はいません",
+      "everyone": "すでに全員がアクセスできます。",
+      "preview": {
+        "view": "{name}さんは、このボードのすべての内容を閲覧できるようになります。",
+        "comment": "{name}さんは、このボードのすべての内容の閲覧と、コメントができるようになります。",
+        "edit": "{name}さんは、このボードのすべての内容を閲覧、変更できるようになります。",
+        "full": "{name}さんは、このボードのすべての内容を閲覧、変更し、ほかの人にアクセス権を与えられるようになります。"
+      },
+      "inviting": "{name}さんを招待中…",
+      "give": "アクセスを許可",
+      "remove": "{name}さんを外す",
+      "removed": "{name}さんのアクセス権がなくなりました。",
+      "loading": "ユーザーを読み込み中",
+      "failed": "ユーザーの一覧を読み込めませんでした。",
+      "team": {
+        "none": "チーム「{team}」の一部のメンバーだけがアクセスできます。",
+        "view": "チーム「{team}」の全員が閲覧できます。",
+        "comment": "チーム「{team}」の全員がコメントできます。",
+        "edit": "チーム「{team}」の全員が編集できます。",
+        "full": "チーム「{team}」の全員がフルアクセスを持っています。"
+      },
+      "single": "{count}人が個別に登録されています。",
+      "members": "{team}のメンバー",
+      "source": {
+        "owner": "オーナー",
+        "administration": "管理",
+        "team_role": "チームのオーナーまたは管理者",
+        "board_entry": "このボードに追加",
+        "project_entry": "プロジェクトに追加",
+        "team_default": "チーム経由",
+        "link": "リンクから参加",
+        "none": "アクセス権なし",
+        "banned": "リンクがあっても参加不可"
+      },
+      "changed": "{name}：{right}。",
+      "entryRemoved": "{name}さんの個別のアクセス権がなくなりました。",
+      "requests": "アクセス権のリクエスト",
+      "requested": "{name}さんがアクセス権をリクエストしています。",
+      "allow": "許可",
+      "decline": "拒否",
+      "stillBanned": "{name}さんはこのボードから除外されています。アクセスを許可するには、一覧の項目を変更してください。",
+      "readOnly": "管理者としてこのボードを表示しています。アクセス権を持つ人は確認できますが、変更はできません。",
+      "email": {
+        "label": "メールアドレスで招待",
+        "hint": "Zukumiからメールは送信されません。アカウントを持つ人はすぐにアクセスでき、通知で確認できます。",
+        "right": "このアドレスのアクセス権",
+        "invite": "招待",
+        "inviting": "アドレスを確認中…",
+        "invalid": "メールアドレスを最後まで入力してください。",
+        "unknown": "組織内に、このアドレスのアカウントを持つ人はいません。下でリンクを作成し、ご自分で相手に送ってください。"
+      },
+      "tooMany": "短時間に多くの招待が送られました。1時間後にもう一度お試しください。",
+      "tellYourself": "Zukumiからメールは送信されません。すぐに知らせたい場合は、ボードのアドレスをご自分で送ってください。",
+      "copyAddress": "ボードのアドレスをコピー",
+      "addressCopied": "ボードのアドレスをコピーしました。",
+      "addressShown": "アドレスを手動でコピーしてください：{address}",
+      "final": "{name}さんのメールアドレスのドメインは許可されていないため、削除すると再びアクセス権を得ることはできません。",
+      "removeNow": "アクセス権を削除"
+    },
+    "links": {
+      "title": "リンク",
+      "right": "リンクを知っている人",
+      "validDays": "有効期間（日）",
+      "daysOutOfRange": "1から{max}までの整数を入力してください。",
+      "afterwards": {
+        "label": "期限後",
+        "view": "閲覧のみ",
+        "none": "アクセス権なし"
+      },
+      "lapses": "誰も使わない場合、{count}時間後に無効になります。",
+      "unusedHours": "未使用時の有効期間（時間）",
+      "hoursOutOfRange": "1から{max}までの整数を入力してください。",
+      "edit": "変更",
+      "save": "保存",
+      "copy": "リンクをコピー",
+      "allows": {
+        "view": "リンクを知っている人は、このボードのすべての内容を閲覧できます。",
+        "comment": "リンクを知っている人は、このボードのすべての内容の閲覧と、コメントができます。",
+        "edit": "リンクを知っている人は、このボードのすべての内容を閲覧、編集できます。"
+      },
+      "copied": "リンクをコピーしました。",
+      "notCopied": "リンクをコピーできませんでした。下の欄からコピーしてください。",
+      "created": "リンクのアドレス",
+      "byFormerMember": "元メンバーが作成",
+      "once": "ページを再読み込みするかログアウトすると、このリンクはコピーできなくなります。その場合は、新しいリンクに置き換えてください。",
+      "list": "有効なリンク",
+      "until": "{date}まで有効",
+      "untilThenView": "{date}まで有効、その後{end}まで閲覧のみ",
+      "unused": "未使用",
+      "unusedUntil": "未使用、このまま使われないと{date}に無効",
+      "used": "{count}人が使用",
+      "replaced": "新しい参加者の受け付けを終了",
+      "replace": "置換",
+      "revoke": "無効にする",
+      "revokeUsed": "{count}人がすぐにアクセスできなくなります。",
+      "revokeLowered": "{count}人は引き続きアクセスできますが、できることが少なくなります。",
+      "revokeUnused": "今後、このリンクからは誰も参加できなくなります。",
+      "revokeNow": "リンクを無効にする",
+      "people": "リンクから参加した人",
+      "through": "リンクから参加",
+      "canReturn": "同じリンクを使って、この人が別の名前で戻ってくる可能性があります。",
+      "replaceNow": "リンクを置き換える",
+      "anyone": {
+        "view": "有効なリンクを知っている人は誰でも、ボードを閲覧できます。",
+        "comment": "有効なリンクを知っている人は誰でも、ボードの閲覧とコメントができます。",
+        "edit": "有効なリンクを知っている人は誰でも、ボードを編集できます。"
+      }
+    },
+    "access": {
+      "ask": "アクセス権をリクエスト",
+      "asked": "ボードが存在する場合、アクセスを許可できる人にリクエストが表示されます。許可されると、すぐにここでボードが開きます。",
+      "reasonHint": "このチームのメンバーではありません。ボードを開くには、理由を選択してください。アクセスは60分間有効で、監査ログに記録されます。",
+      "reasonLabel": "理由",
+      "reasonChoose": "理由を選択",
+      "open": "ボードを開く",
+      "reason": {
+        "owner_absent": "オーナーが不在",
+        "support_request": "サポートの依頼があった",
+        "security": "セキュリティインシデント",
+        "legal": "法的義務"
+      }
+    }
+  },
+  "signIn": {
+    "signIn": {
+      "title": "どの人物で試しますか？",
+      "intro": "ここにいる人物はすべて架空です。1回のクリックで、パスワードなしでログインできます。",
+      "persons": "架空の人物",
+      "signingIn": "ログイン中…",
+      "privacy": "Zukumiは、名前、設定、ボードとそのすべての内容、開いたボードなどを保存します。",
+      "provider": {
+        "title": "ログイン",
+        "intro": "組織のアカウントでログインします。Zukumiがパスワードを知ることはありません。",
+        "start": "ログインに進む",
+        "shared": "ほかの人もこのデバイスを使いますか？",
+        "leave": "組織のアカウントからもログアウト"
+      },
+      "problem": {
+        "expired": "ログインに時間がかかりすぎたか、すでに完了しています。最初からやり直してください。",
+        "failed": "組織のログインサービスで本人確認ができませんでした。もう一度お試しください。",
+        "not_admitted": "このアカウントではZukumiを利用できません。組織の管理者にアクセス権を依頼してください。",
+        "rate_limited": "試行回数が多すぎます。1分ほど待ってから、もう一度お試しください。",
+        "unavailable": "組織のログインサービスが応答しません。しばらくしてから、もう一度お試しください。"
+      },
+      "persona": {
+        "owner": {
+          "role": "オーナー",
+          "hint": "組織を統括"
+        },
+        "admin": {
+          "role": "管理者",
+          "hint": "組織の運営を補佐"
+        },
+        "member": {
+          "role": "メンバー",
+          "hint": "毎日ボードで作業"
+        },
+        "guest": {
+          "role": "ゲスト",
+          "hint": "いくつかのボードに招待され、コメントが可能"
+        },
+        "viewer": {
+          "role": "メンバー、閲覧のみ",
+          "hint": "共有ボードを閲覧できるが、変更は不可"
+        }
+      }
+    },
+    "ended": {
+      "signedInTitle": "再びログインしました。",
+      "signedInHint": "このウィンドウを閉じて、作業を続けられます。"
+    }
+  },
+  "stickers": {
+    "sticker": {
+      "thumbs_up": "いいね、賛成、はい、良い、サムズアップ",
+      "thumbs_down": "よくない、反対、いいえ、悪い、サムズダウン",
+      "clapping_hands": "拍手、はくしゅ、ブラボー",
+      "raised_hands": "万歳、ばんざい、やった、お祝い",
+      "folded_hands": "合わせた手、お願い、ありがとう、感謝",
+      "handshake": "握手、あくしゅ、合意、契約",
+      "waving_hand": "手を振る、こんにちは、さようなら、バイバイ",
+      "raised_hand": "挙手、きょしゅ、質問、ストップ",
+      "ok_hand": "OKサイン、大丈夫、完璧",
+      "victory_hand": "ピースサイン、平和、2",
+      "crossed_fingers": "幸運を祈る、指を交差、希望",
+      "flexed_biceps": "力こぶ、強い、パワー",
+      "pointing_up": "上を指す、注目、1",
+      "pointing_right": "右を指す、次",
+      "pointing_left": "左を指す、戻る",
+      "pointing_down": "下を指す、ここ",
+      "writing_hand": "書く手、署名、サイン、メモ",
+      "heart_hands": "ハートの手、愛、ありがとう",
+      "eyes": "目、め、見る、注目",
+      "brain": "脳、のう、考える、賢い",
+      "grinning_face": "笑顔、えがお、スマイル、うれしい",
+      "beaming_face": "満面の笑み、笑顔、誇らしい",
+      "laughing_face": "うれし泣き、面白い、冗談、笑い",
+      "smiling_face": "ほほえみ、うれしい、優しい",
+      "winking_face": "ウインク、冗談",
+      "heart_eyes": "目がハート、大好き、美しい",
+      "star_struck": "目が星、わあ、わくわく、感激",
+      "cool_face": "サングラスの顔、クール、かっこいい",
+      "thinking_face": "考える顔、うーん、検討",
+      "raised_eyebrow": "眉を上げた顔、疑問、疑い",
+      "neutral_face": "無表情、無関心",
+      "rolling_eyes": "あきれ顔、うんざり",
+      "grimacing_face": "しかめっ面、気まずい",
+      "relieved_face": "ほっとした顔、安心、落ち着き",
+      "sleeping_face": "寝顔、眠い、疲れた、休憩",
+      "exploding_head": "頭が爆発、驚き、衝撃",
+      "confused_face": "困惑した顔、わからない、不明",
+      "worried_face": "心配な顔、不安",
+      "surprised_face": "驚いた顔、びっくり、おっ",
+      "flushed_face": "赤面、恥ずかしい、照れる",
+      "crying_face": "泣き顔、悲しい、涙",
+      "loudly_crying_face": "大泣き、悲しい、涙",
+      "screaming_face": "叫ぶ顔、恐怖、ショック",
+      "tired_face": "疲れた顔、くたくた、疲労",
+      "angry_face": "怒った顔、怒り、いらいら",
+      "partying_face": "パーティーの顔、お祝い",
+      "nerd_face": "めがねの顔、賢い、オタク",
+      "hugging_face": "ハグする顔、抱擁、歓迎",
+      "saluting_face": "敬礼する顔、了解、敬意",
+      "melting_face": "溶ける顔、暑い、いっぱいいっぱい",
+      "upside_down_face": "逆さまの顔、皮肉、おふざけ",
+      "robot": "ロボット、機械、自動",
+      "ghost": "おばけ、幽霊、怖い",
+      "alien": "宇宙人、エイリアン、宇宙",
+      "red_heart": "赤いハート、愛",
+      "orange_heart": "オレンジのハート、愛",
+      "yellow_heart": "黄色いハート、愛",
+      "green_heart": "緑のハート、愛",
+      "blue_heart": "青いハート、愛",
+      "purple_heart": "紫のハート、愛",
+      "black_heart": "黒いハート、愛",
+      "white_heart": "白いハート、愛",
+      "broken_heart": "割れたハート、失恋、悲しい",
+      "sparkling_heart": "きらめくハート、愛",
+      "star": "星、ほし、お気に入り",
+      "glowing_star": "輝く星、すばらしい",
+      "sparkles": "きらきら、新しい、魔法",
+      "fire": "火、ひ、炎、熱い、緊急",
+      "high_voltage": "稲妻、いなずま、エネルギー、速い",
+      "collision": "衝突、ドカン、対立",
+      "hundred_points": "100点、満点、完璧",
+      "speech_balloon": "吹き出し、会話、コメント",
+      "thought_balloon": "考えの吹き出し、アイデア、考える",
+      "check_mark": "チェックマーク、完了、はい",
+      "cross_mark": "バツ印、間違い、いいえ",
+      "question_mark": "疑問符、はてな、未解決、不明",
+      "exclamation_mark": "感嘆符、びっくりマーク、重要",
+      "warning": "警告、けいこく、注意、危険",
+      "no_entry": "進入禁止、禁止、ブロック",
+      "stop_sign": "一時停止標識、ストップ、止まれ",
+      "construction": "工事中、作業中、柵",
+      "recycling": "リサイクル、再利用、環境",
+      "red_circle": "赤い丸、停止、ステータス",
+      "orange_circle": "オレンジの丸、ステータス",
+      "yellow_circle": "黄色い丸、待機、ステータス",
+      "green_circle": "緑の丸、進行、ステータス",
+      "blue_circle": "青い丸、ステータス",
+      "purple_circle": "紫の丸、ステータス",
+      "white_flag": "白旗、しろはた、降参",
+      "chequered_flag": "チェッカーフラッグ、終了、ゴール",
+      "triangular_flag": "赤い旗、マイルストーン、問題",
+      "pushpin": "画びょう、ピン、重要",
+      "paperclip": "クリップ、添付",
+      "link": "リンク、鎖、つながり",
+      "magnifying_glass": "虫めがね、検索、探す",
+      "light_bulb": "電球、でんきゅう、アイデア、ひらめき",
+      "key": "鍵、かぎ、アクセス、解決",
+      "locked": "閉じた錠、安全、非公開、ロック",
+      "unlocked": "開いた錠、自由、ロック解除",
+      "bell": "ベル、鐘、リマインダー、アラーム",
+      "megaphone": "メガホン、お知らせ、マーケティング",
+      "hammer": "ハンマー、作る、作業",
+      "wrench": "レンチ、修理、工具",
+      "gear": "歯車、はぐるま、設定、プロセス",
+      "toolbox": "工具箱、修理",
+      "test_tube": "試験管、実験、テスト",
+      "microscope": "顕微鏡、けんびきょう、研究、詳細",
+      "telescope": "望遠鏡、ぼうえんきょう、ビジョン、未来",
+      "compass": "コンパス、方位磁石、方向、戦略",
+      "world_map": "世界地図、旅行、計画",
+      "globe": "地球、ちきゅう、世界",
+      "house": "家、いえ、ホーム",
+      "office_building": "オフィスビル、会社",
+      "factory": "工場、こうじょう、生産、産業",
+      "shopping_cart": "ショッピングカート、買い物、店",
+      "package": "荷物、にもつ、箱、配達",
+      "envelope": "封筒、ふうとう、手紙、メール",
+      "telephone": "電話、でんわ、通話",
+      "mobile_phone": "携帯電話、スマートフォン、スマホ、アプリ",
+      "laptop": "ノートパソコン、コンピューター、仕事",
+      "desktop_computer": "デスクトップパソコン、画面",
+      "printer": "プリンター、印刷",
+      "camera": "カメラ、写真、画像",
+      "video_camera": "ビデオカメラ、動画、録画",
+      "microphone": "マイク、ポッドキャスト、歌う",
+      "headphones": "ヘッドホン、聴く、音楽",
+      "musical_note": "音符、おんぷ、音楽、歌",
+      "books": "本、ほん、学ぶ、図書館",
+      "open_book": "開いた本、読む、読書",
+      "memo": "メモ、書く、ノート",
+      "pencil": "鉛筆、えんぴつ、書く、下書き",
+      "calendar": "カレンダー、日付、予定",
+      "clipboard": "クリップボード、リスト、タスク",
+      "chart_increasing": "上昇グラフ、成長",
+      "chart_decreasing": "下降グラフ、減少、損失",
+      "bar_chart": "棒グラフ、統計",
+      "money_bag": "お金の袋、予算、費用",
+      "credit_card": "クレジットカード、支払い",
+      "hourglass": "砂時計、すなどけい、待つ、時間",
+      "alarm_clock": "目覚まし時計、時間、締め切り",
+      "stopwatch": "ストップウォッチ、時間、速い",
+      "rocket": "ロケット、公開、開始、速い",
+      "airplane": "飛行機、ひこうき、フライト、旅行",
+      "train": "電車、でんしゃ、鉄道、旅行",
+      "bicycle": "自転車、じてんしゃ、走る",
+      "car": "車、くるま、自動車、運転",
+      "anchor": "いかり、錨、船、固定",
+      "trophy": "トロフィー、優勝、成功",
+      "gold_medal": "金メダル、1位",
+      "bullseye": "的、まと、目標、ゴール",
+      "puzzle_piece": "パズルのピース、部分、解決",
+      "game_die": "サイコロ、ゲーム、偶然",
+      "artist_palette": "パレット、アート、デザイン",
+      "balloon": "風船、ふうせん、パーティー、誕生日",
+      "party_popper": "クラッカー、おめでとう、お祝い",
+      "wrapped_gift": "プレゼント、贈り物、サプライズ",
+      "birthday_cake": "誕生日ケーキ、パーティー",
+      "hot_beverage": "コーヒー、温かい飲み物、休憩",
+      "teacup": "お茶、湯のみ、休憩",
+      "pizza": "ピザ、食べ物、ランチ",
+      "red_apple": "赤いりんご、果物、健康",
+      "banana": "バナナ、果物",
+      "popcorn": "ポップコーン、映画、観る",
+      "seedling": "芽、め、植物、成長",
+      "deciduous_tree": "木、き、自然",
+      "sunflower": "ひまわり、花、夏",
+      "four_leaf_clover": "四つ葉のクローバー、幸運",
+      "sun": "太陽、たいよう、天気、夏",
+      "cloud": "雲、くも、天気",
+      "umbrella": "傘、かさ、雨、天気",
+      "rainbow": "虹、にじ、カラフル、多様性",
+      "snowflake": "雪の結晶、冬、寒い",
+      "moon": "月、つき、夜",
+      "wave": "波、なみ、海、水",
+      "mountain": "山、やま、頂上、挑戦",
+      "dog": "犬、いぬ、動物",
+      "cat": "猫、ねこ、動物",
+      "fox": "きつね、動物、賢い",
+      "bear": "くま、動物",
+      "panda": "パンダ、動物",
+      "unicorn": "ユニコーン、特別",
+      "owl": "ふくろう、動物、賢い",
+      "turtle": "かめ、動物、遅い",
+      "butterfly": "ちょう、動物、変化",
+      "bee": "はち、みつばち、動物、忙しい",
+      "snail": "かたつむり、動物、遅い",
+      "elephant": "ぞう、動物、記憶"
+    }
+  },
+  "teams": {
+    "teams": {
+      "loading": "チームを読み込み中",
+      "empty": "このチームにはまだボードがありません。",
+      "delete": "チームを削除",
+      "deleteAsk": "チーム「{team}」を削除しますか？削除できるのは、ゴミ箱も含めてボードが1つもない場合だけです。この操作は元に戻せません。",
+      "form": {
+        "create": "チームを作成",
+        "change": "チームを編集",
+        "save": "チームを保存",
+        "name": "名前",
+        "color": "色",
+        "sign": "マーク",
+        "logo": "ロゴ",
+        "addLogo": "ロゴを追加",
+        "otherLogo": "別のロゴを選択",
+        "removeLogo": "ロゴを削除",
+        "waitsForLogo": "ロゴの準備ができ次第、チームが保存されます。",
+        "logoHint": "Zukumiが画像を正方形に切り抜きます。チームに使用が認められているロゴだけをお使いください。",
+        "logoFirst": "チームにロゴがある間は、ロゴを読み込めない場合にのみ色とマークが表示されます。",
+        "letters": "頭文字",
+        "refusedLogo": {
+          "too_large": "この画像は大きすぎます。小さくしてから、もう一度お試しください。",
+          "unreadable": "この画像を開けません。ファイルが破損している可能性があります。",
+          "unsupported": "このブラウザーでは、この種類の画像を開けません。PNG、JPEG、WebPは常に使えます。"
+        }
+      },
+      "color": {
+        "ochre": "黄土色",
+        "ocean": "オーシャンブルー",
+        "violet": "紫",
+        "green": "緑",
+        "copper": "銅色",
+        "indigo": "藍色",
+        "berry": "ベリー",
+        "olive": "オリーブ",
+        "umber": "こげ茶",
+        "slate": "スレート",
+        "plum": "プラム",
+        "graphite": "グラファイト"
+      },
+      "sign": {
+        "anchor": "いかり",
+        "bell": "ベル",
+        "bridge": "橋",
+        "kite": "たこ",
+        "key": "鍵",
+        "lamp": "ランプ",
+        "leaf": "葉",
+        "moon": "月",
+        "mountain": "山",
+        "sun": "太陽",
+        "tree": "木",
+        "wave": "波",
+        "briefcase": "かばん",
+        "calendar": "カレンダー",
+        "clipboard_list": "クリップボード",
+        "megaphone": "メガホン",
+        "target": "的",
+        "chart_line": "グラフ",
+        "folder": "フォルダー",
+        "presentation": "プレゼン用スクリーン",
+        "handshake": "握手",
+        "scale": "天びん",
+        "landmark": "柱のある建物",
+        "lightbulb": "電球",
+        "wrench": "レンチ",
+        "hammer": "ハンマー",
+        "paintbrush": "絵筆",
+        "scissors": "はさみ",
+        "ruler": "定規",
+        "cog": "歯車",
+        "drill": "ドリル",
+        "plug": "プラグ",
+        "package": "荷物",
+        "warehouse": "倉庫",
+        "truck": "トラック",
+        "shovel": "シャベル",
+        "flower": "花",
+        "sprout": "芽",
+        "clover": "クローバー",
+        "trees": "木立",
+        "tent_tree": "テントと木",
+        "cat": "猫",
+        "bird": "鳥",
+        "fish": "魚",
+        "snail": "かたつむり",
+        "cloud_sun": "雲と太陽",
+        "snowflake": "雪の結晶",
+        "flame": "炎",
+        "bike": "自転車",
+        "car": "車",
+        "bus": "バス",
+        "train_front": "電車",
+        "sailboat": "ヨット",
+        "plane": "飛行機",
+        "compass": "コンパス",
+        "map": "地図",
+        "backpack": "リュックサック",
+        "tent": "テント",
+        "footprints": "足跡",
+        "globe": "地球儀",
+        "house": "家",
+        "door_open": "ドア",
+        "sofa": "ソファ",
+        "bed": "ベッド",
+        "cooking_pot": "鍋",
+        "coffee": "カップ",
+        "cake_slice": "ケーキ",
+        "apple": "りんご",
+        "shopping_basket": "買い物かご",
+        "washing_machine": "洗濯機",
+        "armchair": "ひじ掛け椅子",
+        "umbrella": "傘",
+        "book": "本",
+        "guitar": "ギター",
+        "camera": "カメラ",
+        "palette": "パレット",
+        "ticket": "チケット",
+        "trophy": "トロフィー",
+        "gamepad": "ゲームコントローラー",
+        "puzzle": "パズルのピース",
+        "drama": "演劇の仮面",
+        "gift": "プレゼント",
+        "graduation_cap": "角帽",
+        "heart": "ハート"
+      },
+      "signGroup": {
+        "work": "仕事",
+        "tools": "道具",
+        "nature": "自然",
+        "travel": "おでかけ",
+        "home": "住まいと食",
+        "leisure": "文化と趣味"
+      },
+      "members": {
+        "open": "メンバー",
+        "title": "{team}のメンバー",
+        "list": "メンバー",
+        "loading": "メンバーを読み込み中",
+        "role": "{name}さんの役割",
+        "add": "メンバーを追加",
+        "choose": "ユーザーを選択",
+        "search": "名前で検索",
+        "noMatch": "該当する人はいません",
+        "addNow": "追加",
+        "remove": "外す",
+        "removeName": "{name}さんを外す",
+        "removeNow": "チームから外す",
+        "removeAsk": "{name}さんをチームから外しますか？チームを通じたアクセス権は、すぐになくなります。",
+        "leave": "チームを抜ける",
+        "leaveAsk": "チーム「{team}」を抜けますか？チームを通じた自分のアクセス権は、すぐになくなります。",
+        "loses": "次のアクセス権もなくなります：{names}"
+      },
+      "project": {
+        "list": "プロジェクト",
+        "create": "新規プロジェクト",
+        "save": "プロジェクトを作成",
+        "change": "プロジェクトを編集",
+        "rename": "名前を変更",
+        "name": "プロジェクト名",
+        "empty": "このプロジェクトにはまだボードがありません。",
+        "full": "このチームにはすでに{count}個のプロジェクトがあり、これ以上は作成できません。不要になったプロジェクトは、チームのオーナーと管理者が削除できます。",
+        "access": "このプロジェクトのアクセス権",
+        "accessHint": "プロジェクトのすべてのボードに適用されます。ボードでその人に別の設定がある場合は、そちらが優先されます。",
+        "usual": "チームと同じ",
+        "delete": "プロジェクトを削除",
+        "deleteAsk": "このプロジェクトを削除しますか？ボードはチームに残ります。プロジェクトに対して与えられたアクセス権はなくなります。"
+      },
+      "move": {
+        "title": "「{board}」を移動",
+        "place": "場所",
+        "project": "プロジェクト",
+        "loading": "チームを読み込み中…",
+        "noProject": "プロジェクトなし",
+        "same": "アクセス権が変わる人はいません。",
+        "gain": "{count}人がアクセス権を得ます：{names}",
+        "lose": "{count}人がアクセス権を失います：{names}",
+        "more": "ほか{count}人",
+        "now": "ボードを移動",
+        "noProjects": "このチームにはまだプロジェクトがありません。ボードを別の場所に移動できるのは、チームのオーナーと管理者だけです。",
+        "memberDefault": "チームのメンバーのアクセス権",
+        "memberDefaultHint": "個別のアクセス権を持たない、チームの全員に適用されます。",
+        "noUndo": "移動は、1回のクリックでは元に戻せません。移動先で権限を持つ人は、ボードを再び移動できます。"
+      },
+      "moveAll": {
+        "title": "{count}個のボードを移動",
+        "asShown": "各ボードの表示どおり",
+        "effects": "移動による変更",
+        "default": "チームのメンバー：{right}",
+        "there": "ボードはすでにこの場所にあります。",
+        "refused": "移動先への権限がないため、{count}個のボードは移動されません：{names}",
+        "now": "{count}個のボードを移動",
+        "checking": "アクセス権の変更を確認中"
+      },
+      "problem": {
+        "not_found": "このチームは存在しないか、自分がメンバーではありません。",
+        "last_owner": "チームには少なくとも1人のオーナーが必要です。先にほかの人をオーナーにしてください。",
+        "team_not_empty": "チームにまだボードが残っています。ゴミ箱にある場合もあります。先に移動するか、完全に削除してください。",
+        "quota_exceeded": "これ以上追加できません。不要になったものを外してください。"
+      }
+    }
+  },
+  "templates": {
+    "templates": {
+      "title": "テンプレート",
+      "loading": "テンプレートを読み込み中",
+      "using": "「{name}」を準備中…",
+      "search": "テンプレートを検索",
+      "categories": "カテゴリー",
+      "category": {
+        "all": "すべて",
+        "own": "保存済み",
+        "retrospectives": "振り返り",
+        "ideas": "アイデアと意思決定",
+        "planning": "計画",
+        "meetings": "会議",
+        "processes": "プロセスと図",
+        "team": "チームと自己紹介",
+        "product": "プロダクトと調査",
+        "strategy": "戦略",
+        "personal": "個人用",
+        "teaching": "授業"
+      },
+      "found": "{count}件のテンプレートが見つかりました",
+      "nothing": "この検索に一致するテンプレートはありません。",
+      "minutes": "{from}～{to}分",
+      "people": "{from}～{to}人",
+      "exactly": "{count}人",
+      "use": "テンプレートを使用",
+      "back": "テンプレート一覧に戻る",
+      "paused": "シークレットモードを実行中です。公開後に、再びテンプレートを挿入できるようになります。",
+      "full": "このボードには、テンプレートを追加する余裕がありません。不要なオブジェクトを削除してください。",
+      "noneSaved": "保存されたテンプレートはまだありません。ボードを開き、メニューの「テンプレートとして保存」を選択してください。",
+      "audience": {
+        "personal": "自分のみ",
+        "team": "チーム「{name}」",
+        "organization": "組織の全員"
+      },
+      "delete": "削除",
+      "deleteNamed": "テンプレート「{name}」を削除",
+      "deleteAsk": "「{name}」を削除しますか？このテンプレートを使える全員が使えなくなります。すでにテンプレートを挿入したボードは変わりません。",
+      "deleteNow": "完全に削除",
+      "save": {
+        "title": "テンプレートとして保存",
+        "name": "名前",
+        "content": "内容",
+        "board": "ボード全体",
+        "frame": "フレーム：{name}",
+        "unnamed": "無題のフレーム",
+        "audience": "使用できる人",
+        "hint": "テンプレートには、作成者の名前、コメント、投票、非公開のコンテンツは含まれません。テンプレートは独立したコピーです。後からボードで内容を変更または削除しても、テンプレートには元の内容が残ります。",
+        "submit": "テンプレートを保存",
+        "working": "テンプレート「{name}」を保存中…",
+        "done": "テンプレート「{name}」を保存しました。",
+        "paused": "シークレットモードを実行中です。公開後に、再びテンプレートを保存できるようになります。",
+        "empty": "ボードには、保存できるものがまだありません。",
+        "noRoom": "組織の画像容量が足りません。テンプレートは保存されませんでした。",
+        "tooMany": "テンプレートがすでに{limit}件あります。不要になったものを削除してください。"
+      }
+    }
+  },
+  "turns": {
+    "turns": {
+      "title": "順番決め",
+      "you": "自分の番です",
+      "now": "{name}さんの番です",
+      "youNext": "次は自分の番です",
+      "next": "次：{name}さん",
+      "position": "{number}/{count}",
+      "forth": "次の人",
+      "skip": "スキップ",
+      "shuffle": "残りをシャッフル",
+      "end": "終了",
+      "plan": {
+        "what": "何を決めますか？",
+        "order": "全員の順番",
+        "draw": "くじで1人",
+        "people": "誰が参加しますか？",
+        "none": "1人以上選択してください。",
+        "preview": "順番",
+        "drawn": "くじの結果：{name}さん",
+        "up": "{name}さんを上へ移動",
+        "down": "{name}さんを下へ移動",
+        "again": "もう一度シャッフル"
+      }
+    }
+  },
+  "workshop": {
+    "workshop": {
+      "label": "ワークショップ",
+      "activity": {
+        "hidden": "シークレットモード",
+        "vote": "投票",
+        "show": "プレゼンテーション"
+      },
+      "step": "ステップ{number}/{count}",
+      "turns": "順番決め",
+      "back": "ワークショップに戻る",
+      "brief": "お題",
+      "timer": {
+        "title": "タイマー",
+        "left": "残り時間：{time}",
+        "paused": "一時停止中",
+        "over": "時間切れ",
+        "pause": "一時停止",
+        "resume": "再開",
+        "add": "+{count}",
+        "addMinutes": "+{count}分",
+        "end": "終了",
+        "remove": "タイマーを削除",
+        "suggestion": "{count}分",
+        "choices": "時間",
+        "minutes": "分",
+        "seconds": "秒",
+        "start": "タイマーを開始",
+        "outOfRange": "10秒から3時間の間で設定してください。"
+      },
+      "said": {
+        "started": "タイマーが始まりました：{time}。",
+        "oneMinute": "残り1分です。",
+        "over": "時間になりました。"
+      },
+      "saveBrief": "保存",
+      "finish": "ワークショップを終了",
+      "facilitators": {
+        "open": "進行できる人…",
+        "title": "誰が進行できますか？",
+        "hint": "フルアクセスを持つ人は、常に進行できます。",
+        "mode": "このボードの進行",
+        "editors": "編集権限を持つ全員",
+        "editorsHint": "ゲストは、下で選択した場合にのみ進行できます。",
+        "named": "選択した人のみ",
+        "people": "選択した人",
+        "none": "現在、選択できる人はいません。",
+        "save": "保存",
+        "saved": "選択した内容は、今から適用されます。"
+      },
+      "moderator": {
+        "title": "ファシリテーター",
+        "nobody": "まだ誰も進行していません。何かを開始した人がファシリテーターになります。",
+        "me": "自分が進行しています。",
+        "other": "{name}さんが進行しています。",
+        "away": "{name}さんが進行していますが、現在ここにいません。",
+        "takeOver": "引き受ける",
+        "successor": "交代する相手",
+        "handOn": "交代する",
+        "notAllowed": "{name}さんには、このボードを進行する権限がありません。",
+        "asked": "{name}さんに依頼しました。",
+        "wish": "{name}さんが進行を希望しています。"
+      },
+      "problem": {
+        "nothing_running": "時間はすでに終了しています。",
+        "somebody_presents": "現在、ほかの人が発表しています。「ワークショップ」メニューから引き継げます。",
+        "step_changed": "次のステップはすでに始まっています。",
+        "no_votes_left": "残りの票がありません。",
+        "vote_over": "この投票はすでに終了しています。",
+        "vote_running": "別の投票がまだ行われています。",
+        "round_over": "シークレットモードはすでに終了しています。",
+        "round_running": "シークレットモードがまだ実行中です。しばらくしてからもう一度お試しください。",
+        "contents_hidden": "このフレームの内容は非公開です。先に全員に表示してください。"
+      },
+      "tools": "全員向けのツール"
+    },
+    "follow": {
+      "summoned": "{name}さんが全員を集めました。",
+      "back": "元の場所に戻る",
+      "called": "全員を自分の場所に集めました。",
+      "stay": "ここに残る",
+      "join": "みんなの所へ移動",
+      "summon": "全員をここに集める",
+      "active": "{name}さんをフォローしています。",
+      "stop": "フォローをやめる"
+    },
+    "vote": {
+      "title": "投票",
+      "question": "質問",
+      "perPerson": "1人あたりの票数",
+      "perObject": "付箋1枚あたりの上限",
+      "area": "範囲",
+      "board": "ボード全体",
+      "unlimited": "時間制限なし",
+      "guests": "ゲストの投票を許可",
+      "guestsHint": "ゲストが複数回投票する可能性があります。",
+      "start": "投票を開始",
+      "left": "残り{left}票（全{total}票）",
+      "progress": "{total}人中{done}人が完了",
+      "done": "完了",
+      "notDone": "投票を続ける",
+      "end": "投票を終了",
+      "ended": "投票が終了しました。",
+      "ranking": "順位",
+      "hide": "非表示",
+      "give": "1票入れる",
+      "take": "1票取り消す",
+      "here": "自分の票：{count}票",
+      "said": {
+        "started": "投票が始まりました：{question}",
+        "given": "投票しました。残り{left}票（全{total}票）です。",
+        "taken": "票を取り消しました。残り{left}票（全{total}票）です。",
+        "givenAtEnd": "投票が終了しました。最後の1票は有効です。",
+        "takenAtEnd": "投票が終了しました。取り消した票は数えられていません。",
+        "givenTooLate": "投票が終了しました。最後の1票は間に合わず、数えられていません。",
+        "takenTooLate": "投票が終了しました。取り消そうとした票は、そのまま数えられました。"
+      },
+      "refused": {
+        "none_left": "残りの票がありません。",
+        "object_full": "この付箋には、これ以上投票できません。",
+        "none_given": "この付箋には投票していません。"
+      },
+      "described": {
+        "own": "{name}、自分の票：{count}票",
+        "all": "{name}、{count}票"
+      },
+      "chosen": "投票",
+      "voters": "{count}人が投票しました。",
+      "count": "{count}票",
+      "none": "投票はありませんでした。",
+      "untilDate": "日時を指定",
+      "endsAt": "終点",
+      "endOutOfRange": "14日以内の終了日時を選択してください。",
+      "until": "{end}に終了"
+    },
+    "agenda": {
+      "title": "アジェンダ",
+      "edit": "アジェンダを編集",
+      "prepare": "アジェンダを準備",
+      "empty": "まだステップがありません。グループで行うことを順番に追加してください。",
+      "add": "ステップを追加",
+      "save": "アジェンダを保存",
+      "kind": "種類",
+      "activity": {
+        "open": "全員に見える形で作業",
+        "hidden": "シークレットモードで書く",
+        "vote": "投票",
+        "show": "発表"
+      },
+      "up": "ステップ{number}を上へ移動",
+      "down": "ステップ{number}を下へ移動",
+      "remove": "ステップ{number}を削除",
+      "begin": "アジェンダを開始",
+      "next": "次のステップ",
+      "end": "アジェンダを終了",
+      "changed": "その間に、ほかの人がワークショップを変更しました。アジェンダはここに残っています。使うには、もう一度保存してください。",
+      "notSaved": "アジェンダはまだ保存されていません。",
+      "goOn": "編集を続ける"
+    },
+    "presentation": {
+      "title": "プレゼンテーション",
+      "start": "プレゼンテーションを開始",
+      "takeOver": "プレゼンテーションを引き継ぐ",
+      "end": "プレゼンテーションを終了",
+      "noFrames": "フレームが1つずつスライドになります。先にフレームを追加してください。",
+      "by": "{name}さんが発表しています。",
+      "handedOver": "{name}さんがプレゼンテーションを引き継ぎました。",
+      "announced": "{name}さんが発表しています。5秒後に表示が切り替わります。",
+      "watch": "見る",
+      "leave": "視聴をやめる",
+      "slide": "スライド{number}/{count}",
+      "titled": "スライド{number}/{count}：{title}",
+      "gone": "このスライドは削除されました。",
+      "next": "次のスライド",
+      "previous": "前のスライド",
+      "full": "全画面表示",
+      "leaveFull": "全画面表示を終了",
+      "ended": "プレゼンテーションが終了しました。",
+      "notes": {
+        "title": "発表者ノート",
+        "label": "このスライドのノート",
+        "onlyYou": "このノートは自分にだけ表示されます。",
+        "upNext": "次：{title}",
+        "window": "新しいウィンドウで開く"
+      }
+    },
+    "reports": {
+      "title": "報告されたコンテンツ",
+      "ask": "このコンテンツを報告しますか？",
+      "promise": "このボードを進行できる人に、数分後に内容が表示されます。Zukumiは、誰が報告したかを保存しません。",
+      "send": "報告",
+      "sent": "コンテンツを報告しました。",
+      "notThere": "削除されたか、全員には表示されていないため、報告できません。",
+      "tooMany": "短時間に多くの報告が送られました。1時間後にもう一度お試しください。",
+      "loading": "報告を読み込み中…",
+      "none": "未対応の報告はありません。",
+      "show": "ボード上で表示",
+      "writtenBy": "作成者：{name}",
+      "commentBy": "{name}さんのコメント",
+      "writtenByNobody": "名前なしで書かれました。Zukumiには、誰が書いたかはわかりません。",
+      "resolve": "完了",
+      "resolveNamed": "対応済みにする：{name}",
+      "remove": "削除",
+      "removeNamed": "削除：{name}",
+      "open": "未対応の報告{count}件",
+      "look": "報告を表示",
+      "hide": "非公開にする…",
+      "hideNamed": "非公開にする：{name}",
+      "showAgain": "全員に表示…",
+      "showAgainNamed": "全員に表示：{name}"
+    }
+  },
+  "help": {
+    "title": "ヘルプ",
+    "guidesTitle": "かんたんガイド",
+    "guides": [
+      {
+        "title": "付箋を書く",
+        "steps": [
+          "「付箋」を選択し、空いている場所をクリックして入力します。",
+          "Tabキーで隣に次の付箋を追加し、Escキーで入力を終了します。"
+        ]
+      },
+      {
+        "title": "ボード内を移動する",
+        "steps": [
+          "表示位置の移動：マウスホイール、トラックパッドの2本指操作、またはタッチスクリーンの1本指操作を使います。",
+          "ズーム：Ctrlキーまたは⌘キーも押しながら操作します。タッチスクリーンでは、2本の指を広げます。",
+          "「全体を表示」で、ボード全体が表示されます。"
+        ]
+      },
+      {
+        "title": "オブジェクトを移動する",
+        "steps": [
+          "オブジェクトをクリックしてドラッグします。タッチスクリーンでは、先にタップします。",
+          "ドラッグせずに移動：オブジェクトを選択し、隣に表示されるバーで「その他」、「移動先を選択…」の順に選びます。"
+        ]
+      },
+      {
+        "title": "名前を表示する・隠す",
+        "steps": [
+          "上部の「その他」、「ボード」、「ボードの設定…」の順に開き、「付箋の作成者名」で選択します。",
+          "ボードの全員に適用されます。変更にはフルアクセスが必要です。",
+          "「表示しない」にすると、名前は誰にも表示されませんが、保存されたままです。"
+        ]
+      },
+      {
+        "title": "シークレットモードで書く",
+        "steps": [
+          "「ワークショップ」、「シークレットモードを開始」の順に選択します。",
+          "公開されるまで、Zukumiは新しい付箋を、書いた本人にだけ表示します。ほかの人には、白紙の付箋または枚数だけが見えます。",
+          "「公開」を選ぶか制限時間が終わると、全員に同時に付箋が表示されます。",
+          "ポインターと名前は、公開の数秒後にシークレットモードが終了するまで表示されません。"
+        ]
+      },
+      {
+        "title": "名前なしで書く",
+        "steps": [
+          "「ワークショップ」、「シークレットモードを開始」、「名前を一切保存しない」の順に選択します。この設定は、開始後に変更できません。",
+          "この場合、Zukumiは付箋とともに名前を保存せず、付箋はすべて同じ見た目になります。",
+          "少人数のグループでは、文章の癖から誰が書いたか推測される可能性があります。",
+          "サーバーの運営者は、テキストを読むことができ、技術的な手間をかければ、誰が送信したかを突き止めることができます。"
+        ]
+      },
+      {
+        "title": "検索と置換",
+        "steps": [
+          "Ctrl+Fまたは⌘+Fを押すか、上部の「このボードを検索」を選択します。",
+          "Enterキーで次の結果に移動します。「フィルター」では、種類、色、ラベルで絞り込めます。",
+          "「置換」で、結果を1件ずつ、またはすべて変更します。「元に戻す」が使えるのは、ページを再読み込みするまでです。"
+        ]
+      },
+      {
+        "title": "ほかの人を招待する",
+        "steps": [
+          "「共有」、「リンクをコピー」の順に選択し、リンクを送ります。",
+          "リンクを開いた人は、名前を入力するだけで参加できます。ゲストが許可されていない場合は、アカウントが必要です。",
+          "「共有」では、ゲストを外す、リンクを無効にする、アカウントを持つ人を追加することもできます。追加された人のホームに、ボードが表示されます。"
+        ]
+      },
+      {
+        "title": "発表",
+        "steps": [
+          "スライドごとにフレームを描きます。スライドの順序は、フレーム一覧で決まります。",
+          "「ワークショップ」、「プレゼンテーションを開始」の順に選択します。ほかの人にはお知らせが表示され、今の場所に残ることもできます。",
+          "ページ送り：矢印キー、スペースキー、またはボタンを使います。全画面表示ではスワイプも使えます。",
+          "フレームの外にあるものは、覆われているだけです。ボードを開ける人は、ボード上で見ることができます。"
+        ]
+      },
+      {
+        "title": "コメントする",
+        "steps": [
+          "「コメント」を選択し、オブジェクトまたは空いている場所をクリックします。",
+          "@でメンションされた人には通知が届きます。",
+          "「解決済みにする」を選ぶと、ボードからピンが消えます。コメントは、一覧の「解決済み」で見られます。"
+        ]
+      },
+      {
+        "title": "オフラインで作業する",
+        "steps": [
+          "そのまま書き続けてください。変更は、サーバーに保存されるまで、このデバイスに残ります。",
+          "すべて保存されると、上部の表示でわかります。"
+        ]
+      }
+    ],
+    "report": {
+      "title": "問題を報告",
+      "intro": "報告に含まれるのは、ここに表示されている内容だけです。自分の名前もボードの名前も含まれません。",
+      "number": "エラーメッセージの番号（ある場合）",
+      "numberWrong": "番号が途中で切れています。エラーメッセージからコピーしてください。",
+      "browser": "ブラウザー",
+      "version": "バージョン",
+      "send": "報告を送信",
+      "sent": "報告を送信しました。"
+    },
+    "licenses": {
+      "title": "ライセンス",
+      "own": "ZukumiはApache License 2.0で公開されているオープンソースソフトウェアです。",
+      "others": "Zukumiで使用しているフォント、アイコン、パッケージのライセンス（新しいタブで開きます）"
+    }
+  }
+}

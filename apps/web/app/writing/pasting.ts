@@ -1,7 +1,7 @@
 import { linkSchema, type RichText } from '@zukumi/model';
 import { DOMSerializer, Slice, type Node } from 'prosemirror-model';
 import type { EditorState, Transaction } from 'prosemirror-state';
-import { docFrom, editorSchema, listOf, plainContent } from './editor-schema';
+import { directionIn, docFrom, editorSchema, listOf, plainContent } from './editor-schema';
 import { addressWritten, commanded, setList } from './text-commands';
 
 export interface Pasted {
@@ -37,6 +37,7 @@ function inserted({ selection }: EditorState, tr: Transaction, content: RichText
   const around = listOf($from.parent);
   const isLineEmpty = $from.parent.content.size === 0;
   tr.replaceSelection(new Slice(docFrom(content).content, 1, 1));
+  if (isLineEmpty) takeDirection(tr, $from.before(), content);
   const goingOn = around === null ? null : withoutTick(around);
   let at = $from.before();
   for (const [index, { attrs }] of content.content.entries()) {
@@ -46,6 +47,10 @@ function inserted({ selection }: EditorState, tr: Transaction, content: RichText
     at += tr.doc.nodeAt(at)?.nodeSize ?? 0;
   }
   return tr.scrollIntoView();
+}
+
+function takeDirection(tr: Transaction, at: number, { content: [first] }: RichText): void {
+  if (first?.direction !== undefined) tr.setNodeAttribute(at, 'direction', first.direction);
 }
 
 function withoutTick<T extends { checked?: boolean }>(list: T): T {
@@ -58,10 +63,12 @@ export const clipboardSerializer = new DOMSerializer(
     ...DOMSerializer.nodesFromSchema(editorSchema),
     paragraph: (node: Node) => {
       const list = listOf(node);
+      const direction = directionIn(node);
       return [
         'p',
         {
           style: 'white-space: pre-wrap',
+          ...(direction !== null && { dir: direction, 'data-direction': direction }),
           ...(list !== null && {
             'data-list': list.list,
             'data-level': String(list.level),

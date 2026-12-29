@@ -3,6 +3,7 @@ import {
   chooseWithin,
   objectOn,
   openWithUsualTools,
+  showUnitsAsPixels,
   writeNotes,
   writingField,
 } from '../board-page.ts';
@@ -16,7 +17,10 @@ const connector = (page: Page): Locator => objectOn(page, /^Connector/);
 
 async function placeEllipse(page: Page, x: number, y: number, text: string): Promise<void> {
   await page.keyboard.press('o');
-  await page.mouse.click(x, y);
+  await page.mouse.move(x - 90, y - 60);
+  await page.mouse.down();
+  await page.mouse.move(x + 90, y + 60, { steps: 4 });
+  await page.mouse.up();
   await expect(writingField(page)).toBeFocused();
   await page.keyboard.type(text);
   await page.keyboard.press('Escape');
@@ -26,6 +30,7 @@ async function placeEllipse(page: Page, x: number, y: number, text: string): Pro
 /** Two ellipses on one level, 180 wide, with a selected connector from 290 to 350 between them. */
 async function connectEllipses(page: Page): Promise<void> {
   await writeNotes(page, 'One');
+  await showUnitsAsPixels(page);
   await placeEllipse(page, 200, 300, 'First');
   await placeEllipse(page, 440, 300, 'Second');
   await page.keyboard.press('l');

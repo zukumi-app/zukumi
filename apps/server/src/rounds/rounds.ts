@@ -16,9 +16,7 @@ import {
   changeRoundTime,
   continueRound,
   currentRound,
-  incognitoMode,
   insertRound,
-  turnOffIncognito,
   type RoundPlace,
   type StoredRound,
 } from './round-store.ts';
@@ -157,18 +155,6 @@ export class Rounds {
         await this.requireCurrent(transaction, board, round, now),
         now,
       );
-    });
-  }
-
-  /** Everybody who may moderate can end the mode, but only once the notes are shown. */
-  async turnOff(board: Id, session: Session, round: Id): Promise<void> {
-    await this.moderation.prepare(board, session, async ({ transaction, now }) => {
-      const current = (await incognitoMode(transaction, board, now))?.round;
-      if (current?.id !== round) throw new ProblemException('round_over');
-      if (current.shown_at === null || current.shown_at > now) {
-        throw new ProblemException('round_running');
-      }
-      await turnOffIncognito(transaction, board, now);
     });
   }
 

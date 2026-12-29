@@ -6,6 +6,7 @@ const calm: SessionState = {
   connection: { type: 'live' },
   status: 'saved',
   waitingObjects: 0,
+  unreadable: 0,
   right: 'edit',
   people: [],
   keptTexts: [],

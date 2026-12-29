@@ -4,16 +4,23 @@ import {
   createdLinkSchema,
   type BoardSharing,
   type CreatedLink,
-  type ShareLinkCreate,
+  type ShareLinkWish,
 } from '@zukumi/model/service';
 import { command, request } from '../api/request';
 
-export function loadSharing(board: Id): Promise<BoardSharing> {
-  return request(boardSharingSchema, `/api/boards/${board}/links`);
+/** The limit in days is the real one, also where the server names it apart for old tabs. */
+export async function loadSharing(board: Id): Promise<BoardSharing> {
+  const sharing = await request(boardSharingSchema, `/api/boards/${board}/links`);
+  const { right, days, longestDays = days } = sharing.limits;
+  return { ...sharing, limits: { right, days: longestDays } };
 }
 
-export function createLink(board: Id, body: ShareLinkCreate): Promise<CreatedLink> {
+export function createLink(board: Id, body: ShareLinkWish): Promise<CreatedLink> {
   return request(createdLinkSchema, `/api/boards/${board}/links`, { method: 'POST', body });
+}
+
+export function changeLink(board: Id, link: Id, body: ShareLinkWish): Promise<void> {
+  return command(`/api/boards/${board}/links/${link}`, { method: 'PUT', body });
 }
 
 export function replaceLink(board: Id, link: Id): Promise<CreatedLink> {

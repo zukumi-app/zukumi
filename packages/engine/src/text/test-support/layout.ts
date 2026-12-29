@@ -24,6 +24,8 @@ export const measure: TextMeasure = {
   baseline: (...[, lineHeight]) => lineHeight * 0.75,
   hasWholeBaselines: true,
   fontScale: 1,
+  letterScale: 1,
+  language: 'en',
 };
 
 export const wholeWords: SplitWord = () => [];

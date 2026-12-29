@@ -14,6 +14,7 @@ import { inventPeople } from '../crowd.ts';
 import { expectAccessible, overflow } from '../fixtures.ts';
 import { createAssigningBoard, test, type DemoKey } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { showEverything } from '../support/narrow.ts';
 
 type SignIn = (person: DemoKey) => Promise<BrowserContext>;
 
@@ -21,7 +22,7 @@ const row = (page: Page): Locator => page.getByRole('dialog', { name: 'Assigned 
 const search = (page: Page): Locator => row(page).getByRole('combobox', { name: 'Search by name' });
 const panel = (page: Page): Locator => page.getByRole('complementary', { name: 'People' });
 const givenTo = (page: Page, name: string): Locator =>
-  objectOn(page, new RegExp(`taken care of by ${name}`));
+  objectOn(page, new RegExp(`assigned to ${name}`));
 
 /** A board with two notes that Aylin can work on as well, and many others who only seem to be there. */
 async function openCrowded(
@@ -159,7 +160,7 @@ if (needsServer) {
     const page = await openCrowded(signIn, baseURL, { here: 24, away: 75 });
     await openRow(page);
 
-    await row(page).getByRole('button', { name: 'All …' }).click();
+    await row(page).getByRole('button', { name: 'Show everyone …' }).click();
 
     await expect(search(page)).toBeFocused();
     const options = row(page).getByRole('option');
@@ -224,7 +225,7 @@ if (needsServer) {
     await page.mouse.up();
 
     await expect(givenTo(page, 'Aylin Torun')).toHaveCount(1);
-    await expect(entry).toContainText('1 assigned');
+    await expect(entry).toContainText('Assigned objects: 1');
   });
 
   test('WRK-09 AK9: with the list of people open should begin with oneself, then who is here, then all others, and count what they have', async ({
@@ -253,10 +254,10 @@ if (needsServer) {
     await expect(here.getByRole('listitem')).toHaveCount(25);
     await expect(here.getByRole('listitem').first()).toContainText('Mira Sandhoff (you)');
     // The one thing that is hers is a shape.
-    await expect(here.getByRole('listitem').first()).toContainText('1 assigned');
+    await expect(here.getByRole('listitem').first()).toContainText('Assigned objects: 1');
     await expect(others.getByRole('listitem')).toHaveCount(76);
     await expect(others.getByRole('listitem').filter({ hasText: 'Aylin Torun' })).toContainText(
-      '1 assigned',
+      'Assigned objects: 1',
     );
   });
 
@@ -266,10 +267,10 @@ if (needsServer) {
   }) => {
     const page = await openCrowded(signIn, baseURL, { here: 24, away: 75 });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('button', { name: 'Show everything' }).click();
+    await showEverything(page);
     await openRow(page);
 
-    await row(page).getByRole('button', { name: 'All …' }).click();
+    await row(page).getByRole('button', { name: 'Show everyone …' }).click();
 
     const box = await row(page).boundingBox();
     expect(box?.x).toBeGreaterThanOrEqual(0);

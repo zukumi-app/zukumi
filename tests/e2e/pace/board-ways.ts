@@ -106,15 +106,14 @@ async function templateWay(run: Run, round: number): Promise<void> {
   await page.keyboard.press('ControlOrMeta+k');
   await page.getByRole('combobox', { name: 'Search for a command' }).fill('template');
   await page.keyboard.press('Enter');
-  const template = page
-    .getByRole('dialog', { name: 'Templates' })
-    .getByRole('listitem')
-    .getByRole('button', { name: 'Prepare a decision' });
+  const dialog = page.getByRole('dialog', { name: 'Templates' });
+  await dialog.getByRole('listitem').getByRole('button', { name: 'SWOT analysis' }).click();
+  const template = dialog.getByRole('button', { name: 'Use template' });
   await template.waitFor(patience);
   await measure('Insert a template', round, {
     act: () => template.click(),
     done: async () => {
-      await page.getByText('Prepare a decision is on the board.').waitFor(patience);
+      await page.getByText('“SWOT analysis” is now on the board.').waitFor(patience);
       await statusLine(page, 'Saved').first().waitFor(patience);
     },
   });

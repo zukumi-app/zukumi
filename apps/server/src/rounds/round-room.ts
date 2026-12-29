@@ -29,12 +29,12 @@ export interface RoundRoomContext {
   inBackground: (task: () => Promise<void>) => void;
 }
 
-/** Keeps a board quiet until the mode is turned off, and gives everybody their own hidden notes. */
+/** Keeps a board quiet until the mode ends, and gives everybody their own hidden notes. */
 export class RoundRoom implements RoomExtension {
   readonly accepts = ['hidden_note'] as const;
   /** Number of the workshop the round was read with. `null` until then. */
   private version: number | null = null;
-  /** Stays after the reveal, until somebody turns it off. */
+  /** Outlasts the reveal, so that everybody can read first. */
   private mode: IncognitoMode | null = null;
   private lane: Promise<void> = Promise.resolve();
   private queued: Promise<void> | null = null;
@@ -156,13 +156,20 @@ export class RoundRoom implements RoomExtension {
     this.keepQuiet();
   }
 
-  /** Follows the clock from here on. Nobody else has to tell when the quiet begins or ends. */
+  /**
+   * Follows the clock from here on. Nobody else has to tell when the quiet begins or ends. It only ends
+   * after another look, because the next round may have been announced just before.
+   */
   private keepQuiet(): void {
     clearTimeout(this.quietTimer);
     if (this.isClosed) return;
     const now = this.context.clock.now().getTime();
     const { begins, ends } = quietTimesOf(this.mode);
-    this.room.setQuiet(now >= begins && now < ends);
+    if (now >= ends) {
+      this.context.inBackground(() => this.refresh());
+      return;
+    }
+    this.room.setQuiet(now >= begins);
     const next = [begins, ends].find((time) => time > now);
     if (next === undefined || next === Infinity) return;
     this.quietTimer = setTimeout(() => {

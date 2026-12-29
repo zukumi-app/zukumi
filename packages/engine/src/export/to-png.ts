@@ -16,7 +16,8 @@ export interface PngOptions extends PictureOptions {
   readonly scale: PictureScale;
 }
 
-type FileCanvas = FlatCanvas & Pick<HTMLCanvasElement, 'toBlob'>;
+type Storable = Pick<HTMLCanvasElement, 'toBlob'> | Pick<OffscreenCanvas, 'convertToBlob'>;
+type FileCanvas = FlatCanvas & Storable;
 
 export async function toPng(
   drawing: Drawing,
@@ -82,11 +83,10 @@ export function drawOn(
   new CanvasPainter(look, tools).paint(contextOf(canvas), groups, { view, scale, background });
 }
 
-export function blobOf(
-  canvas: Pick<HTMLCanvasElement, 'toBlob'>,
-  type: string,
-  quality?: number,
-): Promise<Blob> {
+export function blobOf(canvas: Storable, type: string, quality?: number): Promise<Blob> {
+  if ('convertToBlob' in canvas) {
+    return canvas.convertToBlob({ type, ...(quality !== undefined && { quality }) });
+  }
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) => {

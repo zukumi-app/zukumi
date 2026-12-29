@@ -12,10 +12,15 @@ const cleanupIntervalMs = 60_000;
 /** Counted by all instances together, and by each one in case they cannot. */
 export const objectInfosPerMinute = 20;
 
+/** Twice the people of the largest list. */
+const peoplePicturesPerMinute = 1000;
+
 /** Limits per minute and instance. */
 @Injectable()
 export class RequestLimits implements OnApplicationBootstrap, OnApplicationShutdown {
   readonly perPerson: RateLimiter;
+  /** Apart from all others, because a list of many people asks for all their pictures at once. */
+  readonly peoplePicturesPerPerson: RateLimiter;
   readonly dataExportsPerPerson: RateLimiter;
   readonly searchesPerPerson: RateLimiter;
   readonly imagesPerPerson: RateLimiter;
@@ -38,6 +43,7 @@ export class RequestLimits implements OnApplicationBootstrap, OnApplicationShutd
 
   constructor(@Inject(CLOCK) clock: Clock, @Inject(REQUESTS_PER_MINUTE) requestsPerMinute: number) {
     this.perPerson = new RateLimiter(requestsPerMinute, clock);
+    this.peoplePicturesPerPerson = new RateLimiter(peoplePicturesPerMinute, clock);
     this.dataExportsPerPerson = new RateLimiter(5, clock);
     this.searchesPerPerson = new RateLimiter(30, clock);
     this.imagesPerPerson = new RateLimiter(60, clock);
@@ -55,6 +61,7 @@ export class RequestLimits implements OnApplicationBootstrap, OnApplicationShutd
   onApplicationBootstrap(): void {
     this.cleanup = setInterval(() => {
       this.perPerson.forgetEnded();
+      this.peoplePicturesPerPerson.forgetEnded();
       this.dataExportsPerPerson.forgetEnded();
       this.searchesPerPerson.forgetEnded();
       this.imagesPerPerson.forgetEnded();

@@ -1,4 +1,5 @@
 import { announce } from '~/announce/announcer';
+import { takeCarried } from '~/first-sentence/carried';
 import { KeyMute } from '~/keyboard/key-mute';
 import { useAskAgain } from '~/loading/use-ask-again';
 import { showNotice } from '~/notice/notices';
@@ -50,6 +51,7 @@ export function useBoardWriting(core: BoardCore): BoardWritingPart {
     parent: core.elements.page,
     begun: begunInTab(currentMe.value?.person.id ?? '', props.board.id),
     earlyKeys: props.earlyKeys,
+    takeCarried: () => takeCarried(currentMe.value?.person.id ?? '', props.board.id),
     engineState: core.state.engineState,
     mayEdit: core.phase.mayEdit,
     // An open menu would lose the focus to the field and close again.

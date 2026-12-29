@@ -109,7 +109,9 @@ it('OBJ-04 AK5: with a label should name the room it takes in the middle of the 
   const scene = new Scene(() => undefined);
   scene.setTextTools({ measure: testMeasure, splitWord: () => [] });
   scene.load(
-    new TestDocument(testObject('c', 'connector', { route: 'straight', ...ends }, 'Idee')),
+    new TestDocument(
+      testObject('c', 'connector', { route: 'straight', fontSize: 16, ...ends }, 'Idee'),
+    ),
   );
   scene.route(Infinity);
   const entry = scene.get('c');

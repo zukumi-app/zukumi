@@ -1,4 +1,4 @@
-import type { Id, Point, Rect } from '@zukumi/model';
+import type { Density, Id, Point, Rect } from '@zukumi/model';
 import type { Size } from '../geometry.ts';
 
 /** A topic of a mind map. Only the one in the middle has a place of its own. */
@@ -11,6 +11,7 @@ export interface Topic extends Size {
   /** Counts only right next to the root. Everything further out follows its branch. */
   readonly side: 'left' | 'right';
   readonly collapsed: boolean;
+  readonly density: Density;
 }
 
 export interface Tree {
@@ -21,14 +22,17 @@ export interface Tree {
 
 type Side = Topic['side'];
 
-const GAP_ACROSS = 48;
-const GAP_BETWEEN = 12;
+const GAPS = {
+  compact: { across: 48, between: 12 },
+  regular: { across: 80, between: 24 },
+} as const;
 
 /**
  * Places all topics on both sides of the root. Every topic stands level with the middle of what
- * belongs to it, so nothing overlaps however large the branches grow.
+ * belongs to it, so nothing overlaps however large the branches grow. The root decides on the gaps.
  */
 export function arrangeTree(root: Topic, place: Point, topics: Iterable<Topic>): Tree {
+  const { across, between } = GAPS[root.density];
   const byBranch = Map.groupBy(topics, ({ branch }) => branch);
   const childrenOf = ({ id }: Topic): Topic[] => (byBranch.get(id) ?? []).toSorted(compareTopics);
   const rects = new Map<Id, Rect>();
@@ -37,7 +41,7 @@ export function arrangeTree(root: Topic, place: Point, topics: Iterable<Topic>):
 
   function measure(topic: Topic): number {
     const children = topic.collapsed ? [] : childrenOf(topic);
-    const below = stackedHeight(children.map(measure));
+    const below = stackedHeight(children.map(measure), between);
     const height = Math.max(topic.height, below);
     heights.set(topic.id, height);
     return height;
@@ -60,14 +64,14 @@ export function arrangeTree(root: Topic, place: Point, topics: Iterable<Topic>):
   /** Stacks topics beside another one, together with everything further out. */
   function stack(children: readonly Topic[], edge: number, middle: number, side: Side): void {
     const rooms = children.map((child) => heights.get(child.id) ?? child.height);
-    let top = middle - stackedHeight(rooms) / 2;
+    let top = middle - stackedHeight(rooms, between) / 2;
     children.forEach((child, index) => {
       const room = rooms[index] ?? child.height;
       const isRight = side === 'right';
-      const x = isRight ? edge + GAP_ACROSS : edge - GAP_ACROSS - child.width;
+      const x = isRight ? edge + across : edge - across - child.width;
       const level = top + room / 2;
       stack(put(child, x, level), isRight ? x + child.width : x, level, side);
-      top += room + GAP_BETWEEN;
+      top += room + between;
     });
   }
 
@@ -80,8 +84,8 @@ export function arrangeTree(root: Topic, place: Point, topics: Iterable<Topic>):
   return { rects, hidden };
 }
 
-function stackedHeight(heights: readonly number[]): number {
-  const gaps = Math.max(0, heights.length - 1) * GAP_BETWEEN;
+function stackedHeight(heights: readonly number[], between: number): number {
+  const gaps = Math.max(0, heights.length - 1) * between;
   return heights.reduce((sum, height) => sum + height, gaps);
 }
 

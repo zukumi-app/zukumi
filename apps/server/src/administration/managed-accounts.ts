@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { idSchema, limits, type Id, type Role } from '@zukumi/model';
 import {
-  accountDeletion,
+  isProvidedChange,
   type AccountRow,
   type Belongings,
   type Handover,
@@ -19,10 +19,11 @@ import type { Database, DatabaseTransaction } from '../database/database.ts';
 import { recordEvent } from '../events/record-event.ts';
 import { decodeCursor, toPage } from '../http/cursor.ts';
 import { ProblemException } from '../http/problem.ts';
-import { accountRef } from '../identity/people.ts';
+import { accountRef, shownPicture } from '../identity/people.ts';
+import type { OidcSettings } from '../identity/oidc-client.ts';
 import type { Session } from '../identity/sessions.ts';
 import { countLinksOnOtherBoards, revokeLinksOnOtherBoards } from '../sharing/links-of-account.ts';
-import { CLOCK, DATABASE } from '../tokens.ts';
+import { CLOCK, DATABASE, OIDC } from '../tokens.ts';
 import { AdministrativeChange } from './administrative-change.ts';
 import { isAdministrator } from '../identity/roles.ts';
 import { needsOf } from '../needs.ts';
@@ -53,6 +54,7 @@ interface ManagedAccountsNeeds {
   readonly bus: Bus;
   readonly changes: AdministrativeChange;
   readonly audit: AuditLog;
+  readonly provider: OidcSettings | null;
 }
 
 export const managedAccountsNeeds = needsOf<ManagedAccountsNeeds>('ManagedAccounts', {
@@ -61,6 +63,7 @@ export const managedAccountsNeeds = needsOf<ManagedAccountsNeeds>('ManagedAccoun
   bus: Bus,
   changes: AdministrativeChange,
   audit: AuditLog,
+  provider: OIDC,
 });
 
 /** What the administration does with accounts. Only owners decide about owners. */
@@ -71,16 +74,20 @@ export class ManagedAccounts {
   private readonly bus: Bus;
   private readonly changes: AdministrativeChange;
   private readonly audit: AuditLog;
+  private readonly hasProvidedAdmins: boolean;
+  private readonly comesFromProvider: boolean;
 
   constructor(
     @managedAccountsNeeds.injected
-    { database, clock, bus, changes, audit }: ManagedAccountsNeeds,
+    { database, clock, bus, changes, audit, provider }: ManagedAccountsNeeds,
   ) {
     this.database = database;
     this.clock = clock;
     this.bus = bus;
     this.changes = changes;
     this.audit = audit;
+    this.comesFromProvider = provider !== null;
+    this.hasProvidedAdmins = provider !== null && provider.adminGroup !== null;
   }
 
   async list(organization: Id, cursor: string | undefined): Promise<Page<AccountRow>> {
@@ -91,6 +98,7 @@ export class ManagedAccounts {
         'id',
         'display_name as name',
         'color',
+        shownPicture('account.id').as('picture'),
         'email',
         'role',
         'blocked_at as blockedAt',
@@ -107,8 +115,8 @@ export class ManagedAccounts {
     return toPage(
       rows,
       limits.itemsPerPage,
-      ({ id, name, color, email, role, blockedAt, deletionAt }) => ({
-        person: accountRef({ id, name, color }),
+      ({ id, name, color, picture, email, role, blockedAt, deletionAt }) => ({
+        person: accountRef({ id, name, color, picture }),
         email,
         role,
         state: stateOf({ blockedAt, deletionAt }),
@@ -117,6 +125,8 @@ export class ManagedAccounts {
           blockedAt !== null &&
           deletionAt === null &&
           blockedAt <= monthsBefore(this.clock.now(), 12),
+        hasProvidedAdmins: this.hasProvidedAdmins,
+        comesFromProvider: this.comesFromProvider,
       }),
       ({ name, id }) => ({ name, id }),
     );
@@ -127,6 +137,9 @@ export class ManagedAccounts {
       const target = await this.find(transaction, session, account);
       if (target.role === role) return;
       requireOwner(actorRole, target.role, role);
+      if (this.hasProvidedAdmins && isProvidedChange(target.role, role)) {
+        throw new ProblemException('forbidden');
+      }
       if (target.role === 'owner') await requireAnotherOwner(transaction, session, account);
       if (target.role === 'guest') await requireAllowedDomain(transaction, account);
       await transaction.updateTable('account').set({ role }).where('id', '=', account).execute();
@@ -191,7 +204,6 @@ export class ManagedAccounts {
     boardsUsedByOthers: number,
   ): Promise<OrderedDeletion> {
     refuseOwnAccount(session, account);
-    if (!accountDeletion.isOffered) throw new ProblemException('forbidden');
     const deletionAt = await this.changes.run(session, async (transaction, actorRole) => {
       const target = await this.find(transaction, session, account);
       requireOwner(actorRole, target.role);

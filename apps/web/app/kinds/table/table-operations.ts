@@ -15,8 +15,6 @@ type Table = ObjectOf<'table'>;
 /** Rows and columns behave alike, only their sizes have different names. */
 export type TableLine = 'rows' | 'columns';
 
-const newLine = { rows: { height: tableCell.height }, columns: { width: tableCell.width } };
-
 /** What the table tool creates: empty rows and columns in the usual sizes. */
 export function tableTemplate(
   { rows, columns }: Readonly<Record<TableLine, number>>,
@@ -44,7 +42,9 @@ export function insertLine(
 ): Operation | null {
   if (!hasRoomFor(table, line)) return null;
   const rank = rankBehind(entriesIn(table, line), after);
-  return change(table, { [`${line}/${id}`]: { rank, ...newLine[line] } });
+  const { width, height } = tableCell[table.props.density];
+  const size = line === 'rows' ? { height } : { width };
+  return change(table, { [`${line}/${id}`]: { rank, ...size } });
 }
 
 /** The last row and the last column stay, the table itself can be deleted. */

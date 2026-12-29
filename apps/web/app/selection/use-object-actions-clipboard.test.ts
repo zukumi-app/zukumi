@@ -212,6 +212,32 @@ it('ZFL-16 AK2: with objects of another board pasted should use what is brought 
   expect(performed().filter(({ op }) => op === 'create')).toHaveLength(1);
 });
 
+it('ZFL-16 AK2: with hundreds of objects pasted should check them aside and take the place at once', async () => {
+  open([], 0);
+  const copied = Array.from({ length: 400 }, (_, x) => note({ x }, 'Ladder'));
+  bringPictures.mockResolvedValue([]);
+  const clip = { board: otherBoard, objects: copied };
+
+  const { event } = clipboardEvent('paste', canvas, { 'text/html': clipHtml(clip) });
+
+  expect(event.defaultPrevented).toBe(true);
+  expect(bringPictures).not.toHaveBeenCalled();
+  await vi.waitFor(() => {
+    expect(bringPictures).toHaveBeenCalledExactlyOnceWith(clip);
+  });
+});
+
+it('with something large that only looks like objects should paste its text', async () => {
+  open([], 0);
+  const html = `<p data-zukumi-objects="broken">${'Ladder '.repeat(50_000)}</p>`;
+
+  clipboardEvent('paste', canvas, { 'text/plain': 'Ladder', 'text/html': html });
+
+  await vi.waitFor(() => {
+    expect(pasteText).toHaveBeenCalledWith('Ladder', expect.anything());
+  });
+});
+
 it('OBJ-07 AK1: with a picture pasted should add it, also while a note waits for text', () => {
   pasteFiles.mockReturnValue(true);
   open([], 0);

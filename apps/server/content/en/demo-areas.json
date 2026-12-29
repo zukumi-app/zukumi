@@ -39,6 +39,19 @@
     "idea_oven": "Borrow the bread oven",
     "idea_cinema": "Show a film on the wall"
   },
+  "process": {
+    "flow": "The process",
+    "flow_ask": "How do you borrow a tool?",
+    "requesting": "Whoever needs it",
+    "working": "Workshop",
+    "approving": "Approval",
+    "request": "Ask for the tool",
+    "check": "See if it is there",
+    "approved": "May it leave?",
+    "hand_out": "Hand it out and note it",
+    "done": "Take it along",
+    "yes": "Yes"
+  },
   "notes": {
     "went_well": [
       {

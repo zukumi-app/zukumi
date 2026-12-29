@@ -4,6 +4,7 @@ import {
   objectOn,
   openWithUsualTools,
   settledCenterOf,
+  showUnitsAsPixels,
   writeNotes,
 } from '../board-page.ts';
 import { createBoard, test } from '../real-server.ts';
@@ -49,6 +50,7 @@ test('OBJ-04 AK23: with Shift held should draw a connector and lead its end in s
   const page = await openWithUsualTools(mira, board);
   await writeNotes(page, 'One');
   await page.keyboard.press('Escape');
+  await showUnitsAsPixels(page);
   await page.keyboard.press('l');
 
   await page.keyboard.down('Shift');

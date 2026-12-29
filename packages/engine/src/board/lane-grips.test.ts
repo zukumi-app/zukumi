@@ -42,7 +42,7 @@ describe('the size of a lane', () => {
   it('OBJ-13 AK1, AK2: with its end dragged should save the size and what moves along in one step', () => {
     const { intents, drag } = board();
 
-    drag([90, 220], [90, 260]);
+    drag([110, 220], [110, 260]);
 
     expect(intents).toEqual([
       {
@@ -58,9 +58,9 @@ describe('the size of a lane', () => {
 
   it('OBJ-13 AK2: with the end still held should show the objects at their new place', () => {
     const { scene, intents, send } = board();
-    send('pointerdown', 90, 220);
+    send('pointerdown', 110, 220);
 
-    send('pointermove', 90, 260);
+    send('pointermove', 110, 260);
 
     expect(scene.get('second')?.rect.y).toBe(-30);
     expect(scene.get('first')?.rect.y).toBe(-190);
@@ -69,11 +69,11 @@ describe('the size of a lane', () => {
 
   it('OBJ-13: with the end brought back should leave everything as it was', () => {
     const { scene, intents, send } = board();
-    send('pointerdown', 90, 220);
-    send('pointermove', 90, 260);
+    send('pointerdown', 110, 220);
+    send('pointermove', 110, 260);
 
-    send('pointermove', 90, 220);
-    send('pointerup', 90, 220);
+    send('pointermove', 110, 220);
+    send('pointerup', 110, 220);
 
     expect(scene.get('second')?.rect.y).toBe(-70);
     expect(intents).toEqual([]);
@@ -81,8 +81,8 @@ describe('the size of a lane', () => {
 
   it('OBJ-13: with the drag cancelled should leave no trace', () => {
     const { interaction, scene, intents, send } = board();
-    send('pointerdown', 90, 220);
-    send('pointermove', 90, 260);
+    send('pointerdown', 110, 220);
+    send('pointermove', 110, 260);
 
     interaction.abort();
 
@@ -93,7 +93,7 @@ describe('the size of a lane', () => {
   it('OBJ-13 AK1: with the end dragged beyond the beginning should keep the least size', () => {
     const { intents, drag } = board();
 
-    drag([90, 220], [90, 20]);
+    drag([110, 220], [110, 20]);
 
     expect(intents).toMatchObject([
       { operations: [{ props: { [`lanes/${ids.one}`]: lane(1, 40) } }, { object: 'second' }] },
@@ -156,7 +156,7 @@ describe('grips', () => {
     const { send, cursor } = board();
 
     const cursors = [
-      [90, 220],
+      [110, 220],
       [12, 160],
       [400, 280],
     ].map(([x = 0, y = 0]) => {
@@ -169,10 +169,10 @@ describe('grips', () => {
 
   it('OBJ-13: with columns should size a lane from side to side', () => {
     const { intents, send, cursor, drag } = board({ direction: 'columns' });
-    send('pointermove', 120, 130);
+    send('pointermove', 120, 150);
     const shown = cursor();
 
-    drag([120, 130], [150, 130]);
+    drag([120, 150], [150, 150]);
 
     expect(shown).toBe('ew-resize');
     expect(intents).toMatchObject([
@@ -189,7 +189,7 @@ describe('grips', () => {
   it('OBJ-13: with locked lanes should have none', () => {
     const { intents, drag } = board({ locked: true });
 
-    drag([90, 220], [90, 260]);
+    drag([110, 220], [110, 260]);
 
     expect(intents.filter(({ type }) => type === 'commit')).toEqual([]);
   });
@@ -207,11 +207,11 @@ describe('protected objects in lanes', () => {
 
   it('ZFL-09 AK2: with one that had to move along should change nothing and say so before', () => {
     const { scene, intents, send, cursor } = withProtected('second');
-    send('pointerdown', 90, 220);
+    send('pointerdown', 110, 220);
 
-    send('pointermove', 90, 260);
+    send('pointermove', 110, 260);
     const shown = cursor();
-    send('pointerup', 90, 260);
+    send('pointerup', 110, 260);
 
     expect(shown).toBe('not-allowed');
     expect([scene.get('l')?.box.height, scene.get('second')?.rect.y]).toEqual([360, -70]);
@@ -220,11 +220,11 @@ describe('protected objects in lanes', () => {
 
   it('ZFL-09 AK2: with one that stays in its place should let the lane grow', () => {
     const { intents, send, cursor } = withProtected('first');
-    send('pointerdown', 90, 220);
+    send('pointerdown', 110, 220);
 
-    send('pointermove', 90, 260);
+    send('pointermove', 110, 260);
     const shown = cursor();
-    send('pointerup', 90, 260);
+    send('pointerup', 110, 260);
 
     expect(shown).toBe('ns-resize');
     expect(intents).toMatchObject([
@@ -265,7 +265,7 @@ describe('objects and lanes', () => {
     const { selection, drag } = board();
     selection.set([], 'pointer');
 
-    drag([190, 110], [270, 215]);
+    drag([230, 110], [270, 215]);
 
     expect(selection.ids).toEqual(['first']);
   });

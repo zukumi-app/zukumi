@@ -9,10 +9,12 @@ import {
   type TransactionResult,
 } from '../operations.ts';
 import type { CatchUpMessage, EntriesMessage, ResultsMessage } from '../protocol.ts';
+import type { Unreadable } from '../readable.ts';
 import { plainText } from '../rich-text.ts';
 import { addSavedWrites } from '../writes.ts';
 import { bytesPerBatch, takeBatch, type Waiting } from './batch.ts';
 import { visibleObject, waitingChanges } from './layers.ts';
+import { MissingObjects } from './missing-objects.ts';
 import { mergeOverruled, type KeptText, type Outcome } from './outcome.ts';
 import {
   hasCondition,
@@ -36,15 +38,17 @@ export interface BoardClient extends DocumentView {
   readonly stand: Stand;
   /** Transactions without a result, in the order they were made. */
   readonly pending: readonly QueuedTransaction[];
+  /** How many objects of the board are missing here, because they are not valid. */
+  readonly unreadable: number;
   /** Starts over with a loaded document. Everything pending is sent again, conditionally. */
-  load: (document: BoardDocument, pending: readonly QueuedTransaction[]) => Outcome;
+  load: (document: BoardDocument & Unreadable, pending: readonly QueuedTransaction[]) => Outcome;
   submit: (
     transaction: SentTransaction,
     texts: OwnText[],
     online: boolean,
   ) => { queued: QueuedTransaction; outcome: Outcome };
   /** Throws if messages are missing or out of order. Connecting again repairs that. */
-  receive: (message: EntriesMessage | CatchUpMessage | ResultsMessage) => Outcome;
+  receive: (message: Received) => Outcome;
   /** Takes back what waits and must not be sent any more, as if it had never been made. */
   withdraw: (transactions: ReadonlySet<Id>) => Outcome;
   /** Next message to send. `null` if nothing waits or a result has to arrive first. */
@@ -54,6 +58,8 @@ export interface BoardClient extends DocumentView {
   /** Shows what was held back until the given time of the server. */
   release: (now: number) => Outcome;
 }
+
+type Received = EntriesMessage | (CatchUpMessage & Unreadable) | ResultsMessage;
 
 export function createBoardClient(options: { now: () => number }): BoardClient {
   return new LayeredBoard(options);
@@ -69,6 +75,7 @@ class LayeredBoard implements BoardClient {
   readonly #waiting = new Map<Id, Waiting>();
   /** Objects that keep looking as before until the given time of the server. */
   readonly #heldUntil = new Map<Id, number>();
+  readonly #missing = new MissingObjects();
   #nextPosition = 0;
 
   constructor(clock: { now: () => number }) {
@@ -91,12 +98,17 @@ class LayeredBoard implements BoardClient {
     return [...this.#waiting.values()].map(({ queued }) => queued);
   }
 
-  load(document: BoardDocument, pending: readonly QueuedTransaction[]): Outcome {
+  get unreadable(): number {
+    return this.#missing.size;
+  }
+
+  load(document: BoardDocument & Unreadable, pending: readonly QueuedTransaction[]): Outcome {
     const report = newReport(this.#visible.keys());
     this.#confirmed.clear();
     this.#deleted.clear();
     this.#waiting.clear();
     this.#heldUntil.clear();
+    this.#missing.startWith(document.unreadable ?? []);
     this.stand = { epoch: document.epoch, seq: document.seq };
     for (const object of document.objects) {
       this.#confirmed.set(object.id, object);
@@ -124,7 +136,7 @@ class LayeredBoard implements BoardClient {
     return { queued, outcome: this.#finish(report) };
   }
 
-  receive(message: EntriesMessage | CatchUpMessage | ResultsMessage): Outcome {
+  receive(message: Received): Outcome {
     const report = newReport();
     switch (message.type) {
       case 'entries':
@@ -203,7 +215,7 @@ class LayeredBoard implements BoardClient {
             this.#delete(id);
           },
         },
-        entry,
+        { ...entry, operations: this.#missing.without(entry.operations) },
       );
       this.stand = { epoch: this.stand.epoch, seq: entry.seq };
       if (own !== undefined) {
@@ -213,7 +225,8 @@ class LayeredBoard implements BoardClient {
     }
   }
 
-  #catchUp({ stand, objects, deleted }: CatchUpMessage, report: Report): void {
+  #catchUp(message: CatchUpMessage & Unreadable, report: Report): void {
+    const { stand, objects, deleted, unreadable = [] } = message;
     if (stand.epoch !== this.stand.epoch || stand.seq < this.stand.seq) {
       throw new Error('The answer belongs to a different stand');
     }
@@ -221,10 +234,18 @@ class LayeredBoard implements BoardClient {
     // The server only answers when everybody may see what it says.
     for (const id of this.#heldUntil.keys()) this.#unhold(id, report);
     for (const object of objects) {
+      this.#missing.forget(object.id);
       this.#confirmed.set(object.id, object);
       report.changed.add(object.id);
     }
+    // The version known so far would show something that is no longer true.
+    for (const id of unreadable) {
+      this.#missing.add(id);
+      this.#confirmed.delete(id);
+      report.changed.add(id);
+    }
     for (const id of deleted) {
+      this.#missing.forget(id);
       this.#delete(id);
       report.changed.add(id);
     }
