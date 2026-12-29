@@ -2,6 +2,10 @@
 
 As of 29 December 2026. What is planned is in the [roadmap](roadmap.md). Found something else? Please [open an issue](https://github.com/zukumi-app/zukumi/issues).
 
+## A board can get lost after a recovery
+
+**Before you give people access, check the report as described in [Backups](operation.md#backups).** After you bring back a backup, a board can be deleted that was moved to a new team or project since, or handed over to a new account. This happens if the account it belonged to at the backup was deleted since. We are working on a correction.
+
 ## Text can get lost
 
 **Write hidden notes on one device and in one tab only.** If you write in the same hidden note in two places and one of them is offline, the one that comes back can replace the text of the other without a message. The replaced text is lost. The same way, a note you have deleted in one place can come back.
