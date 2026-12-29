@@ -24,6 +24,8 @@ import {
   valuesOf,
 } from './setting-list';
 import SpacePreview from './SpacePreview.vue';
+import { chooseWebGpu, usesWebGpu } from './web-gpu';
+import WebGpuField from './WebGpuField.vue';
 import { canUndo, undoLatest, type Step } from './undo-steps';
 
 const emit = defineEmits<{ close: [] }>();
@@ -56,6 +58,8 @@ const found = computed(() =>
   ]),
 );
 const isSearching = computed(() => search.value.trim() !== '');
+/** Also on a lower level while it is on, so that nobody has to look for it. */
+const showsWebGpu = computed(() => level.value === 'expert' || usesWebGpu.value);
 /** The level has a place of its own. */
 const shown = computed(() =>
   sections
@@ -104,6 +108,11 @@ function reset(keys: readonly SettingKey[]): void {
   change(initialValues(keys));
 }
 
+function resetAll(): void {
+  reset(settingKeys);
+  chooseWebGpu(false);
+}
+
 function undo(keys: readonly SettingKey[]): void {
   const undone = undoLatest(steps.value, keys);
   steps.value = undone.steps;
@@ -123,6 +132,14 @@ function undo(keys: readonly SettingKey[]): void {
           :model-value="level"
           variant="card"
           @update:model-value="chooseLevel"
+        />
+        <!-- Without a picture there is nothing to choose. -->
+        <USwitch
+          v-if="currentMe?.picture"
+          :label="text('mySpace.picture.label')"
+          :description="text('mySpace.picture.hint')"
+          :model-value="preferences.showOwnPicture"
+          @update:model-value="save({ showOwnPicture: $event })"
         />
         <p class="text-small text-ink-soft">{{ text('mySpace.forYou') }}</p>
       </div>
@@ -198,6 +215,7 @@ function undo(keys: readonly SettingKey[]): void {
               :shows-level="false"
               @change="change"
             />
+            <WebGpuField v-if="section === 'board' && showsWebGpu" />
           </section>
           <section
             v-if="hidden.length > 0"
@@ -236,8 +254,8 @@ function undo(keys: readonly SettingKey[]): void {
             color="neutral"
             variant="ghost"
             :label="text('mySpace.resetAll')"
-            :disabled="areInitial(settingKeys)"
-            @click="reset(settingKeys)"
+            :disabled="areInitial(settingKeys) && !usesWebGpu"
+            @click="resetAll"
           />
         </template>
       </div>

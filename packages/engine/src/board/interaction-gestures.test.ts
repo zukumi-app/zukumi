@@ -122,7 +122,7 @@ describe('creating with a tool', () => {
     send('pointerup', 100, 100);
 
     expect(setDraft).toHaveBeenCalledTimes(1);
-    expect(setDraft.mock.calls[0]?.[0]).toMatchObject({ kind: 'text', props: { width: 96 } });
+    expect(setDraft.mock.calls[0]?.[0]).toMatchObject({ kind: 'text', props: { width: 104 } });
     expect(intents.filter(({ type }) => type === 'commit')).toEqual([]);
   });
 

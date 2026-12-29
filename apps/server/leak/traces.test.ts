@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto';
 import { emptyTextField } from '@zukumi/model';
 import { textUpdateFrom } from '@zukumi/model/text';
 import { expect, it } from 'vitest';
 import { Doc, encodeStateAsUpdate } from 'yjs';
 import { numbersOf, shapesOf } from './support/shapes.ts';
-import { tracesOf } from './support/traces.ts';
+import { tracesOf, withoutOwnId } from './support/traces.ts';
 import { richText } from '../test/support/changes.ts';
 
 const secret = 'Quorvex blimsaat trundelpfiff';
@@ -43,6 +44,16 @@ it('with an id of a request anywhere else than in the log should find it', () =>
   expect(tracesOf(note, [{ at: 0, channel: 'POST /', text }])).toHaveLength(1);
 });
 
+it.each([
+  ['the own id of the answer', note, 0],
+  ['another id', '00000000-0000-4000-8000-000000000002', 1],
+  ['no id', null, 1],
+])('with a refusal that names %s should find %o %d times', (_case, own, times) => {
+  const text = withoutOwnId(JSON.stringify({ code: 'forbidden', requestId: note }), own);
+
+  expect(tracesOf(note, [{ at: 0, channel: 'POST /', text }])).toHaveLength(times);
+});
+
 function shapeOf(text: string, channel = 'entries'): string[] {
   return shapesOf([{ at: 0, channel, text }]);
 }
@@ -63,6 +74,17 @@ function answerWith(length: number, body: object, encoding: [string, string][] =
 const gzip: [string, string][] = [['content-encoding', 'gzip']];
 const metrics = (line: string): string => `200 [] # HELP a Text.\n${line}\n`;
 const workshop = (more: object): string => JSON.stringify({ state: { agenda: null }, ...more });
+const presence = (list: string, pointer: object | null): string =>
+  JSON.stringify({
+    joined: [],
+    changed: [],
+    [list]: [{ connection: note, presence: { pointer } }],
+  });
+const deletedStep = (id: string, hashed = id): string =>
+  JSON.stringify({
+    ids: [id],
+    fingerprint: createHash('sha256').update(hashed).digest('hex'),
+  });
 const people = (...names: string[]): string => JSON.stringify({ joined: names });
 
 it.each([
@@ -78,6 +100,18 @@ it.each([
   ['how many notes there are by then', 'round_progress', '{"done":0}', '{"done":1}'],
   ['the secret of a link', 'POST /', '{"token":"abc"}', '{"token":"xyz"}'],
   ['the session of a text', 'entries', writtenIn(200, 'Salad'), writtenIn(4_000_000_000, 'Salad')],
+  [
+    'the bundle a pointer comes with',
+    'emil: presence',
+    presence('joined', { x: 1 }),
+    presence('changed', { x: 1 }),
+  ],
+  [
+    'the fingerprint of random ids',
+    'GET /',
+    deletedStep(note),
+    deletedStep(note.replace('1', '2')),
+  ],
   ['durations', 'GET /health/metrics', metrics('saving_seconds 1'), metrics('saving_seconds 2')],
 ])('with messages that only differ in %s should see the same shape', (_, channel, one, other) => {
   expect(shapeOf(one, channel)).toEqual(shapeOf(other, channel));
@@ -106,6 +140,20 @@ it.each([
     people('Emil'),
     people(...Array<string>(500).fill('Emil')),
   ],
+  [
+    'a pointer at another place',
+    'presence',
+    presence('joined', { x: 1 }),
+    presence('joined', { x: 2 }),
+  ],
+  [
+    'nobody pointing in another list',
+    'presence',
+    presence('joined', null),
+    presence('changed', null),
+  ],
+  ['no pointer', 'presence', presence('changed', { x: 1 }), presence('changed', null)],
+  ['a fingerprint of other ids', 'GET /', deletedStep(note), deletedStep(note, 'another')],
   ['a longer secret of a link', 'POST /', '{"token":"abc"}', '{"token":"abcd"}'],
   ['another number of the operation', 'GET /health/metrics', metrics('a 1'), metrics('a 2')],
   ['something beside the workshop', 'workshop', workshop({}), workshop({ characters: 5 })],
@@ -127,6 +175,17 @@ it('with a change of the workshop should see the same in the answer as in the me
 
   expect(answer).toEqual(expect.arrayContaining(['workshop: .version 2']));
   expect(shapeOf(JSON.stringify({ state }), 'emil: workshop')).toContain('workshop: .version 2');
+});
+
+it('with a pointer in a report on the bus should see the same as in a bundle', () => {
+  const text = (list: string): string => presence(list, { x: 1 });
+
+  expect(shapeOf(text('people'), 'bus people')).toEqual(
+    expect.arrayContaining(['bus presence: <any report>.presence.pointer.x 1']),
+  );
+  expect(shapeOf(text('changed'), 'bus presence')).toContain(
+    'bus presence: <any report>.presence.pointer.x 1',
+  );
 });
 
 it('with the same message twice should count it twice, but not a regular report', () => {

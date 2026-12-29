@@ -19,6 +19,8 @@ export interface AccessListState extends Pick<Choices<unknown>, 'isWaiting' | 's
   readonly access: ComputedRef<AccessList | null>;
   /** Shows what the server has answered. */
   readonly take: (list: AccessList) => void;
+  /** Asks the server again, because something else has changed what people may do. */
+  readonly reload: () => Promise<void>;
   /**
    * Shows a change at once and sends it, after earlier ones for the same subject. Fails with the error of
    * the request. Then only this change is taken back.
@@ -33,7 +35,7 @@ export interface AccessListState extends Pick<Choices<unknown>, 'isWaiting' | 's
 }
 
 /** Who has access to a board, while somebody changes it. */
-export function useAccessList(board: Id): AccessListState {
+export function useAccessList(board: Id, afterChange?: () => void): AccessListState {
   const saved = shallowRef<AccessList | null>(null);
   const waiting = shallowRef<readonly WaitingChange[]>([]);
   const turns = createTurns();
@@ -61,6 +63,7 @@ export function useAccessList(board: Id): AccessListState {
       return value === null ? null : waiting.value.reduce((list, { apply }) => apply(list), value);
     }),
     take,
+    reload: load,
     change: async (subject, apply, request) => {
       const own = { subject, apply };
       waiting.value = [...waiting.value, own];
@@ -71,7 +74,9 @@ export function useAccessList(board: Id): AccessListState {
         waiting.value = waiting.value.filter((each) => each !== own);
       }
       // Nobody looks at the list any more, so it would only fail for nothing.
-      if (isShown) await load();
+      if (!isShown) return;
+      afterChange?.();
+      await load();
     },
     isSaving: (subject) => waiting.value.some((each) => each.subject === subject),
     isWaiting: () => waiting.value.length > 0,

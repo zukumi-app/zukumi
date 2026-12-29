@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { jonas, newId, openTab, pass } from '../connection/test-support';
+import { fullSize } from '@zukumi/model/service';
+import { jonas, newId, noteProps, openTab, pass } from '../connection/test-support';
 import { whenSaved } from '../connection/saved-objects';
+import type { Desk } from './desk';
 import { boardObject } from './test-support';
 import {
   laptop,
@@ -88,7 +90,7 @@ it('ZFL-02 AK4: with little in view on the other canvas should not zoom in beyon
     },
   });
 
-  expect(engine.camera.view).toEqual({ center: { x: 100, y: 100 }, zoom: 1 });
+  expect(engine.camera.view).toEqual({ center: { x: 100, y: 100 }, zoom: fullSize });
 });
 
 it('ZFL-02 AK4: with an empty place in view on the other canvas should keep its middle and zoom', async () => {
@@ -279,15 +281,15 @@ it('ZUS-02 AK3: with the pointers of others hidden should still show their selec
   expect(people?.[0]?.presence).toMatchObject({ selection: [chosen] });
 });
 
-it('WRK-04 AK14: with something selected incognito should tell nobody, also not after it is turned off', async () => {
+it('WRK-04 AK14: with something selected incognito should tell nobody, also not after it has ended', async () => {
   const other = await openTab(server, { person: jonas, instance: 1 });
   const { desk, engine } = await openDesk();
   const [secret, chosen] = [newId(), newId()];
-  desk.setQuiet(true);
+  desk.setIncognito({});
   engine.show({ selection: [secret], view: { center: { x: 5, y: 5 }, zoom: 2 } });
   engine.intend({ type: 'presence', pointer: { x: 1, y: 2 }, moving: null, isPointing: false });
   await pass();
-  desk.setQuiet(false);
+  desk.setIncognito(null);
   await pass();
   const told = () => other.session.state.people[0]?.presence;
   const before = told();
@@ -307,7 +309,7 @@ it('BRD-01 AK1: with a board only opened should remember the visit at once', asy
   const { engine, saveView } = await openDesk();
   const view = { center: { x: 9, y: 9 }, zoom: 1 };
 
-  engine.show({ view });
+  engine.show({ view, goal: view });
 
   expect(saveView).toHaveBeenCalledExactlyOnceWith(view);
 });
@@ -317,10 +319,25 @@ it('ZUS-03 AK1: with the view moved should show it to whoever follows', async ()
   const other = await openTab(server, { person: jonas, instance: 1 });
   const moved = { center: { x: 30, y: 40 }, zoom: 2 };
 
-  engine.show({ view: moved });
+  engine.show({ view: moved, goal: moved });
   await pass();
 
   expect(other.session.state.people[0]?.presence.view).toEqual(moved);
+});
+
+it('ZUS-03 AK1: with the view gliding should show and remember only where it leads', async () => {
+  const { engine, saveView } = await openDesk();
+  const other = await openTab(server, { person: jonas, instance: 1 });
+  const goal = { center: { x: 30, y: 40 }, zoom: 2 };
+  engine.show({ view: { center: { x: 9, y: 9 }, zoom: 1 }, goal });
+  await pass(2000);
+  saveView.mockClear();
+
+  engine.show({ view: { center: { x: 20, y: 25 }, zoom: 1.5 }, goal });
+  await pass(2000);
+
+  expect(other.session.state.people[0]?.presence.view).toEqual(goal);
+  expect(saveView).not.toHaveBeenCalled();
 });
 
 it('NOT-06 AK1: with one preview ended should keep showing the other', async () => {
@@ -337,14 +354,17 @@ it('NOT-06 AK1: with one preview ended should keep showing the other', async () 
 it('with the view moved should remember it after a pause and when the board closes', async () => {
   const { desk, engine, saveView } = await openDesk();
   const moved = { center: { x: 1, y: 1 }, zoom: 1 };
-  engine.show({ view: { center: { x: 9, y: 9 }, zoom: 1 } });
+  engine.show({
+    view: { center: { x: 9, y: 9 }, zoom: 1 },
+    goal: { center: { x: 9, y: 9 }, zoom: 1 },
+  });
   saveView.mockClear();
-  engine.show({ view: moved });
+  engine.show({ view: moved, goal: moved });
   expect(saveView).not.toHaveBeenCalled();
   await pass(2000);
   expect(saveView).toHaveBeenCalledExactlyOnceWith(moved);
   const last = { center: { x: 2, y: 2 }, zoom: 1 };
-  engine.show({ view: last });
+  engine.show({ view: last, goal: last });
 
   desk.close();
 
@@ -360,4 +380,35 @@ it('ZUG-06 AK3: with someone else on the board should name them at their pointer
 
   const [people] = engine.setPeople.mock.lastCall ?? [];
   expect(people?.map(({ name }) => name)).toEqual(['Jonas, as shown']);
+});
+
+it('BRD-05: with a board just opened should give the canvas its objects only once', async () => {
+  const { engine: first } = await openDesk();
+  const note = create(first);
+  await pass();
+
+  const { engine, listener } = await openDesk();
+
+  expect(engine.setDocument).toHaveBeenCalledOnce();
+  expect(engine.invalidate).not.toHaveBeenCalled();
+  expect(listener.changed).toHaveBeenCalledExactlyOnceWith(new Set([note]));
+});
+
+it('BRD-05: with something inserted before the board is there should add it afterwards', async () => {
+  const object = newId();
+  let opening: (() => Desk) | undefined;
+
+  const { desk, engine, listener } = await openDesk({
+    open: (...given) => {
+      opening?.().perform([{ op: 'create', object, kind: 'note', props: noteProps() }], [object]);
+      return openTab(...given);
+    },
+    prepare: (_engine, current) => {
+      opening = current;
+    },
+  });
+
+  expect(desk.session?.view.get(object)).toBeDefined();
+  expect(engine.select).toHaveBeenLastCalledWith([object]);
+  expect(listener.committed).toHaveBeenCalledOnce();
 });

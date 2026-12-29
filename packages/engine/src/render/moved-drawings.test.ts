@@ -45,17 +45,21 @@ const turned = (['note', 'shape', 'text', 'image'] as const).map((kind, index) =
   ),
 );
 const wide = testObject('wide', 'stroke', { x: -2000, y: 2000, tool: 'marker', width: 24 });
-const free = testObject('free', 'connector', {
-  route: 'elbow',
-  start: { object: null, anchor: null, x: -300, y: 0 },
-  end: { object: 'shape', anchor: null, x: 0, y: 0 },
-});
+/** For the second one there are two ways of the same length. */
+const free = [1200, 0].map((y) =>
+  testObject(`free-${String(y)}`, 'connector', {
+    route: 'elbow',
+    start: { object: null, anchor: null, x: -300, y },
+    end: { object: 'shape', anchor: null, x: 0, y: 0 },
+  }),
+);
 const objects: readonly BoardObject[] = [
   ...some,
   ...connectors,
   ...others,
   ...turned,
-  ...[wide, free],
+  wide,
+  ...free,
 ];
 
 /** What would go to the graphics card for the whole board. Texts are bars at this size. */

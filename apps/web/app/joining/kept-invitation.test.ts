@@ -59,7 +59,7 @@ it('ZUG-03 AK1: with the person signed out should not keep the secret for the ne
   });
   keepInvitation('first');
 
-  forgetHabits();
+  forgetHabits('mira');
 
   expect(keptInvitation()).toBeNull();
 });

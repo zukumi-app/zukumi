@@ -3,6 +3,8 @@ import { test } from '../fixtures.ts';
 import { board } from '../mock-api.ts';
 import { openMySpace, shortcutOf, changeShortcut } from '../support/my-space.ts';
 
+test.use({ asksForCard: true });
+
 test('PER-05 AK1: with free keys pressed should show them for the command', async ({
   quietPage,
   api,

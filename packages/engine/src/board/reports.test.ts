@@ -15,8 +15,10 @@ const state: EngineState = {
   focus: null,
   gesture: 'none',
   view: { center: { x: 0, y: 0 }, zoom: 1 },
+  goal: { center: { x: 0, y: 0 }, zoom: 1 },
   contentDirection: null,
   graphics: 'ok',
+  webGpu: 'off',
 };
 
 function setUp() {

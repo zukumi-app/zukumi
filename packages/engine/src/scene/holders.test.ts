@@ -101,8 +101,8 @@ it('OBJ-10: with more cards than have room should grow, and shrink again', () =>
 
   for (const { id } of cards) remove(id);
 
-  expect(before).toBeGreaterThan(480);
-  expect(scene.get('kanban')?.rect.height).toBe(480);
+  expect(before).toBeGreaterThan(620);
+  expect(scene.get('kanban')?.rect.height).toBe(620);
 });
 
 it('OBJ-10: with a moved kanban should take its cards along', () => {
@@ -118,7 +118,7 @@ it('OBJ-10 AK1: with a point on the title of a column should mean this title', (
   const { scene } = sceneWith(kanban);
   const entry = scene.get('kanban');
 
-  const at = { x: 100 + width + 60, y: 50 + 70 };
+  const at = { x: 100 + width + 60, y: 50 + 90 };
   const field = entry === undefined ? undefined : scene.fieldAt(entry, at);
 
   expect(field).toBe(columnTitleField(done));

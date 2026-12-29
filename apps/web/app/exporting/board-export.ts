@@ -9,8 +9,9 @@ import type {
 import type { BoardObject, DocumentView, Id, Language } from '@zukumi/model';
 import type * as engineModule from '@zukumi/engine/export';
 import type { Format, Look } from './choices';
-import { embeddedFonts } from './embedded-fonts';
-import { pictureAddress } from './picture-address';
+import { runDrawingJob } from '../worker/run-drawing-job';
+import type { Wish } from './draw-job';
+import { fontFiles } from './font-files';
 
 type Engine = typeof engineModule;
 
@@ -41,7 +42,7 @@ export class BoardExport {
   readonly #engine: Engine;
   readonly #source: ExportSource;
   readonly #board: InstanceType<Engine['BoardDrawing']>;
-  readonly #tools: Omit<CanvasTools, 'images'>;
+  readonly #measure: Awaited<ReturnType<Engine['createTextTools']>>['measure'];
   readonly #probe: HTMLElement;
   readonly #images = new Map<Id, ImageBitmap | null>();
   /** Missing pictures whose loading has come to an end, so that asking again can help. */
@@ -59,7 +60,7 @@ export class BoardExport {
     this.#engine = engine;
     this.#source = source;
     this.#probe = probe;
-    this.#tools = { document, measure: text.measure };
+    this.#measure = text.measure;
     this.#board = new engine.BoardDrawing(source.view, {
       text,
       language: source.language,
@@ -180,8 +181,11 @@ export class BoardExport {
     return this.#engine.smallestPrintedText(sheets);
   }
 
-  drawSheet(sheet: Sheet, look: Look): Promise<Blob> {
-    return this.#engine.toSheetPicture(sheet, look, this.#canvasTools);
+  /** A picture for each sheet, in the same order. */
+  drawSheets(sheets: readonly Sheet[], look: Look): Promise<readonly Blob[]> {
+    const drawings = [...new Set(sheets.map(({ drawing }) => drawing))];
+    const placed = sheets.map((sheet) => ({ ...sheet, drawing: drawings.indexOf(sheet.drawing) }));
+    return this.#make(drawings, { format: 'sheets', options: look, sheets: placed });
   }
 
   async create(format: Format, drawings: readonly Drawing[], look: Look): Promise<Blob> {
@@ -196,15 +200,23 @@ export class BoardExport {
         return new Blob([this.#source.writeTable(objects)], { type: 'text/csv' });
       }
       case 'png':
-        return this.#engine.toPng(first, look, this.#canvasTools);
+        return this.#makeOne([first], { format: 'png', options: look });
       case 'svg':
-        return this.#createSvg(first, look);
+        return this.#makeOne([first], {
+          format: 'svg',
+          options: {
+            colors: look.scheme,
+            background: look.background,
+            notePaper: look.notePaper,
+            title: first.title ?? name,
+            language,
+          },
+        });
       case 'pdf':
-        return this.#engine.toPdf(
-          drawings,
-          { ...look, title: name, language },
-          this.#engine.createPictureTools(look, this.#canvasTools),
-        );
+        return this.#makeOne(drawings, {
+          format: 'pdf',
+          options: { ...look, title: name, language },
+        });
     }
   }
 
@@ -216,27 +228,48 @@ export class BoardExport {
   }
 
   get #canvasTools(): CanvasTools {
-    return { ...this.#tools, images: this.#images };
+    return { document, measure: this.#measure, images: this.#images };
   }
 
-  async #createSvg(drawing: Drawing, look: Look): Promise<Blob> {
-    const { name, language } = this.#source;
-    const withItalic = [...this.#engine.facesIn([drawing])].some((face) => face.endsWith('italic'));
-    const fonts = await embeddedFonts(document.styleSheets, withItalic);
-    const svg = this.#engine.toSvg(drawing.groups, {
-      view: drawing.view,
-      colors: look.scheme,
-      background: look.background,
-      notePaper: look.notePaper,
-      title: drawing.title ?? name,
-      language,
+  async #makeOne(drawings: readonly Drawing[], wish: Wish): Promise<Blob> {
+    const [file] = await this.#make(drawings, wish);
+    if (file === undefined) throw new Error('Nothing has come of the drawings.');
+    return file;
+  }
+
+  /** Goes on although the export is closed meanwhile, with pictures of its own. */
+  async #make(drawings: readonly Drawing[], wish: Wish): Promise<readonly Blob[]> {
+    const withItalic = [...this.#engine.facesIn(drawings)].some((face) => face.endsWith('italic'));
+    const fonts = await fontFiles(document.styleSheets, withItalic);
+    const images = await this.#copiedImages(drawings);
+    const content = {
+      wish,
+      drawings: drawings.map(({ title, view, reading, order }) => ({
+        title,
+        view,
+        reading,
+        order,
+      })),
+      facts: this.#engine.textFactsOf(this.#measure, drawings),
       fonts,
-      pictureOf: (media) => {
-        const image = this.#images.get(media) ?? null;
-        return image === null ? null : pictureAddress(image);
-      },
-    });
-    return new Blob([svg], { type: 'image/svg+xml' });
+      images,
+    };
+    const items = drawings.flatMap(({ groups }, drawing) =>
+      groups.map((group) => ({ drawing, group })),
+    );
+    const transfer = [...images.values()].filter((image) => image !== null);
+    return (await runDrawingJob('draw', { content, items }, { transfer })).items;
+  }
+
+  /** The preview still needs the others. */
+  async #copiedImages(drawings: readonly Drawing[]): Promise<Map<Id, ImageBitmap | null>> {
+    const copies = new Map<Id, ImageBitmap | null>();
+    // One after the other, so that the page can react to people in between.
+    for (const media of this.#engine.picturesIn(drawings)) {
+      const image = this.#images.get(media) ?? null;
+      copies.set(media, image === null ? null : await createImageBitmap(image));
+    }
+    return copies;
   }
 
   async #load(media: Id): Promise<void> {

@@ -1,3 +1,4 @@
+import { kinds } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { coveringPart, rowsFrom, startSize } from './picture-place';
 
@@ -32,3 +33,21 @@ it('OBJ-07 AK2: with other proportions should cut off the same on both sides', (
 
   expect(part).toEqual({ x: 0.25, y: 0, width: 0.5, height: 1 });
 });
+
+it.each([
+  [
+    { width: 1_200, height: 800 },
+    { width: 105.7, height: 105.7 },
+  ],
+  [
+    { width: 1_200, height: 800 },
+    { width: 164.1, height: 92.306 },
+  ],
+])(
+  'OBJ-07 AK2: with a picture of %o in a frame of %o should stay within the picture',
+  (...sizes) => {
+    const crop = coveringPart(...sizes);
+
+    expect(kinds.image.changeSchema.safeParse({ crop }).error).toBeUndefined();
+  },
+);

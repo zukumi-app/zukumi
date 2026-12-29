@@ -1,7 +1,9 @@
 import type { BoardSummary } from '@zukumi/model/service';
 
 /** From this number on, a place has too many boards to scan. */
-export const longList = 12;
+export const longList = 13;
+/** With more boards than this, small pictures make the way too long. */
+export const mostTiles = 50;
 /** Of a section that only leads to the most familiar boards. */
 const fewCount = 4;
 

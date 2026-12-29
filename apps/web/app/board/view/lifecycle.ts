@@ -1,11 +1,14 @@
 import { dismissNotices } from '~/notice/notices';
+import { keepPageSize } from '../page-size';
 import type { BoardCore } from './core';
 
 /** Begins and ends together with the page. */
 export function useBoardLifecycle(core: BoardCore): void {
   const { emit } = core;
+  let leavePageSize: (() => void) | null = null;
   onMounted(() => {
     if (core.elements.host.value === null) return;
+    leavePageSize = keepPageSize(core.elements.host.value);
     core.start.start(core.elements.host.value).catch((error: unknown) => {
       emit('failed', error);
     });
@@ -18,6 +21,7 @@ export function useBoardLifecycle(core: BoardCore): void {
     document.addEventListener('visibilitychange', core.connection.onVisibilityChange);
   });
   onBeforeUnmount(() => {
+    leavePageSize?.();
     globalThis.removeEventListener('keydown', core.keyPresses.onNextKey, { capture: true });
     globalThis.removeEventListener('keydown', core.keyPresses.onKeydown);
     globalThis.removeEventListener('keyup', core.presses.onKeyup);

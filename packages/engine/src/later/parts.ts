@@ -5,6 +5,7 @@ export { gridSession } from '../board/grid-session.ts';
 export { GuideLabels } from '../board/guide-labels.ts';
 export { Hits, viewOfHit } from '../board/hits.ts';
 export * as lineGrips from '../board/line-grips.ts';
+export { rearrange } from '../tools/rearrange.ts';
 export { compareSlots, kanbanLayoutOf, placesOfCards } from '../kinds/kanban.ts';
 export { figureItems } from '../kinds/person-figure.ts';
 export { assigneeBox, assigneeItems, assigneeRow } from '../kinds/shape-assignee.ts';

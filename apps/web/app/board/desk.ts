@@ -8,7 +8,7 @@ import {
   type Point,
   type Rect,
 } from '@zukumi/model';
-import type { BoardView, ThreadAnchor, VisitedView } from '@zukumi/model/service';
+import type { BoardView, Incognito, ThreadAnchor, VisitedView } from '@zukumi/model/service';
 import type { Engine, EngineState, Intent, OthersPointers } from '@zukumi/engine';
 import type { BoardSession } from '../connection/board-session';
 import type { Gesture, SessionEvents, SessionState } from '../connection/session-contract';
@@ -18,7 +18,7 @@ import { withNewRanks } from '../frames/frame-order';
 import { viewOfRect, visibleRect, type CanvasSize } from '../rounds/visible-rect';
 import { overlaps } from '../selection/bar-place';
 import { isSimilarCanvas, lyingIn } from './opening';
-import { showReadably } from './readable';
+import { showReadably, showUpToFullSize } from './readable';
 import { tellListener } from './tell-listener';
 
 type CommitIntent = Extract<Intent, { type: 'commit' }>;
@@ -116,7 +116,7 @@ export class Desk {
   #sessionState: SessionState | null = null;
   readonly #previews = new Map<PreviewSource, readonly BoardObject[]>();
   #pointers: PointerChoice = { showOwn: true, others: 'moving' };
-  #isQuiet = false;
+  #incognito: Pick<Incognito, 'unnamedBy'> | null = null;
   #hasView = false;
   #hasObstacles = false;
   /** The first view and how to fit it again, as long as bars may still cover a part of it. */
@@ -124,6 +124,8 @@ export class Desk {
   #hasUnsavedView = false;
   #viewTimer: ReturnType<typeof setTimeout> | undefined;
   #isStopped = false;
+  /** Commands of the page from before the board was there. */
+  readonly #early: (() => void)[] = [];
   /** The person has answered that everything selected shall go. */
   #isConfirmed = false;
 
@@ -147,9 +149,13 @@ export class Desk {
   async open(): Promise<void> {
     const { listener } = this.#options;
     const session = await this.#options.openSession({
-      loaded: (view) => {
+      loaded: (view, ids) => {
+        const isFirst = !this.#hasView;
         this.engine.setDocument(view);
         this.#showStart(view);
+        // The first time, all of it has just been taken in.
+        if (!isFirst) this.engine.invalidate(ids);
+        if (ids.size > 0) listener.changed(ids);
       },
       changed: (ids) => {
         this.engine.invalidate(ids);
@@ -179,9 +185,10 @@ export class Desk {
       return;
     }
     followSaving(session);
-    session.setQuiet(this.#isQuiet);
-    if (this.engineState !== null) session.showPresence({ view: this.engineState.view });
+    session.setIncognito(this.#incognito);
+    if (this.engineState !== null) session.showPresence({ view: this.engineState.goal });
     this.#saveVisit();
+    for (const carryOut of this.#early.splice(0)) carryOut();
   }
 
   close(): void {
@@ -201,7 +208,9 @@ export class Desk {
     const fitted = this.#fittedWithoutBars;
     this.#fittedWithoutBars = null;
     // Whoever has moved the view already keeps it.
-    if (fitted !== null && isSameView(fitted.view, this.engine.camera.view)) fitted.fit();
+    if (fitted !== null && isSameView(fitted.view, this.engine.camera.view)) {
+      this.engine.camera.atOnce(fitted.fit);
+    }
   }
 
   /** Leads to the object of a link, or says that it is gone. */
@@ -250,11 +259,18 @@ export class Desk {
     around: Required<Pick<Gesture, 'texts' | 'onlyIf' | 'contents'>>,
   ): void {
     if (operations.length === 0) return;
-    const view = this.#session?.view;
+    const session = this.#session;
+    if (session === null) {
+      this.#early.push(() => {
+        this.#carryOut(operations, select, around);
+      });
+      return;
+    }
+    const { view } = session;
     const selected = this.engineState?.selection ?? [];
-    this.#session?.perform({
+    session.perform({
       operations: withNewRanks(operations, () =>
-        view === undefined ? [] : [...view.ids()].flatMap((id) => view.get(id) ?? []),
+        [...view.ids()].flatMap((id) => view.get(id) ?? []),
       ),
       selectBefore: selected,
       selectAfter: select ?? selected,
@@ -292,9 +308,9 @@ export class Desk {
   }
 
   /** While nobody may learn who works where. */
-  setQuiet(isQuiet: boolean): void {
-    this.#isQuiet = isQuiet;
-    this.#session?.setQuiet(isQuiet);
+  setIncognito(mode: Pick<Incognito, 'unnamedBy'> | null): void {
+    this.#incognito = mode;
+    this.#session?.setIncognito(mode);
   }
 
   #commit({ operations, select, onlyIf, texts = [] }: CommitIntent): void {
@@ -359,9 +375,9 @@ export class Desk {
     if (before?.selection !== state.selection) {
       this.#session?.showPresence({ selection: [...state.selection] });
     }
-    if (before?.view !== state.view) this.#session?.showPresence({ view: state.view });
+    if (before?.goal !== state.goal) this.#session?.showPresence({ view: state.goal });
     if (before === null) this.#saveView();
-    else if (this.#hasView && before.view !== state.view) {
+    else if (this.#hasView && before.goal !== state.goal) {
       this.#saveViewSoon();
     }
     this.#options.listener.engineChanged(state);
@@ -389,6 +405,12 @@ export class Desk {
   #showStart(view: DocumentView): void {
     if (this.#hasView) return;
     this.#hasView = true;
+    this.engine.camera.atOnce(() => {
+      this.#lookAtStart(view);
+    });
+  }
+
+  #lookAtStart(view: DocumentView): void {
     const { linked, lastView } = this.#options;
     if (linked !== null && this.showLinked(linked, view)) return;
     if (lastView === null) {
@@ -418,19 +440,13 @@ export class Desk {
     }
     this.#fitStart(() => {
       if (objects.length === 0) this.engine.camera.jumpTo(viewOfRect(seen, canvas));
-      else this.#showAtMostFullSize(objects);
+      else showUpToFullSize(this.engine.camera, objects);
     });
   }
 
   #fitStart(fit: () => void): void {
     fit();
     if (!this.#hasObstacles) this.#fittedWithoutBars = { view: this.engine.camera.view, fit };
-  }
-
-  #showAtMostFullSize(objects: readonly Id[]): void {
-    this.engine.camera.show(objects);
-    const { center, zoom } = this.engine.camera.view;
-    if (zoom > 1) this.engine.camera.jumpTo({ center, zoom: 1 });
   }
 
   /** The overview wants to know about every visit at once, also if the person only looks. */
@@ -453,7 +469,7 @@ export class Desk {
   #saveView(): void {
     if (!this.#hasUnsavedView || this.engineState === null) return;
     this.#hasUnsavedView = false;
-    this.#options.saveView(this.engineState.view);
+    this.#options.saveView(this.engineState.goal);
   }
 }
 

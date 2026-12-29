@@ -1,6 +1,6 @@
 import { belongingsSchema, teamMembersSchema, teamsSchema } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { offerDeletion, orderDeletion } from './support/account-deletion.ts';
+import { orderDeletion } from './support/account-deletion.ts';
 import { accountOf } from './support/server.ts';
 import { mira, aylin, emil, ask, createTeam, putMember, prepare, reset } from './support/teams.ts';
 
@@ -28,7 +28,6 @@ it('VWC-03 AK2: with the only owner of a team should list it, but hand it over o
 });
 
 it('VWC-03 AK2: with the only owner of a team blocked should hand the team over before deleting', async () => {
-  offerDeletion(true);
   const team = await createTeam(aylin);
   await putMember(aylin, team, 'emil');
   const account = `/api/organization/accounts/${accountOf('aylin')}`;

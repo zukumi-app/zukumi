@@ -5,20 +5,30 @@ import { MockApi } from './mock-api.ts';
 import { isMeasuredByTool } from './real-server.ts';
 
 interface Fixtures {
+  /** Whether the test opens the settings for experts, which ask the browser for a graphics card. */
+  readonly asksForCard: boolean;
   /** Page that fails the test on errors, violations of the content policy and foreign requests. */
   readonly quietPage: Page;
   /** Invented answers in place of the server, for states that are hard to reach with a real one. */
   readonly api: MockApi;
 }
 
+/** Firefox itself says so when a file of the app asks for a graphics card that it does not offer. */
+const hasNoCard = (text: string): boolean =>
+  /^\[JavaScript Warning: "WebGPU is disabled\. Search for `WEBGPU` in `about:support` for details" \{file: "[^"]*\/_nuxt\/[^"]*" line: \d+\}\]$/.test(
+    text,
+  );
+
 export const test = base.extend<Fixtures>({
-  quietPage: async ({ page, browserName, baseURL }, use) => {
+  asksForCard: [false, { option: true }],
+  quietPage: async ({ page, browserName, baseURL, asksForCard }, use) => {
     const findings: string[] = [];
     page.on('console', (message) => {
       const text = message.text();
       // Tests answer with failures on purpose. Files of the app are checked below.
       if (text.startsWith('Failed to load resource')) return;
       if (browserName === 'firefox' && isMeasuredByTool(text)) return;
+      if (browserName === 'firefox' && asksForCard && hasNoCard(text)) return;
       if (['error', 'warning'].includes(message.type())) findings.push(text);
     });
     page.on('pageerror', (error) => findings.push(error.message));

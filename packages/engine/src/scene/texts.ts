@@ -176,11 +176,13 @@ export class SceneTexts {
   checkAt(entry: SceneObject, point: Point, smallest: number): CheckOfField | null {
     const { object, matrix, texts } = entry;
     const own = untransformed(matrix, point);
+    // A table keeps its grid for as long as its cells are measured in the same way.
+    const surroundings = this.#surroundingsOf(entry);
     for (const [field, { laidOut, object: drawn }] of texts) {
       const paragraphs = object.texts[field]?.content.content.length ?? 0;
       // What is seen no longer tells which item is which.
       if (drawn.texts[field]?.content.content.length !== paragraphs) continue;
-      const place = viewOf(object).textBox(object, field, entry.way, this.#surroundingsOf(entry));
+      const place = viewOf(object).textBox(object, field, entry.way, surroundings);
       const hit = checkIn(laidOut, place, own, smallest);
       if (hit !== null) return { ...hit, field, paragraphs };
     }

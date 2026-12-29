@@ -47,16 +47,25 @@ export function placedPath(
   scale: number,
   by: { readonly x: number; readonly y: number },
 ): PathCommand[] {
-  return path.map((command) => placedCommand(command, scale, by));
+  return mappedPath(
+    path,
+    (value) => value * scale + by.x,
+    (value) => value * scale + by.y,
+  );
 }
 
-function placedCommand(
-  command: PathCommand,
-  scale: number,
-  by: { readonly x: number; readonly y: number },
-): PathCommand {
-  const across = (value: number): number => value * scale + by.x;
-  const down = (value: number): number => value * scale + by.y;
+type Mapping = (value: number) => number;
+
+/** The path with every place of it changed, along x and along y. */
+export function mappedPath(
+  path: readonly PathCommand[],
+  across: Mapping,
+  down: Mapping,
+): PathCommand[] {
+  return path.map((command) => mappedCommand(command, across, down));
+}
+
+function mappedCommand(command: PathCommand, across: Mapping, down: Mapping): PathCommand {
   switch (command[0]) {
     case 'M':
     case 'L':

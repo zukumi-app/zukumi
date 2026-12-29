@@ -1,4 +1,4 @@
-import type { Mark, ParagraphAttrs } from '@zukumi/model';
+import type { Mark, ParagraphAttrs, TextDirection } from '@zukumi/model';
 import { describe, expect, it, vi } from 'vitest';
 import { graphemes } from './characters.ts';
 import { drawText } from './draw.ts';
@@ -19,6 +19,8 @@ const measure: TextMeasure = {
   baseline: () => 10.3,
   hasWholeBaselines: true,
   fontScale: 1,
+  letterScale: 1,
+  language: 'en',
 };
 
 /** Remembers what it was made of. */
@@ -37,7 +39,7 @@ interface Drawn {
 }
 
 interface Recorded {
-  readonly runs: (Drawn & { ink: unknown; font: string })[];
+  readonly runs: (Drawn & { ink: unknown; font: string; language: string })[];
   readonly lines: { x: number; y: number; width: number; height: number; ink: unknown }[];
   readonly paths: string[];
 }
@@ -72,6 +74,7 @@ function record(
     ...quietPencil,
     fillStyle: 'ink',
     font: '',
+    lang: '',
     stroke: (path?: Path2D) => {
       if (path instanceof OutlinedPath) recorded.paths.push(path.outline);
     },
@@ -80,7 +83,14 @@ function record(
     },
     fillText(run: string, x: number, y: number) {
       if (run === '') return;
-      recorded.runs.push({ text: run, x, y, ink: this.fillStyle, font: this.font });
+      recorded.runs.push({
+        text: run,
+        x,
+        y,
+        ink: this.fillStyle,
+        font: this.font,
+        language: this.lang,
+      });
     },
   };
   const box = { width, height: null, align: 'start' as const, attempts: fixedSize(10) };
@@ -126,6 +136,20 @@ describe('drawing text', () => {
     ]);
   });
 
+  it('with a Japanese board should draw Japanese characters, not Chinese ones', () => {
+    const textMeasure = { ...measure, language: 'ja' };
+
+    const { runs } = record([plainParagraph('直角')], 100, { textMeasure });
+
+    expect(runs.map(({ language }) => language)).toEqual(['ja']);
+  });
+
+  it('with letters the board font does not have should take the font of the system', () => {
+    const { runs } = record([plainParagraph('Клей')], 100);
+
+    expect(runs[0]?.font).toMatch(/ Figtree, system-ui, sans-serif$/);
+  });
+
   it('with Arabic text should draw the whole line from the right', () => {
     const runs = drawnRuns('مرحبا 🎉', 100);
 
@@ -133,11 +157,43 @@ describe('drawing text', () => {
   });
 });
 
-function styled(parts: readonly [string, ...Mark[]][], attrs?: ParagraphAttrs): StyledParagraph[] {
+describe('drawing on a screen with more pixels', () => {
+  it.each([
+    { letterScale: 1, size: '10px' },
+    { letterScale: 2, size: '20px' },
+  ])(
+    'OBJ-01 AK1: with letters at $letterScale and emoji at twice their size should draw each at its own',
+    ({ letterScale, size }) => {
+      const textMeasure = { ...measure, fontScale: 2, letterScale };
+
+      const { runs } = record([plainParagraph('Клей ★ 🎉')], 200, { textMeasure });
+
+      expect(runs.map(({ text, font }) => [text, font.split(' ')[1]])).toEqual([
+        ['Клей ', size],
+        ['★', size],
+        [' ', size],
+        ['🎉', '20px'],
+      ]);
+    },
+  );
+});
+
+function styled(
+  parts: readonly [string, ...Mark[]][],
+  attrs?: ParagraphAttrs,
+  direction?: TextDirection,
+): StyledParagraph[] {
   const content = parts.map(([text, ...marks]) => ({ type: 'text' as const, text, marks }));
   return styledParagraphs({
     type: 'doc',
-    content: [{ type: 'paragraph', content, ...(attrs !== undefined && { attrs }) }],
+    content: [
+      {
+        type: 'paragraph',
+        content,
+        ...(attrs !== undefined && { attrs }),
+        ...(direction !== undefined && { direction }),
+      },
+    ],
   });
 }
 
@@ -242,5 +298,26 @@ describe('drawing lists', () => {
     const recorded = record(styled([['Holz']], { list: 'check', level: 0, checked }), 200);
 
     expect(recorded.paths).toHaveLength(paths);
+  });
+});
+
+describe('drawing a chosen direction', () => {
+  it('with English in a line set to run from the right should keep its words in their order', () => {
+    const { runs } = record(
+      styled([['Glue '], ['the', { type: 'bold' }], [' chair 🎉 today']], undefined, 'rtl'),
+      200,
+    );
+
+    expect(runs.map(({ text, x }) => [text, x])).toEqual([
+      [' chair 🎉 today', 200],
+      ['the', 130],
+      ['Glue ', 115],
+    ]);
+  });
+
+  it('with an item set to run from the right should have its sign there', () => {
+    const [run] = record(styled([['Glue']], { list: 'bullet', level: 0 }, 'rtl'), 200).runs;
+
+    expect(run?.x).toBeGreaterThan(180);
   });
 });

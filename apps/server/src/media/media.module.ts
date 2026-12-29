@@ -8,12 +8,15 @@ import { DirectoryStore } from './media-store.ts';
 import { MediaController } from './media.controller.ts';
 import { Media, mediaNeeds } from './media.ts';
 import { ProcessCleaner } from './process-cleaner.ts';
+import { SocketCleaner } from './socket-cleaner.ts';
 import { StorageUsage } from './storage-usage.ts';
 
 @Module({})
 export class MediaModule {
   /** Fails at the start if the directory cannot be used, and not with the first picture. */
-  static with(directory: string): DynamicModule {
+  static with(directory: string, pictureSocket?: string): DynamicModule {
+    const cleaner =
+      pictureSocket === undefined ? new ProcessCleaner() : new SocketCleaner(pictureSocket);
     return {
       module: MediaModule,
       // Only the application knows the directory, so other modules cannot import it by themselves.
@@ -24,7 +27,7 @@ export class MediaModule {
         mediaNeeds,
         Media,
         StorageUsage,
-        valueFor(IMAGE_CLEANER, new ProcessCleaner()),
+        valueFor(IMAGE_CLEANER, cleaner),
         madeFor(MEDIA_STORE, async () => {
           const store = new DirectoryStore(directory);
           await store.check();

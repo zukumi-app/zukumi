@@ -19,6 +19,7 @@ export interface BallotOptions {
 }
 
 export interface Ballot {
+  /** Also what has left the frame of the vote, as long as the person has votes there. */
   canGetVotes: (id: Id) => boolean;
   /** What the person cannot do with the votes for an object, by default the one with the buttons. */
   refusals: (object?: Id | null) => Refusals;
@@ -39,15 +40,19 @@ export interface Ballot {
 export function useBallot(options: BallotOptions): Ballot {
   const { voting, get } = options;
   const { own, vote } = voting;
+  const canGetMore = (id: Id): boolean => isVotable({ get }, id, vote.value?.frame ?? null);
   const canGetVotes = (id: Id): boolean =>
-    own.value !== null && isVotable({ get }, id, vote.value?.frame ?? null);
+    own.value !== null && get(id) !== undefined && (canGetMore(id) || votesFor(own.value, id) > 0);
   const { target, bounds } = useTarget(options, canGetVotes);
-  const refusals: Ballot['refusals'] = (object = target.value) =>
-    own.value === null || vote.value === null || object === null
-      ? { give: null, take: null }
-      : refusalsFor(own.value, object, vote.value);
+  const refusals: Ballot['refusals'] = (object = target.value) => {
+    if (own.value === null || vote.value === null || object === null) {
+      return { give: null, take: null };
+    }
+    const usual = refusalsFor(own.value, object, vote.value);
+    return canGetMore(object) ? usual : { ...usual, give: 'object_full' };
+  };
   const { badges, counts, describe } = useBadges(options);
-  const giveTo = useGiving(voting);
+  const giveTo = useGiving(voting, canGetMore);
 
   const give: Ballot['give'] = async (change, object = target.value) => {
     if (object !== null && canGetVotes(object)) await giveTo(object, change);
@@ -126,11 +131,10 @@ function useBadges({
 }
 
 /** Gives a vote or takes one back, and says what has come of it. */
-function useGiving({
-  own,
-  vote,
-  give,
-}: BallotOptions['voting']): (object: Id, change: 1 | -1) => Promise<void> {
+function useGiving(
+  { own, vote, give }: BallotOptions['voting'],
+  canGetMore: (object: Id) => boolean,
+): (object: Id, change: 1 | -1) => Promise<void> {
   const text = useText();
   const explain = useWorkshopProblemText();
 
@@ -162,7 +166,8 @@ function useGiving({
   return async (object, change) => {
     const asked = vote.value?.id;
     try {
-      tell(await give(object, change), change, asked);
+      const isRefused = change === 1 && !canGetMore(object);
+      tell(isRefused ? 'object_full' : await give(object, change), change, asked);
     } catch (error) {
       tellFailure(error, change);
     }

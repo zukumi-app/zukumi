@@ -175,7 +175,7 @@ it('NOT-03 AK1, ZFL-06: with a note should show handles at its corners and one t
 });
 
 it('OBJ-14 AK4: with a shape should show eight handles, as long as its sides are long enough', () => {
-  const counts = [1, 0.3].map(
+  const counts = [1, 0.2].map(
     (zoom) => gripsOf(entry('c'), { zoom, sizeOf }).filter(({ grip }) => grip !== 'turn').length,
   );
 
@@ -192,7 +192,7 @@ it('ZFL-06: with a turned object should turn its frame around the same middle', 
   const [mark] = marksWith({ selection: [entry('d')] });
 
   // Half of the line around the shape lies outside of it.
-  expect(mark).toMatchObject({ rect: { x: 898, y: -2, width: 184, height: 124 } });
+  expect(mark).toMatchObject({ rect: { x: 898, y: -2, width: 244, height: 164 } });
   expect(mark?.type === 'frame' && mark.turn).toBeCloseTo(Math.PI / 2, 9);
 });
 

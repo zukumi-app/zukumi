@@ -2,7 +2,7 @@ import { idSchema, PROTOCOL_VERSION, type Id } from '@zukumi/model';
 import { WebSocket, type RawData } from 'ws';
 import { z } from 'zod';
 import type { Client } from '../../test/support/client.ts';
-import type { Heard } from './traces.ts';
+import { type Heard, withoutOwnId } from './traces.ts';
 
 interface Request {
   /** Bytes are sent as they are, everything else as JSON. */
@@ -16,7 +16,10 @@ const ignoredHeaders = new Set(['date', 'x-request-id', 'set-cookie', 'keep-aliv
 const patienceMs = 10_000;
 /** Only what an observer has to know to wait for the right message. */
 const messageSchema = z.object({ type: z.string() });
-const workshopSchema = z.object({ state: z.object({ version: z.number() }).optional() });
+const workshopSchema = z.object({
+  state: z.object({ version: z.number(), incognito: z.unknown() }).optional(),
+});
+const threadsSchema = z.object({ threads: z.array(z.object({ version: z.number() })) });
 const progressSchema = z.object({ round: idSchema.nullish() });
 
 /** Somebody who reads along. Keeps everything as it came, because checking could drop the leak. */
@@ -27,6 +30,10 @@ export class Observer {
   private lasting = 0;
   /** Of the workshop, by connection. */
   private readonly versions = new Map<WebSocket, number>();
+  /** Whether the last news of the workshop said that Incognito is on, by connection. */
+  private readonly incognito = new Map<WebSocket, boolean>();
+  /** Of the comments, by connection. */
+  private readonly talks = new Map<WebSocket, number>();
   /** The round each connection has last heard a report about. */
   private readonly rounds = new Map<WebSocket, Id>();
 
@@ -59,19 +66,23 @@ export class Observer {
     if (response.status === 429) throw new Error(`${this.name} has asked too often`);
     const kept = [...response.headers].filter(([name]) => !ignoredHeaders.has(name));
     const text = await response.text();
+    const told = withoutOwnId(text, response.headers.get('x-request-id'));
     this.heard.push({
       at: Date.now(),
       channel,
-      text: `${String(response.status)} ${JSON.stringify(kept)} ${text}`,
+      text: `${String(response.status)} ${JSON.stringify(kept)} ${told}`,
     });
     const isJson = response.headers.get('content-type')?.includes('json') === true;
     return isJson ? JSON.parse(text) : undefined;
   }
 
-  /** Opens a connection that listens until the end. Resolves once the server has answered. */
+  /**
+   * Opens a connection that listens until the end. Resolves once the server has answered. The number of
+   * own notifications follows a little later, and an earlier end would cut it off by chance.
+   */
   async connect(
     stand: { epoch: Id; seq: number },
-    until: readonly string[] = ['catch_up', 'reload'],
+    until: readonly string[] = ['notified', 'reload'],
   ): Promise<WebSocket> {
     const { url, cookie } = this.client;
     const address = `${url.replace(/^http/, 'ws')}/api/boards/${this.board}/live`;
@@ -102,7 +113,14 @@ export class Observer {
   private remember(socket: WebSocket, type: string, message: unknown): void {
     if (type === 'workshop') {
       const { state } = workshopSchema.parse(message);
-      if (state !== undefined) this.versions.set(socket, state.version);
+      if (state !== undefined) {
+        this.versions.set(socket, state.version);
+        this.incognito.set(socket, state.incognito !== null);
+      }
+    }
+    if (type === 'threads') {
+      const versions = threadsSchema.parse(message).threads.map(({ version }) => version);
+      this.talks.set(socket, Math.max(this.talks.get(socket) ?? 0, ...versions));
     }
     if (type === 'round_progress') {
       const { round = null } = progressSchema.parse(message);
@@ -137,6 +155,20 @@ export class Observer {
     return this.sockets
       .slice(0, this.lasting)
       .every((socket) => (this.versions.get(socket) ?? -1) >= version);
+  }
+
+  /** Whether every connection that stays has heard that Incognito has ended. */
+  knowsTheEnd(): boolean {
+    return this.sockets
+      .slice(0, this.lasting)
+      .every((socket) => this.incognito.get(socket) === false);
+  }
+
+  /** Whether every connection that stays has heard of this version of the comments. */
+  knowsTalk(version: number): boolean {
+    return this.sockets
+      .slice(0, this.lasting)
+      .every((socket) => (this.talks.get(socket) ?? 0) >= version);
   }
 
   /** Whether every connection that stays has heard a report about this round. */

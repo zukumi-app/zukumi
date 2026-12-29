@@ -4,6 +4,7 @@ import { announce } from '~/announce/announcer';
 import type { WorkshopMessage } from '~/connection/session-contract';
 import { isLinkGuest } from '~/joining/link-guest';
 import { showNotice } from '~/notice/notices';
+import { ownHabits } from '~/session/habits';
 import { useWorkshopProblemText } from '~/workshop/use-attempt';
 import type { Workshop } from '~/workshop/use-workshop';
 import { hasSeenResult, rememberSeenResult } from './seen-result';
@@ -67,13 +68,13 @@ function useShownVote(
       const endedAt = Date.parse(vote.value.endsAt ?? '');
       const isFresh = clock.at(Date.now()) - endedAt < resultTime;
       const isPutAway =
-        hiddenResult.value === vote.value.id || hasSeenResult(localStorage, vote.value.id);
+        hiddenResult.value === vote.value.id || hasSeenResult(ownHabits, vote.value.id);
       return isFresh && !isPutAway ? vote.value : null;
     }),
     hideResult: () => {
       if (vote.value === null) return;
       hiddenResult.value = vote.value.id;
-      rememberSeenResult(localStorage, vote.value.id);
+      rememberSeenResult(ownHabits, vote.value.id);
     },
   };
 }

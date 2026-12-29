@@ -1,5 +1,5 @@
 import { tokens } from '@zukumi/design';
-import type { Id, Language, Rect } from '@zukumi/model';
+import type { Language, Rect } from '@zukumi/model';
 import type { Theme } from '../contract.ts';
 import type {
   ColorName,
@@ -14,7 +14,7 @@ import { createPalette, parseColor } from '../render/palette.ts';
 import { paperLook, sheetLook } from '../render/paper-look.ts';
 import { outlineOf } from '../strokes/outline.ts';
 import { checkPaths, type ListMarker, type StyledRun } from '../text/index.ts';
-import { BOARD_FONT } from '../text/measure.ts';
+import { BOARD_FONT, fontStack } from '../text/measure.ts';
 import { Grounds } from './grounds.ts';
 import { baselineIn, dashesOf, type Look } from './look.ts';
 import { raisedSheet } from './raised-sheet.ts';
@@ -30,6 +30,9 @@ import {
 } from './svg-element.ts';
 import { isMarkerLine, markerElements } from './svg-markers.ts';
 
+/** The part of a stored picture that an object shows. */
+export type PicturePart = Pick<Extract<DrawItem, { type: 'image' }>, 'media' | 'crop'>;
+
 export interface SvgOptions {
   /** The part of the board to show. */
   readonly view: Rect;
@@ -39,8 +42,8 @@ export interface SvgOptions {
   /** Read out in place of the picture. Without a title assistive technology skips it. */
   readonly title: string | null;
   readonly language: Language;
-  /** Address of a stored picture, null if it cannot be shown. */
-  pictureOf: (media: Id) => string | null;
+  /** Address of the visible part of a picture and nothing else, null if it cannot be shown. */
+  pictureOf: (picture: PicturePart) => string | null;
   /** Whether the lower corners of notes stand off the board. Flat if not given. */
   readonly notePaper?: Look['notePaper'];
   /** Style sheet with the board font, for a file that has to bring it along. */
@@ -63,7 +66,7 @@ export function toSvg(list: readonly DrawGroup[], options: SvgOptions): string {
   const looks: Looks = {
     paint,
     colors: options.colors,
-    pictureOf: (media) => options.pictureOf(media),
+    pictureOf: (picture) => options.pictureOf(picture),
     isRaised: options.notePaper === 'raised',
     // Within a page the element around the picture decides what happens on a click.
     hasLinks: options.colors !== 'css_variables',
@@ -78,7 +81,7 @@ export function toSvg(list: readonly DrawGroup[], options: SvgOptions): string {
       height: view.height,
       lang: language,
       'xml:space': 'preserve',
-      'font-family': `${BOARD_FONT.fontFamily}, sans-serif`,
+      'font-family': fontStack(BOARD_FONT.fontFamily),
       'font-weight': BOARD_FONT.fontWeight,
       ...isDecorative,
     },
@@ -189,20 +192,11 @@ function ribbonElements({ points, color, isMarker }: RibbonItem, paint: Paint): 
   return ['zk-marker', 'zk-marker-shine'].map((name) => element('path', { ...shape, class: name }));
 }
 
-/** The inner document cuts off what cropping has hidden. */
-function imageElement(
-  { media, crop, width, height }: ImageItem,
-  { paint, pictureOf }: Looks,
-): string {
-  const href = pictureOf(media);
+function imageElement(item: ImageItem, { paint, pictureOf }: Looks): string {
+  const { width, height } = item;
+  const href = pictureOf(item);
   if (href === null) return element('rect', { width, height, ...paint('fill', 'line') });
-  const whole = { width: width / crop.width, height: height / crop.height };
-  const view = [crop.x * whole.width, crop.y * whole.height, width, height];
-  return element(
-    'svg',
-    { width, height, viewBox: view.map(rounded).join(' '), preserveAspectRatio: 'none' },
-    [element('image', { href, ...whole, preserveAspectRatio: 'none' })],
-  );
+  return element('image', { href, width, height, preserveAspectRatio: 'none' });
 }
 
 function emojiElement({ emoji, size }: EmojiItem): string {

@@ -38,6 +38,8 @@ export type Pencil = Pick<
 > & {
   readonly getTransform: () => Pick<DOMMatrix, 'a' | 'e' | 'f'>;
   readonly measureText: (text: string) => GlyphBounds;
+  /** Missing in the types and in older browsers. */
+  lang?: string;
 };
 
 type GlyphBounds = Pick<
@@ -56,7 +58,10 @@ export interface FlatCanvas {
   readonly getContext: (kind: '2d', settings?: CanvasRenderingContext2DSettings) => Pencil | null;
 }
 
+/** A canvas of a page or of a worker. */
+export type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
+
 /** Whatever creates canvases, usually the document. */
-export interface CanvasMaker {
-  readonly createElement: (name: 'canvas') => HTMLCanvasElement;
+export interface CanvasMaker<Canvas extends AnyCanvas = HTMLCanvasElement> {
+  readonly createElement: (name: 'canvas') => Canvas;
 }

@@ -12,9 +12,10 @@ import { touches } from '../connectors/route.ts';
 import { contains, encloses, intersects } from '../geometry.ts';
 import { canConnect } from '../kinds/connecting.ts';
 import { holdsAnything } from '../kinds/holding.ts';
-import { reshapingOf } from '../kinds/reshaping.ts';
-import { later } from '../later/index.ts';
+import { cornerLimitsOf, reshapingOf } from '../kinds/reshaping.ts';
+import { areLaterPartsHere, later } from '../later/index.ts';
 import { SMALLEST_READABLE } from '../render/text-atlas.ts';
+import { isFreeBeside } from '../scene/free-beside.ts';
 import type { SceneObject } from '../scene/scene-object.ts';
 import {
   type Device,
@@ -31,7 +32,7 @@ import type { Acting } from './acting.ts';
 import { unitOf } from './grouping.ts';
 import { isLined } from './lined.ts';
 import { type ConnectionPoint, connectionPointsOf } from './linking.ts';
-import { gripsOf, type PlacedGrip, sharedGripsOf } from './marks.ts';
+import { CONNECTION_POINT_SIZE, gripsOf, type PlacedGrip, sharedGripsOf } from './marks.ts';
 import type { Plans } from './plans.ts';
 
 const HANDLE_REACH = handleTolerance.mouse;
@@ -84,6 +85,7 @@ export class Pointing {
     const isFree = at !== null && device !== 'touch' && !gestures.isActive;
     const place = isFree ? viewport.camera.toBoard(at) : null;
     acting.hovered = place === null ? null : (scene.objectAt(place, 0)?.object.id ?? null);
+    this.#noticeTable(isFree ? at : null);
     const approached = place === null ? null : this.#connectableNear(place);
     if (approached !== acting.approached) acting.approachedAt = time;
     acting.approached = approached;
@@ -91,11 +93,17 @@ export class Pointing {
     acting.board.changed();
   }
 
+  #noticeTable(at: Point | null): void {
+    const table = at === null ? null : this.#tableBelow(at, HANDLE_REACH);
+    this.#acting.tableBelow = table?.object.id ?? null;
+  }
+
   showCursor(): void {
     const { gestures, root, hand } = this.#acting;
     const { name } = gestures;
     // During these the cursor stays what it was when the gesture began.
     if (name === 'scale' || name === 'turn') return;
+    this.#acting.lineBelow = null;
     if (name === 'move') {
       root.style.cursor = hand.held?.copies === true ? 'copy' : 'default';
       return;
@@ -121,11 +129,18 @@ export class Pointing {
 
   #cursorAt(point: Point): string {
     const found = this.#gripAt(point, HANDLE_REACH);
-    if (found !== null) return cursorFor(found.grip, this.#acting.scene.get(found.object ?? ''));
+    if (found !== null) return this.#cursorOver(found);
     if (this.#connectionPointAt(point, HANDLE_REACH) !== null) return 'crosshair';
     if (this.#checkAt(point) !== null) return 'pointer';
     if (this.assigneeBelow !== null) return this.#asksAssignee ? 'pointer' : 'grab';
     return this.#captionAt(point) === null ? 'default' : 'grab';
+  }
+
+  /** Where a line of a table would be dragged, that line shows it as well. */
+  #cursorOver({ object, grip }: FoundGrip): string {
+    const entry = this.#acting.scene.get(object ?? '');
+    if (object !== null && isLineGrip(grip)) this.#acting.lineBelow = { object, grip };
+    return cursorFor(grip, entry);
   }
 
   /** Everybody sees a connector, and with it what only this person may see at its end. */
@@ -145,8 +160,22 @@ export class Pointing {
     return near?.object.id ?? null;
   }
 
-  /** Beside the selected object, and the one the pointer comes close to. */
+  /** All that take a press. */
   get connectionPoints(): readonly ConnectionPoint[] {
+    return this.#allConnectionPoints.filter((point) => this.#isReachable(point));
+  }
+
+  /** Whoever selects means what lies at the place of a point, not the point. */
+  #isReachable({ object, at }: ConnectionPoint, pressed: Point = at): boolean {
+    const { tool, scene, viewport } = this.#acting;
+    const entry = scene.get(object);
+    if (tool !== 'select' || entry === undefined) return true;
+    const reach = CONNECTION_POINT_SIZE / 2 / viewport.camera.view.zoom;
+    return isFreeBeside(scene, entry, at, reach) && isFreeBeside(scene, entry, pressed, 0);
+  }
+
+  /** Beside the selected object, and the one the pointer comes close to. */
+  get #allConnectionPoints(): readonly ConnectionPoint[] {
     if (!this.#showsConnectionPoints) return [];
     const { tool, onlySelected, approached, open, viewport } = this.#acting;
     const shown = new Set([tool === 'select' ? onlySelected : null, approached]);
@@ -165,11 +194,12 @@ export class Pointing {
 
   #connectionPointAt(point: Point, tolerance: number): { object: Id; side: Side } | null {
     const { camera } = this.#acting.viewport;
-    const found = this.connectionPoints.find(({ at }) => {
+    const found = this.#allConnectionPoints.find(({ at }) => {
       const place = camera.toScreen(at);
       return Math.hypot(place.x - point.x, place.y - point.y) <= tolerance;
     });
-    return found === undefined ? null : { object: found.object, side: found.side };
+    if (found === undefined || !this.#isReachable(found, camera.toBoard(point))) return null;
+    return { object: found.object, side: found.side };
   }
 
   /** Whoever has chosen the object or the tool for connectors expects the points. */
@@ -232,7 +262,9 @@ export class Pointing {
     const allowed = others.filter(
       (height) => height >= limits.least.height && height <= limits.most.height,
     );
-    return { box: entry.box, limits, heights: [...heights, ...allowed] };
+    const { object, box } = entry;
+    const cornerLimits = cornerLimitsOf(object, box);
+    return { box, limits, cornerLimits, heights: [...heights, ...allowed] };
   }
 
   #isCovered(point: Point): boolean {
@@ -303,17 +335,48 @@ export class Pointing {
   #gripAt(point: Point, tolerance: number): FoundGrip | null {
     const { viewport, resizable, scene } = this.#acting;
     const { camera } = viewport;
-    const found = this.#grips.find(({ at }) => {
-      const place = camera.toScreen(at);
-      return Math.max(Math.abs(place.x - point.x), Math.abs(place.y - point.y)) <= tolerance;
-    });
-    if (found !== undefined) return { object: resizable?.object.id ?? null, grip: found.grip };
-    if (resizable === null || !isLined(resizable.object)) return null;
-    const { object, box } = resizable;
-    const reach = { reach: tolerance, zoom: camera.view.zoom, box };
-    const sizeOf = scene.sizesOf(resizable);
-    const line = later().lineGrips.lineEndAt(object, camera.toBoard(point), reach, sizeOf);
-    return line === null ? null : { object: object.id, grip: line };
+    const nearest = (grips: readonly PlacedGrip[]): PlacedGrip | null =>
+      nearestTo(point, grips, { tolerance, onScreen: (at) => camera.toScreen(at) });
+    const found = nearest(this.#grips);
+    if (found !== null) return { object: resizable?.object.id ?? null, grip: found.grip };
+    const line = this.#lineAt(resizable, point, tolerance);
+    const table = line === null ? this.#tableBelow(point, tolerance) : null;
+    if (table === null || !isLined(table.object) || !areLaterPartsHere()) return line;
+    const { gripsOfLines } = later().lineGrips;
+    const grips = gripsOfLines(table.object, camera.view.zoom, scene.sizesOf(table));
+    const taken = nearest(grips);
+    if (taken !== null) return { object: table.object.id, grip: taken.grip };
+    return this.#lineAt(table, point, tolerance);
+  }
+
+  #lineAt(entry: SceneObject | null, point: Point, tolerance: number): FoundGrip | null {
+    if (entry === null || !isLined(entry.object) || !areLaterPartsHere()) return null;
+    return later().lineGrips.lineGripAt(this.#acting, entry, point, tolerance);
+  }
+
+  /** Its rows and columns can be taken without selecting it first, except with a finger. */
+  #tableBelow(point: Point, tolerance: number): SceneObject | null {
+    const { tool, picks, multiSelect, selection, onlySelected, viewport } = this.#acting;
+    if (tool !== 'select' || picks || multiSelect || tolerance > HANDLE_REACH) return null;
+    const { camera } = viewport;
+    const entry = this.#tableNear(camera.toBoard(point), tolerance / camera.view.zoom);
+    if (entry === null) return null;
+    const { id } = entry.object;
+    // Several selected objects move together, wherever they are taken.
+    return selection.has(id) && onlySelected !== id ? null : entry;
+  }
+
+  /** Grips reach a little beyond the table. Whatever else lies there comes first. */
+  #tableNear(place: Point, reach: number): SceneObject | null {
+    const { isReadOnly, scene } = this.#acting;
+    if (isReadOnly) return null;
+    const top = scene.objectAt(place, 0) ?? null;
+    const isTable = ({ object }: SceneObject): boolean => object.kind === 'table';
+    const isFree = top === null || holdsAnything(top.object);
+    const near = isFree
+      ? scene.layers.findLast((entry) => isTable(entry) && contains(entry.rect, place, reach))
+      : top;
+    return near === undefined || !isTable(near) || scene.isFixed(near.object) ? null : near;
   }
 
   get #grips(): readonly PlacedGrip[] {
@@ -325,6 +388,14 @@ export class Pointing {
     return gripsOf(resizable, { zoom, sizeOf }, scene.bendPointOf(resizable.object));
   }
 
+  /** The pad under the pointer, if a drag would take a note off it. */
+  get padBelow(): Id | null {
+    const { hovered, tool, picks, selection, scene } = this.#acting;
+    if (hovered === null || tool !== 'select' || picks) return null;
+    const isMoved = selection.has(hovered) && scene.get(hovered)?.object.props.locked !== true;
+    return isMoved || this.noteFrom(hovered) === null ? null : hovered;
+  }
+
   /** The note a pad gives away, null if it gives none to this person right now. */
   noteFrom(id: Id): ObjectTemplate<'note'> | null {
     const { board, scene } = this.#acting;
@@ -334,6 +405,24 @@ export class Pointing {
     const { format, scale, color } = object.props;
     return { ...templates.note, props: { ...templates.note.props, format, scale, color, pad: id } };
   }
+}
+
+/** Grips of small objects reach into each other. */
+function nearestTo(
+  point: Point,
+  grips: readonly PlacedGrip[],
+  { tolerance, onScreen }: { readonly tolerance: number; readonly onScreen: (at: Point) => Point },
+): PlacedGrip | null {
+  let nearest: PlacedGrip | null = null;
+  let least = tolerance;
+  for (const grip of grips) {
+    const { x, y } = onScreen(grip.at);
+    const distance = Math.max(Math.abs(x - point.x), Math.abs(y - point.y));
+    if (distance > least || (distance === least && nearest !== null)) continue;
+    nearest = grip;
+    least = distance;
+  }
+  return nearest;
 }
 
 /** By a marquee. A frame or lanes count only as a whole, so that its content can be selected alone. */

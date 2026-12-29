@@ -32,6 +32,12 @@ export function isFixed({ source }: Pick<AccessEntry, 'source'>): boolean {
   return fixedSources.has(source);
 }
 
+/** What makes a difference for somebody. An entry never lowers what a link gives, except to nothing. */
+export function rightsToGive({ source, right }: Pick<AccessEntry, 'source' | 'right'>): Right[] {
+  const least = source === 'link' ? givenRights.indexOf(right) : 0;
+  return givenRights.filter((each, position) => each === 'none' || position >= least);
+}
+
 /** Everyone who could still get access. */
 export function withoutAccess(
   persons: readonly PersonRef[],

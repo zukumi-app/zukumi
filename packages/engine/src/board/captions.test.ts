@@ -130,8 +130,8 @@ it('OBJ-04 AK19: with a drag away from the line should keep the point', () => {
 
   drag(board, 600, [600, 360]);
 
-  // 40 from the line to the middle of the text, less half of its height of 21.
-  expect(placeAfter(board)).toEqual({ at: 0.25, offset: -29.5 });
+  // 40 from the line to the middle of the text, less half of its height of 34.
+  expect(placeAfter(board)).toEqual({ at: 0.25, offset: -23 });
 });
 
 it.each([

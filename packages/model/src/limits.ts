@@ -40,6 +40,8 @@ export const limits = {
   teamNameCharacters: 60,
   /** Side of the square logo of a team, three times as large as it is ever shown. */
   teamLogoEdge: 128,
+  /** Side of the square picture of a person. */
+  personPictureEdge: 128,
   projectNameCharacters: 60,
   teamsPerOrganization: 500,
   membersPerTeam: 500,
@@ -102,4 +104,6 @@ export const limits = {
   automaticVersionMs: 10 * minute,
   /** How long the server recognises a repeated transaction. */
   entryRetentionMs: 7 * day,
+  /** How long after the reveal something from a round is still taken as a part of it. */
+  lateFromRoundMs: day,
 } as const;

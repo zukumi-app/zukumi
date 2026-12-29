@@ -1,12 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { boardDocumentSchema, type BoardObject, type Id, type Presence } from '@zukumi/model';
-import { workshopStateSchema, type RoundSettings, type WorkshopState } from '@zukumi/model/service';
+import {
+  readingMs,
+  workshopStateSchema,
+  type RoundSettings,
+  type WorkshopState,
+} from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
+import { insertRound } from '../src/rounds/round-store.ts';
 import { newNote, transaction } from './support/changes.ts';
-import type { Answer, Client } from './support/client.ts';
+import type { Client } from './support/client.ts';
 import { LiveConnection } from './support/live.ts';
-import { startRound } from './support/rounds.ts';
+import { startRound, wholeView } from './support/rounds.ts';
 import { accountOf, startServer, type TestServer } from './support/server.ts';
 
 export const announcementMs = 5_000;
@@ -24,7 +30,7 @@ export let jonas: Client;
 export let emil: Client;
 let opened: LiveConnection[] = [];
 
-export async function signInAgain(): Promise<void> {
+async function signIn(): Promise<void> {
   [aylin, jonas, emil] = await Promise.all([
     first.signIn('aylin'),
     second.signIn('jonas'),
@@ -77,8 +83,42 @@ export async function showAnother(board: Id, settings: Partial<RoundSettings> = 
   return round;
 }
 
-export function turnOff(client: Client, board: Id, round: Id): Promise<Answer> {
-  return client.request('POST', `/api/boards/${board}/rounds/${round}/off`);
+/** As if the news of it got lost on the way to every instance. */
+export async function announceUnheard(board: Id): Promise<void> {
+  const { serverTime } = await stateFor(aylin, board);
+  await insertRound(first.database, board, {
+    settings: { ...wholeView, area: { type: 'board' } },
+    place: { rect: null, from: null },
+    now: new Date(serverTime),
+  });
+}
+
+/** Nobody would still be signed in if the clock went on that far. */
+export async function shiftReveal(round: Id, since: string): Promise<void> {
+  await sql`
+    update round set shown_at = shown_at - ${since}::interval where id = ${round}
+  `.execute(first.database);
+}
+
+/** Everybody has read what the last round has brought. */
+export function endIncognito(): void {
+  advance(readingMs);
+}
+
+/** Every instance notices by itself that the time is over, so the first movements may be too early. */
+export async function pointUntilSeen(
+  from: LiveConnection,
+  by: LiveConnection,
+  presence: Presence,
+): Promise<void> {
+  await vi.waitUntil(() => {
+    from.send({ type: 'presence', presence });
+    return by
+      .of('presence')
+      .some(({ changed }) =>
+        changed.some((person) => person.presence.pointer?.x === presence.pointer?.x),
+      );
+  }, patience);
 }
 
 /** Whoever comes later proves that everything sent before would have arrived. */
@@ -94,11 +134,15 @@ export async function untilSentBefore(
   );
 }
 
-export async function addOpenNote(connection: LiveConnection): Promise<Id> {
+/** With a round, as a browser does that has made the note during it and sends it later. */
+export async function addOpenNote(connection: LiveConnection, unnamedBy?: Id): Promise<Id> {
   const note = randomUUID();
-  connection.send({ type: 'transactions', transactions: [transaction(newNote(note))] });
-  const { results } = await connection.next('results');
-  if (results[0]?.status !== 'accepted') throw new Error('The note was refused');
+  const made = { ...transaction(newNote(note)), ...(unnamedBy !== undefined && { unnamedBy }) };
+  connection.send({ type: 'transactions', transactions: [made] });
+  const { results } = await connection.next('results', (message) =>
+    message.results.some((result) => result.transaction === made.id),
+  );
+  if (results.some(({ status }) => status !== 'accepted')) throw new Error('The note was refused');
   return note;
 }
 
@@ -112,10 +156,11 @@ export function prepareTests(): void {
   beforeAll(async () => {
     first = await startServer();
     second = await startServer({ databaseUrl: first.databaseUrl });
+    const now = Date.now();
+    for (const server of [first, second]) server.stopTime(now);
   });
 
-  // Sessions end earlier than a mode that nobody turns off.
-  beforeEach(signInAgain);
+  beforeEach(signIn);
 
   afterEach(async () => {
     for (const { socket } of opened) socket.terminate();

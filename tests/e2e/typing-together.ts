@@ -40,10 +40,26 @@ export async function typeOn(page: Page, { keys, pauses }: Typing): Promise<void
   }
 }
 
-/** Characters left when every key has worked exactly once. */
-export function lengthAfter(before: string, typings: readonly Typing[]): number {
-  const keys = typings.flatMap((typing) => typing.keys);
-  return before.length + keys.length - 2 * keys.filter((key) => key === backspace).length;
+const written: Readonly<Record<string, string>> = { Space: ' ', Enter: '\n' };
+
+/** What is left of the own characters, in their order, when every key has worked exactly once. */
+export function leftOf({ keys }: Typing): string[] {
+  const left: string[] = [];
+  for (const key of keys) {
+    if (key === backspace) left.pop();
+    else left.push(written[key] ?? key);
+  }
+  return left;
+}
+
+/** Nothing is missing, nothing is there twice, and the letters of each person are in their order. */
+export function expectAllOf(added: string, typings: readonly Typing[]): void {
+  const left = typings.map(leftOf);
+  expect(Array.from(added).sort()).toEqual(left.flat().sort());
+  for (const characters of left) {
+    const letters = characters.filter((each) => each.trim() !== '');
+    expect(Array.from(added).filter((each) => letters.includes(each))).toEqual(letters);
+  }
 }
 
 /** The lines of the only text on the board, as the server has saved them. */

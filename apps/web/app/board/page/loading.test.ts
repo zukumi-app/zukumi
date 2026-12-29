@@ -2,24 +2,30 @@ import type { BoardDetails } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { nextTick, shallowRef } from 'vue';
 import { ApiError } from '~/api/request';
-import { changeBoard, changeFavorite } from '~/api/routes';
+import { loadDocument } from '~/api/board-content';
+import { changeBoard, changeFavorite, findBoard } from '~/api/routes';
 import { showNotice } from '~/notice/notices';
 import { boardDetailsOf, signedIn, somebody } from '~/session/test-support';
-import { usePageFavorite, usePageSaving } from './loading';
+import { usePageFavorite, usePageLoading, usePageSaving } from './loading';
 
 vi.mock(import('~/session/session'), async () => {
   const { signedIn: currentMe } = await import('~/session/test-support');
   return { currentMe };
 });
 vi.mock('~/api/routes');
+vi.mock(import('~/api/board-content'));
 vi.mock('~/notice/notices');
 
 const board = shallowRef<BoardDetails | null>(null);
+let leave: () => void;
 const refresh = vi.fn<() => Promise<void>>();
 const base = { id: 'board', problemText: () => 'Not saved', text: (key: string) => key };
 
 beforeEach(() => {
   vi.stubGlobal('shallowRef', shallowRef);
+  vi.stubGlobal('onBeforeUnmount', (act: () => void) => {
+    leave = act;
+  });
   board.value = boardDetailsOf();
   signedIn.value = somebody('mira');
   refresh.mockResolvedValue();
@@ -115,4 +121,61 @@ it('with a favorite that could not be saved should show the board as before', as
 
   expect(withChoice(boardDetailsOf()).isFavorite).toBe(false);
   expect(showNotice).toHaveBeenCalledExactlyOnceWith({ text: 'Not saved' });
+});
+
+const openLoading = () =>
+  usePageLoading({
+    base,
+    opened: { board, closed: shallowRef(null), problem: shallowRef(null) },
+    isViewMissing: false,
+  });
+const content = { epoch: 'epoch', seq: 0, objects: [] };
+
+it('BRD-05: with the board still being looked up should already load what is on it, and only once', async () => {
+  const found = Promise.withResolvers<BoardDetails>();
+  vi.mocked(findBoard).mockReturnValue(found.promise);
+  vi.mocked(loadDocument).mockResolvedValue(content);
+  const { load, loadDocument: take } = openLoading();
+
+  const loading = load();
+  const before = vi.mocked(loadDocument).mock.calls.length;
+  found.resolve(boardDetailsOf());
+  await loading;
+
+  expect(before).toBe(1);
+  expect(await take()).toBe(content);
+  expect(loadDocument).toHaveBeenCalledOnce();
+});
+
+it('with the board needed again later should load the present contents', async () => {
+  vi.mocked(findBoard).mockResolvedValue(boardDetailsOf());
+  vi.mocked(loadDocument).mockResolvedValue(content);
+  const { load, loadDocument: take } = openLoading();
+  await load();
+  await take();
+
+  await take();
+
+  expect(loadDocument).toHaveBeenCalledTimes(2);
+});
+
+it('ZUG-10 AK5: with a reason needed first should load the contents only after it was given', async () => {
+  vi.mocked(findBoard).mockResolvedValue({ ...boardDetailsOf(), right: 'none', needsReason: true });
+  vi.mocked(loadDocument)
+    .mockRejectedValueOnce(new ApiError('reason_needed'))
+    .mockResolvedValueOnce(content);
+  const { load, loadDocument: take } = openLoading();
+  await load();
+
+  expect(await take()).toBe(content);
+});
+
+it('with the page left should stop loading', async () => {
+  vi.mocked(findBoard).mockResolvedValue(boardDetailsOf());
+  vi.mocked(loadDocument).mockResolvedValue(content);
+  await openLoading().load();
+
+  leave();
+
+  expect(vi.mocked(loadDocument).mock.calls[0]?.[1].aborted).toBe(true);
 });

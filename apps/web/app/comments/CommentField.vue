@@ -204,8 +204,15 @@ onMounted(() => {
         @pointerdown.prevent
         @click="choose(offer)"
       >
-        <PersonFigure :id="offer.person.id" :color="offer.person.color" class="h-7" />
-        <span class="min-w-0 flex-1 truncate">{{ offer.name }}</span>
+        <PersonFigure
+          :id="offer.person.id"
+          :color="offer.person.color"
+          :picture="offer.person.picture"
+          class="h-7"
+        />
+        <span class="min-w-0 flex-1 truncate"
+          ><bdi>{{ offer.name }}</bdi></span
+        >
         <span v-if="!offer.hasAccess" class="text-small">{{ text('comments.noAccess') }}</span>
       </li>
     </ul>

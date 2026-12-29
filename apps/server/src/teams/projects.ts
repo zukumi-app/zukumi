@@ -8,7 +8,7 @@ import { AuditLog } from '../audit/audit-log.ts';
 import type { Database, DatabaseTransaction } from '../database/database.ts';
 import { inNameOrder } from '../database/name-order.ts';
 import { ProblemException } from '../http/problem.ts';
-import { accountRef } from '../identity/people.ts';
+import { accountRef, shownPicture } from '../identity/people.ts';
 import type { Session } from '../identity/sessions.ts';
 import { DATABASE } from '../tokens.ts';
 import { TeamChange, type TeamAction } from './team-change.ts';
@@ -84,6 +84,7 @@ export class Projects {
         'account.id',
         'account.display_name as name',
         'account.color',
+        shownPicture('account.id').as('picture'),
         'entry.access_right as right',
       ])
       .where('entry.project_id', '=', project)

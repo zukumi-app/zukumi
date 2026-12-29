@@ -1,11 +1,12 @@
 import { expect } from '@playwright/test';
 import {
-  chooseWithin,
   centerOf,
+  chooseWithin,
   moveLikeAHand,
   objectOn,
   openBoardPage,
   settledCenterOf,
+  showUnitsAsPixels,
   writeNotes,
   writingField,
 } from '../board-page.ts';
@@ -134,6 +135,7 @@ test('ZFL-06 AK3: with numbers entered should change size and angle, each in one
   const mira = await signIn('mira');
   const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Numbers'));
   await writeNotes(page, 'One');
+  await showUnitsAsPixels(page);
   await placeEllipse(page, 300, 300, 'Exact');
   await bar(page).getByRole('button', { name: 'More', exact: true }).click();
   await chooseWithin(page, 'Arrange', 'Size and position …');

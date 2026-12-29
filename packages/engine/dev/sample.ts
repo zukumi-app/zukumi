@@ -5,7 +5,6 @@ import {
   kinds,
   orderBetween,
   paperColors,
-  shapeStartSize,
   type BoardObject,
   type ObjectKind,
 } from '@zukumi/model';
@@ -81,7 +80,6 @@ export function sampleBoard(count: number): BoardObject[] {
       const variant = pick(['rectangle', 'ellipse', 'diamond'] as const, index);
       const props = {
         ...place,
-        ...shapeStartSize(variant),
         variant,
         fill: pick(['none', ...paperColors] as const, index),
         stroke: pick(inkColors, index),

@@ -134,3 +134,19 @@ it('OBJ-08 AK1: with a row made higher should keep its place and the height of t
     usual,
   ]);
 });
+
+it.each([
+  ['compact', { width: 160 }, { height: 48 }],
+  ['regular', { width: 220 }, { height: 64 }],
+] as const)('OBJ-08: with a %s table should add lines that suit it', (density, column, row) => {
+  const { props } = table();
+  const before = boardObject('table', { ...props, density });
+
+  const [across, down] = [
+    insertLine(before, 'columns', null, id(9)),
+    insertLine(before, 'rows', null, id(9)),
+  ];
+
+  expect(across).toMatchObject({ props: { [`columns/${id(9)}`]: column } });
+  expect(down).toMatchObject({ props: { [`rows/${id(9)}`]: row } });
+});

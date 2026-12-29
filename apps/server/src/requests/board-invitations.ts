@@ -8,7 +8,7 @@ import { BoardAccess } from '../access/board-access.ts';
 import type { CurrentRight } from '../access/current-right.ts';
 import type { Database } from '../database/database.ts';
 import { ProblemException } from '../http/problem.ts';
-import { accountRef } from '../identity/people.ts';
+import { accountRef, shownPicture } from '../identity/people.ts';
 import { Notifications } from '../notifications/notifications.ts';
 import { InvitationLimit } from './invitation-limit.ts';
 import { Inject } from '../inject.ts';
@@ -74,10 +74,16 @@ function isBanned({ lasting, source }: CurrentRight): boolean {
 }
 
 async function findInvited(database: Database, board: Id, invitation: AccessInvitation) {
-  const account = await database
+  // An address can have been given to somebody else, while the account from before still has it.
+  const [account, another] = await database
     .selectFrom('account')
     .innerJoin('board', 'board.organization_id', 'account.organization_id')
-    .select(['account.id', 'account.display_name as name', 'account.color'])
+    .select([
+      'account.id',
+      'account.display_name as name',
+      'account.color',
+      shownPicture('account.id').as('picture'),
+    ])
     .where('board.id', '=', board)
     .where('account.blocked_at', 'is', null)
     .where((where) =>
@@ -85,7 +91,8 @@ async function findInvited(database: Database, board: Id, invitation: AccessInvi
         ? where('account.id', '=', invitation.person)
         : where(sql<string>`lower(account.email)`, '=', invitation.email.toLowerCase()),
     )
-    .executeTakeFirst();
-  if (account === undefined) throw new ProblemException('unknown_person');
+    .limit(2)
+    .execute();
+  if (account === undefined || another !== undefined) throw new ProblemException('unknown_person');
   return account;
 }

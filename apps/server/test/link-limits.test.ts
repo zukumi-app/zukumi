@@ -65,7 +65,7 @@ it('VWC-02 AK1: with a lower limit for links should lower those that are in use 
   expect(await rightOf(guest)).toBe('comment');
   expect(links).toMatchObject([{ right: 'comment' }]);
   expect(people).toMatchObject([{ right: 'comment' }]);
-  expect(limits).toEqual({ right: 'comment', days: 90 });
+  expect(limits).toEqual({ right: 'comment', days: 90, longestDays: 365 });
 });
 
 it('VWC-02 AK1: with the limit raised again should give the right of the link back', async () => {
@@ -106,6 +106,19 @@ it('VWC-02 AK1: with a shorter limit should keep longer links and tell how many 
   const { longerLinks } = await mira.get('/api/organization', organizationSchema);
   expect((await sharing()).links).toMatchObject([{ expiresAt: link.expiresAt, state: 'active' }]);
   expect(longerLinks).toBe(1);
+});
+
+it('VWC-02 AK1: with a shorter limit should give a replaced link no later end than a new one', async () => {
+  const { link } = await createLink(aylin, board, 'edit', inTime(60 * dayMs));
+  await decide({ longestLinkDays: 7 });
+
+  await aylin.request('POST', `/api/boards/${board}/links/${link.id}/replace`);
+
+  const replacement = (await sharing()).links.find(({ id }) => id !== link.id);
+  expect(Date.parse(replacement?.expiresAt ?? '')).toBeLessThanOrEqual(Date.now() + 14 * dayMs);
+  expect(Date.parse(replacement?.viewOnlyFrom ?? replacement?.expiresAt ?? '')).toBeLessThanOrEqual(
+    Date.now() + 7 * dayMs,
+  );
 });
 
 it('VWC-01 AK1: with links created, replaced and revoked should record each once and no secret', async () => {

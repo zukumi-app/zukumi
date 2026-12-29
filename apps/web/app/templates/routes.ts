@@ -1,12 +1,13 @@
-import type { Id, Language } from '@zukumi/model';
+import type { BoardObject, Id, Language } from '@zukumi/model';
 import {
   insertedTemplateSchema,
   ownTemplatePageSchema,
   ownTemplateSchema,
-  templateListSchema,
+  templateOffersSchema,
+  templatePreviewSchema,
   type InsertedTemplate,
   type OwnTemplate,
-  type Template,
+  type TemplateOffer,
   type TemplateSave,
 } from '@zukumi/model/service';
 import { command, request } from '../api/request';
@@ -14,9 +15,18 @@ import { collect } from '../api/routes';
 import { whenAllSaved } from '../connection/saved-objects';
 import type { OfferedTemplate } from './template-list';
 
-export async function loadTemplates(language: Language): Promise<Template[]> {
+export async function loadTemplates(language: Language): Promise<TemplateOffer[]> {
   const query = new URLSearchParams({ language }).toString();
-  return (await request(templateListSchema, `/api/templates?${query}`)).templates;
+  return (await request(templateOffersSchema, `/api/template-offers?${query}`)).templates;
+}
+
+/** Everything a built-in template puts on a board. */
+export async function loadTemplateObjects(
+  { key }: TemplateOffer,
+  language: Language,
+): Promise<BoardObject[]> {
+  const query = new URLSearchParams({ language }).toString();
+  return (await request(templatePreviewSchema, `/api/template-offers/${key}?${query}`)).objects;
 }
 
 /** Saved by the person, for one of their teams or for the organization. */

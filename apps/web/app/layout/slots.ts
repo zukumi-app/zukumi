@@ -25,7 +25,6 @@ export interface LayoutPlan {
   readonly isBaseApart: boolean;
 }
 
-const across: Outer = { left: 'toolbar', right: 'toolbar' };
 /** Both sides get the same width as long as what stands there fits. */
 const evenColumns = 'minmax(min-content, 1fr) minmax(0, auto) minmax(min-content, 1fr)';
 
@@ -38,13 +37,11 @@ export function slotsFor({ width, side, handedness }: LayoutInput): LayoutPlan {
   if (width < narrow) return sheetPlan(handedness);
   const zoom = zoomSide(side, handedness);
   const isZoomUp = side === 'bottom' && width < wide;
-  const main = mainRows({ side, zoom, panel: handedness, isZoomUp });
+  const sides = { side, zoom, panel: handedness };
   return {
-    side,
-    zoom,
+    ...sides,
     isZoomUp,
-    panel: handedness,
-    rows: withToolbar(main, side),
+    rows: isZoomUp ? rowsBesideView(handedness) : withToolbar(mainRows(sides), side),
     isBaseApart: side === 'bottom' && !isZoomUp,
   };
 }
@@ -59,10 +56,16 @@ interface Sides {
   readonly side: ToolbarSide;
   readonly zoom: 'left' | 'right';
   readonly panel: 'left' | 'right';
-  readonly isZoomUp: boolean;
 }
 
-function mainRows({ side, zoom, panel, isZoomUp }: Sides): readonly Row[] {
+/** View and panel stand next to each other, both from the upper edge on. */
+function rowsBesideView(hand: LayoutInput['handedness']): readonly Row[] {
+  const row = (center: Area | null): Row =>
+    hand === 'left' ? ['zoom', 'panel', center, null] : [null, center, 'panel', 'zoom'];
+  return [row('strip'), row('hints'), row(null), ['toolbar', 'toolbar', 'toolbar', 'toolbar']];
+}
+
+function mainRows({ side, zoom, panel }: Sides): readonly Row[] {
   /** The outer cells of a row: the view, and the panel unless the view takes its place. */
   const outer = (hasZoom: boolean, hasPanel: boolean): Outer => {
     const areaAt = (place: 'left' | 'right'): Area | null => {
@@ -72,16 +75,12 @@ function mainRows({ side, zoom, panel, isZoomUp }: Sides): readonly Row[] {
     return { left: areaAt('left'), right: areaAt('right') };
   };
   const row = (center: Area | null, { left, right }: Outer): Row => [left, center, right];
-  // A panel on the side of the view begins below it or ends above it.
-  const isPanelLower = isZoomUp && panel === zoom;
   return [
-    row('strip', outer(false, !isPanelLower)),
-    row('hints', outer(isZoomUp, !isPanelLower)),
+    row('strip', outer(false, true)),
+    row('hints', outer(false, true)),
     row(null, outer(false, true)),
-    // With the toolbar below, a panel ends above it.
-    side === 'bottom'
-      ? row('toolbar', isZoomUp ? across : outer(true, false))
-      : row('invitation', outer(true, true)),
+    // A panel ends above the toolbar and above the view.
+    side === 'bottom' ? row('toolbar', outer(true, false)) : row('invitation', outer(true, true)),
   ];
 }
 
@@ -119,28 +118,26 @@ function sheetPlan(handedness: Preferences['handedness']): LayoutPlan {
  * The plan as values for a CSS grid. Free space goes to the row that holds nothing but the board. A
  * panel beside the board stands there as well, so a low window can ask for some height.
  */
-export function gridOf({
-  side,
-  panel,
-  rows,
-  isBaseApart,
-}: LayoutPlan): Readonly<Record<string, string>> {
-  const main = panel === 'sheet' ? 'auto minmax(0, 1fr) auto' : evenColumns;
+export function gridOf(plan: LayoutPlan): Readonly<Record<string, string>> {
+  const { side, panel, rows, isBaseApart } = plan;
   const shown = isBaseApart ? [...rows.slice(0, -1), ['base', 'base', 'base']] : rows;
   const free = panel !== 'sheet' && side === 'top' ? 3 : 2;
   const least = panel === 'sheet' ? '0' : 'var(--least-panel-height, 0)';
   return {
     gridTemplateAreas: areasOf(shown),
-    gridTemplateColumns: withToolbarColumn(main, side),
+    gridTemplateColumns: columnsOf(plan),
     gridTemplateRows: rows
       .map((...[, index]) => (index === free ? `minmax(${least}, 1fr)` : 'auto'))
       .join(' '),
   };
 }
 
-function withToolbarColumn(columns: string, side: ToolbarSide): string {
-  if (side === 'left') return `auto ${columns}`;
-  return side === 'right' ? `${columns} auto` : columns;
+function columnsOf({ side, panel, zoom, isZoomUp }: LayoutPlan): string {
+  if (panel === 'sheet') return 'auto minmax(0, 1fr) auto';
+  // An upright toolbar has a column of its own at the edge, and so has the view at the top.
+  const edge = isZoomUp ? zoom : side;
+  if (edge === 'left') return `auto ${evenColumns}`;
+  return edge === 'right' ? `${evenColumns} auto` : evenColumns;
 }
 
 /** The last row on its own. Everything else about its parts follows from the plan. */

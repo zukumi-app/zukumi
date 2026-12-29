@@ -54,16 +54,20 @@ services:
       MEDIA_DIRECTORY: /media-data
       SETTINGS_KEY_FILE: /application-credentials/settings-key
       WEB_FILES_DIRECTORY: /web-files
+      PICTURE_SOCKET: /picture-socket/socket
     volumes:
       - application-credentials:/application-credentials:ro
       - valkey-credentials:/valkey-credentials:ro
       - media-data:/media-data
       - web-files:/web-files:ro
+      - picture-socket:/picture-socket:ro
     deploy: { replicas: 2 }
     # Longer than the server takes to finish open work and move its connections.
     stop_grace_period: 30s
     depends_on:
       setup: { condition: service_completed_successfully }
+      # Without it, only new pictures have to wait.
+      pictures: { condition: service_started }
       # The servers also work without it, only slower with each other.
       valkey: { condition: service_started }
     healthcheck:
@@ -72,6 +76,30 @@ services:
         - /nodejs/bin/node
         - --eval
         - "fetch('http://127.0.0.1:3000/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Encodes every picture anew. A crafted one could take over the decoder, so there is nothing to find
+  # here: no network, no passwords and no data. Only a socket leads in.
+  pictures:
+    <<: *hardened
+    image: ${COMPOSE_PROJECT_NAME:-zukumi}:local
+    build: .
+    network_mode: none
+    # Four at once, and all that may wait meanwhile.
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    pids_limit: 256
+    restart: on-failure:5
+    volumes: ['picture-socket:/picture-socket']
+    command: [apps/server/dist/pictures.js, /picture-socket/socket]
+    healthcheck:
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - --eval
+        - "require('http').get({ socketPath: '/picture-socket/socket' }, (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
       interval: 2s
       timeout: 5s
       retries: 30
@@ -89,12 +117,14 @@ services:
       DATABASE_PASSWORD_FILE: /credentials/password
       APPLICATION_PASSWORD_FILE: /application-credentials/password
       KEEPER_PASSWORD_FILE: /keeper-credentials/password
+      BACKUP_PASSWORD_FILE: /backup-credentials/password
       AUDIT_MONTHS: ${AUDIT_MONTHS:-12}
       WEB_FILES_DIRECTORY: /web-files
     volumes:
       - postgres-credentials:/credentials:ro
       - application-credentials:/application-credentials:ro
       - keeper-credentials:/keeper-credentials:ro
+      - backup-credentials:/backup-credentials:ro
       - web-files:/web-files
     command: [apps/server/dist/migrate.js]
     depends_on:
@@ -140,12 +170,14 @@ services:
       - |
         for secret in /credentials/password /application-credentials/password \
           /application-credentials/settings-key /keeper-credentials/password \
-          /valkey-credentials/password; do
+          /valkey-credentials/password /backup-credentials/password; do
           if [ ! -s "$$secret" ]; then
             od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$$secret.new"
             mv "$$secret.new" "$$secret"
           fi
         done
+        # Backups need this key, but not the password next to it.
+        cp /application-credentials/settings-key /backup-credentials/settings-key
         exec gosu postgres docker-entrypoint.sh postgres \
           -c log_min_messages=warning,backend:log \
           -c log_min_error_statement=panic \
@@ -161,6 +193,7 @@ services:
       - postgres-credentials:/credentials
       - application-credentials:/application-credentials
       - keeper-credentials:/keeper-credentials
+      - backup-credentials:/backup-credentials
       - valkey-credentials:/valkey-credentials
     networks: [internal]
     healthcheck:
@@ -208,6 +241,8 @@ volumes:
   postgres-credentials:
   application-credentials:
   keeper-credentials:
+  backup-credentials:
   valkey-credentials:
   media-data:
   web-files:
+  picture-socket:

@@ -91,7 +91,10 @@ const saving = computed(() =>
 const hasTrouble = computed(
   () =>
     session !== null &&
-    (session.status === 'offline' || session.status === 'reconnecting' || needsAttention(session)),
+    (session.status === 'offline' ||
+      session.status === 'reconnecting' ||
+      session.unreadable > 0 ||
+      needsAttention(session)),
 );
 </script>
 

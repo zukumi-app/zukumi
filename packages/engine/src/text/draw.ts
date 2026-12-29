@@ -1,10 +1,10 @@
-import type { InkColor, PathCommand } from '@zukumi/model';
+import type { InkColor, PathCommand, Point } from '@zukumi/model';
 import { pathData, roundedPath } from '../kinds/paths.ts';
 import type { Pencil } from '../render/pencil.ts';
 import { hasRightToLeft } from './characters.ts';
 import type { PlacedPart, TextLayout, TextLine } from './layout.ts';
 import type { ListMarker } from './lists.ts';
-import { BOARD_FONT, prepareContext, type TextMeasure } from './measure.ts';
+import { BOARD_FONT, prepareContext, scaleOf, type TextMeasure } from './measure.ts';
 import type { Face, StyledRun } from './styled.ts';
 
 /** What drawing a text needs of a canvas. */
@@ -16,6 +16,7 @@ export type TextPencil = Pick<
   | 'fillText'
   | 'font'
   | 'fontKerning'
+  | 'lang'
   | 'lineCap'
   | 'lineJoin'
   | 'lineWidth'
@@ -79,19 +80,19 @@ export function drawText(
   { boxWidth, pixelRatio, measure, inkOf, hasLetters }: TextSurface,
 ): void {
   const { fontSize, lineHeight, offsetTop, lines } = layout;
-  const { fontScale } = measure;
+  const { fontScale, language } = measure;
   const ink = context.fillStyle;
   const exact = measure.baseline(fontSize, lineHeight);
   const baseline = measure.hasWholeBaselines ? Math.round(exact * pixelRatio) / pixelRatio : exact;
   context.save();
   context.scale(1 / fontScale, 1 / fontScale);
-  prepareContext(context, fontSize * fontScale);
+  prepareContext(context, language, fontSize * fontScale);
   lines.forEach((line, index) => {
     const y = offsetTop + index * lineHeight + baseline;
     context.direction = line.direction;
     if (line.marker !== null) {
       context.fillStyle = ink;
-      drawMarker(context, line, line.marker, { y, boxWidth, fontSize, fontScale });
+      drawMarker(context, line, line.marker, { y, boxWidth, fontSize, fontScale, language });
     }
     const runs = runsOf(texts[line.paragraph] ?? '', line, boxWidth, (run, face) =>
       measure.advance(run, fontSize, face),
@@ -99,8 +100,9 @@ export function drawText(
     for (const { text, x, width, look, face } of runs) {
       context.fillStyle = look.color === null ? ink : inkOf(look.color);
       if (hasLetters) {
-        prepareContext(context, fontSize * fontScale, face);
-        context.fillText(text, x * fontScale, y * fontScale);
+        const scale = scaleOf(text, measure);
+        prepareContext(context, language, fontSize * scale, face);
+        drawRun(context, text, { x: x * fontScale, y: y * fontScale }, fontScale / scale);
       }
       const left = line.direction === 'rtl' ? x - width : x;
       const drawLine = (top: number): void => {
@@ -118,20 +120,34 @@ export function drawText(
   context.restore();
 }
 
+/** Moves the canvas for a run of another scale, so that its baseline stays on a whole device pixel. */
+function drawRun(context: TextPencil, text: string, { x, y }: Point, scale: number): void {
+  if (scale === 1) {
+    context.fillText(text, x, y);
+    return;
+  }
+  context.save();
+  context.translate(x, y);
+  context.scale(scale, scale);
+  context.fillText(text, 0, 0);
+  context.restore();
+}
+
 interface MarkerPlace {
   readonly y: number;
   readonly boxWidth: number;
   readonly fontSize: number;
   readonly fontScale: number;
+  readonly language: string;
 }
 
 function drawMarker(
   context: TextPencil,
   { direction }: TextLine,
   { type, text, x, width, checked }: ListMarker,
-  { y, boxWidth, fontSize, fontScale }: MarkerPlace,
+  { y, boxWidth, fontSize, fontScale, language }: MarkerPlace,
 ): void {
-  prepareContext(context, fontSize * fontScale);
+  prepareContext(context, language, fontSize * fontScale);
   if (type !== 'check') {
     context.fillText(text, (direction === 'rtl' ? boxWidth - x : x) * fontScale, y * fontScale);
     return;

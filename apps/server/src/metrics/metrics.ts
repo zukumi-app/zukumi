@@ -17,7 +17,9 @@ export class Metrics {
   readonly connectionsOpened = new Counter('Connections opened.');
   readonly connectionsClosed = new Counter('Connections closed by reason.');
   readonly ignoredMessages = new Counter('Messages of a kind this version does not know.');
+  readonly responses = new Counter('Answers to requests by outcome.');
   readonly failedReveals = new Counter('Rounds whose notes found no place in their area.');
+  readonly providerChecks = new Counter('People checked with the identity provider by result.');
 
   private readonly metrics = new Map<string, Metric>([
     ['zukumi_saving_seconds', this.saving],
@@ -28,7 +30,9 @@ export class Metrics {
     ['zukumi_connections_opened_total', this.connectionsOpened],
     ['zukumi_connections_closed_total', this.connectionsClosed],
     ['zukumi_ignored_messages_total', this.ignoredMessages],
+    ['zukumi_responses_total', this.responses],
     ['zukumi_failed_reveals_total', this.failedReveals],
+    ['zukumi_provider_checks_total', this.providerChecks],
   ]);
 
   /** Adds a value that is read when somebody asks for it. */

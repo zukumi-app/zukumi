@@ -6,7 +6,7 @@ import { pathData, roundedPath } from '../kinds/paths.ts';
 import { markerShine, toneOnPaper } from '../render/marker-look.ts';
 import { createPalette, type Palette, parseColor, type Rgba } from '../render/palette.ts';
 import { sheetLook } from '../render/paper-look.ts';
-import type { CanvasMaker, FlatCanvas, Pencil } from '../render/pencil.ts';
+import type { AnyCanvas, CanvasMaker, FlatCanvas, Pencil } from '../render/pencil.ts';
 import { drawEmoji } from '../render/picture-canvas.ts';
 import { outlineOf } from '../strokes/outline.ts';
 import { drawText, type TextMeasure } from '../text/index.ts';
@@ -17,7 +17,7 @@ import { raisedSheet, type SheetShadow } from './raised-sheet.ts';
 type Item<T extends DrawItem['type']> = Extract<DrawItem, { type: T }>;
 
 export interface CanvasTools {
-  readonly document: CanvasMaker;
+  readonly document: CanvasMaker<AnyCanvas>;
   readonly measure: TextMeasure;
   /** Every picture the drawing shows, null for one that cannot be loaded. */
   readonly images: ReadonlyMap<Id, ImageBitmap | null>;
@@ -160,7 +160,7 @@ export class CanvasPainter {
     context.restore();
   }
 
-  #shadowPicture({ columns, rows, strengths }: SheetShadow): HTMLCanvasElement {
+  #shadowPicture({ columns, rows, strengths }: SheetShadow): AnyCanvas {
     const canvas = this.#tools.document.createElement('canvas');
     canvas.width = columns;
     canvas.height = rows;

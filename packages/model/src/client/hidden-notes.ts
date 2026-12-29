@@ -94,6 +94,8 @@ interface Kept {
   readonly wasSaved: boolean;
   /** Another tab has saved something under the same number. */
   readonly isBeaten: boolean;
+  /** Whether the text may differ from the last version the server has confirmed. */
+  readonly hasNewText: boolean;
 }
 
 export function createHiddenNotes(): HiddenNotes {
@@ -128,7 +130,7 @@ class KeptNotes implements HiddenNotes {
     const dropped = new Set<Id>();
     for (const [id, kept] of this.#kept) {
       if (kept.isWaiting || saved.has(id)) continue;
-      if (kept.isBeaten) this.#lose(kept.note, kept.isDeleted, null);
+      if (kept.isBeaten) this.#loseOwn(kept, null);
       this.#kept.delete(id);
       dropped.add(id);
     }
@@ -140,13 +142,15 @@ class KeptNotes implements HiddenNotes {
     const known = this.#kept.get(draft.id);
     const wasBeaten = known !== undefined && isBeatenFor(known);
     if (wasBeaten) {
-      this.#lose(known.note, known.isDeleted, note);
+      this.#loseOwn(known, note);
       this.#kept.set(draft.id, { ...known, isDeleted: note === null, isBeaten: false });
     } else if (known !== undefined && known.version >= draft.version) {
       this.#stayWith(known, draft.version, note);
       return false;
     }
     if (note === null) return wasBeaten;
+    // The server has not answered yet that this version comes too late.
+    if (known?.isWaiting === true) this.#loseOwn(known, note);
     this.#kept.set(draft.id, { ...keptFrom(draft, note), round, wasSaved: true });
     return true;
   }
@@ -158,7 +162,12 @@ class KeptNotes implements HiddenNotes {
     for (const { draft, wasSaved } of notes) {
       const content = draft.content ?? { type: 'doc', content: [{ type: 'paragraph' }] };
       const note = noteFrom(draft, content, null, surroundings);
-      this.#kept.set(draft.id, { ...keptFrom(draft, note), isWaiting: true, wasSaved });
+      this.#kept.set(draft.id, {
+        ...keptFrom(draft, note),
+        isWaiting: true,
+        wasSaved,
+        hasNewText: true,
+      });
     }
     return new Set(notes.map(({ draft }) => draft.id));
   }
@@ -173,6 +182,7 @@ class KeptNotes implements HiddenNotes {
         isWaiting: true,
         wasSaved: false,
         isBeaten: false,
+        hasNewText: true,
       }),
     );
   }
@@ -210,7 +220,8 @@ class KeptNotes implements HiddenNotes {
       }
       const target = status === 'saved' ? place : null;
       const note = target === null ? kept.note : movedTo(kept.note, target);
-      this.#kept.set(id, { ...kept, note, isWaiting: false, wasSaved, isBeaten });
+      const hasNewText = isTextNewAfter(status, kept);
+      this.#kept.set(id, { ...kept, note, isWaiting: false, wasSaved, isBeaten, hasNewText });
       if (target !== null) changed.add(id);
       refused.push(...refusalsOf(kept, status));
     }
@@ -254,6 +265,11 @@ class KeptNotes implements HiddenNotes {
     this.#kept.set(known.note.id, { ...known, wasSaved: true, isBeaten: false });
   }
 
+  /** A note that was only moved or coloured must not bring back a text the person has replaced. */
+  #loseOwn({ note, isDeleted, hasNewText }: Kept, theirs: Note | null): void {
+    if (hasNewText) this.#lose(note, isDeleted, theirs);
+  }
+
   /** Remembers a version unless it says nothing the other one does not say as well. */
   #lose(note: Note, isDeleted: boolean, other: Note | null): void {
     if (!isDeleted && saysMore(note, other)) this.#lost.push(note);
@@ -288,6 +304,7 @@ const unknownNote = {
   version: 0,
   wasSaved: false,
   isBeaten: false,
+  hasNewText: true,
 } as const;
 
 /** The note with the changes on top, or nothing if there is no note or no round to keep it for. */
@@ -303,6 +320,7 @@ function withWaiting(
     version,
     wasSaved,
     isBeaten,
+    hasNewText,
   } = known ?? { ...unknownNote, round: currentRound };
   const after = visibleObject(isDeleted ? undefined : last, last, changes);
   const note = after?.kind === 'note' ? after : last;
@@ -315,7 +333,16 @@ function withWaiting(
     isWaiting: true,
     wasSaved,
     isBeaten,
+    hasNewText: hasNewText || isDeleted || !isSameText(last, note),
   };
+}
+
+function isTextNewAfter(status: HiddenResult['status'], { hasNewText }: Kept): boolean {
+  return hasNewText && status !== 'saved';
+}
+
+function isSameText(one: Note | undefined, other: Note): boolean {
+  return isSameValue(one?.texts['text']?.content, other.texts['text']?.content);
 }
 
 function movedTo(note: Note, place: Point): Note {
@@ -355,6 +382,7 @@ function keptFrom({ round, version, content }: HiddenNoteDraft, note: Note): Kep
     isWaiting: false,
     wasSaved: false,
     isBeaten: false,
+    hasNewText: false,
   };
 }
 

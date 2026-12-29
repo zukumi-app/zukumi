@@ -68,7 +68,10 @@ onBeforeUnmount(() => {
 
 const places = computed(() => {
   if (grid.value === null) return [];
-  const room = { size: size.value, canvas, obstacles };
+  // What else lies there changes with the board.
+  toValue(() => view);
+  const isFree = (at: Point, reach: number): boolean => engine.isFreeBeside(object.id, at, reach);
+  const room = { size: size.value, canvas, obstacles, isFree };
   return placeLineButtons(bounds, grid.value, room, pointer.value);
 });
 const buttons = computed(() =>
@@ -117,7 +120,7 @@ function add(button: LineButton): void {
   <div
     v-for="button in buttons"
     :key="button.line + button.after"
-    class="absolute"
+    class="pointer-events-none absolute"
     :style="{ left: `${button.x}px`, top: `${button.y}px` }"
     @pointermove="hold(button, $event)"
   >

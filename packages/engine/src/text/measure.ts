@@ -1,8 +1,17 @@
 import { tokens } from '@zukumi/design';
+import { hasEmoji } from './characters.ts';
 import { type CommonWidth, createCommonWidth } from './font-units.ts';
 import type { Face } from './styled.ts';
 
 export const BOARD_FONT = tokens.typography.board;
+
+/**
+ * For letters the family does not have. The font of the system goes with it in every script. Without
+ * it, browsers take one with serifs, or one that gives Cyrillic letters the width of Japanese ones.
+ */
+export function fontStack(family: string): string {
+  return `${family}, system-ui, sans-serif`;
+}
 
 export interface TextMeasure {
   /** Exact width of a run. Line breaks depend on it, so it must not vary between devices. */
@@ -23,6 +32,21 @@ export interface TextMeasure {
    * emoji then have another width than at the size in CSS pixels.
    */
   readonly fontScale: number;
+  /**
+   * The same for everything but emoji. The font of the system spaces its letters by their size, and
+   * some browsers go by the size in CSS pixels even if they lay out in device pixels.
+   */
+  readonly letterScale: number;
+  /** Of what is written on the board. */
+  readonly language: string;
+}
+
+/** At which multiple of its size the canvas gives a text the width it has in the document. */
+export function scaleOf(
+  text: string,
+  { fontScale, letterScale }: Pick<TextMeasure, 'fontScale' | 'letterScale'>,
+): number {
+  return hasEmoji(text) ? fontScale : letterScale;
 }
 
 const { fontWeight: REGULAR, boldWeight: BOLD } = BOARD_FONT;
@@ -34,7 +58,7 @@ const faces: Readonly<Record<Face, string>> = {
 };
 
 export function boardFont(fontSize: number, face: Face = 'regular'): string {
-  return `${faces[face]} ${String(fontSize)}px "${BOARD_FONT.fontFamily}"`;
+  return `${faces[face]} ${String(fontSize)}px ${fontStack(BOARD_FONT.fontFamily)}`;
 }
 
 /** Whole pixels, so that every browser stacks lines the same way. */
@@ -42,15 +66,25 @@ export function lineHeightOf(fontSize: number): number {
   return Math.round(fontSize * BOARD_FONT.lineHeight);
 }
 
-/** The writing field uses the same settings, otherwise its widths differ. */
+type FontPencil = Pick<
+  CanvasRenderingContext2D,
+  'font' | 'fontKerning' | 'textBaseline' | 'textRendering'
+> & {
+  /** Missing in the types and in older browsers, which take the language of the system. */
+  lang?: string;
+};
+
+/**
+ * The writing field uses the same settings, otherwise its widths differ. Chinese and Japanese share
+ * characters that look different, and only the language tells which ones are meant.
+ */
 export function prepareContext(
-  context: Pick<
-    CanvasRenderingContext2D,
-    'font' | 'fontKerning' | 'textBaseline' | 'textRendering'
-  >,
+  context: FontPencil,
+  language: string,
   fontSize: number,
   face: Face = 'regular',
 ): void {
+  if (context.lang !== language) context.lang = language;
   context.font = boardFont(fontSize, face);
   context.textRendering = 'geometricPrecision';
   context.fontKerning = 'normal';
@@ -88,11 +122,45 @@ const FINER_FOR_THIRDS = 60;
  * Measures in the browser, for the current pixel ratio. The host must be in the document and free
  * of transforms.
  */
-export function createBrowserMeasure(host: HTMLElement, pixelRatio: number): TextMeasure {
+export function createBrowserMeasure(
+  host: HTMLElement,
+  pixelRatio: number,
+  language: string,
+): BrowserMeasure {
   const context = createContext(host.ownerDocument);
-  const fontScale = findFontScale(host, context, pixelRatio);
-  const roundsUp = findRounding(host, context, fontScale);
+  const scaleFor = (sample: string, sizes: readonly number[]): number =>
+    findScale(host, context, { language, pixelRatio, sample, sizes });
+  const fontScale = scaleFor('\u{1F600}', [14]);
+  // Cyrillic, which the board font does not have.
+  const letterScale = scaleFor('\u{416}', [14, 20]);
+  const roundsUp = findRounding(host, context, language, fontScale);
   const hasSixtieths = keepsSixtieths(host);
+  const habits = { fontScale, letterScale, roundsUp, hasSixtieths, language };
+  const baselineOf = (fontSize: number, lineHeight: number): number =>
+    measureBaseline(host, fontSize, lineHeight);
+  return { ...createMeasure(context, habits, baselineOf), habits };
+}
+
+/** How a browser lays out text in a document. */
+export interface LayoutHabits {
+  readonly fontScale: number;
+  readonly letterScale: number;
+  /** Whether a run gets whole layout units. */
+  readonly roundsUp: boolean;
+  readonly hasSixtieths: boolean;
+  readonly language: string;
+}
+
+export interface BrowserMeasure extends TextMeasure {
+  readonly habits: LayoutHabits;
+}
+
+/** The same measure without a document, as long as somebody knows what a document would do. */
+export function createMeasure(
+  context: FontPencil & { readonly measureText: (text: string) => Pick<TextMetrics, 'width'> },
+  { fontScale, letterScale, roundsUp, hasSixtieths, language }: LayoutHabits,
+  baselineOf: (fontSize: number, lineHeight: number) => number,
+): TextMeasure {
   const unitsPerPixel = hasSixtieths ? FINER_FOR_THIRDS : LAYOUT_UNITS * fontScale;
   const widths = new Map<string, number>();
   const baselines = new Map<string, number>();
@@ -101,8 +169,9 @@ export function createBrowserMeasure(host: HTMLElement, pixelRatio: number): Tex
   function shownWidth(text: string, fontSize: number, face: Face): number {
     if (widths.size >= MOST_CACHED_WIDTHS) widths.clear();
     return remember(widths, `${face} ${String(fontSize)} ${text}`, () => {
-      prepareContext(context, fontSize * fontScale, face);
-      return context.measureText(text).width / fontScale;
+      const scale = scaleOf(text, { fontScale, letterScale });
+      prepareContext(context, language, fontSize * scale, face);
+      return context.measureText(text).width / scale;
     });
   }
 
@@ -117,6 +186,8 @@ export function createBrowserMeasure(host: HTMLElement, pixelRatio: number): Tex
 
   return {
     fontScale,
+    letterScale,
+    language,
     width: (text, fontSize, face) =>
       commonWidths[face](text, fontSize) ?? shownWidth(text, fontSize, face),
     advance(text, fontSize, face) {
@@ -127,7 +198,7 @@ export function createBrowserMeasure(host: HTMLElement, pixelRatio: number): Tex
     baseline(fontSize, lineHeight) {
       return remember(baselines, `${String(fontSize)} ${String(lineHeight)}`, () => {
         // Reported distances can lie a hair beside their step, which decides at half pixels.
-        const reported = measureBaseline(host, fontSize, lineHeight);
+        const reported = baselineOf(fontSize, lineHeight);
         return Math.round(reported * unitsPerPixel) / unitsPerPixel;
       });
     },
@@ -141,18 +212,28 @@ function remember(known: Map<string, number>, key: string, measure: () => number
   return value;
 }
 
-function findFontScale(
+interface ScaleSample {
+  readonly language: string;
+  readonly pixelRatio: number;
+  readonly sample: string;
+  readonly sizes: readonly number[];
+}
+
+/** Whether the document gives the sample its width at the size in device pixels or in CSS pixels. */
+function findScale(
   host: HTMLElement,
   context: CanvasRenderingContext2D,
-  pixelRatio: number,
+  { language, pixelRatio, sample, sizes }: ScaleSample,
 ): number {
-  const fontSize = 14;
-  const sample = '\u{1F600}';
-  const shown = widthInDocument(host, sample, fontSize);
-  const differenceAt = (scale: number): number => {
-    prepareContext(context, fontSize * scale);
-    return Math.abs(context.measureText(sample).width / scale - shown);
-  };
+  const shown = sizes.map((fontSize) => ({
+    fontSize,
+    width: widthInDocument(host, sample, fontSize),
+  }));
+  const differenceAt = (scale: number): number =>
+    shown.reduce((sum, { fontSize, width }) => {
+      prepareContext(context, language, fontSize * scale);
+      return sum + Math.abs(context.measureText(sample).width / scale - width);
+    }, 0);
   return differenceAt(pixelRatio) < differenceAt(1) ? pixelRatio : 1;
 }
 
@@ -160,10 +241,11 @@ function findFontScale(
 function findRounding(
   host: HTMLElement,
   context: CanvasRenderingContext2D,
+  language: string,
   fontScale: number,
 ): boolean {
   const fontSize = 18;
-  prepareContext(context, fontSize * fontScale);
+  prepareContext(context, language, fontSize * fontScale);
   // One sample may happen to fill whole units.
   const added = ['a', 'Uhr', 'Regal'].map(
     (sample) =>

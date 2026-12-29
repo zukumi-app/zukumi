@@ -15,7 +15,7 @@ import {
 const { fontSize, maxWidthEm } = tokens.boardObjects.text;
 
 /** Sizes the interface offers. */
-export const textFontSizes = [16, 24, 40] as const;
+export const textFontSizes = [20, 26, 36, 56] as const;
 
 const schema = z.strictObject({
   ...baseShape,
@@ -33,6 +33,12 @@ export type TextProps = z.infer<typeof schema>;
 
 /** Choices the text tool remembers. */
 export const textToolSchema = schema.pick({ fontSize: true, color: true });
+
+/** The width with other letters. A text that grows with its content keeps its lines, others keep their width. */
+export function widthWithLetters(before: TextProps, next: number): number {
+  const { sizing, width } = before;
+  return sizing === 'auto' ? Math.ceil((width * next) / before.fontSize) : width;
+}
 
 export const text: KindDefinition<TextProps> = {
   schema,

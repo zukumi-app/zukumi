@@ -46,7 +46,7 @@ export function useRovingFocus(
       const all = items();
       const index = all.findIndex((item) => item === event.target);
       if (index < 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const next = nextIndex(event.key, index, all.length, columns);
+      const next = nextIndex(keyAlong(event.key, root.value), index, all.length, columns);
       if (next === null) return;
       event.preventDefault();
       all[next]?.focus();
@@ -86,6 +86,13 @@ function firstOf(
   return elements
     .map((element) => items.find((item) => item === element))
     .find((item) => item !== undefined);
+}
+
+/** The arrow that leads to the same neighbour from left to right, as controls may run the other way. */
+export function keyAlong(key: string, area: Element | null): string {
+  if (area === null || getComputedStyle(area).direction === 'ltr') return key;
+  if (key === 'ArrowLeft') return 'ArrowRight';
+  return key === 'ArrowRight' ? 'ArrowLeft' : key;
 }
 
 export function nextIndex(key: string, index: number, count: number, columns = 1): number | null {

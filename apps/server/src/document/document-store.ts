@@ -21,7 +21,7 @@ import {
 } from 'kysely';
 import type { Database, Tables } from '../database/database.ts';
 import { hideOutdated, indexObjects } from '../search/board-texts.ts';
-import { deletedAmongHidden, secretPictures } from '../withheld/withheld-store.ts';
+import { deletedAmongHidden, emptyAmong, secretPictures } from '../withheld/withheld-store.ts';
 import { HeldChanges } from './held-changes.ts';
 import type { DocumentTables } from './tables.ts';
 
@@ -190,7 +190,7 @@ export async function formerIds(
   return new Set(rows.map(({ id }) => id));
 }
 
-/** For bringing them back. What was tied to something hidden is missing. */
+/** For bringing them back. What was tied to something hidden is missing, and what would stay empty. */
 export async function deletedObjects(
   database: Database,
   board: Id,
@@ -204,7 +204,14 @@ export async function deletedObjects(
     .where('object_id', '=', anyOf(ids))
     .where((builder) => builder.not(isBeingErased(builder)))
     .execute();
-  const hidden = await deletedAmongHidden(database, board, ids);
+  const hidden = new Set([
+    ...(await deletedAmongHidden(database, board, ids)),
+    ...(await emptyAmong(
+      database,
+      board,
+      rows.map(({ object }) => object),
+    )),
+  ]);
   return new Map(
     rows.flatMap(({ object_id: id, object }) =>
       hidden.has(id) ? [] : [[id, completeObject(object)] as const],

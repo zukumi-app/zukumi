@@ -1,12 +1,26 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { Id } from '@zukumi/model';
 import { boardVersionSchema, teamSchema } from '@zukumi/model/service';
+import type { Database } from '../../src/database/database.ts';
 import { idIn, type Client } from '../../test/support/client.ts';
 import { putLogo } from '../../test/support/logos.ts';
 import { pictures } from '../../test/support/pictures.ts';
 import { accountOf } from '../../test/support/server.ts';
 
 export const boardName = 'Garden party';
+/** Picture of the writing person. It tells who they are as well as their name does. */
+export const writersPicture = randomUUID();
+
+/** As after signing in through a provider that has a picture of the person. */
+export async function givePicture(database: Database, account: Id): Promise<void> {
+  await database
+    .insertInto('account_picture')
+    .values({
+      ...{ id: writersPicture, account_id: account, type: 'image/webp', bytes: 1 },
+      sha256: randomBytes(32),
+    })
+    .execute();
+}
 
 /** The board keeps who has changed what, so that this may not name the writing person either. */
 export async function recordChanges(owner: Client, board: Id): Promise<void> {

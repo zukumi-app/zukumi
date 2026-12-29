@@ -1,17 +1,18 @@
 import type { Intent } from '@zukumi/engine';
 import { type Id, type Point, isAssignable } from '@zukumi/model';
 import { shortTextOr } from '~/announce/describe-change';
-import { useAskAgain } from '~/loading/use-ask-again';
-import { untilLoaded } from '~/loading/retry';
+import type { LaterCode } from '~/loading/later-code';
 import { isFixed } from '~/selection/fixed';
 import { areSameFigures, shownFigures, type Shown } from '~/people/shown-figures';
 import { assignedCounts } from '~/people/assigning';
+import { useLaterFigures } from '~/people/later-figures';
 import type { AssignableObject, Figures } from '~/people/use-figures';
-import { loadEngineParts } from '../engine-parts';
 import type { BoardCore } from './core';
 
 export interface BoardFiguresPart {
-  readonly placing: ShallowRef<Figures | null>;
+  readonly placing: LaterCode<Figures>['code'];
+  /** Does what the person has chosen, if need be as soon as the code for it is there. */
+  readonly whenPlacing: LaterCode<Figures>['whenThere'];
   readonly figures: ComputedRef<Shown>;
   readonly prepareFigures: () => Promise<void>;
 }
@@ -41,29 +42,20 @@ export function useBoardFigures(core: BoardCore): BoardFiguresPart {
   watch(figures, (shown) => core.desk?.engine.update({ figures: shown }));
 
   /** `null` until the code for it has loaded, which is as early as that of the panel for it. */
-  const placing = shallowRef<Figures | null>(null);
-  const scope = getCurrentScope();
-  const loadFigures = untilLoaded(async () => {
-    const [loaded] = await Promise.all([import('~/people/use-figures'), loadEngineParts()]);
-    return loaded;
-  }, useAskAgain());
+  const {
+    code: placing,
+    whenThere: whenPlacing,
+    start: prepareFigures,
+  } = useLaterFigures({
+    board: () => core.desk,
+    host: core.elements.host,
+    mayEdit: () => core.phase.mayEdit.value,
+    assigning: () => core.naming.assigningState.value,
+    chosen: () => core.movable.movable.value,
+    isFixed: (object) => isFixed(object, core.habits.mayProtect.value),
+  });
 
-  async function prepareFigures(): Promise<void> {
-    const { useFigures } = await loadFigures();
-    placing.value =
-      scope?.run(() =>
-        useFigures({
-          board: () => core.desk,
-          host: core.elements.host,
-          mayEdit: () => core.phase.mayEdit.value,
-          assigning: () => core.naming.assigningState.value,
-          chosen: () => core.movable.movable.value,
-          isFixed: (object) => isFixed(object, core.habits.mayProtect.value),
-        }),
-      ) ?? null;
-  }
-
-  return { placing, figures, prepareFigures };
+  return { placing, whenPlacing, figures, prepareFigures };
 }
 
 export interface BoardAssigningPart {
@@ -119,13 +111,22 @@ export interface BoardHoldingPart {
   readonly letGo: () => void;
   readonly takeOff: (intent: Extract<Intent, { type: 'take_assignee' }>) => void;
   readonly hold: (person: Id) => void;
+  readonly assign: (person: Id | null, objects: readonly Id[]) => void;
 }
 
 /** Gives notes to people, one after the other. */
 export function useBoardHolding(core: BoardCore): BoardHoldingPart {
   function hold(person: Id): void {
     core.tools.chooseTool('select');
-    core.figures.placing.value?.hold(person);
+    core.figures.whenPlacing((placing) => {
+      placing.hold(person);
+    });
+  }
+
+  function assign(person: Id | null, objects: readonly Id[]): void {
+    core.figures.whenPlacing((placing) => {
+      placing.assign(person, objects);
+    });
   }
 
   function letGo(): void {
@@ -151,5 +152,5 @@ export function useBoardHolding(core: BoardCore): BoardHoldingPart {
     });
   }
 
-  return { askWhoTakesCare, letGo, takeOff, hold };
+  return { askWhoTakesCare, letGo, takeOff, hold, assign };
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { wholePixels } from '@zukumi/engine/export';
 import type { Point, Rect } from '@zukumi/model';
 import type { BoardView } from '@zukumi/model/service';
 import { announce } from '~/announce/announcer';
@@ -51,12 +52,12 @@ const box = computed(() => {
   };
 });
 const size = computed(() => {
-  const whole = new Intl.NumberFormat(formats.value, { maximumFractionDigits: 0 });
+  const whole = new Intl.NumberFormat(formats.value);
   return area.value === null
     ? ''
     : text('exporting.area.size', {
-        width: whole.format(area.value.width),
-        height: whole.format(area.value.height),
+        width: whole.format(wholePixels(area.value.width)),
+        height: whole.format(wholePixels(area.value.height)),
       });
 });
 

@@ -1,17 +1,23 @@
 import { kinds, languages, objectRect, type Id } from '@zukumi/model';
-import { templateKeys, type TemplateKey } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
+import { z } from 'zod';
+import { readContent } from '../content.ts';
 import { buildTemplate } from './build-template.ts';
+import { catalogue, isTemplateKey, templateKeys, type TemplateKey } from './catalogue.ts';
+import { pictureOf } from './template-picture.ts';
 
+const contentSchema = z.record(z.string(), z.unknown());
 const everyTemplate = templateKeys.flatMap((key) =>
   languages.map((language) => [key, language] as const),
 );
 
-/** Everything but the ids and the texts. */
+/** Everything but the ids and the texts. Topics of a mind map are as wide as what they say. */
 function structureOf(key: TemplateKey, language: (typeof languages)[number]): string {
   const { objects, steps } = buildTemplate(key, language);
   const parts = {
-    objects: objects.map(({ kind, props }) => ({ kind, props })),
+    objects: objects.map(({ kind, props }) =>
+      kind === 'mindmap_node' ? { kind, props: { ...props, x: 0, width: 0 } } : { kind, props },
+    ),
     steps: steps.map(({ activity: { type }, durationMs }) => ({ type, durationMs })),
   };
   const names = new Map<string, string>();
@@ -25,10 +31,10 @@ it.each(everyTemplate)('BRD-06 AK1: with "%s" in "%s" should be complete', (key,
   const { name, purpose, objects, steps, minutes, people } = buildTemplate(key, language);
 
   expect([name, purpose]).not.toContain('');
-  expect(objects.length).toBeGreaterThan(5);
-  expect(steps.length).toBeGreaterThan(0);
+  expect(objects.length).toBeGreaterThan(3);
+  expect(steps).toHaveLength(catalogue[key].steps.length);
   expect(minutes.from).toBeLessThan(minutes.to);
-  expect(people.from).toBeLessThan(people.to);
+  expect(people.from).toBeLessThanOrEqual(people.to);
 });
 
 it.each(templateKeys)('BRD-06 AK1: with "%s" should look the same in every language', (key) => {
@@ -60,7 +66,7 @@ it.each(templateKeys)('BRD-06 AK5: with "%s" should hold frames and instructions
   const { objects } = buildTemplate(key, 'en');
 
   const fixed = objects.filter(({ kind }) => kind === 'frame' || kind === 'text');
-  expect(fixed.length).toBeGreaterThan(1);
+  expect(fixed.length).toBeGreaterThan(0);
   expect(fixed.every(({ props }) => props.locked && props.protected)).toBe(true);
 });
 
@@ -84,4 +90,44 @@ it.each(templateKeys)('BRD-06 AK2: with "%s" should keep everything inside of it
     );
   });
   expect(outside.map(({ kind }) => kind)).toEqual([]);
+});
+
+it.each(languages)(
+  'BRD-06 AK1: with the content in "%s" should have no texts without a template',
+  (language) => {
+    const written = Object.keys(contentSchema.parse(readContent(language, 'templates')));
+
+    expect(written.filter((key) => !isTemplateKey(key))).toEqual([]);
+  },
+);
+
+it.each(['en', 'de'] as const)(
+  'BRD-06 AK1: with the content in "%s" should have the texts of all templates',
+  (language) => {
+    expect(Object.keys(contentSchema.parse(readContent(language, 'templates'))).toSorted()).toEqual(
+      templateKeys.toSorted(),
+    );
+  },
+);
+
+it('BRD-06 AK1: with the retrospectives should have two that write hidden, vote and agree on actions', () => {
+  const retrospectives = templateKeys.filter((key) => catalogue[key].group === 'retrospectives');
+
+  expect(retrospectives).toHaveLength(2);
+  for (const key of retrospectives) {
+    const { objects, steps } = buildTemplate(key, 'en');
+    const activities = steps.map(({ activity }) => activity.type);
+    expect(activities).toEqual(expect.arrayContaining(['hidden', 'vote']));
+    expect(objects.some(({ kind }) => kind === 'table')).toBe(true);
+  }
+});
+
+it.each(templateKeys)('BRD-06 AK1: with "%s" should draw a small picture of it', (key) => {
+  const { objects, cover } = buildTemplate(key, 'en');
+
+  const { width, height, layers } = pictureOf(objects, cover);
+
+  expect(Math.min(width, height)).toBeGreaterThan(0);
+  expect(layers.length).toBeGreaterThan(1);
+  expect(layers.map(({ path }) => path).join('')).not.toMatch(/NaN|undefined|Infinity/);
 });

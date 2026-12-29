@@ -56,11 +56,7 @@ async function answerFor(
   if (request.inTrash === true) await owner.request('POST', `/api/boards/${board}/trash`);
   return {
     answer: await send(asker, route, request, { place, parts }),
-    toMissing: () =>
-      send(asker, route, request, {
-        place: { ...place, board: randomUUID() },
-        parts,
-      }),
+    toMissing: () => send(asker, route, request, { place, parts, target: randomUUID() }),
   };
 }
 

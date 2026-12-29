@@ -19,7 +19,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       areas: new LoadedAreas({
         fetch: (language, area) => tables.fetch(language, area),
         add: (language, table) => {
-          nuxtApp.$i18n.mergeLocaleMessage(language, table);
+          nuxtApp.$i18n.add(language, table);
         },
       }),
     },

@@ -1,5 +1,11 @@
 import type { PresentPerson, Right } from '@zukumi/model';
-import type { Incognito, Me, PersonRef, WorkshopState } from '@zukumi/model/service';
+import {
+  readingMs,
+  type Incognito,
+  type Me,
+  type PersonRef,
+  type WorkshopState,
+} from '@zukumi/model/service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { computed, onBeforeUnmount, shallowRef, watch, type Ref, type ShallowRef } from 'vue';
 import { announcement } from '../announce/announcer';
@@ -348,6 +354,24 @@ describe('with a round that hides who works where', () => {
     await tell({ version: 2, incognito: { ...incognito, round: 'next' } });
 
     expect(notices.value.map((notice) => notice.text)).toEqual(['rounds.placesHidden']);
+  });
+
+  it('WRK-04 AK14, WRK-06 AK5: with everybody having had time to read should say that it is over, in a notice that goes by itself', async () => {
+    const endsAt = new Date(noon + readingMs).toISOString();
+    await tell({ incognito: { ...incognito, endsAt } });
+    dismissNotices();
+
+    await vi.advanceTimersByTimeAsync(readingMs);
+
+    expect(notices.value).toMatchObject([{ text: 'rounds.ended' }]);
+    await vi.advanceTimersByTimeAsync(minute);
+    expect(notices.value).toEqual([]);
+  });
+
+  it('WRK-04 AK14: with the board opened after its end should say nothing', async () => {
+    await tell({ incognito: null });
+
+    expect(notices.value).toEqual([]);
   });
 
   it('WRK-04 AK14: with its start should stop following somebody', async () => {

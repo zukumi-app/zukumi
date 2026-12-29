@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  UseGuards,
+} from '@nestjs/common';
 import type { Id } from '@zukumi/model';
 import {
   shareLinkCreateSchema,
@@ -11,6 +21,7 @@ import { idPipe, SchemaPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { Guests } from './guests.ts';
+import { LinkChanges } from './link-changes.ts';
 import { ShareLinks } from './share-links.ts';
 import { Inject } from '../inject.ts';
 
@@ -19,15 +30,18 @@ import { Inject } from '../inject.ts';
 export class LinksController {
   private readonly access: BoardAccess;
   private readonly links: ShareLinks;
+  private readonly changes: LinkChanges;
   private readonly guests: Guests;
 
   constructor(
     @Inject(BoardAccess) access: BoardAccess,
     @Inject(ShareLinks) links: ShareLinks,
+    @Inject(LinkChanges) changes: LinkChanges,
     @Inject(Guests) guests: Guests,
   ) {
     this.access = access;
     this.links = links;
+    this.changes = changes;
     this.guests = guests;
   }
 
@@ -47,6 +61,17 @@ export class LinksController {
     @Body(new SchemaPipe(shareLinkCreateSchema)) link: ShareLinkCreate,
   ): Promise<CreatedLink> {
     return this.links.create(board, person, link);
+  }
+
+  @Put('links/:link')
+  @HttpCode(204)
+  async change(
+    @CurrentSession() { person }: Session,
+    @Param('board', idPipe) board: Id,
+    @Param('link', idPipe) link: Id,
+    @Body(new SchemaPipe(shareLinkCreateSchema)) wish: ShareLinkCreate,
+  ): Promise<void> {
+    await this.changes.change(board, person.id, link, wish);
   }
 
   @Post('links/:link/replace')

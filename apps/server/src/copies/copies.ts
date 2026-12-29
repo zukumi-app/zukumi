@@ -187,6 +187,8 @@ export class Copies {
   private async objectsOf(board: Id, version: Id): Promise<BoardObject[]> {
     const found = await versionWithObjects(this.database, board, version);
     if (found === null) throw new ProblemException('not_found');
-    return withoutHidden(found.objects, await hiddenIds(this.database, board));
+    const hidden = await hiddenIds(this.database, board);
+    await this.documents.untilShown(board);
+    return withoutHidden(found.objects, hidden);
   }
 }

@@ -96,6 +96,30 @@ export async function writeNotes(page: Page, first: string, ...others: string[])
   await expect(writingField(page)).toHaveCount(0);
 }
 
+/** Enlarges a new board until one unit of it is one pixel, for tests that count in either. */
+export async function showUnitsAsPixels(page: Page): Promise<void> {
+  const canvas = await centerOf(page.locator('[data-area=canvas]'));
+  const id = await page.locator('[data-object]').first().getAttribute('data-object');
+  if (id === null) throw new Error('The object has no id');
+  const object = page.locator(`[data-object="${id}"]`);
+  await settledCenterOf(object);
+  const before = await object.boundingBox();
+  if (before === null) throw new Error('The object is not visible');
+  await page.mouse.move(canvas.x, canvas.y);
+  await page.keyboard.down('Control');
+  // From 0.65 to exactly 1. One turn of the wheel enlarges by a third at most, so it takes two.
+  const halfWay = Math.log(0.65) / 2 / 0.002;
+  await page.mouse.wheel(0, halfWay);
+  await page.mouse.wheel(0, halfWay);
+  await page.keyboard.up('Control');
+  // A narrow page names the button differently.
+  await expect(page.getByRole('button', { name: /zoom 154%/i })).toBeVisible();
+  // The elements follow the drawing in steps and rest in between. They lie on whole pixels.
+  await expect
+    .poll(async () => Math.abs(((await object.boundingBox())?.width ?? 0) - before.width / 0.65))
+    .toBeLessThan(2);
+}
+
 export async function centerOf(object: Locator): Promise<{ x: number; y: number }> {
   const box = await object.boundingBox();
   if (box === null) throw new Error('The object is not visible');
@@ -339,5 +363,5 @@ export async function giveCardToJonas(page: Page): Promise<void> {
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: '2 people here, show all' }).click();
   await page.getByRole('button', { name: 'More for Jonas Perlich' }).click();
-  await page.getByRole('menuitem', { name: 'Give “Buy seeds” to this person' }).click();
+  await page.getByRole('menuitem', { name: 'Assign “Buy seeds” to this person' }).click();
 }

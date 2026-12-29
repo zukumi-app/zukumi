@@ -4,6 +4,7 @@ import {
   openBoardPage,
   openBoardSettings,
   settledCenterOf,
+  showUnitsAsPixels,
   writeNotes,
 } from '../board-page.ts';
 import { expectAccessible } from '../fixtures.ts';
@@ -47,6 +48,7 @@ test('NOT-07 AK1: with names always shown should draw them without a pointer, el
   const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Names'));
   await writeNotes(page, 'One');
   await page.keyboard.press('Escape');
+  await showUnitsAsPixels(page);
   const note = objectOn(page, /^Note, Straw: One/);
   const { x, y } = await settledCenterOf(note);
   const footer = async () => {

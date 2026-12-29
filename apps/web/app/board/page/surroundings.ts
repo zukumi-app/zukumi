@@ -1,5 +1,6 @@
 import type { BoardDetails, ClosedBoard } from '@zukumi/model/service';
 import { failureCode } from '~/api/request';
+import { leaveCarried } from '~/first-sentence/carried';
 import { listenForEarlyKeys, type EarlyKeys } from '~/keyboard/early-keys';
 import { isFree } from '~/keyboard/free-focus';
 import { isMac } from '~/keyboard/platform';
@@ -56,6 +57,8 @@ export function usePageOpened(): PageOpenedPart {
 
   watch([problem, closed], earlyKeys.clear);
   onBeforeUnmount(earlyKeys.close);
+  watch([problem, closed], leaveCarried);
+  onBeforeUnmount(leaveCarried);
   const isSharing = shallowRef(false);
   const areSettingsOpen = shallowRef(false);
   const isUnsavedOpen = shallowRef(false);
@@ -93,9 +96,13 @@ interface AccessSurroundings {
 
 /** What the person may do on the board. */
 export function usePageAccess(core: AccessSurroundings): PageAccessPart {
-  /** The board was there a moment ago, so the access has ended while it opened. */
+  /**
+   * The board was there a moment ago, so the access has ended while it opened. Guests only get here
+   * with access, so they need not have seen it.
+   */
   const hasLostAccess = computed(() => {
-    if (core.opened.board.value === null || core.opened.problem.value === null) return false;
+    if (core.opened.problem.value === null) return false;
+    if (core.opened.board.value === null && !isLinkGuest.value) return false;
     const code = failureCode(core.opened.problem.value);
     // The session of a guest ends together with the access.
     return code === 'not_found' || (code === 'signed_out' && isLinkGuest.value);

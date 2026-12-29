@@ -51,7 +51,7 @@ it('BRD-02 AK2: with a project open should create the board there', async () => 
 });
 
 it('SPR-03: with a language no board can have should create it in English', async () => {
-  locale.value = 'fr';
+  locale.value = 'nl';
 
   await useNewBoard().create();
 

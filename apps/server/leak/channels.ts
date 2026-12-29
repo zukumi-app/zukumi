@@ -24,8 +24,9 @@ import {
   type Exercise,
   type Route,
   lateNote,
+  link,
 } from './support/exercises.ts';
-import { aboutTeams, noBoards } from './support/harmless.ts';
+import { aboutTeams, noBoards, signInService } from './support/harmless.ts';
 import { boardName, writingPerson } from './support/scene.ts';
 
 export type { Exercise };
@@ -48,7 +49,9 @@ export const channels: {
     'GET /health/ready': { harmless: 'Only says whether the instance takes requests.' },
     'GET /health/metrics': ask('GET /health/metrics'),
     'GET /auth/demo': { harmless: 'The fixed list of demo people.' },
+    'GET /auth/demo/:person/picture': { harmless: 'The fixed drawings of the demo people.' },
     'POST /auth/demo': { harmless: 'Only knows accounts, no boards.' },
+    ...signInService,
     // Before the session is gone, because the ways at the end follow this order.
     'POST /auth/logout-all': { atTheEnd: ask('POST /auth/logout-all') },
     'POST /auth/logout': { atTheEnd: ask('POST /auth/logout') },
@@ -131,6 +134,7 @@ export const channels: {
     },
     'GET /api/boards/:board/usage': ask('GET /api/boards/:board/usage'),
     'GET /api/accounts': ask('GET /api/accounts'),
+    'GET /api/accounts/:account/picture/:picture': noBoards,
     'GET /api/boards': ask('GET /api/boards'),
     'POST /api/boards': ask(
       'POST /api/boards',
@@ -150,10 +154,8 @@ export const channels: {
       atTheEnd: ask('DELETE /api/boards/:board/access/:account'),
     },
     'GET /api/boards/:board/links': ask('GET /api/boards/:board/links'),
-    'POST /api/boards/:board/links': ask('POST /api/boards/:board/links', {
-      right: 'view',
-      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
-    }),
+    'POST /api/boards/:board/links': ask('POST /api/boards/:board/links', link),
+    'PUT /api/boards/:board/links/:link': ask('PUT /api/boards/:board/links/:link', link),
     'POST /api/boards/:board/links/:link/replace': ask(
       'POST /api/boards/:board/links/:link/replace',
     ),
@@ -257,10 +259,10 @@ export const channels: {
     ),
     'GET /api/boards/:board/reports': ask('GET /api/boards/:board/reports'),
     'POST /api/boards/:board/reports': report,
-    'DELETE /api/boards/:board/reports/:report': {
-      harmless: 'Answers without content, only for people who may moderate.',
-    },
-    'GET /api/templates': { harmless: 'Built in, the same for everybody.' },
+    'DELETE /api/boards/:board/reports/:report': { harmless: 'No content, only for moderators.' },
+    'GET /api/templates': { harmless: 'Empty, for tabs from before an update.' },
+    'GET /api/template-offers': { harmless: 'Built in, the same for everybody.' },
+    'GET /api/template-offers/:template': { harmless: 'Built in, the same for everybody.' },
     'GET /api/own-templates': ask('GET /api/own-templates'),
     'POST /api/own-templates': (observer, scene) =>
       observer.ask('POST /api/own-templates', '/api/own-templates', {
@@ -334,7 +336,6 @@ export const channels: {
       atTheEnd: ask('POST /api/boards/:board/rounds/:round/reveal'),
     },
     // Refused until the notes are shown.
-    'POST /api/boards/:board/rounds/:round/off': ask('POST /api/boards/:board/rounds/:round/off'),
     'POST /api/boards/:board/rounds/:round/late': ask(
       'POST /api/boards/:board/rounds/:round/late',
       lateNote,

@@ -5,6 +5,8 @@ import { accessList, board, persons, team } from '../mock-api.ts';
 import { createBoard, test as realTest } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 
+test.use({ asksForCard: true });
+
 const styleOf = (part: Locator, name: string) =>
   part.evaluate((element, wanted) => getComputedStyle(element).getPropertyValue(wanted), name);
 

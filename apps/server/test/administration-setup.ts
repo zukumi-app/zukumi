@@ -5,7 +5,6 @@ import {
   type AuditEvent,
 } from '@zukumi/model/service';
 import { afterEach, beforeEach } from 'vitest';
-import { resetDeletionOffer } from './support/account-deletion.ts';
 import type { Answer, Client } from './support/client.ts';
 import { accountOf, startServer, type Person, type TestServer } from './support/server.ts';
 
@@ -54,7 +53,6 @@ export function prepareTests(): void {
   });
 
   afterEach(async () => {
-    resetDeletionOffer();
     await server.close();
   });
 }

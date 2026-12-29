@@ -27,9 +27,10 @@ test('WRK-03 AK2: with two people on different instances should share timer and 
   const host = await openOn(mira, board, 1);
   const other = await openOn(aylin, board, 2);
   await host.getByRole('button', { name: 'Workshop', exact: true }).click();
-  await host.getByRole('textbox', { name: 'Brief' }).fill('Collect ideas');
+  await host.getByRole('textbox', { name: 'Instructions' }).fill('Collect ideas');
   await host.getByRole('button', { name: 'Save', exact: true }).click();
 
+  await host.getByRole('button', { name: 'Start timer' }).click();
   await host.getByRole('button', { name: '5 minutes', exact: true }).click();
 
   await expect(strip(other).getByText('Collect ideas')).toBeVisible();

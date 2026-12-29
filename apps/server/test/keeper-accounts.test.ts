@@ -44,6 +44,7 @@ it('VWC-04 AK1: with an account whose time has come should leave nothing but its
 
   expect(result).toEqual({ erased: 1, failures: [] });
   expect(await columnsNaming(person)).toEqual([]);
+  expect(await countRows(owner, 'provider_grant')).toBe(0);
   for (const text of ['Aylin Torun', 'aylin@example.org', 'subject-of-aylin', secret]) {
     expect(await tablesWith(owner, text)).toEqual([]);
   }

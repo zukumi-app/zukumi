@@ -7,9 +7,9 @@ withDefaults(defineProps<{ chosen?: number | undefined }>(), { chosen: undefined
 const emit = defineEmits<{ choose: [value: number] }>();
 const text = useText();
 
-const names = ['small', 'medium', 'large'] as const;
+const names = ['small', 'medium', 'large', 'largest'] as const;
 const sizes = textFontSizes.map((value, index) => ({ value, name: names[index] ?? 'medium' }));
-const iconScales = [0.7, 0.9, 1.15];
+const iconScales = [0.65, 0.8, 1, 1.2];
 </script>
 
 <template>

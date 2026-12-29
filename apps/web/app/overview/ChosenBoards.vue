@@ -3,22 +3,23 @@ import { limits } from '@zukumi/model';
 import type { BoardFilter, BoardSummary } from '@zukumi/model/service';
 import AppMascot from '~/look/AppMascot.vue';
 import { showNotice } from '~/notice/notices';
-import { currentMe } from '~/session/session';
 import type { ChosenBoards } from './board-list';
 import BoardCard from './BoardCard.vue';
 import BoardChoiceBar from './BoardChoice.vue';
 import BoardRow from './BoardRow.vue';
 import type { BoardChoice, BoardLayout } from './choice';
+import PhoneChoice from './PhoneChoice.vue';
 import PickedBar from './PickedBar.vue';
 import { usePicked, type PickedBoards } from './use-picked';
 import type { BoardsState } from './useBoards';
 
 /** The part of a long list the person has chosen, page by page. */
-const { chosen, state, choice, filters } = defineProps<{
+const { chosen, state, choice, filters, layout } = defineProps<{
   chosen: ChosenBoards;
   state: BoardsState;
   choice: BoardChoice;
   filters: readonly BoardFilter[];
+  layout: BoardLayout;
 }>();
 const emit = defineEmits<{
   choose: [change: Partial<BoardChoice>];
@@ -37,7 +38,6 @@ const { change } = usePreferences();
 const picked = usePicked();
 const { isPicking } = picked;
 
-const layout = computed(() => currentMe.value?.preferences.overviewLayout ?? 'tiles');
 const title = computed(() =>
   choice.text === ''
     ? text(`overview.showing.${choice.show}`)
@@ -55,7 +55,7 @@ const count = computed(() => {
 const entries = useTemplateRef<HTMLElement>('entries');
 const none = useTemplateRef<HTMLElement>('none');
 const heading = useTemplateRef<HTMLElement>('heading');
-const pickButton = useTemplateRef<{ $el: HTMLElement }>('pickButton');
+const controls = useTemplateRef<HTMLElement>('controls');
 const isLoadingMore = shallowRef(false);
 
 function focusEntry(index: number): void {
@@ -119,21 +119,40 @@ async function startPicking(): Promise<void> {
   }
 }
 
+function switchPicking(): Promise<void> {
+  return isPicking.value ? endPicking() : startPicking();
+}
+
 async function endPicking(): Promise<void> {
   picked.stop();
   await nextTick();
-  pickButton.value?.$el.focus();
+  // Only one of them is visible, and only that one takes the focus.
+  for (const button of controls.value?.querySelectorAll<HTMLElement>('[data-picks]') ?? []) {
+    button.focus();
+  }
 }
 </script>
 
 <template>
   <section aria-labelledby="all" class="@container flex flex-col gap-4">
-    <div class="flex flex-wrap items-end gap-x-4 gap-y-3">
-      <div class="min-w-40 flex-1">
+    <div ref="controls" class="flex items-end gap-x-4 gap-y-3 sm:flex-wrap">
+      <div class="min-w-0 flex-1 sm:min-w-40">
         <h2 id="all" ref="heading" tabindex="-1" class="text-title break-words">{{ title }}</h2>
         <p role="status" class="text-small text-ink-soft">{{ count }}</p>
       </div>
+      <PhoneChoice
+        class="sm:hidden"
+        data-picks
+        :choice="choice"
+        :filters="filters"
+        :layout="layout"
+        :is-picking="isPicking"
+        @choose="emit('choose', $event)"
+        @layout="setLayout"
+        @pick="switchPicking"
+      />
       <BoardChoiceBar
+        class="max-sm:hidden"
         :choice="choice"
         :filters="filters"
         :layout="layout"
@@ -141,13 +160,13 @@ async function endPicking(): Promise<void> {
         @layout="setLayout"
       />
       <UButton
-        ref="pickButton"
+        data-picks
         color="neutral"
         variant="outline"
-        class="aria-pressed:bg-active aria-pressed:text-on-active"
+        class="aria-pressed:bg-active aria-pressed:text-on-active max-sm:hidden"
         :label="text('overview.pick')"
         :aria-pressed="isPicking"
-        @click="isPicking ? endPicking() : startPicking()"
+        @click="switchPicking"
       />
     </div>
     <p v-if="chosen.state === 'loading'" class="late">{{ text('overview.loading') }}</p>

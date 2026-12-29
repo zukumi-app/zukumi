@@ -3,23 +3,28 @@ import {
   kanbanColumn,
   kanbanColumnsOf,
   leastKanbanColumn,
+  type Density,
   type Id,
   type ObjectOf,
   type Rect,
 } from '@zukumi/model';
 import { contains, grow } from '../geometry.ts';
-import { fixedSize } from '../text/index.ts';
+import { fixedSize, lineHeightOf } from '../text/index.ts';
 import type { DrawItem } from './draw-item.ts';
 import type { KindView, SizeOf } from './kind-view.ts';
 import { roundedPath } from './paths.ts';
 
-const { gap: GAP } = kanbanColumn;
-/** Everybody can delete a column, even the last one. */
-const LEAST_WIDTH = leastKanbanColumn + 2 * GAP;
-const RADIUS = 12;
-const COLUMN_RADIUS = 8;
-const TITLE = { fontSize: 20, height: 26 };
-const COLUMN_TITLE = { fontSize: 16, height: 21 };
+interface Measures {
+  readonly radius: number;
+  readonly columnRadius: number;
+  /** Sizes of the letters. */
+  readonly title: number;
+  readonly columnTitle: number;
+}
+const MEASURES: Readonly<Record<Density, Measures>> = {
+  compact: { radius: 12, columnRadius: 8, title: 20, columnTitle: 16 },
+  regular: { radius: 24, columnRadius: 12, title: 36, columnTitle: 26 },
+};
 
 type Kanban = ObjectOf<'kanban'>;
 
@@ -33,16 +38,19 @@ export interface KanbanLayout {
 }
 
 export function kanbanLayoutOf({ props }: Kanban, sizeOf: SizeOf): KanbanLayout {
-  let x = GAP;
+  const { gap } = kanbanColumn[props.density];
+  const { title, columnTitle } = MEASURES[props.density];
+  let x = gap;
   const columns = kanbanColumnsOf(props).map(({ id, value: { width } }) => {
     const column = { id, x, width };
-    x += width + GAP;
+    x += width + gap;
     return column;
   });
-  const top = GAP + Math.max(TITLE.height, sizeOf('text').height) + GAP;
+  const top = gap + Math.max(lineHeightOf(title), sizeOf('text').height) + gap;
   const titles = columns.map(({ id }) => sizeOf(columnTitleField(id)).height);
-  const cards = top + GAP + Math.max(COLUMN_TITLE.height, ...titles) + GAP;
-  return { columns, top, cards, width: Math.max(LEAST_WIDTH, x) };
+  const cards = top + gap + Math.max(lineHeightOf(columnTitle), ...titles) + gap;
+  // Everybody can delete a column, even the last one.
+  return { columns, top, cards, width: Math.max(leastKanbanColumn + 2 * gap, x) };
 }
 
 /** Cards of a column that is gone stand in the first one. */
@@ -63,48 +71,53 @@ export function widthForColumn(
   const columns = kanbanColumnsOf(kanban.props);
   const own = cards.filter((each) => columnOfCard(each, columns) === column);
   const widest = Math.max(title, ...own.map(card));
-  return widest === 0 ? 0 : Math.ceil(widest + 2 * GAP);
+  return widest === 0 ? 0 : Math.ceil(widest + 2 * kanbanColumn[kanban.props.density].gap);
 }
 
 export const kanbanView: KindView<'kanban'> = {
   textBox(kanban, field, ...[, { sizeOf }]) {
     const { columns, top, width } = kanbanLayoutOf(kanban, sizeOf);
+    const { gap } = kanbanColumn[kanban.props.density];
+    const { title, columnTitle } = MEASURES[kanban.props.density];
     const usual = { scale: 1, height: null, align: 'start', color: 'ink', growsTo: null } as const;
     if (field === 'text') {
-      const attempts = fixedSize(TITLE.fontSize);
-      return { ...usual, x: GAP, y: GAP, width: Math.max(1, width - 2 * GAP), attempts };
+      const attempts = fixedSize(title);
+      return { ...usual, x: gap, y: gap, width: Math.max(1, width - 2 * gap), attempts };
     }
     const column = columns.find(({ id }) => columnTitleField(id) === field);
     return {
       ...usual,
-      x: (column?.x ?? 0) + GAP,
-      y: top + GAP,
-      width: Math.max(1, (column?.width ?? 0) - 2 * GAP),
-      attempts: fixedSize(COLUMN_TITLE.fontSize),
+      x: (column?.x ?? 0) + gap,
+      y: top + gap,
+      width: Math.max(1, (column?.width ?? 0) - 2 * gap),
+      attempts: fixedSize(columnTitle),
     };
   },
 
   measure(kanban, sizeOf) {
     const { cards, width } = kanbanLayoutOf(kanban, sizeOf);
-    return { width, height: Math.max(kanban.props.height, cards + 2 * GAP) };
+    const { gap } = kanbanColumn[kanban.props.density];
+    return { width, height: Math.max(kanban.props.height, cards + 2 * gap) };
   },
 
   draw(kanban, context) {
     const { columns, top, width } = kanbanLayoutOf(kanban, context.sizeOf);
     const { height } = context;
+    const { gap } = kanbanColumn[kanban.props.density];
+    const { radius, columnRadius } = MEASURES[kanban.props.density];
     const fields = ['text', ...columns.map(({ id }) => columnTitleField(id))];
     return [
       {
         type: 'path',
-        path: roundedPath({ x: 0, y: 0, width, height }, RADIUS),
+        path: roundedPath({ x: 0, y: 0, width, height }, radius),
         fill: 'sunken',
         stroke: { color: 'frame-line', width: 1, style: 'solid' },
       },
       ...columns.map(({ x, width: own }): DrawItem => {
-        const rect = { x, y: top, width: own, height: height - top - GAP };
+        const rect = { x, y: top, width: own, height: height - top - gap };
         return {
           type: 'path',
-          path: roundedPath(rect, COLUMN_RADIUS),
+          path: roundedPath(rect, columnRadius),
           fill: 'hover',
           stroke: null,
         };
@@ -145,21 +158,22 @@ export function placesOfCards(
   heightAt: (card: ObjectOf<'card'>, width: number) => number,
 ): CardPlaces {
   const { columns, cards: top, width } = kanbanLayoutOf(kanban, sizeOf);
+  const { gap } = kanbanColumn[kanban.props.density];
   const byColumn = Map.groupBy(cards, (card) => columnOfCard(card, columns));
   const rects = new Map<Id, Rect>();
   let lowest = top;
   for (const column of columns.length === 0 ? [{ id: undefined, x: 0, width }] : columns) {
     let y = top;
     for (const card of (byColumn.get(column.id) ?? []).toSorted(compareSlots)) {
-      const inner = Math.max(1, column.width - 2 * GAP);
+      const inner = Math.max(1, column.width - 2 * gap);
       const height = heightAt(card, inner);
-      const place = { x: kanban.props.x + column.x + GAP, y: kanban.props.y + y };
+      const place = { x: kanban.props.x + column.x + gap, y: kanban.props.y + y };
       rects.set(card.id, { ...place, width: inner, height });
-      y += height + GAP;
+      y += height + gap;
     }
     lowest = Math.max(lowest, y);
   }
-  return { rects, height: lowest + GAP };
+  return { rects, height: lowest + gap };
 }
 
 /** The id decides between equal ranks, so that everybody sees the same order. */

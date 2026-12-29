@@ -49,7 +49,9 @@ function add(label: string): void {
     <template #button><AppIcon name="label" /></template>
     <ul v-if="present.length > 0" class="flex flex-wrap gap-2">
       <li v-for="label in present" :key="label" class="label">
-        <span class="truncate">{{ label }}</span>
+        <span class="truncate"
+          ><bdi>{{ label }}</bdi></span
+        >
         <button
           type="button"
           class="remove"

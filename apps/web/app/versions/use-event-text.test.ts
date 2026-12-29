@@ -32,6 +32,7 @@ it.each<[BoardHappening, string]>([
   [{ kind: 'version_kept', name: 'Milestone' }, 'events.versionKept Milestone'],
   [{ kind: 'version_kept', name: null }, 'events.versionKeptUnnamed'],
   [{ kind: 'vote_started', question: 'Which one?' }, 'events.vote Which one?'],
+  [{ kind: 'vote_started', question: '' }, 'events.voteUnnamed'],
 ])('SVE-08 AK1: with %o should say %s', (happening, line) => {
   const textOf = useEventText();
 

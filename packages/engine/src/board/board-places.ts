@@ -1,10 +1,12 @@
 import type { Id, ObjectKind, Point, Rect } from '@zukumi/model';
 import type { GridOptions } from '../arrange/grid.ts';
 import { blockPlaces } from '../arrange/places.ts';
+import { toBoard } from '../camera/view.ts';
 import type { ArrangePlan, EngineSettings } from '../contract.ts';
 import { holdsAnything } from '../kinds/holding.ts';
 import { later } from '../later/index.ts';
 import type { TableGrid } from '../kinds/table.ts';
+import { isFreeBeside } from '../scene/free-beside.ts';
 import { framePlaces, freePlaceNear, nextInSeries, takenPlaces } from '../scene/placement.ts';
 import { inReadingOrder } from '../scene/reading-order.ts';
 import { uncovered } from './uncovered.ts';
@@ -47,7 +49,8 @@ export class BoardPlaces {
   get #middleOfView(): Point {
     const { camera } = this.#board.viewport;
     const { left, right, top, bottom } = camera.covered;
-    return camera.toBoard({
+    // On the way elsewhere, a new object belongs to where the way leads.
+    return toBoard(camera.goal, camera.size, {
       x: (left + camera.size.width - right) / 2,
       y: (top + camera.size.height - bottom) / 2,
     });
@@ -83,6 +86,14 @@ export class BoardPlaces {
   middleOf(connector: Id): Rect | null {
     const entry = this.#board.scene.get(connector);
     return entry?.object.kind === 'connector' ? this.#board.scene.middleOf(entry) : null;
+  }
+
+  isFreeBeside(object: Id, at: Point, reach: number): boolean {
+    const { scene, viewport } = this.#board;
+    const { camera } = viewport;
+    const entry = scene.get(object);
+    if (entry === undefined) return true;
+    return isFreeBeside(scene, entry, camera.toBoard(at), reach / camera.view.zoom);
   }
 
   readingOrder(): readonly Id[] {

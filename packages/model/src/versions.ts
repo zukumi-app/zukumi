@@ -60,6 +60,8 @@ export const deletedStepSchema = z.object({
   seq: seqSchema,
   at: z.iso.datetime(),
   ids: z.array(idSchema).min(1),
+  /** Of the ids, which can be too many to send them back. */
+  fingerprint: z.string().exactOptional(),
   /** Some of them for a preview, from bottom to top. */
   objects: z.array(boardObjectSchema).max(limits.previewObjects),
 });
@@ -74,7 +76,13 @@ export const deletedPageSchema = pageSchema(deletedStepSchema).extend({
 });
 export type DeletedPage = z.infer<typeof deletedPageSchema>;
 
+/**
+ * With what the person has seen, because a step can grow once something hidden is shown again. The
+ * server refuses whoever does not say it, such as a tab that was opened before it was needed.
+ */
 export const deletedEraseSchema = z.strictObject({
   steps: z.array(seqSchema).min(1).max(limits.itemsPerPage),
+  /** One for each step, in their order. */
+  fingerprints: z.array(z.string()).max(limits.itemsPerPage).exactOptional(),
 });
 export type DeletedErase = z.infer<typeof deletedEraseSchema>;

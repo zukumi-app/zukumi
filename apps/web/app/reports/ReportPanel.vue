@@ -91,9 +91,6 @@ watch(
 
 <template>
   <SidePanel :title="text('reports.title')" @close="emit('close')">
-    <template #top>
-      <p class="px-4 pb-3 text-small text-ink-soft">{{ text('reports.hint') }}</p>
-    </template>
     <div ref="content" tabindex="-1" class="outline-none">
       <LoadProblem
         v-if="reports.problem.value"

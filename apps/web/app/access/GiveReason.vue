@@ -33,7 +33,9 @@ async function give(): Promise<void> {
 
 <template>
   <form class="flex flex-col items-start gap-4" @submit.prevent="give">
-    <h1 class="text-display break-words">{{ name }}</h1>
+    <h1 class="text-display break-words">
+      <bdi>{{ name }}</bdi>
+    </h1>
     <p>{{ text('access.reasonHint') }}</p>
     <UFormField :label="text('access.reasonLabel')" class="w-full">
       <USelect

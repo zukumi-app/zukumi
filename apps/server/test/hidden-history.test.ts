@@ -6,6 +6,7 @@ import {
   versionContentsSchema,
   type BoardVersion,
 } from '@zukumi/model/service';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Documents } from '../src/document/documents.ts';
 import { newNote, newText, transaction } from './support/changes.ts';
@@ -70,6 +71,16 @@ function contentsOf(client: Client, board: Id, version: Id) {
 
 function deletedOn(client: Client, board: Id) {
   return client.get(`/api/boards/${board}/deleted`, deletedPageSchema);
+}
+
+/** When everybody may see what was shown last. */
+async function shownAt(board: Id): Promise<number> {
+  const { rows } = await sql<{ at: Date }>`
+    select max(shown_at) as at from board_entry where board_id = ${board}
+  `.execute(server.database);
+  const [last] = rows;
+  if (last === undefined) throw new Error('Nothing was shown');
+  return last.at.getTime();
 }
 
 /** A frame with two notes, one of which is deleted after the version. Nothing is hidden yet. */
@@ -193,6 +204,31 @@ it('WRK-13 AK4: with a version brought back should leave a hidden frame and its 
   expect(idsOf(await objectsOn(board)).toSorted()).toEqual([frame, inside, outside].toSorted());
 });
 
+it('SVE-04 AK4: with something of the step shown since the person looked should delete nothing for good', async () => {
+  const { board, frame, inside, outside } = await prepare();
+  await work(board, { op: 'delete', object: inside }, { op: 'delete', object: outside });
+  await ask(board, frame, 'hide');
+  const { items } = await deletedOn(aylin, board);
+  await ask(board, frame, 'show');
+  server.advanceTime(showingDelayMs);
+
+  const { status } = await aylin.request('POST', `/api/boards/${board}/deleted/erase`, {
+    body: {
+      steps: items.map(({ seq }) => seq),
+      fingerprints: items.map(({ fingerprint }) => fingerprint),
+    },
+  });
+
+  const orders = await server.database
+    .selectFrom('deletion_order')
+    .select('objects')
+    .where('board_id', '=', board)
+    .execute();
+  expect(items.map(({ ids }) => ids)).toEqual([[outside]]);
+  expect(orders).toEqual([]);
+  expect(status).toBe(412);
+});
+
 it('WRK-13 AK5: with a version from the time in between should not hide the frame again', async () => {
   const { board, frame, outside } = await prepare();
   await ask(board, frame, 'hide');
@@ -245,6 +281,34 @@ it('WRK-13 AK2: with a version that shows a picture hidden since should leave ou
   expect(idsOf(objects)).toEqual([note]);
 });
 
+it('WRK-13 AK2: with a deleted object whose picture is hidden since should not bring it back empty', async () => {
+  const { board, media, image, duplicate, note } = await prepareHiddenPicture();
+  const emil = await server.signIn('emil');
+  await aylin.share(board, accountOf('emil'), 'edit');
+  const listed = async () => (await deletedOn(emil, board)).items.flatMap(({ ids }) => ids);
+  const pictureFor = async ({ cookie }: Client) =>
+    (
+      await fetch(new URL(`/api/boards/${board}/media/${media}`, server.url), {
+        headers: { cookie },
+      })
+    ).status;
+
+  const during = await listed();
+  const { copy, leave } = await server.app.get(Documents).follow(board, () => undefined);
+  await copy.submit(accountOf('emil'), [transaction({ op: 'restore', object: image })]);
+  leave();
+
+  const shown = idsOf(await objectsOn(board));
+  const file = await pictureFor(emil);
+  await ask(board, duplicate, 'show', 'objects');
+  server.advanceTime(showingDelayMs);
+  expect(during).toEqual([note]);
+  expect(shown).toEqual([]);
+  expect(file).toBe(404);
+  expect((await listed()).toSorted()).toEqual([image, note].toSorted());
+  expect(await pictureFor(emil)).toBe(200);
+});
+
 it('WRK-13 AK2: with such a version brought back should show no empty picture, but bring it once it is shown again', async () => {
   const { board, media, image, duplicate, note, version } = await prepareHiddenPicture();
 
@@ -261,4 +325,38 @@ it('WRK-13 AK2: with such a version brought back should show no empty picture, b
   expect(during).toEqual([note]);
   expect(idsOf(await objectsOn(board)).toSorted()).toEqual([image, note].toSorted());
   expect(seen.status).toBe(200);
+});
+
+it.each([
+  ['a version', (board: Id, version: Id) => `/api/boards/${board}/versions/${version}`],
+  ['what was deleted', (board: Id) => `/api/boards/${board}/deleted`],
+])(
+  'WRK-13 AK2: with %s read right after showing should wait for the time of everybody',
+  async (_case, pathOf) => {
+    const { board, frame, version } = await prepare();
+    await ask(board, frame, 'hide');
+    await ask(board, frame, 'show');
+
+    const { body } = await aylin.request('GET', pathOf(board, version));
+    const answeredAt = server.now();
+
+    expect(JSON.stringify(body)).toContain(hiddenText);
+    expect(answeredAt).toBeGreaterThanOrEqual(await shownAt(board));
+  },
+);
+
+it('WRK-13 AK2: with a version opened as a new board right after showing should wait for the time of everybody', async () => {
+  const { board, frame, version } = await prepare();
+  await ask(board, frame, 'hide');
+  await ask(board, frame, 'show');
+
+  const { status, body } = await aylin.request('POST', `/api/boards/${board}/copies`, {
+    headers: { 'idempotency-key': randomUUID() },
+    body: { name: 'As it was', withVoteResults: false, version },
+  });
+  const answeredAt = server.now();
+
+  expect(status).toBe(201);
+  expect(JSON.stringify(await objectsOn(idIn({ body })))).toContain(hiddenText);
+  expect(answeredAt).toBeGreaterThanOrEqual(await shownAt(board));
 });

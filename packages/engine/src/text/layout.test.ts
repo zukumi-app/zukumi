@@ -1,8 +1,9 @@
 import * as fc from 'fast-check';
 import { beforeAll, expect, it } from 'vitest';
 import { graphemes } from './characters.ts';
-import { attemptsUpTo, NOTE_ATTEMPTS, onPixelGrid } from './layout.ts';
+import { attemptsUpTo, layoutText as layoutStyled, NOTE_ATTEMPTS, onPixelGrid } from './layout.ts';
 import type { TextMeasure } from './measure.ts';
+import { styledParagraphs } from './styled.ts';
 import { createWordSplitter, loadHyphenate, type SplitWord } from './word-breaks.ts';
 import { measure, wholeWords, layoutText, note, box, linesOf } from './test-support/layout.ts';
 
@@ -174,6 +175,23 @@ it('OBJ-14 AK6: with more text than fits should begin at the top all the same', 
   );
 
   expect(layout.offsetTop).toBe(0);
+});
+
+it.each(['ltr', 'rtl'] as const)('with %s chosen should not ask the first letter', (direction) => {
+  const content = ['مرحبا Holz', 'Holz مرحبا', '14'].map((text) => ({
+    type: 'paragraph' as const,
+    direction,
+    content: [{ type: 'text' as const, text }],
+  }));
+
+  const { lines } = layoutStyled(
+    styledParagraphs({ type: 'doc', content }),
+    box(),
+    measure,
+    wholeWords,
+  );
+
+  expect(lines.map((line) => line.direction)).toEqual([direction, direction, direction]);
 });
 
 it('with Arabic text should read from the right', () => {

@@ -70,6 +70,22 @@ it.each([
   );
 });
 
+it.each([
+  'export const free = (device: GPUDevice): void => { device.destroy(); };\n',
+  'export const has = (page: Navigator): boolean => page.gpu !== undefined;\n',
+  "export const open = (canvas: HTMLCanvasElement) => canvas.getContext('webgpu');\n",
+])('with WebGPU outside its place in "%s" should report it', async (source) => {
+  expect(await rulesBrokenBy('packages/engine/src/example.ts', source)).toContain(
+    'no-restricted-syntax',
+  );
+});
+
+it('with WebGPU in its place should report nothing', async () => {
+  const source = 'export const free = (device: GPUDevice): void => { device.destroy(); };\n';
+
+  expect(await rulesBrokenBy('packages/engine/src/render/gpu/surface.ts', source)).toEqual([]);
+});
+
 it('with WebGL in its place should report nothing', async () => {
   const source = 'export const clear = (gl: WebGL2RenderingContext): void => { gl.clear(0); };\n';
 

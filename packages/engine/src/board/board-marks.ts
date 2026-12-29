@@ -2,6 +2,7 @@ import { signOn } from './sign.ts';
 import type { Id, Point, Rect, SearchHit } from '@zukumi/model';
 import { areLaterPartsHere, later } from '../later/index.ts';
 import type { Mark } from '../render/encode.ts';
+import type { SceneView } from '../scene/open-scene.ts';
 import type { SceneObject } from '../scene/scene-object.ts';
 import type { Guide } from '../snapping/snap.ts';
 import type { GuideLabels } from './guide-labels.ts';
@@ -21,6 +22,9 @@ interface Shown {
   readonly dock: Point | null;
   readonly chosenEnd: Interaction['chosenEnd'];
   readonly chosenCaption: Interaction['chosenCaption'];
+  readonly chosenLine: Interaction['chosenLine'];
+  readonly lineBelow: Interaction['lineBelow'];
+  readonly tableBelow: Id | null;
   readonly resizable: Interaction['resizable'];
   readonly scalable: Rect | null;
   readonly connectionPoints: Interaction['connectionPoints'];
@@ -81,7 +85,7 @@ export class BoardMarks {
     const { ids, shownFocus: focus } = selection;
     const { places } = previews.announced;
     const isIdle = interaction.gesture === 'none' && !ids.some((id) => places.has(id));
-    const { docking, chosenEnd, chosenCaption, splitting } = interaction;
+    const { docking, chosenEnd, chosenCaption, chosenLine, lineBelow, splitting } = interaction;
     const offered = docking?.at === null ? docking.object : null;
     return {
       ids,
@@ -91,6 +95,9 @@ export class BoardMarks {
       dock: docking?.at ?? null,
       chosenEnd,
       chosenCaption,
+      chosenLine,
+      lineBelow,
+      tableBelow: interaction.tableBelow,
       ...(isIdle ? gripsOf(interaction) : { resizable: null, scalable: null }),
       connectionPoints: interaction.connectionPoints.filter(({ object }) => !places.has(object)),
       split: splitting === null ? undefined : scene.get(splitting),
@@ -100,14 +107,17 @@ export class BoardMarks {
 
   #causesOf(shown: Shown): readonly unknown[] {
     const { scene, hand, foreign, people, palette } = this.#board;
-    const { target, dock, resizable, scalable, connectionPoints, split } = shown;
+    const { target, dock, resizable, scalable, connectionPoints, split, tableBelow } = shown;
     // Only grips, connection points and a drawing depend on it.
     const dependsOnZoom =
-      resizable !== null || scalable !== null || connectionPoints.length > 0 || split !== undefined;
+      [resizable, scalable, tableBelow].some((taken) => taken !== null) ||
+      connectionPoints.length > 0 ||
+      split !== undefined;
     return [
       ...[scene.revision, hand.revision, foreign.revision, people, palette],
       ...[shown.ids, shown.focus, this.#hits?.revision, target, split?.object.id],
       ...[dock?.x, dock?.y, shown.chosenEnd, shown.chosenCaption, shown.places, resizable],
+      ...[shown.chosenLine, JSON.stringify(shown.lineBelow), tableBelow],
       scalable === null ? null : Object.values(scalable).join(' '),
       dependsOnZoom ? shown.zoom : null,
       connectionPoints.map(({ object }) => object).join(' '),
@@ -135,8 +145,31 @@ export class BoardMarks {
       sizesOf: (entry) => scene.sizesOf(entry),
     });
     const glow = split === undefined ? [] : [glowOf(scene.groupOf(split))];
-    return [...found, ...glow, ...others];
+    const lines = marksOfLines(scene, shown, entryOf(ids[0] ?? null), entryOf);
+    return [...found, ...glow, ...lines, ...others];
   }
+}
+
+function marksOfLines(
+  scene: SceneView,
+  {
+    chosenLine,
+    lineBelow,
+    tableBelow,
+    zoom,
+  }: Pick<Shown, 'chosenLine' | 'lineBelow' | 'tableBelow' | 'zoom'>,
+  selected: SceneObject | null,
+  entryOf: (id: Id | null) => SceneObject | null,
+): readonly Mark[] {
+  if ([chosenLine, lineBelow, tableBelow].every((part) => part === null)) return [];
+  if (!areLaterPartsHere()) return [];
+  const { lineMarks, orderGripMarks } = later().lineGrips;
+  const { object = null, grip = null } = lineBelow ?? {};
+  const table = entryOf(tableBelow);
+  return [
+    ...lineMarks(scene, selected, chosenLine, { entry: entryOf(object), grip }),
+    ...(table === null ? [] : orderGripMarks(table, zoom, scene.sizesOf(table))),
+  ];
 }
 
 function gripsOf({ resizable, scalable }: Interaction): Pick<Shown, 'resizable' | 'scalable'> {

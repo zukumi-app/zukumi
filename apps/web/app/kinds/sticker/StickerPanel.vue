@@ -29,7 +29,7 @@ const english = shallowRef<StickerTexts[]>([]);
 void $areas
   .need(['stickers'], sourceLanguage)
   .then(() => {
-    english.value = [tableOf((key) => t(key, {}, { locale: sourceLanguage }))];
+    english.value = [tableOf((key) => t(key, {}, sourceLanguage))];
   })
   .catch(() => undefined);
 const found = computed(() => findStickers(search.value, [own.value, ...english.value]));

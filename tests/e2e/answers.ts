@@ -6,6 +6,7 @@ interface Answer {
 }
 
 export interface SavedLine {
+  readonly direction?: 'ltr' | 'rtl';
   readonly attrs?: Readonly<Record<string, unknown>>;
   readonly content?: readonly {
     readonly text: string;

@@ -103,10 +103,7 @@ export class Withheld {
       const withholding = withholdContents(state, object);
       await this.requireChanging(board, session, [object, ...withholding.objects], transaction);
       const inside = withholding.objects.map(({ id }) => id);
-      const frames = new Set([...inside, ...withHolders(state, object)]);
-      if (await isVoteIn(transaction, board, frames, this.clock.now())) {
-        throw new ProblemException('vote_running');
-      }
+      await this.refuseDuringVote(transaction, board, [...inside, ...withHolders(state, object)]);
       const part = { id: frame, type: 'frame', hiddenBy: session.person.id } as const;
       return this.takeOut(board, state, { part, withholding, transaction });
     });
@@ -138,6 +135,9 @@ export class Withheld {
       await this.requireChanging(board, session, withholding.objects, transaction);
       // Without the frame, nothing on the board would say any more that its contents are hidden.
       if (withholding.objects.some(isVeiled)) throw new ProblemException('contents_hidden');
+      // A note in the frame of a vote may go, but not the frame itself.
+      const inside = withholding.objects.map((each) => each.id);
+      await this.refuseDuringVote(transaction, board, inside);
       const part = { id, type: 'object', hiddenBy: session.person.id } as const;
       return this.takeOut(board, state, { part, withholding, transaction });
     });
@@ -165,6 +165,16 @@ export class Withheld {
       parts.push({ id, type, hiddenBy, objects });
     }
     return { parts, people: await this.namesIn(parts) };
+  }
+
+  private async refuseDuringVote(
+    transaction: Database,
+    board: Id,
+    frames: readonly Id[],
+  ): Promise<void> {
+    if (await isVoteIn(transaction, board, new Set(frames), this.clock.now())) {
+      throw new ProblemException('vote_running');
+    }
   }
 
   /** Whatever is protected only changes with full access, and so does whether others see it. */

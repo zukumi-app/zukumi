@@ -78,6 +78,22 @@ it('ZUS-05: with the page left before the full field is there should keep the fi
   await prepared;
 });
 
+it('ZUS-05: with the board closed before the full field is there should keep the characters and take the field away', async () => {
+  objects.clear();
+  session.isUntouched = true;
+  typed.value = hello;
+  const prepared = prepare();
+
+  writing.close();
+  await prepared;
+
+  expect(writeBegun).toHaveBeenCalledExactlyOnceWith([
+    expect.objectContaining({ field: 'text', text: 'Hello' }),
+  ]);
+  expect(closed).toHaveBeenCalledOnce();
+  expect(begin).not.toHaveBeenCalled();
+});
+
 it('ZUS-05: with first characters left by a reload should put them on the board', async () => {
   objects.clear();
   session.isUntouched = true;

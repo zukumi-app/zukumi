@@ -45,6 +45,17 @@ const webGlOutsideItsPlace = [
   message: 'Only the WebGL surface knows WebGL, so that another renderer can take its place.',
 }));
 
+const webGpuOutsideItsPlace = [
+  'Identifier[name=/^GPU/]',
+  'MemberExpression[property.name="gpu"]',
+  'CallExpression[callee.property.name="getContext"] > Literal[value="webgpu"]',
+].map((selector) => ({
+  selector,
+  message: 'Only the WebGPU surface knows WebGPU, so that the board also works without it.',
+}));
+
+const graphicsOutsideTheirPlace = [...webGlOutsideItsPlace, ...webGpuOutsideItsPlace];
+
 const spokenText = 'Visible and announced text comes from the translation tables.';
 const spokenProperty = `Property[key.name=/^(${spokenAttributes.filter((name) => !name.includes('-')).join('|')}|ariaLabel)$/]`;
 const fixedText = [
@@ -199,7 +210,9 @@ export default defineConfig(
   },
   {
     files: ['packages/engine/dev/**/*.ts'],
-    rules: { 'no-restricted-syntax': ['error', ...claimingOverloads, ...webGlOutsideItsPlace] },
+    rules: {
+      'no-restricted-syntax': ['error', ...claimingOverloads, ...graphicsOutsideTheirPlace],
+    },
   },
   {
     files: ['packages/engine/src/**/*.ts', 'apps/web/app/**/*.{ts,vue}'],
@@ -209,7 +222,7 @@ export default defineConfig(
       'no-restricted-syntax': [
         'error',
         ...claimingOverloads,
-        ...webGlOutsideItsPlace,
+        ...graphicsOutsideTheirPlace,
         ...fixedText,
         ...composedText,
       ],
@@ -217,7 +230,25 @@ export default defineConfig(
   },
   {
     files: ['packages/engine/src/render/{webgl,webgl-card,shaders}.ts'],
-    rules: { 'no-restricted-syntax': ['error', ...claimingOverloads, ...fixedText] },
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...claimingOverloads,
+        ...webGpuOutsideItsPlace,
+        ...fixedText,
+      ],
+    },
+  },
+  {
+    files: ['packages/engine/src/render/gpu/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...claimingOverloads,
+        ...webGlOutsideItsPlace,
+        ...fixedText,
+      ],
+    },
   },
   {
     files: ['**/*.test.ts', 'tests/**/*.ts'],

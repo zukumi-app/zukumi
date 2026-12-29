@@ -1,5 +1,5 @@
+import type { BoardDocument } from '@zukumi/model';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadDocument } from '../api/board-content';
 import { ApiError } from '../api/request';
 import { loadBoard, loadMe } from '../api/routes';
 import type { SessionEvents } from './session-contract';
@@ -10,7 +10,6 @@ import { loadEngineParts } from '../board/engine-parts';
 import { MemoryQueue, newId, noteProps } from './test-support';
 import { meOf, personOf } from '../session/test-support';
 
-vi.mock(import('../api/board-content'));
 vi.mock(import('../api/routes'));
 vi.mock(import('../board/engine-parts'));
 vi.mock(import('./browser-queue'));
@@ -45,6 +44,7 @@ const person = newId();
 const epoch = newId();
 let events: { [Name in keyof SessionEvents]: ReturnType<typeof vi.fn<SessionEvents[Name]>> };
 let stored: Map<string, string>;
+const loadDocument = vi.fn<() => Promise<BoardDocument>>();
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -58,7 +58,7 @@ beforeEach(() => {
     removeItem: (key: string) => stored.delete(key),
   });
   vi.mocked(openBrowserQueue).mockResolvedValue(new MemoryQueue());
-  vi.mocked(loadDocument).mockResolvedValue({ epoch, seq: 0, objects: [] });
+  loadDocument.mockResolvedValue({ epoch, seq: 0, objects: [] });
   vi.mocked(loadEngineParts).mockResolvedValue();
   events = {
     loaded: vi.fn(),
@@ -91,6 +91,7 @@ async function open() {
   const session = await openBoard(
     {
       ...{ board, person, right: 'edit', clock: { at: (local) => local } },
+      loadDocument,
       askAgain: () => Promise.resolve(),
     },
     events,
@@ -119,7 +120,7 @@ it('ZFL-15 AK4: with no storage in the browser should open the board and say so'
 });
 
 it('with a board that cannot be loaded should pass the failure on and close', async () => {
-  vi.mocked(loadDocument).mockRejectedValue(new ApiError('not_found'));
+  loadDocument.mockRejectedValue(new ApiError('not_found'));
 
   await expect(open()).rejects.toMatchObject({ code: 'not_found' });
 });
@@ -129,7 +130,7 @@ describe('what the engine only needs for some objects', () => {
     const parts = Promise.withResolvers<undefined>();
     vi.mocked(loadEngineParts).mockReturnValue(parts.promise);
     const objects = [boardObject('kanban')];
-    vi.mocked(loadDocument).mockResolvedValue({ epoch, seq: 0, objects });
+    loadDocument.mockResolvedValue({ epoch, seq: 0, objects });
 
     const opening = open();
     await vi.dynamicImportSettled();
@@ -146,7 +147,7 @@ describe('what the engine only needs for some objects', () => {
     const parts = Promise.withResolvers<undefined>();
     vi.mocked(loadEngineParts).mockReturnValue(parts.promise);
     const objects = [boardObject('note', { assignee: person })];
-    vi.mocked(loadDocument).mockResolvedValue({ epoch, seq: 0, objects });
+    loadDocument.mockResolvedValue({ epoch, seq: 0, objects });
 
     const opening = open();
     await vi.dynamicImportSettled();
@@ -161,7 +162,7 @@ describe('what the engine only needs for some objects', () => {
   it('Q-08: with ordinary objects should not hold the board up', async () => {
     vi.mocked(loadEngineParts).mockReturnValue(Promise.withResolvers<never>().promise);
     const objects = [boardObject('note')];
-    vi.mocked(loadDocument).mockResolvedValue({ epoch, seq: 0, objects });
+    loadDocument.mockResolvedValue({ epoch, seq: 0, objects });
 
     const session = await open();
 
@@ -172,7 +173,7 @@ describe('what the engine only needs for some objects', () => {
 
 describe('what the engine only needs for some objects', () => {
   it('Q-08: with the document still on its way should already be loading', async () => {
-    vi.mocked(loadDocument).mockReturnValue(Promise.withResolvers<never>().promise);
+    loadDocument.mockReturnValue(Promise.withResolvers<never>().promise);
 
     void open();
 
@@ -184,7 +185,7 @@ describe('what the engine only needs for some objects', () => {
   it('Q-08: with a failure should open the board without these objects', async () => {
     vi.mocked(loadEngineParts).mockRejectedValue(new Error('offline'));
     const objects = [boardObject('kanban')];
-    vi.mocked(loadDocument).mockResolvedValue({ epoch, seq: 0, objects });
+    loadDocument.mockResolvedValue({ epoch, seq: 0, objects });
 
     const session = await open();
 
@@ -353,7 +354,7 @@ it('BRD-05: with a storage that takes long to open should already ask for the do
 
   const opened = open();
   await vi.advanceTimersByTimeAsync(0);
-  const asked = vi.mocked(loadDocument).mock.calls.length;
+  const asked = loadDocument.mock.calls.length;
   opening.resolve(new MemoryQueue());
   (await opened).stop();
 

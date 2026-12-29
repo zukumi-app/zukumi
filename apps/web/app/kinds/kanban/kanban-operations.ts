@@ -24,7 +24,7 @@ export function kanbanTemplate(columns: readonly Id[]): ObjectTemplate<'kanban'>
   const ranks = orderRun(null, null, columns.length);
   const entries = columns.map(
     (id, index) =>
-      [`columns/${id}`, { rank: ranks[index] ?? '', width: kanbanColumn.width }] as const,
+      [`columns/${id}`, { rank: ranks[index] ?? '', width: kanbanColumn.regular.width }] as const,
   );
   return { kind: 'kanban', props: { ...kinds.kanban.defaults(), ...Object.fromEntries(entries) } };
 }
@@ -33,7 +33,8 @@ export function insertColumn(kanban: Kanban, after: Id | null, id: Id): Operatio
   const columns = kanbanColumnsOf(kanban.props);
   if (columns.length >= (kinds.kanban.collections['columns']?.most ?? 0)) return null;
   const rank = rankBehind(columns, after);
-  return change(kanban, { [`columns/${id}`]: { rank, width: kanbanColumn.width } });
+  const { width } = kanbanColumn[kanban.props.density];
+  return change(kanban, { [`columns/${id}`]: { rank, width } });
 }
 
 export function moveColumn(kanban: Kanban, id: Id, by: -1 | 1): Operation | null {
@@ -105,9 +106,9 @@ export function addCard(
 ): CreateOperation {
   const cards = cardsIn(kanban, column, view);
   const slot = { column, rank: rankBehind(cards, after ?? cards.at(-1)?.id ?? null) };
-  const { x, y } = kanban.props;
+  const { x, y, density } = kanban.props;
   const order = orderBetween(highestOrder(view), null);
-  const props = { ...kinds.card.defaults(), x, y, order, parent: kanban.id, slot };
+  const props = { ...kinds.card.defaults(), density, x, y, order, parent: kanban.id, slot };
   return { op: 'create', object, kind: 'card', props };
 }
 

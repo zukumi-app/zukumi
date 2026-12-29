@@ -1,6 +1,6 @@
-import { shapeStartSize, type TurnedRect } from '@zukumi/model';
+import { shapeSize, type TurnedRect } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
-import { reshapingOf } from '../kinds/reshaping.ts';
+import { cornerLimitsOf, reshapingOf } from '../kinds/reshaping.ts';
 import { testObject } from '../test-support.ts';
 import { select } from './select.ts';
 import { createBoard, TestPointer } from './test-support.ts';
@@ -8,7 +8,7 @@ import type { Grip, Snapping, ToolContext } from './tool.ts';
 
 const upright = { rotation: 0, turnsAround: 'center' } as const;
 const noteBox: TurnedRect = { x: 100, y: 100, width: 200, height: 200, ...upright };
-const shapeBox: TurnedRect = { x: 100, y: 100, ...shapeStartSize('rectangle'), ...upright };
+const shapeBox: TurnedRect = { x: 100, y: 100, ...shapeSize, ...upright };
 
 /** A person whose pointer always finds the same grip of the only object. */
 function gripping(
@@ -17,7 +17,8 @@ function gripping(
   box: TurnedRect,
   { zoom = 1, ...others }: Partial<ToolContext> = {},
 ): TestPointer {
-  const reshaping = { box, ...reshapingOf(testObject('a', kind)) };
+  const object = testObject('a', kind);
+  const reshaping = { box, ...reshapingOf(object), cornerLimits: cornerLimitsOf(object, box) };
   const board = createBoard({
     selection: ['a'],
     context: {
@@ -99,15 +100,15 @@ it('with the top left corner should keep the bottom right one in place', () => {
 });
 
 it.each([
-  { handle: 'right', to: { x: 400, y: 900 }, size: { width: 300, height: 120 } },
-  { handle: 'bottom', to: { x: 900, y: 300 }, size: { width: 180, height: 200 } },
+  { handle: 'right', to: { x: 400, y: 900 }, size: { width: 300, height: 160 } },
+  { handle: 'bottom', to: { x: 900, y: 300 }, size: { width: 240, height: 200 } },
   { handle: 'bottom-right', to: { x: 400, y: 300 }, size: { width: 300, height: 200 } },
 ] as const)('ZFL-06 AK1: with the handle $handle should reach the pointer', (change) => {
   const { handle, to, size } = change;
-  const from = { right: { x: 280, y: 160 }, bottom: { x: 190, y: 220 } };
+  const from = { right: { x: 340, y: 180 }, bottom: { x: 220, y: 260 } };
   const pointer = gripping('shape', handle, shapeBox);
 
-  pointer.down(handle === 'bottom-right' ? { x: 280, y: 220 } : from[handle]).move(to);
+  pointer.down(handle === 'bottom-right' ? { x: 340, y: 260 } : from[handle]).move(to);
 
   expect(pointer.last('reshape')?.box).toEqual({ ...shapeBox, ...size });
 });
@@ -115,10 +116,10 @@ it.each([
 it('ZFL-06 AK1: with Shift should keep the proportions', () => {
   const pointer = gripping('shape', 'bottom-right', shapeBox);
 
-  pointer.down({ x: 280, y: 220 }).move({ x: 460, y: 340 }, { shift: true });
+  pointer.down({ x: 340, y: 260 }).move({ x: 580, y: 420 }, { shift: true });
 
   const { width = 0, height = 0 } = pointer.last('reshape')?.box ?? {};
-  expect([width, height]).toEqual([360, 240]);
+  expect([width, height]).toEqual([480, 320]);
 });
 
 it('ZFL-06 AK1: with the corner of a frame dragged should follow it, with Shift keep the proportions', () => {
@@ -139,7 +140,7 @@ it('ZFL-06 AK1: with the corner of a frame dragged should follow it, with Shift 
 it('with a side dragged past the other should stop before nothing is left', () => {
   const pointer = gripping('shape', 'right', shapeBox);
 
-  pointer.down({ x: 280, y: 160 }).move({ x: -500, y: 160 });
+  pointer.down({ x: 340, y: 180 }).move({ x: -500, y: 160 });
 
   expect(pointer.last('reshape')?.box).toEqual({ ...shapeBox, width: 4 });
 });
@@ -149,27 +150,27 @@ it('ZFL-06 AK1: with a turned shape should resize along its own sides', () => {
   const pointer = gripping('shape', 'right', turned);
 
   // Turned clockwise, the right side lies at the bottom.
-  pointer.down({ x: 190, y: 250 }).move({ x: 190, y: 350 });
+  pointer.down({ x: 220, y: 300 }).move({ x: 220, y: 400 });
 
   const { width = 0, height = 0 } = pointer.last('reshape')?.box ?? {};
-  expect(width).toBeCloseTo(280, 9);
-  expect(height).toBeCloseTo(120, 9);
+  expect(width).toBeCloseTo(340, 9);
+  expect(height).toBeCloseTo(160, 9);
 });
 
 it('with Escape should take it back', () => {
   const pointer = gripping('shape', 'right', shapeBox);
 
-  pointer.down({ x: 280, y: 160 }).move({ x: 400, y: 160 }).escape();
+  pointer.down({ x: 340, y: 180 }).move({ x: 400, y: 160 }).escape();
 
   expect(pointer.kinds.at(-1)).toBe('cancel_reshape');
 });
 
 describe('turning', () => {
   /** On the right of the middle, so that the angle of the pointer is that of the turn. */
-  const start = { x: 390, y: 160 };
+  const start = { x: 420, y: 180 };
   const at = (degrees: number) => {
     const angle = (degrees * Math.PI) / 180;
-    return { x: 190 + 200 * Math.cos(angle), y: 160 + 200 * Math.sin(angle) };
+    return { x: 220 + 200 * Math.cos(angle), y: 180 + 200 * Math.sin(angle) };
   };
 
   it.each([

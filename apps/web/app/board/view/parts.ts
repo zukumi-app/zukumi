@@ -19,6 +19,7 @@ import type HeldHintType from '~/people/HeldHint.vue';
 import type GridBarType from '~/arrange/GridBar.vue';
 import type RoomBarType from '~/arrange/RoomBar.vue';
 import type MiniMapType from '~/zoom/MiniMap.vue';
+import type ZoomMenuType from '~/zoom/ZoomMenu.vue';
 import type ListPanelType from '~/insert/ListPanel.vue';
 import type CommandPaletteType from '~/palette/CommandPalette.vue';
 import type BoardSearchType from '~/board-search/BoardSearch.vue';
@@ -40,6 +41,7 @@ interface AreaParts {
 }
 
 interface SmallParts {
+  readonly ZoomMenu: typeof ZoomMenuType;
   readonly PictureStatus: typeof PictureStatusType;
   readonly SeveralHint: typeof SeveralHintType;
   readonly HeldHint: typeof HeldHintType;
@@ -91,6 +93,7 @@ function areaParts(
 function smallParts({ part, partWithField }: LaterParts): SmallParts {
   const withTexts = useAreaLoader();
   return {
+    ZoomMenu: part(() => import('~/zoom/ZoomMenu.vue')),
     PictureStatus: part(() => import('~/media/PictureStatus.vue')),
     SeveralHint: part(() => import('~/selection/SeveralHint.vue')),
     HeldHint: part(() => import('~/people/HeldHint.vue')),

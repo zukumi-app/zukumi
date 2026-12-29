@@ -5,9 +5,10 @@ import { toCoordinate } from './kinds/definition.ts';
 import { withProps } from './object-changes.ts';
 import { boardObjectSchema, type BoardObject, type BoardState } from './objects.ts';
 import { orderRun } from './order-run.ts';
+import { spanSchema } from './template-offer.ts';
 
-/** Built-in templates, in the order in which they are offered. */
-export const templateKeys = [
+/** Tabs that were open before an update still ask for a list of this kind. It is empty now. */
+const formerKeys = [
   'retrospective',
   'ideas',
   'decision',
@@ -16,26 +17,17 @@ export const templateKeys = [
   'process',
   'quarter',
 ] as const;
-export const templateKeySchema = z.enum(templateKeys);
-export type TemplateKey = z.infer<typeof templateKeySchema>;
-
-const spanSchema = z.object({ from: z.int().min(1), to: z.int().min(1) });
-
-export const templateSchema = z.object({
+export const templateKeySchema = z.enum(formerKeys);
+const templateSchema = z.object({
   key: templateKeySchema,
   name: z.string().min(1),
   purpose: z.string().min(1),
   minutes: spanSchema,
   people: spanSchema,
-  /** What the steps of the agenda do, in their order. */
   activities: z.array(z.enum(['open', 'show', 'hidden', 'vote'])),
-  /** For a picture of the content, from bottom to top. */
   objects: z.array(boardObjectSchema),
 });
-export type Template = z.infer<typeof templateSchema>;
-
 export const templateListSchema = z.object({ templates: z.array(templateSchema) });
-export type TemplateList = z.infer<typeof templateListSchema>;
 
 /** What the browser needs to show the new part of the board and to take it back. */
 export const insertedTemplateSchema = z.object({

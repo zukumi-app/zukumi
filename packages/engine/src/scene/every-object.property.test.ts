@@ -36,6 +36,7 @@ const words = [
   ...['https://a:99999', 'https://1.2.3.4.5', 'https://[::1::]', 'mailto:team@example.com'],
   ...['rows', 'columns', 'left', 'right', 'open', 'closed', 'wide', 'fixed', 'auto', 'none'],
   ...['straight', 'curved', 'elbow', 'arrow', 'triangle', 'dot', 'level', 'along'],
+  ...['compact', 'regular'],
   ...['solid', 'dashed', 'dotted', 'start', 'center', 'end', 'top', 'middle', 'bottom'],
   ...[strokeTo(0, 0), strokeTo(3, 0), strokeTo(2_000, 9_000)],
 ];

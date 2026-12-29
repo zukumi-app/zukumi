@@ -3,6 +3,7 @@ import { longList } from '../../../apps/web/app/overview/arrange.ts';
 import { isRecord } from '../../../scripts/json.ts';
 import { answerOf } from '../answers.ts';
 import {
+  leaveFirstNote,
   networkOf,
   objectOn,
   openBoardPage,
@@ -19,6 +20,7 @@ import { needsServer } from '../stack.ts';
 /** What the sign-in page needs, and databases that may stay as long as they are empty. */
 const mayStay = [
   'cookie zukumi-language',
+  'cookie zukumi-shown-language',
   'localStorage zukumi-scheme',
   'database zukumi',
   'database zukumi-hidden-notes',
@@ -75,13 +77,21 @@ async function leaveTraces(page: Page): Promise<void> {
   await page.keyboard.press('Enter');
   await expect(search).toHaveCount(0);
   await page.evaluate(() => {
-    for (const key of ['export', 'print', 'more-used', 'seen-vote', 'added-later']) {
+    for (const key of [
+      'export',
+      'print',
+      'more-used',
+      'seen-vote',
+      'added-later',
+      'many-teams',
+      'any-team',
+    ]) {
       localStorage.setItem(`zukumi-${key}`, 'something');
     }
     localStorage.setItem('zukumi-scheme', 'dark');
   });
   // Otherwise the end would prove nothing.
-  expect(await leftovers(page)).toContain('localStorage zukumi-palette');
+  expect((await leftovers(page)).join('\n')).toContain('localStorage zukumi-palette/');
 }
 
 /** Waits for all of a long list, as Firefox reports parts it was still loading when the page went away. */
@@ -177,6 +187,8 @@ if (needsServer) {
     signIn,
     baseURL,
   }) => {
+    // Without any there is a note to write on instead of the button for a new one.
+    await createBoard(await signIn('jonas'), baseURL, 'First board');
     const mira = await signIn('mira');
     const page = await openPage(mira, '/');
     const picture = await lookAtPicture(page, await createBoard(mira, baseURL, 'Tool wall'));
@@ -249,7 +261,41 @@ if (needsServer) {
     await page.getByRole('button', { name: 'Aylin Torun' }).click();
 
     await expect(page.getByRole('button', { name: /Aylin Torun, settings/ })).toBeVisible();
+    const kept = await page.evaluate(() => Object.entries(localStorage));
+    // The overview writes these two for the new person once their teams are there.
+    const own = ['zukumi-many-teams yes', 'zukumi-any-team yes'];
+    expect(
+      kept
+        .filter(([key]) => key !== 'zukumi-scheme')
+        .map((entry) => entry.join(' '))
+        .filter((entry) => !own.includes(entry)),
+    ).toEqual([]);
+  });
+
+  test('ZUG-03: with a session run out and somebody else signed in should keep the habits of both apart', async ({
+    signIn,
+    baseURL,
+  }) => {
+    // Without any board the overview shows a note to write on instead of a card.
+    await createBoard(await signIn('aylin'), baseURL, 'Shelf plan');
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Tool wall'));
+    await leaveTraces(page);
+    await mira.clearCookies({ name: /zukumi_session/ });
+    await page.goto('/');
+    const boards = firstBoards(page);
+    await page.getByRole('button', { name: 'Aylin Torun' }).click();
+    await expect(page.getByRole('button', { name: /Aylin Torun, settings/ })).toBeVisible();
+    await overviewLoaded(page, await boards);
+
+    await showBoard(page, await createBoard(mira, baseURL, 'Shelf'));
+    // In a text the same keys make a link.
+    await leaveFirstNote(page);
+    await page.keyboard.press('ControlOrMeta+k');
+    await page.getByRole('combobox', { name: 'Search for a command' }).fill('Show everything');
+    await page.keyboard.press('Enter');
+
     const kept = await page.evaluate(() => Object.keys(localStorage));
-    expect(kept.filter((key) => key !== 'zukumi-scheme')).toEqual([]);
+    expect(kept.filter((key) => key.startsWith('zukumi-palette/'))).toHaveLength(2);
   });
 }

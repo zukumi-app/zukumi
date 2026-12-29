@@ -1,4 +1,4 @@
-import type { Rect } from '@zukumi/model';
+import type { Id, Rect } from '@zukumi/model';
 import { useSlideView } from '~/presentation/use-slide-view';
 import type { BoardCore } from './core';
 
@@ -9,6 +9,7 @@ export interface BoardSlidePart {
 /** The slide of a presentation. */
 export function useBoardSlide(core: BoardCore): BoardSlidePart {
   const { props, emit } = core;
+  let filled: Id | null = null;
 
   /** Where the slide lies on the board, `null` without one or once it is gone. */
   const slideArea = computed(() => {
@@ -29,13 +30,18 @@ export function useBoardSlide(core: BoardCore): BoardSlidePart {
     size: () =>
       `${String(core.elements.canvasSize.value.width)} ${String(core.elements.canvasSize.value.height)}`,
     current: () => core.desk?.engine.camera.view ?? null,
-    view: computed(() => core.state.engineState.value?.view ?? null),
+    view: computed(() => core.state.engineState.value?.goal ?? null),
     isThere: () => slideArea.value !== null,
     isWriting: () => core.writing.writing.object.value !== null,
     isBusy: core.acting.isBusy,
     fill: (id) => {
-      core.desk?.engine.camera.fill(id);
-      return core.desk?.engine.camera.view ?? null;
+      const camera = core.desk?.engine.camera;
+      const fill = (): void => camera?.fill(id);
+      // The same slide only gets another size.
+      if (id === filled) camera?.atOnce(fill);
+      else fill();
+      filled = id;
+      return camera?.view ?? null;
     },
     strayed: () => {
       emit('strayed');
@@ -47,7 +53,10 @@ export function useBoardSlide(core: BoardCore): BoardSlidePart {
 
   watch(
     () => props.slide,
-    (shown) => core.desk?.engine.update({ slide: shown }),
+    (shown) => {
+      if (shown === null) filled = null;
+      core.desk?.engine.update({ slide: shown });
+    },
   );
 
   return { slideArea };

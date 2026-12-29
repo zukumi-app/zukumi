@@ -12,6 +12,7 @@ const session: Session = {
   organization: randomUUID(),
   board: null,
   expiresAt: new Date(0),
+  awaitsLanguage: false,
 };
 
 const mebibyte = 1024 * 1024;

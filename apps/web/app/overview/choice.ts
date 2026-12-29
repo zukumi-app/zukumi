@@ -12,7 +12,14 @@ export const boardOrders = boardOrderSchema.options;
 /** The server refuses longer texts. */
 export const longestText = 200;
 
-export type BoardLayout = Preferences['overviewLayout'];
+export const boardLayouts = ['list', 'tiles'] as const;
+export type BoardLayout = Exclude<Preferences['overviewLayout'], 'automatic'>;
+
+/** What the person has chosen counts. Otherwise the number of boards decides. */
+export function layoutFor(wanted: Preferences['overviewLayout'], isVast: boolean): BoardLayout {
+  if (wanted !== 'automatic') return wanted;
+  return isVast ? 'list' : 'tiles';
+}
 
 /** Which boards of a long list are shown, and in which order. */
 export interface BoardChoice {
@@ -39,6 +46,12 @@ export function writeChoice({ show, sort, text }: BoardChoice): Record<string, s
     sort: sort === 'name' ? undefined : sort,
     text: text === '' ? undefined : text,
   };
+}
+
+export const usualChoice: BoardChoice = { show: 'all', sort: 'name', text: '' };
+
+export function isUsual({ show, sort, text }: BoardChoice): boolean {
+  return show === usualChoice.show && sort === usualChoice.sort && text === usualChoice.text;
 }
 
 /** Whether the choice leaves out boards. */

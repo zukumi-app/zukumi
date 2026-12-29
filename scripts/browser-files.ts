@@ -34,7 +34,8 @@ export interface BrowserFile {
 }
 
 // These files work on the page itself or on the storage of the browser. Everything else needs unit
-// tests. The files still count in full, only their evidence comes from the tests in Chromium.
+// tests. The files still count in full, only their evidence comes from the tests in Chromium. Nobody
+// counts what a worker runs, so for its files a test has the page do the same work.
 export const browserFiles: readonly BrowserFile[] = [
   {
     suite: 'app',
@@ -170,27 +171,27 @@ export const browserFiles: readonly BrowserFile[] = [
   },
   {
     suite: 'app',
-    path: 'apps/web/app/exporting/embedded-fonts.ts',
+    path: 'apps/web/app/exporting/font-files.ts',
     needs: 'the fonts of the page',
-    specs: ['export.spec.ts'],
+    specs: ['export.spec.ts', 'work-aside.spec.ts'],
   },
   {
     suite: 'app',
     path: 'apps/web/app/exporting/picture-address.ts',
     needs: 'a canvas',
-    specs: ['pictures.spec.ts'],
+    specs: ['pictures.spec.ts', 'work-aside.spec.ts'],
   },
   {
     suite: 'app',
     path: 'packages/engine/src/export/canvas-painter.ts',
     needs: 'a canvas',
-    specs: ['export-contents.spec.ts'],
+    specs: ['export-contents.spec.ts', 'work-aside.spec.ts'],
   },
   {
     suite: 'app',
     path: 'packages/engine/src/export/pdf/browser-tools.ts',
     needs: 'a canvas and the fonts of the page',
-    specs: ['export-contents.spec.ts'],
+    specs: ['export-contents.spec.ts', 'work-aside.spec.ts'],
   },
   {
     suite: 'app',
@@ -202,7 +203,7 @@ export const browserFiles: readonly BrowserFile[] = [
     suite: 'app',
     path: 'packages/engine/src/export/to-png.ts',
     needs: 'a canvas that becomes a file',
-    specs: ['export.spec.ts'],
+    specs: ['export.spec.ts', 'work-aside.spec.ts'],
   },
   {
     suite: 'app',
@@ -232,6 +233,12 @@ export const browserFiles: readonly BrowserFile[] = [
     suite: 'measure',
     path: 'packages/engine/src/render/stage.ts',
     needs: 'canvases in the page',
+    specs: ['engine/graphics.spec.ts'],
+  },
+  {
+    suite: 'measure',
+    path: 'packages/engine/src/render/gpu/canvas-target.ts',
+    needs: 'WebGPU',
     specs: ['engine/graphics.spec.ts'],
   },
   {

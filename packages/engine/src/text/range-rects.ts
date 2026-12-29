@@ -27,7 +27,7 @@ export function rangeRects(
 ): Rect[] {
   const text = paragraphs[characters.paragraph] ?? '';
   // Such lines are drawn in one piece, and only the browser knows where in it a character stands.
-  const isInOnePiece = hasRightToLeft(text);
+  const isMixed = hasRightToLeft(text);
   const { fontSize, lineHeight, offsetTop, lines } = layout;
   const widthIn = ({ parts }: TextLine, start: number, end: number): number =>
     parts.reduce((sum, part) => {
@@ -45,7 +45,7 @@ export function rangeRects(
     ];
     if (start >= end) return [];
     const place = { y: offsetTop + index * lineHeight, height: lineHeight };
-    if (isInOnePiece) {
+    if (isMixed || line.direction === 'rtl') {
       const x = line.direction === 'rtl' ? boxWidth - line.inset - line.width : line.inset;
       return { ...place, x, width: line.width };
     }

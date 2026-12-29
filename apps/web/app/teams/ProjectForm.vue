@@ -179,9 +179,16 @@ if (project !== null && standing.mayManage) void loadAccess(project.id);
             :key="person.id"
             class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1"
           >
-            <PersonFigure :id="person.id" :color="person.color" class="h-10" />
+            <PersonFigure
+              :id="person.id"
+              :color="person.color"
+              :picture="person.picture"
+              class="h-10"
+            />
             <div class="min-w-14 flex-1">
-              <p class="break-words">{{ personName(person) }}</p>
+              <p class="break-words">
+                <bdi>{{ personName(person) }}</bdi>
+              </p>
               <SavingHint :is-saving="rights.waiting(person.id) !== undefined" />
             </div>
             <USelect

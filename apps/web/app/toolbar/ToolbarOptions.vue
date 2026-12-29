@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { EngineState } from '@zukumi/engine';
 import type { ConnectorProps, ShapeVariant, StickerName } from '@zukumi/model';
-import type { Template } from '@zukumi/model/service';
 import type { BuildingBlock } from '~/insert/building-blocks';
 import { withInsertionTools, type InsertMenu } from '~/insert/use-inserting';
 import { stickerContent } from '~/kinds/plain-content';
@@ -12,27 +11,17 @@ import { shapeTemplate, type ToolDefaults } from './templates';
 import { choosingListeners, isByKey, type ToolDrag } from './tool-drag';
 
 /** What the chosen tool offers beside the bar. */
-const {
-  state,
-  menu,
-  isPickerOpen,
-  defaults,
-  eraser,
-  recentShapes,
-  canPoint,
-  useTemplate,
-  dragOut,
-} = defineProps<{
-  state: EngineState;
-  menu: InsertMenu | null;
-  isPickerOpen: boolean;
-  defaults: ToolDefaults;
-  eraser: EraserMode;
-  recentShapes: readonly ShapeVariant[];
-  canPoint: boolean;
-  useTemplate: (template: Template) => Promise<void>;
-  dragOut: DragOut<ToolDrag>;
-}>();
+const { state, menu, isPickerOpen, defaults, eraser, recentShapes, canPoint, dragOut } =
+  defineProps<{
+    state: EngineState;
+    menu: InsertMenu | null;
+    isPickerOpen: boolean;
+    defaults: ToolDefaults;
+    eraser: EraserMode;
+    recentShapes: readonly ShapeVariant[];
+    canPoint: boolean;
+    dragOut: DragOut<ToolDrag>;
+  }>();
 const emit = defineEmits<{
   chooseShape: [variant: ShapeVariant];
   placeShape: [variant: ShapeVariant];
@@ -52,7 +41,7 @@ const ShapePicker = part(loadShapePicker);
 const PenOptions = part(() => import('~/kinds/stroke/PenOptions.vue'));
 const LinkPanel = partWithField(() => import('~/insert/LinkPanel.vue'));
 const InsertPanel = partWithField(() =>
-  withInsertionTools(withTexts(['templates'], () => import('~/insert/InsertPanel.vue'))),
+  withInsertionTools(() => import('~/insert/InsertPanel.vue')),
 );
 const StickerPanel = partWithField(
   withTexts(['stickers'], () => import('~/kinds/sticker/StickerPanel.vue')),
@@ -96,7 +85,6 @@ defineExpose({
 <template>
   <InsertPanel
     v-if="menu === 'blocks'"
-    :use-template="useTemplate"
     :can-point="canPoint"
     @insert="emit('insert', $event)"
     @link="emit('link', $event)"

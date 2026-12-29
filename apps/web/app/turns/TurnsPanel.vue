@@ -92,7 +92,9 @@ async function apply(): Promise<void> {
     <ol v-else :aria-label="text('turns.plan.preview')" class="flex flex-col gap-1">
       <li v-for="(person, index) in listed" :key="person.id" class="flex items-center gap-1">
         <span class="w-6 shrink-0 text-small tabular-nums">{{ index + 1 }}.</span>
-        <span class="min-w-0 flex-1 truncate">{{ personName(person) }}</span>
+        <span class="min-w-0 flex-1 truncate"
+          ><bdi>{{ personName(person) }}</bdi></span
+        >
         <BarButton
           :label="text('turns.plan.up', { name: personName(person) })"
           :disabled="index === 0"

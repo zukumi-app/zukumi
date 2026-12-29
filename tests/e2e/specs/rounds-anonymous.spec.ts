@@ -30,6 +30,7 @@ import {
   colorOf,
   exportAs,
   reveal,
+  untilEnded,
 } from '../support/rounds.ts';
 
 if (needsServer) {
@@ -94,7 +95,7 @@ if (needsServer) {
     await expect(dialog(page)).toContainText('Notes stay in their frame.');
   });
 
-  test('WRK-04 AK12, AK13, AK14: with three people should show neither places nor names until incognito is turned off', async ({
+  test('WRK-04 AK12, AK13, AK14: with three people should show neither places nor names until incognito has ended', async ({
     signIn,
     baseURL,
   }) => {
@@ -117,17 +118,18 @@ if (needsServer) {
     await expect(nameOnCanvas(third, 'Jonas')).toHaveCount(0);
     const gathered = await pointersOn(third);
     await writeHidden(second, secret);
-    await reveal(leading);
-    await expect(objectOn(third, new RegExp(secret))).toHaveCount(1, longWait);
     await second.getByRole('button', { name: 'Select', exact: true }).click();
     await clickObject(second, new RegExp(secret));
     await second.mouse.move(500, 500, { steps: 5 });
     await expect(objectOn(third, /Author:/)).toHaveCount(0);
-
     expect(gathered).toHaveLength(2);
     expect(await pointersOn(third)).toEqual(gathered);
-    await leading.getByRole('button', { name: 'Turn off Incognito' }).click();
-    await expect(objectOn(third, /Author: Jonas/)).toHaveCount(1, longWait);
+
+    await reveal(leading);
+
+    await untilEnded(third);
+    await expect(objectOn(third, new RegExp(secret))).toHaveCount(1);
+    await expect(objectOn(third, /Author: Jonas/)).toHaveCount(1);
     await expect(nameOnCanvas(third, 'Jonas')).toHaveCount(1);
     const parked = await pointersOn(third);
     await second.mouse.move(700, 400, { steps: 5 });
@@ -136,7 +138,7 @@ if (needsServer) {
     }).toPass(longWait);
   });
 
-  test('WRK-04 AK12: with the pointers of others hidden should not show the gathered ones either', async ({
+  test('WRK-04 AK12: with the pointers of others hidden should show neither the gathered ones nor any after its end', async ({
     signIn,
     baseURL,
   }) => {
@@ -153,6 +155,12 @@ if (needsServer) {
     await begin(first);
 
     await expect(strip(second)).toBeVisible();
+    await expect.poll(async () => (await pointersOn(first)).length).toBe(1);
+    expect(await pointersOn(second)).toEqual([]);
+    await reveal(first);
+    await untilEnded(second);
+    await first.mouse.move(500, 500, { steps: 5 });
+    await second.mouse.move(700, 400, { steps: 5 });
     await expect.poll(async () => (await pointersOn(first)).length).toBe(1);
     expect(await pointersOn(second)).toEqual([]);
   });
@@ -177,7 +185,7 @@ if (needsServer) {
     await expect(second.getByText('has brought everyone together.')).toBeVisible();
   });
 
-  test('WRK-04 AK13: with the list open should name nobody until Incognito is turned off', async ({
+  test('WRK-04 AK13: with the list open should name nobody until Incognito has ended', async ({
     signIn,
     baseURL,
   }) => {
@@ -193,11 +201,11 @@ if (needsServer) {
     await expect(list).toContainText('Paint');
     await expect(list).not.toContainText('Mira');
     await reveal(page);
-    await page.getByRole('button', { name: 'Turn off Incognito' }).click(longWait);
+    await untilEnded(page);
     await expect(list).toContainText('Mira Sandhoff', longWait);
   });
 
-  test('WRK-04 AK13: with a card, a figure and a reaction should name nobody until Incognito is turned off', async ({
+  test('WRK-04 AK13: with a card, a figure and a reaction should name nobody until Incognito has ended', async ({
     signIn,
     baseURL,
   }) => {
@@ -225,6 +233,9 @@ if (needsServer) {
     await expect(named).toHaveCount(0);
     await expect(objectOn(page, 'Figure without a name')).toHaveCount(1);
     await expect(nameOnCanvas(page, '❤️ 1')).toBeVisible();
+    // The bar of the figure lies over the card.
+    await page.mouse.click(60, 600);
+    await expect(page.getByRole('toolbar', { name: 'Selected objects' })).toHaveCount(0);
     await clickObject(page, /^Card: Buy seeds/);
     await page.getByRole('button', { name: 'Due date and labels' }).click();
     await expect(page.getByLabel('Due date', { exact: true })).toBeVisible();
@@ -237,13 +248,8 @@ if (needsServer) {
     await expect(page.getByRole('menuitem', { name: /assign/i })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await reveal(page);
-    await page.getByRole('button', { name: 'Sort notes' }).click(longWait);
-    const sorting = page.getByRole('dialog', { name: 'Sort notes' });
-    await expect(sorting.getByRole('radio', { name: 'Colour' })).toBeVisible();
-    await expect(sorting.getByRole('radio', { name: 'Person' })).toHaveCount(0);
-    await sorting.getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'Turn off Incognito' }).click();
-    await expect(named).toHaveCount(4, longWait);
+    await untilEnded(page);
+    await expect(named).toHaveCount(4);
   });
 
   test('WRK-04 AK13: with a card somebody takes care of should name nobody in files and in the summary', async ({
@@ -267,8 +273,8 @@ if (needsServer) {
     await expect(closing).not.toContainText('Jonas');
     await page.keyboard.press('Escape');
     await reveal(page);
-    await page.getByRole('button', { name: 'Turn off Incognito' }).click(longWait);
-    await expect(objectOn(page, /taken care of by Jonas/)).toHaveCount(1, longWait);
+    await untilEnded(page);
+    await expect(objectOn(page, /assigned to Jonas/)).toHaveCount(1, longWait);
     const later = await exportAs(page, 'Table (CSV)');
 
     for (const content of files) {
@@ -313,8 +319,7 @@ if (needsServer) {
     expect(await shows(people, color)).toBe(true);
     await reveal(page);
     await expect(objectOn(page, new RegExp(secret))).toHaveCount(1, longWait);
-    expect(await shows(page.getByRole('main'), color)).toBe(false);
-    await page.getByRole('button', { name: 'Turn off Incognito' }).click();
+    await untilEnded(page);
     await expect.poll(() => shows(objectOn(page, /^Figure of Jonas/), color), longWait).toBe(true);
     // The map only knows where they point once they move.
     await other.mouse.move(500, 500, { steps: 5 });
@@ -345,7 +350,7 @@ if (needsServer) {
     await expect(slide).toHaveText('Slide 2 of 2: Ideas');
   });
 
-  test('WRK-04 AK14: with somebody still writing when Incognito is turned off should show it only once they open a note anew', async ({
+  test('WRK-04 AK14: with somebody still writing when Incognito ends should show it only once they open a note anew', async ({
     signIn,
     baseURL,
   }) => {
@@ -363,10 +368,11 @@ if (needsServer) {
     await expect(objectOn(first, /window/)).toHaveCount(1);
     await reveal(first);
 
-    await first.getByRole('button', { name: 'Turn off Incognito' }).click(longWait);
+    await untilEnded(first);
+    await untilEnded(second);
+    await second.mouse.move(600, 420, { steps: 5 });
 
     // The place of their pointer comes with the same news, so by then a sign would be there as well.
-    await expect(second.getByRole('region', { name: 'All notes are visible now.' })).toHaveCount(0);
     await expect(nameOnCanvas(first, 'Jonas')).toBeVisible();
     const parked = await pointersOn(first);
     await second.mouse.move(700, 400, { steps: 5 });

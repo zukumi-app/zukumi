@@ -4,7 +4,7 @@
 /* Removes the default palette, so that utilities only offer token colours. */
 @theme {
   --color-*: initial;
-  --font-sans: var(--zk-typography-body-font-family), sans-serif;
+  --font-sans: var(--zk-typography-body-font-family), system-ui, sans-serif;
 }
 
 @import '@nuxt/ui';
@@ -98,6 +98,26 @@
 .larger-targets button:not([role], [data-area='canvas'] *) {
   min-block-size: 44px;
   min-inline-size: 44px;
+}
+
+/* Vowel signs stand above and below the letters, and lines that run on would cut them off. */
+:root:lang(ar),
+:root:lang(hi) {
+  --zk-typography-display-line-height: 1.4;
+  --zk-typography-title-line-height: 1.5;
+  --zk-typography-body-line-height: 1.6;
+  --zk-typography-label-line-height: 1.45;
+  --zk-typography-small-line-height: 1.5;
+  --zk-typography-tiny-line-height: 1.5;
+}
+
+/* Only Latin, Cyrillic and Greek letters may stand closer together. */
+:root:lang(ar),
+:root:lang(hi),
+:root:lang(ja),
+:root:lang(zh) {
+  --zk-typography-display-letter-spacing: 0;
+  --zk-typography-title-letter-spacing: 0;
 }
 
 @media (width < 820px) {
@@ -236,6 +256,12 @@ body {
   outline-offset: -2px;
 }
 
+/* What people write runs in its own direction, whatever the language of the page. */
+input:is([type='text'], [type='search']),
+textarea:not(.writing-field) {
+  unicode-bidi: plaintext;
+}
+
 /* Nothing moves. Every state is there at once, also in menus and dialogs of the library. */
 *:not(.late),
 ::before,
@@ -272,7 +298,7 @@ body {
 .writing-field {
   position: absolute;
   box-sizing: border-box;
-  font-family: var(--zk-typography-board-font-family);
+  font-family: var(--zk-typography-board-font-family), system-ui, sans-serif;
   font-kerning: normal;
   font-synthesis: none;
   font-weight: var(--zk-typography-board-font-weight);

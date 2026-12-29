@@ -2,6 +2,8 @@ import type { Page } from '@playwright/test';
 import { middleOf, quiet } from '../engine/playground.ts';
 
 export interface Frames {
+  /** Frames in which the page has really drawn something. */
+  readonly drawn: number;
   /** Milliseconds the page computes per frame. */
   readonly computing: number[];
   /** Milliseconds from picture to picture on the screen, whether or not the page draws anything. */
@@ -10,11 +12,46 @@ export interface Frames {
   readonly steps: number;
 }
 
+/** Counts from now on how often the page draws something, with WebGL 2 or with WebGPU. */
+function watchDrawing(page: Page): Promise<void> {
+  return page.evaluate(() => {
+    const { prototype } = WebGL2RenderingContext;
+    const draw = Reflect.get(prototype, 'drawArraysInstanced');
+    // Browsers without WebGPU lack the whole class, whatever its type says.
+    const pass = 'GPURenderPassEncoder' in window ? GPURenderPassEncoder.prototype : null;
+    const drawInPass = pass === null ? null : Reflect.get(pass, 'draw');
+    window.drawing = {
+      calls: 0,
+      stop: () => {
+        prototype.drawArraysInstanced = draw;
+        if (pass !== null && drawInPass !== null) pass.draw = drawInPass;
+      },
+    };
+    prototype.drawArraysInstanced = function (...parameters) {
+      window.drawing.calls += 1;
+      draw.apply(this, parameters);
+    };
+    if (pass === null || drawInPass === null) return;
+    pass.draw = function (...parameters) {
+      window.drawing.calls += 1;
+      drawInPass.apply(this, parameters);
+    };
+  });
+}
+
 /** Counts frames while something happens. */
 export async function framesDuring(page: Page, act: () => Promise<void>): Promise<Frames> {
+  await watchDrawing(page);
   await page.evaluate(() => {
     const original = window.requestAnimationFrame.bind(window);
-    const counted: Counted = { computing: [], pictures: [], steps: 0, original, isOver: false };
+    const counted: Counted = {
+      computing: [],
+      pictures: [],
+      original,
+      steps: 0,
+      drawn: 0,
+      isOver: false,
+    };
     window.counted = counted;
     // The page only asks for a frame when there is something to draw. Between two of those the time
     // would tell how often something happens, not whether the screen has missed a picture.
@@ -25,9 +62,11 @@ export async function framesDuring(page: Page, act: () => Promise<void>): Promis
     original(count);
     window.requestAnimationFrame = (callback) =>
       original((time) => {
+        const { calls } = window.drawing;
         const start = performance.now();
         callback(time);
         counted.computing.push(performance.now() - start);
+        if (window.drawing.calls > calls) counted.drawn += 1;
       });
   });
   await act();
@@ -41,9 +80,11 @@ export async function framesDuring(page: Page, act: () => Promise<void>): Promis
     }
     counted.isOver = true;
     window.requestAnimationFrame = counted.original;
-    const { computing, pictures, steps } = counted;
+    window.drawing.stop();
+    const { computing, drawn, pictures, steps } = counted;
     return {
       computing,
+      drawn,
       steps,
       intervals: pictures.slice(1).map((time, index) => time - (pictures[index] ?? 0)),
     };
@@ -55,12 +96,14 @@ interface Counted {
   readonly pictures: number[];
   readonly original: typeof window.requestAnimationFrame;
   steps: number;
+  drawn: number;
   isOver: boolean;
 }
 
 declare global {
   interface Window {
     counted: Counted;
+    drawing: { calls: number; readonly stop: () => void };
   }
 }
 
@@ -174,14 +217,16 @@ export interface Summary {
   readonly intervalMost: number;
 }
 
-/** Counts the frames of one action. The page has to be quiet before. */
+/** Counts the frames of one action, which has to draw something. The page has to be quiet before. */
 export async function measure(
   page: Page,
   name: string,
   act: () => Promise<void>,
   slow: number,
 ): Promise<Summary> {
-  const { computing, intervals, steps } = await framesDuring(page, act);
+  const { computing, drawn, intervals, steps } = await framesDuring(page, act);
+  // Without a picture every goal would be met.
+  if (drawn === 0) throw new Error(`Nothing was drawn while ${name}`);
   return {
     name,
     frames: computing.length,

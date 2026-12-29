@@ -3,10 +3,20 @@ import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readTexts } from '../apps/web/build/text-files.ts';
 import { helpArea, laterAreas, startAreas } from '../apps/web/i18n/areas.ts';
-import { languages, sourceLanguage } from '../apps/web/i18n/languages.ts';
-import { pluralForms } from '../apps/web/i18n/plural-forms.ts';
+import { languages as offered, sourceLanguage } from '../apps/web/i18n/languages.ts';
+import {
+  heritageOf,
+  inheritedTexts,
+  isVariant,
+  knownCodes,
+  wholeTexts,
+} from '../apps/web/i18n/inheritance.ts';
+import { textsByKey, type TextsByKey } from '../apps/web/i18n/text-tree.ts';
+import { compareText } from './compare-text.ts';
+import { findDeviationFaults, findUntranslated } from './language-findings.ts';
+import { listOf, isText, parseJson, recordOf } from './json.ts';
 import { report } from './report.ts';
-import { compareText as compareNames } from '../packages/model/src/kinds/definition.ts';
+import { findMisfits } from './text-uses.ts';
 import { without } from '../packages/model/src/typed-object.ts';
 
 type Messages = Readonly<Record<string, unknown>>;
@@ -43,27 +53,6 @@ export function findTranslationGaps(source: Messages, table: Messages, language:
     ...[...actual.keys()].filter((key) => !expected.has(key)).map((key) => `surplus key "${key}"`),
     ...[...actual].flatMap(([key, text]) => compareText(key, expected.get(key), text, language)),
   ].map((finding) => `${language}: ${finding}`);
-}
-
-function compareText(key: string, source: unknown, text: unknown, language: string): string[] {
-  if (typeof source !== 'string') return [];
-  if (typeof text !== 'string' || text.trim() === '') return [`empty text "${key}"`];
-  const findings: string[] = [];
-  if (text !== text.trim()) findings.push(`part of a sentence in "${key}"`);
-  if (placeholders(source) !== placeholders(text)) {
-    findings.push(`different placeholders in "${key}"`);
-  }
-  const isPlural = source.includes('|');
-  const forms = pluralForms(language).length;
-  if (text.split('|').length !== (isPlural ? forms : 1)) {
-    findings.push(`wrong number of plural forms in "${key}"`);
-  }
-  return findings;
-}
-
-function placeholders(text: string): string {
-  const names = [...text.matchAll(/\{\s*([^}\s]+)\s*\}/g)].map((match) => match[1]);
-  return [...new Set(names)].sort((a = '', b = '') => compareNames(a, b)).join();
 }
 
 function flatten(messages: object, prefix = ''): Map<string, unknown> {
@@ -196,34 +185,66 @@ function namesIn(list = ''): string[] {
 
 const web = new URL('../apps/web/', import.meta.url);
 
-if (import.meta.main) {
-  const areas = [...startAreas, ...laterAreas, helpArea];
-  const textsOf = (language: string): Readonly<Record<string, Messages>> =>
-    readTexts(fileURLToPath(new URL(`i18n/locales/${language}.json`, web)));
+const areas = [...startAreas, ...laterAreas, helpArea];
+
+function ownTextsOf(language: string): Readonly<Record<string, Messages>> {
+  return readTexts(fileURLToPath(new URL(`i18n/locales/${language}.json`, web)));
+}
+
+/** Offered, or a language that an offered one inherits from. */
+const needed = new Set<string>(offered.flatMap(({ code }) => [code, ...heritageOf(code)]));
+
+/** Looks at a language by its part: complete, being translated, or one that only names deviations. */
+function findLanguageFaults(
+  code: string,
+  same: Readonly<Record<string, readonly string[]>>,
+): string[] {
+  const textsOf = (one: string): TextsByKey => textsByKey(ownTextsOf(one));
   const source = textsOf(sourceLanguage);
+  if (isVariant(code)) {
+    const inherited = inheritedTexts(
+      heritageOf(code).map((one) => ({ code: one, texts: textsOf(one) })),
+    );
+    return findDeviationFaults(source, inherited, { code, texts: textsOf(code) });
+  }
+  // While it is being translated, only what is there can be wrong.
+  const isNeeded = needed.has(code);
+  const table = isNeeded ? textsOf(code) : wholeTexts(code, textsOf);
+  const allowed = [...(same['all'] ?? []), ...(same[code] ?? [])];
+  return [
+    ...(isNeeded ? findAreaGaps(areas, ownTextsOf(code), code) : []),
+    ...findTranslationGaps(Object.fromEntries(source), Object.fromEntries(table), code),
+    ...(code === sourceLanguage ? [] : findUntranslated(source, textsOf(code), allowed)).map(
+      (finding) => `${code}: ${finding}`,
+    ),
+  ];
+}
+
+if (import.meta.main) {
   // Its lists have numbers for names, and no page looks up its keys.
-  const tables = without(source, helpArea);
+  const tables = without(ownTextsOf(sourceLanguage), helpArea);
   const sources = Object.fromEntries(
     globSync('**/*.{ts,vue}', { cwd: new URL('app/', web) })
       .filter((path) => !path.endsWith('.test.ts'))
       .map((path) => [path, readFileSync(new URL(`app/${path}`, web), 'utf8')]),
   );
+  const same = parseJson(
+    readFileSync(new URL('i18n/same-texts.json', web), 'utf8'),
+    recordOf(listOf(isText)),
+    'The list of texts that stay the same',
+  );
   report('Translations', [
     ...Object.values(tables).flatMap(findUnclearNames),
     ...findRepeatedKeys(tables),
-    ...languages.flatMap(({ code }) => {
-      const texts = textsOf(code);
-      return [
-        ...findAreaGaps(areas, texts, code),
-        ...areas.flatMap((area) =>
-          findTranslationGaps(source[area] ?? {}, texts[area] ?? {}, code),
-        ),
-      ];
-    }),
+    ...knownCodes.flatMap((code) => findLanguageFaults(code, same)),
     ...findUnloadedTexts(sources, tables),
+    ...findMisfits(
+      sources,
+      new Map(Object.values(tables).flatMap((table) => [...textsByKey(table)])),
+    ),
     ...findFixedLanguages(
       sources,
-      languages.map(({ code }) => code).filter((code) => code !== sourceLanguage),
+      knownCodes.filter((code) => code !== sourceLanguage),
     ),
   ]);
 }

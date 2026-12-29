@@ -73,7 +73,12 @@ it.each(['', '0', '31', '2.5', '-1', 'seven'])(
 
 it('VWC-02 AK1: with several wrong values should name all of them in their order', () => {
   const base = organization();
-  const draft = { ...draftOf(base), name: ' ', allowedDomains: 'no domain', longestLinkDays: '91' };
+  const draft = {
+    ...draftOf(base),
+    name: ' ',
+    allowedDomains: 'no domain',
+    longestLinkDays: '366',
+  };
 
   expect(readDraft(base, draft)).toEqual({
     type: 'invalid',
@@ -83,6 +88,7 @@ it('VWC-02 AK1: with several wrong values should name all of them in their order
 
 it('VWC-05 AK2: with a limited setting should know its limits', () => {
   expect(boundsOf('retention.automaticVersionDays')).toEqual({ min: 7, max: 30 });
+  expect(boundsOf('longestLinkDays')).toEqual({ min: 1, max: 365 });
 });
 
 it('VWC-02: with a change by somebody else should keep the own entries and take over the rest', () => {

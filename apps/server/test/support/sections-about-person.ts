@@ -32,6 +32,17 @@ export const sectionsAboutPerson: Readonly<Record<string, Section>> = {
       ...{ createdAt: at, blockedAt: null, deletionAt: null },
     }),
   },
+  picture: {
+    fill: (whom) =>
+      insert('account_picture', {
+        ...{ id: idOf('picture', whom), account_id: whom, type: 'image/webp' },
+        ...{ bytes: 512, sha256: hexOf(ownerFrom(whom)) },
+      }),
+    expected: () => ({
+      ...{ type: 'image/webp', bytes: 512 },
+      address: `/api/accounts/${person}/picture/${idOf('picture')}`,
+    }),
+  },
   preferences: {
     fill: (whom) =>
       insert('preference', {
@@ -99,7 +110,10 @@ export const sectionsAboutPerson: Readonly<Record<string, Section>> = {
       });
     },
     expected: () => [
-      { board: shared, right: 'view', createdAt: at, expiresAt: later, revokedAt: null },
+      {
+        ...{ board: shared, right: 'view', createdAt: at, expiresAt: later },
+        ...{ viewOnlyFrom: null, unusedUntil: null, revokedAt: null },
+      },
     ],
   },
   usedLinks: {

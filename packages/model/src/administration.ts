@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { idSchema, languageSchema, lineSchema } from './base.ts';
 import { pageSchema, personRefSchema } from './http.ts';
 import { limits } from './limits.ts';
-import { rightSchema, roleSchema } from './rights.ts';
-import { linkRightSchema } from './sharing.ts';
+import { rightSchema, roleSchema, type Role } from './rights.ts';
+import { linkRightSchema, longestLinkDays, longestLinkDaysInOldTabs } from './sharing.ts';
 import { teamSchema } from './workspace.ts';
 import { accessReasonSchema } from './workspace-management.ts';
 
@@ -14,14 +14,17 @@ const domainSchema = z
   .max(253)
   .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/);
 
-/** The highest value of each number is also its default. The administration can only lower it. */
+/**
+ * The highest value of each number is also its default. The administration can only lower it. Links can
+ * be valid for longer than old tabs understand.
+ */
 export const organizationSettingsSchema = z.strictObject({
   name: lineSchema(limits.organizationNameCharacters).min(1),
   defaultLanguage: languageSchema,
   /** Whose accounts may get access and become members. All of them if the list is empty. */
   allowedDomains: z.array(domainSchema).max(limits.allowedDomains),
   allowsGuests: z.boolean(),
-  longestLinkDays: z.int().min(1).max(90),
+  longestLinkDays: z.int().min(1).max(longestLinkDaysInOldTabs),
   highestLinkRight: linkRightSchema,
   retention: z.strictObject({
     trashDays: z.int().min(1).max(30),
@@ -48,6 +51,15 @@ export const organizationPatchSchema = z
   .strictObject({ ...single, retention: retention.exactPartial(), quotas: quotas.exactPartial() })
   .exactPartial();
 export type OrganizationPatch = z.infer<typeof organizationPatchSchema>;
+
+export const linkDaysSchema = z.int().min(1).max(longestLinkDays);
+/** The same with the whole range for links, for tabs that ask for it. */
+export const currentOrganizationSchema = organizationSchema.extend({
+  longestLinkDays: linkDaysSchema,
+});
+export const organizationChangeSchema = organizationPatchSchema.extend({
+  longestLinkDays: linkDaysSchema.exactOptional(),
+});
 
 /** Asked before the list is saved. */
 export const domainsCheckSchema = organizationSettingsSchema.pick({ allowedDomains: true });
@@ -84,8 +96,20 @@ export const accountRowSchema = z.object({
   deletionAt: z.iso.datetime().nullable(),
   /** Blocked for so long that somebody should decide what becomes of it. Older servers do not say. */
   isBlockedForLong: z.boolean().default(false),
+  /** A group at the provider names the administrators. Older servers know no such group. */
+  hasProvidedAdmins: z.boolean().default(false),
+  /** Whoever may still sign in at the provider gets a new account after the deletion. */
+  comesFromProvider: z.boolean().default(false),
 });
 export type AccountRow = z.infer<typeof accountRowSchema>;
+
+/**
+ * Whether only the group at the provider may make this change, if there is one. It never touches owners,
+ * so becoming one is decided here.
+ */
+export function isProvidedChange(from: Role, to: Role): boolean {
+  return to === 'admin' || (from === 'admin' && to !== 'owner');
+}
 
 export const accountPageSchema = pageSchema(accountRowSchema);
 
@@ -197,9 +221,16 @@ const laterAuditActions = [
 const laterAuditActionSchema = z.enum(laterAuditActions);
 export type LaterAuditAction = z.infer<typeof laterAuditActionSchema>;
 
-/** Everything the log can contain. */
+/** Unknown to tabs of version 0.1.2, which would refuse a page of the log that names them there. */
+const newestAuditActions = ['account.created', 'link.changed'] as const;
+const newestAuditActionSchema = z.enum(newestAuditActions);
+
+/** What tabs of version 0.1.2 know. */
 export const recordedActionSchema = z.enum([...auditActions, ...laterAuditActions]);
-export type RecordedAction = z.infer<typeof recordedActionSchema>;
+
+/** Everything the log can contain. */
+export const loggedActionSchema = z.enum([...recordedActionSchema.options, ...newestAuditActions]);
+export type RecordedAction = z.infer<typeof loggedActionSchema>;
 
 /** `null` stands for a value that is not recorded, because it is a free text. */
 const settingValueSchema = z.object({
@@ -243,6 +274,12 @@ const endedRightSchema = z.object({
 });
 export type EndedRight = z.infer<typeof endedRightSchema>;
 
+/** Until when a link is valid. From `viewOnlyFrom` on it only allows viewing. */
+const linkEndsSchema = z.object({
+  expiresAt: z.iso.datetime(),
+  viewOnlyFrom: z.iso.datetime().nullable(),
+});
+
 /** What an id stands for now. It is looked up for each reader and never part of the log. */
 const auditedNameSchema = z.object({
   /** For a link, that of its board. `null` for a personal board the reader has no access to. */
@@ -277,13 +314,26 @@ export const auditEventSchema = z.object({
   after: auditValueSchema.nullable(),
   /** What has really happened, where `action` is only the closest one that older tabs know. */
   exactAction: laterAuditActionSchema.exactOptional(),
+  /** The same for actions that came later still. Any text is allowed, so that no tab refuses it. */
+  newAction: z.string().exactOptional(),
   /** Owner or place before, or what is gone. */
   from: shownReferenceSchema.exactOptional(),
   /** Owner or place afterwards. */
   to: shownReferenceSchema.exactOptional(),
   /** What has ended together for one person. */
   ended: z.array(endedRightSchema.extend(named)).exactOptional(),
+  /** What a link was valid until, and what it is valid until now. */
+  linkEnds: z.object({ before: linkEndsSchema, after: linkEndsSchema }).exactOptional(),
 });
 export type AuditEvent = z.infer<typeof auditEventSchema>;
+
+/** What has happened, as exactly as this version knows it. */
+export function actionOf({
+  action,
+  exactAction,
+  newAction,
+}: Pick<AuditEvent, 'action' | 'exactAction' | 'newAction'>): RecordedAction {
+  return newestAuditActionSchema.safeParse(newAction).data ?? exactAction ?? action;
+}
 
 export const auditPageSchema = pageSchema(auditEventSchema);

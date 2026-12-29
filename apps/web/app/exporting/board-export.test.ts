@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { boardObject } from '../board/test-support';
 import { BoardExport, type ExportSource } from './board-export';
 import type { Look } from './choices';
-import { embeddedFonts } from './embedded-fonts';
+import { fontFiles } from './font-files';
 
 type ExportCode = typeof exportCode;
 const engine = vi.hoisted(() => ({
@@ -31,11 +31,12 @@ vi.mock(import('@zukumi/engine/export'), async (original) => {
   };
 });
 vi.mock(import('@zukumi/engine'), () => ({ loadHyphenate: () => Promise.resolve(null) }));
-vi.mock(import('./embedded-fonts'), () => ({
-  embeddedFonts: vi.fn(() => Promise.resolve('@font-face{}')),
+vi.mock(import('./font-files'), () => ({
+  fontFiles: vi.fn(() => Promise.resolve([])),
+  embeddedFonts: () => '@font-face{}',
 }));
 vi.mock(import('./picture-address'), () => ({
-  pictureAddress: () => 'data:image/png;base64,AA==',
+  pictureAddress: () => Promise.resolve('data:image/png;base64,AA=='),
 }));
 
 const look: Look = { scale: 2, scheme: 'light', background: true, notePaper: 'flat' };
@@ -91,7 +92,9 @@ const open = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  engine.createTextTools.mockReset().mockResolvedValue({ measure: {} });
+  engine.createTextTools
+    .mockReset()
+    .mockResolvedValue({ measure: { baseline: () => 18, habits: {} } });
   engine.draw.mockReset().mockResolvedValue(drawing());
   loadPicture.mockReset().mockImplementation(() => Promise.resolve(picture()));
   vi.stubGlobal('document', {
@@ -100,6 +103,7 @@ beforeEach(() => {
       name === 'canvas' ? { width: 0, height: 0, getContext: () => ({ drawImage }) } : probe,
   });
   vi.stubGlobal('devicePixelRatio', 2);
+  vi.stubGlobal('createImageBitmap', () => Promise.resolve(picture()));
   return () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -326,7 +330,7 @@ describe('paper', () => {
     const size = { width: 1, height: 1 };
     const sheet: Sheet = { drawing: drawn, view: drawn.view, paper: size, picture: size };
 
-    await opened.drawSheet(sheet, look);
+    await opened.drawSheets([sheet], look);
 
     const tools = engine.toSheetPicture.mock.lastCall?.[2];
     expect([...(tools?.images.keys() ?? [])]).toEqual(['saw']);
@@ -371,9 +375,11 @@ describe('files', () => {
     await opened.create('svg', [drawn], look);
 
     const options = engine.toSvg.mock.lastCall?.[1];
-    expect(['saw', 'gone', 'never drawn'].map((media) => options?.pictureOf(media))).toEqual([
-      ...['data:image/png;base64,AA==', null, null],
-    ]);
+    const crop = { x: 0, y: 0, width: 1, height: 1 };
+    const addresses = ['saw', 'gone', 'never drawn'].map((media) =>
+      options?.pictureOf({ media, crop }),
+    );
+    expect(addresses).toEqual(['data:image/png;base64,AA==', null, null]);
   });
 });
 
@@ -387,7 +393,7 @@ describe('files', () => {
     async (_name, isNeeded, face) => {
       await (await open()).create('svg', [drawing([words(20, face)])], look);
 
-      expect(vi.mocked(embeddedFonts).mock.lastCall?.[1]).toBe(isNeeded);
+      expect(vi.mocked(fontFiles).mock.lastCall?.[1]).toBe(isNeeded);
     },
   );
 
@@ -403,6 +409,7 @@ describe('files', () => {
 
   it('SVE-06 AK1: with a PDF should hand over every page with the name and language of the board', async () => {
     const pages = [drawing(), drawing()];
+    engine.toPdf.mockResolvedValue(new Blob(['pdf']));
 
     await (await open()).create('pdf', pages, look);
 

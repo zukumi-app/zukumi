@@ -120,7 +120,9 @@ void search.search(entered.value);
                   <AppIcon name="rectangle" />
                   <span class="min-w-0 break-words">
                     <MarkedText :value="project.name" :search="searched" />
-                    <span class="block text-small text-ink-soft">{{ project.team.name }}</span>
+                    <span class="block text-small text-ink-soft"
+                      ><bdi>{{ project.team.name }}</bdi></span
+                    >
                   </span>
                 </RouterLink>
               </li>

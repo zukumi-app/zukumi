@@ -72,7 +72,9 @@ const ranking = computed(() => {
               @click="emit('show', object)"
             >
               <span class="w-6 shrink-0 text-ink-soft tabular-nums">{{ place }}.</span>
-              <span class="min-w-0 flex-1 break-words">{{ name }}</span>
+              <span class="min-w-0 flex-1 break-words"
+                ><bdi>{{ name }}</bdi></span
+              >
               <span class="shrink-0 text-label tabular-nums">{{
                 text('vote.count', { count })
               }}</span>

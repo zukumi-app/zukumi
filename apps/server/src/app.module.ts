@@ -1,6 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import { AccessModule } from './access/access.module.ts';
+import { AccountPicturesModule } from './account-pictures/account-pictures.module.ts';
 import { AdministrationModule } from './administration/administration.module.ts';
 import { CopiesModule } from './copies/copies.module.ts';
 import { CoreModule, type CoreOptions } from './core.module.ts';
@@ -31,16 +32,19 @@ import { WorkspaceModule } from './workspace/workspace.module.ts';
 
 export interface ModuleOptions extends CoreOptions {
   readonly mediaDirectory: string;
+  /** Leads to the container that encodes pictures. */
+  readonly pictureSocket?: string;
 }
 
 @Module({})
 export class AppModule {
-  static with({ mediaDirectory, ...core }: ModuleOptions): DynamicModule {
+  static with({ mediaDirectory, pictureSocket, ...core }: ModuleOptions): DynamicModule {
     return {
       module: AppModule,
       imports: [
         CoreModule.with(core),
         IdentityModule,
+        AccountPicturesModule,
         AccessModule,
         SharingModule,
         WorkspaceModule,
@@ -56,7 +60,7 @@ export class AppModule {
         WithheldModule,
         TemplatesModule,
         DocumentModule,
-        MediaModule.with(mediaDirectory),
+        MediaModule.with(mediaDirectory, pictureSocket),
         AdministrationModule,
         RequestsModule,
         SearchModule,

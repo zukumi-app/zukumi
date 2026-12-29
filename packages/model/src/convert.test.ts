@@ -118,6 +118,21 @@ it('OBJ-09 AK1: with a card turned into a note should keep due date, labels and 
   expect(back.texts['description']).toEqual(description);
 });
 
+it('OBJ-09 AK1: with a card kept without a density should come back compact', () => {
+  const note = converted(objectOf('card', id, { width: 240 }), 'note');
+  const retained = Object.fromEntries(
+    Object.entries(note.retained ?? {}).filter(([name]) => name !== 'density'),
+  );
+
+  const { props } = converted({ ...note, retained }, 'card');
+
+  expect(props).toMatchObject({ width: 240, density: 'compact' });
+});
+
+it('OBJ-09 AK1: with a note that has never been a card should become a regular one', () => {
+  expect(converted(noteObject(id), 'card').props).toMatchObject({ density: 'regular' });
+});
+
 it('NOT-02 AK3: with any shape should become a note of one of the two formats', async () => {
   const length = fc.integer({ min: 10, max: 50_000 }).map((value) => value / 10);
   await fc.assert(

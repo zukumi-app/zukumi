@@ -34,8 +34,9 @@ export function ownFirst(
 /** Everyone on the board once, no matter how many tabs they have open. The own person is left out. */
 export function presentPersons(people: readonly PresentPerson[], own: Id): PersonRef[] {
   const persons = new Map<Id, PersonRef>();
-  for (const { account, name, color, label } of people) {
-    if (account !== own) persons.set(account, { id: account, name, color, label });
+  for (const { account: id, name, color, label, picture } of people) {
+    if (id === own) continue;
+    persons.set(id, { id, name, color, label, ...(picture !== undefined && { picture }) });
   }
   return [...persons.values()];
 }

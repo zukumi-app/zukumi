@@ -1,5 +1,6 @@
 import type { Intent, WritingSession } from '@zukumi/engine';
 import { plainText, textOf, type BoardObject } from '@zukumi/model';
+import type { CarriedField } from '../first-sentence/carried';
 import {
   listenForObject,
   openStartField,
@@ -84,7 +85,12 @@ export class EarlyWriting {
     return this.#current?.field.hasFocus === true;
   }
 
-  begin(intent: WriteIntent, isInvitation: boolean, host: WritingHost | null = null): void {
+  begin(
+    intent: WriteIntent,
+    isInvitation: boolean,
+    host: WritingHost | null = null,
+    carried: CarriedField | null = null,
+  ): void {
     this.leave();
     const { engine, parent, labelFor, composed } = this.#ports;
     const { object, field: name } = intent;
@@ -97,6 +103,7 @@ export class EarlyWriting {
     const field = openStartField({
       parent: host?.element ?? parent,
       writing,
+      carried,
       label: labelFor(object),
       keyOf: (event) => {
         const key = writingKey(event);
@@ -146,6 +153,14 @@ export class EarlyWriting {
     this.#ports.changed(null);
   }
 
+  /** Takes all fields away, also the one that is not part of the page. */
+  close(): void {
+    this.takeKeys();
+    for (const beginning of this.#left.splice(0)) this.#close(beginning);
+    if (this.#current !== null) this.#close(this.#current);
+    this.#current = null;
+  }
+
   /** Forgets the wish to write. Says whether there was one. */
   takeBack(): boolean {
     const current = this.#current;
@@ -167,9 +182,9 @@ export class EarlyWriting {
   /**
    * Hands everything over in its order. The plain fields only go once the full one has the focus, so
    * that no key falls between and the keyboard of a tablet stays. Has to wait while an input method
-   * composes.
+   * composes. An empty invitation only stays if the person goes on with it.
    */
-  handOver(open: (text: EarlyText) => void): void {
+  handOver(open: (text: EarlyText) => void, goesOn: boolean): void {
     const current = this.#current;
     const typed = current?.field.take() ?? null;
     this.#current = null;
@@ -178,7 +193,7 @@ export class EarlyWriting {
       if (text !== null) this.#pass(beginning, text, true, open);
     }
     if (current === null || typed === null) return;
-    if (current.isInvitation && !current.field.hasFocus && !hasText(typed)) {
+    if (current.isInvitation && !goesOn && !hasText(typed)) {
       // Meanwhile the person has chosen something else on the page.
       this.#close(current);
       this.#ports.changed(null);

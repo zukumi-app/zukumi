@@ -24,6 +24,8 @@ export interface BoardsState {
   readonly refresh: () => Promise<void>;
   /** Only the part the person can choose, after a change of the choice or a failure. */
   readonly loadChosen: () => Promise<void>;
+  /** Lets the person choose from a few boards as well, or no longer. */
+  readonly offerChoice: (isOffered: boolean) => Promise<void>;
   /** Adds the next page to the chosen boards. Reports a failure to the caller. */
   readonly loadMore: () => Promise<void>;
   readonly setFavorite: (board: BoardSummary, isFavorite: boolean) => Promise<void>;
@@ -74,7 +76,7 @@ function changesAtOnce(
 export function useBoards(place: () => BoardPlace, choice: () => BoardChoice): BoardsState {
   const held = holdList();
   const { list } = held;
-  const { read, loadChosen, loadMore } = boardPages(held, place, choice);
+  const { read, loadChosen, loadMore, offerChoice } = boardPages(held, place, choice);
   const refresh = (): Promise<void> => read(true);
   const { setFavorite, rename, trash } = changesAtOnce(held, choice, refresh);
 
@@ -107,6 +109,7 @@ export function useBoards(place: () => BoardPlace, choice: () => BoardChoice): B
     },
     refresh,
     loadChosen,
+    offerChoice,
     loadMore,
     setFavorite,
     rename,

@@ -20,7 +20,8 @@ it('ZFL-06 AK3: with a turned shape should name its own size and the place of th
 });
 
 it('ZFL-06 AK3: with other kinds should leave out what they cannot change', () => {
-  expect(namesFor('text')).toEqual(['width', 'x', 'y', 'rotation']);
+  expect(namesFor('text')).toEqual(['width', 'height', 'x', 'y', 'rotation']);
+  expect(namesFor('card')).toEqual(['width', 'x', 'y']);
   expect(namesFor('frame')).toEqual(['width', 'height', 'x', 'y']);
 });
 

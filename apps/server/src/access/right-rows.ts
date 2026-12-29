@@ -1,10 +1,11 @@
 import type { Id, PersonRole } from '@zukumi/model';
-import { sql, type QueryCreator, type SqlBool } from 'kysely';
+import type { LinkRight } from '@zukumi/model/service';
+import { sql, type QueryCreator, type RawBuilder, type SqlBool } from 'kysely';
 import type { Tables } from '../database/database.ts';
 import { isAdmitting } from './admitting-links.ts';
 import type { Candidate } from './candidates.ts';
 import type { RightRow } from './current-right.ts';
-import { linkRank, linkRight } from './link-right.ts';
+import { linkRank, linkRight, nextLinkChange } from './link-right.ts';
 
 /** In the trash, a board gives nobody any right but that to bring it back or to delete it. */
 export type Shelf = 'in_use' | 'in_trash';
@@ -37,7 +38,8 @@ export async function rightRows(
       'reason.until as reasonEndsAt',
       'link.id as linkId',
       'link.right as linkRight',
-      'link.expires_at as linkEndsAt',
+      'link.next_right as nextLinkRight',
+      'link.changes_at as linkChangesAt',
       'workshop.open_until as openUntil',
     ])
     .where('board.id', 'in', boards)
@@ -86,13 +88,15 @@ function peopleOnBoards(database: QueryCreator<Tables>, persons: readonly Id[], 
           .selectFrom('share_link')
           .select([
             'share_link.id',
-            linkRight('share_link.access_right', 'organization.highest_link_right').as('right'),
-            'share_link.expires_at',
+            linkRight('share_link', 'organization.highest_link_right', now).as('right'),
+            nextLinkChange('share_link', now).as('changes_at'),
+            secondLinkRight(now).as('next_right'),
           ])
           .whereRef('share_link.board_id', '=', 'board.id')
           .where((builder) => isAdmitting(builder, builder.ref('person.id'), now))
-          .orderBy(linkRank('share_link.access_right', 'organization.highest_link_right'))
+          .orderBy(linkRank('share_link', 'organization.highest_link_right', now))
           .orderBy('share_link.expires_at', 'desc')
+          .orderBy('share_link.id')
           .limit(1)
           .as('link'),
       (join) => join.onTrue(),
@@ -100,6 +104,14 @@ function peopleOnBoards(database: QueryCreator<Tables>, persons: readonly Id[], 
     .leftJoin('workshop', (join) =>
       join.onRef('workshop.board_id', '=', 'board.id').on('workshop.open_until', '>', now),
     );
+}
+
+/** What the link after the strongest gives. Goes by the same order, or it could skip one of two. */
+function secondLinkRight(now: Date): RawBuilder<LinkRight | null> {
+  const limit = 'organization.highest_link_right';
+  return sql`lead(${linkRight('share_link', limit, now)}) over (
+    order by ${linkRank('share_link', limit, now)}, share_link.expires_at desc, share_link.id
+  )`;
 }
 
 /** Accounts that are not blocked, and guests. */

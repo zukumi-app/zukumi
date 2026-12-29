@@ -6,6 +6,7 @@ import {
   type Id,
   type ObjectOf,
   type Operation,
+  type Point,
   type Rect,
 } from '@zukumi/model';
 import type { Size } from '~/selection/bar-place';
@@ -38,10 +39,12 @@ const buttons = computed(() => {
     const next =
       card === null
         ? (engine.cardsTop(kanban.id) ?? 0) + size
-        : card.y + card.height - top + kanbanColumn.gap;
+        : card.y + card.height - top + kanbanColumn[kanban.props.density].gap;
     return { id, middle: start + across / 2, next };
   });
-  return placeCardButtons(places, bounds, bounds.width / width, { size, canvas, obstacles });
+  const isFree = (at: Point, reach: number): boolean => engine.isFreeBeside(kanban.id, at, reach);
+  const room = { size, canvas, obstacles, isFree };
+  return placeCardButtons(places, bounds, bounds.width / width, room);
 });
 const names = computed(() => new Map(columnNames(kanban, text).map(({ id, name }) => [id, name])));
 
@@ -55,7 +58,7 @@ function add(column: Id): void {
   <div
     v-for="{ column, x, y } in buttons"
     :key="column"
-    class="absolute"
+    class="pointer-events-none absolute"
     :style="{ left: `${x}px`, top: `${y}px` }"
   >
     <PlusButton

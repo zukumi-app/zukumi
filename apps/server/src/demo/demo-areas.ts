@@ -14,8 +14,10 @@ import {
 import { placeBeside, type AgendaStep } from '@zukumi/model/service';
 import { z } from 'zod';
 import { readContent } from '../content.ts';
-import { buildTemplate, type BuiltTemplate } from '../templates/build-template.ts';
+import { diagram } from '../templates/blocks/diagrams.ts';
+import { buildPlan, buildTemplate, type BuiltTemplate } from '../templates/build-template.ts';
 import { Layout, type Place } from '../templates/layout.ts';
+import type { TemplatePlan } from '../templates/plan.ts';
 
 export const demoAreas = ['planning', 'process', 'workshop'] as const;
 export type DemoArea = (typeof demoAreas)[number];
@@ -25,6 +27,8 @@ const contentSchema = z.strictObject({
   names: z.record(z.enum(demoAreas), z.string().min(1).max(limits.boardNameCharacters)),
   /** By the keys the board of the planning uses. */
   texts: z.record(z.string(), z.string().min(1)),
+  /** By the keys the plan of the process uses. */
+  process: z.record(z.string(), z.string().min(1)),
   /** By the area of the look back they belong to. Written by a demo person, given with their key. */
   notes: z.record(z.enum(['went_well', 'was_hard', 'try_next']), z.array(noteSchema)),
 });
@@ -44,10 +48,9 @@ export function demoAreaBoards(
   accountOf: (key: string) => Id,
 ): DemoAreaBoard[] {
   const content = contentSchema.parse(readContent(language, 'demo-areas'));
-  const process = buildTemplate('process', language);
   const contents: Readonly<Record<DemoArea, Pick<BuiltTemplate, 'objects' | 'steps'>>> = {
     planning: { objects: planning(content), steps: [] },
-    process: { objects: process.objects, steps: [] },
+    process: buildPlan(process, content.process),
     workshop: workshop(content, language, accountOf),
   };
   return demoAreas.map((area) => {
@@ -57,11 +60,44 @@ export function demoAreaBoards(
   });
 }
 
+/** Who does what when somebody borrows something. */
+const process: TemplatePlan = {
+  group: 'processes',
+  minutes: { from: 45, to: 60 },
+  people: { from: 2, to: 8 },
+  frames: [
+    {
+      name: 'flow',
+      blocks: [
+        diagram({
+          boxes: [
+            ['request', 0, 0, 'end'],
+            ['check', 1, 1],
+            ['approved', 2, 2, 'question'],
+            ['hand_out', 3, 1],
+            ['done', 4, 0, 'end'],
+          ],
+          links: [
+            [0, 1],
+            [1, 2],
+            [2, 3, 'yes'],
+            [3, 4],
+          ],
+          lanes: ['requesting', 'working', 'approving'],
+        }),
+      ],
+    },
+  ],
+  steps: [],
+};
+
 const gap = 20;
+/** Of an area, its title and hint. */
+const areaHead = 112;
 const start: Place = { x: 0, y: 0, width: 980, height: 620 };
 const below: Place = { x: 0, y: 720, width: 980, height: 520 };
-const beside: Place = { x: 1_080, y: 0, width: 1_000, height: 620 };
-const last: Place = { x: 1_080, y: 720, width: 1_000, height: 520 };
+const beside: Place = { x: 1_080, y: 0, width: 1_320, height: 620 };
+const last: Place = { x: 1_080, y: 720, width: 1_320, height: 520 };
 
 /** Kanban board, table, mind map and a stack of notes, each in a frame. */
 function planning({ texts }: Content): BoardObject[] {
@@ -80,7 +116,7 @@ function planning({ texts }: Content): BoardObject[] {
   const shopping = layout.frame('shopping', below);
   layout.table(
     { x: below.x + 40, y: below.y + 80 },
-    { width: 300, height: 80 },
+    { widths: [300, 300, 300], heights: [80, 80, 80, 80] },
     [
       ['thing', 'amount', 'brings'],
       ['wood', 'wood_amount', 'wood_by'],
@@ -116,7 +152,7 @@ function textsBy(texts: Content['texts'], used: Set<string>): TextOf {
 }
 
 function mindmap(textOf: TextOf, parent: Id): BoardObject[] {
-  const place = { x: beside.x + 420, y: beside.y + 280, parent };
+  const place = { x: beside.x + 580, y: beside.y + 280, parent };
   const root = created('mindmap_node', place, textOf('party'));
   const branches = [
     { text: 'music', side: 'right', color: 'petrol', topics: ['choir'] },
@@ -162,7 +198,7 @@ function workshop(
     return entries.map(({ by, text }, row) =>
       created(
         'note',
-        { x: x + gap, y: y + 80 + row * (200 + gap), parent, author: accountOf(by) },
+        { x: x + gap, y: y + areaHead + row * (200 + gap), parent, author: accountOf(by) },
         text,
       ),
     );

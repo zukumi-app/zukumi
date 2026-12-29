@@ -4,13 +4,65 @@ import {
   leaveFirstNote,
   objectOn,
   openBoardPage,
+  statusLine,
   writeNotes,
   writingField,
 } from '../board-page.ts';
+import { holdBoardBack } from '../first-field.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 
+/** Whatever lies on the board, without the groups of buttons around it. */
+const everythingOn = (page: Page): Locator => page.getByRole('application').getByRole('group');
+
+/** Draws a line across the free part of the canvas. */
+async function drawLine(page: Page): Promise<void> {
+  await page.mouse.move(400, 250);
+  await page.mouse.down();
+  await page.mouse.move(700, 350, { steps: 8 });
+  await page.mouse.up();
+}
+
 if (needsServer) {
+  test('ZUS-05, Q-08: with a line drawn before the board is there should show none, and save the next one', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Quick lines');
+    await writeNotes(await openBoardPage(mira, board), 'Before');
+    const page = await mira.newPage();
+    const release = await holdBoardBack(page);
+    await page.goto(`/boards/${board}`);
+    const pen = page.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Pen' });
+    await pen.click();
+    await drawLine(page);
+
+    release();
+    await expect(objectOn(page, /Before/)).toHaveCount(1);
+    await expect(pen).toHaveAttribute('aria-pressed', 'true');
+    await expect(everythingOn(page)).toHaveCount(1);
+    await drawLine(page);
+
+    await expect(everythingOn(page)).toHaveCount(2);
+    await expect(statusLine(page, 'Saved')).toBeVisible();
+    await expect(everythingOn(await openBoardPage(mira, board))).toHaveCount(2);
+  });
+
+  test('BRD-05: with the italic typeface out of reach should open the board all the same', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Upright');
+    await writeNotes(await openBoardPage(mira, board), 'Soup');
+    await mira.route('**/*italic*.woff2', (route) => route.abort());
+
+    const page = await openBoardPage(mira, board);
+
+    await expect(objectOn(page, /Soup/)).toHaveCount(1);
+  });
+
   test('BRD-03 AK1: with a menu opened while the board loads should leave the menu open', async ({
     signIn,
     baseURL,
@@ -72,22 +124,24 @@ if (needsServer) {
     await writeNotes(await openBoardPage(mira, board), 'Before');
     const page = await mira.newPage();
     const { promise: isWanted, resolve: letItCome } = Promise.withResolvers<undefined>();
-    let hasDocument = false;
-    await page.route('**/document', async (route) => {
-      hasDocument = true;
-      await route.continue();
-    });
+    const held: string[] = [];
+    let isShown = false;
     await page.route('**/_nuxt/*.js', async (route) => {
-      if (hasDocument) await isWanted;
+      if (isShown) {
+        held.push(route.request().url());
+        await isWanted;
+      }
       await route.continue();
     });
     await page.goto(`/boards/${board}`);
     await expect(objectOn(page, /Before/)).toHaveCount(1);
+    isShown = true;
     for (const x of [300, 950]) {
       await page.getByRole('button', { name: 'Note', exact: true }).click();
       await page.mouse.click(x, 250);
     }
     await expect(objectOn(page, /^Note/)).toHaveCount(3);
+    expect(held).not.toEqual([]);
 
     letItCome(undefined);
 

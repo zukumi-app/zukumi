@@ -93,9 +93,9 @@ function across({ props }: Lanes, by: number): Point {
 
 /** Rows become columns and the other way round. What lies in a lane stays in it, as far along as before. */
 export function turnLanes(lanes: Lanes, view: DocumentView): Operation[] {
-  const { direction: before, length, x, y } = lanes.props;
+  const { density, direction: before, length, x, y } = lanes.props;
   const direction = before === 'rows' ? 'columns' : 'rows';
-  const by = laneTitleRoom[direction] - laneTitleRoom[before];
+  const by = laneTitleRoom[density][direction] - laneTitleRoom[density][before];
   const changes = new Map<Id, LanesStep>([
     [lanes.id, { direction, length: Math.max(leastLaneLength, length + by) }],
   ]);

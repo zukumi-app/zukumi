@@ -30,7 +30,10 @@ if (needsServer) {
   }) => {
     const mira = await signIn('mira');
     const board = await createBoard(mira, baseURL, 'Shapes');
-    const page = await openBoardPage(mira, board);
+    const page = await mira.newPage();
+    // Otherwise the shapes of other tests would take on what is chosen here.
+    await ownPreferences(page);
+    await showBoard(page, board);
     await page.getByRole('button', { name: 'Shape', exact: true }).click();
     // The panel with the shapes lies over the middle of the board until one is chosen.
     await page
@@ -47,7 +50,7 @@ if (needsServer) {
       ['Outline', 'Outline', 'Brick'],
       ['Outline', 'Line width', '4 px'],
       ['Outline', 'Line style', 'Dashed'],
-      ['Text size', 'Text size', '24'],
+      ['Text size', 'Text size', '32'],
       ['Text colour', 'Text colour', 'Blue'],
       ['Text alignment', 'Horizontal', 'Left'],
       ['Text alignment', 'Vertical', 'Top'],
@@ -68,7 +71,7 @@ if (needsServer) {
           stroke: 'brick',
           strokeWidth: 4,
           strokeStyle: 'dashed',
-          fontSize: 24,
+          fontSize: 32,
           textColor: 'blue',
           align: 'start',
           verticalAlign: 'top',
@@ -147,7 +150,12 @@ if (needsServer) {
     const page = await openBoardPage(emil, await createBoard(emil, baseURL, 'Wheel'));
     await writeNotes(page, 'One');
     await page.getByRole('button', { name: /^Zoom 100%/ }).click();
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/me/preferences') && response.request().method() === 'PATCH',
+    );
     await page.getByRole('menuitemcheckbox', { name: /Mouse wheel zooms/ }).click();
+    await saved;
     await page.reload();
     await expect(objectOn(page, 'Note, Straw: One')).toBeVisible();
 

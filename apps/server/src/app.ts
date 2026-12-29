@@ -11,6 +11,7 @@ import { addRequestHooks, defaultHeaders } from './http/request-hooks.ts';
 import { serveWebApp } from './http/web-app.ts';
 import { frameworkLogger } from './log.ts';
 import { imageTypes } from './media/image-cleaner.ts';
+import { Metrics } from './metrics/metrics.ts';
 
 export interface AppOptions
   extends
@@ -23,7 +24,7 @@ export interface AppOptions
       | 'settingsKey'
       | 'mediaDirectory'
     >,
-    Partial<Pick<ModuleOptions, 'clock' | 'migrations' | 'stopAt'>> {
+    Partial<Pick<ModuleOptions, 'clock' | 'migrations' | 'stopAt' | 'oidc' | 'pictureSocket'>> {
   /** Directory of the built web app, with a trailing slash. */
   readonly webRoot: URL;
   /** Files of other versions of the web app, whose tabs are still open. */
@@ -52,7 +53,8 @@ export async function createApp({
   server.addContentTypeParser([...imageTypes], (_request, body, done) => {
     done(null, body);
   });
-  addRequestHooks(server, options.publicOrigin);
+  // Requests arrive only when the application is there.
+  addRequestHooks(server, options.publicOrigin, () => app.get(Metrics));
 
   Logger.overrideLogger(frameworkLogger());
   const app = await NestFactory.create<NestFastifyApplication>(

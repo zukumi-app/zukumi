@@ -13,11 +13,13 @@ const line = computed(() => {
   if (state.status === 'offline') return offlineText(text, state.waitingObjects);
   return text(`saving.${state.status}`);
 });
+const missing = computed(() => text('saving.unreadable', { count: state.unreadable }));
 </script>
 
 <template>
   <div class="flex min-w-0 items-center gap-2 text-small text-ink-soft">
     <p class="truncate" :class="{ 'text-ink': state.status === 'offline' }">{{ line }}</p>
+    <p v-if="state.unreadable > 0" class="truncate text-ink" :title="missing">{{ missing }}</p>
     <button
       v-if="needsAttention(state)"
       type="button"

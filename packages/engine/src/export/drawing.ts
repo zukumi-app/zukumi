@@ -1,5 +1,5 @@
 import type { BoardObject, DocumentView, Id, Language, Rect } from '@zukumi/model';
-import { grow, union } from '../geometry.ts';
+import { encloses, grow, union } from '../geometry.ts';
 import type { DrawGroup } from '../kinds/draw-item.ts';
 import type { CaptionTools } from '../kinds/kind-view.ts';
 import { provideLaterParts } from '../later/index.ts';
@@ -9,12 +9,13 @@ import { Scene } from '../scene/scene.ts';
 import type { SceneObject, TextTools } from '../scene/scene-object.ts';
 import type { Face } from '../text/styled.ts';
 import { LONGEST_WORK, Turns } from '../turns.ts';
+import { clippedTo } from './clip.ts';
 import { voteMark } from './vote-mark.ts';
 
 export type ExportTarget =
   | { readonly type: 'board' }
   | { readonly type: 'frame'; readonly frame: Id }
-  /** What this part of the board shows, cut off at its edges. */
+  /** What this part of the board shows, and nothing of what lies beyond its edges. */
   | { readonly type: 'area'; readonly area: Rect }
   /** With everything that lies in the frames among them. */
   | { readonly type: 'selection'; readonly objects: readonly Id[] };
@@ -94,8 +95,9 @@ export class BoardDrawing {
     const entries = this.#entriesOf(target, frame);
     const around = union(entries.map(({ extent }) => grow(extent, MARGIN)));
     if (around === null || (target.type === 'frame' && frame === undefined)) return null;
-    const groups = await this.#groupsOf(entries, frame, turns);
-    const marks = this.#marksOf(entries);
+    const view = target.type === 'area' ? target.area : (frame?.rect ?? around);
+    const groups = await this.#groupsOf(entries, { frame, view, turns });
+    const marks = this.#marksOf(entries, view);
     const markOf = new Map(marks.map((mark) => [mark.object, mark.read]));
     const ordered = inReadingOrder(
       entries.map(({ object, rect }) => ({
@@ -105,13 +107,16 @@ export class BoardDrawing {
         object,
       })),
     ).map(({ object }) => object);
-    const reading = this.#readingOf(ordered, groups).flatMap((item): ReadingItem[] => {
-      const mark = markOf.get(item.object);
-      return mark === undefined ? [item] : [item, mark];
-    });
+    const whole = entries.filter(({ extent }) => encloses(view, extent));
+    const reading = this.#readingOf(ordered, groups, idsOf(whole)).flatMap(
+      (item): ReadingItem[] => {
+        const mark = markOf.get(item.object);
+        return mark === undefined ? [item] : [item, mark];
+      },
+    );
     return {
       title: frame === undefined ? null : textOf(this.#scene.groupOf(frame)),
-      view: target.type === 'area' ? target.area : (frame?.rect ?? around),
+      view,
       groups: [...groups, ...marks.map(({ group }) => group)],
       reading,
       order: ordered.map(({ id }) => id),
@@ -120,26 +125,32 @@ export class BoardDrawing {
 
   async #groupsOf(
     entries: readonly SceneObject[],
-    frame: SceneObject | undefined,
-    turns: Turns,
+    {
+      frame,
+      view,
+      turns,
+    }: { readonly frame: SceneObject | undefined; readonly view: Rect; readonly turns: Turns },
   ): Promise<DrawGroup[]> {
     const groups: DrawGroup[] = [];
     for (const entry of entries) {
       this.#scene.layOut(entry);
       const group = this.#scene.groupOf(entry);
-      groups.push(entry === frame ? withoutText(group) : group);
+      const shown = entry === frame ? withoutText(group) : group;
+      groups.push(clippedTo(view, shown, this.#tools.text.measure));
       if (turns.isOver) await turns.pass();
     }
     return groups;
   }
 
   /** The results of votes, each with the object it stands at. */
-  #marksOf(entries: readonly SceneObject[]): VoteMark[] {
+  #marksOf(entries: readonly SceneObject[], view: Rect): VoteMark[] {
     return entries.flatMap(({ object, rect }) => {
       const votes = this.#tools.votes?.get(object.id);
       if (votes === undefined) return [];
       const { alternative } = votes;
-      const group = voteMark({ object, rect }, votes.text, this.#tools.text);
+      const mark = voteMark({ object, rect }, votes.text, this.#tools.text);
+      const group = clippedTo(view, mark, this.#tools.text.measure);
+      if (textOf(group) === null) return [];
       return {
         object: object.id,
         group,
@@ -161,7 +172,11 @@ export class BoardDrawing {
     return this.#scene.layers.filter(({ object }) => isChosen(object));
   }
 
-  #readingOf(objects: readonly BoardObject[], groups: readonly DrawGroup[]): ReadingItem[] {
+  #readingOf(
+    objects: readonly BoardObject[],
+    groups: readonly DrawGroup[],
+    whole: ReadonlySet<Id>,
+  ): ReadingItem[] {
     const textById = new Map(groups.map((group) => [group.object, textOf(group)]));
     return objects.flatMap((object): ReadingItem[] => {
       const { id } = object;
@@ -169,7 +184,8 @@ export class BoardDrawing {
         const role = object.kind === 'frame' ? 'heading' : 'paragraph';
         return [{ object: id, role, alternative: null }];
       }
-      const alternative = object.kind === 'frame' ? null : this.#tools.describe(object);
+      const isTold = object.kind !== 'frame' && leadsOnlyTo(whole, object);
+      const alternative = isTold ? this.#tools.describe(object) : null;
       return alternative === null ? [] : [{ object: id, role: 'figure', alternative }];
     });
   }
@@ -190,6 +206,17 @@ export function facesIn(drawings: readonly Drawing[]): ReadonlySet<Face> {
       : [],
   );
   return new Set<Face>(['regular', ...looks]);
+}
+
+function idsOf(entries: readonly SceneObject[]): Set<Id> {
+  return new Set(entries.map(({ object }) => object.id));
+}
+
+/** What people hear of a connector names both of its ends, also those that are not to be seen. */
+function leadsOnlyTo(whole: ReadonlySet<Id>, object: BoardObject): boolean {
+  if (object.kind !== 'connector') return true;
+  const { start, end } = object.props;
+  return [start, end].every((each) => each.object === null || whole.has(each.object));
 }
 
 /** The characters to be seen, null if there are none. */

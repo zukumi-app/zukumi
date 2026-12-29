@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { Id } from '@zukumi/model';
 import type { DeletedStep } from '@zukumi/model/service';
+import { shortTextOr } from '~/announce/describe-change';
+import { failureCode } from '~/api/request';
 import LoadProblem from '~/look/LoadProblem.vue';
 import SidePanel from '~/look/SidePanel.vue';
 import { pictureOf } from '~/overview/picture';
@@ -21,6 +23,8 @@ const emit = defineEmits<{ close: []; restore: [objects: readonly Id[]] }>();
 const text = useText();
 const problemText = useProblemText();
 const momentOf = useMoment();
+const formats = useFormats();
+const id = useId();
 const { isBusy, attempt } = useHistoryAttempt();
 /** The organization decides about it. `null` until the first answer. */
 const keptDays = shallowRef<number | null>(null);
@@ -32,13 +36,24 @@ const { items, hasMore, problem, reload, loadMore, change } = usePages(
   },
   ({ seq }) => seq,
 );
+const mostNames = 5;
 /** Asks once more, because nobody can undo it. */
 const doomed = shallowRef<DeletedStep | null>(null);
+
+/** In words what the picture shows. More would take too long to listen to. */
+function contentsOf({ objects }: DeletedStep): string {
+  const names = objects
+    .slice(0, mostNames)
+    .map((object) => shortTextOr(object, text(`kind.${object.kind}`)));
+  return new Intl.ListFormat(formats.value).format(names);
+}
 
 const steps = computed(() =>
   (items.value ?? []).map((step) => ({
     step,
     picture: step.objects.length === 0 ? null : pictureOf(step.objects),
+    contents: contentsOf(step),
+    described: `${id}-${String(step.seq)}`,
   })),
 );
 
@@ -52,7 +67,22 @@ function restore(step: DeletedStep): void {
 }
 
 async function erase(step: DeletedStep): Promise<void> {
-  if (!(await attempt(() => routes.eraseDeleted(board, [step.seq])))) return;
+  const isErased = await attempt(
+    async () => {
+      try {
+        await routes.eraseDeleted(board, step);
+      } catch (error) {
+        // What the step has now needs a new decision.
+        if (failureCode(error) === 'version_mismatch') {
+          doomed.value = null;
+          await reload();
+        }
+        throw error;
+      }
+    },
+    { version_mismatch: text('problem.version_mismatch') },
+  );
+  if (!isErased) return;
   doomed.value = null;
   leaveOut(step);
 }
@@ -74,20 +104,28 @@ void reload();
       {{ text('deleted.none', { count: keptDays }) }}
     </p>
     <ul v-if="steps.length > 0" class="flex flex-col gap-4 px-2">
-      <li v-for="{ step, picture } in steps" :key="step.seq" class="flex flex-col gap-2">
+      <li
+        v-for="{ step, picture, contents, described } in steps"
+        :key="step.seq"
+        class="flex flex-col gap-2"
+      >
         <div v-if="picture" class="h-32 w-full overflow-hidden rounded-frame bg-canvas">
           <PreviewPicture :picture="picture" />
         </div>
-        <p>
-          {{ text('deleted.objects', { count: step.ids.length }) }}
-          <span class="text-small text-ink-soft">{{ momentOf(step.at) }}</span>
-        </p>
+        <div :id="described">
+          <p>
+            {{ text('deleted.objects', { count: step.ids.length }) }}
+            <span class="text-small text-ink-soft">{{ momentOf(step.at) }}</span>
+          </p>
+          <p class="sr-only">{{ contents }}</p>
+        </div>
         <div v-if="doomed?.seq === step.seq" role="alert" class="flex flex-col gap-2">
           <p class="text-small">{{ text('deleted.forGood') }}</p>
           <div class="flex flex-wrap gap-2">
             <UButton
               color="error"
               :label="text('deleted.erase')"
+              :aria-describedby="described"
               :disabled="isBusy"
               @click="erase(step)"
             />
@@ -104,6 +142,7 @@ void reload();
             color="neutral"
             variant="outline"
             :label="text('deleted.restore')"
+            :aria-describedby="described"
             @click="restore(step)"
           />
           <UButton
@@ -111,6 +150,7 @@ void reload();
             color="neutral"
             variant="ghost"
             :label="text('deleted.eraseAsk')"
+            :aria-describedby="described"
             @click="doomed = step"
           />
         </div>

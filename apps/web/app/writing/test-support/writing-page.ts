@@ -12,6 +12,7 @@ import {
 } from 'vue';
 import { boardObject, FakeEngine, runIn } from '../../board/test-support';
 import { newId } from '../../connection/test-support';
+import type { CarriedField } from '../../first-sentence/carried';
 import type { EarlyKeys } from '../../keyboard/early-keys';
 import { FakeKey } from '../../keyboard/test-support/fake-key';
 import type { AskAgain } from '../../loading/retry';
@@ -28,19 +29,25 @@ export const typed = shallowRef<StartedText | null>(null);
 interface Changing {
   /** What somebody has pressed between leaving that text and the full field. */
   pressed: KeyboardEvent[];
+  /** Whether the first field still has the focus. */
+  hasFocus: boolean;
   /** What a reload has left. */
   begun: readonly BegunText[];
   whenSafe: () => Promise<void>;
   isHidingNotes: boolean;
+  /** The field somebody has come with from the overview. */
+  carried: CarriedField | null;
   /** The object of the open field and whether someone writes in it. */
   opened: { object: Id | null; isWriting: boolean };
 }
 
 export const now: Changing = {
   pressed: [],
+  hasFocus: true,
   begun: [],
   whenSafe: () => Promise.resolve(),
   isHidingNotes: false,
+  carried: null,
   opened: { object: null, isWriting: false },
 };
 
@@ -147,6 +154,7 @@ function openWriting(): ReturnType<typeof useWriting> {
           earlyKeys.close();
         },
       },
+      takeCarried: () => now.carried,
       engineState,
       mayEdit: computed(() => mayEdit.value === true),
       continuesChosen: computed(() => continuesChosen.value === true),
@@ -183,8 +191,10 @@ export function prepareWriting(): void {
   };
   typed.value = nothing;
   now.pressed = [];
+  now.hasFocus = true;
   startOptions.length = 0;
   now.isHidingNotes = false;
+  now.carried = null;
   replaceDesk();
   note = boardObject('note', {}, { id: newId() });
   objects = new Map([[note.id, note]]);

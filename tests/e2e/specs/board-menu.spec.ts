@@ -41,6 +41,30 @@ if (needsServer) {
     await expect(more).toBeFocused();
   });
 
+  test('SPR-06 AK3: with Arabic should open a submenu with the arrow that points to the left', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await mira.newPage();
+    await ownPreferences(page, { language: 'ar' });
+    await page.goto(`/boards/${await createBoard(mira, baseURL, 'Repair café')}`);
+    await expect(page.locator('[contenteditable=true]')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await page.getByRole('banner').locator('[aria-haspopup=menu]').focus();
+    await page.keyboard.press('Enter');
+    const menu = page.getByRole('menu');
+    await expect(menu).toHaveAttribute('dir', 'rtl');
+    await expect(menu.getByRole('menuitem').first()).toBeFocused();
+
+    await page.keyboard.press('ArrowRight');
+    await expect(menu).toHaveCount(1);
+    await page.keyboard.press('ArrowLeft');
+
+    await expect(menu).toHaveCount(2);
+    await expect(menu.last().getByRole('menuitem').first()).toBeFocused();
+  });
+
   test('BRD-08 AK1: with a submenu chosen by click should stay open wherever the pointer goes', async ({
     signIn,
     baseURL,

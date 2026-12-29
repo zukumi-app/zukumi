@@ -1,6 +1,6 @@
 import type { BoardObject, ObjectKind, RichText } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
-import { richText, TestDocument, testMeasure, testObject } from '../test-support.ts';
+import { looseObject, richText, TestDocument, testMeasure, testObject } from '../test-support.ts';
 import {
   BoardDrawing,
   type Drawing,
@@ -30,7 +30,8 @@ function drawWith(
     text,
     language: 'de',
     personName: () => null,
-    describe: ({ kind }) => (kind === 'sticker' ? { text: kind, language: 'en' } : null),
+    describe: ({ kind }) =>
+      kind === 'sticker' || kind === 'connector' ? { text: kind, language: 'en' } : null,
     onError: (error) => {
       throw error;
     },
@@ -247,4 +248,102 @@ it('NOT-07 AK4: with a board that names the writers should leave their names out
     items.flatMap((item) => (item.type === 'text' ? item.text.paragraphs : [])),
   );
   expect(texts).toEqual(['Holz']);
+});
+
+/** The characters that a file would contain, line by line. */
+function writtenIn(drawing: Drawing | null): string[] {
+  const items = drawing?.groups.flatMap((group) => group.items) ?? [];
+  return items.flatMap((item) => {
+    if (item.type !== 'text') return [];
+    const { paragraphs, layout } = item.text;
+    return layout.lines
+      .filter(({ parts }) => parts.length > 0)
+      .map(({ paragraph, start, end }) => (paragraphs[paragraph] ?? '').slice(start, end));
+  });
+}
+
+/** Letters of 10 units, on lines of 26. */
+const words = (content: string, props: object = {}): BoardObject =>
+  looseObject(
+    'a',
+    'text',
+    { x: 0, y: 0, width: 400, fontSize: 20, align: 'start', ...props },
+    content,
+  );
+const area = (x: number, y: number, width: number, height: number): ExportTarget => ({
+  type: 'area',
+  area: { x, y, width, height },
+});
+
+it('SVE-05 AK4: with a line across the edge should keep only the characters in the area', async () => {
+  const drawing = await draw(area(-10, 0, 55, 20), words('Budget 2027'));
+
+  expect(writtenIn(drawing)).toEqual(['Budge']);
+});
+
+it('SVE-05 AK4: with a line that begins outside should leave the rest where it was', async () => {
+  const drawing = await draw(area(70, 0, 500, 20), words('Budget 2027'));
+
+  const [item] = drawing?.groups[0]?.items ?? [];
+  expect(writtenIn(drawing)).toEqual(['2027']);
+  expect(item?.type === 'text' ? item.text.layout.lines : []).toMatchObject([
+    { inset: 70, width: 40 },
+  ]);
+});
+
+it('SVE-05 AK4: with several lines should keep only those in the area, each at its height', async () => {
+  const drawing = await draw(area(0, 30, 400, 10), words('oben\nmitte\nunten'));
+
+  const [item] = drawing?.groups[0]?.items ?? [];
+  expect(writtenIn(drawing)).toEqual(['mitte']);
+  expect(item?.type === 'text' ? item.text.layout.lines.map(({ width }) => width) : []).toEqual([
+    0, 50, 0,
+  ]);
+});
+
+it('SVE-05 AK4: with a turned text should measure along its lines', async () => {
+  // Upside down around its corner, so it leads to the left.
+  const drawing = await draw(area(-45, -30, 100, 30), words('Budget 2027', { rotation: 180 }));
+
+  expect(writtenIn(drawing)).toEqual(['Budge']);
+});
+
+it('SVE-05 AK4: with Arabic words should keep whole words from the right', async () => {
+  const drawing = await draw(area(365, 0, 100, 20), words('سلام عليكم'));
+
+  expect(writtenIn(drawing)).toEqual(['سلام']);
+});
+
+it('SVE-05 AK4: with nothing of a text in the area should not contain any of it', async () => {
+  const drawing = await draw(area(300, 0, 100, 20), words('Budget 2027'));
+
+  expect(writtenIn(drawing)).toEqual([]);
+  expect(drawing?.reading).toEqual([]);
+});
+
+it('SVE-05 AK4: with an image across the edge should keep only the part in the area', async () => {
+  const crop = { x: 0.5, y: 0, width: 0.5, height: 1 };
+  const image = testObject('a', 'image', { x: 0, y: 0, width: 200, height: 100, crop });
+
+  const drawing = await draw(area(150, 50, 300, 300), image);
+
+  expect(drawing?.groups[0]).toMatchObject({
+    matrix: [1, 0, 0, 1, 150, 50],
+    items: [{ crop: { x: 0.875, y: 0.5, width: 0.125, height: 0.5 }, width: 50, height: 50 }],
+  });
+});
+
+it('SVE-05 AK4: with a connector to something outside should not say where it leads', async () => {
+  const end = (object: string) => ({ object, anchor: null, x: 0, y: 0 });
+  const connector = looseObject('c', 'connector', { start: end('a'), end: end('b') });
+  const all = [at('a', 'note', [0, 0]), at('b', 'note', [900, 0]), connector];
+
+  const [part, whole] = [
+    await draw(area(-50, -50, 600, 400), ...all),
+    await draw({ type: 'board' }, ...all),
+  ];
+
+  const read = (drawing: Drawing | null) => drawing?.reading.map(({ object }) => object);
+  expect(read(whole)).toContain('c');
+  expect(read(part)).not.toContain('c');
 });

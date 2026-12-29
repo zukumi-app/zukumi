@@ -20,6 +20,12 @@ it('with the shaders of the board should leave out comments and keep every other
   expect(lean.split('\n').filter(Boolean)).toEqual(code(source).filter(Boolean));
 });
 
+it('with the shaders of the other surface should leave out comments as well', () => {
+  const lean = leanShaders().transform('  // why\n  let a = 1;', '/src/render/gpu/board-shader.ts');
+
+  expect(lean).toBe('\nlet a = 1;');
+});
+
 it('with another file should leave it as it is', () => {
   expect(leanShaders().transform('  // text', '/src/render/webgl.ts')).toBeNull();
 });

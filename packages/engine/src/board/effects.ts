@@ -219,7 +219,7 @@ export class Effects {
 
   #choosingParts({
     joining,
-  }: Doers): Pick<Handlers, 'choose_end' | 'choose_caption' | 'move_caption'> {
+  }: Doers): Pick<Handlers, 'choose_end' | 'choose_caption' | 'move_caption' | 'choose_line'> {
     const acting = this.#acting;
     return {
       choose_end: ({ object, end }) => {
@@ -227,6 +227,9 @@ export class Effects {
       },
       choose_caption: ({ object, field }) => {
         acting.chosenPart = { object, caption: field };
+      },
+      choose_line: ({ object, line }) => {
+        acting.chosenPart = { object, line };
       },
       move_caption: (effect) => {
         joining.moveCaption(effect);

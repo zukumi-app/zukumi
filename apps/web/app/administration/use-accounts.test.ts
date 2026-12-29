@@ -14,6 +14,8 @@ function account(id: string, name: string, more: Partial<AccountRow> = {}): Acco
     state: 'active',
     deletionAt: null,
     isBlockedForLong: false,
+    hasProvidedAdmins: false,
+    comesFromProvider: false,
     ...more,
   };
 }

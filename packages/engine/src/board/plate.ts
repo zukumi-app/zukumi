@@ -1,6 +1,7 @@
 import { tokens } from '@zukumi/design';
 import type { PersonColor } from '@zukumi/model';
 import type { Palette } from '../render/palette.ts';
+import { fontStack } from '../text/index.ts';
 
 const { tiny } = tokens.typography;
 
@@ -13,7 +14,7 @@ export function plateStyle(color: PersonColor, palette: Palette): string {
     `display:flex;align-items:center;gap:${String(spacing[1])}px;${rim}` +
     `padding:2px ${String(spacing[2])}px;border-radius:${String(rounded.full)}px;` +
     `background:${palette.css(`person-${color}`)};color:${colors.person.onPerson};` +
-    `font:${String(tiny.fontWeight)} ${String(tiny.fontSize)}px/${String(tiny.lineHeight)} "${tiny.fontFamily}";` +
+    `font:${String(tiny.fontWeight)} ${String(tiny.fontSize)}px/${String(tiny.lineHeight)} ${fontStack(tiny.fontFamily)};` +
     'white-space:nowrap;'
   );
 }

@@ -6,6 +6,7 @@ export type Level = (typeof levels)[number];
 
 export const sections = [
   'general',
+  'overview',
   'accessibility',
   'toolbar',
   'board',

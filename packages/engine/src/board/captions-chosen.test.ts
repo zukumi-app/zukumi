@@ -134,6 +134,18 @@ it('OBJ-04 AK20: with Delete should only remove the chosen text', () => {
   expect(board.selection.ids).toEqual(['c']);
 });
 
+it('OBJ-04 AK20: with the chosen text removed by somebody else should keep the connector', () => {
+  const board = setUpLine(line({ [first]: ['Yes', {}] }));
+  run(board, { type: 'choose_caption' });
+  board.document.put(line());
+  board.scene.refresh(['c']);
+
+  run(board, { type: 'delete' });
+
+  expect(board.intents).toEqual([]);
+  expect(board.selection.ids).toEqual(['c']);
+});
+
 it('OBJ-04 AK20: with the text every connector has should empty it and put it back in the middle', () => {
   const props = { ...line().props, textPlace: { at: 0.2, offset: 0 } };
   const object = looseObject('c', 'connector', props, 'Maybe');

@@ -10,6 +10,7 @@ import {
   type BoardObject,
 } from '../objects.ts';
 import type { SentOperation } from '../operations.ts';
+import { without } from '../typed-object.ts';
 import {
   alice,
   createNote,
@@ -22,7 +23,6 @@ import {
 import { entriesOf } from './definition.ts';
 import { kinds, objectKinds } from './index.ts';
 import { changeNoteFormat, type NoteProps } from './note.ts';
-import { shapeStartSize } from './shape.ts';
 
 const id = testId(1);
 const note: NoteProps = { ...kinds.note.defaults(), ...noteProps({ x: 100, scale: 1.4 }) };
@@ -63,6 +63,34 @@ it.each(['normal', 'wide'] as const)(
 
 it('OBJ-14 AK6: with a new shape should put its text in the middle both ways', () => {
   expect(kinds.shape.defaults()).toMatchObject({ align: 'center', verticalAlign: 'middle' });
+});
+
+it('OBJ-08: with a new table should have large text in the middle of the height', () => {
+  expect(kinds.table.defaults()).toMatchObject({
+    fontSize: 26,
+    align: 'start',
+    verticalAlign: 'middle',
+  });
+});
+
+it('OBJ-08: with a table from before the look of its text could be chosen should keep the look', () => {
+  const table = exampleObject('table', id);
+  const props = Object.fromEntries(
+    Object.entries(propsOf(table)).filter(
+      ([name]) => !['density', 'fontSize', 'align', 'verticalAlign'].includes(name),
+    ),
+  );
+
+  const read = boardObjectSchema.parse({ ...table, props });
+
+  expect(read.props).toEqual({
+    ...props,
+    ...{ density: 'compact', fontSize: 16, align: 'start', verticalAlign: 'top' },
+  });
+});
+
+it('OBJ-08: with one part of the look of a table changed should leave the others alone', () => {
+  expect(kinds.table.changeSchema.parse({ align: 'end' })).toEqual({ align: 'end' });
 });
 
 it('NOT-02 AK1: with the same format should not move the note', () => {
@@ -150,13 +178,35 @@ it('with a created note should note the author and an empty text', () => {
   });
 });
 
-it.each([
-  ['rectangle', { width: 180, height: 120 }],
-  ['ellipse', { width: 180, height: 120 }],
-  ['diamond', { width: 180, height: 140 }],
-] as const)('with the shape %s should start in the size of the design', (variant, size) => {
-  expect(shapeStartSize(variant)).toEqual(size);
+it('with a new shape should start in the size of the design', () => {
+  expect(kinds.shape.defaults()).toMatchObject({ width: 240, height: 160, fontSize: 26 });
 });
+
+const denseKinds = [
+  'card',
+  'frame',
+  'kanban',
+  'lanes',
+  'link_card',
+  'mindmap_node',
+  'table',
+] as const;
+
+it.each(denseKinds)('OBJ-08: with a new %s should be regular', (kind) => {
+  expect(kinds[kind].defaults()).toMatchObject({ density: 'regular' });
+});
+
+it.each(denseKinds)(
+  'OBJ-08: with a %s that says nothing of its density should be compact',
+  (kind) => {
+    const object = exampleObject(kind, id);
+    const props = without(propsOf(object), 'density');
+
+    const read = boardObjectSchema.parse({ ...object, props });
+
+    expect(read.props).toEqual({ ...props, density: 'compact' });
+  },
+);
 
 it('with another variant should allow the change of a shape', () => {
   const shape = newObject(
@@ -176,12 +226,12 @@ it.each<
   [
     'shape',
     { kind: 'shape', props: { ...base, ...kinds.shape.defaults() } },
-    { width: 180, height: 120 },
+    { width: 240, height: 160 },
   ],
   [
     'text',
     { kind: 'text', props: { ...base, ...kinds.text.defaults() } },
-    { width: 576, height: 'content' },
+    { width: 624, height: 'content' },
   ],
 ])('with a %s should return its size', (_case, object, size) => {
   expect(objectSize(object)).toEqual(size);
@@ -200,9 +250,11 @@ const addedLater = [
 ];
 
 it('with a shape from before some properties existed should read it with their defaults', () => {
-  const complete = objectOf('shape', id);
+  const shape = objectOf('shape', id);
+  // New shapes have a larger text, but whatever is there already keeps its look.
+  const complete = { ...shape, props: { ...propsOf(shape), fontSize: 18 } };
   const props = Object.fromEntries(
-    Object.entries(propsOf(complete)).filter(([name]) => !addedLater.includes(name)),
+    Object.entries(complete.props).filter(([name]) => !addedLater.includes(name)),
   );
 
   expect(boardObjectSchema.parse({ ...complete, props })).toEqual(complete);

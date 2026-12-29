@@ -20,7 +20,7 @@ export interface Printing {
 
 /** Spreads drawings over sheets of paper and hands them to the printer. */
 export function usePrinting(
-  source: Readonly<ShallowRef<Pick<BoardExport, 'sheetsOf' | 'drawSheet'> | null>>,
+  source: Readonly<ShallowRef<Pick<BoardExport, 'sheetsOf' | 'drawSheets'> | null>>,
   drawings: Readonly<ShallowRef<readonly Drawing[] | null>>,
   start: { readonly paper: Paper; readonly isSpread: boolean },
 ): Printing {
@@ -45,10 +45,12 @@ export function usePrinting(
     // People have to see that something happens before the work begins.
     await nextTick();
     try {
-      const printed: PrintedSheet[] = [];
-      for (const sheet of sheets.value) {
-        printed.push({ sheet, content: await opened.drawSheet(sheet, look) });
-      }
+      const wanted = sheets.value;
+      const pictures = await opened.drawSheets(wanted, look);
+      const printed = wanted.flatMap((sheet, index): PrintedSheet[] => {
+        const content = pictures[index];
+        return content === undefined ? [] : [{ sheet, content }];
+      });
       await printSheets(printed);
       return true;
     } catch (error) {

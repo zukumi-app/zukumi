@@ -46,7 +46,7 @@ if (needsServer) {
 
     await question(host).getByRole('button', { name: 'Clear contents' }).click();
 
-    await expect(host.getByText('2 objects cleared.')).toBeVisible();
+    await expect(host.getByText('Contents of 2 objects cleared.')).toBeVisible();
     await expect(objectOn(other, /Bread|Milk/)).toHaveCount(0);
     await expect(objectOn(other, /^Note/)).toHaveCount(2);
     await expect(heart(other)).toHaveCount(0);

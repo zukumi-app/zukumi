@@ -2,6 +2,7 @@ import { Socket } from 'node:net';
 import { Kysely, PostgresDialect, type Transaction } from 'kysely';
 import { Pool, types } from 'pg';
 import type { AccessTables } from '../access/tables.ts';
+import type { AccountPictureTables } from '../account-pictures/tables.ts';
 import type { AdministrationTables } from '../administration/tables.ts';
 import type { AuditTables } from '../audit/tables.ts';
 import type { DocumentTables } from '../document/tables.ts';
@@ -17,6 +18,7 @@ import type { RoundTables } from '../rounds/tables.ts';
 import type { ReactionTables } from '../reactions/tables.ts';
 import type { ReportTables } from '../reports/tables.ts';
 import type { SharingTables } from '../sharing/tables.ts';
+import type { RecoveryTables } from '../recovery/tables.ts';
 import type { RequestTables } from '../requests/tables.ts';
 import type { SearchTables } from '../search/tables.ts';
 import type { TeamTables } from '../teams/tables.ts';
@@ -30,6 +32,7 @@ import { RenewingPool } from './renewing-pool.ts';
 
 /** Tables by name. Each module describes its own. */
 export type Tables = IdentityTables &
+  AccountPictureTables &
   AccessTables &
   AdministrationTables &
   WorkspaceTables &
@@ -51,6 +54,7 @@ export type Tables = IdentityTables &
   AuditTables &
   SharingTables &
   KeeperTables &
+  RecoveryTables &
   HistoryTables &
   EventTables;
 

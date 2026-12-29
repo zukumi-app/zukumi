@@ -1,6 +1,6 @@
 import { textOf, type Id } from '@zukumi/model';
 import { watch } from 'vue';
-import { isFree } from '../keyboard/free-focus';
+import { isFree, isNowhere } from '../keyboard/free-focus';
 import { targetOf } from './begun-drafts';
 import { restored, type BegunText } from './begun-texts';
 import type { EarlyText, EarlyWriting, WriteIntent } from './early-writing';
@@ -121,16 +121,22 @@ export class WritingHandover {
 
   /** Returns what the person had finished already. */
   #passOn(early: EarlyWriting, full: WritingDesk): readonly WriteIntent[] {
-    const { hasFocus } = early;
+    const goesOn = early.hasFocus || this.#hasLostFocus();
     const left: WriteIntent[] = [];
     early.handOver((text) => {
-      const goesBeside = this.#take(text, text.isLeft || !hasFocus);
+      const goesBeside = this.#take(text, text.isLeft || !goesOn);
       if (!text.isLeft) return;
       full.end();
       // A new note is chosen by itself.
       left.push({ ...text.intent, draft: text.intent.draft || goesBeside });
-    });
+    }, goesOn);
     return left;
+  }
+
+  /** The person has not turned to anything else, so the full field takes the focus. */
+  #hasLostFocus(): boolean {
+    const tool = this.#context.surroundings.engineState.value?.tool ?? 'select';
+    return tool === 'select' && isNowhere(document.activeElement);
   }
 
   #waitForMore(full: WritingDesk, isElsewhere: boolean): void {

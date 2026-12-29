@@ -11,8 +11,8 @@ export interface PresenceOutlets {
   broadcast: (message: PresenceMessage) => void;
   /** To the other instances. */
   publish: (hint: BoardHint) => void;
-  /** Whether an object has left the board. Nobody may learn that somebody works on a hidden one. */
-  isGone: (object: Id) => boolean;
+  /** Whether nobody may learn who works on an object, because it is hidden or has no name. */
+  isKeptBack: (object: Id) => boolean;
 }
 
 /**
@@ -87,7 +87,8 @@ export class RoomPresence {
 
   /** Has to be called whenever objects have left the board. */
   forgetGone(): void {
-    for (const person of this.everyone()) this.correct(person, this.withoutGone(person.presence));
+    for (const person of this.everyone())
+      this.correct(person, this.withoutKeptBack(person.presence));
   }
 
   /** A raised hand stays up, whatever else the person does. */
@@ -154,7 +155,7 @@ export class RoomPresence {
   private replace(connection: Id, presence: Presence): void {
     const person = this.people.get(connection);
     if (person === undefined) return;
-    this.people.set(connection, { ...person, presence: this.withoutGone(presence) });
+    this.people.set(connection, { ...person, presence: this.withoutKeptBack(presence) });
     this.forHere.change(connection);
     this.forOthers.change(connection);
     this.schedule();
@@ -170,14 +171,14 @@ export class RoomPresence {
     this.schedule();
   }
 
-  private withoutGone(presence: Presence): Presence {
+  private withoutKeptBack(presence: Presence): Presence {
     const { selection, writing, moving } = presence;
-    const isThere = (object: Id): boolean => !this.outlets.isGone(object);
-    const moved = moving?.objects.filter(isThere) ?? [];
+    const isOpen = (object: Id): boolean => !this.outlets.isKeptBack(object);
+    const moved = moving?.objects.filter(isOpen) ?? [];
     return {
       ...presence,
-      selection: selection.filter(isThere),
-      writing: writing !== null && isThere(writing) ? writing : null,
+      selection: selection.filter(isOpen),
+      writing: writing !== null && isOpen(writing) ? writing : null,
       moving: moving === null || moved.length === 0 ? null : { ...moving, objects: moved },
     };
   }
@@ -214,7 +215,7 @@ export class RoomPresence {
   private putRemote(known: Set<Id>, reported: PresentPerson): void {
     const presence = this.isQuiet
       ? quietly(reported.presence)
-      : this.withoutGone(reported.presence);
+      : this.withoutKeptBack(reported.presence);
     const person = { ...reported, presence };
     const { connection } = person;
     const before = this.people.get(connection);

@@ -17,6 +17,12 @@ import { needsOf } from '../needs.ts';
 
 const joinsPerHour = 200;
 const hourMs = 60 * 60 * 1000;
+/**
+ * A link can get a later end while guests use it, but the browser would not learn that. The server ends
+ * the session with the link, whatever the browser still holds. Browsers keep no cookie for longer than
+ * 400 days. Whoever comes back after that joins again.
+ */
+const longestCookieSeconds = 400 * 24 * 60 * 60;
 
 interface FoundLink {
   readonly id: Id;
@@ -105,6 +111,7 @@ export class Invitations {
         .values({ link_id: link.id, account_id: session.person.id, used_at: this.clock.now() })
         .onConflict((conflict) => conflict.doNothing())
         .execute();
+      await markUsed(transaction, link.id);
     });
     return link.board;
   }
@@ -129,12 +136,12 @@ export class Invitations {
       if (!isOpen(current, false)) throw new ProblemException('link_ended');
       if (!current.allowsGuests) throw new ProblemException('forbidden');
       const guest = await this.insertGuest(transaction, link, wish);
-      const lifetimeMs = current.expiresAt.getTime() - this.clock.now().getTime();
+      await markUsed(transaction, link);
       return {
         board,
         session: {
           token: await this.sessions.startForGuest(transaction, guest, current.expiresAt),
-          lifetimeSeconds: Math.floor(lifetimeMs / 1000),
+          lifetimeSeconds: longestCookieSeconds,
         },
       };
     });
@@ -175,6 +182,7 @@ export class Invitations {
   }
 
   private async find(token: string, database: Database = this.database): Promise<FoundLink> {
+    const now = this.clock.now();
     const row = await database
       .selectFrom('share_link as link')
       .innerJoin('board', 'board.id', 'link.board_id')
@@ -201,8 +209,9 @@ export class Invitations {
       )
       .select([
         'link.id',
-        linkRight('link.access_right', 'organization.highest_link_right').as('right'),
+        linkRight('link', 'organization.highest_link_right', now).as('right'),
         'link.expires_at as expiresAt',
+        'link.unused_until as unusedUntil',
         'link.revoked_at as revokedAt',
         'link.replaced_at as replacedAt',
         'board.id as board',
@@ -220,7 +229,7 @@ export class Invitations {
     if (row === undefined) throw new ProblemException('not_found');
     const { creator, owner, teamOwner, team, ...link } = row;
     const contact = creator ?? owner ?? teamOwner ?? team ?? '';
-    return { ...link, contact, state: stateOf(row, this.clock.now()) };
+    return { ...link, contact, state: stateOf(row, now) };
   }
 
   private async hasJoined(link: Id, { person, role }: Session): Promise<boolean> {
@@ -238,6 +247,16 @@ export class Invitations {
             .where('account_id', '=', person.id);
     return (await query.executeTakeFirst()) !== undefined;
   }
+}
+
+/** From now on the link no longer lapses. */
+async function markUsed(transaction: Database, link: Id): Promise<void> {
+  await transaction
+    .updateTable('share_link')
+    .set({ unused_until: null })
+    .where('id', '=', link)
+    .where('unused_until', 'is not', null)
+    .execute();
 }
 
 function isOpen({ state }: FoundLink, hasJoined: boolean): boolean {

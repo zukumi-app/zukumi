@@ -1,0 +1,352 @@
+#!/usr/bin/env bash
+# Runs Zukumi on a server. Without a word behind it, it says what it can do.
+set -euo pipefail
+
+cd "$(dirname "$(readlink -f "$0")")/.."
+settings=deploy/settings.env
+secrets=deploy/secrets
+# The user inside the containers.
+inside=65532
+image="${COMPOSE_PROJECT_NAME:-zukumi}:local"
+
+compose() {
+  local files=(--file docker-compose.yml --file deploy/compose.yml)
+  [ "$(setting ZUKUMI_PROXY)" != caddy ] || files+=(--file deploy/caddy.yml)
+  [ -z "${ZUKUMI_EXTRA_FILE:-}" ] || files+=(--file "$ZUKUMI_EXTRA_FILE")
+  docker compose --env-file "$settings" "${files[@]}" "$@"
+}
+
+say() { printf '%s\n' "$*"; }
+fail() {
+  printf 'Stopped: %s\n' "$*" >&2
+  exit 1
+}
+
+confirm() {
+  local answer
+  read -r -p "$1 Type yes to go on: " answer
+  [ "$answer" = yes ] || fail 'nothing was changed.'
+}
+
+need_root() { [ "$(id -u)" = 0 ] || fail "please run this with sudo."; }
+need_installation() { [ -f "$settings" ] || fail 'Zukumi is not installed yet. Run: sudo deploy/zukumi install'; }
+setting() { sed -n "s/^$1=//p" "$settings"; }
+
+need_docker() {
+  command -v docker >/dev/null || fail 'Docker is missing. See docs/operation.md, step 2.'
+  local version
+  version=$(docker compose version --short 2>/dev/null) || fail 'Docker Compose is missing.'
+  # Older ones cannot take back the open port of the local stack.
+  [ "$(printf '%s\n' 2.24.4 "${version#v}" | sort -V | head -n 1)" = 2.24.4 ] ||
+    fail "Docker Compose $version is too old. At least 2.24.4 is needed."
+}
+
+answers=(ZUKUMI_DOMAIN ZUKUMI_PROXY ZUKUMI_WEB_HOST ZUKUMI_BACKUPS OIDC_ISSUER OIDC_CLIENT_ID FIRST_OWNER_EMAIL)
+
+# An answer that is given as a variable is not asked for.
+ask() {
+  local name=$1
+  [ -n "${!name+given}" ] || read -r -p "$2: " "$name"
+}
+
+# What ends up in the settings must not mean anything to a shell or to Compose.
+need_plain() { [[ "$2" =~ ^[A-Za-z0-9._~:/@+%-]*$ ]] || fail "$1 contains a character that is not allowed."; }
+
+ask_everything() {
+  ask ZUKUMI_DOMAIN 'Address people will use, for example board.example.org'
+  [[ "$ZUKUMI_DOMAIN" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] ||
+    fail 'the address must consist of small letters, digits, dots and hyphens, without https://.'
+  getent ahosts "$ZUKUMI_DOMAIN" >/dev/null ||
+    fail "nobody knows $ZUKUMI_DOMAIN yet. Create the DNS entry first and wait a few minutes."
+
+  ask ZUKUMI_PROXY 'Who takes care of HTTPS? Type caddy to let Zukumi do it, or own if this server has a web server already'
+  case "$ZUKUMI_PROXY" in
+    caddy) ZUKUMI_WEB_HOST=web ;;
+    own) ZUKUMI_WEB_HOST=$ZUKUMI_DOMAIN ;;
+    *) fail 'please type caddy or own.' ;;
+  esac
+
+  ask OIDC_ISSUER 'Address of your sign-in service, for example https://id.example.org/realms/team'
+  ask OIDC_CLIENT_ID 'Name of Zukumi at the sign-in service'
+  if [ -z "${OIDC_CLIENT_SECRET+given}" ]; then
+    read -r -s -p 'Secret of Zukumi at the sign-in service (stays invisible): ' OIDC_CLIENT_SECRET
+    say ''
+  fi
+  ask FIRST_OWNER_EMAIL 'E-mail address of the first owner'
+  # Only a rehearsal has demo people instead.
+  if [ -z "${ZUKUMI_EXTRA_FILE:-}" ]; then
+    [[ "$OIDC_ISSUER" = https://* ]] || fail 'the address of the sign-in service must start with https://.'
+    [ -n "$OIDC_CLIENT_ID" ] && [ -n "$OIDC_CLIENT_SECRET" ] && [ -n "$FIRST_OWNER_EMAIL" ] ||
+      fail 'without these answers, nobody could sign in.'
+  fi
+
+  ZUKUMI_BACKUPS=${ZUKUMI_BACKUPS:-/var/backups/zukumi}
+  [[ "$ZUKUMI_BACKUPS" = /* ]] || fail 'the directory for backups must start with a slash.'
+  local name
+  for name in "${answers[@]}"; do need_plain "$name" "${!name}"; done
+}
+
+write_settings() {
+  local name
+  # An empty setting would count as a wrong one.
+  for name in "${answers[@]}"; do
+    [ -z "${!name}" ] || printf '%s=%s\n' "$name" "${!name}"
+  done >"$settings.new"
+  [ -z "$OIDC_ISSUER" ] ||
+    printf 'OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc-client-secret\n' >>"$settings.new"
+  mv "$settings.new" "$settings"
+}
+
+write_secrets() {
+  local name
+  install -d -m 0700 -o "$inside" -g "$inside" "$secrets"
+  for name in alarm-url heartbeat-url oidc-client-secret; do
+    [ -e "$secrets/$name" ] || install -m 0600 -o "$inside" -g "$inside" /dev/null "$secrets/$name"
+  done
+  printf '%s' "$OIDC_CLIENT_SECRET" >"$secrets/oidc-client-secret"
+}
+
+install_zukumi() {
+  need_docker
+  [ ! -f "$settings" ] || fail 'Zukumi is installed already. To change something, see docs/operation.md.'
+  ask_everything
+  write_secrets
+  install -d -m 0700 -o "$inside" -g "$inside" "$ZUKUMI_BACKUPS"
+  # Lets the watch see how much space is left, and nothing else.
+  install -d -m 0755 -o "$inside" -g "$inside" "$ZUKUMI_BACKUPS/.space"
+
+  say 'Building Zukumi. This takes a few minutes.'
+  docker build --quiet --tag "$image" . >/dev/null
+  if [ ! -e "$secrets/backup-public-key.pem" ]; then
+    docker run --rm --network none --read-only --cap-drop ALL --volume "$PWD/$secrets:/keys" \
+      "$image" apps/server/dist/recovery.js create-key /keys >/dev/null
+  fi
+  write_settings
+
+  start
+  say "Zukumi runs. People open https://$ZUKUMI_DOMAIN"
+  [ "$ZUKUMI_PROXY" = caddy ] || say 'First let your web server pass this address on, see docs/operation.md.'
+  warn_about_key
+}
+
+warn_about_key() {
+  [ -e "$secrets/backup-private-key.pem" ] || return 0
+  say ''
+  say 'IMPORTANT: Without the private key, nobody can read your backups, and there is no second one.'
+  say "Copy $PWD/$secrets/backup-private-key.pem to a safe place away from this server,"
+  say 'for example a password manager. Then delete it here.'
+}
+
+start() {
+  compose up --detach --build --wait --remove-orphans
+}
+
+status() {
+  local result=0
+  compose exec -T watch /nodejs/bin/node apps/server/dist/watch.js status || result=$?
+  say ''
+  compose ps --all --format 'table {{.Service}}\t{{.Status}}'
+  warn_about_key
+  return "$result"
+}
+
+# With the role that prepares the database, because the servers may not name an owner.
+owners() { compose run --rm --no-deps -T setup apps/server/dist/owner.js "$@" </dev/null; }
+
+owner() {
+  local people account line
+  people=$(owners) || fail 'there is an owner already, or the database did not answer.'
+  [ -n "$people" ] || fail 'nobody has signed in yet. Whoever is to be the owner has to do so first.'
+  say 'Nobody owns this installation yet. These people have signed in, first on the day in the line.'
+  say 'People choose the name at the end themselves. Ask the person for the day, and stop if in doubt.'
+  say ''
+  say "$people"
+  say ''
+  read -r -p 'First word of the line with the new owner: ' account
+  [[ "$account" =~ ^[0-9a-f-]{36}$ ]] || fail 'this is not the first word of a line.'
+  line=$(grep "^$account " <<<"$people") || fail 'nobody in the list has this first word.'
+  say "$line"
+  confirm 'This person may then do everything, also name other owners.'
+  owners "$account" || fail 'nobody was made the owner. Somebody else may have become it meanwhile.'
+  say 'Done. The person has to load the page again.'
+}
+
+backup() {
+  say 'Making a backup. With many new pictures, this takes a while.'
+  compose exec -T backup /nodejs/bin/node apps/server/dist/backup.js now >/dev/null ||
+    fail 'the backup has failed. See: sudo deploy/zukumi logs backup'
+  say 'The backup is complete.'
+}
+
+# Reads a file that a recovery has unpacked.
+unpacked() { compose run --rm --no-deps -T --entrypoint /bin/cat dump "/backup-exchange/$1" </dev/null; }
+forget_unpacked() {
+  compose run --rm --no-deps -T --entrypoint /bin/rm dump -f /backup-exchange/database /backup-exchange/settings-key </dev/null
+}
+credentials() { compose exec -T postgres sh -euc "$1"; }
+
+# Runs one step of a recovery. The key is only in memory and only for that long. Nothing here may read
+# the input, which belongs to the questions.
+recovery() {
+  local key=$1 copy result=0
+  shift
+  if [ -z "$key" ]; then
+    compose run --rm --no-deps -T recovery apps/server/dist/recovery.js "$@" </dev/null
+    return
+  fi
+  [ -r "$key" ] || fail "there is no private key at $key."
+  copy=$(mktemp /dev/shm/zukumi-key.XXXXXX)
+  install -m 0400 -o "$inside" -g "$inside" "$key" "$copy"
+  compose run --rm --no-deps -T --volume "$copy:/private-key.pem:ro" recovery \
+    apps/server/dist/recovery.js "$@" </dev/null || result=$?
+  rm -f "$copy"
+  return "$result"
+}
+
+check_backup() {
+  [ $# -ge 1 ] || fail 'name the file with the private key: check-backup <key> [backup]'
+  say 'Reading the whole backup.'
+  recovery "$1" check "${2:-latest}" ||
+    fail 'the backup cannot be read as a whole. If "lost" names pictures above, only those are missing.'
+}
+
+database() { compose exec -T postgres psql --username=zukumi --dbname=postgres --quiet --set=ON_ERROR_STOP=1 "$@" </dev/null; }
+
+restore() {
+  [ $# -eq 2 ] || fail 'name the backup and the file with the private key: restore <backup> <key>'
+  local set=$1 key=$2 before report
+  recovery '' list | grep -qF "\"$set\"" || fail "there is no backup $set. See: sudo deploy/zukumi backups"
+  say "This brings back the boards as they were at $set."
+  say 'Nobody can work meanwhile. Everything written since then is gone from the boards.'
+  say 'The present database stays on this server under another name.'
+  confirm 'Go back to this backup?'
+
+  say '1/6 Stopping'
+  # The backup ends after the servers, so that it still saves what they have deleted last.
+  compose stop entry server keeper watch
+  compose stop backup dump
+  compose up --detach --wait postgres valkey
+
+  say '2/6 Reading the backup'
+  recovery "$key" unpack-database "$set" >/dev/null || fail_restore 'the backup cannot be read.'
+  database --command='drop database if exists zukumi_recovered' --command='create database zukumi_recovered'
+  unpacked database |
+    compose exec -T postgres pg_restore --username=zukumi --dbname=zukumi_recovered --exit-on-error ||
+    fail_restore 'the database does not take the backup.'
+  # On another server, it is another key. Nothing uses it yet.
+  unpacked settings-key |
+    credentials 'cat >/backup-credentials/settings-key.new; [ "$(wc -c </backup-credentials/settings-key.new)" -ge 64 ]' ||
+    fail_restore 'the key for the settings could not be read.'
+  forget_unpacked
+
+  say '3/6 Bringing it to this version'
+  compose run --rm --no-deps -T \
+    --env DATABASE_URL=postgres://zukumi@postgres:5432/zukumi_recovered setup </dev/null >/dev/null ||
+    fail_restore 'the backup does not fit this version.'
+
+  say '4/6 Deleting again what was deleted since'
+  report=$(recovery '' replay "$set") || fail_restore 'what was deleted since could not be deleted again.'
+  install -d -m 0700 -o "$inside" -g "$inside" "$(setting ZUKUMI_BACKUPS)/recoveries"
+  printf '%s\n' "$report" >"$(setting ZUKUMI_BACKUPS)/recoveries/$(date -u +%Y-%m-%dT%H-%M-%SZ).json"
+  say "$report"
+
+  say '5/6 Bringing back pictures'
+  recovery "$key" unpack-pictures "$set" || fail_restore 'the pictures could not be brought back.'
+
+  say 'Please read the numbers above. "failures", "damagedRecords", "unreadableBoards" and "lost" should'
+  say 'be empty or 0. docs/operation.md says what to do if they are not.'
+  local answer
+  read -r -p 'Give people access to this state? Type yes to go on: ' answer
+  [ "$answer" = yes ] || fail_restore 'you have decided against it.'
+
+  say '6/6 Starting'
+  before="zukumi_before_$(date -u +%Y%m%d%H%M%S)"
+  # Both or none.
+  database --command="alter database zukumi rename to $before; alter database zukumi_recovered rename to zukumi" ||
+    fail_restore 'the databases could not be exchanged.'
+  credentials 'cd /backup-credentials
+    cp settings-key.new /application-credentials/settings-key.new
+    mv /application-credentials/settings-key.new /application-credentials/settings-key
+    mv settings-key.new settings-key' </dev/null
+  # Nobody may go on with a session or a secret from there. Everything else stays as it was.
+  database --dbname="$before" --command='truncate session, provider_grant, sign_in_attempt' ||
+    say "WARNING: the sessions in $before could not be deleted."
+  start
+  say "Done. If something is wrong, the database from before is still there as $before."
+  say 'REMEMBER to delete it. It also contains what people have deleted since and what has to be gone by now.'
+  say "Only you can do so, as soon as you are sure: sudo deploy/zukumi forget $before"
+}
+
+fail_restore() {
+  forget_unpacked || true
+  say 'People go on with the database from before. Start again with: sudo deploy/zukumi start'
+  say 'What was read from the backup may still be here. docs/operation.md says what to do about it.'
+  fail "$1"
+}
+
+forget() {
+  [[ "${1:-}" =~ ^zukumi_before_[0-9]{14}$ ]] || fail 'name a database such as zukumi_before_20270131120000.'
+  confirm "This deletes $1 for good."
+  database --command="drop database $1"
+  say 'Deleted.'
+}
+
+update() {
+  need_docker
+  [ -z "$(git status --porcelain --untracked-files=no)" ] ||
+    fail 'files of Zukumi were changed by hand. Undo that first: git stash'
+  git fetch --quiet --tags
+  local version=${1:-$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n 1)}
+  git rev-parse --quiet --verify "refs/tags/$version" >/dev/null || fail "there is no version $version."
+  say "From $(git describe --tags --always) to $version"
+  confirm 'Update? There is no way back except with the backup that is made now.'
+  backup
+  git checkout --quiet "$version"
+  start
+  say "Zukumi $version runs. Pages that are open go on working."
+}
+
+help() {
+  cat <<'TEXT'
+Runs Zukumi on a server. docs/operation.md explains every step.
+
+  install                                      asks a few questions and sets everything up, once
+  start | stop                                 also after changing a setting
+  status                                       shows whether everything is well
+  owner                                        makes somebody the owner while there is none
+  update [version]                             makes a backup, then changes to the newest version
+  backup                                       makes a backup right now
+  backups                                      lists all backups
+  check-backup <key> [backup]                  proves that a backup can be read
+  restore <backup> <key>                       brings a backup back
+  forget <database>                            deletes what a restore has kept
+  test-alarm                                   sends an alarm to try it
+  logs [service]                               shows what the services have written
+TEXT
+}
+
+command=${1:-help}
+[ $# -eq 0 ] || shift
+case "$command" in
+  help | --help | -h) help ;;
+  install)
+    need_root
+    install_zukumi
+    ;;
+  start | stop | status | owner | update | backup | backups | check-backup | restore | forget | test-alarm | logs)
+    need_root
+    need_installation
+    case "$command" in
+      stop) compose stop ;;
+      backups) recovery '' list ;;
+      check-backup) check_backup "$@" ;;
+      test-alarm) compose exec -T watch /nodejs/bin/node apps/server/dist/watch.js test-alarm ;;
+      logs) compose logs --tail 200 "$@" ;;
+      *) "$command" "$@" ;;
+    esac
+    ;;
+  *)
+    help
+    exit 1
+    ;;
+esac

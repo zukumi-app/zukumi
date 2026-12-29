@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { limits } from '@zukumi/model';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { Metrics } from '../metrics/metrics.ts';
 import { discardRest } from './discard-rest.ts';
 import { isOwnHost, isSameOrigin } from './origin.ts';
 import { ProblemException } from './problem.ts';
@@ -36,7 +37,11 @@ function wantsPage({ method, headers }: FastifyRequest): boolean {
   return method === 'GET' && headers.accept?.includes('text/html') === true;
 }
 
-export function addRequestHooks(server: FastifyInstance, publicOrigin: URL): void {
+export function addRequestHooks(
+  server: FastifyInstance,
+  publicOrigin: URL,
+  metrics: () => Metrics,
+): void {
   const logger = new Logger('Http');
 
   server.addHook('onRequest', async (request, reply) => {
@@ -63,7 +68,11 @@ export function addRequestHooks(server: FastifyInstance, publicOrigin: URL): voi
   server.addHook('onResponse', async (request, reply) => {
     const route = request.routeOptions.url ?? 'unmatched';
     // Probes arrive every few seconds and matter only when they fail.
-    if (route.startsWith('/health/') && reply.statusCode < 400) return;
+    if (route.startsWith('/health/')) {
+      if (reply.statusCode < 400) return;
+    } else {
+      metrics().responses.add({ outcome: reply.statusCode < 500 ? 'answered' : 'failed' });
+    }
     logger.log('request completed', {
       requestId: request.id,
       method: request.method,

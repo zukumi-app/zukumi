@@ -46,6 +46,18 @@ it('ZFL-08 AK4: with a shape without fill should leave the paper of a note alone
   expect(applyStyle(noteObject(to), styleOf(shapeObject(from, { fill: 'none' })))).toEqual({});
 });
 
+it.each([
+  ['growing', 'auto', { fontSize: 40, width: 200 }],
+  ['fixed', 'fixed', { fontSize: 40 }],
+] as const)(
+  'OBJ-02: with larger letters for a %s text should keep its lines or its width',
+  (_name, sizing, props) => {
+    const text = objectOf('text', to, { sizing, width: 120, fontSize: 24 });
+
+    expect(applyStyle(text, { fontSize: 40 })).toEqual(props);
+  },
+);
+
 it('ZFL-08 AK4: with a yellow marker should not make a border yellow', () => {
   const marker = objectOf('stroke', from, { tool: 'marker', color: 'yellow', width: 16 });
 

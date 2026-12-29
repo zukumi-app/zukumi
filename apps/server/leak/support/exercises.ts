@@ -100,15 +100,21 @@ export const report: Exercise = async (observer, scene) => {
 };
 
 export const eraseDeleted: Exercise = (observer, scene) =>
-  ask('POST /api/boards/:board/deleted/erase', { steps: [scene.deletion] })(observer, scene);
+  ask('POST /api/boards/:board/deleted/erase', scene.deleted)(observer, scene);
 
 export const clearReactions: Exercise = (observer, scene) =>
   ask('POST /api/boards/:board/reactions/clear', { objects: [scene.openNote] })(observer, scene);
 
-/** Only a board in the trash can be erased. */
+/** Only a board in the trash can be erased. Whoever may not put it there asks all the same. */
 export const eraseBoard: Exercise = async (observer, scene) => {
   await ask('POST /api/boards/:board/trash')(observer, scene);
-  await ask('POST /api/boards/:board/erase', { name: boardName })(observer, scene);
+  const { trashed_at: at } = await scene.database
+    .selectFrom('board')
+    .select('trashed_at')
+    .where('id', '=', scene.board)
+    .executeTakeFirstOrThrow();
+  const confirmed = { name: boardName, ...(at !== null && { trashedAt: at.toISOString() }) };
+  await ask('POST /api/boards/:board/erase', confirmed)(observer, scene);
 };
 
 /** Together with the files about others, more would be too many for one minute. */
@@ -153,6 +159,12 @@ export const lateNote = {
   content: { type: 'doc', content: [{ type: 'paragraph' }] },
 };
 
+/** What somebody sets for a link. */
+export const link = {
+  right: 'view',
+  expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+};
+
 export const settings = {
   center: { x: 600, y: 400 },
   area: { type: 'view', rect: area },
@@ -163,12 +175,11 @@ export const settings = {
 };
 
 /**
- * Refused as long as a round is on or announced. The mode is turned off last, so that the others happen
- * while it still hides who does something. Not for scenes that are compared: it depends on who is first.
+ * Refused as long as a round is on or announced. Not for scenes that are compared: it depends on who is
+ * first.
  */
 export const afterReveal: readonly Exercise[] = [
   ask('POST /api/boards/:board/rounds/:round/late', lateNote),
   ask('POST /api/boards/:board/objects/:object/hide'),
   ask('POST /api/boards/:board/objects/:object/show'),
-  ask('POST /api/boards/:board/rounds/:round/off'),
 ];

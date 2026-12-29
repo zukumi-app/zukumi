@@ -28,6 +28,8 @@ export interface CurrentRight {
   readonly until: Date | null;
   /** The link the right comes from. `null` if the person has it anyway. */
   readonly link: Id | null;
+  /** What remains right now without the strongest link, through another one or anything else. */
+  readonly withoutLink: Right;
 }
 
 export const noAccess: CurrentRight = {
@@ -39,6 +41,7 @@ export const noAccess: CurrentRight = {
   isVisit: false,
   until: null,
   link: null,
+  withoutLink: 'none',
 };
 
 /** Everything about a person and a board that decides about the right. */
@@ -54,7 +57,9 @@ export interface RightRow {
   readonly reasonEndsAt: Date | null;
   readonly linkId: Id | null;
   readonly linkRight: LinkRight | null;
-  readonly linkEndsAt: Date | null;
+  /** Of the strongest one after that. */
+  readonly nextLinkRight: LinkRight | null;
+  readonly linkChangesAt: Date | null;
   readonly openUntil: Date | null;
 }
 
@@ -81,8 +86,9 @@ export function currentRightOf(row: RightRow): CurrentRight {
     needsReason,
     isVisit,
     // Link and workshop may give the same right, so the one that ends first may change nothing.
-    until: earliest([row.linkEndsAt, openUntil, isVisit ? reasonEndsAt : null]),
+    until: earliest([row.linkChangesAt, openUntil, isVisit ? reasonEndsAt : null]),
     link: needsLink ? row.linkId : null,
+    withoutLink: effectiveRight({ ...input, link: row.nextLinkRight }),
   };
 }
 

@@ -78,6 +78,7 @@ const promises = [
   [enRounds.rounds.promise.shown, deRounds.rounds.promise.shown],
   [enRounds.rounds.promise.withheld, deRounds.rounds.promise.withheld],
   [enRounds.rounds.promise.anonymous, deRounds.rounds.promise.anonymous],
+  [enRounds.rounds.promise.pointers, deRounds.rounds.promise.pointers],
   [enRounds.rounds.promise.limit, deRounds.rounds.promise.limit],
   [enRounds.rounds.warning.smallGroup, deRounds.rounds.warning.smallGroup],
   [enRounds.rounds.warning.severalFrames, deRounds.rounds.warning.severalFrames],
@@ -87,7 +88,6 @@ const promises = [
   [enRounds.rounds.progress, deRounds.rounds.progress],
   [enRounds.rounds.revealing, deRounds.rounds.revealing],
   [enWorkshop.reports.promise, deWorkshop.reports.promise],
-  [enWorkshop.reports.hint, deWorkshop.reports.hint],
   [enWorkshop.reports.writtenByNobody, deWorkshop.reports.writtenByNobody],
 ] as const;
 

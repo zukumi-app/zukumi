@@ -1,5 +1,12 @@
 import type { Id } from '@zukumi/model';
-import type { AuditReference, AuditValue, EndedRight, RecordedAction } from '@zukumi/model/service';
+import type {
+  AuditEvent as ShownEvent,
+  AuditReference,
+  AuditValue,
+  EndedRight,
+  LinkRight,
+  RecordedAction,
+} from '@zukumi/model/service';
 
 export interface AuditTarget {
   readonly type: 'account' | 'team' | 'project' | 'board' | 'link' | 'organization' | 'audit_log';
@@ -12,8 +19,14 @@ export interface EndedRights {
   readonly rights: readonly EndedRight[];
 }
 
-/** Codes, ids and numbers only, so that names and contents cannot get in. */
-export type RecordedValue = AuditValue | AuditReference | EndedRights;
+type LinkEnds = NonNullable<ShownEvent['linkEnds']>['before'];
+
+export interface RecordedLink extends LinkEnds {
+  readonly right: LinkRight;
+}
+
+/** Codes, ids, times and numbers only, so that names and contents cannot get in. */
+export type RecordedValue = AuditValue | AuditReference | EndedRights | RecordedLink;
 
 export interface AuditEvent {
   readonly actor: Id | null;

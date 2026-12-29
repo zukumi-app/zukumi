@@ -229,7 +229,7 @@ function onKeydown(event: KeyboardEvent): void {
   const next = isAdding(event) ? null : stopFor(key, id, stops.value);
   if (next !== null) elementOf(next)?.focus();
   else if (key === ' ' || key === 'Enter') choose(id, isAdding(event));
-  else if (hasCommandKey(event) || !change(id, key)) return;
+  else if (hasCommandKey(event) || !change(id, event)) return;
   event.preventDefault();
 }
 
@@ -242,16 +242,21 @@ function entryOf(target: EventTarget | null): Id | undefined {
 }
 
 /** Answers whether the key means something for an entry. */
-function change(id: Id, key: string): boolean {
+function change(id: Id, { key, repeat }: KeyboardEvent): boolean {
   const isVote = key === '+' || key === '-';
   const isRemoval = key === 'Delete' || key === 'Backspace';
   if (isVote && canGetVotes(id)) emit('vote', id, key === '+' ? 1 : -1);
   else if (key === 'F2') void writeIn(id);
   else if (isRemoval && context.mayEdit) {
-    if (!chosen.value.has(id)) emit('select', [id]);
-    emit('act', { type: 'delete' });
+    // The focus goes on to the next entry, which a key held down would delete as well.
+    if (!repeat) remove(id);
   } else return false;
   return true;
+}
+
+function remove(id: Id): void {
+  if (!chosen.value.has(id)) emit('select', [id]);
+  emit('act', { type: 'delete' });
 }
 
 /** Some browsers press a button only when the space bar is let go, also if the key was dealt with. */

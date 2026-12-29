@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { idSchema, lineSchema, type Id } from '../base.ts';
 import { paperColors, type PaperColor } from '../colors.ts';
 import { limits } from '../limits.ts';
+import { densitySchema, silentDensity, storedDensity, type Density } from './density.ts';
 import type { NoteProps } from './note.ts';
 import {
   baseDefaults,
@@ -25,6 +26,7 @@ export interface CardSlot extends Ranked {
 }
 export interface CardProps extends BaseProps {
   width: number;
+  density: Density;
   color: PaperColor;
   /** Day as YYYY-MM-DD. */
   due: string | null;
@@ -38,6 +40,7 @@ export interface CardProps extends BaseProps {
 const schema = z.strictObject({
   ...baseShape,
   width: lengthSchema,
+  density: densitySchema,
   color: z.enum(paperColors),
   due: z.iso.date().nullable(),
   assignee: idSchema.nullable(),
@@ -48,7 +51,9 @@ const collections = {
   labels: { entry: lineSchema(limits.labelCharacters).min(1), most: 10 },
 };
 const complete: z.ZodType<CardProps> = withEntries(schema, collections);
-const stored: z.ZodType<CardProps> = withStoredEntries(schema, collections);
+const stored: z.ZodType<CardProps> = withStoredEntries(schema.extend(storedDensity), collections);
+
+const added = { ...baseDefaults, ...silentDensity };
 
 /** Choices the card tool remembers. */
 export const cardToolSchema = schema.pick({ color: true });
@@ -56,17 +61,18 @@ export const cardToolSchema = schema.pick({ color: true });
 /** Its text is the title. */
 export const card: KindDefinition<CardProps> = {
   schema: complete,
-  createSchema: completing(complete, baseDefaults),
+  createSchema: completing(complete, added),
   changeSchema: withEntries(schema.exactPartial(), collections),
-  storedSchema: completing(stored, baseDefaults),
-  added: baseDefaults,
+  storedSchema: completing(stored, added),
+  added,
   ...plainKind,
   collections,
   textFields: ['text', 'description'],
   acceptsField: (_props, field) => field === 'text' || field === 'description',
   abilities: { turnsAround: null, resizes: 'width', connectable: true, holds: [] },
   defaults: () => ({
-    ...baseDefaults,
+    ...added,
+    density: 'regular',
     width: tokens.boardObjects.card.width,
     color: 'white',
     due: null,

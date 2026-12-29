@@ -39,6 +39,19 @@
     "idea_oven": "Brotofen ausleihen",
     "idea_cinema": "Film an der Hauswand zeigen"
   },
+  "process": {
+    "flow": "Der Ablauf",
+    "flow_ask": "Wie kommt ein Werkzeug zu Ihnen?",
+    "requesting": "Wer etwas braucht",
+    "working": "Werkstatt",
+    "approving": "Freigabe",
+    "request": "Nach dem Werkzeug fragen",
+    "check": "Nachsehen, ob es da ist",
+    "approved": "Darf es raus?",
+    "hand_out": "Herausgeben und eintragen",
+    "done": "Mitnehmen",
+    "yes": "Ja"
+  },
   "notes": {
     "went_well": [
       {

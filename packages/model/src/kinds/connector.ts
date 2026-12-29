@@ -12,6 +12,7 @@ import {
   toCoordinate,
   withEntries,
   withStoredEntries,
+  usualFontSize,
   type KindDefinition,
   type ReferenceDefinition,
 } from './definition.ts';
@@ -106,6 +107,7 @@ export const connector: KindDefinition<ConnectorProps> = {
   abilities: { turnsAround: null, resizes: 'none', connectable: false, holds: [] },
   defaults: () => ({
     ...added,
+    fontSize: usualFontSize,
     start: { object: null, anchor: null, x: 0, y: 0 },
     end: { object: null, anchor: null, x: 160, y: 0 },
     route: 'elbow',

@@ -135,6 +135,7 @@ export class Versions {
     const found = await versionWithObjects(this.database, board, id);
     if (found === null) throw new ProblemException('not_found');
     const hidden = await hiddenFor(this.database, board, found.objects);
+    await this.documents.untilShown(board);
     return {
       version: describe(found.version, await this.peopleBehind([found.version])),
       objects: withoutHidden(found.objects, hidden),

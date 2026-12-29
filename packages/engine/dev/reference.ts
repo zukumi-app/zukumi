@@ -3,7 +3,6 @@ import {
   inkColors,
   orderBetween,
   paperColors,
-  shapeStartSize,
   shapeVariants,
   type BoardObject,
   type Id,
@@ -92,7 +91,7 @@ function placedObject(kind: PlacedKind, id: number, place: object, index: number
     case 'shape': {
       const variant = pick(shapeVariants, index);
       const look = { fill: pick(paperColors, index), stroke: pick(inkColors, index) };
-      const props = { ...place, ...shapeStartSize(variant), variant, ...look };
+      const props = { ...place, variant, ...look };
       return sampleObject(id, kind, props, index % 2 === 0 ? 'Lager' : '');
     }
     case 'text':
@@ -188,7 +187,7 @@ export function connectedBoard(): BoardObject[] {
   const shapes = range(451).map((index) => {
     const [column, row] = [index % columns, Math.floor(index / columns)];
     const place = { x: column * CELL, y: row * CELL, order: nextOrder() };
-    return sampleObject(index + 1, 'shape', { ...place, ...shapeStartSize('rectangle') }, '');
+    return sampleObject(index + 1, 'shape', place, '');
   });
   const connect = (from: BoardObject | undefined, to: BoardObject | undefined, number: number) => {
     const [start, end] = [from, to].map((object) => ({

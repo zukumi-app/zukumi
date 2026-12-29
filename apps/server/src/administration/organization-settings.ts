@@ -83,7 +83,8 @@ export class OrganizationSettingsStore {
       .select(({ fn }) => fn.countAll<number>().as('count'))
       .where('board.organization_id', '=', id)
       .where('link.revoked_at', 'is', null)
-      .where('link.expires_at', '>', limit)
+      // Viewing afterwards does not count.
+      .where(({ fn }) => fn.coalesce('link.view_only_from', 'link.expires_at'), '>', limit)
       .executeTakeFirstOrThrow();
     return count;
   }

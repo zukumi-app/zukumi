@@ -49,7 +49,7 @@ export function currentProtocol(): Protocol {
 function requestedSchemas(): ReadonlySet<string> {
   const files = globSync(`${webApp}/**/*.{ts,vue}`).filter((path) => !path.endsWith('.test.ts'));
   const calls = files.flatMap((path) => [
-    ...readFileSync(path, 'utf8').matchAll(/\brequest\(\s*(\w+Schema)\b/g),
+    ...readFileSync(path, 'utf8').matchAll(/\b(?:request|tolerant)\(\s*(\w+Schema)\b/g),
   ]);
   return new Set(calls.flatMap(([, name]) => name ?? []));
 }

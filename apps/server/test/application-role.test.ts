@@ -27,6 +27,8 @@ it.each([
   ['remove saved entries', 'delete from board_entry'],
   ['give somebody another name', "update account set display_name = 'x'"],
   ['take over an identity', "update account set subject = 'x'"],
+  ['create an account at will', 'insert into account default values'],
+  ['name the first owner', "update organization set first_owner_email = 'x'"],
   ['delete an account', 'delete from account'],
   ['create an organization', 'insert into organization default values'],
   ['delete an organization', 'delete from organization'],

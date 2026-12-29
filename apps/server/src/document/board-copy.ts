@@ -173,6 +173,11 @@ export class BoardCopy {
     return this.state.objects.size;
   }
 
+  /** The objects as far as this instance knows. Only for decisions that tell nobody about them. */
+  get known(): BoardState['objects'] {
+    return this.state.objects;
+  }
+
   /** Whether the object has left the board, deleted or hidden. */
   isGone(object: Id): boolean {
     return this.deletedSeqs.has(object);
@@ -320,8 +325,10 @@ export class BoardCopy {
     const { access, clock, guards } = this.context;
     const actors = [...new Set(submissions.map(({ actor }) => actor))];
     const heldRule = this.held.ruleAt(clock.now());
-    const { rulesFor, isUnnamed } = await loadRules(guards, this.board, actors, transaction);
-    const ids = submissions.flatMap(({ transactions }) => transactions.map(({ id }) => id));
+    const all = submissions.flatMap(({ transactions }) => transactions);
+    const rounds = [...new Set(all.flatMap(({ unnamedBy }) => unnamedBy ?? []))];
+    const rules = await loadRules(guards, this.board, { actors, rounds }, transaction);
+    const ids = all.map(({ id }) => id);
     const needed = idsNeedingDeletedObjects(submissions);
     const deleted = await deletedObjects(transaction, this.board, needed);
     const former = await formerIds(transaction, this.board, needed);
@@ -335,8 +342,9 @@ export class BoardCopy {
       rights: new Map([...rights].map(([actor, { right }]) => [actor, right])),
       saved: await savedTransactions(transaction, this.board, ids),
       deleted,
-      rulesFor: (actor: Id) => [heldRule, keepIdsFree, ...rulesFor(actor)],
-      isUnnamed,
+      rulesFor: (actor: Id) => [heldRule, keepIdsFree, ...rules.rulesFor(actor)],
+      isUnnamed: rules.isUnnamed,
+      unnamedRounds: rules.unnamedRounds,
       media: await picturesOf(transaction, this.board, idsNamedAs('media', submissions)),
       accounts: new Set(withAccess.map(([person]) => person)),
       removedTexts: await removedTextsOf(transaction, this.board, idsGettingEntries(submissions)),

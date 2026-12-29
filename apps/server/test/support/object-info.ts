@@ -5,6 +5,7 @@ import {
   insertedTemplateSchema,
   objectInfoSchema,
   ownTemplateSchema,
+  readingMs,
   type BoardPatch,
   type ObjectInfo,
   type RoundSettings,
@@ -85,7 +86,7 @@ export const sealed = (object: Id): object => ({
   ...{ created_by: null, created_at: null, changed_by: null, changed_at: null },
 });
 
-/** A round whose notes are shown. Incognito lasts until somebody turns it off. */
+/** A round whose notes have just been shown, so Incognito is still on. */
 export async function shownRound(
   settings: Partial<RoundSettings> = {},
   write: (round: Id) => Promise<void> = () => Promise.resolve(),
@@ -108,15 +109,15 @@ export async function shownRound(
   return id;
 }
 
-export async function turnOffIncognito(round: Id): Promise<void> {
-  const { status } = await aylin.request('POST', `/api/boards/${board}/rounds/${round}/off`);
-  if (status >= 300) throw new Error(`Turning it off failed with ${String(status)}`);
+/** Everybody has read what the round has brought. */
+export function endIncognito(): void {
+  server.advanceTime(readingMs);
 }
 
 /** Written by Jonas in a round that does not name anybody. Incognito is over. */
 export async function noteOfRound(names: 'anonymous' | 'withheld'): Promise<Id> {
   const isAnonymous = names === 'anonymous';
-  const round = await shownRound(
+  await shownRound(
     {
       names,
       others: isAnonymous ? 'count' : 'sheets',
@@ -130,7 +131,7 @@ export async function noteOfRound(names: 'anonymous' | 'withheld'): Promise<Id> 
       if (status !== 'saved') throw new Error('The hidden note was refused');
     },
   );
-  await turnOffIncognito(round);
+  endIncognito();
   const { objects } = await aylin.get(`/api/boards/${board}/document`, boardDocumentSchema);
   const [note, ...more] = objects.filter(({ kind }) => kind === 'note').map(({ id }) => id);
   if (note === undefined || more.length > 0) throw new Error('There is not exactly one note');

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AuditEvent, AuditValue } from '@zukumi/model/service';
+import { actionOf, type AuditEvent, type AuditValue } from '@zukumi/model/service';
 import { usePersonName } from '~/people/use-person-name';
 import TeamMark from '~/teams/TeamMark.vue';
 import { useAuditValue } from './use-audit-value';
@@ -75,6 +75,21 @@ const change = computed(() => {
   if (old === null || now === null) return old ?? now;
   return text('administration.audit.change', { before: old, after: now });
 });
+
+type LinkEnds = NonNullable<AuditEvent['linkEnds']>['before'];
+
+function validity({ expiresAt, viewOnlyFrom }: LinkEnds): string {
+  const end = moment(expiresAt);
+  return viewOnlyFrom === null
+    ? text('links.until', { date: end })
+    : text('links.untilThenView', { date: moment(viewOnlyFrom), end });
+}
+
+const linkEnds = computed(() => {
+  if (event.linkEnds === undefined) return null;
+  const { before, after } = event.linkEnds;
+  return text('administration.audit.change', { before: validity(before), after: validity(after) });
+});
 </script>
 
 <template>
@@ -84,7 +99,7 @@ const change = computed(() => {
     </time>
     <div class="min-w-0 flex-1">
       <p class="text-label">
-        {{ text(`administration.audit.action.${event.exactAction ?? event.action}`) }}
+        {{ text(`administration.audit.action.${actionOf(event)}`) }}
       </p>
       <p class="break-words">{{ actor }}</p>
       <p v-if="target" class="flex items-center gap-1.5 text-small text-ink-soft">
@@ -93,6 +108,7 @@ const change = computed(() => {
       </p>
       <p v-if="about" class="text-small break-words text-ink-soft">{{ about }}</p>
       <p v-if="change" class="text-small break-words text-ink-soft">{{ change }}</p>
+      <p v-if="linkEnds" class="text-small break-words text-ink-soft">{{ linkEnds }}</p>
       <p v-for="right in ended" :key="right" class="text-small break-words text-ink-soft">
         {{ right }}
       </p>

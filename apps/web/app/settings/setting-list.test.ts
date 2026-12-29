@@ -12,8 +12,9 @@ import {
 it('PER-03 AK2: with a changed setting above the level should name it as hidden but active', () => {
   const preferences = { ...completePreferences(), timerSound: false, wheel: 'zoom' as const };
 
-  expect(hiddenButActive(preferences)).toEqual(['timerSound']);
-  expect(hiddenButActive({ ...preferences, level: 'advanced' })).toEqual([]);
+  expect(hiddenButActive(preferences)).toEqual(['wheel', 'timerSound']);
+  expect(hiddenButActive({ ...preferences, level: 'advanced' })).toEqual(['wheel']);
+  expect(hiddenButActive({ ...preferences, level: 'expert' })).toEqual([]);
 });
 
 it('PER-03: with a higher level should show everything of the lower ones', () => {
@@ -43,6 +44,14 @@ it.each([
 
 it('PER-01 AK2: with settings to reset should return their initial values only', () => {
   expect(initialValues(['wheel', 'colorScheme'])).toEqual({ wheel: 'pan', colorScheme: 'system' });
+});
+
+it('PER-01 AK2: with the overview reset should let it choose by itself again', () => {
+  const chosen = { overviewLayout: 'list', overviewTeams: 'always' } as const;
+
+  const values = { ...completePreferences(), ...chosen, ...initialValues(settingsIn('overview')) };
+
+  expect(values).toMatchObject({ overviewLayout: 'automatic', overviewTeams: 'automatic' });
 });
 
 it('PER-01 AK2: with a section to undo should take the current values of exactly its settings', () => {

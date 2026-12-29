@@ -1,21 +1,34 @@
-import { kinds, lanePlaces, laneTitleRoom, type ObjectOf, type Rect } from '@zukumi/model';
+import {
+  kinds,
+  lanePlaces,
+  laneTitleRoom,
+  type Density,
+  type ObjectOf,
+  type Rect,
+} from '@zukumi/model';
 import { contains, grow } from '../geometry.ts';
 import { fixedSize } from '../text/index.ts';
 import type { ColorName, DrawItem, PathCommand } from './draw-item.ts';
 import type { DrawContext, KindView, TextPlace } from './kind-view.ts';
 import { firstLines } from './one-line.ts';
 import { rectanglePath, roundedPath } from './paths.ts';
-import { titleArea, titleItems, titlePlace, withTitleAbove } from './title-above.ts';
+import { titleArea, type Titled, titleItems, titlePlace, withTitleAbove } from './title-above.ts';
 
 type Lanes = ObjectOf<'lanes'>;
 
-const RADIUS = 6;
 const LINE_WIDTH = 1;
-const PADDING = 8;
-/** In front of the title, for the grip that moves the lane. */
-const GRIP_ROOM = 24;
-const FONT_SIZE = 16;
-const MORE_WIDTH = FONT_SIZE;
+
+interface Measures {
+  readonly radius: number;
+  readonly padding: number;
+  /** In front of the title, for the grip that moves the lane. */
+  readonly gripRoom: number;
+  readonly fontSize: number;
+}
+const MEASURES: Readonly<Record<Density, Measures>> = {
+  compact: { radius: 6, padding: 8, gripRoom: 24, fontSize: 16 },
+  regular: { radius: 12, padding: 16, gripRoom: 32, fontSize: 26 },
+};
 
 export function laneTitleField(lane: string): string {
   return `title/${lane}`;
@@ -23,7 +36,7 @@ export function laneTitleField(lane: string): string {
 
 /** The part of each lane where its title stands, from the corner of the object. */
 export function laneTitles({ props }: Lanes): (Rect & { readonly id: string })[] {
-  const room = laneTitleRoom[props.direction];
+  const room = laneTitleRoom[props.density][props.direction];
   return lanePlaces(props).map(({ id, start, size }) =>
     props.direction === 'rows'
       ? { id, x: 0, y: start, width: room, height: size }
@@ -31,23 +44,24 @@ export function laneTitles({ props }: Lanes): (Rect & { readonly id: string })[]
   );
 }
 
-function sizeOf({ props }: Lanes): { width: number; height: number } {
+function sizeOf({ props }: Lanes): Titled {
   const { width, height } = kinds.lanes.size(props);
-  return { width, height: Number(height) };
+  return { width, height: Number(height), density: props.density };
 }
 
 function placeOfLaneTitle(lanes: Lanes, field: string): TextPlace {
   const area = laneTitles(lanes).find(({ id }) => laneTitleField(id) === field);
   const { x, y, width, height } = area ?? { x: 0, y: 0, width: 1, height: 1 };
+  const { padding, gripRoom, fontSize } = MEASURES[lanes.props.density];
   return {
-    x: x + GRIP_ROOM,
-    y: y + PADDING,
+    x: x + gripRoom,
+    y: y + padding,
     scale: 1,
-    width: Math.max(1, width - GRIP_ROOM - PADDING - MORE_WIDTH),
-    height: Math.max(1, height - 2 * PADDING),
+    width: Math.max(1, width - gripRoom - padding - fontSize),
+    height: Math.max(1, height - 2 * padding),
     align: 'start',
     verticalAlign: 'middle',
-    attempts: fixedSize(FONT_SIZE),
+    attempts: fixedSize(fontSize),
     color: 'ink',
     growsTo: null,
   };
@@ -56,25 +70,28 @@ function placeOfLaneTitle(lanes: Lanes, field: string): TextPlace {
 export const lanesView: KindView<'lanes'> = {
   textBox(lanes, field, ...[, { titleScale }]) {
     return field === 'text'
-      ? titlePlace(sizeOf(lanes).width, titleScale)
+      ? titlePlace(sizeOf(lanes), titleScale)
       : placeOfLaneTitle(lanes, field);
   },
 
   draw(lanes, context) {
-    const { width, height } = sizeOf(lanes);
-    const outline = roundedPath({ x: 0, y: 0, width, height }, RADIUS);
-    const room = laneTitleRoom[lanes.props.direction];
-    const [right, down] = lanes.props.direction === 'rows' ? [room, 0] : [0, room];
+    const size = sizeOf(lanes);
+    const { width, height } = size;
+    const { direction, density } = lanes.props;
+    const { radius } = MEASURES[density];
+    const outline = roundedPath({ x: 0, y: 0, width, height }, radius);
+    const room = laneTitleRoom[density][direction];
+    const [right, down] = direction === 'rows' ? [room, 0] : [0, room];
     const content = { x: right, y: down, width: width - right, height: height - down };
     return [
       filled(outline, 'sunken'),
-      filled(roundedPath(content, RADIUS), 'raised'),
+      filled(roundedPath(content, radius), 'raised'),
       // Only the corners at the ends of the lanes are round.
       filled(
         rectanglePath({
           ...content,
-          width: content.width - (right > 0 ? RADIUS : 0),
-          height: content.height - (down > 0 ? RADIUS : 0),
+          width: content.width - (right > 0 ? radius : 0),
+          height: content.height - (down > 0 ? radius : 0),
         }),
         'raised',
       ),
@@ -86,13 +103,14 @@ export const lanesView: KindView<'lanes'> = {
       ),
       outlined(outline),
       ...laneTitles(lanes).flatMap(({ id }) => laneTitleItems(lanes, laneTitleField(id), context)),
-      ...titleItems(context.text('text'), titlePlace(width, context.titleScale)),
+      ...titleItems(context.text('text'), titlePlace(size, context.titleScale)),
     ];
   },
 
   /** What lies in a lane stays reachable, so only titles and lines are caught. */
   hit(lanes, point, tolerance, { titleScale }) {
-    const { width, height } = sizeOf(lanes);
+    const size = sizeOf(lanes);
+    const { width, height } = size;
     const title = laneTitles(lanes).find((area) => contains(area, point));
     if (title !== undefined) return { type: 'body', field: laneTitleField(title.id) };
     const reach = tolerance + LINE_WIDTH / 2;
@@ -102,7 +120,7 @@ export const lanesView: KindView<'lanes'> = {
       const isAtLine = linesOf(lanes).some((line) => contains(grow(line, reach), point));
       return isWithin && !isAtLine ? null : { type: 'edge' };
     }
-    const isAtTitle = contains(titleArea(lanes.texts['text'], width, titleScale), point);
+    const isAtTitle = contains(titleArea(lanes.texts['text'], size, titleScale), point);
     return isAtTitle ? { type: 'body', field: 'text' } : null;
   },
 
@@ -115,7 +133,7 @@ export const lanesView: KindView<'lanes'> = {
 function linesOf(lanes: Lanes): Rect[] {
   const { width, height } = sizeOf(lanes);
   const [, ...others] = laneTitles(lanes);
-  const room = laneTitleRoom[lanes.props.direction];
+  const room = laneTitleRoom[lanes.props.density][lanes.props.direction];
   return lanes.props.direction === 'rows'
     ? [
         { x: room, y: 0, width: 0, height },
@@ -132,10 +150,11 @@ function laneTitleItems(lanes: Lanes, field: string, context: DrawContext): Draw
   const text = context.text(field);
   if (text === null || text.layout.width === 0) return [];
   const { x, y, width, height, color } = placeOfLaneTitle(lanes, field);
+  const { padding, fontSize } = MEASURES[lanes.props.density];
   const { lines, lineHeight, overflows } = text.layout;
   const isWhole = context.expanded && overflows;
   const fitting = Math.max(1, Math.floor((height ?? 0) / lineHeight));
-  const items = firstLines(text, isWhole ? lines.length : fitting, MORE_WIDTH).map(
+  const items = firstLines(text, isWhole ? lines.length : fitting, fontSize).map(
     ({ text: part, start, down }): DrawItem => ({
       type: 'text',
       text: part,
@@ -146,7 +165,7 @@ function laneTitleItems(lanes: Lanes, field: string, context: DrawContext): Draw
     }),
   );
   if (!isWhole) return items;
-  const sheet = grow({ x, y, width, height: lines.length * lineHeight }, PADDING / 2);
+  const sheet = grow({ x, y, width, height: lines.length * lineHeight }, padding / 2);
   return [filled(rectanglePath(sheet), 'sunken'), ...items];
 }
 

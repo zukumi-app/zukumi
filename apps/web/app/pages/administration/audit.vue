@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Id } from '@zukumi/model';
-import { recordedActionSchema, type PersonRef, type RecordedAction } from '@zukumi/model/service';
+import { loggedActionSchema, type PersonRef, type RecordedAction } from '@zukumi/model/service';
 import AuditEntry from '~/administration/AuditEntry.vue';
 import { loadAccounts } from '~/administration/routes';
 import { useAudit } from '~/administration/use-audit';
@@ -26,7 +26,7 @@ const entries = useTemplateRef<HTMLElement>('entries');
 
 const actionItems = computed(() => [
   { value: everything, label: text('administration.audit.allActions') } as const,
-  ...recordedActionSchema.options.map((value) => ({
+  ...loggedActionSchema.options.map((value) => ({
     value,
     label: text(`administration.audit.action.${value}`),
   })),

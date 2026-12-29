@@ -1,0 +1,13 @@
+# Makes a server out of this machine to rehearse with: demo people instead of real ones, and only this
+# machine reaches it. HTTPS is no part of it.
+services:
+  server:
+    environment:
+      ZUKUMI_ENV: test
+      PUBLIC_ORIGIN: http://127.0.0.1:${ZUKUMI_PORT:?A rehearsal needs a port of its own}
+
+  setup:
+    environment: { ZUKUMI_ENV: test }
+
+  settle:
+    environment: { ZUKUMI_ENV: test }

@@ -26,7 +26,7 @@ if (needsServer) {
       const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Enlarged'));
       await page.setViewportSize({ width, height });
 
-      await page.getByRole('button', { name: /^Zoom 100%/ }).click();
+      await page.getByRole('button', { name: 'View, zoom 100%' }).click();
 
       const menu = page.getByRole('menu');
       await expect(menu.getByRole('menuitem', { name: 'Zoom in' })).toBeVisible();
@@ -119,7 +119,11 @@ if (needsServer) {
   }) => {
     const mira = await signIn('mira');
     const page = await openEnlargedWithVote(mira, baseURL);
+    // Large enough to reach below the bar also after scrolling.
+    await page.keyboard.press('ControlOrMeta+=');
+    await page.keyboard.press('ControlOrMeta+=');
     const note = objectOn(page, /^Note, Straw: One/);
+    await expect.poll(async () => (await note.boundingBox())?.width).toBeGreaterThan(230);
     const before = await settledCenterOf(note);
     const [vote, tools] = [
       page.getByRole('region', { name: 'Vote', exact: true }),
@@ -268,13 +272,14 @@ if (needsServer) {
     });
   }
 
-  test('BAR-04 AK2: with 400 % zoom should reach the menu for the view with an arrow key', async ({
+  test('BAR-04 AK2: with a low window should reach the menu for the view with an arrow key', async ({
     signIn,
     baseURL,
   }) => {
     const mira = await signIn('mira');
     const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Enlarged'));
-    await page.setViewportSize({ width: 320, height: 256 });
+    // On a narrower page that menu is all there is of the view.
+    await page.setViewportSize({ width: 844, height: 256 });
     const view = page.getByRole('toolbar', { name: 'View' });
     await view.getByRole('button', { name: 'Show everything' }).focus();
 

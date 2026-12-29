@@ -124,6 +124,21 @@ it('ZFL-12 AK1: with a shortcut that opens a field should write the rest in ther
   expect(asked.mock.calls).toEqual([['insertText', false, 'a']]);
 });
 
+it('BRD-03 AK1: with a key that leads back into a field should write it there', async () => {
+  const field = new FakeTarget(true);
+  type('a', 'b');
+  page.activeElement.addEventListener('keydown', () => {
+    page.activeElement = field;
+  });
+
+  await keys.replay();
+
+  expect(asked.mock.calls).toEqual([
+    ['insertText', false, 'a'],
+    ['insertText', false, 'b'],
+  ]);
+});
+
 it('BRD-03 AK1: with the board ready should leave all further keys alone', async () => {
   await keys.replay();
 

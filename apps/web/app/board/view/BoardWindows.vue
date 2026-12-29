@@ -13,13 +13,13 @@ import type { BoardCore } from './core';
 
 /** Dialogs for the board as a whole. */
 const { core } = defineProps<{ core: BoardCore }>();
-const { board, votes, finishWorkshop, hasHistory } = toRefs(core.props);
+const { board, votes, voting, finishWorkshop, hasHistory } = toRefs(core.props);
 const { isUnsavedOpen, isHelpOpen, exporting, isClosing } = core.models;
 const { placeText } = core.tellers;
 const { host, canvasSize } = core.elements;
 const { engineState, sessionState, isMoving, reported } = core.state;
 const { notePaper } = core.habits;
-const { ended, postpone } = core.phase;
+const { ended, mayEdit, postpone } = core.phase;
 const { boardView, others } = core.objects;
 const { pictures } = core.contents;
 const { assigningState, loadNamedPeople } = core.naming;
@@ -47,16 +47,21 @@ const AreaPicker = rarePart(withTexts(['exporting'], () => import('~/exporting/A
 
 <template>
   <ClosingDialog
-    v-if="isClosing && boardView"
+    v-if="isClosing && boardView && !ended"
     :board="board"
     :view="boardView"
     :votes="votes"
+    :vote="voting.vote.value"
+    :is-hidden="core.objects.isHidden"
     :note-paper="notePaper"
     :may-export="commandContext.mayExport"
+    :may-edit="mayEdit"
+    :may-name="assigningState !== 'unnamed'"
     :has-history="hasHistory"
     :name-of="describing.shortName"
     :load-people="loadNamedPeople"
     :load-picture="pictures.load"
+    :insert="core.files.insertFromFile"
     :finish="finishWorkshop"
     @close="isClosing = false"
   />
@@ -71,15 +76,17 @@ const AreaPicker = rarePart(withTexts(['exporting'], () => import('~/exporting/A
     />
   </Teleport>
   <ExportDialog
-    v-else-if="exporting && commandContext.mayExport && boardView"
+    v-else-if="exporting && commandContext.mayExport && boardView && !ended"
     :purpose="exporting"
     :board="board"
     :view="boardView"
     :start="exportStart"
     :area="exportArea"
     :selection="engineState?.selection ?? []"
+    :unreadable="sessionState?.unreadable ?? 0"
     :votes="votes"
     :note-paper="notePaper"
+    :may-name="assigningState !== 'unnamed'"
     :name-of="describing.shortName"
     :load-people="loadNamedPeople"
     :load-picture="pictures.load"

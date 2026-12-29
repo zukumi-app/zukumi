@@ -107,7 +107,7 @@ function writtenInPieces(content: RichText): RichText {
   const [element, text] = [new Y.XmlElement(paragraphName), new Y.XmlText()];
   textFragment(doc).insert(0, [element]);
   element.insert(0, [text]);
-  setAttributes(element, attributesOfParagraph(content.content[0]?.attrs));
+  setAttributes(element, attributesOfParagraph(content.content[0] ?? {}));
   for (const { insert, attributes } of runsOf(content)) {
     text.insert(text.length, insert, attributes);
   }
@@ -150,7 +150,7 @@ it('OBJ-01 AK3: with a new line in a list should begin another item of it', () =
   const field = written(paragraph('milk', bullet));
 
   const update = changed(field, (text) => {
-    text.insert(4, '\n', attributesOfParagraph(bullet));
+    text.insert(4, '\n', attributesOfParagraph({ attrs: bullet }));
     text.insert(5, 'bread', {});
   });
 
@@ -182,6 +182,32 @@ it('OBJ-01 AK4: with an item indented while someone else writes in it should kee
   expect(merged(field, indented, typed).content.content[1]).toEqual(
     paragraph('bread!', { list: 'bullet', level: 1 }),
   );
+});
+
+it('with a direction chosen while someone else writes in the paragraph should keep both', () => {
+  const field = written(paragraph('milk'), paragraph('خبز bread', bullet));
+  const directed = changed(field, (text) => {
+    text.format(4, 1, { direction: 'ltr' });
+  });
+  const typed = changed(field, (text) => {
+    text.insert(14, '!', {});
+  });
+
+  const { content } = merged(field, directed, typed).content;
+
+  expect(content).toEqual([
+    paragraph('milk'),
+    { ...paragraph('خبز bread!', bullet), direction: 'ltr' },
+  ]);
+});
+
+it('with a direction nobody knows should refuse to read the text', () => {
+  const field = written(paragraph('one'), paragraph('two'));
+  const update = changed(field, (text) => {
+    text.format(3, 1, { direction: 'up' });
+  });
+
+  expect(() => merged(field, update)).toThrow();
 });
 
 it.each<[string, TextAttributes, ParagraphAttrs | undefined]>([
@@ -300,7 +326,7 @@ it('B19: with damaged updates of formatted text should never throw nor return an
   const update = Uint8Array.fromBase64(
     changed(field, (text, element) => {
       text.format(2, 6, { color: 'brick', bold: null });
-      text.insert(3, '\n', attributesOfParagraph(done));
+      text.insert(3, '\n', attributesOfParagraph({ attrs: done }));
       element.setAttribute('list', 'number');
     }),
   );

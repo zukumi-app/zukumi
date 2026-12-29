@@ -11,9 +11,9 @@ import {
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 import {
+  expectAllOf,
   expectShown,
   shownText,
-  lengthAfter,
   savedText,
   typeOn,
   typingFor,
@@ -64,7 +64,8 @@ if (needsServer) {
           const saved = await savedText(reader, board);
           const shown = await Promise.all(pages.map(shownText));
           expect(shown).toEqual(pages.map(() => saved));
-          expect(saved).toHaveLength(lengthAfter('Hallo', typings));
+          expect(saved.slice(0, 5)).toBe('Hallo');
+          expectAllOf(saved.slice(5), typings);
         }).toPass();
       });
     }
@@ -174,7 +175,9 @@ if (needsServer) {
     await expect.poll(async () => (await savedText(mira, board)).length).toBe(7_005);
 
     // Each field accepts 10,000 characters, the server 12,000 for both.
-    await Promise.all([pasteInto(aylin, 'b'.repeat(2_900)), pasteInto(mira, 'c'.repeat(2_900))]);
+    const before = await savedText(mira, board);
+    const additions = ['c'.repeat(2_900), 'b'.repeat(2_900)] as const;
+    await Promise.all([pasteInto(mira, additions[0]), pasteInto(aylin, additions[1])]);
 
     const refused = (page: Page) =>
       page
@@ -188,5 +191,23 @@ if (needsServer) {
         return [await shownText(mira), await shownText(aylin)].every((text) => text === saved);
       })
       .toBe(true);
+    const isMiraRefused = (await refused(mira)) === 1;
+    const [taken, kept] = isMiraRefused ? additions.toReversed() : additions;
+    const saved = await savedText(mira, board);
+    expect(saved).toContain(taken);
+    expect(saved.replace(taken, '')).toBe(before);
+
+    const page = isMiraRefused ? mira : aylin;
+    await page.keyboard.type('!');
+
+    await expect.poll(async () => (await savedText(mira, board)).length).toBe(saved.length + 1);
+    const continued = await savedText(mira, board);
+    expect(continued.replace('!', '')).toBe(saved);
+    for (const each of [mira, aylin]) await expectShown(each, continued);
+    await page
+      .getByRole('button', { name: 'Something was not saved' })
+      .filter({ visible: true })
+      .click();
+    await expect(page.getByRole('dialog')).toContainText(kept);
   });
 }

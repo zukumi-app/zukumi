@@ -184,15 +184,63 @@ it('ZUG-12 AK2: with the access of a board should say where each right comes fro
 
   const access = await aylin.get(`/api/boards/${board}/access`, accessListSchema);
 
-  expect(access).toMatchObject({ memberDefault: 'edit', memberCount: 1 });
+  expect(access).toMatchObject({ memberDefault: 'edit', memberCount: 0 });
   expect(
     access.entries.map(({ person, right, source, entry }) => [person.name, right, source, entry]),
   ).toEqual([
     ['Aylin Torun', 'full', 'team_role', 'full'],
     ['Emil Brandstetter', 'none', 'board_entry', 'none'],
+    ['Jonas Perlich', 'full', 'administration', null],
     ['Lotte Winkelried', 'view', 'project_entry', null],
   ]);
 });
+
+it('ZUG-12 AK1, AK2: with an account that only came by a link should list it until the link ends', async () => {
+  const board = await aylin.createBoard();
+  const { link, token } = await createLink(aylin, board, 'edit');
+  await acceptLink(emil, token);
+  await joinedGuest(server.url, token);
+  const path = `/api/boards/${board}/access`;
+  const { entries } = await aylin.get(path, accessListSchema);
+
+  await ask(aylin, 'DELETE', `/api/boards/${board}/links/${link.id}`);
+
+  const after = await aylin.get(path, accessListSchema);
+  const [, listed] = entries;
+  expect(entries.map(({ person }) => person.name)).toEqual(['Aylin Torun', 'Emil Brandstetter']);
+  expect(listed).toMatchObject({ right: 'edit', source: 'link', entry: null });
+  expect(after.entries.map(({ person }) => person.name)).toEqual(['Aylin Torun']);
+});
+
+it('ZUG-12 AK2: with a link that gives a member no more than the team should only count them', async () => {
+  const team = await createTeam(aylin);
+  await putMember(aylin, team, 'emil');
+  const board = await createBoard(aylin, team);
+  const { token } = await createLink(aylin, board, 'view');
+  await acceptLink(emil, token);
+
+  const access = await aylin.get(`/api/boards/${board}/access`, accessListSchema);
+
+  expect(access.memberCount).toBe(1);
+  expect(access.entries.map(({ person }) => person.name)).toEqual(['Aylin Torun']);
+});
+
+it.each(['member', 'guest'] as const)(
+  'ZUG-12 AK2: with the administration as a %s of the team should list its full access',
+  async (role) => {
+    const team = await createTeam(aylin);
+    await putMember(aylin, team, 'mira', role);
+    const board = await createBoard(aylin, team);
+    const path = `/api/boards/${board}/access`;
+    await ask(aylin, 'PATCH', path, { memberDefault: 'none' });
+
+    const { memberCount, entries } = await aylin.get(path, accessListSchema);
+
+    const listed = entries.find(({ person }) => person.id === accountOf('mira'));
+    expect(listed).toMatchObject({ right: 'full', source: 'administration', entry: null });
+    expect(memberCount).toBe(0);
+  },
+);
 
 // A reason for the administration
 

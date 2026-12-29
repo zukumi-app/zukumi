@@ -2,7 +2,7 @@ import { tokens } from '@zukumi/design';
 import { z } from 'zod';
 import { idSchema } from '../base.ts';
 import { inkColors, paperColors } from '../colors.ts';
-import { shapeVariants, type ShapeVariant } from '../geometry/shape-paths.ts';
+import { shapeVariants } from '../geometry/shape-paths.ts';
 import {
   baseDefaults,
   baseShape,
@@ -11,10 +11,13 @@ import {
   lengthSchema,
   plainKind,
   turnableShape,
+  usualFontSize,
   type KindDefinition,
 } from './definition.ts';
+import { alignSchema, verticalAlignSchema } from './text-look.ts';
 
-const { shape: common, diamond } = tokens.boardObjects;
+/** Of a new shape, whatever its outline. */
+export const shapeSize = tokens.boardObjects.shape;
 
 /** Widths the interface offers. */
 export const shapeStrokeWidths = [1, 2, 4] as const;
@@ -32,8 +35,8 @@ const schema = z.strictObject({
   strokeWidth: strokeWidthSchema,
   strokeStyle: strokeStyleSchema,
   opacity: z.number().min(0).max(1),
-  align: z.enum(['start', 'center', 'end']),
-  verticalAlign: z.enum(['top', 'middle', 'bottom']),
+  align: alignSchema,
+  verticalAlign: verticalAlignSchema,
   fontSize: fontSizeSchema,
   /** On paper and on the board the same name stands for different tones. */
   textColor: z.enum(inkColors),
@@ -76,8 +79,9 @@ export const shape: KindDefinition<ShapeProps> = {
   abilities: { turnsAround: 'center', resizes: 'free', connectable: true, holds: [] },
   defaults: () => ({
     ...added,
+    fontSize: usualFontSize,
     variant: 'rectangle',
-    ...shapeStartSize('rectangle'),
+    ...shapeSize,
     fill: 'white',
     stroke: 'ink',
     strokeWidth: 2,
@@ -87,7 +91,3 @@ export const shape: KindDefinition<ShapeProps> = {
   }),
   size: ({ width, height }) => ({ width, height }),
 };
-
-export function shapeStartSize(variant: ShapeVariant): Pick<ShapeProps, 'width' | 'height'> {
-  return variant === 'diamond' ? { ...diamond } : { ...common };
-}

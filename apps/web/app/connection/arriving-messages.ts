@@ -4,15 +4,15 @@ import {
   type DocumentView,
   type Entry,
   type Id,
-  type SentOperation,
   type Outcome,
-  type OwnText,
   type PresentPerson,
   type ResultsMessage,
   type ServerMessage,
 } from '@zukumi/model';
 import type { HiddenWriting } from '../rounds/hidden-writing';
 import { announce, isAnnouncement, type Announcement } from './announcements';
+import type { LeftWork } from './left-work';
+import type { OwnChanges } from './own-changes';
 import type { PresentPeople } from './present-people';
 import type { SafeKeeping } from './safe-keeping';
 import type { SessionEvents } from './session-contract';
@@ -29,11 +29,9 @@ export interface ArrivingPorts {
   /** Throws before the connection, because nothing can arrive then. */
   readonly hiding: () => HiddenWriting;
   readonly isHidden: (note: Id) => boolean;
-  /** What goes on hidden stays stored for now. */
-  readonly take: (outcome: Outcome, goesOnHidden?: ReadonlySet<Id>) => void;
+  readonly changes: Pick<OwnChanges, 'take' | 'submit' | 'send'>;
+  readonly leftWork: Pick<LeftWork, 'setAsideRefused'>;
   readonly keeping: Pick<SafeKeeping, 'hiddenConfirmed' | 'forgetOnceSafe'>;
-  readonly submit: (operations: readonly SentOperation[], texts: readonly OwnText[]) => void;
-  readonly send: () => void;
   readonly reload: () => void;
   readonly signedOut: () => void;
 }
@@ -91,7 +89,7 @@ export class ArrivingMessages {
   }
 
   #receiveChange(message: BoardMessage): void {
-    const { client, status, people, take } = this.#ports;
+    const { client, status, people, changes } = this.#ports;
     switch (message.type) {
       case 'welcome':
         this.#welcome(message);
@@ -99,15 +97,15 @@ export class ArrivingMessages {
       case 'entries':
         people.receive(message.entries);
         this.#countOthers(message.entries);
-        take(client.receive(message));
+        changes.take(client.receive(message));
         break;
       case 'catch_up':
-        take(client.receive(message));
+        changes.take(client.receive(message));
         break;
       case 'results':
         this.#receiveResults(message);
         // Only now the next changes may go. After the greeting the state turns live by itself.
-        this.#ports.send();
+        changes.send();
         break;
       case 'hidden_results':
         this.#ports.hiding().receiveResults(message.results);
@@ -139,8 +137,10 @@ export class ArrivingMessages {
 
   /** What a round has refused goes on hidden instead of counting as lost. */
   #receiveResults(message: ResultsMessage): void {
-    const { client, view, events, take, submit, keeping } = this.#ports;
+    const { client, view, events, changes, keeping, leftWork } = this.#ports;
     const hiding = this.#ports.hiding();
+    const aside = leftWork.setAsideRefused(client.pending, message.results, hiding.hidingRound);
+    if (aside.size > 0) changes.take(client.withdraw(aside));
     if (hiding.waiting.length === 0) keeping.hiddenConfirmed();
     const { adopted, rest } = hiding.adoptRefused(message.results, client.pending);
     // Before the refused changes are taken back, because then their objects are gone.
@@ -166,12 +166,12 @@ export class ArrivingMessages {
           !missing.some(({ object }) => object === result.object),
       ),
     };
-    take(afterwards, goesOnHidden);
+    changes.take(afterwards, goesOnHidden);
     for (const { isDeleted, ...picture } of missing) {
       if (!isDeleted) events.pictureMissing(picture);
     }
     if (moved > 0) events.hidden(moved);
-    submit(rest.operations, rest.texts);
+    changes.submit(rest.operations, rest.texts);
     if (goesOnHidden.size > 0) keeping.forgetOnceSafe([...goesOnHidden]);
   }
 

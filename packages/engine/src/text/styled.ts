@@ -1,4 +1,4 @@
-import type { InkColor, Mark, ParagraphAttrs, RichText } from '@zukumi/model';
+import type { InkColor, Mark, ParagraphAttrs, RichText, TextDirection } from '@zukumi/model';
 import type { TextRange } from './lines.ts';
 import { range } from '../range.ts';
 
@@ -19,6 +19,8 @@ export interface StyledParagraph {
   /** Without gaps from the first to the last character. */
   readonly runs: readonly StyledRun[];
   readonly list: ParagraphAttrs | null;
+  /** Null if the first letter decides. */
+  readonly direction: TextDirection | null;
   /** Place in a numbered list, counted from one. */
   readonly number: number | null;
 }
@@ -28,13 +30,13 @@ type Look = Omit<StyledRun, 'start' | 'end'>;
 /** A paragraph in one look, for texts that are only characters. */
 export function plainParagraph(text: string): StyledParagraph {
   const runs = text === '' ? [] : [{ start: 0, end: text.length, ...lookOf() }];
-  return { text, runs, list: null, number: null };
+  return { text, runs, list: null, direction: null, number: null };
 }
 
 /** The paragraphs of a text with everything that matters for breaking and drawing its lines. */
 export function styledParagraphs({ content }: RichText): StyledParagraph[] {
   const count = createCounter();
-  return content.map(({ attrs, content: nodes = [] }) => {
+  return content.map(({ attrs, direction = null, content: nodes = [] }) => {
     const runs: StyledRun[] = [];
     let text = '';
     for (const node of nodes) {
@@ -42,7 +44,7 @@ export function styledParagraphs({ content }: RichText): StyledParagraph[] {
       text += node.text;
       addRun(runs, { start, end: text.length, ...lookOf(node.marks) });
     }
-    return { text, runs, list: attrs ?? null, number: count(attrs) };
+    return { text, runs, list: attrs ?? null, direction, number: count(attrs) };
   });
 }
 

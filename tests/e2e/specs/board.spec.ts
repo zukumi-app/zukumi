@@ -391,16 +391,18 @@ if (needsServer) {
     const mira = await signIn('mira');
     const name = `Only seen ${crypto.randomUUID().slice(0, 8)}`;
     const board = await createBoard(mira, baseURL, name);
+    // Nobody goes on with a board that nobody has put anything on.
+    await writeNotes(await openBoardPage(mira, board), 'Seen');
     const page = await mira.newPage();
     const visit = page.waitForResponse((response) => response.url().endsWith('/visit'));
     await showBoard(page, board);
+    await expect(objectOn(page, /^Note, Straw: Seen/)).toBeVisible();
     await visit;
 
     await page.getByRole('link', { name: 'To the overview' }).click();
 
-    // Listed twice as soon as the same person opens another board in a test beside this one.
-    const cards = page.getByRole('article').filter({ hasText: name });
-    await expect(cards.first()).toBeVisible();
-    await expect(cards.filter({ hasText: 'New for you' })).toHaveCount(0);
+    const card = page.getByRole('region', { name: 'Continue' }).getByRole('article');
+    await expect(card).toContainText(name);
+    await expect(card).not.toContainText('New for you');
   });
 }

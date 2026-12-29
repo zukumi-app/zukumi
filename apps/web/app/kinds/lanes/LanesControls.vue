@@ -100,7 +100,9 @@ function setLength(length: string): void {
     <ul class="-m-1 flex max-h-[40dvh] flex-col gap-1 overflow-y-auto p-1">
       <li v-for="entry in entries" :key="entry.id">
         <div role="group" :aria-label="entry.name" class="flex items-center gap-1">
-          <span class="w-28 truncate text-small">{{ entry.name }}</span>
+          <span class="w-28 truncate text-small"
+            ><bdi>{{ entry.name }}</bdi></span
+          >
           <UInput
             type="number"
             :min="leastLaneSize"

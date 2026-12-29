@@ -15,7 +15,7 @@ export type RoundProgress = Extract<ServerMessage, { type: 'round_progress' }>;
 export interface BoardRound {
   /** Says whether everybody sees the note now. A second click meanwhile adds nothing. */
   addLate: (note: StoredHiddenNote) => Promise<LateResult>;
-  /** The last round, until the moderator has decided what comes next. */
+  /** The last round, until another one follows. */
   readonly ended: Readonly<Ref<RoundInfo | null>>;
   readonly moment: Readonly<Ref<RoundMoment | null>>;
   readonly progress: Readonly<Ref<RoundProgress | null>>;
@@ -24,7 +24,6 @@ export interface BoardRound {
   receive: (message: WorkshopMessage) => void;
   start: (settings: RoundSettings) => Promise<void>;
   goOn: () => void;
-  turnOff: (incognito: Id) => void;
   tellDone: (done: boolean) => void;
 }
 
@@ -68,9 +67,6 @@ export function useBoardRound(
     goOn: () => {
       const round = current.value;
       if (round !== null) change(() => routes.continueRound(board, round));
-    },
-    turnOff: (incognito) => {
-      change(() => routes.turnOffIncognito(board, incognito));
     },
     tellDone: (done) => {
       const round = current.value;

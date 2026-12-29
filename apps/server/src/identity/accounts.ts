@@ -7,7 +7,7 @@ import type { Database } from '../database/database.ts';
 import { inNameOrder } from '../database/name-order.ts';
 import { decodeCursor, toPage } from '../http/cursor.ts';
 import { DATABASE } from '../tokens.ts';
-import { accountRef } from './people.ts';
+import { accountRef, shownPicture } from './people.ts';
 import { Inject } from '../inject.ts';
 
 /** The database takes no control characters, and no name contains one. */
@@ -33,11 +33,21 @@ export class Accounts {
       .executeTakeFirstOrThrow();
   }
 
+  /** Also while the person prefers the figure. */
+  async pictureOf(account: Id): Promise<Id | null> {
+    const row = await this.database
+      .selectFrom('account_picture')
+      .select('id')
+      .where('account_id', '=', account)
+      .executeTakeFirst();
+    return row?.id ?? null;
+  }
+
   async list(organization: Id, cursor: string | undefined): Promise<Page<PersonRef>> {
     const after = decodeCursor(positionSchema, cursor);
     const rows = await this.database
       .selectFrom('account')
-      .select(['id', 'display_name as name', 'color'])
+      .select(['id', 'display_name as name', 'color', shownPicture('account.id').as('picture')])
       .where('organization_id', '=', organization)
       .$if(after !== null, (query) =>
         query.where(sql<boolean>`(${byName}, account.id) > (${after?.name}, ${after?.id}::uuid)`),

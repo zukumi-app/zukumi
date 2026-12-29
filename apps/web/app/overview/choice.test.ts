@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { isNarrowed, readChoice, writeChoice, type BoardChoice } from './choice';
+import { isNarrowed, layoutFor, readChoice, writeChoice, type BoardChoice } from './choice';
 
 const usual: BoardChoice = { show: 'all', sort: 'name', text: '' };
 
@@ -37,3 +37,15 @@ it.each<[string, Partial<BoardChoice>, boolean]>([
 ])('BRD-10 AK2: with %s should know whether boards are left out', (_, change, expected) => {
   expect(isNarrowed({ ...usual, ...change })).toBe(expected);
 });
+
+it.each([
+  ['automatic', false, 'tiles'],
+  ['automatic', true, 'list'],
+  ['tiles', true, 'tiles'],
+  ['list', false, 'list'],
+] as const)(
+  'BRD-10 AK7: with %s chosen and too many boards being %s should show %s',
+  (wanted, isVast, expected) => {
+    expect(layoutFor(wanted, isVast)).toBe(expected);
+  },
+);

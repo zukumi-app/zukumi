@@ -3,6 +3,8 @@ import type { Clock } from './clock.ts';
 import type { Database } from './database/database.ts';
 import type { Migrations } from './database/migrations.ts';
 import type { IdentityProvider } from './identity/identity-provider.ts';
+import type { OidcSettings } from './identity/oidc-client.ts';
+import type { SessionCookie } from './identity/session-cookie.ts';
 import type { ImageCleaner } from './media/image-cleaner.ts';
 import type { MediaStore } from './media/media-store.ts';
 
@@ -15,6 +17,8 @@ export const PUBLIC_ORIGIN = Symbol('public origin');
 export const REQUESTS_PER_MINUTE = Symbol('requests per minute');
 export const SETTINGS_KEY = Symbol('settings key');
 export const IDENTITY_PROVIDER = Symbol('identity provider');
+export const OIDC = Symbol('OpenID Connect');
+export const SIGN_IN_COOKIE = Symbol('cookie of a sign-in that is under way');
 export const IMAGE_CLEANER = Symbol('image cleaner');
 export const MEDIA_STORE = Symbol('media store');
 
@@ -28,6 +32,8 @@ export interface TokenValues {
   readonly [REQUESTS_PER_MINUTE]: number;
   readonly [SETTINGS_KEY]: Buffer;
   readonly [IDENTITY_PROVIDER]: IdentityProvider;
+  readonly [OIDC]: OidcSettings | null;
+  readonly [SIGN_IN_COOKIE]: SessionCookie;
   readonly [IMAGE_CLEANER]: ImageCleaner;
   readonly [MEDIA_STORE]: MediaStore;
 }

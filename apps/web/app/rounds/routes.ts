@@ -29,11 +29,6 @@ export function continueRound(board: Id, round: Id): Promise<WorkshopState> {
   return request(workshopStateSchema, pathOf(board, `/${round}/continue`), { method: 'POST' });
 }
 
-/** Shows names and pointers again, once everybody can read the notes. */
-export function turnOffIncognito(board: Id, round: Id): Promise<WorkshopState> {
-  return request(workshopStateSchema, pathOf(board, `/${round}/off`), { method: 'POST' });
-}
-
 export function tellDone(board: Id, round: Id, isDone: boolean): Promise<void> {
   return command(pathOf(board, `/${round}/done`), { method: isDone ? 'PUT' : 'DELETE' });
 }

@@ -13,11 +13,11 @@ import type {
 } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { z } from 'zod';
-import type { EndedRights, RecordedValue } from '../audit/audit-event.ts';
+import type { EndedRights, RecordedLink, RecordedValue } from '../audit/audit-event.ts';
 import { AuditLog } from '../audit/audit-log.ts';
 import type { Database } from '../database/database.ts';
 import { decodeCursor, toPage } from '../http/cursor.ts';
-import { accountRef } from '../identity/people.ts';
+import { accountRef, shownPicture } from '../identity/people.ts';
 import { DATABASE } from '../tokens.ts';
 import { AuditNames, type RecordedThing } from './audit-names.ts';
 import { Inject } from '../inject.ts';
@@ -33,6 +33,12 @@ const closestKnown = {
   'template.deleted': 'board.objects_erased',
   'team.rights_removed': 'team.member_changed',
 } as const satisfies Record<LaterAuditAction, AuditAction>;
+
+/** The same for actions that tabs of version 0.1.2 do not know at all. */
+const closestToNewest = {
+  'account.created': 'account.role_changed',
+  'link.changed': 'link.created',
+} as const satisfies Record<Exclude<RecordedAction, AuditAction | LaterAuditAction>, AuditAction>;
 
 export interface AuditFilter {
   readonly action?: RecordedAction | undefined;
@@ -95,7 +101,7 @@ export class AuditReader {
     if (known.length === 0) return new Map();
     const rows = await this.database
       .selectFrom('account')
-      .select(['id', 'display_name as name', 'color'])
+      .select(['id', 'display_name as name', 'color', shownPicture('account.id').as('picture')])
       .where('id', 'in', known)
       .execute();
     return new Map(rows.map((account) => [account.id, accountRef(account)]));
@@ -158,7 +164,7 @@ function describe(row: AuditRow, known: Known): AuditEvent {
     id,
     at: at.toISOString(),
     actor: refTo(row.actor),
-    ...(isLater(action) ? { action: closestKnown[action], exactAction: action } : { action }),
+    ...actionFor(action),
     target: {
       type: targetType,
       id: target,
@@ -166,8 +172,7 @@ function describe(row: AuditRow, known: Known): AuditEvent {
       ...namedAs(known, target),
     },
     about: refTo(personIn(after) ?? personIn(before)),
-    before: knownToAll(before),
-    after: knownToAll(after),
+    ...changeOf(before, after),
     ...(isReference(before) && { from: withName(known, before) }),
     ...(isReference(after) && { to: withName(known, after) }),
     ...(isEnded(before) && {
@@ -214,9 +219,43 @@ function isEnded(value: RecordedValue | null): value is EndedRights {
   return typeof value === 'object' && value !== null && 'rights' in value;
 }
 
+function isLink(value: RecordedValue | null): value is RecordedLink {
+  return typeof value === 'object' && value !== null && 'expiresAt' in value;
+}
+
+/** The same right or end twice would only confuse. */
+function changeOf(
+  before: RecordedValue | null,
+  after: RecordedValue | null,
+): Pick<AuditEvent, 'before' | 'after' | 'linkEnds'> {
+  if (!isLink(before) || !isLink(after)) {
+    return { before: knownToAll(before), after: knownToAll(after) };
+  }
+  const { right: formerRight, ...formerEnds } = before;
+  const { right, ...ends } = after;
+  const hasOtherEnds =
+    formerEnds.expiresAt !== ends.expiresAt || formerEnds.viewOnlyFrom !== ends.viewOnlyFrom;
+  return {
+    before: formerRight === right ? null : formerRight,
+    after: formerRight === right ? null : right,
+    ...(hasOtherEnds && { linkEnds: { before: formerEnds, after: ends } }),
+  };
+}
+
 /** Tabs of an older version refuse other values, so those have fields of their own. */
 function knownToAll(value: RecordedValue | null): AuditValue | null {
-  return isReference(value) || isEnded(value) ? null : value;
+  return isReference(value) || isEnded(value) || isLink(value) ? null : value;
+}
+
+function actionFor(
+  action: RecordedAction,
+): Pick<AuditEvent, 'action' | 'exactAction' | 'newAction'> {
+  if (isNewest(action)) return { action: closestToNewest[action], newAction: action };
+  return isLater(action) ? { action: closestKnown[action], exactAction: action } : { action };
+}
+
+function isNewest(action: RecordedAction): action is keyof typeof closestToNewest {
+  return Object.hasOwn(closestToNewest, action);
 }
 
 function isLater(action: RecordedAction): action is LaterAuditAction {

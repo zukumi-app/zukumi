@@ -111,8 +111,9 @@ it('BRD-05 AK3: with a board in the trash ordered to go should leave nothing of 
   expect(executed?.failure).toBeNull();
   expect(await boards()).toEqual(others);
   expect(await tablesWith(owner, secret)).toEqual([]);
-  // The order itself is the proof that it was carried out.
-  expect(await tablesWith(owner, demoBoard)).toEqual(['deletion_order']);
+  // The order is the proof that it was carried out. The other table has no contents, only what a
+  // recovery from an older backup needs to delete the board again.
+  expect(await tablesWith(owner, demoBoard)).toEqual(['deletion_order', 'recovery_record']);
   expect(existsSync(picture)).toBe(false);
 });
 

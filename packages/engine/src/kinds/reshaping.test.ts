@@ -1,7 +1,7 @@
 import type { ObjectKind, Point, TurnedRect } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import { testObject } from '../test-support.ts';
-import { factorsOf, handlesOf } from './reshaping.ts';
+import { cornerLimitsOf, factorsOf, handlesOf } from './reshaping.ts';
 import { propsFor, propsScaled } from './reshapes.ts';
 
 const box: TurnedRect = {
@@ -21,7 +21,7 @@ describe('handles', () => {
     { kind: 'shape', handles: [...corners, ...sides] },
     { kind: 'frame', handles: [...corners, ...sides] },
     { kind: 'image', handles: corners },
-    { kind: 'text', handles: ['left', 'right'] },
+    { kind: 'text', handles: [...corners, 'left', 'right'] },
     { kind: 'connector', handles: [] },
   ] satisfies { kind: ObjectKind; handles: string[] }[])(
     'NOT-03 AK1, OBJ-14 AK4, ZFL-06 AK1: with a $kind should offer $handles.length',
@@ -52,6 +52,24 @@ describe('properties for a new size', () => {
     const props = propsFor(testObject('a', 'text', { width: 300, sizing: 'auto' }), box);
 
     expect(props).toEqual({ x: 10, y: 20, rotation: 30 });
+  });
+
+  it('OBJ-02: with a corner of a text dragged should scale its letters and go on growing', () => {
+    const text = testObject('a', 'text', { width: 100, sizing: 'auto', fontSize: 24 });
+    const larger = { ...box, width: 150, height: 46.5 };
+
+    const props = propsFor(text, larger, { width: 100, height: 31 });
+
+    expect(props).toEqual({ x: 10, y: 20, rotation: 30, width: 150, fontSize: 36 });
+  });
+
+  it('OBJ-02: with a corner of a text dragged far should keep to the sizes there are', () => {
+    const text = testObject('a', 'text', { fontSize: 40 });
+
+    const { keepsRatio, least, most } = cornerLimitsOf(text, box);
+
+    expect(keepsRatio).toBe(true);
+    expect([least.width, most.width]).toEqual([60, 3000]);
   });
 
   it('with a frame should leave out the angle, which it does not have', () => {

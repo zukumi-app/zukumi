@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { NuxtError } from '#app';
+import { directionFor } from '~~/i18n/languages';
 import { ApiError } from '~/api/request';
 import AppSign from '~/look/AppSign.vue';
 
@@ -25,7 +26,7 @@ function retry(): void {
 
 // The page that sets these otherwise is not there.
 useHead({
-  htmlAttrs: { lang: locale },
+  htmlAttrs: { lang: locale, dir: () => directionFor(locale.value) },
   title: () => (isMissingPage.value ? text('error.pageTitle') : text('error.failedTitle')),
 });
 </script>

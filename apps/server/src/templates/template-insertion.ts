@@ -34,17 +34,7 @@ import { CLOCK, DATABASE } from '../tokens.ts';
 import { Moderation } from '../workshop/moderation.ts';
 import { countWorkshopChange, replaceSteps, stepsOf } from '../workshop/workshop-store.ts';
 import { needsOf } from '../needs.ts';
-
-export interface TemplateContent {
-  /** From bottom to top. */
-  readonly objects: readonly BoardObject[];
-  /** They lead to frames among the objects. */
-  readonly steps: readonly AgendaStep[];
-  /** Whether objects could be assigned to people where it comes from. */
-  readonly allowsAssigning?: boolean;
-  /** Whether a note among them may never lead to whoever has written it. */
-  readonly hasAnonymous?: boolean;
-}
+import type { TemplateContent } from './template-content.ts';
 
 interface Insertion {
   readonly inserted: InsertedTemplate;

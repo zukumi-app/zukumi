@@ -1,10 +1,12 @@
 import {
   PROTOCOL_VERSION,
+  readObjects,
   serverMessageSchema,
   type ByeReason,
   type ClientMessage,
   type ServerMessage,
   type Stand,
+  type Unreadable,
 } from '@zukumi/model';
 import { reconnectDelay } from './reconnect-delay';
 
@@ -40,7 +42,7 @@ export interface LiveConnectionOptions {
   readonly openSocket: OpenSocket;
   stand: () => Stand;
   /** Throws if the message does not fit. The connection then starts over. */
-  receive: (message: ServerMessage) => void;
+  receive: (message: ServerMessage & Unreadable) => void;
   stateChanged: (state: ConnectionState) => void;
   /**
    * Asks why the server refuses this browser. Returns the reason if waiting does not change it, and
@@ -237,11 +239,11 @@ const knownTypes = new Set<unknown>(
 );
 
 /** A newer server may send types this version does not know. They do no harm. */
-function parse(text: string): ServerMessage | 'unknown' | 'invalid' {
+function parse(text: string): (ServerMessage & Unreadable) | 'unknown' | 'invalid' {
   try {
     const value: unknown = JSON.parse(text);
-    const result = serverMessageSchema.safeParse(value);
-    if (result.success) return result.data;
+    const message = readObjects(serverMessageSchema, value);
+    if (message !== null) return message;
     const isForeign =
       typeof value === 'object' && value !== null && 'type' in value && !knownTypes.has(value.type);
     return isForeign ? 'unknown' : 'invalid';

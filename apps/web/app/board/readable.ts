@@ -1,5 +1,5 @@
 import type { BoardObject, Id, Rect } from '@zukumi/model';
-import type { BoardView } from '@zukumi/model/service';
+import { fullSize, type BoardView } from '@zukumi/model/service';
 import { framesInOrder } from '../frames/frame-order';
 import type { CanvasSize } from '../rounds/visible-rect';
 
@@ -7,6 +7,9 @@ import type { CanvasSize } from '../rounds/visible-rect';
 const least = 0.25;
 /** CSS pixels, enough for the title above a frame. */
 const margin = 48;
+
+/** What a board shows as long as nothing is on it. */
+export const emptyView: BoardView = { center: { x: 0, y: 0 }, zoom: fullSize };
 
 interface Camera {
   readonly view: BoardView;
@@ -34,10 +37,8 @@ export function showReadably(
   const first = framesInOrder(objects)[0]?.id ?? topLeftOf(objects, boundsOf);
   const rect = first === undefined ? null : boundsOf(first);
   if (first === undefined || rect === null) return;
-  camera.show([first]);
-  const { center, zoom } = camera.view;
-  if (zoom > 1) camera.jumpTo({ center, zoom: 1 });
-  if (zoom >= least) return;
+  showUpToFullSize(camera, [first]);
+  if (camera.view.zoom >= least) return;
   camera.jumpTo({
     center: {
       x: rect.x + (canvas.width / 2 - margin) / least,
@@ -45,6 +46,12 @@ export function showReadably(
     },
     zoom: least,
   });
+}
+
+export function showUpToFullSize(camera: Camera, objects: readonly Id[]): void {
+  camera.show(objects);
+  const { center, zoom } = camera.view;
+  if (zoom > fullSize) camera.jumpTo({ center, zoom: fullSize });
 }
 
 function topLeftOf(

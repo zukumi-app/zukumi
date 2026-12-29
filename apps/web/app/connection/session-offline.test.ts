@@ -1,7 +1,16 @@
 import { limits, type Id } from '@zukumi/model';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { jonas, MemoryQueue, mira, openTab, pass, TestServer, type TestTab } from './test-support';
-import { createNote, move, xOf } from './test-support/session-steps';
+import {
+  jonas,
+  MemoryQueue,
+  mira,
+  newId,
+  openTab,
+  pass,
+  TestServer,
+  type TestTab,
+} from './test-support';
+import { contentOf, createNote, move, write, xOf } from './test-support/session-steps';
 
 let server: TestServer;
 
@@ -146,6 +155,81 @@ it('ZUS-04 AK3: with the right to edit gone should keep an old change undecided'
   expect(queue.queued.size).toBe(1);
 });
 
+it('WRK-04 AK15: with a note made without a connection during a round without names should still tell the round after it', async () => {
+  const round = newId();
+  const { session, queue } = await openTab(server);
+  await pass();
+  server.disconnect();
+  session.setIncognito({ unnamedBy: round });
+  createNote(session);
+  session.setIncognito(null);
+  createNote(session);
+  await pass();
+
+  const waiting = [...queue.queued.values()].map(({ transaction }) => transaction.unnamedBy);
+
+  expect(waiting).toEqual([round, undefined]);
+});
+
+it('WRK-04 AK15: with a note from a round without names waiting for a day should ask first, also after a reload, and lose no text', async () => {
+  const queue = new MemoryQueue();
+  const first = await openTab(server, { queue });
+  await pass();
+  server.disconnect();
+  const round = newId();
+  first.session.setIncognito({ unnamedBy: round });
+  const note = createNote(first.session);
+  first.session.setIncognito(null);
+  write(first.session, note, 'Glue');
+  const other = createNote(first.session);
+  await pass();
+  first.session.stop();
+  vi.setSystemTime(Date.now() + limits.lateFromRoundMs);
+  server.isReachable = true;
+
+  const { session } = await openTab(server, { queue });
+  await pass();
+
+  const { undecided } = session.state;
+  expect(undecided.map(({ transaction }) => transaction.operations[0]?.op)).toEqual([
+    'create',
+    'text',
+  ]);
+  expect(undecided.map(({ transaction }) => transaction.unnamedBy)).toEqual([round, round]);
+  expect(undecided[1]?.texts).toMatchObject([{ content: contentOf('Glue') }]);
+  expect([...server.board.state.objects.keys()]).toEqual([other]);
+  expect(queue.queued.size).toBe(2);
+});
+
+it('WRK-04 AK15: with only the empty note discarded should still ask about its text after a reload', async () => {
+  const queue = new MemoryQueue();
+  const round = newId();
+  const first = await openTab(server, { queue });
+  await pass();
+  server.disconnect();
+  first.session.setIncognito({ unnamedBy: round });
+  const note = createNote(first.session);
+  first.session.setIncognito(null);
+  write(first.session, note, 'Glue');
+  vi.setSystemTime(Date.now() + limits.lateFromRoundMs);
+  server.isReachable = true;
+  first.session.reconnect();
+  await pass();
+  first.session.discard(first.session.state.undecided[0]?.transaction.id ?? '');
+  await pass();
+  first.session.stop();
+
+  const { session } = await openTab(server, { queue });
+  await pass();
+
+  const { undecided, keptTexts } = session.state;
+  expect(undecided).toMatchObject([
+    { transaction: { unnamedBy: round }, texts: [{ content: contentOf('Glue') }] },
+  ]);
+  expect(keptTexts).toEqual([]);
+  expect(server.board.entries).toEqual([]);
+});
+
 it('with changes older than the server remembers should ask instead of sending them', async () => {
   const queue = new MemoryQueue();
   const first = await openTab(server, { queue });
@@ -272,4 +356,27 @@ it('ZUS-04 AK3: with the board loaded again before an old change is decided shou
 
   expect(undecided).toHaveLength(1);
   expect(session.state.undecided).toEqual(undecided);
+});
+
+it('with an object that is not valid should open the board, say that one is missing and go on saving', async () => {
+  const other = await openTab(server, { person: jonas });
+  const [damaged, whole] = [createNote(other.session), createNote(other.session, 10)];
+  await pass();
+  const loadDocument = async () => {
+    const { objects, ...document } = await server.loadDocument();
+    const valid = objects.filter(({ id }) => id !== damaged);
+    return { ...document, objects: valid, unreadable: [damaged] };
+  };
+  const { session, queue } = await openTab(server, { ports: { loadDocument } });
+  await pass();
+
+  move(other.session, damaged, 50);
+  move(session, whole, 70);
+  await pass();
+
+  expect(session.state).toMatchObject({ unreadable: 1, status: 'saved' });
+  expect(session.state.connection.type).toBe('live');
+  expect([...session.view.ids()]).toEqual([whole]);
+  expect(queue.queued.size).toBe(0);
+  expect(server.board.document().objects.map(({ props }) => props.x)).toEqual([50, 70]);
 });

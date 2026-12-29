@@ -5,28 +5,7 @@ import { expectAccessible, selectOption } from '../fixtures.ts';
 import { createBoard, openPage, test } from '../real-server.ts';
 import { endSoon } from '../session-end.ts';
 import { needsServer } from '../stack.ts';
-import { answerOf } from '../answers.ts';
-import { isRecord, isText } from '../../../scripts/json.ts';
-
-interface Link {
-  readonly id: string;
-  readonly path: string;
-}
-
-async function createLink(
-  owner: BrowserContext,
-  baseURL: string | undefined,
-  board: string,
-): Promise<Link> {
-  const response = await owner.request.post(`/api/boards/${board}/links`, {
-    data: { right: 'edit', expiresAt: new Date(Date.now() + 86_400_000).toISOString() },
-    headers: { origin: baseURL ?? '' },
-  });
-  expect(response.status()).toBe(201);
-  const { link, token } = await answerOf(response, isRecord);
-  if (!isRecord(link) || !isText(link['id']) || !isText(token)) throw new Error('There is no link');
-  return { id: link['id'], path: `/join#${token}` };
-}
+import { createLink, join, type Link } from '../support/guests.ts';
 
 async function revoke(
   owner: BrowserContext,
@@ -38,15 +17,6 @@ async function revoke(
     headers: { origin: baseURL ?? '' },
   });
   expect(response.status()).toBe(204);
-}
-
-/** Comes in the way a guest does: with the link and a name. */
-async function join(guest: BrowserContext, link: Pick<Link, 'path'>): Promise<Page> {
-  const page = await openPage(guest, link.path);
-  await page.getByLabel('What is your name?').fill('Pia Lindgren');
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('toolbar', { name: 'Tools' })).toBeVisible({ timeout: 15_000 });
-  return page;
 }
 
 /** Creates the link where people do it, and reads it from the field next to the button. */
@@ -307,7 +277,7 @@ if (needsServer) {
 
     const ended = guest.getByRole('alertdialog');
     await expect(ended).toContainText('You no longer have access to this board.');
-    await expect(ended).toContainText('Ask Mira Sandhoff');
+    await expect(ended).toContainText('ask Mira Sandhoff');
     await expect(ended.getByRole('link')).toHaveCount(0);
   });
 
@@ -355,7 +325,34 @@ if (needsServer) {
 
     const ended = guest.getByRole('alertdialog');
     await expect(ended).toContainText('You no longer have access to this board.');
-    await expect(ended).toContainText('Ask Mira Sandhoff');
+    await expect(ended).toContainText('ask Mira Sandhoff');
+  });
+
+  test('ZUG-04 AK3: with the link revoked before anything of the board is there should say whom to ask as well', async ({
+    signIn,
+    openBrowser,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Tool wall');
+    const link = await createLink(mira, baseURL, board);
+    const guest = await openPage(await openBrowser(), link.path);
+    const { promise: isWanted, resolve: letItCome } = Promise.withResolvers<undefined>();
+    await guest.route(new RegExp(`/api/boards/${board}(/document)?$`), async (route) => {
+      await isWanted;
+      await route.continue();
+    });
+    const isAsked = guest.waitForRequest(`**/api/boards/${board}`);
+    await guest.getByLabel('What is your name?').fill('Pia Lindgren');
+    await guest.keyboard.press('Enter');
+    await isAsked;
+
+    await revoke(mira, baseURL, board, link);
+    letItCome(undefined);
+
+    const ended = guest.getByRole('alertdialog');
+    await expect(ended).toContainText('You no longer have access to this board.');
+    await expect(ended).toContainText('ask Mira Sandhoff');
   });
 
   test('ZUG-04 AK3: with the link revoked after the warning while the board opens should no longer name a later end', async ({

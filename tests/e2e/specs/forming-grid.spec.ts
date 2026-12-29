@@ -15,7 +15,10 @@ const everything = (page: Page): Locator => page.getByRole('group', { name: /^(E
 
 async function placeEllipse(page: Page, x: number, y: number, text: string): Promise<void> {
   await page.keyboard.press('o');
-  await page.mouse.click(x, y);
+  await page.mouse.move(x - 90, y - 60);
+  await page.mouse.down();
+  await page.mouse.move(x + 90, y + 60, { steps: 4 });
+  await page.mouse.up();
   await expect(writingField(page)).toBeFocused();
   await page.keyboard.type(text);
   await page.keyboard.press('Escape');

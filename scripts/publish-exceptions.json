@@ -1,1 +1,50 @@
-[]
+[
+  {
+    "path": "apps/server/src/account-pictures/download-picture.test.ts",
+    "problem": "looks like a password in an address",
+    "mark": "f91c65ccd36c",
+    "reason": "Invented name and password on example.org. The test shows that such an address is refused."
+  },
+  {
+    "path": "apps/server/src/account-pictures/download-picture.test.ts",
+    "problem": "looks like a host of an internal network",
+    "mark": "58d75977ba05",
+    "reason": "Private range of RFC 1918 written as IPv6. The test shows that an answer cannot lead there."
+  },
+  {
+    "path": "apps/server/src/account-pictures/download-picture.test.ts",
+    "problem": "looks like a host of an internal network",
+    "mark": "167720ddf168",
+    "reason": "Made-up address from the private range of RFC 1918. Tests let a name lead to it."
+  },
+  {
+    "path": "apps/server/src/account-pictures/public-address.test.ts",
+    "problem": "looks like a host of an internal network",
+    "mark": "4d5fceeb80eb",
+    "reason": "First addresses of the reserved private ranges, which the test expects to be internal."
+  },
+  {
+    "path": "apps/server/src/account-pictures/public-address.test.ts",
+    "problem": "looks like a host of an internal network",
+    "mark": "e90cc90a98ef",
+    "reason": "Last and usual addresses of the reserved private ranges, which the test expects to be internal."
+  },
+  {
+    "path": "apps/server/src/account-pictures/public-address.ts",
+    "problem": "looks like a host of an internal network",
+    "mark": "0729422cfa88",
+    "reason": "The first private range of RFC 1918, as part of the rule for internal networks."
+  },
+  {
+    "path": "apps/server/src/account-pictures/public-address.ts",
+    "problem": "looks like a host of an internal network",
+    "mark": "41cdf87fc3e6",
+    "reason": "The second private range of RFC 1918, as part of the rule for internal networks."
+  },
+  {
+    "path": "apps/server/src/account-pictures/public-address.ts",
+    "problem": "looks like a host of an internal network",
+    "mark": "ff9e55739234",
+    "reason": "The third private range of RFC 1918, as part of the rule for internal networks."
+  }
+]

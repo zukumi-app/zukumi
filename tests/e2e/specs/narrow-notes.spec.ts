@@ -3,6 +3,7 @@ import {
   objectOn,
   settledCenterOf,
   showBoard,
+  showUnitsAsPixels,
   tabThrough,
   writeNotes,
   writingField,
@@ -46,6 +47,7 @@ if (needsServer) {
     await page.setViewportSize({ width: 320, height: 256 });
     await showBoard(page, await createBoard(mira, baseURL, 'Enlarged'));
     await writeNotes(page, 'One');
+    await showUnitsAsPixels(page);
     const remove = page
       .getByRole('toolbar', { name: 'Selected objects' })
       .getByRole('button', { name: 'Delete' });
@@ -72,6 +74,7 @@ if (needsServer) {
     await page.setViewportSize({ width: 320, height: 256 });
     await showBoard(page, await createBoard(mira, baseURL, 'Enlarged'));
     await writeNotes(page, 'One');
+    await showUnitsAsPixels(page);
     const remove = page
       .getByRole('toolbar', { name: 'Selected objects' })
       .getByRole('button', { name: 'Delete' });
@@ -203,6 +206,7 @@ if (needsServer) {
       }
     }
 
-    expect(seen).toEqual(expect.arrayContaining(['End vote', 'Note', 'Redo', 'Show everything']));
+    expect(seen).toEqual(expect.arrayContaining(['End vote', 'Note', 'Redo']));
+    expect(seen).toContainEqual(expect.stringMatching(/^View, zoom \d+%$/));
   });
 }

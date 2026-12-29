@@ -18,7 +18,10 @@ const sessionOfRequest = new WeakMap<FastifyRequest, Session>();
 
 interface PersonLimits {
   readonly perPerson: Pick<RateLimiter, 'take'>;
+  readonly peoplePicturesPerPerson: Pick<RateLimiter, 'take'>;
 }
+
+const pictureOfPerson = '/api/accounts/:account/picture/:picture';
 
 /** Lets only people with a session through and counts their requests. */
 @Injectable()
@@ -44,10 +47,10 @@ export class SessionGuard implements CanActivate {
     if (session === null || isFromTabOfAnother(request, session)) {
       throw new ProblemException('signed_out');
     }
-    if (!this.limits.perPerson.take(session.person.id)) {
-      throw new ProblemException('rate_limited');
-    }
     const { method, routeOptions } = request;
+    const { perPerson, peoplePicturesPerPerson } = this.limits;
+    const limit = routeOptions.url === pictureOfPerson ? peoplePicturesPerPerson : perPerson;
+    if (!limit.take(session.person.id)) throw new ProblemException('rate_limited');
     if (session.role === 'link_guest' && !isOpenToLinkGuests(method, routeOptions.url ?? '')) {
       throw new ProblemException('forbidden');
     }

@@ -31,7 +31,7 @@ const boundaries: Readonly<Record<string, Boundary>> = {
 
 const entryPoints: Readonly<Record<string, RegExp>> = {
   design: /^@zukumi\/design(\/((tokens|tailwind)\.css|glyphs))?$/,
-  engine: /^@zukumi\/engine(\/(export|turns))?$/,
+  engine: /^@zukumi\/engine(\/(export|turns|web-gpu))?$/,
   // The testing entry is missing on purpose: product code must not depend on it.
   model: /^@zukumi\/model(\/(service|text))?$/,
 };

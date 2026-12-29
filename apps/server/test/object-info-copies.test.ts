@@ -18,8 +18,8 @@ import {
   storedRows,
   nothing,
   sealed,
+  endIncognito,
   shownRound,
-  turnOffIncognito,
   noteOfRound,
   copyBoard,
   openCopy,
@@ -140,9 +140,9 @@ it('BRD-09 AK4: with the setting turned off and on again should forget who has c
 it('OBJ-15 AK3: with a template used during Incognito should never name anybody for its notes', async () => {
   await change('aylin', newNote(randomUUID()));
   const template = await saveTemplate();
-  const round = await shownRound();
+  await shownRound();
   const [note = ''] = await insertInto(board, template);
-  await turnOffIncognito(round);
+  endIncognito();
 
   await change('jonas', move(note));
 

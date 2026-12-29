@@ -1,17 +1,19 @@
 import { createHmac } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import type { Id, PersonRole } from '@zukumi/model';
+import type { Id, PersonRole, Role } from '@zukumi/model';
 import { AuditLog } from '../audit/audit-log.ts';
 import { Bus } from '../bus/bus.ts';
 import type { Clock } from '../clock.ts';
-import type { Database } from '../database/database.ts';
+import type { Database, DatabaseTransaction } from '../database/database.ts';
+import { needsOf } from '../needs.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
+import { admitAccount } from './admit-account.ts';
 import { recordFailedSignIn } from './failed-sign-ins.ts';
 import type { ExternalIdentity } from './identity-provider.ts';
-import { accountRef, type NamedPerson } from './people.ts';
+import { accountRef, shownPicture, type NamedPerson } from './people.ts';
+import { checkEveryMs, ProviderGrants } from './provider-grants.ts';
 import { isAdministrator } from './roles.ts';
 import { createToken, hashOf } from './token.ts';
-import { Inject } from '../inject.ts';
 
 export const sessionLifetimeSeconds = 12 * 60 * 60;
 /** The session of a guest lasts as long as the link, but not if nobody uses it. */
@@ -33,9 +35,27 @@ export interface Session {
   /** The only board of a guest without an account, `null` for everybody else. */
   readonly board: Id | null;
   readonly expiresAt: Date;
+  /** An account from before the update may still keep the language of a device. */
+  readonly awaitsLanguage: boolean;
 }
 
 type Holder = Omit<Session, 'hash' | 'secret'>;
+
+interface SessionsNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly bus: Bus;
+  readonly auditLog: AuditLog;
+  readonly grants: Pick<ProviderGrants, 'keep'>;
+}
+
+export const sessionsNeeds = needsOf<SessionsNeeds>('Sessions', {
+  database: DATABASE,
+  clock: CLOCK,
+  bus: Bus,
+  auditLog: AuditLog,
+  grants: ProviderGrants,
+});
 
 @Injectable()
 export class Sessions {
@@ -43,17 +63,17 @@ export class Sessions {
   private readonly clock: Clock;
   private readonly bus: Bus;
   private readonly auditLog: AuditLog;
+  private readonly grants: Pick<ProviderGrants, 'keep'>;
 
   constructor(
-    @Inject(DATABASE) database: Database,
-    @Inject(CLOCK) clock: Clock,
-    @Inject(Bus) bus: Bus,
-    @Inject(AuditLog) auditLog: AuditLog,
+    @sessionsNeeds.injected
+    { database, clock, bus, auditLog, grants }: SessionsNeeds,
   ) {
     this.database = database;
     this.clock = clock;
     this.bus = bus;
     this.auditLog = auditLog;
+    this.grants = grants;
   }
 
   /**
@@ -63,16 +83,9 @@ export class Sessions {
   async start(identity: ExternalIdentity | null): Promise<string | null> {
     const now = this.clock.now();
     return this.database.transaction().execute(async (transaction) => {
-      const account = await transaction
-        .selectFrom('account')
-        .select(['id', 'role', 'blocked_at as blockedAt'])
-        // Nobody has an empty identity.
-        .where('issuer', '=', identity?.issuer ?? '')
-        .where('subject', '=', identity?.subject ?? '')
-        // Whoever blocks the account waits, and then ends this session as well.
-        .forShare()
-        .executeTakeFirst();
-      if (account?.blockedAt !== null) {
+      const mayEnter = await admitAccount(transaction, this.auditLog, identity, now);
+      const account = await accountOf(transaction, identity);
+      if (!mayEnter || account?.blockedAt !== null) {
         await recordFailedSignIn(transaction, this.auditLog, { account: account?.id ?? null, now });
         return null;
       }
@@ -83,9 +96,27 @@ export class Sessions {
           target: { type: 'account', id: account.id },
         });
       }
-      const expiresAt = new Date(now.getTime() + sessionLifetimeSeconds * 1000);
-      return this.open(transaction, { account_id: account.id }, expiresAt);
+      return this.openFor(transaction, account.id, identity?.profile?.refreshToken, now);
     });
+  }
+
+  /**
+   * With `null` the provider cannot be asked again, so the session ends when it would be time to ask.
+   * Where nobody has to be asked, the secret is missing.
+   */
+  private async openFor(
+    transaction: DatabaseTransaction,
+    account: Id,
+    refreshToken: string | null | undefined,
+    now: Date,
+  ): Promise<string> {
+    const lifetimeMs = refreshToken === null ? checkEveryMs : sessionLifetimeSeconds * 1000;
+    const expiresAt = new Date(now.getTime() + lifetimeMs);
+    const token = await this.open(transaction, { account_id: account }, expiresAt);
+    if (typeof refreshToken === 'string') {
+      await this.grants.keep(transaction, hashOf(token), refreshToken, now);
+    }
+    return token;
   }
 
   /** Belongs into the transaction that creates the guest. */
@@ -115,10 +146,14 @@ export class Sessions {
     return rows.map((row) => row.token_hash);
   }
 
-  async end(token: string): Promise<void> {
+  end(token: string): Promise<void> {
+    return this.endOf(hashOf(token));
+  }
+
+  async endOf(hash: Buffer): Promise<void> {
     const ended = await this.database
       .deleteFrom('session')
-      .where('token_hash', '=', hashOf(token))
+      .where('token_hash', '=', hash)
       .returning(['account_id', 'guest_id'])
       .executeTakeFirst();
     const person = ended?.account_id ?? ended?.guest_id ?? null;
@@ -176,15 +211,18 @@ export class Sessions {
         'account.id',
         'account.display_name as name',
         'account.color',
+        shownPicture('account.id').as('picture'),
         'account.role',
         'account.organization_id as organization',
+        'account.awaits_language as awaitsLanguage',
         'session.expires_at as expiresAt',
       ])
       .where('session.token_hash', '=', hash)
       .executeTakeFirst();
     if (row === undefined) return null;
-    const { role, organization, expiresAt, ...account } = row;
-    return { person: accountRef(account), role, organization, board: null, expiresAt };
+    const { role, organization, expiresAt, awaitsLanguage, ...account } = row;
+    const person = accountRef(account);
+    return { person, role, organization, board: null, expiresAt, awaitsLanguage };
   }
 
   private async guestOf(hash: Buffer): Promise<Holder | null> {
@@ -213,8 +251,26 @@ export class Sessions {
       organization,
       board,
       expiresAt: linkEndsAt,
+      awaitsLanguage: false,
     };
   }
+}
+
+/** Nobody has an empty identity. */
+function accountOf(
+  transaction: DatabaseTransaction,
+  identity: ExternalIdentity | null,
+): Promise<{ id: Id; role: Role; blockedAt: Date | null } | undefined> {
+  return (
+    transaction
+      .selectFrom('account')
+      .select(['id', 'role', 'blocked_at as blockedAt'])
+      .where('issuer', '=', identity?.issuer ?? '')
+      .where('subject', '=', identity?.subject ?? '')
+      // Whoever blocks the account waits, and then ends this session as well.
+      .forShare()
+      .executeTakeFirst()
+  );
 }
 
 function secretOf(token: string): Buffer {

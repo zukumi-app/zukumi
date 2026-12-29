@@ -7,12 +7,13 @@ import { ModerationModule } from '../workshop/moderation.module.ts';
 import { Guests } from './guests.ts';
 import { InvitationsController } from './invitations.controller.ts';
 import { Invitations, invitationsNeeds } from './invitations.ts';
+import { LinkChanges } from './link-changes.ts';
 import { LinksController } from './links.controller.ts';
 import { ShareLinks } from './share-links.ts';
 
 @Module({
   imports: [AccessModule, AuditModule, BusModule, IdentityModule, ModerationModule],
   controllers: [LinksController, InvitationsController],
-  providers: [invitationsNeeds, Guests, Invitations, ShareLinks],
+  providers: [invitationsNeeds, Guests, Invitations, LinkChanges, ShareLinks],
 })
 export class SharingModule {}

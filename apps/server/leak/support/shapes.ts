@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { decodeStateVector, encodeStateVectorFromUpdate } from 'yjs';
 import { z } from 'zod';
 import type { Heard } from './traces.ts';
@@ -7,6 +8,7 @@ import type { Heard } from './traces.ts';
  * hidden text and not compared.
  */
 const log = 'log';
+const idsSchema = z.array(z.string());
 const headersSchema = z.array(z.tuple([z.string(), z.string()]));
 
 /**
@@ -22,6 +24,12 @@ const counts: Readonly<Record<string, readonly string[]>> = {
   vote_progress: ['.done', '.total'],
   '/health/metrics': ['.zukumi_database_connections_used', '.zukumi_database_connections_awaited'],
 };
+/**
+ * Somebody who points at something is reported with the next bundle or summary, and which one that is
+ * depends on the moment. What it says is compared. Nobody points at anything until Incognito has ended.
+ */
+const listsOfReports = ['.joined[]', '.changed[]', '.people[]'];
+const anyReport = '<any report>';
 /** More than there are in a scene. A higher number would come from somewhere else. */
 const atMostCounted = 20;
 /** Come as often as time allows. Their values are compared, their number is not. */
@@ -42,11 +50,26 @@ export function shapesOf(heard: readonly Heard[]): string[] {
           const isCount =
             typeof value === 'number' && value <= atMostCounted && counted.includes(path);
           const shown = isCount ? '<count>' : withoutChance(shownAs(path, value));
-          return `${isWorkshop(part) ? 'workshop' : channel}: ${withoutChance(path)} ${shown}`;
+          const place = placeOf(isWorkshop(part) ? 'workshop' : channel, path);
+          return `${withoutChance(place)} ${shown}`;
         }),
       );
     });
   return [...new Set(shapes)].toSorted();
+}
+
+function placeOf(channel: string, path: string): string {
+  const source = path.startsWith(anyReport) ? channel.replace(/people$/, 'presence') : channel;
+  return `${source}: ${path}`;
+}
+
+function isPointing(presence: unknown): boolean {
+  return (
+    typeof presence === 'object' &&
+    presence !== null &&
+    'pointer' in presence &&
+    presence.pointer !== null
+  );
 }
 
 /** The secret of a link is random, so only its length can say something. */
@@ -126,6 +149,12 @@ function comparable(headers: string, body: string): object {
     : byName;
 }
 
+/** Says nothing new next to the same ids. Any other one could tell of an object nobody may know. */
+function fingerprintOf(ids: unknown): string | null {
+  const { success, data } = idsSchema.safeParse(ids);
+  return success ? createHash('sha256').update(data.toSorted().join()).digest('hex') : null;
+}
+
 interface Value {
   readonly path: string;
   readonly value: unknown;
@@ -137,11 +166,18 @@ function valuesIn(value: unknown, path = ''): Value[] {
     return [{ path: `${path}[]`, value: value.length }, ...elements];
   }
   if (typeof value === 'object' && value !== null) {
-    return Object.entries(value).flatMap(([name, each]) =>
-      name === 'savedAt' && typeof each === 'number'
-        ? [{ path: `${path}.savedAt`, value: '<time>' }]
-        : valuesIn(each, `${path}.${name}`),
-    );
+    const isReport =
+      listsOfReports.includes(path) && 'presence' in value && isPointing(value.presence);
+    return Object.entries(value).flatMap(([name, each]) => {
+      if (name === 'savedAt' && typeof each === 'number') {
+        return [{ path: `${path}.savedAt`, value: '<time>' }];
+      }
+      if (name === 'fingerprint' && 'ids' in value && each === fingerprintOf(value.ids)) {
+        return [{ path: `${path}.fingerprint`, value: '<of the ids>' }];
+      }
+      const isSame = isReport && (name === 'connection' || name === 'presence');
+      return valuesIn(each, `${isSame ? anyReport : path}.${name}`);
+    });
   }
   return [{ path, value }];
 }

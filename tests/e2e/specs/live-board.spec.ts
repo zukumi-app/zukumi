@@ -1,5 +1,5 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
-import type * as openBoardModule from '../../../apps/web/app/connection/open-board.ts';
+import type * as openBoardModule from '../../../apps/web/app/connection/test-support/live-board.ts';
 import { networkOf } from '../board-page.ts';
 import { bundleModule } from '../bundle.ts';
 import { openModulePage } from '../module-page.ts';
@@ -15,7 +15,7 @@ declare global {
 
 /** Page of a signed-in person that offers the module under test. */
 async function pageOf(context: BrowserContext): Promise<Page> {
-  return openModulePage(context, await bundleModule('app/connection/open-board.ts'));
+  return openModulePage(context, await bundleModule('app/connection/test-support/live-board.ts'));
 }
 
 async function open(page: Page, board: string): Promise<void> {
@@ -26,6 +26,7 @@ async function open(page: Page, board: string): Promise<void> {
         {
           ...{ board: place, person, right: 'edit' },
           clock: { at: (local) => local },
+          loadDocument: () => tested.loadDocument(place, new AbortController().signal),
           askAgain: () => Promise.reject(new Error('Nobody expects a missing part')),
         },
         {

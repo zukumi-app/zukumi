@@ -128,3 +128,15 @@ it('ZFL-06: with a turned shape should turn around the same middle', () => {
   expect(middles[1]?.y).toBeCloseTo(middles[0]?.y ?? NaN, 9);
   expect(turned?.matrix.slice(0, 2)).toEqual([expect.closeTo(0, 9), expect.closeTo(2, 9)]);
 });
+
+it('BRD-03 AK1: with the font still on its way should say that the place of the text is not known yet', () => {
+  const scene = new Scene(() => undefined);
+  scene.load(new TestDocument(testObject('a', 'note', {})));
+  const writing = writingIn(scene);
+  const before = writing.isPlaced;
+
+  scene.setTextTools({ measure: testMeasure, splitWord: () => [] });
+  writing.follow();
+
+  expect([before, writing.isPlaced]).toEqual([false, true]);
+});

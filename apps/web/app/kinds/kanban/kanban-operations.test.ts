@@ -146,3 +146,19 @@ it('OBJ-10: with a card outside of a board should have no column', () => {
   expect(columnOf(free, view)).toBeNull();
   expect(shiftCard(free, 1, view)).toBeNull();
 });
+
+it.each([
+  ['compact', 264],
+  ['regular', 360],
+] as const)(
+  'OBJ-10: with a %s board should add columns and cards that suit it',
+  (density, width) => {
+    const holder = boardObject('kanban', { ...kanban.props, density }, { id: kanban.id });
+
+    const column = insertColumn(holder, todo, id(4));
+    const added = addCard(holder, todo, id(30), { view: viewOf(holder) });
+
+    expect(column).toMatchObject({ props: { [`columns/${id(4)}`]: { width } } });
+    expect(added).toMatchObject({ props: { density } });
+  },
+);

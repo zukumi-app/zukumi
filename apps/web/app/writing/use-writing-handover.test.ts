@@ -33,7 +33,9 @@ vi.mock(import('./start-field'), () => ({
   openStartField: (options) => {
     startOptions.push(options);
     return {
-      hasFocus: true,
+      get hasFocus() {
+        return now.hasFocus;
+      },
       soFar: typed.value ?? hello,
       focus: focused,
       rest: vi.fn<() => void>(),
@@ -290,4 +292,93 @@ it('OBJ-01 AK4: with a text left in the middle of a character should hand over o
   expect(early).toBe(0);
   expect(adopt).toHaveBeenCalledExactlyOnceWith(hello);
   expect(begin.mock.lastCall?.[0].object.id).toBe(note.id);
+});
+
+const elsewhere = { closest: () => null };
+const pageWith = (activeElement: object | null) => ({
+  ...{ activeElement, body: {}, querySelector: () => null },
+});
+
+it('BRD-03 AK1: with the focus lost while the field was loading should write in the note all the same', async () => {
+  objects.clear();
+  session.isUntouched = true;
+  const prepared = prepare();
+  const page = pageWith(null);
+  vi.stubGlobal('document', { ...page, activeElement: page.body });
+  now.hasFocus = false;
+  const before = [startOptions.length, focused.mock.calls.length, begin.mock.calls.length];
+
+  await prepared;
+
+  expect(before).toEqual([1, 1, 0]);
+  expect(begin).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ isInvitation: true, isWaiting: false, keepsFocus: false }),
+  );
+  expect(begin.mock.invocationCallOrder[0]).toBeLessThan(closed.mock.invocationCallOrder[0] ?? 0);
+});
+
+it('BRD-03 AK1: with something else chosen while the field was loading should leave the focus there', async () => {
+  objects.clear();
+  session.isUntouched = true;
+  const prepared = prepare();
+  now.hasFocus = false;
+  vi.stubGlobal('document', pageWith(elsewhere));
+
+  await prepared;
+
+  expect(begin).not.toHaveBeenCalled();
+});
+
+it('BRD-03 AK1: with another tool chosen while the field was loading should not take the focus', async () => {
+  objects.clear();
+  session.isUntouched = true;
+  const prepared = prepare();
+  now.hasFocus = false;
+  engineState.value = { ...engine.state, tool: 'note' };
+
+  await prepared;
+
+  expect(begin).not.toHaveBeenCalled();
+});
+
+it('BRD-03 AK1: with the board there before its first picture should invite to write', async () => {
+  objects.clear();
+  session.isUntouched = true;
+  engineState.value = null;
+
+  await prepare();
+
+  expect(begin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ isInvitation: true }));
+});
+
+it('BRD-03 AK1: with the focus lost should take it back into the open field', async () => {
+  objects.clear();
+  session.isUntouched = true;
+  const prepared = prepare();
+  focused.mockImplementationOnce(() => {
+    vi.stubGlobal('document', pageWith(elsewhere));
+  });
+
+  const hasIt = writing.regainFocus();
+
+  expect(hasIt).toBe(true);
+  await prepared;
+});
+
+it('BRD-03 AK1: with something else in use should not take the focus from it', async () => {
+  objects.clear();
+  session.isUntouched = true;
+  const prepared = prepare();
+  focused.mockClear();
+  vi.stubGlobal('document', pageWith(elsewhere));
+
+  const hasIt = writing.regainFocus();
+
+  expect(hasIt).toBe(false);
+  expect(focused).not.toHaveBeenCalled();
+  await prepared;
+});
+
+it('with no field open should leave the focus alone', () => {
+  expect(writing.regainFocus()).toBe(false);
 });

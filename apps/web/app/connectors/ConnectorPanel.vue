@@ -3,7 +3,7 @@ import { connectorTips, inkColors, shapeStrokeWidths } from '@zukumi/model';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 import ColorSwatches from '~/look/ColorSwatches.vue';
-import { nextIndex, useRovingFocus } from '~/look/roving-focus';
+import { keyAlong, nextIndex, useRovingFocus } from '~/look/roving-focus';
 import ChoiceRow from '~/selection/ChoiceRow.vue';
 import { inkToken } from '~/selection/colors';
 import type { ChangeByKind } from '~/selection/properties';
@@ -34,7 +34,7 @@ function onKeydown(event: KeyboardEvent): void {
   const hasModifier = [event.altKey, event.ctrlKey, event.metaKey, event.shiftKey].includes(true);
   if (hasModifier || !(target instanceof HTMLButtonElement)) return;
   const row = [...(target.closest('[role="group"]')?.querySelectorAll('button') ?? [])];
-  const next = nextIndex(key, row.indexOf(target), row.length);
+  const next = nextIndex(keyAlong(key, panel.value), row.indexOf(target), row.length);
   if (next === null) return;
   event.preventDefault();
   row[next]?.focus();

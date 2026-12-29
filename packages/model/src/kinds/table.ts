@@ -3,11 +3,13 @@ import { z } from 'zod';
 import type { Id } from '../base.ts';
 import { orderRun } from '../order-run.ts';
 import { recordOf } from '../typed-object.ts';
+import { densitySchema, silentDensity, storedDensity, type Density } from './density.ts';
 import {
   baseDefaults,
   baseShape,
   completing,
   entriesOf,
+  fontSizeSchema,
   lengthSchema,
   plainKind,
   rankedShape,
@@ -17,8 +19,9 @@ import {
   type KindDefinition,
   type Ranked,
 } from './definition.ts';
+import { alignSchema, verticalAlignSchema } from './text-look.ts';
 
-const { columnWidth, rowHeight } = tokens.boardObjects.table;
+const { fontSize, columnWidth, rowHeight } = tokens.boardObjects.table;
 
 export interface TableRow extends Ranked {
   height: number;
@@ -29,33 +32,65 @@ export interface TableColumn extends Ranked {
 export interface TableProps extends BaseProps {
   /** Whether the first row names the columns. */
   header: boolean;
+  density: Density;
+  /** Of every cell. */
+  fontSize: number;
+  align: z.infer<typeof alignSchema>;
+  verticalAlign: z.infer<typeof verticalAlignSchema>;
   [row: `rows/${string}`]: TableRow | null;
   [column: `columns/${string}`]: TableColumn | null;
 }
 
-const schema = z.strictObject({ ...baseShape, header: z.boolean() });
+const schema = z.strictObject({
+  ...baseShape,
+  header: z.boolean(),
+  density: densitySchema,
+  fontSize: fontSizeSchema,
+  align: alignSchema,
+  verticalAlign: verticalAlignSchema,
+});
 const collections = {
   rows: { entry: z.strictObject({ ...rankedShape, height: lengthSchema }), most: 100 },
   columns: { entry: z.strictObject({ ...rankedShape, width: lengthSchema }), most: 30 },
 };
+/** Tables that say nothing about their text keep it small and at the top. */
+const silentLook = {
+  ...silentDensity,
+  fontSize: 16,
+  align: 'start',
+  verticalAlign: 'top',
+} as const;
+const added = { ...baseDefaults, ...silentLook };
+
 const complete: z.ZodType<TableProps> = withEntries(schema, collections);
-const stored: z.ZodType<TableProps> = withStoredEntries(schema, collections);
+const stored: z.ZodType<TableProps> = withStoredEntries(
+  schema.extend({
+    ...storedDensity,
+    fontSize: fontSizeSchema.default(silentLook.fontSize),
+    align: alignSchema.default(silentLook.align),
+    verticalAlign: verticalAlignSchema.default(silentLook.verticalAlign),
+  }),
+  collections,
+);
 
 /** Choices the table tool remembers. */
 export const tableToolSchema = schema.pick({ header: true });
 
 /** Starting sizes of a new row and a new column. */
-export const tableCell = { width: columnWidth, height: rowHeight } as const;
+export const tableCell = {
+  compact: { width: 160, height: 48 },
+  regular: { width: columnWidth, height: rowHeight },
+} as const;
 /** Smaller ones could no longer be read or hit. */
 export const leastTableCell = { width: 48, height: 32 } as const;
 
 /** Cells have a text each: `cell/<row>/<column>`. */
 export const table: KindDefinition<TableProps> = {
   schema: complete,
-  createSchema: completing(complete, baseDefaults),
+  createSchema: completing(complete, added),
   changeSchema: withEntries(schema.exactPartial(), collections),
-  storedSchema: completing(stored, baseDefaults),
-  added: baseDefaults,
+  storedSchema: completing(stored, added),
+  added,
   ...plainKind,
   collections,
   textFields: [],
@@ -65,8 +100,14 @@ export const table: KindDefinition<TableProps> = {
       return false;
     return Boolean(props[`rows/${row}`]) && Boolean(props[`columns/${column}`]);
   },
-  abilities: { turnsAround: null, resizes: 'none', connectable: true, holds: [] },
-  defaults: () => ({ ...baseDefaults, header: true }),
+  abilities: { turnsAround: null, resizes: 'free', connectable: true, holds: [] },
+  defaults: () => ({
+    ...added,
+    density: 'regular',
+    header: true,
+    fontSize,
+    verticalAlign: 'middle',
+  }),
   size: (props) => ({
     width: columnsOf(props).reduce((sum, { value }) => sum + value.width, 0),
     height: rowsOf(props).reduce((sum, { value }) => sum + value.height, 0),

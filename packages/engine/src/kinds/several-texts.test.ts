@@ -95,9 +95,9 @@ it('OBJ-08 AK1: with a text that needs more lines should make its whole row high
 
   const [before, after] = [table(), long].map((object) => entryOf(sceneOf(object)).box);
 
-  expect(before).toMatchObject({ width: 320, height: 96 });
-  expect(after?.width).toBe(320);
-  expect(after?.height).toBeGreaterThan(96);
+  expect(before).toMatchObject({ width: 440, height: 128 });
+  expect(after?.width).toBe(440);
+  expect(after?.height).toBeGreaterThan(128);
 });
 
 it('OBJ-08: with a higher first row should move the texts of the second one down', () => {
@@ -108,8 +108,28 @@ it('OBJ-08: with a higher first row should move the texts of the second one down
     itemsOf(table(texts)).findLast((item) => item.type === 'text'),
   );
 
-  expect(calm).toMatchObject({ x: 168, y: 56 });
-  expect(moved?.type === 'text' && moved.y).toBeGreaterThan(56);
+  expect(calm).toMatchObject({ x: 236, y: 79 });
+  expect(moved?.type === 'text' && moved.y).toBeGreaterThan(79);
+});
+
+it.each([
+  ['top', 76],
+  ['middle', 79],
+  ['bottom', 82],
+] as const)('OBJ-08: with texts at the %s should draw and edit them there', (verticalAlign, y) => {
+  const field = cellField(idOf(2), idOf(4));
+  const props = { ...table().props, verticalAlign, align: 'end' } as const;
+  const object = withTexts(testObject('a', 'table', props), { [field]: 'Leim' });
+  const scene = sceneOf(object);
+  const entry = entryOf(scene);
+
+  const drawn = scene.groupOf(entry).items.findLast((item) => item.type === 'text');
+
+  expect(drawn).toMatchObject({ x: 236, y });
+  expect(scene.texts.placeText(object, field, richText('Leim'))?.place).toMatchObject({
+    x: 236,
+    y,
+  });
 });
 
 it('OBJ-08 AK2: with a point in a cell should mean its text', () => {
@@ -118,7 +138,7 @@ it('OBJ-08 AK2: with a point in a cell should mean its text', () => {
 
   const fields = [
     { x: 10, y: 10 },
-    { x: 200, y: 60 },
+    { x: 220, y: 70 },
     { x: 900, y: 10 },
   ].map((point) => scene.fieldAt(entry, point));
 
@@ -180,7 +200,7 @@ it('OBJ-09: with everything filled in should show all of it', () => {
 });
 
 it('OBJ-09: with only a title should have its usual height', () => {
-  expect(entryOf(sceneOf(card())).box).toMatchObject({ width: 240, height: 110 });
+  expect(entryOf(sceneOf(card())).box).toMatchObject({ width: 328, height: 110 });
 });
 
 it('OBJ-09: with a long description should grow with it', () => {
@@ -199,14 +219,14 @@ it('OBJ-09: with many labels should begin a new line for them', () => {
   );
 
   expect(new Set(places.map(({ y }) => y)).size).toBeGreaterThan(1);
-  expect(Math.max(...places.map(({ x, text }) => x + text.layout.width))).toBeLessThan(240);
+  expect(Math.max(...places.map(({ x, text }) => x + text.layout.width))).toBeLessThan(328);
 });
 
 it('OBJ-09: with a point on the description should mean the description', () => {
   const scene = sceneOf(card({}, { description: 'Bretter liegen im Keller' }));
   const entry = entryOf(scene);
 
-  const fields = [15, 45].map((y) => scene.fieldAt(entry, { x: 20, y }));
+  const fields = [25, 60].map((y) => scene.fieldAt(entry, { x: 20, y }));
 
   expect(fields).toEqual(['text', 'description']);
 });
@@ -239,13 +259,13 @@ describe('link card', () => {
   });
 
   it('OBJ-12 AK2: with an address for mail should name the recipient', () => {
-    const props = { ...link({ url: '' }).props, url: 'mailto:team@example.com', title: '' };
+    const { props } = testObject('a', 'link_card', { url: 'mailto:team@example.com' });
 
     expect(hostOf(props)).toBe('team@example.com');
   });
 
   it('OBJ-12 AK2: with an address no browser understands should show it as it is', () => {
-    const props = { ...link({ url: '' }).props, url: 'https://a:99999', title: '' };
+    const { props } = testObject('a', 'link_card', { url: 'https://a:99999' });
 
     expect(hostOf(props)).toBe('https://a:99999');
   });

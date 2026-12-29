@@ -2,13 +2,15 @@ import { boardDocumentSchema, plainText, type Id } from '@zukumi/model';
 import {
   insertedTemplateSchema,
   problemSchema,
-  templateKeys,
   templateListSchema,
+  templateOffersSchema,
+  templatePreviewSchema,
   workshopStateSchema,
   type InsertedTemplate,
 } from '@zukumi/model/service';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { templateKeys } from '../src/templates/catalogue.ts';
 import { newNote, newText, textOf, transaction } from './support/changes.ts';
 import type { Client } from './support/client.ts';
 import { LiveConnection } from './support/live.ts';
@@ -79,35 +81,49 @@ function agendaOf(board: Id) {
 }
 
 it.each([
-  ['en', 'Team retrospective'],
-  ['de', 'Rückblick im Team'],
+  ['en', 'Retrospective'],
+  ['de', 'Rückblick'],
 ])('BRD-06 AK1: with the language %s should list every template', async (language, name) => {
-  const { templates } = await emil.get(`/api/templates?language=${language}`, templateListSchema);
+  const { templates } = await emil.get(
+    `/api/template-offers?language=${language}`,
+    templateOffersSchema,
+  );
 
   expect(templates.map(({ key }) => key)).toEqual(templateKeys);
   expect(templates[0]?.name).toBe(name);
-  expect(templates.every(({ objects }) => objects.length > 0)).toBe(true);
+  expect(templates.every(({ picture }) => picture.layers.length > 0)).toBe(true);
 });
 
 it('with an unknown language should refuse the list', async () => {
-  const { status } = await emil.request('GET', '/api/templates?language=xx');
+  const { status } = await emil.request('GET', '/api/template-offers?language=xx');
 
   expect(status).toBe(400);
 });
 
-it('BRD-06 AK1: with a template in the list should tell what its agenda does', async () => {
-  const { templates } = await emil.get('/api/templates?language=en', templateListSchema);
+it('BRD-06 AK1: with a template chosen should show everything it would put on a board', async () => {
+  const { objects } = await emil.get(
+    '/api/template-offers/kanban?language=en',
+    templatePreviewSchema,
+  );
 
-  const activities = new Map(templates.map((template) => [template.key, template.activities]));
-  expect(activities.get('retrospective')).toEqual(['open', 'hidden', 'open', 'vote', 'open']);
-  expect(activities.get('introductions')).toEqual(['open', 'show', 'open']);
+  expect(objects.map(({ kind }) => kind)).toEqual(expect.arrayContaining(['frame', 'kanban']));
+});
+
+it('ZUS-06 AK1: with a tab from before an update should offer no templates that are gone', async () => {
+  const board = await openBoard();
+
+  const list = await emil.get('/api/templates?language=en', templateListSchema);
+  const { status } = await insert(jonas, board, 'quarter');
+
+  expect(list).toEqual({ templates: [] });
+  expect(status).toBe(404);
 });
 
 it('WRK-04 AK8: with a round running should not add open notes with a template', async () => {
   const board = await openBoard();
   await beginRound(server, board);
 
-  const { status, body } = await insert(jonas, board, 'quarter');
+  const { status, body } = await insert(jonas, board, 'kanban');
 
   expect([status, problemSchema.parse(body).code]).toEqual([409, 'round_running']);
   expect((await documentOf(board)).objects).toEqual([]);
@@ -116,10 +132,10 @@ it('WRK-04 AK8: with a round running should not add open notes with a template',
 it('with a template added before the round should still answer the same request', async () => {
   const board = await openBoard();
   const key = randomUUID();
-  const first = await inserted(jonas, board, 'quarter', key);
+  const first = await inserted(jonas, board, 'kanban', key);
   await beginRound(server, board);
 
-  const second = await inserted(jonas, board, 'quarter', key);
+  const second = await inserted(jonas, board, 'kanban', key);
 
   expect(second).toEqual(first);
 });
@@ -154,9 +170,9 @@ it('BRD-06 AK2: with content on the board should leave it where it is', async ()
 
 it('BRD-06 AK2: with a template twice should share no id between the two', async () => {
   const board = await openBoard();
-  const first = await inserted(jonas, board, 'ideas');
+  const first = await inserted(jonas, board, 'swot');
 
-  const second = await inserted(jonas, board, 'ideas');
+  const second = await inserted(jonas, board, 'swot');
 
   const ids = [...first.objects, ...second.objects];
   expect(new Set(ids).size).toBe(ids.length);
@@ -164,7 +180,7 @@ it('BRD-06 AK2: with a template twice should share no id between the two', async
 
 it('BRD-06 AK2: with a template should let people write in its texts', async () => {
   const board = await openBoard();
-  await insert(jonas, board, 'ideas');
+  await insert(jonas, board, 'swot');
   const { objects } = await documentOf(board);
   const example = objects.find(({ kind }) => kind === 'shape');
   if (example === undefined) throw new Error('The template has no shape');
@@ -190,7 +206,7 @@ it.each([
   async (...[, who, isProtected]) => {
     const board = await openBoard();
 
-    await insert(who(), board, 'ideas');
+    await insert(who(), board, 'swot');
 
     const { objects } = await documentOf(board);
     const frames = objects.filter(({ kind }) => kind === 'frame');
@@ -202,7 +218,7 @@ it.each([
 
 it('BRD-06 AK5: with the right to edit should be able to take the own template back', async () => {
   const board = await openBoard();
-  const { objects } = await inserted(jonas, board, 'ideas');
+  const { objects } = await inserted(jonas, board, 'swot');
   const connection = await LiveConnection.join(jonas, board);
 
   connection.send({
@@ -218,7 +234,7 @@ it('BRD-06 AK5: with the right to edit should be able to take the own template b
 
 it('BRD-06 AK5, ZFL-09 AK2: with somebody who may edit should keep protected frames as they are', async () => {
   const board = await openBoard();
-  await insert(aylin, board, 'ideas');
+  await insert(aylin, board, 'swot');
   const { objects } = await documentOf(board);
   const frame = objects.find(({ kind }) => kind === 'frame')?.id ?? '';
   const connection = await LiveConnection.join(jonas, board);
@@ -236,14 +252,14 @@ it('BRD-06 AK5, ZFL-09 AK2: with somebody who may edit should keep protected fra
 it('with the same request twice should add the template once and answer the same', async () => {
   const board = await openBoard();
   const key = randomUUID();
-  const first = await inserted(jonas, board, 'ideas', key);
+  const first = await inserted(jonas, board, 'swot', key);
 
-  const second = await inserted(jonas, board, 'ideas', key);
+  const second = await inserted(jonas, board, 'swot', key);
 
   const [{ objects }, { steps }] = await Promise.all([documentOf(board), agendaOf(board)]);
   expect(second).toEqual(first);
   expect(objects).toHaveLength(first.objects.length);
-  expect(steps).toHaveLength(5);
+  expect(steps).toHaveLength(4);
 });
 
 it('with the same request twice at once should add the template once', async () => {
@@ -251,8 +267,8 @@ it('with the same request twice at once should add the template once', async () 
   const key = randomUUID();
 
   const answers = await Promise.all([
-    inserted(jonas, board, 'ideas', key),
-    inserted(jonas, board, 'ideas', key),
+    inserted(jonas, board, 'swot', key),
+    inserted(jonas, board, 'swot', key),
   ]);
 
   const { objects } = await documentOf(board);
@@ -272,7 +288,7 @@ it('with the id of another change as key should refuse the template', async () =
   await connection.next('results');
   connection.socket.terminate();
 
-  const { status } = await insert(jonas, board, 'ideas', move.id);
+  const { status } = await insert(jonas, board, 'swot', move.id);
 
   expect(status).toBe(409);
   expect((await documentOf(board)).objects).toHaveLength(1);
@@ -281,7 +297,7 @@ it('with the id of another change as key should refuse the template', async () =
 it('with no key should refuse the template', async () => {
   const board = await openBoard();
 
-  const { status } = await jonas.request('POST', `/api/boards/${board}/templates/ideas`);
+  const { status } = await jonas.request('POST', `/api/boards/${board}/templates/swot`);
 
   expect(status).toBe(400);
 });
@@ -299,12 +315,12 @@ it('BRD-06 AK1, SPR-03: with a board in another language should use the language
   const texts = objects.flatMap((object) =>
     Object.values(object.texts).map(({ content }) => plainText(content)),
   );
-  expect(texts).toContain('Was gut lief');
+  expect(texts).toContain('Gut gelaufen');
 });
 
 it('WRK-02 AK4: with a template should bring its agenda, behind the one there is', async () => {
   const board = await openBoard();
-  await insert(jonas, board, 'introductions');
+  await insert(jonas, board, 'icebreaker');
   const before = await agendaOf(board);
 
   const { hasAgenda, objects } = await inserted(jonas, board, 'retrospective');
@@ -314,13 +330,7 @@ it('WRK-02 AK4: with a template should bring its agenda, behind the one there is
   expect(current).toBeNull();
   expect(steps.slice(0, before.steps.length)).toEqual(before.steps);
   const added = steps.slice(before.steps.length);
-  expect(added.map(({ activity }) => activity.type)).toEqual([
-    'open',
-    'hidden',
-    'open',
-    'vote',
-    'open',
-  ]);
+  expect(added.map(({ activity }) => activity.type)).toEqual(['hidden', 'open', 'vote', 'open']);
   expect(added.every(({ frame }) => frame !== null && objects.includes(frame))).toBe(true);
 });
 
@@ -383,7 +393,7 @@ it('WRK-01 AK1: with somebody who may not moderate should leave the agenda alone
 
 it.each([
   ['an unknown template', () => jonas, 'party', 404],
-  ['somebody who may only view', () => emil, 'ideas', 403],
+  ['somebody who may only view', () => emil, 'swot', 403],
 ])('with %s should answer accordingly', async (...[, who, key, status]) => {
   const board = await openBoard();
 

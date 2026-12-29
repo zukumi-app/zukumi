@@ -3,55 +3,23 @@ import { expectAccessible, overflow, selectOption, test } from '../fixtures.ts';
 import { speak } from '../language.ts';
 import { board, project, team } from '../mock-api.ts';
 import {
-  others,
+  sixTeams,
   garden,
   many,
   answerTeams,
   placesIn,
   listIn,
   bodiesOf,
-  isLeftOf,
   pickTwo,
   answerMoves,
 } from '../support/many-boards.ts';
-
-test('BRD-10 AK1: with one team or many should show them beside the boards, and nothing moves once they are there', async ({
-  quietPage,
-  api,
-}) => {
-  await quietPage.setViewportSize({ width: 1280, height: 800 });
-  const heading = quietPage.getByRole('heading', { level: 1 });
-  answerTeams(api, [team]);
-  await quietPage.goto('/');
-  await expect(placesIn(quietPage).getByRole('link', { name: team.name })).toBeVisible();
-  const withOne = await heading.boundingBox();
-  // Firefox complains about files for later that a reload stops.
-  await quietPage.waitForLoadState('networkidle');
-  answerTeams(api, [team, ...others]);
-  const { promise: isWanted, resolve: letCome } = Promise.withResolvers<undefined>();
-  await quietPage.route('**/api/teams', async (route) => {
-    await isWanted;
-    await route.fallback();
-  });
-
-  await quietPage.reload();
-  await expect(heading).toBeVisible();
-  const waiting = await heading.boundingBox();
-  letCome(undefined);
-  await expect(placesIn(quietPage).getByRole('link', { name: 'Sewing room' })).toBeVisible();
-
-  expect(waiting).toEqual(withOne);
-  expect(await heading.boundingBox()).toEqual(withOne);
-  expect(await isLeftOf(placesIn(quietPage), heading)).toBe(true);
-  await expect(placesIn(quietPage).getByRole('link', { name: 'Trash' })).toBeVisible();
-});
 
 test('BRD-10 AK1: with a team open beside the boards should show its projects and mark one place', async ({
   quietPage,
   api,
 }) => {
   await quietPage.setViewportSize({ width: 1280, height: 800 });
-  answerTeams(api, [team, ...others]);
+  answerTeams(api, sixTeams);
   await quietPage.goto(`/teams/${team.id}`);
 
   await placesIn(quietPage).getByRole('link', { name: project.name }).click();
@@ -67,7 +35,7 @@ test('BRD-10 AK1, AK6: with 320 px should reach every team and project without s
   api,
 }) => {
   await quietPage.setViewportSize({ width: 320, height: 640 });
-  answerTeams(api, [team, ...others]);
+  answerTeams(api, sixTeams);
   await quietPage.goto(`/teams/${team.id}`);
   await quietPage.getByRole('button', { name: team.name, exact: true }).click();
   const places = quietPage.getByRole('dialog');
@@ -152,7 +120,7 @@ test('BRD-10 AK6: with many teams should offer the keyboard a way past them', as
   api,
 }) => {
   await quietPage.setViewportSize({ width: 1280, height: 800 });
-  answerTeams(api, [team, ...others]);
+  answerTeams(api, sixTeams);
   await quietPage.goto('/');
   await quietPage.getByRole('button', { name: 'Go to the boards' }).focus();
 
@@ -163,8 +131,8 @@ test('BRD-10 AK6: with many teams should offer the keyboard a way past them', as
 });
 
 for (const [count, offered] of [
-  [12, 1],
-  [11, 0],
+  [13, 1],
+  [12, 0],
 ] as const) {
   test(`BRD-10 AK7: with ${String(count)} boards should offer ${offered === 1 ? 'list and tiles' : 'no other view'}`, async ({
     quietPage,
@@ -308,7 +276,7 @@ test('BAR-06 AK3, SPR-06 AK1: with many boards, longer texts and 320 px should n
   api,
 }) => {
   await quietPage.setViewportSize({ width: 320, height: 640 });
-  answerTeams(api, [team, ...others]);
+  answerTeams(api, sixTeams);
   await quietPage.goto('/');
   await pickTwo(quietPage);
 

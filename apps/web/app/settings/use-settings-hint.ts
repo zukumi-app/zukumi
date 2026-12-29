@@ -18,13 +18,13 @@ export function useSettingsHint(): void {
     () => (currentRoute.value.path === '/' ? currentMe.value?.person.id : undefined),
     (person, _before, onCleanup) => {
       if (person === undefined || currentMe.value?.preferences.settingsHintShown !== false) return;
-      const label = text('settingsHint.open');
       const id = showNotice({
         text: text('settingsHint.text'),
         action: {
-          label,
+          label: text('settingsHint.open'),
           run: () => {
-            openMySpace(label);
+            // The language can have changed since the hint appeared.
+            openMySpace(text('settingsHint.open'));
           },
         },
         stays: true,

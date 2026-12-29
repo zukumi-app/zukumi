@@ -1,6 +1,6 @@
 import type { Id } from '@zukumi/model';
 import type { OrganizationSettings } from '@zukumi/model/service';
-import type { Generated } from 'kysely';
+import type { ColumnType, Generated } from 'kysely';
 
 /** Adds to the tables of the identity what only the administration changes. */
 export interface AdministrationTables {
@@ -18,6 +18,8 @@ export interface AdministrationTables {
     board_objects: Generated<number>;
     board_megabytes: Generated<number>;
     organization_megabytes: Generated<number>;
+    /** Who becomes the first owner. Gone as soon as there is one. */
+    first_owner_email: ColumnType<string | null, string | null | undefined, string | null>;
   };
   account: {
     email: string | null;

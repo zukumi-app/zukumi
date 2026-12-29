@@ -13,7 +13,7 @@ import type { LateOutcome } from '~/rounds/routes';
 import type { StartPlaces } from '~/rounds/start-places';
 import type { Voting } from '~/votes/use-voting';
 import type { ServerClock } from '~/workshop/server-clock';
-import type { Aside, BoardObject, Id } from '@zukumi/model';
+import type { Aside, BoardDocument, BoardObject, Id, Unreadable } from '@zukumi/model';
 import type {
   BoardDetails,
   Incognito,
@@ -24,6 +24,7 @@ import type {
 } from '@zukumi/model/service';
 import type { EmitFn, ShortEmitsToObject } from 'vue';
 import type { DeskListener } from '../desk';
+import type { NotesAhead } from './notes-ahead';
 
 /** The part of a ref that whoever only reads needs. */
 export interface Now<Value> {
@@ -34,6 +35,7 @@ export interface Now<Value> {
 export interface BoardProps {
   board: BoardDetails;
   clock: ServerClock;
+  loadDocument: () => Promise<BoardDocument & Unreadable>;
   /** Pressed while the board was loading. */
   earlyKeys: EarlyKeys;
   voting: Voting;
@@ -41,8 +43,6 @@ export interface BoardProps {
   round: RoundMoment | null;
   /** While nobody may learn who works where, or who has written what. */
   incognito: Incognito | null;
-  /** Whether the person is the one who moderates. */
-  isModerating: boolean;
   /** What the present phase provides, `null` for everything. */
   phaseTools: readonly ToolName[] | null;
   /** Whether the person controls the workshop. */
@@ -170,6 +170,7 @@ type LookName =
   | 'laser'
   | 'wheel'
   | 'notePaper'
+  | 'prefersWebGpu'
   | 'authors'
   | 'figures'
   | 'mayProtect'
@@ -213,6 +214,7 @@ export type OthersEvents = Omit<
 /** What the page can ask of the board. */
 export interface BoardShown extends Pick<BoardHandle, 'show' | 'summon' | 'view'> {
   reveal: (anchor: ThreadAnchor) => void;
+  notesAhead: () => Promise<NotesAhead>;
   /** Undo and redo reach what the server has done for the person, too. */
   record: (aside: Aside) => void;
   placing: () => Figures | null;
@@ -220,6 +222,8 @@ export interface BoardShown extends Pick<BoardHandle, 'show' | 'summon' | 'view'
   counts: () => ReadonlyMap<Id, number> | null;
   /** Every click on a note gives it to this person from now on. */
   hold: (person: Id) => void;
+  assign: Figures['assign'];
+  place: Figures['place'];
   loadPeople: () => Promise<PeopleOnBoard>;
   placeFor: (anchor: ThreadAnchor) => ThreadAnchor;
   bringBack: (objects: readonly Id[]) => void;

@@ -384,3 +384,28 @@ it('OBJ-14 AK4: with someone writing should hide handles and points', () => {
     [false, 0],
   ]);
 });
+
+it('OBJ-14 AK4: with another note where a point would be should not show the point and choose the note', () => {
+  const { interaction, selection, intents, send } = setUp(testObject('b', 'note', { x: 210 }));
+  selection.set(['a'], 'pointer');
+  const sides = interaction.connectionPoints.map(({ side }) => side);
+
+  send('pointerdown', ...rightPoint);
+  send('pointerup', ...rightPoint);
+
+  expect(sides.toSorted()).toEqual(['bottom', 'left', 'top']);
+  expect(selection.ids).toEqual(['b']);
+  expect(intents).toEqual([]);
+});
+
+it('OBJ-14 AK4: with a press on a note close to a free point should choose the note', () => {
+  const { interaction, selection, send } = setUp(testObject('b', 'note', { x: 226 }));
+  selection.set(['a'], 'pointer');
+  const { length } = interaction.connectionPoints;
+
+  send('pointerdown', 728, 400);
+  send('pointerup', 728, 400);
+
+  expect(length).toBe(4);
+  expect(selection.ids).toEqual(['b']);
+});

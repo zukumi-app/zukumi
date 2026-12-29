@@ -16,6 +16,8 @@ import {
 } from '../mock-api.ts';
 import { expectMark } from '../team-mark.ts';
 
+test.use({ asksForCard: true });
+
 const { mira, jonas, aylin } = persons;
 
 /** What is left of a page 1280 px wide when the browser enlarges it. */
@@ -439,14 +441,15 @@ for (const [name, path, status] of [
   });
 }
 
-test.describe('with a German browser', () => {
-  test.use({ locale: 'de-DE' });
-
+test.describe('with German chosen on this device', () => {
   test('SPR-07 AK3: with German active should show the help in German', async ({
     quietPage,
     api,
+    context,
+    baseURL,
   }) => {
     api.signedOut();
+    await context.addCookies([{ name: 'zukumi-language', value: 'de', url: baseURL ?? '' }]);
 
     await quietPage.goto('/help');
 

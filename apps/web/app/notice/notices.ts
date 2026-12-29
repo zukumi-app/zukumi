@@ -57,6 +57,11 @@ export function dismissNotice(id: number): void {
   keepOnly(shown.value.filter((notice) => notice.id !== id));
 }
 
+/** Leaves what nobody finds anywhere else. */
+export function dismissPassingNotices(): void {
+  keepOnly(shown.value.filter(({ stays }) => stays === true));
+}
+
 export function dismissTopic(topic: Topic): void {
   keepOnly(shown.value.filter((notice) => notice.topic !== topic));
 }

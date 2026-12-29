@@ -1,6 +1,12 @@
 import * as fc from 'fast-check';
 import { inkColors } from '../colors.ts';
-import type { Mark, Paragraph, ParagraphAttrs, RichText } from '../rich-text.ts';
+import {
+  textDirections,
+  type Mark,
+  type Paragraph,
+  type ParagraphAttrs,
+  type RichText,
+} from '../rich-text.ts';
 
 const anyMarks = fc
   .record({
@@ -25,20 +31,23 @@ const anyList: fc.Arbitrary<ParagraphAttrs | undefined> = fc.option(
   ),
   { nil: undefined },
 );
-/** Texts of up to six paragraphs with every kind of mark and list. */
+const anyDirection = fc.option(fc.constantFrom(...textDirections), { nil: undefined });
+/** Texts of up to six paragraphs with every kind of mark, list and direction. */
 export const anyText = fc
   .array(
     fc.tuple(
       anyList,
+      anyDirection,
       fc.array(fc.tuple(fc.constantFrom('a', 'Käse', '👩‍👧', ' '), anyMarks), { maxLength: 4 }),
     ),
     { minLength: 1, maxLength: 6 },
   )
   .map((paragraphs) => ({
     type: 'doc' as const,
-    content: paragraphs.map(([attrs, nodes]): Paragraph => ({
+    content: paragraphs.map(([attrs, direction, nodes]): Paragraph => ({
       type: 'paragraph',
       ...(attrs !== undefined && { attrs }),
+      ...(direction !== undefined && { direction }),
       ...(nodes.length > 0 && {
         content: nodes.map(([text, marks]) => ({
           type: 'text' as const,
@@ -51,8 +60,9 @@ export const anyText = fc
 
 /** Every character with its look, so that it does not matter how the text is cut into nodes. */
 export function looksOf({ content }: RichText): unknown[] {
-  return content.map(({ attrs, content: nodes = [] }) => [
+  return content.map(({ attrs, direction, content: nodes = [] }) => [
     attrs,
+    direction,
     nodes.flatMap(({ text, marks = [] }) => text.split('').map((character) => [character, marks])),
   ]);
 }

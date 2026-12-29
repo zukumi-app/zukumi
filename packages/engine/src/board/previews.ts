@@ -21,7 +21,7 @@ const GHOST_OPACITY = 0.5;
 export type Change = (before: BoardObject) => BoardObject;
 
 /** What gives objects another size. */
-export type Fitting = Pick<typeof reshapes, 'fittedTo' | 'scaledWith'>;
+export type Fitting = Pick<typeof reshapes, 'asShown' | 'fittedTo' | 'scaledWith'>;
 
 /** Objects as they would be after a step the person has not confirmed yet. */
 export interface Announced {
@@ -40,8 +40,8 @@ export class Previews {
   readonly #newId: () => Id;
   #offered: { readonly object: BoardObject; readonly from: Point } | null = null;
   readonly #reshaped = new Map<Id, { readonly before: BoardObject; readonly after: BoardObject }>();
-  /** How large the object being reshaped was shown when the gesture began. */
-  #shownBefore: TurnedRect | null = null;
+  /** How the object being reshaped was shown when the gesture began. */
+  #shownBefore: { readonly object: BoardObject; readonly box: TurnedRect } | null = null;
   /** Objects that are scaled together, as they were before. */
   #scaled: readonly SceneObject[] | null = null;
   #ghost: { readonly template: ObjectTemplate; readonly group: DrawGroup } | null = null;
@@ -152,18 +152,26 @@ export class Previews {
     return { ...drawing, opacity: drawing.opacity * GHOST_OPACITY };
   }
 
-  reshape(id: Id, box: TurnedRect, { fittedTo }: Pick<Fitting, 'fittedTo'>): void {
+  reshape(
+    id: Id,
+    box: TurnedRect,
+    { asShown, fittedTo }: Pick<Fitting, 'asShown' | 'fittedTo'>,
+  ): void {
     const before = this.#before(id);
-    this.#shownBefore ??= this.#scene.get(id)?.box ?? null;
-    const from = this.#shownBefore;
-    if (before === undefined || from === null) return;
-    const chosen = chosenBox(before, box, from);
-    this.change(id, (object) => fittedTo(object, chosen));
-    const isUpperEdgeTaken = box.y !== from.y && box.rotation === 0;
+    const entry = this.#scene.get(id);
+    if (before === undefined || entry === undefined) return;
+    this.#shownBefore ??= {
+      object: asShown(entry.object, this.#scene.sizesOf(entry)),
+      box: entry.box,
+    };
+    const shown = this.#shownBefore;
+    const chosen = chosenBox(before, box, shown.box);
+    this.change(id, (object) => fittedTo(object, chosen, shown));
+    const isUpperEdgeTaken = box.y !== shown.box.y && box.rotation === 0;
     const missing = isUpperEdgeTaken ? this.#shownHeight(id) - box.height : 0;
     // The lower edge stays then, also if the text needs more room than that.
     if (missing <= 0) return;
-    this.change(id, (object) => fittedTo(object, { ...chosen, y: box.y - missing }));
+    this.change(id, (object) => fittedTo(object, { ...chosen, y: box.y - missing }, shown));
   }
 
   #shownHeight(id: Id): number {
@@ -216,9 +224,14 @@ export class Previews {
     return reshaped.flatMap(({ before, after }): Operation[] => {
       this.#scene.override(before.id, null);
       const known = propsOf(before);
+      const now = this.#scene.get(before.id)?.object;
+      const current = now === undefined ? known : propsOf(now);
       const changed = Object.entries(propsOf(after)).filter(
         ([name, value]) =>
-          known[name] !== value && JSON.stringify(known[name]) !== JSON.stringify(value),
+          // What somebody else has removed meanwhile stays away.
+          (current[name] !== null || known[name] === null) &&
+          known[name] !== value &&
+          JSON.stringify(known[name]) !== JSON.stringify(value),
       );
       if (changed.length === 0) return [];
       return [{ op: 'set', object: before.id, props: Object.fromEntries(changed) }];

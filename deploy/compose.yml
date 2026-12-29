@@ -1,0 +1,181 @@
+# What a server needs on top of the local stack: a sign-in for real people, backups and somebody who
+# watches. The script next to this file puts both together. Paths start at the directory above.
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  # Also after the machine has started anew.
+  restart: unless-stopped
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: '5' }
+
+x-app: &app
+  <<: *hardened
+  image: ${COMPOSE_PROJECT_NAME:-zukumi}:local
+  build: .
+  networks: [internal]
+
+services:
+  # Whatever ends HTTPS on this machine passes requests on to this address, and tells whose they are.
+  entry:
+    ports: !override ['127.0.0.1:${ZUKUMI_PORT:-7440}:7442']
+    restart: unless-stopped
+    logging: *logging
+
+  server:
+    restart: unless-stopped
+    logging: *logging
+    # Everything about the sign-in. What is set here below wins.
+    env_file: [./deploy/settings.env]
+    environment:
+      ZUKUMI_ENV: production
+      PUBLIC_ORIGIN: https://${ZUKUMI_DOMAIN:?Run deploy/zukumi install first}
+    secrets: [oidc-client-secret]
+    # Asks the provider for the sign-in, which is outside.
+    networks: [internal, published]
+
+  pictures:
+    restart: unless-stopped
+    logging: *logging
+
+  setup:
+    env_file: [./deploy/settings.env]
+    environment: { ZUKUMI_ENV: production }
+
+  settle:
+    env_file: [./deploy/settings.env]
+    environment: { ZUKUMI_ENV: production }
+
+  keeper:
+    restart: unless-stopped
+    logging: *logging
+
+  postgres:
+    restart: unless-stopped
+    logging: *logging
+
+  valkey:
+    restart: unless-stopped
+    logging: *logging
+
+  # Reads the database when the next container asks for it. Has the right tools but no key.
+  dump:
+    <<: *hardened
+    image: postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    init: true
+    # The same as in the next container, because both use the same directory.
+    user: '65532:65532'
+    mem_limit: 512m
+    memswap_limit: 512m
+    entrypoint: [/bin/sh, -uc]
+    # A request stays until it is answered, so an interruption only delays the answer. Whoever is signed
+    # in stays out of backups, together with the secrets of the sign-in service.
+    command:
+      - |
+        cd /backup-exchange || exit 1
+        rm -f database.part
+        while :; do
+          if [ -e dump.request ]; then
+            if PGPASSWORD="$$(cat /backup-credentials/password)" pg_dump --host=postgres \
+              --username=zukumi_backup --dbname=zukumi --format=custom --file=database.part \
+              --exclude-table-data=session --exclude-table-data=provider_grant \
+              --exclude-table-data=sign_in_attempt; then
+              mv database.part database && rm -f dump.request && touch dump.done
+            else
+              rm -f database.part dump.request
+              touch dump.failed
+            fi
+          fi
+          sleep 2
+        done
+    volumes:
+      - backup-credentials:/backup-credentials:ro
+      - backup-exchange:/backup-exchange
+    networks: [internal]
+    depends_on:
+      backup: { condition: service_started }
+
+  # Encrypts the database and new pictures once an hour, and saves what was deleted every second. It
+  # cannot read its own backups, because the other half of the key is not on this machine.
+  backup:
+    <<: *app
+    mem_limit: 1g
+    memswap_limit: 1g
+    environment:
+      DATABASE_URL: postgres://zukumi_backup@postgres:5432/zukumi
+      DATABASE_PASSWORD_FILE: /backup-credentials/password
+      BACKUP_PUBLIC_KEY_FILE: /run/secrets/backup-public-key
+      BACKUP_DIRECTORY: /backups
+      MEDIA_DIRECTORY: /media-data
+      EXCHANGE_DIRECTORY: /backup-exchange
+      STATUS_DIRECTORY: /status
+      SETTINGS_KEY_FILE: /backup-credentials/settings-key
+    volumes:
+      - backup-credentials:/backup-credentials:ro
+      - media-data:/media-data:ro
+      - backup-exchange:/backup-exchange
+      - status:/status
+      - ${ZUKUMI_BACKUPS:?Run deploy/zukumi install first}:/backups
+    secrets: [backup-public-key]
+    command: [apps/server/dist/backup.js]
+    stop_grace_period: 30s
+    depends_on:
+      settle: { condition: service_completed_successfully }
+
+  # Looks at everything once a minute and raises the alarm. Has no access to any contents.
+  watch:
+    <<: *app
+    mem_limit: 256m
+    memswap_limit: 256m
+    environment:
+      PUBLIC_ORIGIN: https://${ZUKUMI_DOMAIN}
+      WEB_HOST: ${ZUKUMI_WEB_HOST:?Run deploy/zukumi install first}
+      SERVER_ORIGIN: http://server:3000
+      STATUS_DIRECTORY: /status
+      DATA_DIRECTORY: /status
+      BACKUP_DIRECTORY: /backups
+      ALARM_URL_FILE: /run/secrets/alarm-url
+      HEARTBEAT_URL_FILE: /run/secrets/heartbeat-url
+    volumes:
+      - status:/status
+      # Only to see how much space is left.
+      - ${ZUKUMI_BACKUPS}/.space:/backups:ro
+    secrets: [alarm-url, heartbeat-url]
+    command: [apps/server/dist/watch.js]
+    # Alarms have to get out.
+    networks: [internal, published]
+    depends_on:
+      backup: { condition: service_started }
+
+  # Never runs by itself. The script uses it to check backups and to bring one back.
+  recovery:
+    <<: *app
+    profiles: [recovery]
+    restart: 'no'
+    mem_limit: 2g
+    memswap_limit: 2g
+    environment:
+      DATABASE_URL: postgres://zukumi@postgres:5432/zukumi_recovered
+      DATABASE_PASSWORD_FILE: /credentials/password
+      BACKUP_PRIVATE_KEY_FILE: /private-key.pem
+      BACKUP_DIRECTORY: /backups
+      MEDIA_DIRECTORY: /media-data
+      EXCHANGE_DIRECTORY: /backup-exchange
+    volumes:
+      - postgres-credentials:/credentials:ro
+      - media-data:/media-data
+      - backup-exchange:/backup-exchange
+      - ${ZUKUMI_BACKUPS}:/backups:ro
+    command: [apps/server/dist/recovery.js, list]
+
+secrets:
+  oidc-client-secret: { file: ./deploy/secrets/oidc-client-secret }
+  backup-public-key: { file: ./deploy/secrets/backup-public-key.pem }
+  alarm-url: { file: ./deploy/secrets/alarm-url }
+  heartbeat-url: { file: ./deploy/secrets/heartbeat-url }
+
+volumes:
+  backup-exchange:
+  status:

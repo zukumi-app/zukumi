@@ -1,3 +1,4 @@
+import { isNowhere } from '../keyboard/free-focus';
 import type { WritingContext } from './writing-context';
 import type { WritingStarts } from './writing-starts';
 import type { Writing } from './writing-surroundings';
@@ -5,7 +6,16 @@ import type { Writing } from './writing-surroundings';
 type OpeningCommands = Pick<Writing, 'write' | 'writeAt' | 'end' | 'takeBack' | 'leave'>;
 type FieldCommands = Pick<
   Writing,
-  'run' | 'check' | 'insert' | 'refocus' | 'revertText' | 'moveOn' | 'next' | 'save' | 'close'
+  | 'run'
+  | 'check'
+  | 'insert'
+  | 'refocus'
+  | 'regainFocus'
+  | 'revertText'
+  | 'moveOn'
+  | 'next'
+  | 'save'
+  | 'close'
 >;
 
 /** Where writing begins and ends, also while the full field is still loading. */
@@ -41,6 +51,11 @@ export function openingCommands(context: WritingContext, starts: WritingStarts):
 
 /** What happens in the open field. */
 export function fieldCommands(context: WritingContext): FieldCommands {
+  function keepEarly(): void {
+    const { early, begun, handed, surroundings } = context;
+    if (early !== null) surroundings.begun.write([...handed, ...begun, ...early.begun]);
+  }
+
   return {
     run: (command) => {
       context.writing?.run(command);
@@ -54,6 +69,13 @@ export function fieldCommands(context: WritingContext): FieldCommands {
     refocus: () => {
       (context.early ?? context.writing)?.refocus();
     },
+    regainFocus: () => {
+      const { early, writing } = context;
+      const isOpen = early === null ? writing?.isWriting === true : early.isOpen;
+      if (!isOpen || !isNowhere(document.activeElement)) return false;
+      (early ?? writing)?.refocus();
+      return !isNowhere(document.activeElement);
+    },
     revertText: (phase, direction) => {
       context.writing?.revertPhase(phase, direction);
     },
@@ -63,10 +85,12 @@ export function fieldCommands(context: WritingContext): FieldCommands {
     },
     save: () => {
       context.writing?.save();
-      const { early, begun, handed, surroundings } = context;
-      if (early !== null) surroundings.begun.write([...handed, ...begun, ...early.begun]);
+      keepEarly();
     },
     close: () => {
+      keepEarly();
+      context.early?.close();
+      context.early = null;
       context.writing?.stop();
     },
   };

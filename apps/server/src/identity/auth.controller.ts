@@ -1,5 +1,17 @@
+import { Readable } from 'node:stream';
 import { setTimeout as pause } from 'node:timers/promises';
-import { Body, Controller, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import {
   demoSignInSchema,
   type DemoPerson,
@@ -7,12 +19,13 @@ import {
   type SignedIn,
 } from '@zukumi/model/service';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { sendPicture } from '../media/send-picture.ts';
 import { ProblemException } from '../http/problem.ts';
 import { isLoopback } from '../http/origin.ts';
 import { RequestLimits } from '../http/request-limits.ts';
 import { SchemaPipe } from '../http/schema.pipe.ts';
 import { IDENTITY_PROVIDER } from '../tokens.ts';
-import { demoPersons } from './demo-persons.ts';
+import { demoPortraits } from './demo-portraits.ts';
 import type { IdentityProvider } from './identity-provider.ts';
 import { ownPathOf } from './return-path.ts';
 import { SessionCookie } from './session-cookie.ts';
@@ -55,7 +68,22 @@ export class AuthController {
 
   @Get('demo')
   listDemoPersons(): { persons: readonly DemoPerson[] } {
-    return { persons: demoPersons };
+    return { persons: this.provider.persons };
+  }
+
+  /** Without a session, for choosing somebody. With a sign-in service there is nobody to choose. */
+  @Get('demo/:person/picture')
+  async showDemoPerson(
+    @Param('person') key: string,
+    @Headers('if-none-match') knownTag: string | undefined,
+    @Res() reply: FastifyReply,
+  ): Promise<void> {
+    const isOffered = this.provider.persons.some((person) => person.key === key);
+    const portrait = demoPortraits.find((each) => each.key === key);
+    if (!isOffered || portrait === undefined) throw new ProblemException('not_found');
+    await sendPicture(reply, knownTag, portrait, () =>
+      Promise.resolve(Readable.from([portrait.bytes])),
+    );
   }
 
   @Post('demo')

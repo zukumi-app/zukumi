@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Id } from '@zukumi/model';
 import type { Database } from '../database/database.ts';
+import { withoutHiddenFrames } from './votes.ts';
 
-/** Takes over the votes that are closed, with the sums only. Nobody can vote in a copy. */
+/**
+ * Takes over the votes that are closed, with the sums only. Nobody can vote in a copy, and nobody
+ * learns from it what a hidden frame is about.
+ */
 export async function copyVoteResults(
   transaction: Database,
   from: Id,
@@ -15,7 +19,8 @@ export async function copyVoteResults(
     .where('board_id', '=', from)
     .where('closed_at', 'is not', null)
     .execute();
-  const copies = votes.flatMap(({ result, frame_id: frame, ...vote }) => {
+  const shown = await withoutHiddenFrames(transaction, from, votes);
+  const copies = shown.flatMap(({ result, frame_id: frame, ...vote }) => {
     if (result === null) return [];
     const ranking = result.ranking.flatMap(({ object, votes: count }) => {
       const copy = objects.get(object);

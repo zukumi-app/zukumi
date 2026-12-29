@@ -7,7 +7,7 @@ import { connect } from '../src/database/database.ts';
 import { Documents } from '../src/document/documents.ts';
 import { executeNextOrder } from '../src/keeper/execute-orders.ts';
 import { runRetentionIfDue } from '../src/keeper/retention-run.ts';
-import { textOf } from './support/changes.ts';
+import { newNote, textOf } from './support/changes.ts';
 import { idIn } from './support/client.ts';
 import { asKeeper, createFiles, tablesWith } from './support/keeper.ts';
 import { accountOf } from './support/server.ts';
@@ -30,6 +30,12 @@ import {
 } from './history-setup.ts';
 
 prepareTests();
+
+/** What a browser sends to delete the step for good. */
+const confirmed = (step?: DeletedStep) => ({
+  steps: [step?.seq],
+  fingerprints: [step?.fingerprint],
+});
 
 /** Everything the server has ordered, also what had to wait after a refusal. */
 async function executeOrders(): Promise<unknown[]> {
@@ -99,6 +105,27 @@ it('SVE-04 AK2: with a step brought back should no longer list it', async () => 
   expect(await deletedOn(board)).toEqual([]);
 });
 
+it('SVE-04 AK2: with notes deleted together with their frames should list each frame before its note', async () => {
+  const board = await sharedBoard();
+  const pairs = Array.from({ length: 10 }, () => ({ note: randomUUID(), frame: randomUUID() }));
+  const objects = pairs.flatMap(({ note, frame }) => [note, frame]);
+  await work(
+    board,
+    ...pairs.flatMap(({ note, frame }): Operation[] => [
+      newFrame(frame),
+      newNote(note),
+      { op: 'set', object: note, props: { parent: frame } },
+    ]),
+  );
+  await work(board, ...objects.map((object): Operation => ({ op: 'delete', object })));
+
+  const [step] = await deletedOn(board);
+
+  const ids = step?.ids ?? [];
+  expect(ids.toSorted()).toEqual(objects.toSorted());
+  expect(pairs.filter(({ note, frame }) => ids.indexOf(note) < ids.indexOf(frame))).toEqual([]);
+});
+
 it('SVE-04 AK1: with more steps than fit on a page should list each exactly once', async () => {
   const board = await sharedBoard();
   for (let count = 0; count < 23; count += 1) {
@@ -129,7 +156,7 @@ it.each([
     const [step] = await deletedOn(board);
 
     const { status } = await jonas.request('POST', `/api/boards/${board}/deleted/erase`, {
-      body: { steps: [step?.seq] },
+      body: confirmed(step),
     });
 
     expect(status).toBe(expected);
@@ -143,7 +170,7 @@ it('SVE-04 AK4: with a step erased should let nobody bring it back meanwhile', a
   const [step] = await deletedOn(board);
 
   const { status } = await aylin.request('POST', `/api/boards/${board}/deleted/erase`, {
-    body: { steps: [step?.seq] },
+    body: confirmed(step),
   });
 
   await work(board, { op: 'restore', object: note });
@@ -152,13 +179,42 @@ it('SVE-04 AK4: with a step erased should let nobody bring it back meanwhile', a
   expect(await deletedOn(board)).toEqual([]);
 });
 
+it('SVE-04 AK4: with a part of the step brought back since the person looked should delete nothing for good', async () => {
+  const board = await sharedBoard();
+  const [first, second] = [await write(board, 'One'), await write(board, 'Two')];
+  await work(board, { op: 'delete', object: first }, { op: 'delete', object: second });
+  const [step] = await deletedOn(board);
+  await work(board, { op: 'restore', object: first });
+
+  const { status } = await aylin.request('POST', `/api/boards/${board}/deleted/erase`, {
+    body: confirmed(step),
+  });
+
+  expect(status).toBe(412);
+  expect(await deletedOn(board)).toMatchObject([{ ids: [second] }]);
+});
+
+it('SVE-04 AK4: with a tab that does not say what it has shown should ask to look again', async () => {
+  const board = await sharedBoard();
+  await work(board, { op: 'delete', object: await write(board, 'Gone') });
+  const [step] = await deletedOn(board);
+
+  const { status, body } = await aylin.request('POST', `/api/boards/${board}/deleted/erase`, {
+    body: { steps: [step?.seq] },
+  });
+
+  expect(status).toBe(412);
+  expect(body).toMatchObject({ code: 'version_mismatch' });
+  expect(await deletedOn(board)).toEqual([step]);
+});
+
 it('VWC-01 AK1: with objects erased for good should record how many, but not which', async () => {
   const board = await sharedBoard();
   const [first, second] = [await write(board, 'Quandelbirne'), await write(board, 'Gone')];
   await work(board, { op: 'delete', object: first }, { op: 'delete', object: second });
   const [step] = await deletedOn(board);
   await aylin.request('POST', `/api/boards/${board}/deleted/erase`, {
-    body: { steps: [step?.seq] },
+    body: confirmed(step),
   });
 
   const events = await server.database
@@ -190,7 +246,7 @@ it('SVE-04 AK4: with a step erased should show, restore and copy no version with
   const [step] = await deletedOn(board);
   await write(board, 'Later');
   await aylin.request('POST', `/api/boards/${board}/deleted/erase`, {
-    body: { steps: [step?.seq] },
+    body: confirmed(step),
   });
 
   const failures = await executeOrders();
@@ -233,7 +289,7 @@ it('SVE-04 AK4: with a browser that has missed the deletion should make it load 
   await work(board, { op: 'delete', object: gone });
   const [step] = await deletedOn(board);
   await aylin.request('POST', `/api/boards/${board}/deleted/erase`, {
-    body: { steps: [step?.seq] },
+    body: confirmed(step),
   });
   await executeOrders();
   // The other instance reads the board for the first time.
@@ -262,7 +318,7 @@ it('SVE-04 AK4: with only the frame erased should bring back what was in it with
   await work(board, { op: 'delete', object: note });
   const [, step] = await deletedOn(board);
   await aylin.request('POST', `/api/boards/${board}/deleted/erase`, {
-    body: { steps: [step?.seq] },
+    body: confirmed(step),
   });
   await executeOrders();
 
@@ -280,7 +336,7 @@ it('SVE-04 AK4: with an order the keeper has not executed yet should no longer s
   await work(board, { op: 'delete', object: gone });
   const [step] = await deletedOn(board);
   await aylin.request('POST', `/api/boards/${board}/deleted/erase`, {
-    body: { steps: [step?.seq] },
+    body: confirmed(step),
   });
 
   await restore(aylin, board, id);

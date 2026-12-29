@@ -1,4 +1,4 @@
-import { mindmapTopic, type ObjectOf, type Point, type Rect } from '@zukumi/model';
+import { mindmapTopic, type Density, type ObjectOf, type Point, type Rect } from '@zukumi/model';
 import { boundsOf, contains, grow, type Size, union } from '../geometry.ts';
 import { fixedSize } from '../text/index.ts';
 import type { DrawItem } from './draw-item.ts';
@@ -6,21 +6,29 @@ import { inkName } from './ink-name.ts';
 import type { KindView, SizeOf, Way } from './kind-view.ts';
 import { roundedPath } from './paths.ts';
 
-const { padding: PADDING, leastHeight: LEAST_HEIGHT } = mindmapTopic;
 const RADIUS = 12;
-const FONT_SIZE = 16;
-/** Width up to which a topic grows before its text breaks. */
-const LARGEST_TEXT = 280;
 const LINE = { branch: 2, root: 3 } as const;
-const COUNT = { fontSize: 13, room: 6, height: 20 };
+
+interface Measures {
+  readonly fontSize: number;
+  /** Width up to which a topic grows before its text breaks. */
+  readonly largestText: number;
+  /** The number of hidden topics. */
+  readonly count: { readonly fontSize: number; readonly room: number; readonly height: number };
+}
+const MEASURES: Readonly<Record<Density, Measures>> = {
+  compact: { fontSize: 16, largestText: 280, count: { fontSize: 13, room: 6, height: 20 } },
+  regular: { fontSize: 26, largestText: 440, count: { fontSize: 20, room: 8, height: 28 } },
+};
 
 function sizeOfTopic({ props }: ObjectOf<'mindmap_node'>, sizeOf: SizeOf): Size {
   const text = sizeOf('text');
+  const { padding, leastText, leastHeight } = mindmapTopic[props.density];
   // Until the text is laid out, the width measured last has to do.
-  const width = text.height === 0 ? props.width : Math.max(mindmapTopic.leastText, text.width);
+  const width = text.height === 0 ? props.width : Math.max(leastText, text.width);
   return {
-    width: Math.ceil(width) + 2 * PADDING.x,
-    height: Math.max(LEAST_HEIGHT, text.height + 2 * PADDING.y),
+    width: Math.ceil(width) + 2 * padding.x,
+    height: Math.max(leastHeight, text.height + 2 * padding.y),
   };
 }
 
@@ -40,12 +48,12 @@ export function wayToBranch(topic: Rect, branch: Rect): Way {
 }
 
 /** Where the number of hidden topics stands: on the side on which they would grow. */
-function countPlace({ width, height }: Size, way: Way, text: number): Rect {
+function countPlace({ width, height }: Size, way: Way, text: number, { count }: Measures): Rect {
   const [first] = way;
   const growsLeft = first?.[0] === 'M' && first[1] > 0;
-  const own = text + 2 * COUNT.room;
-  const x = growsLeft ? -own - COUNT.room : width + COUNT.room;
-  return { x, y: (height - COUNT.height) / 2, width: own, height: COUNT.height };
+  const own = text + 2 * count.room;
+  const x = growsLeft ? -own - count.room : width + count.room;
+  return { x, y: (height - count.height) / 2, width: own, height: count.height };
 }
 
 export const mindmapNodeView: KindView<'mindmap_node'> = {
@@ -55,24 +63,26 @@ export const mindmapNodeView: KindView<'mindmap_node'> = {
 
   textBox(topic, field, way, { sizeOf }) {
     const usual = { scale: 1, height: null, align: 'start', color: 'ink', growsTo: null } as const;
+    const measures = MEASURES[topic.props.density];
+    const { padding, leastText } = mindmapTopic[topic.props.density];
     if (field === 'count') {
-      const place = countPlace(sizeOfTopic(topic, sizeOf), way, sizeOf('count').width);
+      const place = countPlace(sizeOfTopic(topic, sizeOf), way, sizeOf('count').width, measures);
       return {
         ...usual,
-        x: place.x + COUNT.room,
+        x: place.x + measures.count.room,
         y: place.y + 1,
         width: 60,
-        attempts: fixedSize(COUNT.fontSize),
+        attempts: fixedSize(measures.count.fontSize),
       };
     }
     const { height } = sizeOfTopic(topic, sizeOf);
     return {
       ...usual,
-      x: PADDING.x,
-      y: Math.max(PADDING.y, (height - sizeOf('text').height) / 2),
-      width: Math.min(LARGEST_TEXT, Math.max(mindmapTopic.leastText, topic.props.width)),
-      attempts: fixedSize(FONT_SIZE),
-      growsTo: LARGEST_TEXT,
+      x: padding.x,
+      y: Math.max(padding.y, (height - sizeOf('text').height) / 2),
+      width: Math.min(measures.largestText, Math.max(leastText, topic.props.width)),
+      attempts: fixedSize(measures.fontSize),
+      growsTo: measures.largestText,
     };
   },
 
@@ -84,7 +94,8 @@ export const mindmapNodeView: KindView<'mindmap_node'> = {
     const color = inkName(props.color);
     const width = props.branch === null ? LINE.root : LINE.branch;
     const count = context.text('count');
-    const badge = countPlace(size, context.way, count?.layout.width ?? 0);
+    const measures = MEASURES[props.density];
+    const badge = countPlace(size, context.way, count?.layout.width ?? 0, measures);
     return [
       ...(context.way.length === 0
         ? []
@@ -107,7 +118,7 @@ export const mindmapNodeView: KindView<'mindmap_node'> = {
         : [
             {
               type: 'path',
-              path: roundedPath(badge, COUNT.height / 2),
+              path: roundedPath(badge, measures.count.height / 2),
               fill: 'raised',
               stroke: { color, width: 1, style: 'solid' },
             } as const,
@@ -129,7 +140,7 @@ export const mindmapNodeView: KindView<'mindmap_node'> = {
   /** With the line to its branch and the number of what it hides. */
   extent(topic, { way, sizeOf }) {
     const size = sizeOfTopic(topic, sizeOf);
-    const badge = countPlace(size, way, sizeOf('count').width);
+    const badge = countPlace(size, way, sizeOf('count').width, MEASURES[topic.props.density]);
     const line = boundsOf(way);
     const parts = [{ x: 0, y: 0, ...size }, ...(line === null ? [] : [line])];
     return (

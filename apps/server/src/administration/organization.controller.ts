@@ -18,8 +18,10 @@ import {
   domainsCheckSchema,
   handoverSchema,
   deletionOrderSchema,
-  organizationPatchSchema,
-  recordedActionSchema,
+  linkDaysSchema,
+  longestLinkDaysInOldTabs,
+  organizationChangeSchema,
+  loggedActionSchema,
   roleChangeSchema,
   type AccountRow,
   type AccountsOutside,
@@ -36,6 +38,7 @@ import {
   type RoleChange,
 } from '@zukumi/model/service';
 import type { FastifyReply } from 'fastify';
+import { z } from 'zod';
 import { cursorSchema } from '../http/cursor.ts';
 import { idPipe, SchemaPipe, versionTagPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
@@ -47,6 +50,10 @@ import { OrganizationSettingsStore } from './organization-settings.ts';
 import { Inject } from '../inject.ts';
 
 const cursorPipe = new SchemaPipe(cursorSchema);
+/** The longest validity of links the tab understands. Tabs of 0.1 do not say. */
+const tabSchema = z.object({
+  linkDays: z.string().transform(Number).pipe(linkDaysSchema).catch(longestLinkDaysInOldTabs),
+});
 
 @Controller('api/organization')
 @UseGuards(SessionGuard, AdministratorGuard)
@@ -70,18 +77,18 @@ export class OrganizationController {
     @CurrentSession() { organization }: Session,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<Organization> {
-    return withVersionTag(reply, await this.settings.of(organization));
+    return answerWith(reply, await this.settings.of(organization));
   }
 
   @Patch()
   async change(
     @CurrentSession() session: Session,
     @Headers('if-match') tag: unknown,
-    @Body(new SchemaPipe(organizationPatchSchema)) patch: OrganizationPatch,
+    @Body(new SchemaPipe(organizationChangeSchema)) patch: OrganizationPatch,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<Organization> {
     const version = versionTagPipe.transform(tag);
-    return withVersionTag(reply, await this.settings.change(session, version, patch));
+    return answerWith(reply, await this.settings.change(session, version, patch));
   }
 
   @Post('domains-check')
@@ -178,7 +185,7 @@ export class OrganizationController {
   @Get('audit')
   readAudit(
     @CurrentSession() { person }: Session,
-    @Query('action', new SchemaPipe(recordedActionSchema.optional()))
+    @Query('action', new SchemaPipe(loggedActionSchema.optional()))
     action: RecordedAction | undefined,
     @Query('actor', new SchemaPipe(idSchema.optional())) actor: Id | undefined,
     @Query('cursor', cursorPipe) cursor: string | undefined,
@@ -187,7 +194,9 @@ export class OrganizationController {
   }
 }
 
-function withVersionTag(reply: FastifyReply, organization: Organization): Organization {
+/** With the version, and with no longer validity of links than the tab understands. */
+function answerWith(reply: FastifyReply, organization: Organization): Organization {
+  const { linkDays } = tabSchema.parse(reply.request.query);
   reply.header('etag', `"${String(organization.version)}"`);
-  return organization;
+  return { ...organization, longestLinkDays: Math.min(organization.longestLinkDays, linkDays) };
 }

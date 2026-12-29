@@ -104,7 +104,7 @@ if (needsServer) {
 
     await host.keyboard.press('+');
 
-    await expect(voteBar(other).getByText('1 of 2 done')).toBeVisible({ timeout: 10_000 });
+    await expect(voteBar(other).getByText('1 of 2 people done')).toBeVisible({ timeout: 10_000 });
     await expect(objectOn(other, 'Note, Straw: Soup')).toBeVisible();
     await expect(objectOn(other, /vote/)).toHaveCount(0);
   });
@@ -159,11 +159,11 @@ if (needsServer) {
     const { mira, board, host } = await openTogether(signIn, baseURL);
     await startVote(mira, baseURL, board);
     await voteBar(host).getByRole('button', { name: "I'm done" }).click();
-    await expect(voteBar(host).getByText('1 of 2 done')).toBeVisible({ timeout: 10_000 });
+    await expect(voteBar(host).getByText('1 of 2 people done')).toBeVisible({ timeout: 10_000 });
 
     await voteBar(host).getByRole('button', { name: 'Keep voting' }).click();
 
-    await expect(voteBar(host).getByText('0 of 2 done')).toBeVisible({ timeout: 10_000 });
+    await expect(voteBar(host).getByText('0 of 2 people done')).toBeVisible({ timeout: 10_000 });
   });
 
   test('WRK-07 AK2: with the right to view only should show the question but no votes to give', async ({

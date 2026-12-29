@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Id } from '@zukumi/model';
-import { problemSchema } from '@zukumi/model/service';
+import { problemSchema, templateOffersSchema, templatePreviewSchema } from '@zukumi/model/service';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { isOpenToLinkGuests, linkGuestRoutes } from '../src/identity/link-guest-routes.ts';
@@ -134,6 +134,17 @@ it('PER-08 AK2: with a guest without an account should accept a report about a p
   });
 
   expect(status).toBe(204);
+});
+
+it('BRD-06 AK1: with a guest without an account should show the templates and all of one', async () => {
+  const { templates } = await guest.get('/api/template-offers?language=en', templateOffersSchema);
+  const { objects } = await guest.get(
+    '/api/template-offers/swot?language=en',
+    templatePreviewSchema,
+  );
+
+  expect(templates.map(({ key }) => key)).toContain('swot');
+  expect(objects.length).toBeGreaterThan(0);
 });
 
 it('with a route nobody has decided about should keep guests out', () => {

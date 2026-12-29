@@ -4,6 +4,7 @@ import {
   objectOn,
   openBoardPage,
   showBoard,
+  showUnitsAsPixels,
   writeNotes,
   writingField,
 } from '../board-page.ts';
@@ -154,7 +155,10 @@ test('ZFL-10 AK1, OBJ-14 AK2: with a shape dragged out of the panel should lie w
   baseURL,
 }) => {
   const mira = await signIn('mira');
-  const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Dragged'));
+  const page = await mira.newPage();
+  // Large letters would make the shape grow, and its middle would move.
+  await ownPreferences(page, { toolDefaults: { shape: { fontSize: 18 } } });
+  await showBoard(page, await createBoard(mira, baseURL, 'Dragged'));
   await writeNotes(page, 'One');
   await page.getByRole('button', { name: 'Shape', exact: true }).click();
   const from = await centerOf(allShapes(page).getByRole('button', { name: 'Diamond' }));
@@ -206,6 +210,7 @@ test('OBJ-14 AK11: with more text than fits should grow, and be as before once t
   const mira = await signIn('mira');
   const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Growing'));
   await writeNotes(page, 'One');
+  await showUnitsAsPixels(page);
   await placeEllipse(page, 300, 250, 'Short');
   const shape = objectOn(page, /^Ellipse/);
   expect(await sizeOf(shape)).toEqual({ width: 180, height: 120 });

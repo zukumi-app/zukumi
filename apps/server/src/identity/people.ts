@@ -1,5 +1,6 @@
 import type { Id, PersonColor, PersonRole } from '@zukumi/model';
 import type { PersonRef } from '@zukumi/model/service';
+import { sql, type RawBuilder } from 'kysely';
 import type { Database } from '../database/database.ts';
 
 /** How long after the end of their link guests keep their name. */
@@ -19,11 +20,30 @@ export interface KnownPerson {
   readonly role: PersonRole;
 }
 
+interface AccountRow {
+  readonly id: Id;
+  readonly name: string;
+  readonly color: PersonColor;
+  readonly picture: Id | null;
+}
+
 interface GuestRow {
   readonly id: Id;
   readonly name: string | null;
   readonly color: PersonColor;
   readonly linkEndsAt: Date;
+}
+
+/** The picture of the account in this column, unless the person prefers the figure. */
+export function shownPicture(account: string): RawBuilder<Id | null> {
+  return sql<Id | null>`(
+    select shown.id from account_picture as shown
+    where shown.account_id = ${sql.ref(account)} and not exists (
+      select from preference
+      where preference.account_id = shown.account_id
+        and preference.data ->> 'showOwnPicture' = 'false'
+    )
+  )`;
 }
 
 /** Accounts and guests by id. Ids of nobody are missing in the answer. */
@@ -35,7 +55,10 @@ export async function knownPeople(
   if (ids.length === 0) return new Map();
   const accounts = await database
     .selectFrom('account')
-    .select(['id', 'display_name as name', 'color', 'role'])
+    .select([
+      ...(['id', 'display_name as name', 'color', 'role'] as const),
+      shownPicture('account.id').as('picture'),
+    ])
     .where('id', 'in', ids)
     .execute();
   const guests = await database
@@ -81,8 +104,8 @@ export function formerMemberRef(id: Id): PersonRef {
   return { id, name: null, color: colorOfTheForgotten, label: 'former_member' };
 }
 
-export function accountRef({ id, name, color }: Omit<NamedPerson, 'label'>): NamedPerson {
-  return { id, name, color, label: null };
+export function accountRef({ id, name, color, picture }: AccountRow): NamedPerson {
+  return { id, name, color, label: null, ...(picture !== null && { picture }) };
 }
 
 function guestRef({ id, name, color, linkEndsAt }: GuestRow, now: Date): PersonRef {

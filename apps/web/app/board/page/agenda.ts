@@ -72,6 +72,9 @@ export function usePageExits(core: PageCore): PageExitsPart {
     reports: () => {
       core.panels.panel.value = 'reports';
     },
+    sort: () => {
+      core.people.sortRound();
+    },
     summon: () => {
       core.workshop.gathering.summon();
     },

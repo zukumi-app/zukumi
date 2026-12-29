@@ -1,7 +1,7 @@
 import type { TurnedRect } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import type { ObjectTemplate } from '../contract.ts';
-import { fittedTo } from '../kinds/reshapes.ts';
+import { asShown, fittedTo } from '../kinds/reshapes.ts';
 import { Scene } from '../scene/scene.ts';
 import { TestDocument, testMeasure, testObject } from '../test-support.ts';
 import { Previews } from './previews.ts';
@@ -129,7 +129,11 @@ it('NOT-06 AK1: with the confirmation given should show nothing any more', () =>
 
 it('NOT-03 AK1: with a resized note should save scale and position together', () => {
   const { previews, scene } = setUp();
-  previews.reshape('a', { ...noteBox, x: -20, y: -20, width: 240, height: 240 }, { fittedTo });
+  previews.reshape(
+    'a',
+    { ...noteBox, x: -20, y: -20, width: 240, height: 240 },
+    { asShown, fittedTo },
+  );
   const shown = scene.get('a')?.rect.width;
 
   const operations = previews.finishReshape();
@@ -155,7 +159,7 @@ describe('a shape that is higher than it was made, because of its text', () => {
   it('OBJ-14 AK11: with only its width changed should not save the height of the text', () => {
     const { previews, shown, before } = setUpShape();
 
-    previews.reshape('a', { ...before, width: 400 }, { fittedTo });
+    previews.reshape('a', { ...before, width: 400 }, { asShown, fittedTo });
 
     expect(shown().height).toBeLessThan(before.height);
     expect(previews.finishReshape()).toEqual([{ op: 'set', object: 'a', props: { width: 400 } }]);
@@ -167,7 +171,7 @@ describe('a shape that is higher than it was made, because of its text', () => {
     previews.reshape(
       'a',
       { ...before, y: before.y + 50, height: before.height - 50 },
-      { fittedTo },
+      { asShown, fittedTo },
     );
 
     expect(shown()).toMatchObject({ y: before.y, height: before.height });
@@ -176,21 +180,21 @@ describe('a shape that is higher than it was made, because of its text', () => {
 
 it('ZFL-06: with a turned note should save only its angle', () => {
   const { previews } = setUp();
-  previews.reshape('a', { ...noteBox, rotation: 44.99999 }, { fittedTo });
+  previews.reshape('a', { ...noteBox, rotation: 44.99999 }, { asShown, fittedTo });
 
   expect(previews.finishReshape()).toEqual([{ op: 'set', object: 'a', props: { rotation: 45 } }]);
 });
 
 it('with an angle just below a full turn should save an upright object', () => {
   const { previews } = setUp();
-  previews.reshape('a', { ...noteBox, x: 5, rotation: 359.99999 }, { fittedTo });
+  previews.reshape('a', { ...noteBox, x: 5, rotation: 359.99999 }, { asShown, fittedTo });
 
   expect(previews.finishReshape()).toEqual([{ op: 'set', object: 'a', props: { x: 5 } }]);
 });
 
 it('with nothing changed should save nothing', () => {
   const { previews } = setUp();
-  previews.reshape('a', noteBox, { fittedTo });
+  previews.reshape('a', noteBox, { asShown, fittedTo });
 
   expect(previews.finishReshape()).toEqual([]);
 });

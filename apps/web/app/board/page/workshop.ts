@@ -11,7 +11,7 @@ import type { PageCore } from './core';
 export interface PageViewPart {
   readonly boardView: ShallowRef<PageBoard | null>;
   readonly roundPlaces: ShallowRef<StartPlaces | null>;
-  readonly workshopMenu: ShallowRef<{ open: () => void; prepareVote: () => void } | null>;
+  readonly workshopMenu: ShallowRef<{ open: () => void } | null>;
   readonly isMenuWanted: ShallowRef<boolean>;
 }
 
@@ -21,7 +21,7 @@ export function usePageView(): PageViewPart {
 
   /** Somebody has clicked the button before the menu for it was there. */
   const isMenuWanted = shallowRef(false);
-  const workshopMenu = shallowRef<{ open: () => void; prepareVote: () => void } | null>(null);
+  const workshopMenu = shallowRef<{ open: () => void } | null>(null);
 
   watch(workshopMenu, (menu) => {
     if (menu === null || !isMenuWanted.value) return;

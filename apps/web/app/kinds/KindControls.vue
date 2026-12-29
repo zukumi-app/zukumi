@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Command, LineName } from '@zukumi/engine';
 import type { BoardObject, DocumentView, Id, Operation, SortFacts } from '@zukumi/model';
 import CardControls from './card/CardControls.vue';
 import ImageControls from './image/ImageControls.vue';
@@ -11,8 +12,10 @@ import PadControls from './pad/PadControls.vue';
 import TableControls from './table/TableControls.vue';
 
 /** Controls that only one kind of object has, for a single one of them. */
-const { object, view, own, closedPads, mayProtect, side, facts } = defineProps<{
+const { object, chosenLine, view, own, closedPads, mayProtect, side, facts } = defineProps<{
   object: BoardObject;
+  /** The row or column of a table that is meant instead of all of it. */
+  chosenLine: LineName | null;
   view: DocumentView;
   own: Id;
   closedPads: ReadonlySet<Id>;
@@ -23,6 +26,7 @@ const { object, view, own, closedPads, mayProtect, side, facts } = defineProps<{
 }>();
 const emit = defineEmits<{
   change: [operations: Operation[]];
+  run: [command: Command];
   /** The operations create an object to go on writing in. */
   add: [operations: Operation[], object: Id];
   replace: [];
@@ -55,9 +59,12 @@ const emit = defineEmits<{
   />
   <TableControls
     v-else-if="object.kind === 'table'"
+    :key="object.id"
     :table="object"
+    :chosen-line="chosenLine"
     :side="side"
     @change="emit('change', $event)"
+    @run="emit('run', $event)"
   />
   <CardControls
     v-else-if="object.kind === 'card'"

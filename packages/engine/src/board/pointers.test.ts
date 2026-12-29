@@ -31,6 +31,8 @@ function drawing() {
   const { layer } = createLayer();
   const foreign = new ForeignPointers(signOf(layer));
   const trails = new Trails(signOf(layer), palette);
+  // It then only tells when it goes.
+  trails.reducedMotion = true;
   foreign.trails = trails;
   const draw = vi.spyOn(trails, 'draw');
   /** Every place of the trail in order. */
@@ -163,7 +165,7 @@ it('ZUS-12 AK1: with somebody pressing and letting go should draw exactly from t
   expect([drawn()[0], drawn().at(-1)]).toEqual([100, 260]);
   expect(drawn()).toEqual(drawn().toSorted((a, b) => a - b));
   // It is finished.
-  expect(trails.nextChange).toBe(1_650);
+  expect(trails.nextChange(150)).toBe(1_650);
 });
 
 it('ZUS-12 AK2: with a finger lifted should keep the trail for its time', () => {
@@ -175,7 +177,7 @@ it('ZUS-12 AK2: with a finger lifted should keep the trail for its time', () => 
   report(null, false, 100);
 
   expect(drawn().at(-1)).toBe(200);
-  expect(trails.nextChange).toBe(1_600);
+  expect(trails.nextChange(100)).toBe(1_600);
 });
 
 it('ZUS-02 AK1: with a person should show arrow and name in their colour', () => {

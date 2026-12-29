@@ -173,7 +173,12 @@ function spokenName(person: PersonRef): string {
             :aria-pressed="isInCharge(person.id, objects)"
             @click="choose(person.id, $event)"
           >
-            <PersonFigure :id="person.id" :color="person.color" class="h-8" />
+            <PersonFigure
+              :id="person.id"
+              :color="person.color"
+              :picture="person.picture"
+              class="h-8"
+            />
             <span class="line-clamp-2 max-w-full text-small break-words">{{
               shownName(person)
             }}</span>

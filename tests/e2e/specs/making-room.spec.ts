@@ -1,5 +1,11 @@
 import { expect, type Page } from '@playwright/test';
-import { clickObject, objectOn, openBoardPage, writeNotes } from '../board-page.ts';
+import {
+  clickObject,
+  objectOn,
+  openBoardPage,
+  showUnitsAsPixels,
+  writeNotes,
+} from '../board-page.ts';
 import { expectAccessible } from '../fixtures.ts';
 import { createBoard, test } from '../real-server.ts';
 
@@ -73,6 +79,7 @@ test('ZFL-14 AK4, AK6: with a click between two notes should make room for a thi
   const mira = await signIn('mira');
   const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Click'));
   await writeNotes(page, 'One', 'Two');
+  await showUnitsAsPixels(page);
   await chooseTool(page);
   const { x, y } = await gapOf(page);
   const [firstLeft, secondLeft] = [await leftOf(page, first), await leftOf(page, second)];
@@ -100,7 +107,9 @@ test('ZFL-14 AK8: with a click behind everything should say that nothing can mov
 
   await page.mouse.click(note.x + note.width + 60, note.y + note.height + 60);
 
-  await expect(page.getByText('Nothing to the right of the line can move.')).toBeVisible();
+  await expect(
+    page.getByText('There is nothing to the right of the line that can be moved.'),
+  ).toBeVisible();
   // The tool stays for another place.
   await expect(page.getByText('Drag in the direction where you want room.')).toBeVisible();
 });
@@ -122,7 +131,7 @@ test('ZFL-14 AK8: with a drag downwards below everything should say that nothing
   await page.mouse.move(x, y + 60, { steps: 4 });
   await page.mouse.up();
 
-  await expect(page.getByText('Nothing below the line can move.')).toBeVisible();
+  await expect(page.getByText('There is nothing below the line that can be moved.')).toBeVisible();
   await expect(page.getByText('Drag in the direction where you want room.')).toBeVisible();
 });
 

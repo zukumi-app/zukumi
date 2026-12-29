@@ -21,7 +21,7 @@ export function placeCardButtons(
   room: ButtonRoom,
 ): CardButton[] {
   const { size } = room;
-  if (kanbanColumn.width * zoom < 2 * size) return [];
+  if (kanbanColumn.compact.width * zoom < 2 * size) return [];
   return columns
     .map(({ id, middle, next }) => ({
       column: id,

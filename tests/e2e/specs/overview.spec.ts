@@ -68,11 +68,11 @@ test('BRD-01 AK2: with own boards should tell how many others can open them', as
   await expect(cardOf('Board 4')).not.toContainText('shared with');
 });
 
-test('BRD-01 AK3: with twelve boards should add the recently opened ones', async ({
+test('BRD-01 AK3: with thirteen boards should add the recently opened ones', async ({
   quietPage,
   api,
 }) => {
-  api.boards(...Array.from({ length: 12 }, (_, index) => board(index)));
+  api.boards(...Array.from({ length: 13 }, (_, index) => board(index)));
 
   await quietPage.goto('/');
 
@@ -80,7 +80,7 @@ test('BRD-01 AK3: with twelve boards should add the recently opened ones', async
   await expect(recent.getByRole('listitem')).toHaveCount(4);
   await expect(
     quietPage.getByRole('region', { name: 'All boards' }).getByRole('listitem'),
-  ).toHaveCount(12);
+  ).toHaveCount(13);
 });
 
 test('BRD-01 AK5: with 1,500 boards should load a page of them and only the pictures in view', async ({
@@ -121,7 +121,7 @@ test('BRD-10 AK3: with only favourites chosen should still show them after a vis
   api,
 }) => {
   api
-    .boards(...Array.from({ length: 12 }, (_, index) => board(index, { isFavorite: index > 6 })))
+    .boards(...Array.from({ length: 13 }, (_, index) => board(index, { isFavorite: index > 7 })))
     .on('GET /api/boards/*', () => problem(404, 'not_found'));
   await quietPage.goto('/');
   await quietPage.getByRole('button', { name: 'All favourites' }).click();
@@ -140,7 +140,7 @@ test('BRD-10 AK3: with "All favourites" pressed should focus the heading of the 
   quietPage,
   api,
 }) => {
-  api.boards(...Array.from({ length: 12 }, (_, index) => board(index, { isFavorite: index > 6 })));
+  api.boards(...Array.from({ length: 13 }, (_, index) => board(index, { isFavorite: index > 6 })));
   await quietPage.goto('/');
 
   await quietPage.getByRole('button', { name: 'All favourites' }).press('Enter');
@@ -226,7 +226,7 @@ test('BRD-02: with no boards yet should leave the way to a new one to the note',
 
   await quietPage.goto('/');
 
-  await expect(quietPage.getByRole('button', { name: /first board/i })).toBeVisible();
+  await expect(quietPage.getByRole('textbox', { name: 'What is on your mind?' })).toBeVisible();
   await expect(quietPage.getByRole('button', { name: 'New board', exact: true })).toHaveCount(0);
 });
 
@@ -252,7 +252,7 @@ test('with no boards should invite to the first one', async ({ quietPage, api })
 
   await quietPage.goto('/');
 
-  await expect(quietPage.getByRole('button', { name: 'Start a board' })).toBeVisible();
+  await expect(quietPage.getByRole('textbox', { name: 'What is on your mind?' })).toBeVisible();
   await expectAccessible(quietPage);
 });
 

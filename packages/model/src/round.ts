@@ -15,8 +15,8 @@ const rectSchema = z.strictObject({
   height: lengthSchema,
 });
 
-/** Hidden writing ends by itself this long after the notes were shown, if nobody turns it off. */
-export const incognitoAfterRevealMs = 24 * 60 * 60 * 1000;
+/** Everybody reads what the reveal has brought. Nothing else appears before, and then Incognito ends. */
+export const readingMs = 3_000;
 
 export const roundSettingsSchema = z.strictObject({
   /**
@@ -56,8 +56,8 @@ export const roundInfoSchema = z.object({
 export type RoundInfo = z.infer<typeof roundInfoSchema>;
 
 /**
- * Lasts from the start of a round until somebody turns it off, also after the reveal. Until then nobody
- * learns who points, selects or writes where, and the board shows no names.
+ * Lasts from the start of a round until everybody has had time to read what the reveal has brought.
+ * Until then nobody learns who points, selects or writes where, and the board shows no names.
  */
 export const incognitoSchema = z.object({
   /** The last one. The mode goes on from one to the next. */
@@ -65,8 +65,10 @@ export const incognitoSchema = z.object({
   /** Where everybody sees the pointers of all others. */
   center: positionSchema,
   startsAt: z.iso.datetime(),
-  /** `null` until the notes are shown. Only then it can be turned off. */
+  /** `null` until it is known when the notes are shown. */
   endsAt: z.iso.datetime().nullable(),
+  /** The last round that has begun, if new notes have no name because of it. */
+  unnamedBy: idSchema.exactOptional(),
 });
 export type Incognito = z.infer<typeof incognitoSchema>;
 

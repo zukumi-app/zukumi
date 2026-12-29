@@ -41,7 +41,7 @@ it('OBJ-04 AK4: with a diamond chosen should keep the colours of the shape', () 
   expect(nextObject('diamond', from, templates).props).toMatchObject({
     variant: 'diamond',
     fill: 'mint',
-    height: 140,
+    height: 160,
   });
 });
 

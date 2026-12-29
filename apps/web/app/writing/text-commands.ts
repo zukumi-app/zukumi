@@ -1,8 +1,16 @@
-import { inkColors, limits, listLevels, type InkColor, type ParagraphAttrs } from '@zukumi/model';
+import { hasRightToLeft } from '@zukumi/engine';
+import {
+  inkColors,
+  limits,
+  listLevels,
+  type InkColor,
+  type ParagraphAttrs,
+  type TextDirection,
+} from '@zukumi/model';
 import { toggleMark } from 'prosemirror-commands';
 import type { Mark, Node } from 'prosemirror-model';
 import { TextSelection, type EditorState, type Transaction } from 'prosemirror-state';
-import { editorMark, editorSchema, listOf } from './editor-schema';
+import { directionIn, editorMark, editorSchema, listOf } from './editor-schema';
 
 export const switches = ['bold', 'italic', 'underline', 'strike'] as const;
 export type Switch = (typeof switches)[number];
@@ -15,6 +23,8 @@ export type TextCommand =
   | { readonly type: 'link'; readonly href: string | null }
   /** Ends the list if all the lines belong to one of this type already. */
   | { readonly type: 'list'; readonly list: List }
+  /** `null` leaves it to the first letter of each line. */
+  | { readonly type: 'direction'; readonly direction: TextDirection | null }
   | { readonly type: 'indent' | 'outdent' | 'tick' };
 
 /** What the marked text has in common, or what the next character will look like. */
@@ -24,6 +34,9 @@ export interface TextLook {
   readonly color: InkColor | null | undefined;
   readonly link: string | null;
   readonly list: List | null | undefined;
+  readonly direction: TextDirection | null | undefined;
+  /** Whether some of it runs from right to left, or somebody has chosen a direction. */
+  readonly asksForDirection: boolean;
 }
 
 export function lookOf({ doc, selection, storedMarks }: EditorState): TextLook {
@@ -33,13 +46,17 @@ export function lookOf({ doc, selection, storedMarks }: EditorState): TextLook {
     if (node.isText) texts.push(node.marks);
   });
   const looks = empty || texts.length === 0 ? [storedMarks ?? $from.marks()] : texts;
+  const lines = linesIn(doc, from, to);
   return {
     switches: switches.filter((name) => looks.every((marks) => has(marks, name))),
     color: common(looks.map(inkIn)),
     link: empty
       ? (linkAt($from.parent, $from.parentOffset)?.href ?? null)
       : (common(looks.map((marks) => valueOf(marks, 'link', 'href'))) ?? null),
-    list: common(linesIn(doc, from, to).map(({ line }) => listOf(line)?.list ?? null)),
+    list: common(lines.map(({ line }) => listOf(line)?.list ?? null)),
+    direction: common(lines.map(({ line }) => directionIn(line))),
+    asksForDirection:
+      hasRightToLeft(doc.textContent) || doc.children.some((line) => directionIn(line) !== null),
   };
 }
 
@@ -57,6 +74,8 @@ export function commanded(state: EditorState, command: TextCommand): Transaction
       return linked(state, command.href);
     case 'list':
       return listed(state, command.list);
+    case 'direction':
+      return directed(state, command.direction);
     case 'indent':
     case 'outdent':
       return indented(state, command.type === 'indent' ? 1 : -1);
@@ -73,6 +92,16 @@ function listed({ tr, selection, doc }: EditorState, list: List): Transaction {
     // Whoever adds lines to a list keeps the ticks that are there.
     const going = own?.list === list ? own : { list, level: own?.level ?? 0 };
     setList(tr, at, isEnding ? null : going);
+  }
+  return tr;
+}
+
+function directed(
+  { tr, selection, doc }: EditorState,
+  direction: TextDirection | null,
+): Transaction {
+  for (const { at } of linesIn(doc, selection.from, selection.to)) {
+    tr.setNodeAttribute(at, 'direction', direction);
   }
   return tr;
 }

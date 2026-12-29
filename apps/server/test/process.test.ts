@@ -66,6 +66,15 @@ it('with no environment given should set up no demo content', async () => {
   expect(setup.lines.join('')).not.toContain('demo');
 });
 
+it('ZUG-02 AK2: with demo people in the database should not set up the environment production', async () => {
+  const databaseUrl = await createDemoDatabase();
+
+  const setup = processes.run('migrate', { DATABASE_URL: databaseUrl });
+
+  expect(await setup.exited).toBe(1);
+  expect(setup.lines.join('')).toContain('demo people');
+});
+
 it('with a port that is taken should end the start and say why', async () => {
   const databaseUrl = await createDemoDatabase();
   const { url } = await processes.startServer(databaseUrl);

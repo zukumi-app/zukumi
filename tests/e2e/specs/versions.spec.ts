@@ -24,7 +24,7 @@ test('SVE-03 AK2, AK3: with a version brought back should show what was changed 
   await writeNotes(page, 'Wood', 'Glue');
   await expect(objectOn(page, 'Note, Straw: Glue')).toBeVisible();
   await (await inBoardMenu(page, 'Versions', { within: 'Versions and history' })).click();
-  await list(page).getByRole('textbox', { name: 'Name for the board as it is now' }).fill('Both');
+  await list(page).getByRole('textbox', { name: 'Name of the version' }).fill('Both');
   await list(page).getByRole('button', { name: 'Save version' }).click();
   await expect(page.getByText('Version “Both” saved.')).toBeVisible();
   await clickObject(page, 'Note, Straw: Glue');
@@ -54,7 +54,7 @@ test('SVE-03 AK2: with a version copied to a new board should let the person sta
   const page = await openBoardPage(mira, board);
   await writeNotes(page, 'Wood', 'Glue');
   await (await inBoardMenu(page, 'Versions', { within: 'Versions and history' })).click();
-  await list(page).getByRole('textbox', { name: 'Name for the board as it is now' }).fill('Both');
+  await list(page).getByRole('textbox', { name: 'Name of the version' }).fill('Both');
   await list(page).getByRole('button', { name: 'Save version' }).click();
   await expect(page.getByText('Version “Both” saved.')).toBeVisible();
   await clickObject(page, 'Note, Straw: Glue');
@@ -97,7 +97,7 @@ test('SVE-04 AK1, AK2: with one note of a step brought back from the list should
   await expect(objectOn(page, /^Note, Straw/)).toHaveCount(1);
   await (await inBoardMenu(page, 'Deleted objects', { within: 'Versions and history' })).click();
   const panel = page.getByRole('complementary', { name: 'Deleted objects' });
-  await expect(panel).toContainText('You can bring back deleted objects for 30 days.');
+  await expect(panel).toContainText('Deleted objects can be brought back within 30 days.');
   const step = panel.getByRole('listitem');
   await expect(step).toHaveCount(1);
   await expect(step).toContainText(/2 objects\s*\S+/);
@@ -106,8 +106,8 @@ test('SVE-04 AK1, AK2: with one note of a step brought back from the list should
   await step.getByRole('button', { name: 'Bring back' }).click();
 
   for (const note of notes) await expect(note).toBeVisible();
-  // The same distances also say that nothing was enlarged.
-  expect(await places()).toEqual(before);
+  // The same distances also say that nothing was enlarged. The view may move between two of the notes.
+  await expect.poll(places).toEqual(before);
 });
 
 test('SVE-04 AK1: with a shorter time decided by the organization should name it and when each step was deleted', async ({
@@ -132,7 +132,7 @@ test('SVE-04 AK1: with a shorter time decided by the organization should name it
   await (await inBoardMenu(page, 'Deleted objects', { within: 'Versions and history' })).click();
 
   const panel = page.getByRole('complementary', { name: 'Deleted objects' });
-  await expect(panel).toContainText('You can bring back deleted objects for 7 days.');
+  await expect(panel).toContainText('Deleted objects can be brought back within 7 days.');
   await expect(panel.getByRole('listitem')).toHaveText(/1 object\s*20 Dec 2026\D+\d\d:00/);
 });
 
@@ -159,12 +159,46 @@ test('SVE-04 AK4: with objects to be deleted for good should first say that back
   await expect(warning.getByRole('button', { name: 'Cancel' })).toBeVisible();
 });
 
+test('SVE-04 AK1: with deleted objects that only a picture shows should tell their words with every button', async ({
+  signIn,
+  baseURL,
+}) => {
+  const mira = await signIn('mira');
+  const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'In words'));
+  await writeNotes(page, 'Wood', 'Glue');
+  for (const [left, name] of [
+    [1, 'Note, Straw: Glue'],
+    [0, 'Note, Straw: Wood'],
+  ] as const) {
+    await clickObject(page, name);
+    await page.keyboard.press('Delete');
+    await expect(objectOn(page, /^Note, Straw/)).toHaveCount(left);
+  }
+  await (await inBoardMenu(page, 'Deleted objects', { within: 'Versions and history' })).click();
+  const steps = page.getByRole('complementary', { name: 'Deleted objects' }).getByRole('listitem');
+  // The latest comes first.
+  const [step, earlier] = [steps.first(), steps.last()];
+  const asking = step.getByRole('button', { name: 'Delete for good …' });
+
+  await expect(step.getByRole('button', { name: 'Bring back' })).toHaveAccessibleDescription(
+    /1 object.*Wood$/,
+  );
+  await expect(asking).toHaveAccessibleDescription(/1 object.*Wood$/);
+  await expect(earlier.getByRole('button', { name: 'Bring back' })).toHaveAccessibleDescription(
+    /1 object.*Glue$/,
+  );
+  await asking.click();
+  await expect(
+    step.getByRole('button', { name: 'Delete for good', exact: true }),
+  ).toHaveAccessibleDescription(/1 object.*Wood$/);
+});
+
 test('SVE-03: with a version to be deleted should ask first', async ({ signIn, baseURL }) => {
   const mira = await signIn('mira');
   const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Unwanted'));
   await writeNotes(page, 'Wood');
   await (await inBoardMenu(page, 'Versions', { within: 'Versions and history' })).click();
-  await list(page).getByRole('textbox', { name: 'Name for the board as it is now' }).fill('Both');
+  await list(page).getByRole('textbox', { name: 'Name of the version' }).fill('Both');
   await list(page).getByRole('button', { name: 'Save version' }).click();
   const version = list(page).getByRole('button', { name: /^Both/ });
   await expect(version).toBeVisible();

@@ -46,6 +46,11 @@ it.each([
     change({ notes: '{count} Notizen' }),
     'wrong number of plural forms in "board.notes"',
   ],
+  [
+    'an empty plural form',
+    change({ notes: '{count} Notiz |' }),
+    'empty plural form in "board.notes"',
+  ],
 ])('SPR-01 AK2: with %s should report it', (_case, table, finding) => {
   expect(findTranslationGaps(source, table, 'de')).toEqual([`de: ${finding}`]);
 });

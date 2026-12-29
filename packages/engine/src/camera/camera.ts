@@ -1,12 +1,14 @@
 import type { Point, Rect } from '@zukumi/model';
 import { zoomLimits } from '@zukumi/model/service';
 import type { Size } from '../geometry.ts';
+import type { Glide, glideBetween } from './glide.ts';
 import {
   coveredInsets,
   type Fit,
   fitted,
   hasRoom,
   type Insets,
+  LEAST_SHARE,
   panned,
   revealed,
   toBoard,
@@ -18,14 +20,76 @@ import {
 } from './view.ts';
 
 const SLIDE_GAP = 16;
+/** Milliseconds between two pictures. The first one after a command already shows a difference. */
+const FRAME = 16;
 
-/** The current view. It changes at once, and never by itself. */
+function isSame(one: View, other: View): boolean {
+  const { center, zoom } = one;
+  return zoom === other.zoom && center.x === other.center.x && center.y === other.center.y;
+}
+
+/** The current view. It changes at once, and by itself only while it glides to another place. */
 export class Camera {
-  view: View = { center: { x: 0, y: 0 }, zoom: 1 };
   size: Size = { width: 1, height: 1 };
   /** While a person moves the view by hand, nothing else does. */
   isHeld = false;
+  #view: View = { center: { x: 0, y: 0 }, zoom: 1 };
+  #glide: Glide | null = null;
+  #setOffAt: number | null = null;
   #covered: Insets = { left: 0, top: 0, right: 0, bottom: 0 };
+
+  /** What is shown right now. */
+  get view(): View {
+    return this.#view;
+  }
+
+  /** Whoever moves the view goes before any glide. */
+  set view(view: View) {
+    this.#glide = null;
+    this.#view = view;
+  }
+
+  /** Where the view will come to rest. */
+  get goal(): View {
+    return this.#glide?.to ?? this.#view;
+  }
+
+  /** Leads from here to where the change would have jumped if the last glide had ended already. */
+  glide(change: () => void, between: typeof glideBetween): void {
+    const { goal } = this;
+    const [from, running] = [this.#view, this.#glide];
+    this.view = goal;
+    change();
+    const to = this.#view;
+    this.#view = from;
+    this.#glide = running;
+    if (isSame(to, goal)) return;
+    this.#glide = between(from, to, this.size);
+    this.#setOffAt = null;
+  }
+
+  /** Moves on with a glide. Returns whether it still goes on. */
+  advance(now: number): boolean {
+    if (this.#glide === null) return false;
+    this.#setOffAt ??= now - FRAME;
+    const share = (now - this.#setOffAt) / this.#glide.duration;
+    if (share >= 1) {
+      this.arrive();
+      return false;
+    }
+    this.#view = this.#glide.at(share);
+    return true;
+  }
+
+  /** Ends a glide where it leads to. */
+  arrive(): void {
+    this.view = this.goal;
+  }
+
+  /** Ends a glide where it is. */
+  halt(): void {
+    this.view = this.#view;
+  }
 
   get covered(): Insets {
     return this.#covered;
@@ -70,9 +134,18 @@ export class Camera {
     return hasRoom(this.view, this.size, this.#coveredWith(above), rect);
   }
 
-  /** As if more were covered at the top, so that something of the page has room above an object. */
+  /**
+   * As if more were covered at the top, so that something of the page has room above an object. On a
+   * small canvas the object goes first.
+   */
   #coveredWith(above: number): Insets {
-    return { ...this.#covered, top: this.#covered.top + above - VISIBLE_MARGIN };
+    const { top, bottom } = this.#covered;
+    const { height } = this.size;
+    const spare = height - top - bottom - 2 * VISIBLE_MARGIN - height * LEAST_SHARE;
+    return {
+      ...this.#covered,
+      top: top + Math.min(above - VISIBLE_MARGIN, Math.max(0, spare)),
+    };
   }
 
   /**
@@ -83,7 +156,7 @@ export class Camera {
     if (this.isHeld) return;
     if (!this.hasRoomFor(rect, above)) {
       const { zoom } = this.#fitting(rect, VISIBLE_MARGIN, maxZoom, this.#coveredWith(above));
-      this.view = { ...this.view, zoom };
+      this.view = { ...this.view, zoom: Math.min(zoom, this.view.zoom) };
     }
     this.reveal(rect, above);
   }

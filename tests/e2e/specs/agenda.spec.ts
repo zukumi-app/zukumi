@@ -16,7 +16,7 @@ async function openEditor(page: Page): Promise<void> {
 async function prepare(page: Page): Promise<void> {
   await openEditor(page);
   await editor(page).getByRole('button', { name: 'Add step' }).click();
-  await editor(page).getByRole('textbox', { name: 'Brief' }).fill('Collect ideas');
+  await editor(page).getByRole('textbox', { name: 'Instructions' }).fill('Collect ideas');
   await selectOption(page, 'Duration', '3 minutes');
   await editor(page).getByRole('button', { name: 'Add step' }).click();
   await page.keyboard.type('What comes first?');
@@ -87,13 +87,15 @@ if (needsServer) {
     const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Closed early'));
     await openEditor(page);
     await editor(page).getByRole('button', { name: 'Add step' }).click();
-    await editor(page).getByRole('textbox', { name: 'Brief' }).fill('Collect ideas');
+    await editor(page).getByRole('textbox', { name: 'Instructions' }).fill('Collect ideas');
     await editor(page).getByRole('button', { name: 'Close' }).click();
     await expect(editor(page)).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Go on editing' }).click();
 
-    await expect(editor(page).getByRole('textbox', { name: 'Brief' })).toHaveValue('Collect ideas');
+    await expect(editor(page).getByRole('textbox', { name: 'Instructions' })).toHaveValue(
+      'Collect ideas',
+    );
     await editor(page).getByRole('button', { name: 'Save agenda' }).click();
     await expect(editor(page)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Go on editing' })).toHaveCount(0);
@@ -113,20 +115,20 @@ if (needsServer) {
     ] as const) {
       await openEditor(page);
       await editor(page).getByRole('button', { name: 'Add step' }).click();
-      await editor(page).getByRole('textbox', { name: 'Brief' }).fill(brief);
+      await editor(page).getByRole('textbox', { name: 'Instructions' }).fill(brief);
     }
     await editor(other).getByRole('button', { name: 'Save agenda' }).click();
     await expect(editor(other)).toHaveCount(0);
     await editor(host).getByRole('button', { name: 'Save agenda' }).click();
     await expect(host.getByText('Your agenda is still here.')).toBeVisible();
-    await expect(editor(host).getByRole('textbox', { name: 'Brief' })).toHaveValue('Mine');
+    await expect(editor(host).getByRole('textbox', { name: 'Instructions' })).toHaveValue('Mine');
 
     await editor(host).getByRole('button', { name: 'Save agenda' }).click();
 
     await expect(editor(host)).toHaveCount(0);
     await other.getByRole('button', { name: 'Workshop', exact: true }).click();
     await other.getByRole('button', { name: 'Edit agenda' }).click();
-    await expect(editor(other).getByRole('textbox', { name: 'Brief' })).toHaveValue('Mine');
+    await expect(editor(other).getByRole('textbox', { name: 'Instructions' })).toHaveValue('Mine');
   });
 
   test('WRK-02 AK3: with a vote without a question should not be saved', async ({

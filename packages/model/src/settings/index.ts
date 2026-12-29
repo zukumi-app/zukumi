@@ -41,8 +41,18 @@ export const settings = {
     ['system', 'light', 'dark'],
     'system',
   ),
-  /** How the boards of the overview and of a team look. */
-  overviewLayout: choice({ level: 'simple', section: 'general' }, ['tiles', 'list'], 'tiles'),
+  /** Whether the teams stand in a column beside the boards. By itself only with many teams. */
+  overviewTeams: choice(
+    { level: 'simple', section: 'overview' },
+    ['automatic', 'always', 'never'],
+    'automatic',
+  ),
+  /** How the boards of the overview and of a team look. By itself a list only with many boards. */
+  overviewLayout: choice(
+    { level: 'simple', section: 'overview' },
+    ['automatic', 'tiles', 'list'],
+    'automatic',
+  ),
   /** Everything here is an extra. What everybody needs to use the pages is never a setting. */
   largerText: toggle({ level: 'simple', section: 'accessibility' }, false),
   strongerContrast: toggle({ level: 'simple', section: 'accessibility' }, false),
@@ -91,7 +101,7 @@ export const settings = {
   /** Whether the toolbar disappears while nobody needs it. */
   toolbarHides: toggle({ level: 'expert', section: 'toolbar' }, false),
   /** Whether notes look like curved paper. */
-  notePaper: choice({ level: 'simple', section: 'board' }, ['flat', 'raised'], 'flat'),
+  notePaper: choice({ level: 'advanced', section: 'board' }, ['flat', 'raised'], 'flat'),
   showOwnPointer: toggle({ level: 'simple', section: 'board' }, true),
   showOtherPointers: toggle({ level: 'simple', section: 'board' }, true),
   /** Whether the pins of comments stand on the board. The list and its number stay. */
@@ -101,7 +111,7 @@ export const settings = {
   /** Whether objects without a neighbour snap to a grid, and how wide it is. */
   grid: choice({ level: 'expert', section: 'board' }, ['off', 'fine', 'medium', 'coarse'], 'off'),
   /** What turning the wheel does without a further key. */
-  wheel: choice({ level: 'simple', section: 'input' }, ['pan', 'zoom'], 'pan'),
+  wheel: choice({ level: 'expert', section: 'input' }, ['pan', 'zoom'], 'pan'),
   singleKeyShortcuts: toggle({ level: 'advanced', section: 'input' }, true),
   /** Board units an arrow key moves the selection by. */
   nudgeStep: amount({ level: 'expert', section: 'input' }, { min: 1, max: 20 }, 1),
@@ -141,6 +151,7 @@ export const settingSchemas = {
   toolsets: settings.toolsets.schema,
   handedness: settings.handedness.schema,
   toolbarHides: settings.toolbarHides.schema,
+  overviewTeams: settings.overviewTeams.schema,
   overviewLayout: settings.overviewLayout.schema,
   notePaper: settings.notePaper.schema,
   showOwnPointer: settings.showOwnPointer.schema,

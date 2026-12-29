@@ -17,8 +17,12 @@ const text = useText();
 </script>
 
 <template>
-  <slot><PersonFigure :id="person.id" :color="person.color" class="h-7" /></slot>
-  <span class="min-w-0 flex-1 break-words">{{ name }}</span>
+  <slot
+    ><PersonFigure :id="person.id" :color="person.color" :picture="person.picture" class="h-7"
+  /></slot>
+  <span class="min-w-0 flex-1 break-words"
+    ><bdi>{{ name }}</bdi></span
+  >
   <span v-if="count > 0" class="shrink-0 text-small text-ink-soft tabular-nums">
     {{ text('assign.count', { count }) }}
   </span>

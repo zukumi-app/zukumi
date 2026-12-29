@@ -53,6 +53,8 @@ if (needsServer) {
     const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
     const { board, host } = await prepare(mira, baseURL, 'Slides', aylin);
     const other = await openBoardPage(aylin, board);
+    // Whoever arrives after the start sees the slide at once, without a warning.
+    await expect(other.getByRole('button', { name: /2 people here/ })).toBeVisible();
 
     await start(host);
 

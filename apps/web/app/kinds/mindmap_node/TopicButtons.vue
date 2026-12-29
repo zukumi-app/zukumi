@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Engine } from '@zukumi/engine';
-import type { DocumentView, Id, ObjectOf, Operation, Rect } from '@zukumi/model';
+import type { DocumentView, Id, ObjectOf, Operation, Point, Rect } from '@zukumi/model';
 import type { Size } from '~/selection/bar-place';
 import PlusButton from '../PlusButton.vue';
 import { usePlusSize } from '../use-plus-size';
@@ -22,7 +22,8 @@ const size = usePlusSize();
 
 const buttons = computed(() => {
   const sides = growingSides(topic, view);
-  const room = { size: size.value, canvas, obstacles: [...obstacles, ...topics.value] };
+  const isFree = (at: Point, reach: number): boolean => engine.isFreeBeside(topic.id, at, reach);
+  const room = { size: size.value, canvas, obstacles: [...obstacles, ...topics.value], isFree };
   return sides.flatMap((side) => {
     const place = placeTopicButton(bounds, side, room);
     const label = text(sides.length === 1 ? 'mindmap.child' : `mindmap.childOn.${side}`);
@@ -53,7 +54,7 @@ function add(side: Side): void {
   <div
     v-for="{ side, label, x, y } in buttons"
     :key="side"
-    class="absolute"
+    class="pointer-events-none absolute"
     :style="{ left: `${x}px`, top: `${y}px` }"
   >
     <PlusButton :label="label" :size="size" @add="add(side)" />

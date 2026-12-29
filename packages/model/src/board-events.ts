@@ -26,6 +26,7 @@ export const boardHappeningSchema = z.discriminatedUnion('kind', [
   /** When the version was made that somebody has brought back. */
   z.object({ kind: z.literal('version_restored'), madeAt: z.iso.datetime() }),
   z.object({ kind: z.literal('round_started') }),
+  /** The question is empty while the frame it is about is hidden. */
   z.object({ kind: z.literal('vote_started'), question: z.string() }),
   z.object({ kind: z.literal('trashed') }),
   z.object({ kind: z.literal('taken_from_trash') }),

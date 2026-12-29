@@ -3,17 +3,24 @@ import { inBoardMenu, leaveFirstNote, openBoardPage, writeNotes } from '../board
 import { expectAccessible, overflow } from '../fixtures.ts';
 import { createBoard, openPage, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { phoneView } from '../support/narrow.ts';
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Templates' });
 const card = (page: Page, name: string) =>
   dialog(page).getByRole('listitem').getByRole('button', { name });
+const useButton = (page: Page) => dialog(page).getByRole('button', { name: 'Use template' });
 const objects = (page: Page) => page.locator('[data-area=canvas]').getByRole('group');
+
+async function useTemplate(page: Page, name: string): Promise<void> {
+  await card(page, name).first().click();
+  await useButton(page).click();
+}
 
 async function openFromSearch(page: Page): Promise<void> {
   await page.keyboard.press('ControlOrMeta+k');
   await page.getByRole('combobox', { name: 'Search for a command' }).fill('template');
   await page.keyboard.press('Enter');
-  await expect(card(page, 'Prepare a decision')).toBeVisible();
+  await expect(card(page, 'SWOT analysis')).toBeVisible();
 }
 
 if (needsServer) {
@@ -23,14 +30,14 @@ if (needsServer) {
     const mira = await signIn('mira');
     const page = await openPage(mira, '/');
     await page.getByRole('button', { name: 'Start from a template' }).click();
-    await expect(card(page, 'Prepare a decision')).toContainText('30 to 60 minutes');
-    await expect(card(page, 'Prepare a decision')).toContainText('2 to 10 people');
+    await expect(card(page, 'SWOT analysis')).toContainText('30 to 60 minutes');
+    await expect(card(page, 'SWOT analysis')).toContainText('2 to 12 people');
 
-    await card(page, 'Prepare a decision').click();
+    await useTemplate(page, 'SWOT analysis');
 
     await expect(page).toHaveURL(/\/boards\//);
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Prepare a decision');
-    await expect(page.getByRole('group', { name: /Situation/ }).first()).toBeAttached();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('SWOT analysis');
+    await expect(page.getByRole('group', { name: /Analysis/ }).first()).toBeAttached();
   });
 
   test('BRD-06 AK2: with a template on a used board should keep the notes and undo in one step', async ({
@@ -42,8 +49,8 @@ if (needsServer) {
     await writeNotes(page, 'Stays here');
     await page.keyboard.press('Escape');
     await openFromSearch(page);
-    await card(page, 'Prepare a decision').click();
-    await expect(page.getByText('Prepare a decision is on the board.')).toBeVisible();
+    await useTemplate(page, 'SWOT analysis');
+    await expect(page.getByText('“SWOT analysis” is now on the board.')).toBeVisible();
     await expect.poll(() => objects(page).count()).toBeGreaterThan(5);
 
     await page.keyboard.press('ControlOrMeta+z');
@@ -71,7 +78,7 @@ if (needsServer) {
     await dialog(page).getByRole('button', { name: 'Saved' }).click();
     await expect(card(page, 'Repair evening').first()).toContainText('Only you');
 
-    await card(page, 'Repair evening').first().click();
+    await useTemplate(page, 'Repair evening');
 
     await expect(page).toHaveURL(/\/boards\//);
     await expect(page.getByRole('group', { name: /Bring tools/ })).toBeAttached();
@@ -122,8 +129,8 @@ if (needsServer) {
     await writeNotes(page, 'Stays here');
     await page.keyboard.press('Escape');
     await openFromSearch(page);
-    await card(page, 'Prepare a decision').click();
-    await expect(page.getByText('Prepare a decision is on the board.')).toBeVisible();
+    await useTemplate(page, 'SWOT analysis');
+    await expect(page.getByText('“SWOT analysis” is now on the board.')).toBeVisible();
     await expect.poll(() => objects(page).count()).toBeGreaterThan(5);
 
     await page.keyboard.press('ControlOrMeta+z');
@@ -141,10 +148,33 @@ if (needsServer) {
     await openFromSearch(page);
 
     await dialog(page).getByRole('button', { name: 'Planning', exact: true }).click();
-    await dialog(page).getByRole('searchbox').fill('quarter');
+    await dialog(page).getByRole('searchbox').fill('taskboard');
 
     await expect(dialog(page).getByRole('listitem')).toHaveCount(1);
-    await expect(card(page, 'Quarterly plan')).toBeVisible();
+    await expect(card(page, 'Kanban for tasks')).toBeVisible();
+  });
+
+  test('BRD-06 AK1: with a template chosen should show all of it before it is used, and lead back to the same place', async ({
+    signIn,
+  }) => {
+    const page = await openPage(await signIn('mira'), '/');
+    const { promise: isWanted, resolve: letCome } = Promise.withResolvers<undefined>();
+    await page.route('**/api/template-offers/*', async (route) => {
+      await isWanted;
+      await route.continue();
+    });
+    await page.getByRole('button', { name: 'Start from a template' }).click();
+    await card(page, 'SWOT analysis').click();
+    await expect(dialog(page).getByRole('heading', { name: 'SWOT analysis' })).toBeFocused();
+    const picture = dialog(page).getByRole('region', { name: 'SWOT analysis' }).locator('svg');
+    const small = await picture.getAttribute('viewBox');
+    letCome(undefined);
+    await expect(picture).not.toHaveAttribute('viewBox', small ?? '');
+
+    await dialog(page).getByRole('button', { name: 'Back to all templates' }).click();
+
+    await expect(card(page, 'SWOT analysis')).toBeFocused();
+    await expect(useButton(page)).toHaveCount(0);
   });
 
   test('ZFL-02 AK4: with a template opened on a phone should begin at its first frame in a readable size', async ({
@@ -155,10 +185,10 @@ if (needsServer) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: 'Start from a template' }).click();
 
-    await card(page, 'Prepare a decision').click();
+    await useTemplate(page, 'SWOT analysis');
 
-    await expect(page.getByRole('group', { name: /Situation/ }).first()).toBeInViewport();
-    const zoom = page.getByRole('button', { name: /^Zoom/ });
+    await expect(page.getByRole('group', { name: /Analysis/ }).first()).toBeInViewport();
+    const zoom = phoneView(page);
     await expect
       .poll(async () => Number(/\d+/.exec((await zoom.getAttribute('aria-label')) ?? '')?.[0]))
       .toBeGreaterThanOrEqual(25);
@@ -176,9 +206,9 @@ if (needsServer) {
     await expect(page.getByRole('button', { name: 'Insert a list' })).toBeInViewport({ ratio: 1 });
     await offer.click();
 
-    await card(page, 'Prepare a decision').click();
+    await useTemplate(page, 'SWOT analysis');
 
-    await expect(page.getByText('Prepare a decision is on the board.')).toBeVisible();
+    await expect(page.getByText('“SWOT analysis” is now on the board.')).toBeVisible();
     await expect(offer).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Insert a list' })).toHaveCount(0);
   });
@@ -194,9 +224,9 @@ if (needsServer) {
     });
     await page.getByRole('button', { name: 'Start from a template' }).click();
 
-    await card(page, 'Prepare a decision').click();
+    await useTemplate(page, 'SWOT analysis');
 
-    await expect(dialog(page).getByText('Preparing “Prepare a decision” …')).toBeVisible();
+    await expect(dialog(page).getByText('Preparing “SWOT analysis” …')).toBeVisible();
     letCome(undefined);
     await expect(page).toHaveURL(/\/boards\//);
   });
@@ -207,7 +237,7 @@ if (needsServer) {
     const page = await openPage(await signIn('mira'), '/');
     await page.route('**/api/own-templates*', (route) => route.abort());
     await page.getByRole('button', { name: 'Start from a template' }).click();
-    await expect(card(page, 'Prepare a decision')).toBeEnabled();
+    await expect(card(page, 'SWOT analysis')).toBeEnabled();
     await expect(dialog(page).getByRole('alert')).toBeVisible();
     await dialog(page).getByRole('button', { name: 'Saved' }).click();
     await expect(dialog(page).getByText('Nobody has saved a template')).toHaveCount(0);
@@ -229,7 +259,7 @@ if (needsServer) {
 
     await page.getByRole('button', { name: 'Template', exact: true }).click();
 
-    await expect(card(page, 'Prepare a decision')).toBeVisible();
+    await expect(card(page, 'SWOT analysis')).toBeVisible();
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -243,7 +273,11 @@ if (needsServer) {
 
       await page.getByRole('button', { name: 'Start from a template' }).click();
 
-      await expect(card(page, 'Quarterly plan')).toBeVisible();
+      await expect(card(page, 'Kanban for tasks')).toBeVisible();
+      await expectAccessible(page);
+      expect(await overflow(page)).toBe(0);
+      await card(page, 'Kanban for tasks').click();
+      await expect(useButton(page)).toBeInViewport({ ratio: 1 });
       await expectAccessible(page);
       expect(await overflow(page)).toBe(0);
     });

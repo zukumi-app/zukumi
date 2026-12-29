@@ -12,6 +12,10 @@ export interface SharingTables {
     created_by: Id;
     created_at: Date;
     expires_at: Date;
+    /** From then on the link only allows viewing. */
+    view_only_from: ColumnType<Date | null, Date | null | undefined, Date | null>;
+    /** Then the link lapses. `null` as soon as somebody has used it. */
+    unused_until: ColumnType<Date | null, Date | null | undefined, Date | null>;
     /** Ends the access of everybody who came through the link. */
     revoked_at: ColumnType<Date | null, never, Date>;
     /** The link admits nobody new. */

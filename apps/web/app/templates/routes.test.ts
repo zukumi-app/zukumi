@@ -28,7 +28,15 @@ it('BRD-06 AK1: with the page in German should ask for the templates in German',
 
   await expect(routes.loadTemplates('de')).resolves.toEqual([]);
 
-  expect(fetched.mock.lastCall?.[0]).toBe('/api/templates?language=de');
+  expect(fetched.mock.lastCall?.[0]).toBe('/api/template-offers?language=de');
+});
+
+it('BRD-06 AK1: with a template looked at should ask for its content alone', async () => {
+  const fetched = answer(Response.json({ objects: [] }));
+
+  await expect(routes.loadTemplateObjects(templateOf(), 'de')).resolves.toEqual([]);
+
+  expect(fetched.mock.lastCall?.[0]).toBe('/api/template-offers/swot?language=de');
 });
 
 it('BRD-06 AK3: with more templates than fit on one page should bring all of them', async () => {
@@ -68,7 +76,7 @@ it('BRD-06 AK3: with a template deleted should name exactly this one', async () 
 });
 
 it.each([
-  ['built in', templateOf({ key: 'ideas' }), 'templates/ideas'],
+  ['built in', templateOf(), 'templates/swot'],
   ['saved from a board', own('Plans'), `own-templates/${id}`],
 ])('BRD-06 AK2: with a template %s should put it on the board', async (_case, template, path) => {
   const fetched = answer(Response.json(inserted));

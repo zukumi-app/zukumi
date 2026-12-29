@@ -109,7 +109,10 @@ it('WRK-04 AK2: with an own hidden note in the frame should move and create as i
 });
 
 it('BAR-02 AK1: with a text, which is as high as its words, moved into a frame should be held by it', () => {
-  const [frame, text] = [frameOf(), boardObject('text', { x: 0, y: 0 }, { id: 'text' })];
+  const [frame, text] = [
+    frameOf(),
+    boardObject('text', { x: 0, y: 0, width: 200 }, { id: 'text' }),
+  ];
   const area = { x: 0, y: 0, width: 200, height: 60 };
   const places = { ...placesOn(viewOf(frame, text)), boundsOf: () => area };
 

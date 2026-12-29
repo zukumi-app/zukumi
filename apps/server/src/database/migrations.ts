@@ -49,6 +49,17 @@ import { objectsFromTemplates } from './migrations/0098_objects_from_templates.t
 import { teamLooks } from './migrations/0099_team_looks.ts';
 import { sealedSettings } from './migrations/0100_sealed_settings.ts';
 import { leftTraces } from './migrations/0101_left_traces.ts';
+import { providerSignIn } from './migrations/0110_provider_sign_in.ts';
+import { linkTerms } from './migrations/0111_link_terms.ts';
+import { providerGrants } from './migrations/0112_provider_grants.ts';
+import { longerLinks } from './migrations/0113_longer_links.ts';
+import { groupsDecide } from './migrations/0114_groups_decide.ts';
+import { keepWhatIsKnown } from './migrations/0115_keep_what_is_known.ts';
+import { recovery } from './migrations/0120_recovery.ts';
+import { accountPictures } from './migrations/0130_account_pictures.ts';
+import { formerLanguage } from './migrations/0131_former_language.ts';
+import { withdrawnNotes } from './migrations/0132_withdrawn_notes.ts';
+import { givenRights } from './migrations/0133_given_rights.ts';
 
 export type Migrations = Readonly<Record<string, Migration>>;
 
@@ -104,4 +115,15 @@ export const migrations: Migrations = {
   '0099_team_looks': teamLooks,
   '0100_sealed_settings': sealedSettings,
   '0101_left_traces': leftTraces,
+  '0110_provider_sign_in': providerSignIn,
+  '0111_link_terms': linkTerms,
+  '0112_provider_grants': providerGrants,
+  '0113_longer_links': longerLinks,
+  '0114_groups_decide': groupsDecide,
+  '0115_keep_what_is_known': keepWhatIsKnown,
+  '0120_recovery': recovery,
+  '0130_account_pictures': accountPictures,
+  '0131_former_language': formerLanguage,
+  '0132_withdrawn_notes': withdrawnNotes,
+  '0133_given_rights': givenRights,
 };

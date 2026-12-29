@@ -255,7 +255,7 @@ it('B8: with the same request on two instances at once should have the files of 
     .executeTakeFirstOrThrow();
   const session: Session = {
     ...{ hash: Buffer.alloc(32), secret: Buffer.alloc(32), organization, board: null },
-    ...{ role: 'member', expiresAt: new Date(Date.now() + 60_000) },
+    ...{ role: 'member', expiresAt: new Date(Date.now() + 60_000), awaitsLanguage: false },
     person: { id: accountOf('aylin'), name: 'Aylin Torun', color: 'ocean', label: null },
   };
   const key = randomUUID();

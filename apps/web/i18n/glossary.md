@@ -6,7 +6,7 @@ One thing has one name, in the interface and in the code. A test compares the te
 | --------------------------------------------------------------- | ------------------------------------------- | ----------------------------------------- |
 | Ablauf                                                          | agenda                                      | `agenda`                                  |
 | Abstimmung                                                      | vote                                        | `vote`                                    |
-| Auftrag                                                         | brief                                       | `brief`                                   |
+| Aufgabe                                                         | instructions                                | `brief`                                   |
 | Befehlspalette                                                  | command palette                             | `command_palette`                         |
 | Bearbeiten, Kommentieren, Ansehen, Voller Zugriff, Kein Zugriff | edit, comment, view, full access, no access | `edit`, `comment`, `view`, `full`, `none` |
 | Verdeckte Notiz                                                 | hidden note                                 | `hidden_sheet`                            |

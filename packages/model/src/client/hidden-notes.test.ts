@@ -425,3 +425,80 @@ it('WRK-04 AK7: with the person writing on after another tab was faster should h
     notes.takeLost().map(({ texts }) => plainText(texts['text']?.content ?? richText(''))),
   ).toEqual(['theirs']);
 });
+
+/** Written without a connection, while another device has saved more versions. */
+function overtaken(...changes: Parameters<HiddenNotes['apply']>[1]): HiddenNotes {
+  const notes = createHiddenNotes();
+  notes.receiveSaved(round, [savedNote({ version: 4 })], surroundings);
+  notes.apply(round, changes, [ownText('written offline')]);
+  return notes;
+}
+
+it('WRK-04 AK7: with a higher version saved while the own one waits should show that one and hand out the own', () => {
+  const notes = overtaken(typing);
+
+  notes.receiveSaved(round, [{ ...theirs, version: 6 }], surroundings);
+
+  expect(textIn(notes)).toBe('theirs');
+  expect(notes.waiting()).toEqual([]);
+  expect(
+    notes.takeLost().map(({ texts }) => plainText(texts['text']?.content ?? richText(''))),
+  ).toEqual(['written offline']);
+});
+
+it('WRK-04 AK7: with a higher version that goes on from the waiting one should hand out nothing', () => {
+  const notes = overtaken(typing);
+  const more = savedNote({ version: 6, content: richText('written offline and online') });
+
+  notes.receiveSaved(round, [more], surroundings);
+
+  expect(notes.takeLost()).toEqual([]);
+});
+
+it('WRK-04 AK7: with a higher version saved while the own deletion waits should show that one', () => {
+  const notes = overtaken({ op: 'delete', object: note });
+
+  notes.receiveSaved(round, [{ ...theirs, version: 6 }], surroundings);
+
+  expect(textIn(notes)).toBe('theirs');
+  expect(notes.takeLost()).toEqual([]);
+});
+
+it.each([
+  ['the list before the answer', false],
+  ['the answer before the list', true],
+])(
+  'WRK-04 AK7: with a note only moved while its text was replaced elsewhere should not hand out the old text, with %s',
+  (_case, isAnswered) => {
+    const notes = createHiddenNotes();
+    notes.receiveSaved(round, [savedNote({ version: 4 })], surroundings);
+    notes.apply(round, [move], []);
+    if (isAnswered) notes.receiveResults([answer({ version: 5, status: 'outdated' })]);
+
+    notes.receiveSaved(round, [{ ...theirs, version: 6 }], surroundings);
+
+    expect(textIn(notes)).toBe('theirs');
+    expect(notes.takeLost()).toEqual([]);
+  },
+);
+
+it('WRK-04 AK7: with a note moved after its text was changed should still hand out that text', () => {
+  const notes = overtaken(typing);
+  notes.apply(round, [move], []);
+
+  notes.receiveSaved(round, [{ ...theirs, version: 7 }], surroundings);
+
+  expect(notes.takeLost()).toHaveLength(1);
+});
+
+it('WRK-04 AK7: with a note moved after a reload should hand out its text, because it may be new', () => {
+  const [waiting] = overtaken(typing).waiting();
+  if (waiting === undefined) throw new Error('Nothing waits');
+  const notes = createHiddenNotes();
+  notes.receiveWaiting([waiting], surroundings);
+  notes.apply(round, [move], []);
+
+  notes.receiveSaved(round, [{ ...theirs, version: 7 }], surroundings);
+
+  expect(notes.takeLost()).toHaveLength(1);
+});

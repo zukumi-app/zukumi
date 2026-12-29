@@ -44,12 +44,12 @@ it('BRD-05 AK1: with a board restored should take it off the list', async () => 
   expect(boardsOf(trash)).toEqual([second]);
 });
 
-it('BRD-05 AK3: with a board deleted for good should send its name and show the progress', async () => {
+it('BRD-05 AK3: with a board deleted for good should send what was confirmed and show the progress', async () => {
   const trash = await loaded();
 
   await trash.erase(first);
 
-  expect(routes.eraseBoard).toHaveBeenCalledExactlyOnceWith(first.id, first.name);
+  expect(routes.eraseBoard).toHaveBeenCalledExactlyOnceWith(first);
   expect(boardsOf(trash)).toEqual([{ ...first, isErasing: true }, second]);
 });
 
@@ -62,3 +62,18 @@ it('BRD-05 AK3: with a refused deletion should leave the board as it was', async
   await expect(erase).rejects.toThrow('forbidden');
   expect(boardsOf(trash)).toEqual([first, second]);
 });
+
+it.each(['version_mismatch', 'not_found'] as const)(
+  'BRD-05 AK3: with a deletion refused with "%s" should show what is in the trash now',
+  async (code) => {
+    vi.mocked(routes.eraseBoard).mockRejectedValue(new ApiError(code));
+    const trash = await loaded();
+    const again = { ...first, trashedAt: '2026-12-21T10:00:00.000Z' };
+    vi.mocked(routes.loadTrash).mockResolvedValue([again, second]);
+
+    const erase = trash.erase(first);
+
+    await expect(erase).rejects.toThrow(code);
+    expect(boardsOf(trash)).toEqual([again, second]);
+  },
+);

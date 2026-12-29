@@ -12,15 +12,21 @@ export {
   belongingsSchema,
   boardUsageSchema,
   fillLevel,
+  isProvidedChange,
   handoverSchema,
   deletionOrderSchema,
   orderedDeletionSchema,
   accountsOutsideSchema,
   domainsCheckSchema,
+  currentOrganizationSchema,
+  linkDaysSchema,
+  organizationChangeSchema,
   organizationPatchSchema,
   organizationSchema,
   organizationSettingsSchema,
   organizationUsageSchema,
+  actionOf,
+  loggedActionSchema,
   recordedActionSchema,
   roleChangeSchema,
   settingNames,
@@ -48,7 +54,6 @@ export {
   type SettingName,
   type Usage,
 } from './administration.ts';
-export { accountDeletion } from './account-deletion.ts';
 export {
   boardEventPageSchema,
   boardEventSchema,
@@ -64,6 +69,7 @@ export {
   boardPeopleSchema,
   peopleOnBoardSchema,
   objectInfoSchema,
+  fullSize,
   zoomLimits,
   closedBoardSchema,
   demoPersonsSchema,
@@ -72,6 +78,7 @@ export {
   personPageSchema,
   personRefSchema,
   signedInSchema,
+  signInProblemSchema,
   type AuthorDisplay,
   type BoardDates,
   type BoardDetails,
@@ -89,6 +96,7 @@ export {
   type Page,
   type PersonRef,
   type SignedIn,
+  type SignInProblem,
 } from './http.ts';
 export {
   boardCopySchema,
@@ -163,7 +171,11 @@ export {
   invitationSchema,
   joinedSchema,
   linkRightSchema,
-  longestShareLinkMs,
+  longestLinkDays,
+  longestLinkDaysInOldTabs,
+  longestUnusedHours,
+  usualLinkDays,
+  usualUnusedHours,
   shareLinkCreateSchema,
   type BoardSharing,
   type CreatedLink,
@@ -174,6 +186,7 @@ export {
   type LinkRight,
   type ShareLink,
   type ShareLinkCreate,
+  type ShareLinkWish,
 } from './sharing.ts';
 export {
   commentLength,
@@ -210,15 +223,13 @@ export {
   insertedTemplateSchema,
   outerArea,
   placeBeside,
-  templateKeys,
   templateKeySchema,
   templateListSchema,
   withoutProtection,
   type InsertedTemplate,
-  type Template,
-  type TemplateKey,
-  type TemplateList,
 } from './template.ts';
+export { templateGroups, templateOffersSchema, templatePreviewSchema } from './template-offer.ts';
+export type { TemplateGroup, TemplateOffer } from './template-offer.ts';
 export {
   ownTemplatePageSchema,
   ownTemplateSchema,
@@ -228,14 +239,7 @@ export {
   type TemplateAudience,
   type TemplateSave,
 } from './own-template.ts';
-export {
-  countdownMs,
-  longestRoundMs,
-  phaseOf,
-  type Phase,
-  type RoundTimes,
-  type TimeBox,
-} from './time-box.ts';
+export { countdownMs, longestRoundMs, phaseOf, type Phase, type TimeBox } from './time-box.ts';
 export { changeTime, endingIn, restOf, type TimeChange } from './time-changes.ts';
 export {
   boardEraseSchema,
@@ -382,8 +386,8 @@ export {
 } from './search-results.ts';
 export {
   hiddenNoteDraftSchema,
-  incognitoAfterRevealMs,
   lateNoteSchema,
+  readingMs,
   roundPreviewSchema,
   roundSettingsSchema,
   type HiddenNote,

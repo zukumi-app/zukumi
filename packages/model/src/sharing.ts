@@ -3,9 +3,17 @@ import { idSchema, languageSchema, lineSchema } from './base.ts';
 import { personRefSchema } from './http.ts';
 import { rightSchema } from './rights.ts';
 
-/** There is no link without an end. */
-export const longestShareLinkMs = 90 * 24 * 60 * 60 * 1000;
+/** There is no link without an end. The administration can lower this. */
+export const longestLinkDays = 365;
+/** How long a link is valid, unless its creator decides otherwise. */
+export const usualLinkDays = 90;
+/** Tabs of 0.1 refuse answers with a longer validity, so they are told this one at most. */
+export const longestLinkDaysInOldTabs = 90;
 export const guestNameCharacters = 60;
+/** How long a link waits for the first person, unless its creator decides otherwise. */
+export const usualUnusedHours = 72;
+/** A link need never lapse before its end. */
+export const longestUnusedHours = longestLinkDays * 24;
 
 export const linkRightSchema = rightSchema.extract(['view', 'comment', 'edit']);
 export type LinkRight = z.infer<typeof linkRightSchema>;
@@ -14,8 +22,16 @@ export type LinkRight = z.infer<typeof linkRightSchema>;
 
 export const shareLinkSchema = z.object({
   id: idSchema,
+  /** What it gives now, within the limit of the organization. */
   right: linkRightSchema,
+  /** What was chosen for it, also if it gives less now. Older instances leave it out. */
+  chosenRight: linkRightSchema.exactOptional(),
+  /** The end of all access. */
   expiresAt: z.iso.datetime(),
+  /** From then on the link only allows viewing. `null`: it gives the same right until it ends. */
+  viewOnlyFrom: z.iso.datetime().nullable().default(null),
+  /** Then it lapses, unless somebody uses it before. `null` as soon as that has happened. */
+  unusedUntil: z.iso.datetime().nullable().default(null),
   createdBy: personRefSchema,
   /** People who have come through the link, also those who have left. */
   usedBy: z.int().min(0),
@@ -27,18 +43,38 @@ export type ShareLink = z.infer<typeof shareLinkSchema>;
 export const boardSharingSchema = z.object({
   links: z.array(shareLinkSchema),
   /** Everybody who may do more through a link than through an entry. */
-  people: z.array(z.object({ person: personRefSchema, right: linkRightSchema, link: idSchema })),
+  people: z.array(
+    z.object({
+      person: personRefSchema,
+      right: linkRightSchema,
+      link: idSchema,
+      /** What remains once this link is revoked. Older instances leave it out. */
+      withoutLink: rightSchema.default('none'),
+    }),
+  ),
   /** Highest right and longest validity of new links, as the organization wants it. */
-  limits: z.object({ right: linkRightSchema, days: z.int().min(1).max(90) }),
+  limits: z.object({
+    right: linkRightSchema,
+    days: z.int().min(1).max(longestLinkDaysInOldTabs),
+    /** The validity as it is, also if old tabs would refuse it. Older instances leave it out. */
+    longestDays: z.int().min(1).max(longestLinkDays).exactOptional(),
+  }),
 });
 export type BoardSharing = z.infer<typeof boardSharingSchema>;
 
-/** The server refuses an end that has passed or is too far ahead. */
+/** For new links and for changing one. The server refuses an end that has passed or is too far ahead. */
 export const shareLinkCreateSchema = z.strictObject({
   right: linkRightSchema,
+  /** How long the link gives this right. */
   expiresAt: z.iso.datetime(),
+  /** `view`: whoever has come through the link can still view the board after that. */
+  afterwards: z.enum(['none', 'view']).default('none'),
+  /** Counts from now. Without it, a new link gets the usual time and an existing one keeps its own. */
+  unusedHours: z.int().min(1).max(longestUnusedHours).exactOptional(),
 });
 export type ShareLinkCreate = z.infer<typeof shareLinkCreateSchema>;
+/** The same as somebody asks for it. */
+export type ShareLinkWish = z.input<typeof shareLinkCreateSchema>;
 
 /** The only answer that contains the secret. */
 export const createdLinkSchema = z.object({ link: shareLinkSchema, token: z.string().min(1) });

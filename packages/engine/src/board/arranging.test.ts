@@ -7,7 +7,7 @@ import { range } from '../range.ts';
 
 const template = {
   kind: 'frame',
-  props: { width: 960, height: 540, fill: 'none', position: 'V00000' },
+  props: { width: 960, height: 540, density: 'regular', fill: 'none', position: 'V00000' },
 } as const;
 
 function box(id: Id, x: number, y: number, props: Partial<ShapeProps> = {}): BoardObject {

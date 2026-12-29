@@ -1,10 +1,5 @@
-import {
-  directionOf,
-  graphemes,
-  hasPicture,
-  hasRightToLeft,
-  type TextDirection,
-} from './characters.ts';
+import { directionOf, graphemes, hasPicture, hasRightToLeft } from './characters.ts';
+import type { TextDirection } from '@zukumi/model';
 import type { TextMeasure } from './measure.ts';
 import type { StyledParagraph, StyledRun } from './styled.ts';
 import type { SplitWord, WordBreak } from './word-breaks.ts';
@@ -51,13 +46,14 @@ const WORD_END = new RegExp(
 const ADDRESS = /:\/\/|@|^www\./;
 const LETTERS = /[\p{L}\p{M}]+/gu;
 
-export function prepareParagraph({ text, runs }: StyledParagraph): Paragraph {
+export function prepareParagraph({ text, runs, direction: chosen }: StyledParagraph): Paragraph {
+  const direction = chosen ?? directionOf(text);
   // Mixed directions reorder what is visible, so pictures are no parts of such a paragraph.
-  const pictures = hasRightToLeft(text) ? [] : picturesIn(text);
+  const pictures = direction === 'rtl' || hasRightToLeft(text) ? [] : picturesIn(text);
   return {
     text,
     parts: divided(runs, pictures),
-    direction: directionOf(text),
+    direction,
     words: wordsOf(text),
   };
 }

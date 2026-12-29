@@ -26,7 +26,7 @@ import { refuseDuringRound } from '../rounds/round-store.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { Moderation } from '../workshop/moderation.ts';
 import { changeWorkshop, countWorkshopChange, withoutTimer } from '../workshop/workshop-store.ts';
-import { isFrameHidden } from '../withheld/withheld-store.ts';
+import { hiddenIds, isFrameHidden } from '../withheld/withheld-store.ts';
 import type { VoteTables } from './tables.ts';
 import { needsOf } from '../needs.ts';
 
@@ -34,6 +34,9 @@ export type StoredVote = Selectable<VoteTables['vote']>;
 
 /** Choices name people, so a vote without an end does not stay open any longer. */
 const longestWithoutEndMs = 24 * 60 * 60 * 1000;
+
+/** Nobody knows when it was paused. By then every other vote is over, however late it was paused. */
+const longestPausedMs = limits.longestVoteMs + longestWithoutEndMs;
 
 /** Each of them needs a connection to the database for a moment. */
 const overdueAtOnce = 5;
@@ -98,18 +101,22 @@ export class Votes {
       .orderBy('id')
       .limit(limits.itemsPerPage + 1)
       .execute();
-    const infos = await this.describe(board, rows);
-    const { next } = toPage(
+    const { items, next } = toPage(
       rows,
       limits.itemsPerPage,
-      ({ id }) => id,
+      (vote) => vote,
       ({ started_at: startedAt, id }) => ({ startedAt, id }),
     );
-    return { items: infos.slice(0, limits.itemsPerPage), next };
+    return { items: await this.describe(board, items), next };
   }
 
-  /** What everybody may know. Objects may be gone by now, and nobody learns that they had votes. */
+  /** What everybody may know. The question can tell what a hidden frame is about. */
   async describe(board: Id, votes: readonly StoredVote[]): Promise<VoteInfo[]> {
+    return this.infosOf(board, await withoutHiddenFrames(this.database, board, votes));
+  }
+
+  /** Objects may be gone by now, and nobody learns that they had votes. */
+  private async infosOf(board: Id, votes: readonly StoredVote[]): Promise<VoteInfo[]> {
     const ranked = votes.flatMap(({ result }) => result?.ranking.map(({ object }) => object) ?? []);
     const present =
       ranked.length === 0 ? new Set<Id>() : await this.documents.existing(board, ranked);
@@ -166,7 +173,12 @@ export class Votes {
           builder('ends_at', '<=', now),
           builder.and([
             builder('ends_at', 'is', null),
+            builder('remaining_ms', 'is', null),
             builder('started_at', '<=', new Date(now.getTime() - longestWithoutEndMs)),
+          ]),
+          builder.and([
+            builder('ends_at', 'is', null),
+            builder('started_at', '<=', new Date(now.getTime() - longestPausedMs)),
           ]),
         ]),
       )
@@ -181,7 +193,8 @@ export class Votes {
       .selectAll()
       .where('id', '=', id)
       .executeTakeFirstOrThrow();
-    const [info] = await this.describe(board, [vote]);
+    // Whoever has just started or ended it knows the question.
+    const [info] = await this.infosOf(board, [vote]);
     if (info === undefined) throw new Error('Every vote has a description');
     return info;
   }
@@ -274,7 +287,8 @@ export async function latestVoteOf(database: Database, board: Id): Promise<Store
 export function isOver(vote: StoredVote, now: Date): boolean {
   if (vote.closed_at !== null) return true;
   if (vote.ends_at !== null) return restOf(timeOf(vote), now.getTime()) === 0;
-  return now.getTime() - vote.started_at.getTime() >= longestWithoutEndMs;
+  const longest = vote.remaining_ms === null ? longestWithoutEndMs : longestPausedMs;
+  return now.getTime() - vote.started_at.getTime() >= longest;
 }
 
 /** Turns the choices into sums and forgets who has made them. */
@@ -332,6 +346,18 @@ async function resultOf(
     .select(sql<number>`count(distinct person_id)::integer`.as('voters'))
     .executeTakeFirstOrThrow();
   return { ranking, voters };
+}
+
+/** An open vote stays, because otherwise nobody could end it. */
+export async function withoutHiddenFrames<Vote extends Pick<StoredVote, 'frame_id' | 'closed_at'>>(
+  database: Database,
+  board: Id,
+  votes: readonly Vote[],
+): Promise<readonly Vote[]> {
+  const isAsked = (vote: Vote): boolean => vote.closed_at !== null && vote.frame_id !== null;
+  if (!votes.some(isAsked)) return votes;
+  const hidden = await hiddenIds(database, board);
+  return votes.filter((vote) => !isAsked(vote) || !hidden.has(vote.frame_id ?? ''));
 }
 
 function infoOf(vote: StoredVote, objects: ReadonlySet<Id>): VoteInfo {

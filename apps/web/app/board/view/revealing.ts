@@ -1,39 +1,48 @@
-import type { Id } from '@zukumi/model';
+import type { Engine } from '@zukumi/engine';
+import type { DocumentView, Id } from '@zukumi/model';
+import { readingMs } from '@zukumi/model/service';
 import { showNotice } from '~/notice/notices';
-import { isInPlainView, rectOnCanvas } from '~/rounds/visible-rect';
 import type { BoardCore } from './core';
+import { isPlainlySeen, type Seen } from './notes-ahead';
+import type { Now } from './types';
 
-/** Shows what a round has brought. */
-export function roundRevealing(core: BoardCore): (changed: ReadonlySet<Id>) => void {
-  const { props } = core;
+interface Surroundings extends Seen {
+  readonly desk: {
+    readonly engine: Pick<Engine, 'bounds' | 'select'> & {
+      readonly camera: Pick<Engine['camera'], 'include'>;
+    };
+    readonly session: { readonly view: Pick<DocumentView, 'get'> } | null;
+  } | null;
+  readonly acting: Pick<BoardCore['acting'], 'isActing'>;
+  readonly tellers: Pick<BoardCore['tellers'], 'text'>;
+  readonly elements: Seen['elements'] & { readonly host: Now<unknown> };
+}
 
-  function isInView(object: Id): boolean {
-    const [rect, view] = [core.desk?.engine.bounds(object), core.state.engineState.value?.view];
-    if (rect === undefined || rect === null || view === undefined) return false;
-    return isInPlainView(
-      rectOnCanvas(rect, view, core.elements.canvasSize.value),
-      core.elements.canvasSize.value,
-      core.elements.obstacles.value,
-    );
+/** Leaves the board to the texts a round has brought, and then shows the way to those not in view. */
+export function roundRevealing(core: Surroundings): (changed: ReadonlySet<Id>) => void {
+  function notesAmong(ids: Iterable<Id>): readonly Id[] {
+    return [...ids].filter((id) => core.desk?.session?.view.get(id)?.kind === 'note');
   }
 
-  /** Whoever moderates sees at once what everybody has written, unless that would interrupt them. */
-  function showRevealed(changed: ReadonlySet<Id>): void {
-    const notes = [...changed].filter((id) => core.desk?.session?.view.get(id)?.kind === 'note');
+  function offerWay(revealed: readonly Id[]): void {
+    // Somebody may have left the board or deleted notes meanwhile.
+    if (core.elements.host.value === null) return;
+    const notes = notesAmong(revealed);
+    if (notes.every((id) => isPlainlySeen(core, core.desk?.engine.bounds(id)))) return;
+    showNotice({
+      text: core.tellers.text('rounds.shown', { count: notes.length }),
+      action: {
+        label: core.tellers.text('rounds.show'),
+        run: () => core.desk?.engine.camera.include(notes),
+      },
+    });
+  }
+
+  return (changed) => {
+    const notes = notesAmong(changed);
     if (notes.length === 0) return;
-    const show = (): void => {
-      if (!notes.every(isInView)) core.desk?.engine.camera.include(notes);
-    };
     // What belongs to a selection would cover some of the notes.
     if (!core.acting.isActing()) core.desk?.engine.select([]);
-    if (props.isModerating && !core.acting.isActing()) show();
-    else {
-      showNotice({
-        text: core.tellers.text('rounds.shown', { count: notes.length }),
-        action: { label: core.tellers.text('rounds.show'), run: show },
-      });
-    }
-  }
-
-  return showRevealed;
+    setTimeout(offerWay, readingMs, notes);
+  };
 }

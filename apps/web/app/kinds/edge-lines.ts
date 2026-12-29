@@ -29,13 +29,14 @@ export function linesOn(object: Lined, engine: Pick<Engine, 'tableGrid'>): Table
 
 /** Every line ends in the middle of the gap behind its column. */
 export function kanbanLines({ props }: ObjectOf<'kanban'>): TableGrid {
-  let start = kanbanColumn.gap / 2;
+  const { gap } = kanbanColumn[props.density];
+  let start = gap / 2;
   const columns = kanbanColumnsOf(props).map(({ id, value: { width } }) => {
-    const track = { id, start, size: width + kanbanColumn.gap };
+    const track = { id, start, size: width + gap };
     start += track.size;
     return track;
   });
-  const width = start + kanbanColumn.gap / 2;
+  const width = start + gap / 2;
   return { rows: [], columns, width, height: props.height };
 }
 

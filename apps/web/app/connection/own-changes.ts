@@ -8,6 +8,7 @@ import {
 } from '@zukumi/model';
 import type { HiddenWriting } from '../rounds/hidden-writing';
 import type { LiveConnection } from './live-connection';
+import type { OwnPresence } from './own-presence';
 import type { OwnSteps } from './own-steps';
 import type { QueueChange } from './queue-storage';
 import type { SafeKeeping } from './safe-keeping';
@@ -21,6 +22,7 @@ export interface OwnChangesPorts extends Pick<SessionPorts, 'clock' | 'newId'> {
   readonly steps: OwnSteps;
   readonly keeping: SafeKeeping;
   readonly status: SessionStatus;
+  readonly presence: Pick<OwnPresence, 'forget'>;
   readonly events: SessionEvents;
   /** Null before anything can arrive. */
   hidden: () => HiddenWriting | null;
@@ -31,6 +33,7 @@ export class OwnChanges {
   readonly #ports: OwnChangesPorts;
   readonly #reveals = new Set<ReturnType<typeof setTimeout>>();
   #revealed: ReadonlySet<Id> = new Set();
+  #unnamedBy: Id | null = null;
 
   constructor(ports: OwnChangesPorts) {
     this.#ports = ports;
@@ -41,10 +44,24 @@ export class OwnChanges {
     return this.#revealed;
   }
 
+  /** Tells the server which round keeps the name from what is made now, however late it arrives. */
+  setUnnamedBy(round: Id | null): void {
+    this.#unnamedBy = round;
+  }
+
   /** Whether the server has not confirmed yet that the object exists. */
   isUnsaved(object: Id): boolean {
     return this.#ports.client.pending.some(({ transaction }) =>
       transaction.operations.some((each) => each.op === 'create' && each.object === object),
+    );
+  }
+
+  /** Whether the others do not have the object yet and it is to reach them without a name. */
+  isUnnamed(object: Id): boolean {
+    return this.#ports.client.pending.some(
+      ({ transaction: { unnamedBy, operations } }) =>
+        unnamedBy !== undefined &&
+        operations.some((each) => each.op === 'create' && each.object === object),
     );
   }
 
@@ -64,7 +81,11 @@ export class OwnChanges {
       // An earlier part may have deleted what only that one depends on.
       const own = needed.filter((id) => part.some(({ object }) => object === id));
       return this.#ports.client.submit(
-        { id: this.#ports.newId(), operations: part, ...(own.length > 0 && { onlyIf: own }) },
+        {
+          ...{ id: this.#ports.newId(), operations: part },
+          ...(own.length > 0 && { onlyIf: own }),
+          ...(this.#unnamedBy !== null && { unnamedBy: this.#unnamedBy }),
+        },
         textsIn(part, texts),
         this.#ports.connection.state.type === 'live',
       );
@@ -96,6 +117,7 @@ export class OwnChanges {
   ): void {
     if (held !== null) this.#revealAt(held.until);
     for (const each of settled) this.#ports.steps.settle(each);
+    this.#forgetUnnamed(settled);
     const remove = settled
       .map(({ transaction }) => transaction.id)
       .filter((id) => !goesOnHidden.has(id));
@@ -108,6 +130,16 @@ export class OwnChanges {
     this.#ports.steps.recordArrived();
     for (const { reason } of rejected) this.#ports.events.rejected(reason);
     this.#ports.steps.store();
+  }
+
+  /** The others have these objects now, so the next message must not tell who still has them selected. */
+  #forgetUnnamed(settled: Outcome['settled']): void {
+    const created = settled
+      .filter(({ transaction }) => transaction.unnamedBy !== undefined)
+      .flatMap(({ transaction }) => transaction.operations)
+      .filter(({ op }) => op === 'create');
+    if (created.length > 0)
+      this.#ports.presence.forget(new Set(created.map(({ object }) => object)));
   }
 
   #isHidden(note: Id): boolean {

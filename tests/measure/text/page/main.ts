@@ -87,7 +87,7 @@ if (host === null || canvas === null || context === null)
 
 await loadBoardFont(document);
 await document.fonts.load('italic 450 16px Figtree', 'a\u0105');
-const measure = createBrowserMeasure(host, window.devicePixelRatio);
+const measure = createBrowserMeasure(host, window.devicePixelRatio, 'de');
 const splitters = {
   en: createWordSplitter('en', await loadHyphenate('en')),
   de: createWordSplitter('de', await loadHyphenate('de')),
@@ -165,7 +165,7 @@ function draw(shiftX = 0, shiftY = 0): void {
 function place(view: HTMLElement, layout: TextLayout, box: TextBox, zoom: number): void {
   view.style.width = `${String(box.width)}px`;
   view.style.paddingTop = `${String(layout.offsetTop)}px`;
-  view.style.font = `450 ${String(layout.fontSize)}px Figtree`;
+  view.style.font = `450 ${String(layout.fontSize)}px Figtree, system-ui, sans-serif`;
   view.style.lineHeight = `${String(layout.lineHeight)}px`;
   view.style.transform = `matrix(${String(zoom)}, 0, 0, ${String(zoom)}, ${String(ORIGIN.x)}, ${String(ORIGIN.y)})`;
 }
@@ -325,7 +325,7 @@ window.bench = {
   },
   cursor: () => current().field.cursor(),
   timeLayouts(texts) {
-    const fresh = createBrowserMeasure(host, window.devicePixelRatio);
+    const fresh = createBrowserMeasure(host, window.devicePixelRatio, 'de');
     const start = performance.now();
     for (const text of texts) layoutText([plainParagraph(text)], boxes.note, fresh, splitters.de);
     return performance.now() - start;

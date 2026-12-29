@@ -1,5 +1,6 @@
-import type { BoardObject } from '@zukumi/model';
-import { describe, expect, it } from 'vitest';
+import { cellField, type BoardObject } from '@zukumi/model';
+import { describe, expect, it, vi } from 'vitest';
+import { ids, table } from '../board/test-support/tables.ts';
 import { looseObject, richText, TestDocument, testMeasure, testObject } from '../test-support.ts';
 import { Scene } from './scene.ts';
 import type { SceneObject } from './scene-object.ts';
@@ -97,7 +98,7 @@ describe('titles of frames', () => {
     const scene = sceneOf(new TestDocument(testObject('f', 'frame', {}, 'Ideas')));
     const before = scene.revision;
 
-    scene.setZoom(0.9);
+    scene.setZoom(1.2);
 
     expect(scene.revision).toBe(before);
   });
@@ -192,4 +193,18 @@ describe('objects on their way', () => {
 
     expect([during, scene.get('a')?.rect.x]).toEqual([-500, 0]);
   });
+});
+
+it('OBJ-08: with the pointer over a full table should look at every cell only a few times', () => {
+  const { r1, r2, r3, c1, c2, c3 } = ids;
+  const cells = [r1, r2, r3].flatMap((row) => [c1, c2, c3].map((column) => cellField(row, column)));
+  const texts = Object.fromEntries(cells.map((field) => [field, 'Hallo']));
+  const scene = sceneOf(new TestDocument(table({}, texts)));
+  const entry = entryIn(scene, 't');
+  scene.layOut(entry);
+  const read = vi.spyOn(entry.texts, 'get');
+
+  scene.checkAt(entry, { x: 0, y: 0 }, 0);
+
+  expect(read.mock.calls.length).toBeLessThanOrEqual(2 * cells.length);
 });

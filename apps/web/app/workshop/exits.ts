@@ -8,5 +8,6 @@ export type WorkshopExit =
   | 'notes'
   | 'ranking'
   | 'reports'
+  | 'sort'
   | 'summon'
   | 'turns';

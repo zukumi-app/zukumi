@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Language } from '@zukumi/model';
-import { languages } from '~~/i18n/languages';
+import { languages, sourceLanguage } from '~~/i18n/languages';
 
 const emit = defineEmits<{ choose: [language: Language] }>();
 const { locale } = useI18n();
@@ -19,7 +19,10 @@ function choose(value: string): void {
 </script>
 
 <template>
-  <UFormField :label="text('language.label')">
+  <UFormField
+    :label="text('language.label')"
+    v-bind="chosen === sourceLanguage ? {} : { description: text('language.unread') }"
+  >
     <USelect :model-value="chosen" :items="items" class="w-full" @update:model-value="choose" />
   </UFormField>
 </template>

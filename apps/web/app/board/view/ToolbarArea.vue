@@ -12,13 +12,12 @@ const { core, side, canMove, grab } = defineProps<{
   grab: () => void;
 }>();
 const { phaseTools, leadsRound, mayComment } = toRefs(core.props);
-const { isHelpOpen, isOutlineOpen } = core.models;
+const { isHelpOpen } = core.models;
 const { engineState, eraser, isShapePickerOpen } = core.state;
 const { defaults, level } = core.habits;
 const { mayEdit } = core.phase;
 const { arrangement, showsAllTools, toolsets } = core.toolbar;
 const { isToolbarShown, holdToolbar } = core.toolbarPlace;
-const { insertTemplate } = core.contents;
 const { inserting } = core.inserting;
 const { undo, redo } = core.undoing;
 const { saveDefaults, savePreference } = core.choices;
@@ -56,10 +55,8 @@ const { barFocus, holdBar } = core.room;
       :toolsets="toolsets"
       :can-move="canMove"
       :defaults="defaults"
-      :use-template="insertTemplate"
       :recent-shapes="currentMe?.preferences.recentShapes ?? []"
       :context="commandContext"
-      :is-outline-open="isOutlineOpen"
       :menu="inserting.menu.value"
       :eraser="eraser"
       @comment="commentHere"
@@ -79,7 +76,6 @@ const { barFocus, holdBar } = core.room;
       @sticker="inserting.insertSticker"
       @undo="undo"
       @redo="redo"
-      @outline="act({ type: 'outline' })"
       @help="isHelpOpen = true"
       @grab="grab"
       @all-tools="showsAllTools = true"

@@ -1,5 +1,6 @@
 import type { TextFrame, WritingSession } from '@zukumi/engine';
 import { limits } from '@zukumi/model';
+import type { CarriedField } from '../first-sentence/carried';
 import { layOver } from './frame-style';
 import { alignmentOf, plainContent } from './start-text';
 import { caretStep, lookKey, marksAll, plainEdgeKey, type WritingKey } from './writing-keys';
@@ -9,6 +10,8 @@ export interface StartFieldOptions {
   readonly parent: HTMLElement;
   /** `null` for a text that is not empty or not on the canvas. Only the full field can show that. */
   readonly writing: WritingSession | null;
+  /** A field somebody writes in already, which this one goes on with. */
+  readonly carried?: CarriedField | null;
   /** Says to screen readers what is being written. */
   readonly label: string;
   /** Leads on to something else, `null` for everything that belongs to the text. */
@@ -102,38 +105,37 @@ export function openStartField(options: StartFieldOptions): StartField {
   return new PlainFields(options);
 }
 
+const startingClass = 'writing-field starting';
+
 class PlainFields implements StartField {
   readonly #options: StartFieldOptions;
-  readonly #field = document.createElement('textarea');
+  readonly #field: HTMLTextAreaElement;
   /** For everything that has no place in the first field. */
   readonly #later = document.createElement('textarea');
   readonly #held: HeldInput[] = [];
   readonly #stopFollowing: (() => void) | undefined;
+  /** A field that has come from elsewhere keeps its look and its place until it has one here. */
+  #isLaid: boolean;
   readonly #pastedInto = new Set<HTMLTextAreaElement>();
   #isComposing = false;
 
   constructor(options: StartFieldOptions) {
     this.#options = options;
-    const { parent, writing } = options;
+    const { parent, writing, carried = null } = options;
+    this.#field = carried?.element ?? document.createElement('textarea');
+    this.#isLaid = carried === null;
+    this.#isComposing = carried?.isComposing === true;
     const [field, later] = [this.#field, this.#later];
-    field.className = 'writing-field starting';
+    if (carried === null) field.className = startingClass;
     field.spellcheck = true;
     field.maxLength = limits.textCharactersWhileWriting;
     later.className = 'sr-only';
     this.#listenTo(field);
     this.#listenTo(later);
-    const place = (frame: TextFrame): void => {
-      layOver(field, frame);
-      field.style.textAlign = alignmentOf(frame.lines, frame.width);
-      field.lang = frame.language;
-      field.dir = frame.lines[0]?.direction ?? 'auto';
-    };
-    field.addEventListener('input', () => {
-      if (writing !== null) place(writing.setContent(plainContent(field.value)));
-    });
-    if (writing !== null) place(writing.frame);
-    this.#stopFollowing = writing?.onFrame(place);
-    parent.append(writing === null ? later : field);
+    if (writing !== null) this.#stopFollowing = this.#follow(writing);
+    // A field in use never moves in the document, or it would lose the focus.
+    if (carried === null) parent.append(writing === null ? later : field);
+    else if (writing === null) this.#lay();
   }
 
   get hasFocus(): boolean {
@@ -165,9 +167,36 @@ class PlainFields implements StartField {
 
   readonly close = (): void => {
     this.#stopFollowing?.();
+    this.#options.carried?.close();
     this.#field.remove();
     this.#later.remove();
   };
+
+  /** Keeps the field over its text on the canvas. */
+  #follow(writing: WritingSession): () => void {
+    const field = this.#field;
+    const write = (): TextFrame => writing.setContent(plainContent(field.value));
+    const place = (frame: TextFrame): void => {
+      if (!this.#isLaid && !writing.isPlaced) return;
+      this.#lay();
+      layOver(field, frame);
+      field.style.textAlign = alignmentOf(frame.lines, frame.width);
+      field.lang = frame.language;
+      field.dir = frame.lines[0]?.direction ?? 'auto';
+    };
+    field.addEventListener('input', () => {
+      place(write());
+    });
+    place(this.#isLaid ? writing.frame : write());
+    return writing.onFrame(place);
+  }
+
+  #lay(): void {
+    if (this.#isLaid) return;
+    this.#isLaid = true;
+    this.#field.className = startingClass;
+    this.#options.carried?.layOver(this.#options.parent);
+  }
 
   #listenTo(element: HTMLTextAreaElement): void {
     element.setAttribute('aria-label', this.#options.label);

@@ -21,7 +21,7 @@ onMounted(() => {
 const directions = computed(() =>
   captionDirections.map((value) => ({ value, label: text(`connector.caption.${value}`) })),
 );
-const sizes = [12, 14, 16, 18, 24, 32, 40, 64].map((value) => ({ value, label: String(value) }));
+const sizes = [12, 14, 16, 18, 26, 32, 40, 64].map((value) => ({ value, label: String(value) }));
 </script>
 
 <template>

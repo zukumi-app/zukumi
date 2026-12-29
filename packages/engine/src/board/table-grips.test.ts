@@ -1,52 +1,10 @@
-import {
-  type Id,
-  cellField,
-  columnsOf,
-  emptyTextField,
-  rowsOf,
-  type BoardObject,
-  type KanbanProps,
-  type TableProps,
-} from '@zukumi/model';
+import { cellField, type BoardObject, type KanbanProps } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
-import { richText, testMeasure, testObject } from '../test-support.ts';
-import { setUp } from './test-support.ts';
+import { testObject } from '../test-support.ts';
+import { board, column, ids, orderOf, rank, row, saved, table } from './test-support/tables.ts';
 
-/** As the server gives them. Others do not count as entries. */
-const ids = {
-  r1: '00000000-0000-4000-8000-000000000001',
-  r2: '00000000-0000-4000-8000-000000000002',
-  r3: '00000000-0000-4000-8000-000000000003',
-  c1: '00000000-0000-4000-8000-000000000004',
-  c2: '00000000-0000-4000-8000-000000000005',
-  c3: '00000000-0000-4000-8000-000000000006',
-};
-
-const rank = (at: number) => `V0000${String(at)}`;
-const row = (at: number, height = 60) => ({ rank: rank(at), height });
-const column = (at: number, width = 100) => ({ rank: rank(at), width });
-
-const written = (text: string) => ({ ...emptyTextField('t'), content: richText(text) });
 /** Every character of the font for tests is half as wide as it is high. */
 const widthFor = (text: string): number => text.length * 8;
-
-/** From 0, 100 to 300, 280 on the screen. */
-function table(props: Partial<TableProps> = {}, texts: Record<string, string> = {}): BoardObject {
-  const object = testObject('t', 'table', {
-    ...{ x: -500, y: -200 },
-    ...{ [`rows/${ids.r1}`]: row(1), [`rows/${ids.r2}`]: row(2), [`rows/${ids.r3}`]: row(3) },
-    ...{
-      [`columns/${ids.c1}`]: column(1),
-      [`columns/${ids.c2}`]: column(2),
-      [`columns/${ids.c3}`]: column(3),
-    },
-    ...props,
-  });
-  const fields: BoardObject['texts'] = Object.fromEntries(
-    Object.entries(texts).map(([field, text]) => [field, written(text)]),
-  );
-  return { ...object, texts: fields };
-}
 
 /** Its columns from 6, 150 to 558, 398 on the screen. */
 function kanban(props: Partial<KanbanProps> = {}): BoardObject {
@@ -58,40 +16,11 @@ function kanban(props: Partial<KanbanProps> = {}): BoardObject {
   });
 }
 
-function board(object: BoardObject, ...others: BoardObject[]) {
-  const tools = setUp(object, ...others);
-  tools.scene.setTextTools({ measure: testMeasure, splitWord: () => [] });
-  tools.selection.set([object.id], 'pointer');
-  const drag = (from: readonly [number, number], to: readonly [number, number]): void => {
-    tools.send('pointerdown', ...from);
-    tools.send('pointermove', ...to);
-    tools.send('pointerup', ...to);
-  };
-  const click = (x: number, y: number): void => {
-    tools.send('pointerdown', x, y);
-    tools.send('pointerup', x, y);
-  };
-  const doubleClick = (x: number, y: number): void => {
-    click(x, y);
-    click(x, y);
-  };
-  return { ...tools, drag, doubleClick };
-}
-
-function orderOf(object: BoardObject | undefined): Record<'rows' | 'columns', Id[] | undefined> {
-  if (object?.kind !== 'table') throw new Error('This is a table');
-  const { props } = object;
-  const [rows, columns] = [rowsOf(props), columnsOf(props)].map((all) => all.map(({ id }) => id));
-  return { rows, columns };
-}
-
-const saved = (props: object) => [{ type: 'commit', operations: [{ op: 'set', props }] }];
-
 it.each([
   ['a column', [100, 250], [140, 250], { [`columns/${ids.c1}`]: column(1, 140) }],
   ['the last column', [300, 130], [280, 130], { [`columns/${ids.c3}`]: column(3, 80) }],
   ['a row', [150, 220], [150, 250], { [`rows/${ids.r2}`]: row(2, 90) }],
-  ['the last row', [150, 280], [150, 300], { [`rows/${ids.r3}`]: row(3, 80) }],
+  ['the last row', [50, 280], [50, 300], { [`rows/${ids.r3}`]: row(3, 80) }],
 ] as const)(
   'OBJ-08 AK5: with the line behind %s dragged should save one step',
   (...[, from, to, props]) => {
@@ -210,7 +139,7 @@ describe('a double click on a line', () => {
 
     doubleClick(100, 250);
 
-    const width = widthFor('a longer text') + 16;
+    const width = widthFor('a longer text') + 32;
     expect(intents).toMatchObject(saved({ [`columns/${ids.c1}`]: column(1, width) }));
   });
 
@@ -246,7 +175,8 @@ describe('a double click on a line', () => {
 
     doubleClick(282, 380);
 
-    const width = widthFor('m'.repeat(40)) + 48;
+    // The letters of a title are 26 high.
+    const width = (widthFor('m'.repeat(40)) / 16) * 26 + 64;
     expect(width).toBeGreaterThan(160);
     expect(intents).toMatchObject(saved({ [`columns/${ids.c1}`]: { rank: rank(1), width } }));
   });

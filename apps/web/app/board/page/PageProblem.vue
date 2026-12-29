@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { keptInviter } from '~/joining/inviter';
 import { isLinkGuest } from '~/joining/link-guest';
 import type { PageCore } from './core';
 
@@ -10,14 +11,18 @@ const { hasLostAccess, isMissing } = core.access;
 const { placeText } = core.presenting;
 const { lookAgain, load } = core.loading;
 const { BoardEnded, GiveReason, AskForAccess } = core.parts;
+/** Whom to ask. After a reload a guest without the board does not know. */
+const contact = computed(() =>
+  board.value === null ? keptInviter() : placeText.contact(board.value.place),
+);
 </script>
 
 <template>
   <BoardEnded
-    v-if="board && hasLostAccess"
+    v-if="contact !== null && hasLostAccess"
     reason="no_access"
-    :owner="placeText.contact(board.place)"
-    :is-visit="board.isVisit"
+    :owner="contact"
+    :is-visit="board?.isVisit === true"
   />
   <div
     v-else-if="problem"

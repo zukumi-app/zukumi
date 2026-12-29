@@ -68,7 +68,7 @@ const spots: Readonly<Record<string, readonly [x: number, y: number]>> = {
   'a translucent shape over the board': [545, 230],
   'a translucent shape over another one': [595, 230],
   'the border of a translucent shape': [522, 230],
-  'a sticker': [463, 170],
+  'a sticker': [445, 170],
 };
 
 /** Free room the export leaves around everything. */

@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { beforeSessionEnds, endOfSession, signInBeside } from './renew';
+import { tellSignedIn } from './signed-in-beside';
 
 const now = Date.parse('2026-12-23T12:00:00Z');
 
@@ -57,6 +58,16 @@ it.each([
   },
 );
 
+/** Some browsers refuse this along with everything that is kept. */
+function refuseChannels(): void {
+  vi.stubGlobal(
+    'BroadcastChannel',
+    vi.fn(() => {
+      throw new DOMException('Forbidden', 'SecurityError');
+    }),
+  );
+}
+
 function openWindow(other: { closed: boolean } | null) {
   const open = vi.fn(() => other);
   vi.stubGlobal('open', open);
@@ -75,8 +86,9 @@ it('ZUG-03 AK1: with another sign-in needed should open it beside the page', () 
   );
 });
 
-it('ZUG-03 AK2: with the second window closed should call back once', () => {
+it('ZUG-03 AK2: with no messages between windows and the second one closed should call back once', () => {
   const other = { closed: false };
+  refuseChannels();
   openWindow(other);
   const back = vi.fn<() => void>();
   signInBeside(back);
@@ -92,6 +104,7 @@ it('ZUG-03 AK2: with the second window closed should call back once', () => {
 
 it('ZUG-03 AK2: with the page left before the second window closes should not call back', () => {
   const other = { closed: false };
+  refuseChannels();
   openWindow(other);
   const back = vi.fn<() => void>();
   const stop = signInBeside(back);
@@ -111,4 +124,19 @@ it('ZUG-03 AK1: with a browser that opens no second window should wait for nothi
   vi.advanceTimersByTime(60_000);
 
   expect(back).not.toHaveBeenCalled();
+});
+
+it('ZUG-03 AK2: with a window that seems closed at the provider should wait until somebody has signed in', async () => {
+  vi.useRealTimers();
+  openWindow({ closed: true });
+  const back = vi.fn<() => void>();
+  const stop = signInBeside(back);
+  const before = back.mock.calls.length;
+
+  tellSignedIn();
+  await vi.waitUntil(() => back.mock.calls.length > 0);
+  stop();
+
+  expect(before).toBe(0);
+  expect(back).toHaveBeenCalledOnce();
 });

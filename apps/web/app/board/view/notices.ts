@@ -42,6 +42,12 @@ export function useBoardTroubles(core: BoardCore): void {
       }
     },
   );
+  watch(
+    () => core.state.sessionState.value?.unreadable ?? 0,
+    (count, before) => {
+      if (count > before) announce(core.tellers.text('saving.unreadable', { count }));
+    },
+  );
   const troubles = computed(() => {
     const state = core.state.sessionState.value;
     return (

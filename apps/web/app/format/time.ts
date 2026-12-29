@@ -9,6 +9,12 @@ export type PastTime =
   | { readonly type: 'relative'; readonly text: string }
   | { readonly type: 'date'; readonly text: string };
 
+/** Counts days in the time of the device, so that two nights are never "yesterday". */
+function dayOf(time: number): number {
+  const date = new Date(time);
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
+}
+
 /** "3 hours ago" within a week, otherwise the date. */
 export function pastTime(time: string, now: number, language: string): PastTime {
   const elapsed = Math.max(0, now - Date.parse(time));
@@ -22,7 +28,10 @@ export function pastTime(time: string, now: number, language: string): PastTime 
     });
     return { type: 'date', text: format.format(new Date(time)) };
   }
-  const amount = Math.floor(elapsed / step.milliseconds);
+  const amount =
+    step.unit === 'day'
+      ? Math.max(1, dayOf(now) - dayOf(Date.parse(time)))
+      : Math.floor(elapsed / step.milliseconds);
   if (amount === 0) return { type: 'now' };
   const format = new Intl.RelativeTimeFormat(language, { numeric: 'auto' });
   return { type: 'relative', text: format.format(-amount, step.unit) };

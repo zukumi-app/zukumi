@@ -155,3 +155,28 @@ it('with a pad should be a little higher than its notes, so that people see its 
   expect(own.width).toBe(note.width);
   expect(own.height).toBe(Number(note.height) + 8);
 });
+
+it.each([
+  ['a pad', {}, [], 'pad'],
+  ['a locked one that is selected', { locked: true }, ['pad'], 'pad'],
+  ['a selected one, which a drag would move,', {}, ['pad'], null],
+] as const)(
+  'NOT-09 AK1: with the pointer on %s should offer a note only if there is one to take',
+  (...[, props, selected, offered]) => {
+    const board = setUp(pad(props));
+    board.selection.set(selected, 'pointer');
+
+    board.send('pointermove', onPad.x, onPad.y);
+
+    expect(board.interaction.padBelow).toBe(offered);
+  },
+);
+
+it('NOT-09 AK4: with the pointer on a closed pad should offer nothing', () => {
+  const board = setUp(pad());
+  board.settings.closedPads = new Set(['pad']);
+
+  board.send('pointermove', onPad.x, onPad.y);
+
+  expect(board.interaction.padBelow).toBeNull();
+});

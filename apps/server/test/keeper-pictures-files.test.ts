@@ -125,7 +125,10 @@ it('with files of a template or of a board the database does not know should lea
 async function eraseForGood(): Promise<void> {
   const { items } = await aylin.get(`/api/boards/${board}/deleted`, deletedPageSchema);
   const { status } = await aylin.request('POST', `/api/boards/${board}/deleted/erase`, {
-    body: { steps: items.map(({ seq }) => seq) },
+    body: {
+      steps: items.map(({ seq }) => seq),
+      fingerprints: items.map(({ fingerprint }) => fingerprint),
+    },
   });
   expect(status).toBe(202);
   const executed = await executeNextOrder(keeper, files, new Date(Date.now() + 60_000));

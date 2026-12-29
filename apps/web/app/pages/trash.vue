@@ -28,13 +28,13 @@ const title = useTemplateRef<HTMLElement>('title');
 async function attempt({ id }: TrashedBoard, change: () => Promise<void>): Promise<boolean> {
   if (changes.waiting(id) !== undefined) return false;
   const goOn = rememberPlace(document.activeElement);
-  if (!(await changes.choose(id, change))) return false;
+  const isDone = await changes.choose(id, change);
   await nextTick();
   // The line may have taken the focus along. In another line it stays.
   if (document.activeElement === document.body && !goOn()) {
     title.value?.focus({ preventScroll: true });
   }
-  return true;
+  return isDone;
 }
 
 async function bringBack(board: TrashedBoard): Promise<void> {

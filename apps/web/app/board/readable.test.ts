@@ -1,5 +1,5 @@
 import type { Rect } from '@zukumi/model';
-import type { BoardView } from '@zukumi/model/service';
+import { fullSize, type BoardView } from '@zukumi/model/service';
 import { expect, it, vi } from 'vitest';
 import { showReadably } from './readable';
 import { boardObject } from './test-support';
@@ -65,7 +65,7 @@ it('ZFL-02 AK4: with no frame should show what lies at the top left, never enlar
   showReadably(camera, 'all', { objects: notes, boundsOf, canvas: phone });
 
   expect(camera.show).toHaveBeenLastCalledWith(['corner']);
-  expect(camera.view.zoom).toBe(1);
+  expect(camera.view.zoom).toBe(fullSize);
 });
 
 it('ZFL-02 AK4: with nothing on the board should leave it at that', () => {

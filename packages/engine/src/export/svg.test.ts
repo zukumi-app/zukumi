@@ -1,6 +1,6 @@
 import { tokens } from '@zukumi/design';
 import { kinds, type Mark, objectKinds, type ObjectKind, type ParagraphAttrs } from '@zukumi/model';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { DrawGroup, DrawItem, LaidOutText, Outline, PathCommand } from '../kinds/draw-item.ts';
 import { rectanglePath } from '../kinds/paths.ts';
 import { Scene } from '../scene/scene.ts';
@@ -24,7 +24,7 @@ function options(values: Partial<SvgOptions> = {}): SvgOptions {
     background: false,
     title: null,
     language: 'de',
-    pictureOf: (media) => `/media/${media}`,
+    pictureOf: ({ media }) => `/media/${media}`,
     ...values,
   };
 }
@@ -198,11 +198,15 @@ describe('pictures', () => {
   const image = { type: 'image', media: 'photo', crop, width: 200, height: 100 } as const;
 
   it('OBJ-07 AK2: with a cropped image should show only this part, as large as its place', () => {
-    const svg = toSvg([group([image])], options());
+    const pictureOf = vi.fn<SvgOptions['pictureOf']>(() => '/part');
 
-    expect(attributesOf(svg, 'svg')[1]).toMatchObject({ viewBox: '100 100 200 100', width: '200' });
+    const svg = toSvg([group([image])], options({ pictureOf }));
+
+    expect(pictureOf).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ media: 'photo', crop }),
+    );
     expect(attributesOf(svg, 'image')).toEqual([
-      { href: '/media/photo', width: '400', height: '200', preserveAspectRatio: 'none' },
+      { href: '/part', width: '200', height: '100', preserveAspectRatio: 'none' },
     ]);
   });
 

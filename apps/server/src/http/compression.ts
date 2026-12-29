@@ -1,3 +1,4 @@
+import type { FastifyReply } from 'fastify';
 import { promisify } from 'node:util';
 import { brotliCompress, constants, gzip } from 'node:zlib';
 
@@ -26,4 +27,19 @@ export function chooseEncoding(accepted: string | undefined): Encoding | null {
 
 export function compress(text: string, encoding: Encoding): Promise<Buffer> {
   return compressors[encoding](text);
+}
+
+/** Answers with JSON that is already written out, as small as the client can take it. */
+export async function sendJson(
+  reply: FastifyReply,
+  text: string,
+  accepted: string | undefined,
+): Promise<void> {
+  const encoding = chooseEncoding(accepted);
+  reply.header('vary', 'accept-encoding').type('application/json; charset=utf-8');
+  if (encoding === null) {
+    await reply.send(text);
+    return;
+  }
+  await reply.header('content-encoding', encoding).send(await compress(text, encoding));
 }

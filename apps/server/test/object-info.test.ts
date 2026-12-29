@@ -23,8 +23,8 @@ import {
   storedRows,
   nothing,
   sealed,
+  endIncognito,
   shownRound,
-  turnOffIncognito,
   noteOfRound,
   changedBy,
   setUp,
@@ -144,7 +144,7 @@ it('OBJ-15 AK3: with Incognito should tell nothing and store nobody', async () =
   const [before, during] = [randomUUID(), randomUUID()];
   await change('aylin', newCard(before));
   await change('jonas', move(before));
-  const round = await shownRound();
+  await shownRound();
 
   await change('jonas', move(before, 70), newCard(during));
 
@@ -155,7 +155,7 @@ it('OBJ-15 AK3: with Incognito should tell nothing and store nobody', async () =
   expect(rows).toContainEqual(
     expect.objectContaining({ object_id: before, changed_by: null, changed_at: null }),
   );
-  await turnOffIncognito(round);
+  endIncognito();
   expect(await infoOf(before)).toMatchObject({
     created: { by: { id: accountOf('aylin') } },
     changed: null,
@@ -164,9 +164,9 @@ it('OBJ-15 AK3: with Incognito should tell nothing and store nobody', async () =
 
 it('OBJ-15 AK3: with things from Incognito changed by whoever made them should never name that person', async () => {
   const [note, converted, card] = [randomUUID(), randomUUID(), randomUUID()];
-  const round = await shownRound();
+  await shownRound();
   await change('jonas', newNote(note), newNote(converted), newCard(card));
-  await turnOffIncognito(round);
+  endIncognito();
 
   await change('jonas', { op: 'convert', object: converted, kind: 'card' });
   await change('jonas', move(note), move(converted), move(card));
@@ -192,9 +192,9 @@ it.each(['anonymous', 'withheld'] as const)(
 it('OBJ-15 AK3: with the setting turned on after Incognito should not name anybody for what came from it', async () => {
   await setTo({ recordsChanges: false });
   const card = randomUUID();
-  const round = await shownRound();
+  await shownRound();
   await change('jonas', newCard(card));
-  await turnOffIncognito(round);
+  endIncognito();
 
   await setTo({ recordsChanges: true });
   await change('jonas', move(card));

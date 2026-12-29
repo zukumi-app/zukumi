@@ -42,6 +42,20 @@ it('WRK-12 AK2: with frames should list them in their order, with the texts in e
   ]);
 });
 
+it('WRK-12 AK2: with a frame within another should count its texts in both', () => {
+  const view = viewOf(
+    object('f', 'frame', { text: 'Outer' }),
+    object('g', 'frame', { text: 'Inner', parent: 'f' }),
+    object('a', 'note', { text: 'Holz', parent: 'f' }),
+    object('b', 'note', { text: 'Leim', parent: 'g' }),
+  );
+
+  expect(summaryOf(view, noVotes).frames.map(({ id, texts }) => [id, texts])).toEqual([
+    ['f', 2],
+    ['g', 1],
+  ]);
+});
+
 it('WRK-12 AK2: with equal votes should share a place, and leave out what got none', () => {
   const view = viewOf(
     object('a', 'note', { text: 'Holz' }),

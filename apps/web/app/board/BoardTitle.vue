@@ -45,7 +45,9 @@ defineExpose({ isUnsaved });
 </script>
 
 <template>
-  <h1 v-if="isReadOnly" class="truncate px-1.5 text-title">{{ name }}</h1>
+  <h1 v-if="isReadOnly" class="truncate px-1.5 text-title">
+    <bdi>{{ name }}</bdi>
+  </h1>
   <template v-else>
     <h1 class="sr-only">{{ name }}</h1>
     <input

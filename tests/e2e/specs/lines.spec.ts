@@ -57,14 +57,36 @@ async function hold(page: Page, from: [number, number], to: [number, number]): P
   await page.mouse.move(...to, { steps: 5 });
 }
 
-/** Names of the columns in the list, from left to right. */
-async function columnsOf(page: Page): Promise<string[]> {
+/** Names of the columns of a kanban board, from left to right. */
+async function kanbanColumnsOf(page: Page): Promise<string[]> {
   await bar(page).getByRole('button', { name: 'Columns' }).click();
   const names = await page
     .getByRole('listitem')
     .getByRole('group')
     .evaluateAll((all) => all.map((each) => each.getAttribute('aria-label') ?? ''));
   await page.keyboard.press('Escape');
+  return names;
+}
+
+/** Goes through all rows or columns of a table with the bar, and says how each of them begins. */
+async function linesOf(page: Page, line: 'row' | 'column'): Promise<string[]> {
+  await bar(page)
+    .getByRole('button', { name: `Choose a ${line}` })
+    .click({ timeout: 2000 });
+  const place = bar(page).getByRole('status');
+  const next = bar(page).getByRole('button', {
+    name: line === 'row' ? 'Row below' : 'Column on the right',
+    exact: true,
+  });
+  await expect(place).toContainText(/ 1 of \d+/, { timeout: 2000 });
+  const count = Number(/of (\d+)/.exec((await place.textContent()) ?? '')?.[1]);
+  const names: string[] = [];
+  for (let number = 1; number <= count; number += 1) {
+    if (number > 1) await next.click({ timeout: 2000 });
+    await expect(place).toContainText(` ${String(number)} of `, { timeout: 2000 });
+    names.push(((await place.textContent()) ?? '').replace(/^.* of \d+/, '').trim());
+  }
+  await bar(page).getByRole('button', { name: 'Back to the whole table' }).click();
   return names;
 }
 
@@ -127,8 +149,9 @@ test('OBJ-08 AK5: with the grip above a column dragged should bring it to anothe
   await hold(page, [x + width / 6, y], [x + width - 10, y]);
   await page.mouse.up();
 
-  await expect(bar(page)).toBeVisible();
-  expect(await columnsOf(page)).toEqual(['1. Day', '2. Place', '3. Name']);
+  await expect(bar(page).getByRole('status')).toContainText('Column 3 of 3');
+  await bar(page).getByRole('button', { name: 'Back to the whole table' }).click();
+  expect(await linesOf(page, 'column')).toEqual(['Day', 'Place', 'Name']);
 });
 
 test('OBJ-08 AK5: with two people dragging columns at the same time should keep every column once', async ({
@@ -137,7 +160,11 @@ test('OBJ-08 AK5: with two people dragging columns at the same time should keep 
 }) => {
   const { page, other } = await open(signIn, baseURL, 'Table', 'Name', 'Day', 'Place');
   const second = await other();
-  await table(second).click({ force: true, position: { x: 20, y: 100 } });
+  // Wider than what is in view beside the note.
+  await second.getByRole('button', { name: 'Show everything' }).click();
+  await expect.poll(async () => (await table(second).boundingBox())?.x).toBeGreaterThan(0);
+  await settledCenterOf(table(second));
+  await table(second).click({ force: true, position: { x: 60, y: 20 } });
   await expect(bar(second)).toBeVisible();
   const [mine, theirs] = [await boxOf(table(page)), await boxOf(table(second))];
 
@@ -145,14 +172,18 @@ test('OBJ-08 AK5: with two people dragging columns at the same time should keep 
   await hold(second, [theirs.x + (theirs.width * 5) / 6, theirs.y], [theirs.x + 10, theirs.y]);
   await Promise.all([page.mouse.up(), second.mouse.up()]);
 
-  const expected = ['Day', 'Name', 'Place'];
+  // Everybody has chosen the column they dragged, and only then the other buttons are there.
+  await expect(bar(page).getByRole('status')).toContainText(/Column 3 of 3\s*Name/);
+  await expect(bar(second).getByRole('status')).toContainText(/Column 1 of 3\s*Place/);
+  const expected = ['Place', 'Day', 'Name'];
   for (const each of [page, second]) {
-    await expect(bar(each)).toBeVisible();
-    await expect
-      .poll(async () => (await columnsOf(each)).map((name) => name.slice(3)).toSorted())
-      .toEqual(expected);
+    // The move of the other one can arrive while this goes through the columns, so it begins again.
+    await expect(async () => {
+      const whole = bar(each).getByRole('button', { name: 'Back to the whole table' });
+      if (await whole.isVisible()) await whole.click();
+      expect(await linesOf(each, 'column')).toEqual(expected);
+    }).toPass({ timeout: 20_000 });
   }
-  expect(await columnsOf(page)).toEqual(await columnsOf(second));
 });
 
 test('OBJ-10 AK5: with a column of a kanban board should size it by dragging and by number, and move it by its grip', async ({
@@ -161,9 +192,9 @@ test('OBJ-10 AK5: with a column of a kanban board should size it by dragging and
 }) => {
   const { page } = await open(signIn, baseURL, 'Kanban board', 'Garden');
   const { x, y, width, height } = await boxOf(kanban(page));
-  // Three columns of 264 with gaps of 12, below a title.
-  const scale = width / 840;
-  const line = x + 282 * scale;
+  // Three columns of 360 with gaps of 16, below a title.
+  const scale = width / 1144;
+  const line = x + 384 * scale;
 
   await hold(page, [line, y + height / 2], [line - 40 * scale, y + height / 2]);
   await page.mouse.up();
@@ -171,16 +202,16 @@ test('OBJ-10 AK5: with a column of a kanban board should size it by dragging and
   await bar(page).getByRole('button', { name: 'Columns' }).click();
   await expectAccessible(page, true);
   const first = page.getByRole('group', { name: 'To do' }).getByRole('spinbutton');
-  await expect(first).toHaveValue('224');
-  await first.fill('264');
+  await expect(first).toHaveValue('320');
+  await first.fill('360');
   await first.press('Enter');
   await expect.poll(() => widthOf(kanban(page))).toBeCloseTo(width, -1);
   await page.keyboard.press('Escape');
-  await hold(page, [x + 144 * scale, y + 50 * scale], [x + 500 * scale, y + 50 * scale]);
+  await hold(page, [x + 196 * scale, y + 79 * scale], [x + 680 * scale, y + 79 * scale]);
   await page.mouse.up();
 
   await expect(bar(page)).toBeVisible();
-  expect(await columnsOf(page)).toEqual(['In progress', 'To do', 'Done']);
+  expect(await kanbanColumnsOf(page)).toEqual(['In progress', 'To do', 'Done']);
 });
 
 /** As the clipboard hands over a table of an office program. */
@@ -223,11 +254,9 @@ test('OBJ-08 AK3: with a table from another program pasted should have each text
   ]);
 
   await expect(bar(page)).toBeVisible();
-  // Both lists name the first cell of each line, which only fits if no text has moved.
-  expect(await columnsOf(page)).toEqual(['1. Name', '2. Task']);
-  await bar(page).getByRole('button', { name: 'Rows' }).click();
-  await expect(page.getByRole('group', { name: '3. Jonas' })).toBeVisible();
-  await page.keyboard.press('Escape');
+  // The bar names the first cell of each line, which only fits if no text has moved.
+  expect(await linesOf(page, 'column')).toEqual(['Name', 'Task']);
+  expect(await linesOf(page, 'row')).toEqual(['Name', 'Mira', 'Jonas']);
   await page.getByRole('banner').getByRole('button', { name: 'List', exact: true }).click();
   await expect(page.locator('[data-entry]').filter({ hasText: 'Table' })).toContainText(
     /Name · Task\s*Mira · Paint\s*Jonas · Carry/,
@@ -288,6 +317,26 @@ test('OBJ-08 AK4: with the table being written in, dragged or chosen with others
 
   await expect(page.locator('[role="group"][aria-current="true"]')).toHaveCount(2);
   await expect(addRow(page)).toHaveCount(0);
+});
+
+test('OBJ-08 AK4: with a note where the plus would stand should choose the note with a click there', async ({
+  signIn,
+  baseURL,
+}) => {
+  const { page } = await open(signIn, baseURL, 'Table', 'Name');
+  const note = await boxOf(objectOn(page, /^Note, Straw: One/));
+  const { x, y, width, height } = await boxOf(table(page));
+  // The middle of the plus is 48 pixels from the edge, and the note comes to lie around it.
+  const middle = [note.x + note.width / 2 - 48 - width / 2, note.y + note.height / 2] as const;
+  await hold(page, [x + width / 2, y + height / 2], [...middle]);
+  await page.mouse.up();
+  await expect(addRow(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add column', exact: true })).toHaveCount(0);
+
+  await objectOn(page, /^Note, Straw: One/).click({ force: true });
+
+  await expect(page.locator('[role="group"][aria-current="true"]')).toHaveAccessibleName(/^Note/);
+  expect(await widthOf(table(page))).toBe(Math.round(width));
 });
 
 test('OBJ-08 AK4: with a person who may only read should offer no plus', async ({
@@ -363,16 +412,16 @@ test('OBJ-10 AK1: with a card dragged should show where in the other column it c
   const board = await boxOf(kanban(page));
   const card = await settledCenterOf(objectOn(page, /Drinks/));
   // Between the title of the second column and its first card, beside the guide in the middle.
-  const usualWidth = 840;
+  const usualWidth = 1144;
   const scale = board.width / usualWidth;
-  const clip = { x: board.x + 310 * scale, y: board.y + 85 * scale, width: 20, height: 8 };
+  const clip = { x: board.x + 414 * scale, y: board.y + 132 * scale, width: 20, height: 8 };
   const seen = async (): Promise<string> => (await page.screenshot({ clip })).toString('base64');
   const before = await seen();
 
-  await hold(page, [card.x, card.y], [board.x + 420 * scale, board.y + 300 * scale]);
+  await hold(page, [card.x, card.y], [board.x + 572 * scale, board.y + 300 * scale]);
 
   await expect.poll(seen).not.toBe(before);
   await page.mouse.up();
   // The first card in either column, so only the column changes.
-  await expectAt(objectOn(page, /Drinks/), board.x + 420 * scale, card.y);
+  await expectAt(objectOn(page, /Drinks/), board.x + 572 * scale, card.y);
 });

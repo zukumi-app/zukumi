@@ -43,6 +43,6 @@ export function usePointerPlace(
 
   return {
     boardPoint,
-    current: () => (pointer === null ? engineState.value?.view.center : boardPoint(pointer)),
+    current: () => (pointer === null ? engineState.value?.goal.center : boardPoint(pointer)),
   };
 }

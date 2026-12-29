@@ -36,6 +36,7 @@ export class Writing implements WritingSession {
   readonly #listeners = new Set<(frame: TextFrame) => void>();
   #content: RichText;
   #frame: TextFrame | null = null;
+  #isPlaced = false;
   #isWaiting: boolean;
 
   constructor(
@@ -66,6 +67,11 @@ export class Writing implements WritingSession {
   get frame(): TextFrame {
     this.#frame ??= this.#measure();
     return this.#frame;
+  }
+
+  get isPlaced(): boolean {
+    this.#frame ??= this.#measure();
+    return this.#isPlaced;
   }
 
   setContent(content: RichText): TextFrame {
@@ -114,6 +120,7 @@ export class Writing implements WritingSession {
     // The object is gone or the font is not there yet. The field stays where it was.
     if (entry === undefined || placed === null) return this.#frame ?? emptyFrame(language);
 
+    this.#isPlaced = true;
     const { place, laidOut } = placed;
     const layout = onPixelGrid(laidOut.layout, view.pixelRatio);
     const offset = offsetOf(this.object);

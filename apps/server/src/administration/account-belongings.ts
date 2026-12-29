@@ -4,7 +4,7 @@ import type { Belongings } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import type { Database } from '../database/database.ts';
-import { accountRef } from '../identity/people.ts';
+import { accountRef, shownPicture } from '../identity/people.ts';
 
 /** Boards of an account, each with everybody who could take it over. */
 export async function personalBoards(
@@ -20,7 +20,12 @@ export async function personalBoards(
         board
           .selectFrom('board_access')
           .innerJoin('account', 'account.id', 'board_access.account_id')
-          .select(['account.id', 'account.display_name as name', 'account.color'])
+          .select([
+            'account.id',
+            'account.display_name as name',
+            'account.color',
+            shownPicture('account.id').as('picture'),
+          ])
           .whereRef('board_access.board_id', '=', 'board.id')
           // Some are named there only to keep them out.
           .where('board_access.access_right', '<>', 'none')
@@ -85,7 +90,12 @@ export async function teamsOwnedAlone(
         team
           .selectFrom('team_member as member')
           .innerJoin('account', 'account.id', 'member.account_id')
-          .select(['account.id', 'account.display_name as name', 'account.color'])
+          .select([
+            'account.id',
+            'account.display_name as name',
+            'account.color',
+            shownPicture('account.id').as('picture'),
+          ])
           .whereRef('member.team_id', '=', 'team.id')
           .where('member.account_id', '<>', account)
           .where('account.blocked_at', 'is', null)

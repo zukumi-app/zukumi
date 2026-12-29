@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { tellSignedIn } from '~/session/signed-in-beside';
+
 definePageMeta({ isPublic: true, areas: ['signIn'] });
 
 const text = useText();
@@ -6,6 +8,7 @@ useHead({ title: () => text('ended.signedInTitle') });
 
 // The board waits in the window that opened this one.
 onMounted(() => {
+  tellSignedIn();
   globalThis.close();
 });
 </script>

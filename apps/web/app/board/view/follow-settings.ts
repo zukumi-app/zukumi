@@ -1,3 +1,4 @@
+import { hasWebGpuFailed, prefersWebGpu } from '~/settings/web-gpu';
 import { showNotice } from '~/notice/notices';
 import { currentMe } from '~/session/session';
 import { templatesFrom } from '~/toolbar/templates';
@@ -50,8 +51,8 @@ export function useBoardPointers(core: BoardCore): BoardPointersPart {
   watch(laserColor, (color) => core.desk?.engine.update({ laser: color }), { flush: 'sync' });
 
   watch(
-    () => props.incognito !== null,
-    (isQuiet) => core.desk?.setQuiet(isQuiet),
+    () => props.incognito,
+    (mode) => core.desk?.setIncognito(mode),
     { flush: 'sync' },
   );
 
@@ -84,10 +85,13 @@ export function useBoardKeyboardRoom(core: BoardCore): BoardKeyboardRoomPart {
     requestAnimationFrame(() => {
       const id = core.writing.writing.object.value;
       const isBesideCanvas = core.elements.panel.value?.contains(document.activeElement) === true;
-      if (id === null || isBesideCanvas) return;
+      if (id === null || isBesideCanvas || core.desk === null) return;
       core.elements.measure();
-      core.desk?.setObstacles(core.elements.obstacles.value);
-      core.desk?.engine.camera.ensureVisible(id);
+      core.desk.setObstacles(core.elements.obstacles.value);
+      const { camera } = core.desk.engine;
+      camera.atOnce(() => {
+        camera.ensureVisible(id);
+      });
     });
   }
 
@@ -132,7 +136,11 @@ export function useBoardEngineSettings(core: BoardCore): void {
     (shown) => core.desk?.engine.setPins(shown),
   );
 
-  watch(core.phase.mayEdit, (isAllowed) => core.desk?.engine.update({ readOnly: !isAllowed }));
+  watch(core.phase.mayEdit, (isAllowed) => {
+    // Until the board is there, nobody can change it.
+    if (core.desk !== null && core.desk.session !== null)
+      core.desk.engine.update({ readOnly: !isAllowed });
+  });
 
   watch(core.state.eraser, (takes) => core.desk?.engine.update({ eraser: takes }));
 
@@ -147,6 +155,14 @@ export function useBoardEngineSettings(core: BoardCore): void {
   watch(core.authorship.shownAuthors, (shown) => core.desk?.engine.update({ authors: shown }));
 
   watch(core.habits.notePaper, (paper) => core.desk?.engine.update({ notePaper: paper }));
+
+  watch(prefersWebGpu, (isWanted) => core.desk?.engine.update({ prefersWebGpu: isWanted }));
+  watch(
+    () => core.state.engineState.value?.webGpu,
+    (webGpu) => {
+      if (webGpu === 'failed') hasWebGpuFailed.value = true;
+    },
+  );
 
   watch(core.toolbar.snapping, (changed) => core.desk?.engine.update(changed));
 

@@ -76,16 +76,20 @@ const items = computed<DropdownMenuItem[]>(() => [
 
 <template>
   <article class="flex gap-3">
-    <PersonFigure v-if="author" :id="author.id" :color="author.color" class="h-9" />
+    <PersonFigure
+      v-if="author"
+      :id="author.id"
+      :color="author.color"
+      :picture="author.picture"
+      class="h-9"
+    />
     <span v-else class="w-6.5 shrink-0" />
     <div class="min-w-0 flex-1">
       <header class="flex min-h-6 items-start gap-2">
         <p class="min-w-0 flex-1">
-          <span class="text-label break-words">{{ nameOf(comment.author) }}</span>&#32;<time
-            :datetime="comment.at"
-            class="text-small text-ink-soft"
-            >{{ when }}</time
-          >
+          <span class="text-label break-words"
+            ><bdi>{{ nameOf(comment.author) }}</bdi></span
+          >&#32;<time :datetime="comment.at" class="text-small text-ink-soft">{{ when }}</time>
           <span v-if="comment.isEdited" class="text-small text-ink-soft">
             {{ text('comments.edited') }}
           </span>
@@ -126,7 +130,7 @@ const items = computed<DropdownMenuItem[]>(() => [
           />
         </template>
       </CommentField>
-      <p v-else class="break-words whitespace-pre-wrap">
+      <p v-else dir="auto" class="break-words whitespace-pre-wrap">
         <template v-for="(part, index) in comment.body" :key="index">
           <template v-if="part.type === 'text'">{{ part.text }}</template>
           <span v-else class="rounded-note bg-active px-1 text-on-active">{{

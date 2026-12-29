@@ -7,6 +7,7 @@ export {
   languages,
   languageSchema,
   seqSchema,
+  upcomingLanguages,
   type Base64,
   type Id,
   type Language,
@@ -87,6 +88,7 @@ export {
   type KindDefinition,
   type Ranked,
 } from './kinds/definition.ts';
+export { type Density } from './kinds/density.ts';
 export { labelsOf, type CardProps, type CardSlot } from './kinds/card.ts';
 export { type FrameProps } from './kinds/frame.ts';
 export { type ImageProps } from './kinds/image.ts';
@@ -132,9 +134,9 @@ export {
   type NoteProps,
 } from './kinds/note.ts';
 export { figureLabel, type PersonFigureProps } from './kinds/person-figure.ts';
-export { shapeStartSize, shapeStrokeWidths, type ShapeProps } from './kinds/shape.ts';
+export { shapeSize, shapeStrokeWidths, type ShapeProps } from './kinds/shape.ts';
 export { stackThickness, type StackProps } from './kinds/stack.ts';
-export { textFontSizes, type TextProps } from './kinds/text.ts';
+export { textFontSizes, widthWithLetters, type TextProps } from './kinds/text.ts';
 export {
   laneOf,
   lanePlaces,
@@ -185,7 +187,7 @@ export {
 export { orderBetween } from './order.ts';
 export { orderRun } from './order-run.ts';
 export { previewObjects } from './preview.ts';
-export { deleteOperations } from './references.ts';
+export { deleteOperations, targetsFirst } from './references.ts';
 export {
   EMPTY_TEXT_STATE,
   emptyTextField,
@@ -193,10 +195,12 @@ export {
   isBlank,
   plainText,
   richTextSchema,
+  textDirections,
   type Mark,
   type Paragraph,
   type ParagraphAttrs,
   type RichText,
+  type TextDirection,
   type TextField,
   type TextNode,
 } from './rich-text.ts';
@@ -266,6 +270,7 @@ export {
   type CopiedObjects,
   type NewText,
 } from './copy.ts';
+export { readObjects, tolerant, unreadableId, type Unreadable } from './readable.ts';
 export { createBoardClient, type BoardClient, type DocumentView } from './client/index.ts';
 export {
   createHiddenNotes,

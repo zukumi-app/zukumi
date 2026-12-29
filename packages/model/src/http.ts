@@ -38,6 +38,8 @@ export const demoPersonSchema = z.object({
   name: z.string(),
   color: z.enum(personColors),
   persona: z.enum(['owner', 'admin', 'member', 'guest', 'viewer']),
+  /** Address of the picture for whoever has not signed in yet. */
+  picture: z.string().exactOptional(),
 });
 
 export type DemoPerson = z.infer<typeof demoPersonSchema>;
@@ -48,11 +50,24 @@ export const signedInSchema = z.object({ redirectTo: z.string() });
 
 export type SignedIn = z.infer<typeof signedInSchema>;
 
+/** Why the way through the provider has led back to the sign-in page. */
+export const signInProblemSchema = z.enum([
+  'expired',
+  'failed',
+  'not_admitted',
+  'rate_limited',
+  'unavailable',
+]);
+
+export type SignInProblem = z.infer<typeof signInProblemSchema>;
+
 // Own account
 
 export const meSchema = z.object({
   person: personRefSchema,
   role: personRoleSchema,
+  /** Id of their picture, also while they prefer the figure. */
+  picture: idSchema.nullable().default(null),
   /** The only board of a guest without an account, `null` for everybody else. */
   board: idSchema.nullable(),
   sessionExpiresAt: z.iso.datetime(),
@@ -98,6 +113,9 @@ export const boardPageSchema = pageSchema(boardSummarySchema);
 
 /** CSS pixels per board unit. */
 export const zoomLimits = { min: 0.02, max: 32 } as const;
+
+/** What people know as 100 %. An object of the usual size has a comfortable size then. */
+export const fullSize = 0.65;
 
 /** Anything out of reach becomes the closest view there is, also for views saved long ago. */
 export const boardViewSchema = z.strictObject({

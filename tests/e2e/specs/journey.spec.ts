@@ -10,10 +10,11 @@ import { isRecord } from '../../../scripts/json.ts';
 if (needsServer) {
   test('ZUG-02 AK1, AK5: with a board address opened while signed out should lead there after one click', async ({
     signIn,
+    openBrowser,
     baseURL,
-    page,
   }) => {
     const board = await createBoard(await signIn('mira'), baseURL, 'Lending rules');
+    const page = await (await openBrowser()).newPage();
     await page.goto(`/boards/${board}`);
     await expect(page.getByRole('button', { name: /Sandhoff|Perlich|Torun/ })).toHaveCount(3);
 
@@ -35,8 +36,11 @@ if (needsServer) {
 
   test('BRD-02 AK1, AK2: with "New board" should create a personal board and open it', async ({
     signIn,
+    baseURL,
   }) => {
     const aylin = await signIn('aylin');
+    // Without any there is a note to write on instead of the button.
+    await createBoard(aylin, baseURL, 'First board');
     const page = await openPage(aylin, '/');
 
     await page.getByRole('button', { name: 'New board' }).click();
@@ -86,8 +90,10 @@ if (needsServer) {
     );
   });
 
-  test('BRD-02 AK2: with a guest should offer no new board', async ({ signIn }) => {
-    const page = await openPage(await signIn('lotte'), '/');
+  test('BRD-02 AK2: with a guest should offer no new board', async ({ signIn, baseURL }) => {
+    const lotte = await signIn('lotte');
+    await createBoard(await signIn('mira'), baseURL, 'For guests', lotte);
+    const page = await openPage(lotte, '/');
 
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Lotte');
     await expect(page.getByRole('article').first()).toBeVisible();
@@ -96,6 +102,7 @@ if (needsServer) {
 
   test('PER-01 AK3, SPR-02 AK3, PER-06 AK1: with language and scheme changed should apply on another device', async ({
     signIn,
+    openBrowser,
     baseURL,
     browserName,
   }) => {
@@ -108,7 +115,11 @@ if (needsServer) {
     await selectOption(page, 'Language', 'Deutsch');
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
 
-    const other = await openPage(await signIn(person), '/');
+    // The other helper would choose a language for the account again.
+    const other = await (await openBrowser()).newPage();
+    await other.goto('/sign-in');
+    await other.getByRole('button', { name: person }).click();
+    await expect(other).toHaveURL('/');
 
     await expect(other.locator('html')).toHaveAttribute('lang', 'de');
     await expect(other.locator('html')).toHaveClass(/dark/);
@@ -120,8 +131,9 @@ if (needsServer) {
 
   test('ZUG-03 AK3: with "Sign out everywhere" should end the session on other devices too', async ({
     signIn,
-    page,
+    openBrowser,
   }) => {
+    const page = await (await openBrowser()).newPage();
     // No other test is signed in as this person for longer than a moment.
     await page.goto('/sign-in');
     await page.getByRole('button', { name: 'Jonas Perlich' }).click();

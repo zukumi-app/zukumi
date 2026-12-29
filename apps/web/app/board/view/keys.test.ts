@@ -104,6 +104,7 @@ function pressing(changes: Partial<Presses> = {}) {
     cancel: vi.fn<Presses['keys']['releaseKey']['cancel']>(),
     pressRoom: vi.fn<Presses['keys']['roomKey']['press']>(),
     actOnKey: vi.fn<Presses['keyActions']['actOnKey']>(),
+    regainFocus: vi.fn<Presses['writing']['writing']['regainFocus']>(() => false),
   };
   const core: Presses = {
     hasDraggedWithSpace: false,
@@ -119,7 +120,7 @@ function pressing(changes: Partial<Presses> = {}) {
     keyActions: { actOnKey: heard.actOnKey },
     tellers: { text: (name) => name },
     wishes: { mute: { swallows: () => false } },
-    writing: { writing: { isReady: () => true } },
+    writing: { writing: { isReady: () => true, regainFocus: heard.regainFocus } },
     connecting: { ballot: { press: () => false } },
     ...changes,
   };
@@ -240,6 +241,42 @@ it('with a key between two clicks should end the double click and let the space 
   expect(yieldTo).toHaveBeenCalledExactlyOnceWith('a', event.timeStamp, false);
 });
 
+it.each(['n', ' ', 'Dead', 'Process'])(
+  'BRD-03 AK1: with "%s" pressed and the focus back in the open text should keep it from the board',
+  (name) => {
+    const { onNextKey, regainFocus } = pressing();
+    regainFocus.mockReturnValue(true);
+    const event = key(name);
+    const stop = vi.spyOn(event, 'stopImmediatePropagation');
+
+    onNextKey(event);
+
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(false);
+  },
+);
+
+it('ZFL-12 AK1: with no text to go on with should leave the key to the board', () => {
+  const { onNextKey } = pressing();
+  const event = key('n');
+  const stop = vi.spyOn(event, 'stopImmediatePropagation');
+
+  onNextKey(event);
+
+  expect(stop).not.toHaveBeenCalled();
+});
+
+it.each<[string, string, KeyboardEventInit]>([
+  ['Tab', 'Tab', {}],
+  ['a shortcut', 'z', { ctrlKey: true }],
+])('with %s pressed should not take the focus into a text', (_case, name, init) => {
+  const { onNextKey, regainFocus } = pressing();
+
+  onNextKey(key(name, init));
+
+  expect(regainFocus).not.toHaveBeenCalled();
+});
+
 function situationWith(changes: Partial<Situation> = {}): KeySituation {
   const core: Situation = {
     props: { voting: { isOpen: { value: false } } },
@@ -315,6 +352,19 @@ it.each([
   actOnKey(key('Enter', { repeat }), at({ type: 'follow', side: 'right' }));
 
   expect(act).toHaveBeenCalledTimes(times);
+});
+
+it.each([
+  [false, 1],
+  [true, 0],
+])('with the key to delete that repeats: %s should delete %i times', (repeat, times) => {
+  const { actOnKey, act } = acting();
+  const event = key('Delete', { repeat });
+
+  actOnKey(event, at({ type: 'delete' }));
+
+  expect(act).toHaveBeenCalledTimes(times);
+  expect(event.defaultPrevented).toBe(true);
 });
 
 it.each([

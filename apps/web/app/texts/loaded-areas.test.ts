@@ -49,3 +49,17 @@ it('with a table that could not be loaded should try again the next time', async
 
   expect(add).toHaveBeenCalledOnce();
 });
+
+it('SPR-02 AK5: with an area needed while another language loads should bring that one along too', async () => {
+  const { areas, fetch, add } = setUp();
+  await areas.need(['board'], 'de');
+  const english = Promise.withResolvers<{ board: string }>();
+  fetch.mockReturnValueOnce(english.promise);
+  const prepared = areas.prepare('en');
+
+  await areas.need(['comments'], 'de');
+  english.resolve({ board: 'en' });
+  await prepared;
+
+  expect(add.mock.calls).toContainEqual(['en', { comments: 'en' }]);
+});

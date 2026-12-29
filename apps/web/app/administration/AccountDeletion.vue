@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { accountDeletion, type AccountRow, type Belongings } from '@zukumi/model/service';
+import type { AccountRow, Belongings } from '@zukumi/model/service';
 import { useMoment } from './use-moment';
 
 /** Says what goes, what stays and from when it is final, before anything happens. */
@@ -68,11 +68,7 @@ watch(
     </h3>
     <template v-if="account.deletionAt !== null">
       <p :id="`${id}-until`" class="text-small text-ink-soft">
-        {{
-          accountDeletion.isOffered
-            ? text('administration.deletion.until', { time: moment(account.deletionAt) })
-            : text('administration.deletion.paused')
-        }}
+        {{ text('administration.deletion.until', { time: moment(account.deletionAt) }) }}
       </p>
       <UButton
         color="neutral"
@@ -94,6 +90,7 @@ watch(
         </p>
         <p v-if="lost > 0">{{ text('administration.deletion.shared', { count: lost }) }}</p>
         <p>{{ text('administration.deletion.stays') }}</p>
+        <p v-if="account.comesFromProvider">{{ text('administration.deletion.returns') }}</p>
         <p>{{ text('administration.deletion.when', { time: moment(askedAt + delayMs) }) }}</p>
       </div>
       <UCheckbox

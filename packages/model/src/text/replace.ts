@@ -140,10 +140,10 @@ function isSameUnit(first: Unit | undefined, second: Unit | undefined): boolean 
   );
 }
 
-/** The list of the first paragraph belongs to the element around the text. */
+/** The list and the direction of the first paragraph belong to the element around the text. */
 function changeBeginning(element: Y.XmlElement, before: RichText, content: RichText): void {
   const [present, wanted] = [before, content].map((text) =>
-    attributesOfParagraph(text.content[0]?.attrs),
+    attributesOfParagraph(text.content[0] ?? {}),
   );
   if (wanted === undefined || isSameValue(present, wanted)) return;
   for (const name of Object.keys(present ?? {})) element.removeAttribute(name);

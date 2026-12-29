@@ -8,13 +8,13 @@ const otherInstance = randomUUID();
 let sent: ServerMessage[];
 let published: BoardHint[];
 let presence: RoomPresence;
-let gone: Set<Id>;
+let keptBack: Set<Id>;
 
 beforeEach(() => {
   vi.useFakeTimers();
   sent = [];
   published = [];
-  gone = new Set();
+  keptBack = new Set();
   presence = new RoomPresence(randomUUID(), {
     broadcast: (message) => {
       sent.push(message);
@@ -22,7 +22,7 @@ beforeEach(() => {
     publish: (hint) => {
       published.push(hint);
     },
-    isGone: (object) => gone.has(object),
+    isKeptBack: (object) => keptBack.has(object),
   });
 });
 
@@ -329,7 +329,7 @@ it('ZUS-03 AK3: with somebody resting elsewhere should know where they are once 
     publish: (hint) => {
       presence.receive(hint);
     },
-    isGone: () => false,
+    isKeptBack: () => false,
   });
   elsewhere.join(mira);
   elsewhere.change(mira.connection, at(1));
@@ -342,6 +342,24 @@ it('ZUS-03 AK3: with somebody resting elsewhere should know where they are once 
 
   expect(presence.everyone()).toEqual([{ ...mira, presence: at(1) }]);
   elsewhere.close();
+});
+
+it('WRK-04 AK14: with somebody working on objects kept back should tell only about the others', () => {
+  const aylin = person();
+  const [open, hidden] = [randomUUID(), randomUUID()];
+  keptBack.add(hidden);
+  presence.join(aylin);
+  settle();
+
+  presence.change(aylin.connection, {
+    ...{ pointer: null, selection: [open, hidden], writing: hidden },
+    moving: { objects: [hidden], dx: 1, dy: 1 },
+  });
+  vi.advanceTimersByTime(50);
+
+  const shown = { ...at(null), selection: [open] };
+  expect(sent).toMatchObject([{ changed: [{ connection: aylin.connection, presence: shown }] }]);
+  expect(JSON.stringify(published)).not.toContain(hidden);
 });
 
 it('with no quiet to end should not ask the others', () => {

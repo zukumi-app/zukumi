@@ -227,12 +227,13 @@ function contentIn({ doc }: Y.XmlFragment): RichText {
 
 /** Steps that move nothing, so that the selection stays where it is. */
 function changeLook(tr: Transaction, { at, length, changed }: LookChange): void {
-  const { list, level, checked, ...look } = changed;
+  const { list, level, checked, direction, ...look } = changed;
   const lineStart = positionAt(tr.doc, at + 1) - 1;
   // Whatever ends goes back to what a line without a list has.
   if (list !== undefined) tr.setNodeAttribute(lineStart, 'list', list);
   if (level !== undefined) tr.setNodeAttribute(lineStart, 'level', level ?? 0);
   if (checked !== undefined) tr.setNodeAttribute(lineStart, 'checked', checked ?? false);
+  if (direction !== undefined) tr.setNodeAttribute(lineStart, 'direction', direction);
   const [from, to] = [positionAt(tr.doc, at), positionAt(tr.doc, at + length)];
   for (const [name, value] of Object.entries(look)) {
     if (value === null) tr.removeMark(from, to, editorSchema.marks[name]);

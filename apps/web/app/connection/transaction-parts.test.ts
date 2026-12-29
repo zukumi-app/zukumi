@@ -1,5 +1,13 @@
-import { limits, type Operation } from '@zukumi/model';
-import { expect, it } from 'vitest';
+import {
+  creationLike,
+  kinds,
+  limits,
+  type ConnectorEnd,
+  type Id,
+  type Operation,
+} from '@zukumi/model';
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
 import { textsIn, transactionParts } from './transaction-parts';
 
 const remove = (index: number): Operation => ({ op: 'delete', object: String(index) });
@@ -64,4 +72,53 @@ it('with cells of one table in two parts should give each part only its own text
   });
 
   expect(textsIn([cell('a')], [text('a'), text('b')])).toEqual([text('a')]);
+});
+
+describe('objects that refer to others', () => {
+  const place = { x: 0, y: 0, order: 'V00000' } as const;
+  const note = (object: Id, parent: Id | null = null): Operation =>
+    creationLike({ kind: 'note', props: { ...kinds.note.defaults(), ...place, parent } }, object);
+  const frame = (object: Id): Operation =>
+    creationLike({ kind: 'frame', props: { ...kinds.frame.defaults(), ...place } }, object);
+  const connector = (object: Id, target: Id): Operation => {
+    const start: ConnectorEnd = { object: target, anchor: null, x: 0, y: 0 };
+    const props = { ...kinds.connector.defaults(), ...place, start };
+    return creationLike({ kind: 'connector', props }, object);
+  };
+  const others = Array.from({ length: limits.operationsPerTransaction }, () => note(randomUUID()));
+  const [first, second, third] = [randomUUID(), randomUUID(), randomUUID()];
+
+  it.each<[string, Operation[], [Id, Id][]]>([
+    [
+      'a connector below its shape',
+      [connector(first, second), ...others, note(second)],
+      [[first, second]],
+    ],
+    ['a note below its frame', [note(first, second), ...others, frame(second)], [[first, second]]],
+    [
+      'a connector below a note below its frame',
+      [connector(first, second), note(second, third), ...others, frame(third)],
+      [
+        [first, second],
+        [second, third],
+      ],
+    ],
+  ])(
+    'OBJ-04 AK7: with %s in a large change should create what it refers to first',
+    (_, all, links) => {
+      const parts = transactionParts(all);
+
+      const created = parts.flat().map(({ object }) => object);
+      const isInOrder = links.map(([from, to]) => created.indexOf(to) < created.indexOf(from));
+      expect(parts.length).toBeGreaterThan(1);
+      expect(isInOrder).not.toContain(false);
+      expect(created).toHaveLength(all.length);
+    },
+  );
+
+  it('with two connectors that refer to each other should still keep every one of them', () => {
+    const all = [connector(first, second), ...others, connector(second, first)];
+
+    expect(new Set(transactionParts(all).flat())).toEqual(new Set(all));
+  });
 });

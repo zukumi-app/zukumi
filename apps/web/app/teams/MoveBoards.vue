@@ -127,7 +127,9 @@ function move(): void {
         class="flex max-h-52 flex-col gap-3 overflow-y-auto text-small"
       >
         <li v-for="{ board, preview } in movable" :key="board.id" class="break-words">
-          <span class="block text-label">{{ board.name }}</span>
+          <span class="block text-label"
+            ><bdi>{{ board.name }}</bdi></span
+          >
           <span v-for="effect in effectsOf(preview)" :key="effect" class="block">{{ effect }}</span>
           <span v-if="preview.memberDefault" class="block text-ink-soft">
             {{

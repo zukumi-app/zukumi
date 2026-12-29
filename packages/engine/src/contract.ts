@@ -36,6 +36,9 @@ export type ObjectTemplate<K extends CreatableKind = CreatableKind> = {
   [Kind in K]: { kind: Kind; props: Omit<WritableProps<Kind>, keyof BaseProps> };
 }[K];
 
+/** Names a row or a column of a table like its entry in the properties. */
+export type LineName = `${'rows' | 'columns'}/${Id}`;
+
 export type Theme = 'light' | 'dark';
 export type Tool = 'select' | 'hand' | 'comment' | 'eraser' | 'room' | 'laser' | ToolKind;
 
@@ -47,6 +50,8 @@ export interface EngineLabels {
   personName?: (account: Id) => string | null;
   /** The whole name, shown when the pointer rests on the short one. */
   fullName?: (account: Id) => string | null;
+  /** What a drag on a pad does, shown when the pointer rests on it. */
+  takeNote?: () => string;
   /** Said when only a part of the visible objects is listed. */
   total: (count: number) => string;
 }
@@ -59,7 +64,7 @@ export type OthersPointers = 'moving' | 'hidden' | Point;
 
 export interface EngineSettings {
   readonly theme: Theme;
-  /** Keeps pointers of others, and what they drag, from gliding. Nothing else moves by itself. */
+  /** Keeps the view, pointers of others, and what they drag from gliding. Nothing else moves by itself. */
   readonly reducedMotion: boolean;
   /** What turning the wheel does without a key. With Ctrl or Cmd it always zooms. */
   readonly wheel: 'pan' | 'zoom';
@@ -67,6 +72,8 @@ export interface EngineSettings {
   readonly addKey: 'control' | 'meta';
   /** Raised notes bend at their lower corners. Nothing but their look changes. Flat if not given. */
   readonly notePaper?: 'flat' | 'raised';
+  /** Draws with WebGPU instead of WebGL 2 where the browser can. Nothing else changes. */
+  readonly prefersWebGpu?: boolean;
   readonly pointers?: OthersPointers;
   /** The colour in which others see the person point with the laser. Null while nobody may do so. */
   readonly laser?: PersonColor | null;
@@ -156,6 +163,10 @@ export type Command =
   | { readonly type: 'add_caption' }
   /** The next text on the one selected connector is moved by `nudge` until something else is chosen. */
   | { readonly type: 'choose_caption' }
+  /** The row or column of the one selected table that `nudge` and `delete` mean from now on. */
+  | { readonly type: 'choose_line'; readonly line: LineName | null }
+  /** Makes the chosen row or column as large as its texts need. */
+  | { readonly type: 'fit_line' }
   /** The end of the one selected connector that `nudge` moves until something else is chosen. */
   | { readonly type: 'choose_end'; readonly end: 'start' | 'end' }
   /** For the one selected object, like a click on its connection point. */
@@ -283,16 +294,29 @@ export interface EngineState {
   readonly focus: Id | null;
   /** The text on the one selected connector that a person has chosen. */
   readonly chosenCaption?: string | null;
+  /** The row or column of the one selected table that a person has chosen. */
+  readonly chosenLine?: LineName | null;
   readonly gesture: GestureName;
+  /** What is shown right now, also on the way to another place. */
   readonly view: View;
+  /** Where the view will come to rest. What others and the next visit should know. */
+  readonly goal: View;
   /** Radians, clockwise from the right. Null while content is visible or the board is empty. */
   readonly contentDirection: number | null;
   readonly graphics: 'ok' | 'restoring' | 'unavailable';
+  /** Once it has failed, the board goes on with WebGL 2 until it is opened again. */
+  readonly webGpu: 'off' | 'starting' | 'on' | 'failed';
 }
 
+/** Glides to another place, unless the person prefers less motion, writes or drags. */
 export interface CameraControl {
+  /** Where the view will come to rest, also while it still glides there. */
   readonly view: View;
+  /** Never glides. */
   jumpTo: (view: View) => void;
+  glideTo: (view: View) => void;
+  /** Whatever moves the view within the call jumps, for example when a board opens. */
+  atOnce: (move: () => void) => void;
   zoomBy: (factor: number, anchor?: Point) => void;
   resetZoom: () => void;
   show: (target: 'all' | 'selection' | readonly Id[]) => void;
@@ -331,6 +355,8 @@ export interface TextFrame {
 
 export interface WritingSession {
   readonly frame: TextFrame;
+  /** Until the font is there, nobody knows where the text lies, and the frame is empty. */
+  readonly isPlaced: boolean;
   /** Not to be called while an input method composes. */
   setContent: (content: RichText) => TextFrame;
   /** Told when the camera or the object has moved. Returns how to stop. */
@@ -468,6 +494,8 @@ export interface Engine {
   cardsTop: (kanban: Id) => number | null;
   /** The middle of a connector in board units, as large as its label. Null for everything else. */
   middleOf: (connector: Id) => Rect | null;
+  /** Whether no other object lies within a distance from a point beside one, in CSS pixels. */
+  isFreeBeside: (object: Id, at: Point, reach: number) => boolean;
   /** Draws the whole board on a canvas of the page, which also moves the view. Returns how to stop. */
   attachMinimap: (canvas: HTMLCanvasElement) => () => void;
   readonly camera: CameraControl;

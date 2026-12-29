@@ -33,10 +33,14 @@ export function summaryOf(view: DocumentView, votes: ReadonlyMap<Id, number>): S
   const parents = new Map(objects.map(({ id, props }) => [id, props.parent]));
   const rows = contentRows(objects, { get: (id) => view.get(id), votes });
 
-  const isWithin = (object: Id, frame: Id): boolean => {
-    const parent = parents.get(object) ?? null;
-    return parent !== null && (parent === frame || isWithin(parent, frame));
-  };
+  const texts = new Map<Id, number>();
+  for (const { object } of rows) {
+    let holder = parents.get(object) ?? null;
+    while (holder !== null) {
+      texts.set(holder, (texts.get(holder) ?? 0) + 1);
+      holder = parents.get(holder) ?? null;
+    }
+  }
   const ranked = [...votes]
     .flatMap(([id, count]) => {
       const object = view.get(id);
@@ -45,16 +49,20 @@ export function summaryOf(view: DocumentView, votes: ReadonlyMap<Id, number>): S
         : [{ id, name: shortText(object), votes: count }];
     })
     .sort((a, b) => b.votes - a.votes);
+  // The first one with a number decides, so it comes last.
+  const places = new Map(
+    ranked.map(({ votes: count }, index) => [count, index + 1] as const).reverse(),
+  );
 
   return {
     frames: framesInOrder(objects).map((frame) => ({
       id: frame.id,
       title: shortText(frame),
-      texts: rows.filter(({ object }) => isWithin(object, frame.id)).length,
+      texts: texts.get(frame.id) ?? 0,
     })),
     ranking: ranked.map((entry) => ({
       ...entry,
-      place: ranked.findIndex((other) => other.votes === entry.votes) + 1,
+      place: places.get(entry.votes) ?? ranked.length,
     })),
     cards: objects.filter(isCard).map((card) => ({
       id: card.id,

@@ -31,7 +31,15 @@ export default defineAppConfig({
       variants: { size: { xl: { base: 'size-6' } } },
       defaultVariants: { size: 'xl' },
     },
-    dropdownMenu: { slots: { content: 'ring-0', item } },
+    dropdownMenu: {
+      slots: {
+        // Longer words of another language take a second line instead of leaving the page.
+        content: 'ring-0 max-w-(--reka-dropdown-menu-content-available-width)',
+        item,
+        itemLabel: 'whitespace-normal!',
+        itemDescription: 'whitespace-normal!',
+      },
+    },
     formField: { slots: { label: 'text-label' } },
     // As in the list of shortcuts.
     kbd: { base: 'rounded-note font-normal normal-case bg-sunken! ring-line!' },

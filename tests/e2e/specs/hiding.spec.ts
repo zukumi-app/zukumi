@@ -1,8 +1,10 @@
+import { readFile } from 'node:fs/promises';
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import {
   centerOf,
   chooseWithin,
   clickObject,
+  inBoardMenu,
   objectOn,
   openBoardPage,
   tooSmall,
@@ -10,7 +12,7 @@ import {
   writingField,
 } from '../board-page.ts';
 import { expectAccessible } from '../fixtures.ts';
-import { createBoard, test, type DemoKey } from '../real-server.ts';
+import { createBoard, idOf, test, type DemoKey } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 
 const question = (page: Page): Locator => page.getByRole('dialog', { name: /^Hide/ });
@@ -67,6 +69,65 @@ if (needsServer) {
     await expect(note(other)).toHaveCount(0);
     await expect(sign(other)).toHaveCount(0);
     await expect(other.getByText('Contents hidden', { exact: true })).toBeVisible();
+  });
+
+  test('WRK-13 AK2, SVE-05 AK2: with the export open should not save what is hidden meanwhile', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const { host, other } = await prepared(signIn, baseURL);
+    await (await inBoardMenu(other, 'Export …', { within: 'Export and files' })).click();
+    const exporting = other.getByRole('dialog', { name: 'Export board' });
+    await exporting.getByRole('radio', { name: 'Drawing (SVG)' }).click();
+    const download = exporting.getByRole('button', { name: 'Download' });
+    await expect(download).toHaveAttribute('aria-disabled', 'false');
+
+    await hideFrame(host);
+    await expect(note(other)).toHaveCount(0);
+    const saved = other.waitForEvent('download');
+    await download.click();
+
+    const content = await readFile(await (await saved).path(), 'utf8');
+    expect(content).toContain('Later');
+    expect(content).not.toContain('Surprise');
+  });
+
+  test('WRK-13 AK2, SVE-03 AK2: with a version open and no right to facilitate should lose what is hidden meanwhile, and close with the access', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const { host, other } = await prepared(signIn, baseURL);
+    const board = new URL(other.url()).pathname.split('/').at(-1) ?? '';
+    const headers = { origin: baseURL ?? '' };
+    const named = await host.request.put(`/api/boards/${board}/workshop/facilitators`, {
+      data: { mode: 'named', named: [] },
+      headers,
+    });
+    expect(named.ok()).toBe(true);
+    await (await inBoardMenu(other, 'Versions', { within: 'Versions and history' })).click();
+    const list = other.getByRole('complementary', { name: 'Versions' });
+    await list.getByRole('textbox', { name: 'Name of the version' }).fill('Before');
+    await list.getByRole('button', { name: 'Save version' }).click();
+    await list.getByRole('button', { name: /^Before/ }).click();
+    const version = other.getByRole('dialog', { name: /^Version from/ });
+    await expect(version.getByRole('group', { name: /Surprise/ })).toBeVisible();
+    const again = other.waitForResponse((answer) =>
+      /\/versions\/[^/]+$/.test(new URL(answer.url()).pathname),
+    );
+
+    await hideFrame(host);
+
+    await expect(closedFrame(other)).toBeVisible();
+    await expect(version.getByRole('group', { name: /Surprise/ })).toHaveCount(0);
+    expect(await (await again).text()).not.toContain('Surprise');
+    await expect(version.getByRole('application')).toBeVisible();
+    await expect(version.getByRole('group', { name: /Surprise/ })).toHaveCount(0);
+
+    const aylin = await idOf(other.context());
+    await host.request.delete(`/api/boards/${board}/access/${aylin}`, { headers });
+
+    await expect(version).toHaveCount(0);
+    await expect(other.getByRole('alertdialog')).toBeFocused();
   });
 
   test('WRK-13 AK1, ZFL-09 AK2: with something protected in it should tell whoever may only edit why the frame stays visible', async ({

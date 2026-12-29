@@ -8,7 +8,7 @@ import { BoardAccess } from '../access/board-access.ts';
 import type { Clock } from '../clock.ts';
 import type { Database } from '../database/database.ts';
 import { ProblemException } from '../http/problem.ts';
-import { accountRef } from '../identity/people.ts';
+import { accountRef, shownPicture } from '../identity/people.ts';
 import { describeError } from '../log.ts';
 import { Notifications } from '../notifications/notifications.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
@@ -144,6 +144,7 @@ export class AccessRequests {
         'account.id as account',
         'account.display_name as name',
         'account.color',
+        shownPicture('account.id').as('picture'),
       ])
       .where('request.board_id', '=', board)
       .where('request.answered_at', 'is', null)
@@ -156,9 +157,9 @@ export class AccessRequests {
     return {
       requests: rows
         .filter(({ account }) => rights.get(account)?.right === 'none')
-        .map(({ id, at, account, name, color }) => ({
+        .map(({ id, at, account, name, color, picture }) => ({
           id,
-          person: accountRef({ id: account, name, color }),
+          person: accountRef({ id: account, name, color, picture }),
           at: at.toISOString(),
         })),
     };

@@ -1,16 +1,22 @@
 import {
   emptyTextField,
+  limits,
   needsDecision,
   type DocumentView,
   type Id,
   type Point,
+  type SentOperation,
   type QueuedTransaction,
+  type TransactionResult,
 } from '@zukumi/model';
 import { newNote } from './adoption';
 import type { QueueChange } from './queue-storage';
 import type { SafeKeeping } from './safe-keeping';
 import type { Gesture, SessionState } from './session-contract';
 import type { SessionStatus } from './session-status';
+
+/** Before the server refuses them, so that nothing is on its way when the time ends. */
+const lastMomentMs = limits.lateFromRoundMs - 60_000;
 
 export interface LeftWorkPorts {
   readonly view: DocumentView;
@@ -21,6 +27,37 @@ export interface LeftWorkPorts {
   hasStopped: () => boolean;
   textTools: () => Promise<unknown>;
   perform: (gesture: Gesture, replaced: QueueChange) => void;
+}
+
+/** What makes a note or writes in one, so a hidden note could take over its text. */
+const isWriting = ({ op }: SentOperation): boolean =>
+  op === 'create' || op === 'convert' || op === 'text';
+
+const isLocked = (answer: TransactionResult | undefined): boolean =>
+  answer?.status === 'rejected' && answer.reason === 'locked_by_round';
+
+const isSaved = (answer: TransactionResult | undefined): boolean =>
+  answer?.status === 'accepted' && answer.overruled.length === 0;
+
+/**
+ * What was to appear without a name and no longer can by itself, with everything done to the same
+ * objects since. All of it names the round it was made in, so that the person is told.
+ */
+function withoutName(
+  waiting: readonly QueuedTransaction[],
+  needsPerson: (queued: QueuedTransaction) => boolean,
+): QueuedTransaction[] {
+  const origins = new Map<Id, Id>();
+  return waiting.flatMap((queued) => {
+    const { operations, unnamedBy } = queued.transaction;
+    if (unnamedBy !== undefined && needsPerson(queued)) {
+      for (const { object } of operations.filter(isWriting)) origins.set(object, unnamedBy);
+    }
+    const origin = operations.flatMap(({ object }) => origins.get(object) ?? [])[0];
+    if (origin === undefined) return [];
+    if (unnamedBy !== undefined) return [queued];
+    return [{ ...queued, transaction: { ...queued.transaction, unnamedBy: origin } }];
+  });
 }
 
 /** Changes and texts that have waited in this browser until the person decides about them. */
@@ -35,12 +72,53 @@ export class LeftWork {
   /** Leaves to the person what is too old to be sent, and names it. */
   setAside(waiting: readonly QueuedTransaction[], epoch: Id): ReadonlySet<Id> {
     const now = Date.now();
-    const old = waiting.filter((item) => needsDecision(item, epoch, now));
+    const unnamed = withoutName(
+      waiting,
+      (item) => now - item.createdAt >= lastMomentMs || needsDecision(item, epoch, now),
+    );
+    const marked = unnamed.filter((item) => !waiting.includes(item));
+    if (marked.length > 0) this.#ports.keeping.store({ put: marked });
+    const byId = new Map(unnamed.map((item) => [item.transaction.id, item]));
+    return this.#ask(
+      waiting.flatMap(
+        (item) => byId.get(item.transaction.id) ?? (needsDecision(item, epoch, now) ? item : []),
+      ),
+    );
+  }
+
+  /**
+   * The same for what a round has refused. It must not go on hidden, because that round may show
+   * names.
+   */
+  setAsideRefused(
+    waiting: readonly QueuedTransaction[],
+    results: readonly TransactionResult[],
+    hidingRound: Id | null,
+  ): ReadonlySet<Id> {
+    const answers = new Map(results.map((result) => [result.transaction, result]));
+    const refused = withoutName(
+      waiting,
+      ({ transaction: { id, unnamedBy } }) =>
+        unnamedBy !== hidingRound && isLocked(answers.get(id)),
+    ).filter(({ transaction }) => !isSaved(answers.get(transaction.id)));
+    const ids = refused.map(({ transaction }) => transaction.id);
+    if (ids.length === 0) return new Set();
+    // The server repeats its answer to an id it knows, and may have dropped the text under this one.
+    const renewed = refused.map((queued) => ({
+      ...queued,
+      transaction: { ...queued.transaction, id: this.#ports.newId() },
+    }));
+    this.#ports.keeping.store({ put: renewed, remove: ids });
+    this.#ask(renewed);
+    return new Set(ids);
+  }
+
+  #ask(waiting: readonly QueuedTransaction[]): ReadonlySet<Id> {
     const { undecided } = this.#ports.status.state;
     const known = new Set(undecided.map(({ transaction }) => transaction.id));
-    const added = old.filter(({ transaction }) => !known.has(transaction.id));
+    const added = waiting.filter(({ transaction }) => !known.has(transaction.id));
     this.#ports.status.update({ undecided: [...undecided, ...added] });
-    return new Set(old.map(({ transaction }) => transaction.id));
+    return new Set(waiting.map(({ transaction }) => transaction.id));
   }
 
   /** Applies an old change to the board of today. Loads the text format only when it is needed. */

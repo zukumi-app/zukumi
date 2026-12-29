@@ -1,17 +1,6 @@
 import type { Id } from '@zukumi/model';
-import { accountDeletion, belongingsSchema, type DeletionOrder } from '@zukumi/model/service';
+import { belongingsSchema, type DeletionOrder } from '@zukumi/model/service';
 import type { Answer, Client } from './client.ts';
-
-const isOfferedByDefault = accountDeletion.isOffered;
-
-/** Turns the switch in the code, for what happens once accounts are really deleted. */
-export function offerDeletion(isOffered: boolean): void {
-  Object.assign(accountDeletion, { isOffered });
-}
-
-export function resetDeletionOffer(): void {
-  offerDeletion(isOfferedByDefault);
-}
 
 const pathOf = (account: Id): string => `/api/organization/accounts/${account}`;
 

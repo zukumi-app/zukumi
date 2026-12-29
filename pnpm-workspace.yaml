@@ -20,6 +20,8 @@ overrides:
   # Build-time only; the ranges requested upstream have known vulnerabilities.
   minimatch@>=7.4.0 <11.0.8: 11.0.13
   tar@<8.0.0: 8.1.9
+  # Only for a development server that Nuxt does not use. It brings a package with known vulnerabilities.
+  nitropack>listhen: '-'
 
 catalog:
   '@types/node': 26.6.12

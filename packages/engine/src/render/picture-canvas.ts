@@ -1,4 +1,4 @@
-import type { CanvasMaker } from './pencil.ts';
+import type { AnyCanvas, CanvasMaker, FlatCanvas, Pencil } from './pencil.ts';
 import type { PictureSource } from './surface.ts';
 
 const EMOJI_SIDE = 256;
@@ -7,7 +7,7 @@ const EMOJI_MARGIN = 8;
 const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 
 /** As large as fits into the square, and exactly in its middle, whatever the font of the system. */
-export function drawEmoji(document: CanvasMaker, emoji: string): PictureSource {
+export function drawEmoji(document: CanvasMaker<AnyCanvas>, emoji: string): PictureSource {
   const { canvas, context } = createCanvas(document, EMOJI_SIDE, EMOJI_SIDE);
   const room = EMOJI_SIDE - 2 * EMOJI_MARGIN;
   context.font = `${String(room)}px ${EMOJI_FONT}`;
@@ -38,14 +38,15 @@ export function shrink(
 }
 
 function createCanvas(
-  document: CanvasMaker,
+  document: CanvasMaker<AnyCanvas>,
   width: number,
   height: number,
-): { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D } {
+): { canvas: AnyCanvas; context: Pencil } {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const context = canvas.getContext('2d');
+  const flat: FlatCanvas = canvas;
+  const context = flat.getContext('2d');
   if (context === null) throw new Error('No canvas context for a picture.');
   return { canvas, context };
 }

@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import { can } from '@zukumi/model';
 import { mayCopy } from '~/overview/may-copy';
-import type { Id, Point, Rect } from '@zukumi/model';
+import type { DocumentView, Id, Point, Rect } from '@zukumi/model';
 import type { BoardDetails, ThreadAnchor } from '@zukumi/model/service';
 import type { PageCore } from './core';
 
 /** What stands at a place of the board. */
-const { core, board, tipOf, area } = defineProps<{
+const { core, board, tipOf, area, viewNow, isEnded } = defineProps<{
   core: PageCore;
   board: BoardDetails;
   tipOf: (anchor: ThreadAnchor) => Point | null;
   area: Rect;
+  /** The board as it is now. */
+  viewNow: () => DocumentView | null;
+  /** Whether a message says that the board has ended here. */
+  isEnded: boolean;
 }>();
 const { right } = core.access;
 const { isIncognito } = core.workshop;
@@ -26,11 +30,12 @@ function askToReport(comment: Id): void {
 
 <template>
   <VersionView
-    v-if="viewed"
+    v-if="viewed && !isEnded"
     :key="viewed.id"
     :board="board"
     :version="viewed"
     :may-copy="mayCopy({ ...board, right })"
+    :view-now="viewNow"
     @restored="versionRestored"
     @close="viewed = null"
   />

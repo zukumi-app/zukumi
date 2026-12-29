@@ -37,7 +37,22 @@ export function lineSchema(longest: number): z.ZodString {
     .regex(/^[^\p{Cc}\p{Cs}]*$/u);
 }
 
-export const languages = ['en', 'de'] as const;
+/** The first one is the source of all others. People see them in this order. */
+export const languages = [
+  'en',
+  'de',
+  'es',
+  'fr',
+  'it',
+  'pt',
+  'ru',
+  'ar',
+  'hi',
+  'zh-Hans',
+  'ja',
+] as const;
+/** They have texts, but nobody can choose them yet. */
+export const upcomingLanguages = ['pt-PT'] as const;
 export const languageSchema = z.enum(languages);
 export type Language = z.infer<typeof languageSchema>;
 

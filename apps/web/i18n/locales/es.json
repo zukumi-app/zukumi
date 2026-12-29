@@ -1,0 +1,3490 @@
+{
+  "common": {
+    "app": {
+      "name": "Zukumi"
+    },
+    "common": {
+      "close": "Cerrar",
+      "retry": "Reintentar",
+      "cancel": "Cancelar",
+      "undo": "Deshacer",
+      "toOverview": "Ir al inicio",
+      "loading": "Cargando",
+      "saving": "Guardando …",
+      "reload": "Recargar la página",
+      "missing": "No se pudo cargar una parte de esta página.",
+      "stillMissing": "Todavía falta una parte de esta página. Recárgala para verla.",
+      "nothing": "Sin resultados"
+    },
+    "language": {
+      "label": "Idioma",
+      "unread": "Ninguna persona con el español como lengua materna ha leído todavía esta traducción."
+    },
+    "scheme": {
+      "label": "Esquema de color",
+      "system": "Igual que el dispositivo",
+      "light": "Claro",
+      "dark": "Oscuro"
+    },
+    "signIn": {
+      "privacyLink": "Leer el aviso de privacidad"
+    },
+    "menu": {
+      "open": "{name}, ajustes y cierre de sesión",
+      "openAsGuest": "{name}, ajustes y salida del tablero",
+      "notifications": "Notificaciones",
+      "unread": "{count} notificación sin leer | {count} de notificaciones sin leer | {count} notificaciones sin leer",
+      "search": "Buscar"
+    },
+    "problem": {
+      "offline": "No hay conexión con el servidor. Comprueba tu red e inténtalo de nuevo.",
+      "timed_out": "La respuesta está tardando demasiado. Inténtalo de nuevo en un momento.",
+      "board_closed": "El tablero se cerró antes de que se guardaran todos tus cambios, por lo que no se hizo nada con él. Ábrelo y vuelve a empezar.",
+      "unavailable": "Zukumi no está disponible en este momento. Inténtalo de nuevo en unos minutos.",
+      "rate_limited": "Demasiadas solicitudes en poco tiempo. Espera un minuto e inténtalo de nuevo.",
+      "not_found": "Este tablero no existe o no tienes acceso.",
+      "forbidden": "No tienes permiso para hacer esto.",
+      "signed_out": "Tu sesión en este navegador se ha cerrado o alguien ha iniciado la suya. Copia el texto que no hayas enviado y recarga la página.",
+      "version_mismatch": "Alguien ha cambiado el tablero mientras tanto. Revisa la versión actual e inténtalo de nuevo.",
+      "other": "Algo salió mal. Inténtalo de nuevo. Si sigue ocurriendo, comunícalo con este número: {id}",
+      "otherWithoutId": "Algo salió mal. Inténtalo de nuevo.",
+      "domain_not_allowed": "El dominio de correo de esta persona no está permitido en tu organización."
+    },
+    "waiting": {
+      "long": "Un tablero tiene cambios tuyos sin guardar desde hace más de 30 días. Ábrelo para guardarlos o descartarlos.",
+      "open": "Abrir tablero"
+    },
+    "error": {
+      "pageTitle": "Esta página no existe",
+      "pageHint": "Es posible que la dirección esté incompleta.",
+      "failedTitle": "Zukumi no pudo iniciarse"
+    },
+    "people": {
+      "you": "Tú",
+      "here": "Personas en este tablero",
+      "more": "{count} persona más aquí | {count} de personas más aquí | {count} personas más aquí",
+      "joined": "{name} está aquí",
+      "follow": "Seguir a {name}",
+      "formerMember": "Antiguo miembro",
+      "imported": "Importación",
+      "open": "{count} persona aquí, mostrar todas | {count} de personas aquí, mostrar todas | {count} personas aquí, mostrar todas",
+      "openWithOwn": "Tú: {count} persona aquí, mostrar todas | Tú: {count} de personas aquí, mostrar todas | Tú: {count} personas aquí, mostrar todas",
+      "openMany": "Tú +{rest}, {count} personas aquí, mostrar todas"
+    },
+    "ended": {
+      "signIn": "Volver a iniciar sesión",
+      "soon": "Tu sesión termina a las {time}.",
+      "soonInRound": "Tu sesión termina a las {time}. Cuando vuelvas a iniciarla, no verás tus propias notas hasta que se revelen."
+    },
+    "guest": {
+      "soon": "Tu acceso como visitante termina a las {time}.",
+      "named": "{name} (visitante)",
+      "unnamed": "Visitante"
+    }
+  },
+  "overview": {
+    "overview": {
+      "greeting": {
+        "morning": "Buenos días, {name}",
+        "day": "Hola, {name}",
+        "evening": "Buenas noches, {name}",
+        "night": "Buenas noches, {name}"
+      },
+      "continue": "Continuar",
+      "recent": "Abiertos recientemente",
+      "all": "Todos los tableros",
+      "more": "Más tableros",
+      "newBoard": "Nuevo tablero",
+      "creating": "Creando el tablero",
+      "opened": "Abierto {time}",
+      "openedOn": "Abierto el {date}",
+      "neverOpened": "Nuevo para ti",
+      "discardedOn": "Pasará a la papelera el {date} si nadie lo abre",
+      "present": "Aquí ahora: {names}",
+      "loading": "Cargando tus tableros",
+      "first": {
+        "question": "¿Qué tienes en mente?",
+        "kept": "Tu texto se conserva en esta nota.",
+        "ready": "Tu tablero está listo. Sigue escribiendo."
+      },
+      "errorTitle": "No se pudieron cargar tus tableros",
+      "shareBoard": "Compartir {board}",
+      "previewEmpty": "Todavía no hay nada",
+      "openedNow": "Abierto ahora mismo",
+      "emptyForGuests": "Aquí aparecen los tableros que otras personas comparten contigo.",
+      "favorites": "Favoritos",
+      "addFavorite": "Añadir {board} a favoritos",
+      "show": "Mostrar",
+      "showing": {
+        "all": "Todos los tableros",
+        "favorites": "Favoritos",
+        "own": "Mis tableros",
+        "shared": "Compartidos conmigo"
+      },
+      "sort": "Ordenar por",
+      "sorting": {
+        "name": "Nombre",
+        "visited": "Última apertura"
+      },
+      "noMatch": "Ningún tablero coincide con esta selección.",
+      "more_actions": "Más acciones para {board}",
+      "trashed": "«{board}» está en la papelera.",
+      "trash": "Papelera",
+      "copied": "«{board}» está listo.",
+      "open": "Abrir",
+      "places": "Inicio y equipos",
+      "myOverview": "Inicio",
+      "newTeam": "Nuevo equipo",
+      "copying": "Creando la copia …",
+      "moving": "Moviendo «{board}» …",
+      "moved": "«{board}» se ha movido.",
+      "fromTemplate": "Empezar con una plantilla",
+      "allFavorites": "Todos los favoritos",
+      "showMore": "Mostrar más tableros",
+      "count": "{count} tablero | {count} de tableros | {count} tableros",
+      "countOfMore": "Más de {count} tableros",
+      "filter": "Filtrar tableros por nombre",
+      "found": "Tableros con «{text}»",
+      "nothingFound": "Ningún tablero de aquí tiene «{text}» en el nombre.",
+      "searchContents": "Buscar en el contenido de todos los tableros",
+      "showAll": "Ver todos los tableros",
+      "arrange": "Filtrar, ordenar y seleccionar",
+      "toBoards": "Ir a los tableros",
+      "projectsOf": "Proyectos de {team}",
+      "layout": "Vista",
+      "layouts": {
+        "list": "Lista",
+        "tiles": "Mosaico"
+      },
+      "pick": "Seleccionar",
+      "picked": "Seleccionados: {count}",
+      "pickedBoards": "Tableros seleccionados",
+      "pickLimit": "Puedes seleccionar hasta {count} tableros.",
+      "movePicked": "Mover",
+      "trashPicked": "Mover a la papelera",
+      "endPicking": "Terminar selección",
+      "workingOn": "Procesando {count} tablero | Procesando {count} de tableros | Procesando {count} tableros",
+      "progress": "{done} de {all}",
+      "movedAll": "Se movió {count} tablero. | Se movieron {count} de tableros. | Se movieron {count} tableros.",
+      "movedSome": "Se movieron {count} de {all} tableros. Los demás siguen seleccionados.",
+      "movedUntil": "Se movieron {count} de {all} tableros. {reason} Los demás siguen seleccionados.",
+      "trashedAll": "{count} tablero está en la papelera. | {count} de tableros están en la papelera. | {count} tableros están en la papelera.",
+      "trashedSome": "{count} de {all} tableros están en la papelera. Los demás siguen seleccionados.",
+      "trashedUntil": "{count} de {all} tableros están en la papelera. {reason} Los demás siguen seleccionados.",
+      "notRestored": "No se pudo restaurar {count} tablero. Está en la papelera. | No se pudieron restaurar {count} de tableros. Están en la papelera. | No se pudieron restaurar {count} tableros. Están en la papelera.",
+      "restoring": "Restaurando {count} tablero | Restaurando {count} de tableros | Restaurando {count} tableros"
+    },
+    "board": {
+      "untitled": "Tablero sin título"
+    },
+    "place": {
+      "personal": "Personal",
+      "sharedBy": "Compartido por {name}",
+      "sharedWith": "Personal, compartido con {count}",
+      "team": "el equipo {team}",
+      "inProject": "{team}, {project}"
+    },
+    "settingsHint": {
+      "text": "Puedes agrandar los textos y los botones y aumentar el contraste.",
+      "open": "Accesibilidad"
+    }
+  },
+  "account": {
+    "menu": {
+      "help": "Ayuda",
+      "settings": "Ajustes",
+      "switchTo": "Cambiar de persona",
+      "switching": "Iniciando sesión como {name} …",
+      "signOut": "Cerrar sesión",
+      "signOutEverywhere": "Cerrar sesión en todas partes",
+      "signingOut": "Cerrando sesión …",
+      "signedOutEverywhere": "Has cerrado sesión en todos los dispositivos.",
+      "unsaved": "{count} cambio aún no se ha guardado. Si cierras sesión ahora, se perderá. | {count} de cambios aún no se han guardado. Si cierras sesión ahora, se perderán. | {count} cambios aún no se han guardado. Si cierras sesión ahora, se perderán.",
+      "unsavedUnknown": "Tu navegador no indica si quedan cambios por guardar en este dispositivo. Si cierras sesión ahora, podrían perderse.",
+      "notForgotten": "No se pudo quitar una parte de tus datos de este navegador. Para hacerlo, elimina los datos del sitio web en los ajustes del navegador.",
+      "stay": "Mantener sesión abierta",
+      "discard": "Descartar y cerrar sesión",
+      "mySpace": "Mis ajustes …",
+      "administration": "Administración",
+      "ownData": "Descargar mis datos",
+      "ownDataComing": "Reuniendo tus datos …",
+      "signOutHidden": "Si cierras sesión ahora, no verás tus propias notas hasta que se revelen."
+    },
+    "role": {
+      "owner": "Titular",
+      "admin": "Admin",
+      "member": "Miembro",
+      "guest": "Visitante",
+      "link_guest": "Visitante"
+    },
+    "guest": {
+      "leave": "Salir del tablero",
+      "leaving": "Saliendo del tablero …",
+      "leaveHint": "Para volver necesitas el enlace. Las demás personas te verán entonces como alguien nuevo.",
+      "unsaved": "{count} cambio aún no se ha guardado y se perderá. | {count} de cambios aún no se han guardado y se perderán. | {count} cambios aún no se han guardado y se perderán.",
+      "unsavedUnknown": "Tu navegador no indica si quedan cambios por guardar en este dispositivo. Podrían perderse."
+    }
+  },
+  "administration": {
+    "administration": {
+      "title": "Administración",
+      "pages": {
+        "accounts": "Cuentas",
+        "settings": "Ajustes",
+        "audit": "Registro de auditoría"
+      },
+      "problem": {
+        "belongings_changed": "Los tableros personales que usan otras personas han cambiado. Revisa los tableros y confirma de nuevo.",
+        "not_found": "Esta cuenta ya no existe.",
+        "invalid_request": "Alguien ha cambiado esta cuenta mientras tanto. Ahora ves el estado más reciente.",
+        "last_owner": "La organización necesita al menos una persona titular. Asigna antes ese rol a otra persona.",
+        "version_mismatch": "Alguien ha cambiado los ajustes mientras tanto. Lo que has introducido sigue aquí, pero sin guardar. Revísalo y guarda de nuevo.",
+        "domain_not_allowed": "El dominio de correo de esta persona no está permitido. Añádelo antes en los ajustes, en «Dominios permitidos»."
+      },
+      "accounts": {
+        "search": "Buscar por nombre o correo electrónico",
+        "count": "{count} cuenta | {count} de cuentas | {count} cuentas",
+        "noMatch": "Ninguna cuenta coincide",
+        "loading": "Cargando cuentas",
+        "failed": "No se pudieron cargar las cuentas",
+        "noEmail": "Sin correo electrónico",
+        "blockedForLong": "{count} cuenta lleva más de 12 meses bloqueada. Decide si aún hace falta. | {count} de cuentas llevan más de 12 meses bloqueadas. Decide si aún hacen falta. | {count} cuentas llevan más de 12 meses bloqueadas. Decide si aún hacen falta."
+      },
+      "state": {
+        "active": "Activa",
+        "blocked": "Bloqueada",
+        "blockedForLong": "Bloqueada desde hace más de 12 meses",
+        "deleting": "Bloqueada, se eliminará definitivamente el {time}"
+      },
+      "account": {
+        "own": "Esta es tu propia cuenta. Puede cambiarla otra persona con el rol de titular o admin.",
+        "owner": "Solo las personas titulares pueden cambiar la cuenta de otra persona titular.",
+        "role": "Rol",
+        "providedAdmins": "Un grupo del servicio de inicio de sesión de tu organización determina quién es admin.",
+        "access": "Inicio de sesión",
+        "blockHint": "Finaliza todas las sesiones y cierra los tableros abiertos en menos de 5 segundos. No se elimina nada.",
+        "block": "Bloquear cuenta",
+        "unblockHint": "La persona puede volver a iniciar sesión con el mismo acceso que antes.",
+        "unblock": "Desbloquear cuenta",
+        "data": "Datos personales",
+        "dataHint": "El archivo contiene lo que hay guardado sobre esta persona. Omite lo que solo ella puede ver, por ejemplo los nombres de sus tableros personales, y enumera lo que falta. La descarga queda anotada en el registro de auditoría.",
+        "download": "Descargar datos"
+      },
+      "boards": {
+        "title": "Equipos y tableros personales",
+        "loading": "Cargando tableros",
+        "failed": "No se pudieron cargar los tableros.",
+        "none": "No hay tableros personales.",
+        "count": "{count} tablero personal. No puedes ver su nombre ni su contenido. | {count} de tableros personales. No puedes ver sus nombres ni su contenido. | {count} tableros personales. No puedes ver sus nombres ni su contenido.",
+        "shared": "Otras personas también usan {count} de ellos. | Otras personas también usan {count} de ellos. | Otras personas también usan {count} de ellos.",
+        "blockFirst": "Para traspasar algo, bloquea antes la cuenta.",
+        "usedBy": "Lo usan: {names}",
+        "usedByIn": "Lo usan: {names}; última vez en {month}",
+        "newOwner": "Traspasar a",
+        "choose": "Elige una persona",
+        "handOver": "Traspasar",
+        "handedOver": "{name} es ahora titular.",
+        "team": "Equipo {team}, sin otra persona titular"
+      },
+      "deletion": {
+        "title": "Eliminar cuenta",
+        "start": "Eliminar cuenta",
+        "goes": "Se eliminan el nombre, la dirección de correo electrónico, los ajustes, las notificaciones y todos los tableros personales.",
+        "boards": "{count} tablero personal se perderá definitivamente. | {count} de tableros personales se perderán definitivamente. | {count} tableros personales se perderán definitivamente.",
+        "shared": "Otras personas también usan {count} tablero personal. Perderán el acceso si no lo traspasas antes. | Otras personas también usan {count} de tableros personales. Perderán el acceso si no los traspasas antes. | Otras personas también usan {count} tableros personales. Perderán el acceso si no los traspasas antes.",
+        "stays": "Las contribuciones a tableros compartidos se conservan con la indicación «Antiguo miembro». El nombre puede permanecer en textos escritos por otras personas, y en las copias de seguridad hasta que estas caduquen.",
+        "returns": "Si el servicio de inicio de sesión de tu organización sigue admitiendo a esta persona, la próxima vez que inicie sesión recibirá una cuenta nueva y vacía, aunque la cuenta eliminada estuviera bloqueada. Para impedirlo, retira también su acceso en ese servicio.",
+        "sharedToo": "Eliminar también el tablero que usan otras personas | Eliminar también los {count} de tableros que usan otras personas | Eliminar también los {count} tableros que usan otras personas",
+        "when": "La cuenta se bloquea de inmediato. Puedes anular la eliminación hasta el {time}. Después, será definitiva.",
+        "confirm": "Eliminar la cuenta ahora",
+        "until": "Puedes anular la eliminación hasta el {time}. Aun así, la cuenta seguirá bloqueada.",
+        "cancel": "Anular la eliminación",
+        "teams": "{count} equipo no tiene otra persona titular. Traspásalo antes; de lo contrario, no se podrá eliminar la cuenta. | {count} de equipos no tienen otra persona titular. Traspásalos antes; de lo contrario, no se podrá eliminar la cuenta. | {count} equipos no tienen otra persona titular. Traspásalos antes; de lo contrario, no se podrá eliminar la cuenta."
+      },
+      "settings": {
+        "loading": "Cargando ajustes",
+        "failed": "No se pudieron cargar los ajustes",
+        "groups": {
+          "general": "General",
+          "access": "Visitantes y enlaces",
+          "retention": "Conservación",
+          "quotas": "Cuotas"
+        },
+        "save": "Guardar cambios",
+        "discard": "Descartar cambios",
+        "changed": "{count} cambio aún no se ha guardado. | {count} de cambios aún no se han guardado. | {count} cambios aún no se han guardado.",
+        "saved": "Ajustes guardados. Se aplican en menos de 5 segundos.",
+        "range": "Introduce un número entero entre {min} y {max}.",
+        "invalidName": "Introduce un nombre de 60 caracteres como máximo.",
+        "invalidDomains": "Introduce un dominio por línea, por ejemplo example.org.",
+        "name": {
+          "label": "Nombre de la organización",
+          "hint": "Todas las personas con cuenta ven este nombre en su menú."
+        },
+        "defaultLanguage": {
+          "label": "Idioma predeterminado",
+          "hint": "Se usa para quienes no han elegido idioma."
+        },
+        "allowedDomains": {
+          "label": "Dominios permitidos",
+          "hint": "Para invitaciones, equipos, enlaces y visitantes que pasan a ser miembros solo se permiten direcciones de estos dominios, o cualquiera si la lista está vacía. Para el primer inicio de sesión se aplica otra regla: si ningún grupo del servicio de inicio de sesión de tu organización decide, la dirección debe pertenecer a uno de estos dominios y, con la lista vacía, no puede entrar nadie nuevo. Los accesos existentes y los visitantes sin cuenta no se ven afectados. Un dominio por línea."
+        },
+        "allowsGuests": {
+          "label": "Visitantes sin cuenta",
+          "hint": "Si lo desactivas, los visitantes pierden de inmediato el acceso a todos los tableros y los enlaces llevan a la página de inicio de sesión."
+        },
+        "highestLinkRight": {
+          "label": "Acceso máximo mediante enlaces",
+          "hint": "Los enlaces que permiten más se limitan a este acceso."
+        },
+        "longestLinkDays": {
+          "label": "Validez máxima de los enlaces, en días",
+          "hint": "Los enlaces nuevos no pueden durar más."
+        },
+        "retention": {
+          "trashDays": {
+            "label": "Tableros en la papelera, en días",
+            "hint": "Pasado ese plazo, los tableros se eliminan definitivamente con todas sus versiones e imágenes."
+          },
+          "deletedObjectDays": {
+            "label": "Objetos y comentarios eliminados, en días",
+            "hint": "Pasado ese plazo, nadie puede recuperarlos."
+          },
+          "automaticVersionDays": {
+            "label": "Versiones automáticas, en días",
+            "hint": "Pasado ese plazo, las versiones automáticas se eliminan. Las versiones con nombre se conservan."
+          }
+        },
+        "quotas": {
+          "boardObjects": {
+            "label": "Objetos por tablero",
+            "hint": "Un tablero lleno no admite objetos nuevos. Aún se puede ver y eliminar contenido."
+          },
+          "boardMegabytes": {
+            "label": "Imágenes por tablero, en megabytes",
+            "hint": "Por encima de este tamaño, un tablero no admite imágenes nuevas."
+          },
+          "organizationMegabytes": {
+            "label": "Imágenes de toda la organización, en megabytes",
+            "hint": "Por encima de este tamaño, ningún tablero admite imágenes nuevas."
+          }
+        },
+        "longerLinks": "{count} enlace en uso tiene una validez mayor. Seguirá siendo válido hasta que caduque o alguien lo revoque. | {count} de enlaces en uso tienen una validez mayor. Seguirán siendo válidos hasta que caduquen o alguien los revoque. | {count} enlaces en uso tienen una validez mayor. Seguirán siendo válidos hasta que caduquen o alguien los revoque.",
+        "outside": "{count} persona con cuenta tiene un correo de otro dominio. Conserva su acceso, pero no recibirá ninguno nuevo. | {count} de personas con cuenta tienen un correo de otro dominio. Conservan su acceso, pero no recibirán ninguno nuevo. | {count} personas con cuenta tienen un correo de otro dominio. Conservan su acceso, pero no recibirán ninguno nuevo.",
+        "saveAnyway": "Guardar igualmente"
+      },
+      "audit": {
+        "hint": "Los inicios de sesión se conservan hasta 90 días y todo lo demás, hasta 12 meses. También queda anotado cada vez que alguien abre este registro o carga más entradas.",
+        "filterAction": "Acción",
+        "allActions": "Todas las acciones",
+        "filterActor": "Persona",
+        "everybody": "Todas las personas",
+        "search": "Buscar por nombre",
+        "noPerson": "Ninguna persona coincide",
+        "list": "Entradas, las más recientes primero",
+        "loading": "Cargando entradas",
+        "empty": "Ninguna entrada coincide",
+        "more": "Cargar entradas anteriores",
+        "by": "Por {name}",
+        "nobody": "Sin sesión iniciada",
+        "former": "Antiguo miembro",
+        "unknown": "desconocido",
+        "target": "{type}: {name}",
+        "change": "{before} → {after}",
+        "setting": "{setting}: {value}",
+        "notRecorded": "valor no registrado",
+        "on": "Activado",
+        "off": "Desactivado",
+        "noAccess": "Sin acceso",
+        "boardLink": "Enlace al tablero",
+        "personalLink": "Enlace a un tablero personal",
+        "personalBoard": "Tablero personal",
+        "targets": {
+          "account": "Cuenta",
+          "team": "Equipo",
+          "project": "Proyecto",
+          "board": "Tablero",
+          "link": "Enlace",
+          "organization": "Organización",
+          "audit_log": "Registro de auditoría",
+          "version": "Versión",
+          "guest": "Visitante",
+          "template": "Plantilla"
+        },
+        "action": {
+          "sign_in": "Sesión iniciada",
+          "sign_in_failed": "Inicio de sesión fallido",
+          "account": {
+            "created": "Cuenta creada",
+            "blocked": "Cuenta bloqueada",
+            "unblocked": "Cuenta desbloqueada",
+            "role_changed": "Cambio de rol",
+            "deletion_ordered": "Eliminación de cuenta solicitada",
+            "deletion_cancelled": "Eliminación de cuenta anulada",
+            "deleted": "Cuenta eliminada",
+            "data_exported": "Datos personales descargados"
+          },
+          "team": {
+            "created": "Equipo creado",
+            "deleted": "Equipo eliminado",
+            "member_changed": "Cambio en la pertenencia al equipo",
+            "rights_removed": "Retirada de un acceso dentro de un equipo"
+          },
+          "project": {
+            "access_changed": "Cambio de acceso a un proyecto",
+            "deleted": "Proyecto eliminado"
+          },
+          "board": {
+            "access_changed": "Cambio de acceso a un tablero",
+            "default_changed": "Cambio del acceso predeterminado de un tablero",
+            "place_changed": "Tablero movido",
+            "owner_changed": "Tablero traspasado",
+            "erased": "Tablero eliminado definitivamente",
+            "objects_erased": "Objetos eliminados definitivamente",
+            "version_deleted": "Versión de un tablero eliminada",
+            "guest_removed": "Visitante retirado de un tablero",
+            "export_changed": "Cambio del permiso de exportación de un tablero",
+            "opened_with_reason": "Tablero abierto por la administración"
+          },
+          "template": {
+            "deleted": "Plantilla eliminada"
+          },
+          "link": {
+            "created": "Enlace creado",
+            "changed": "Enlace cambiado",
+            "revoked": "Enlace revocado",
+            "replaced": "Enlace sustituido"
+          },
+          "invitation": {
+            "created": "Invitación creada"
+          },
+          "organization": {
+            "changed": "Cambio en los ajustes"
+          },
+          "audit_log": {
+            "read": "Registro de auditoría abierto"
+          }
+        },
+        "about": "Afecta a {name}",
+        "nothing": "Nada",
+        "ended": "{target}, antes: {right}"
+      },
+      "usage": {
+        "share": "Las imágenes ocupan {used} de {limit} megabytes.",
+        "nearly_full": "La organización pronto no tendrá espacio para imágenes nuevas. Elimina tableros o imágenes que nadie necesite.",
+        "full": "La organización no tiene espacio para imágenes nuevas. Aún se puede ver y eliminar contenido.",
+        "failed": "No se pudo cargar el espacio ocupado."
+      },
+      "links": {
+        "title": "Enlaces en tableros de otras personas",
+        "also": "Revocar también {count} enlace que esta persona ha creado en tableros ajenos | Revocar también {count} de enlaces que esta persona ha creado en tableros ajenos | Revocar también {count} enlaces que esta persona ha creado en tableros ajenos",
+        "left": "{count} enlace creado por esta persona en tableros ajenos sigue siendo válido. | {count} de enlaces creados por esta persona en tableros ajenos siguen siendo válidos. | {count} enlaces creados por esta persona en tableros ajenos siguen siendo válidos.",
+        "hint": "Quien haya entrado con uno de estos enlaces pierde el acceso de inmediato.",
+        "revoke": "Revocar enlaces"
+      }
+    }
+  },
+  "board": {
+    "board": {
+      "loading": "Cargando el tablero",
+      "name": "Nombre del tablero",
+      "canvas": "Tablero. Con Tab pasas de un objeto a otro, con Intro abres uno para escribir y con F6 vas a las herramientas.",
+      "total": "{count} objeto en el tablero | {count} de objetos en el tablero | {count} objetos en el tablero",
+      "viewOnly": "Solo puedes ver este tablero. Pide a {name} permiso para editar.",
+      "commentOnly": "Puedes ver este tablero y comentarlo. Pide a {name} permiso para editar.",
+      "backToContent": "Volver al contenido",
+      "graphicsRestoring": "Se está restaurando el lienzo.",
+      "graphicsMissing": "Este navegador no puede mostrar el lienzo, por eso el tablero se ha abierto como lista. Actualiza el navegador o usa Chrome, Edge, Firefox o Safari.",
+      "describe": {
+        "note": "Nota, {color}: {text}",
+        "text": "Texto: {text}",
+        "shape": "{variant}: {text}",
+        "empty": "vacío",
+        "connector": "Conector: {text}",
+        "frame": "Marco: {text}",
+        "other": "{kind}: {text}",
+        "labelled": "Nota, {color}: {text}. Etiquetas: {labels}",
+        "by": "{object}. Autoría: {name}",
+        "locked": "{object}. Objeto bloqueado",
+        "protected": "{object}. Objeto protegido",
+        "veiled": "{object}. Contenido oculto",
+        "stack": "Pila de {count} nota, encima: {text} | Pila de {count} de notas, encima: {text} | Pila de {count} notas, encima: {text}",
+        "figure": "Figura de {name}",
+        "unnamedFigure": "Figura sin nombre",
+        "away": "no está aquí",
+        "assigned": "{object}, a cargo de {name}"
+      },
+      "invitation": "Tablero vacío. Empieza a escribir o pulsa Tab para ver más opciones.",
+      "language": "Idioma del tablero",
+      "more": "Más",
+      "visitWaits": "Incógnito está activo en este tablero. Estás de visita como administración y podrás volver a editar cuando se revelen las notas.",
+      "savesItself": "El tablero se guarda solo.",
+      "exportRefused": "El tablero se guarda solo. Aquí no se permite exportar.",
+      "printRefused": "Aquí no se permite imprimir.",
+      "printHint": "Para imprimir, abre «Más» en el tablero y luego «Exportación y archivos» e «Imprimir».",
+      "pointers": {
+        "hide": "Ocultar los punteros ajenos",
+        "show": "Mostrar los punteros ajenos",
+        "hidden": "Los punteros de otras personas están ocultos.",
+        "shown": "Los punteros de otras personas están visibles."
+      }
+    },
+    "share": {
+      "button": "Compartir"
+    },
+    "color": {
+      "straw": "Paja",
+      "salmon": "Salmón",
+      "mint": "Menta",
+      "sky": "Cielo",
+      "lilac": "Lila",
+      "sand": "Arena",
+      "mist": "Niebla",
+      "white": "Blanco",
+      "yellow": "Amarillo",
+      "none": "Ninguno",
+      "ink": "Tinta",
+      "brick": "Ladrillo",
+      "amber": "Ámbar",
+      "green": "Verde",
+      "petrol": "Petróleo",
+      "blue": "Azul",
+      "violet": "Violeta",
+      "grey": "Gris"
+    },
+    "kind": {
+      "note": "Nota",
+      "text": "Texto",
+      "shape": "Forma",
+      "connector": "Conector",
+      "frame": "Marco",
+      "stroke": "Trazo",
+      "image": "Imagen",
+      "table": "Tabla",
+      "card": "Tarjeta",
+      "kanban": "Tablero kanban",
+      "mindmap_node": "Tema de mapa mental",
+      "sticker": "Sticker",
+      "link_card": "Tarjeta de enlace",
+      "lanes": "Carriles",
+      "stack": "Pila",
+      "person_figure": "Figura",
+      "hidden_sheet": "Nota oculta",
+      "pad": "Bloc de notas"
+    },
+    "variant": {
+      "rectangle": "Rectángulo",
+      "ellipse": "Elipse",
+      "diamond": "Rombo",
+      "rounded_rectangle": "Rectángulo redondeado",
+      "triangle": "Triángulo",
+      "parallelogram": "Paralelogramo",
+      "trapezoid": "Trapecio",
+      "pentagon": "Pentágono",
+      "hexagon": "Hexágono",
+      "octagon": "Octágono",
+      "star": "Estrella",
+      "arrow": "Flecha",
+      "process": "Paso de proceso",
+      "speech_bubble": "Globo de diálogo",
+      "cylinder": "Cilindro"
+    },
+    "ended": {
+      "unsentHint": "Tienes un comentario sin enviar. Envíalo o cópialo antes de recargar."
+    },
+    "saving": {
+      "saved": "Guardado",
+      "saving": "Guardando",
+      "offline": "Sin conexión, {count} objeto aún sin guardar | Sin conexión, {count} de objetos aún sin guardar | Sin conexión, {count} objetos aún sin guardar",
+      "reconnecting": "Recuperando la conexión",
+      "holdingBack": "Continuará en cuanto se guarden tus cambios.",
+      "unreadable": "{count} objeto no se puede mostrar. Sigue guardado. | {count} de objetos no se pueden mostrar. Siguen guardados. | {count} objetos no se pueden mostrar. Siguen guardados.",
+      "attention": "Algo no se guardó",
+      "open": "Mostrar cambios sin guardar",
+      "title": "Cambios sin guardar",
+      "keptTitle": "Textos conservados",
+      "cause": {
+        "deleted": "Alguien eliminó esta nota. Tu texto se conserva.",
+        "text_replaced": "Alguien sustituyó este texto. El tuyo se conserva.",
+        "changed": "Alguien cambió esto mientras tanto. Tu texto se conserva.",
+        "forbidden": "No tienes permiso para editar este tablero. Tu texto se conserva.",
+        "limit_reached": "El texto es demasiado largo o el tablero está lleno. Tu texto se conserva.",
+        "protected": "Este objeto está protegido. Tu texto se conserva.",
+        "locked_by_round": "Esta zona no se puede cambiar hasta que se revelen las notas. Tu texto se conserva.",
+        "too_late": "Esta nota ya no se puede añadir porque las notas se revelaron hace más de 24 horas. Tu texto se conserva. Si lo insertas, la nota nueva mostrará tu nombre.",
+        "technical": "El servidor no pudo procesar este texto por un error técnico. Tu texto se conserva."
+      },
+      "insert": "Insertar como nota nueva",
+      "discard": "Descartar",
+      "overruled": "{count} de tus cambios fue reemplazado por otro más reciente | {count} de tus cambios fueron reemplazados por otros más recientes | {count} de tus cambios fueron reemplazados por otros más recientes",
+      "overruledHint": "Otras personas cambiaron lo mismo más tarde. En el tablero están sus cambios.",
+      "show": "Mostrar en el tablero",
+      "understood": "Entendido",
+      "undecidedTitle": "Cambios antiguos",
+      "undecidedHint": "Estos cambios son demasiado antiguos para guardarse automáticamente. Decide qué hacer con ellos.",
+      "adopt": "Aplicar",
+      "when": "Del {date}",
+      "storage": "Este navegador no puede conservar cambios para más tarde. No cierres la página hasta que todo esté guardado.",
+      "rejected": {
+        "forbidden": "No tienes permiso para editar este tablero.",
+        "limit_reached": "Este tablero ha alcanzado su límite. Aún se puede ver y eliminar contenido.",
+        "protected": "Este objeto está protegido. Tu cambio se ha deshecho.",
+        "locked_by_round": "Esta zona no se puede cambiar hasta que se revelen las notas. Tu cambio se ha deshecho.",
+        "other": "Un cambio no se pudo guardar por un error técnico y se ha deshecho."
+      },
+      "disconnected": "Sin conexión"
+    },
+    "tools": {
+      "label": "Herramientas",
+      "kept": "{tool}: la herramienta sigue seleccionada",
+      "undo": "Deshacer",
+      "redo": "Rehacer",
+      "help": "Atajos",
+      "place": "Mover la barra de herramientas",
+      "at": {
+        "bottom": "Abajo",
+        "left": "Izquierda",
+        "right": "Derecha",
+        "top": "Arriba"
+      },
+      "all": "Todas las herramientas",
+      "pad": "Bloc de notas"
+    },
+    "note": {
+      "color": "Color",
+      "format": "Formato",
+      "normal": "Cuadrado",
+      "wide": "Ancho",
+      "size": "Tamaño",
+      "small": "Pequeño",
+      "medium": "Mediano",
+      "large": "Grande"
+    },
+    "shape": {
+      "choose": "Elegir una forma"
+    },
+    "selection": {
+      "lock": "Bloquear",
+      "unlock": "Desbloquear",
+      "clipboardRefused": "El navegador no permite acceder aquí al portapapeles. Usa los atajos de teclado para copiar y pegar.",
+      "protect": "Proteger",
+      "unprotect": "Quitar la protección",
+      "holdsProtected": "Esto se queda aquí porque contiene algo protegido. Solo las personas con acceso total pueden moverlo o eliminarlo.",
+      "holdsHidden": "Esto se queda aquí porque contiene un marco con contenido oculto. Muéstralo antes."
+    },
+    "zoom": {
+      "label": "Vista",
+      "in": "Acercar",
+      "out": "Alejar",
+      "all": "Mostrar todo",
+      "menu": "Zoom {percent}, más opciones",
+      "view": "Vista, zoom {percent}",
+      "hundred": "100 %",
+      "toHundred": "Zoom {percent}, ajustar al 100 %",
+      "selection": "Mostrar la selección",
+      "setStart": "Fijar como vista inicial",
+      "removeStart": "Quitar la vista inicial",
+      "wheel": "Zoom con la rueda del ratón",
+      "wheelHint": "Así, dos dedos en el panel táctil también cambian el zoom.",
+      "paper": "Notas en 3D",
+      "map": "Minimapa"
+    },
+    "done": {
+      "startSet": "A partir de ahora, quien abra el tablero por primera vez empezará aquí.",
+      "startRemoved": "A partir de ahora, quien abra el tablero por primera vez lo verá entero.",
+      "undoNothing": "No hay nada que deshacer.",
+      "redoNothing": "No hay nada que rehacer.",
+      "deleted": "{count} objeto eliminado. | {count} de objetos eliminados. | {count} objetos eliminados.",
+      "added": "Añadido: {kind}.",
+      "addedNextTo": "Añadido junto a «{text}»: {kind}.",
+      "changed": "{count} objeto cambiado. | {count} de objetos cambiados. | {count} objetos cambiados.",
+      "kept": "Otra persona ha trabajado en tu objeto, por eso se conserva. | Otra persona ha trabajado en {count} de tus objetos, por eso se conservan. | Otra persona ha trabajado en {count} de tus objetos, por eso se conservan.",
+      "others": "{count} objeto cambiado por otras personas. | {count} de objetos cambiados por otras personas. | {count} objetos cambiados por otras personas.",
+      "severalAdded": "{count} objeto añadido. | {count} de objetos añadidos. | {count} objetos añadidos.",
+      "locked": "{count} objeto bloqueado. | {count} de objetos bloqueados. | {count} objetos bloqueados.",
+      "unlocked": "{count} objeto desbloqueado. | {count} de objetos desbloqueados. | {count} objetos desbloqueados.",
+      "protected": "{count} objeto protegido. Solo las personas con acceso total pueden cambiarlo. | {count} de objetos protegidos. Solo las personas con acceso total pueden cambiarlos. | {count} objetos protegidos. Solo las personas con acceso total pueden cambiarlos.",
+      "unprotected": "Se quitó la protección de {count} objeto. | Se quitó la protección de {count} de objetos. | Se quitó la protección de {count} objetos."
+    },
+    "keys": {
+      "control": "Ctrl",
+      "shift": "Mayús",
+      "delete": "Supr",
+      "backspace": "Retroceso",
+      "enter": "Intro",
+      "tab": "Tab",
+      "escape": "Esc",
+      "space": "Espacio",
+      "alt": "Alt",
+      "command": "Comando",
+      "option": "Opción",
+      "pageUp": "Re Pág",
+      "pageDown": "Av Pág",
+      "arrowUp": "Flecha arriba",
+      "arrowDown": "Flecha abajo",
+      "arrowLeft": "Flecha izquierda",
+      "arrowRight": "Flecha derecha"
+    },
+    "writing": {
+      "next": "Siguiente nota",
+      "ticked": "Hecho",
+      "unticked": "Pendiente",
+      "notLoaded": "No se pudo cargar el editor. Tu texto sigue aquí.",
+      "stillNotLoaded": "El editor sigue sin cargarse. Copia tu texto y recarga la página."
+    },
+    "commands": {
+      "select": "Seleccionar",
+      "hand": "Mano",
+      "note": "Nota",
+      "text": "Texto",
+      "shape": "Forma",
+      "rectangle": "Rectángulo",
+      "ellipse": "Elipse",
+      "pen": "Lápiz",
+      "marker": "Marcador",
+      "eraser": "Borrador",
+      "comment": "Comentar",
+      "report": "Denunciar contenido …",
+      "undo": "Deshacer",
+      "redo": "Rehacer",
+      "zoom_in": "Acercar",
+      "zoom_out": "Alejar",
+      "connector": "Conector",
+      "frame": "Marco",
+      "outline": "Abrir como lista"
+    },
+    "levelHint": {
+      "text": "Un nivel superior muestra estos comandos directamente.",
+      "show": "Mostrar niveles"
+    },
+    "boardSearch": {
+      "title": "Buscar en este tablero",
+      "replaced": "{count} resultado reemplazado. | {count} de resultados reemplazados. | {count} resultados reemplazados.",
+      "partly": "{count} reemplazados, {left} sin cambios.",
+      "notReplaced": "No se reemplazó nada. {reason}"
+    },
+    "link": {
+      "copied": "Se copió el enlace. Abre el tablero en este objeto.",
+      "gone": "Este objeto ya no existe.",
+      "shown": "El navegador no permite copiar aquí. Este es el enlace: {address}"
+    },
+    "frames": {
+      "label": "Marcos"
+    },
+    "toolset": {
+      "write": "Escribir",
+      "draw": "Dibujar",
+      "facilitate": "Moderar",
+      "present": "Presentar"
+    },
+    "outline": {
+      "title": "Lista"
+    },
+    "comments": {
+      "title": "Comentarios",
+      "unread": "{count} sin leer | {count} sin leer | {count} sin leer"
+    },
+    "insert": {
+      "more": "Insertar más",
+      "template": "Elegir una plantilla",
+      "list": "Insertar una lista",
+      "templateDone": "«{name}» ya está en el tablero.",
+      "templateWithAgenda": "«{name}» ya está en el tablero. Encontrarás su agenda en el menú «Taller»."
+    },
+    "picture": {
+      "refused": {
+        "unsupported": "Zukumi no puede leer este archivo. Puedes usar PNG, JPEG, GIF, WebP, AVIF y SVG. Guarda antes las imágenes HEIC como JPEG.",
+        "unreadable": "Esta imagen no se puede abrir. Es posible que el archivo esté dañado.",
+        "too_large": "Esta imagen es demasiado grande. Redúcela e inténtalo de nuevo."
+      },
+      "storage": "Este navegador no puede conservar imágenes para más tarde. No cierres la página hasta que se hayan subido todas las imágenes.",
+      "noWords": "sin texto alternativo",
+      "missing": "No se pudo copiar {count} imagen. | No se pudieron copiar {count} de imágenes. | No se pudieron copiar {count} imágenes.",
+      "gone": "Una imagen ya no está guardada, por eso falta en el tablero. Vuelve a añadirla."
+    },
+    "kanban": {
+      "todo": "Por hacer",
+      "doing": "En curso",
+      "finished": "Hecho"
+    },
+    "rounds": {
+      "openStays": "Incógnito ha empezado. Tu última nota sigue visible para todo el mundo y continúas en una oculta.",
+      "overtaken": "Incógnito ya había empezado. {count} nota tuya está oculta ahora. | Incógnito ya había empezado. {count} de notas tuyas están ocultas ahora. | Incógnito ya había empezado. {count} notas tuyas están ocultas ahora.",
+      "ended": "Incógnito ha terminado.",
+      "placesHidden": "Los punteros y los nombres están ocultos para todo el mundo hasta que termine Incógnito.",
+      "shown": "{count} nota está visible ahora. | {count} de notas están visibles ahora. | {count} notas están visibles ahora.",
+      "show": "Mostrar"
+    }
+  },
+  "boardParts": {
+    "board": {
+      "rename": "Cambiar el nombre del tablero",
+      "renamed": "El tablero se llama ahora «{name}».",
+      "languageHint": "El idioma determina la revisión ortográfica y la división de palabras. Las líneas pueden cortarse de otra forma, pero el texto no cambia.",
+      "menu": {
+        "versions": "Versiones",
+        "deleted": "Objetos eliminados",
+        "events": "Historial",
+        "template": "Guardar como plantilla …",
+        "file": "Guardar o insertar un archivo de tablero …",
+        "board": "Tablero",
+        "view": "Vista",
+        "past": "Versiones e historial",
+        "files": "Exportación y archivos",
+        "new": "Nuevo tablero",
+        "duplicate": "Duplicar …",
+        "move": "Mover a …",
+        "favorite": "Añadir a favoritos",
+        "unfavorite": "Quitar de favoritos",
+        "favorited": "El tablero está ahora entre tus favoritos.",
+        "unfavorited": "El tablero ya no está entre tus favoritos.",
+        "details": "Detalles …",
+        "showComments": "Mostrar comentarios",
+        "commentsShown": "Los comentarios están visibles.",
+        "commentsHidden": "Los comentarios están ocultos.",
+        "pointers": "Mostrar los punteros ajenos",
+        "grid": "Ajustar a la cuadrícula",
+        "gridOn": "Los objetos se ajustan a la cuadrícula.",
+        "gridOff": "Los objetos ya no se ajustan a la cuadrícula.",
+        "fullScreen": "Pantalla completa",
+        "fullScreenRefused": "El navegador no permite aquí la pantalla completa.",
+        "mySpace": "Mis ajustes",
+        "settings": "Ajustes del tablero …"
+      }
+    },
+    "ended": {
+      "accessTitle": "Ya no tienes acceso a este tablero.",
+      "accessHint": "Si todavía lo necesitas, pídeselo a {name}.",
+      "signedOutTitle": "Tu sesión ha terminado.",
+      "signedOutHint": "Tus cambios se conservan aquí y se guardarán cuando vuelvas a iniciar sesión.",
+      "versionTitle": "Hay una nueva versión de Zukumi.",
+      "versionHint": "Tus cambios se conservan aquí.",
+      "load": "Actualizar ahora",
+      "tabsTitle": "Este tablero está abierto en demasiados sitios.",
+      "tabsHint": "Ciérralo en otra pestaña o en otro dispositivo e inténtalo de nuevo.",
+      "fullTitle": "Ahora mismo no queda sitio en este tablero.",
+      "fullHint": "Ya hay {count} visitantes aquí. Inténtalo de nuevo en unos minutos.",
+      "visitTitle": "Tu visita ha terminado.",
+      "visitHint": "El acceso con motivo dura 60 minutos. Para continuar, vuelve a indicar un motivo.",
+      "visitAgain": "Volver a indicar un motivo"
+    },
+    "tools": {
+      "options": "Opciones para el próximo objeto: {tool}",
+      "connector": "Conector",
+      "frame": "Marco",
+      "stroke": "Lápiz",
+      "image": "Imagen",
+      "table": "Tabla",
+      "card": "Tarjeta",
+      "kanban": "Tablero kanban",
+      "mindmap_node": "Mapa mental",
+      "sticker": "Sticker",
+      "link_card": "Tarjeta de enlace",
+      "lanes": "Carriles",
+      "template": "Plantilla"
+    },
+    "text": {
+      "size": "Tamaño del texto",
+      "color": "Color del texto",
+      "small": "Pequeño",
+      "medium": "Mediano",
+      "large": "Grande",
+      "largest": "Muy grande",
+      "sizeNow": "Tamaño del texto: {size}"
+    },
+    "shape": {
+      "fill": "Relleno",
+      "stroke": "Contorno",
+      "strokeWidth": "Grosor de línea",
+      "strokeStyle": "Estilo de línea",
+      "solid": "Continua",
+      "dashed": "Discontinua",
+      "dotted": "Punteada",
+      "opacity": "Opacidad",
+      "align": "Alineación del texto",
+      "start": "Izquierda",
+      "center": "Centrado",
+      "end": "Derecha",
+      "recent": "Usadas recientemente",
+      "all": "Todas las formas",
+      "connectors": "Conectores",
+      "change": "Cambiar la forma",
+      "horizontal": "Horizontal",
+      "vertical": "Vertical",
+      "top": "Arriba",
+      "middle": "Centro",
+      "bottom": "Abajo"
+    },
+    "selection": {
+      "label": "Objetos seleccionados",
+      "count": "{count} objeto seleccionado | {count} de objetos seleccionados | {count} objetos seleccionados",
+      "more": "Más",
+      "edit": "Editar",
+      "delete": "Eliminar",
+      "locked": "Bloqueado",
+      "severalHint": "Elige los objetos uno tras otro.",
+      "severalDone": "Listo",
+      "protected": "Protegido",
+      "onlyFull": "Protegido. Para cambiarlo hace falta acceso total.",
+      "anchored": "Contiene algo protegido",
+      "veiled": "Contenido oculto",
+      "hide": "Ocultar a los demás …",
+      "show": "Mostrar a todo el mundo …"
+    },
+    "move": {
+      "title": "Mover objeto",
+      "goal": "Destino",
+      "to": {
+        "frame": "A un marco",
+        "object": "Otro objeto",
+        "position": "Posición"
+      },
+      "target": "Junto a",
+      "side": "Lado",
+      "right": "A la derecha",
+      "below": "Debajo",
+      "left": "A la izquierda",
+      "above": "Encima",
+      "confirm": "Mover",
+      "x": "X (borde izquierdo)",
+      "y": "Y (borde superior)",
+      "search": "Buscar por texto",
+      "object": "{kind}: {text}"
+    },
+    "zoom": {
+      "mapHint": "Minimapa del tablero. Haz clic o arrastra en él para mover la vista."
+    },
+    "shortcuts": {
+      "title": "Atajos",
+      "or": "o",
+      "arrows": "Mover la selección o la vista; con Mayús, diez veces más lejos",
+      "topics": "Ir al siguiente tema de un mapa mental",
+      "space": "Seleccionar el objeto que tiene el foco; mantener pulsado para mover la vista",
+      "room": "Hacer sitio: mantener pulsado y arrastrar",
+      "straight": "Línea recta en pasos de 45°: mantener pulsado al dibujar",
+      "exact": "Sin ajuste automático: mantener pulsado al arrastrar",
+      "singleOff": "Los atajos de una sola letra están desactivados en tus ajustes.",
+      "section": {
+        "tools": "Herramientas",
+        "edit": "Editar",
+        "view": "Vista",
+        "navigation": "Navegación",
+        "text": "Texto"
+      },
+      "change": "Personalizar atajos"
+    },
+    "writing": {
+      "done": "Listo"
+    },
+    "guest": {
+      "endedHint": "El enlace ha caducado o se ha revocado, o alguien te ha retirado del tablero. Si quieres continuar, habla con {name}."
+    },
+    "connector": {
+      "next": {
+        "same": "La misma forma",
+        "diamond": "Rombo",
+        "note": "Nota",
+        "text": "Texto"
+      },
+      "none": "Para conectar hacen falta al menos dos objetos en el tablero.",
+      "connect": "Conectar",
+      "route": "Recorrido de la línea",
+      "straight": "Recta",
+      "curved": "Curva",
+      "elbow": "En ángulo recto",
+      "line": "Línea",
+      "width": "{value} px",
+      "color": "Color",
+      "addText": "Añadir texto",
+      "caption": {
+        "label": "Texto en la línea",
+        "direction": "Orientación",
+        "level": "Horizontal",
+        "along": "A lo largo de la línea",
+        "chosen": "Texto «{text}» seleccionado. Muévelo con las flechas."
+      },
+      "mixed": "Valores distintos",
+      "start": "Inicio",
+      "end": "Final",
+      "tip": {
+        "none": "Sin punta",
+        "arrow": "Flecha",
+        "triangle": "Triángulo",
+        "dot": "Punto"
+      },
+      "follow": {
+        "label": "Siguiente objeto",
+        "right": "Hacia la derecha",
+        "bottom": "Debajo",
+        "left": "Hacia la izquierda",
+        "top": "Encima"
+      },
+      "from": "Desde",
+      "to": "Hasta"
+    },
+    "info": {
+      "created": {
+        "by": "Creado por {name} el {at}.",
+        "byGuest": "Creado por un visitante el {at}.",
+        "at": "Creado el {at}."
+      },
+      "changed": {
+        "by": "Último cambio de {name} el {at}.",
+        "byGuest": "Último cambio de un visitante el {at}.",
+        "at": "Último cambio el {at}."
+      },
+      "fromTemplate": "Procede de una plantilla.",
+      "nothing": "No hay nada registrado sobre este objeto."
+    },
+    "assign": {
+      "label": "Asignado a",
+      "me": "Asignármelo",
+      "releaseMe": "Quitar mi asignación",
+      "self": "Yo",
+      "named": "{short}, {name}",
+      "nobody": "Nadie",
+      "mixed": "Varias personas",
+      "all": "Ver a todas las personas …",
+      "search": "Buscar por nombre",
+      "found": "{count} persona encontrada | {count} de personas encontradas | {count} personas encontradas",
+      "here": "Aquí ahora",
+      "away": "Otras personas con acceso",
+      "count": "Asignaciones: {count}",
+      "you": "{name} (yo)",
+      "keep": "Mantén pulsada la tecla Mayús para asignar varias notas a la misma persona.",
+      "hold": "Haz clic en las notas, tarjetas y formas que quieras asignar a {name}.",
+      "holdSelf": "Haz clic en las notas, tarjetas y formas que quieras asignarte.",
+      "noMatch": "Ninguna persona coincide"
+    },
+    "commands": {
+      "info": "Info",
+      "assign_me": "Asignármelo o quitar la asignación",
+      "unassign": "Quitar la asignación",
+      "assign": "Asignar a …",
+      "select_all": "Seleccionar todo",
+      "several": "Seleccionar varios",
+      "copy": "Copiar",
+      "cut": "Cortar",
+      "paste": "Pegar",
+      "duplicate": "Duplicar",
+      "connect": "Conectar con …",
+      "follow_right": "Añadir objeto conectado a la derecha",
+      "follow_bottom": "Añadir objeto conectado debajo",
+      "follow_left": "Añadir objeto conectado a la izquierda",
+      "follow_top": "Añadir objeto conectado encima",
+      "copy_style": "Copiar estilo",
+      "paste_style": "Pegar estilo",
+      "select_similar": "Seleccionar similares",
+      "group": "Agrupar",
+      "ungroup": "Desagrupar",
+      "lock": "Bloquear o desbloquear",
+      "move": "Mover a …",
+      "delete": "Eliminar",
+      "open": "Editar texto",
+      "zoom_reset": "100 %",
+      "show_all": "Mostrar todo",
+      "show_selection": "Mostrar la selección",
+      "focus_next": "Siguiente objeto",
+      "focus_previous": "Objeto anterior",
+      "next_area": "Siguiente zona",
+      "menu": "Abrir menú contextual",
+      "cancel": "Cancelar o quitar la selección",
+      "help": "Mostrar atajos",
+      "palette": "Buscar un comando",
+      "align_left": "Alinear izquierda",
+      "align_center": "Centrar horizontalmente",
+      "align_right": "Alinear derecha",
+      "align_top": "Alinear arriba",
+      "align_middle": "Centrar verticalmente",
+      "align_bottom": "Alinear abajo",
+      "distribute_x": "Distribuir horizontalmente",
+      "distribute_y": "Distribuir verticalmente",
+      "grid": "Organizar en cuadrícula",
+      "frame_selection": "Enmarcar la selección",
+      "to_front": "Traer adelante",
+      "to_back": "Enviar atrás",
+      "to_top": "Traer al frente",
+      "to_bottom": "Enviar al fondo",
+      "convert_note": "Convertir en nota",
+      "convert_shape": "Convertir en forma",
+      "sort": "Ordenar notas",
+      "deal": "Repartir notas",
+      "measures": "Tamaño y posición …",
+      "search": "Buscar en este tablero",
+      "copy_link": "Copiar enlace",
+      "frames": "Lista de marcos",
+      "map": "Minimapa",
+      "export": "Exportar …",
+      "print": "Imprimir …",
+      "pointers": "Ocultar o mostrar los punteros ajenos",
+      "bend": "Curvar …",
+      "reverse": "Invertir extremos",
+      "add_caption": "Añadir texto",
+      "choose_caption": "Mover texto con las flechas",
+      "insert_step": "Insertar paso",
+      "loosen_ends": "Unir extremos automáticamente",
+      "choose_start": "Mover inicio con las flechas",
+      "choose_end": "Mover final con las flechas",
+      "room": "Hacer sitio",
+      "laser": "Puntero láser",
+      "make_room": "Hacer sitio, medida exacta …",
+      "protect": "Proteger o quitar protección",
+      "templates": "Insertar una plantilla",
+      "even_sizes": "Igualar tamaños de texto",
+      "free_sizes": "Ajustar tamaño automáticamente",
+      "stack": "Apilar notas",
+      "hidden_writing": "Iniciar Incógnito",
+      "hide_from_others": "Ocultar a los demás o volver a mostrar",
+      "clear_contents": "Vaciar contenido …"
+    },
+    "commandWords": {
+      "hidden_writing": "incógnito anónimo secreto privado oculto escribir en secreto"
+    },
+    "arrange": {
+      "label": "Organizar",
+      "align": "Alinear horizontalmente",
+      "alignVertically": "Alinear verticalmente",
+      "distribute": "Distribuir",
+      "together": "Combinar",
+      "columns": "{count} columna | {count} de columnas | {count} columnas",
+      "fewer": "Menos columnas",
+      "more": "Más columnas",
+      "confirm": "Aplicar",
+      "grip": "Organizar en cuadrícula, arrastrar para cambiar el número de columnas",
+      "gripKeys": "Las flechas cambian el número de columnas e Intro lo aplica."
+    },
+    "quota": {
+      "objects": {
+        "nearly_full": "Este tablero está casi lleno: {used} de {limit} objetos.",
+        "full": "Este tablero ha alcanzado el límite de {limit} objetos. Aún se puede ver y eliminar contenido."
+      },
+      "megabytes": {
+        "nearly_full": "Las imágenes de este tablero ocupan {used} de {limit} megabytes.",
+        "full": "Este tablero no tiene espacio para más imágenes. Aún se puede ver y eliminar contenido."
+      },
+      "organization": {
+        "nearly_full": "Tu organización pronto no tendrá espacio para imágenes nuevas.",
+        "full": "Tu organización no tiene espacio para imágenes nuevas. Aún se puede ver y eliminar contenido."
+      }
+    },
+    "measures": {
+      "width": "Ancho",
+      "height": "Alto",
+      "x": "X (borde izquierdo)",
+      "y": "Y (borde superior)",
+      "rotation": "Ángulo",
+      "bend": "Curvatura",
+      "bendHint": "Desplaza el centro del conector hacia un lado u otro.",
+      "automatic": "Automático"
+    },
+    "boardSearch": {
+      "previous": "Resultado anterior",
+      "next": "Siguiente resultado",
+      "count": "Resultado {current} de {count}",
+      "nothing": "Sin resultados",
+      "hint": "Escribe un texto o elige un filtro.",
+      "filter": "Filtros",
+      "filtered": "Filtros ({count} activos)",
+      "clear": "Quitar filtros",
+      "kinds": "Tipo",
+      "colors": "Color",
+      "labels": "Etiqueta",
+      "selectAll": "Seleccionar todos los resultados",
+      "replace": "Reemplazar",
+      "with": "Reemplazar por",
+      "replaceAll": "Reemplazar todo ({count})",
+      "left": "{count} resultado no cambia. Su objeto está bloqueado o protegido. | {count} de resultados no cambian. Sus objetos están bloqueados o protegidos. | {count} resultados no cambian. Sus objetos están bloqueados o protegidos."
+    },
+    "frames": {
+      "none": "Todavía no hay marcos en este tablero.",
+      "add": "Dibujar un marco",
+      "untitled": "Marco sin título",
+      "order": "Mover «{title}» en la lista",
+      "earlier": "Subir",
+      "later": "Bajar",
+      "first": "Mover al principio",
+      "last": "Mover al final",
+      "moved": "«{title}» es ahora el número {place} de {count}."
+    },
+    "outline": {
+      "add": "Añadir",
+      "addTo": "Añadir a «{frame}»",
+      "outside": "Fuera de los marcos",
+      "within": "en «{holder}»",
+      "leads": "De «{from}» a «{to}»",
+      "loose": "extremo libre",
+      "empty": "Todavía no hay objetos en este tablero.",
+      "hint": "Las flechas te llevan de una entrada a otra; Intro la selecciona o la quita de la selección.",
+      "actions": "Acciones para {object}"
+    },
+    "authors": {
+      "label": "Nombres en las notas",
+      "never": "Nunca",
+      "stored": "Los nombres siguen guardados, pero no se muestran.",
+      "on_hover": "Al señalar una nota",
+      "always": "Siempre",
+      "anonymous": "Para reunir notas sin nombres, inicia Incógnito y elige «No guardar nunca los nombres»."
+    },
+    "clearing": {
+      "title": "¿Vaciar el contenido de {count} objeto? | ¿Vaciar el contenido de {count} de objetos? | ¿Vaciar el contenido de {count} objetos?",
+      "hint": "Los textos, las etiquetas, las reacciones y las asignaciones desaparecen para todo el mundo; los textos libres, por completo. Se conservan los títulos de marcos, carriles y columnas y las filas de encabezado, así como el tipo, el color, el tamaño y el lugar. Puedes deshacerlo.",
+      "kept": "{count} objeto bloqueado o protegido no cambia. | {count} de objetos bloqueados o protegidos no cambian. | {count} objetos bloqueados o protegidos no cambian.",
+      "confirm": "Vaciar contenido",
+      "done": "{count} objeto vaciado. | {count} de objetos vaciados. | {count} objetos vaciados.",
+      "partly": "{count} vaciados, {kept} sin cambios por estar bloqueados o protegidos.",
+      "nothing": "Aquí no hay nada que vaciar.",
+      "onlyKept": "No se vació nada. Todo lo que tiene contenido está bloqueado o protegido.",
+      "notCleared": "No se vació nada. {reason}",
+      "reactionsLeft": "Solo las reacciones siguen como antes. {reason}"
+    },
+    "deleting": {
+      "title": "¿Eliminar {count} nota que no es tuya? | ¿Eliminar {count} de notas que no son tuyas? | ¿Eliminar {count} notas que no son tuyas?",
+      "hint": "Todas las personas del tablero lo verán al instante. Puedes deshacerlo.",
+      "confirm": "Eliminar {count} nota | Eliminar {count} de notas | Eliminar {count} notas"
+    },
+    "room": {
+      "hint": "Arrastra hacia donde quieras hacer sitio. Un clic hace sitio para una nota.",
+      "nothing": {
+        "x": "A la derecha de la línea no hay nada que se pueda mover.",
+        "y": "Debajo de la línea no hay nada que se pueda mover."
+      },
+      "x": "Hacia la derecha",
+      "y": "Hacia abajo",
+      "direction": "Dirección",
+      "distance": "Distancia",
+      "held": "{count} objeto se queda donde está. Está bloqueado o protegido, o no se puede cambiar hasta que se revelen las notas. | {count} de objetos se quedan donde están. Están bloqueados o protegidos, o no se pueden cambiar hasta que se revelen las notas. | {count} objetos se quedan donde están. Están bloqueados o protegidos, o no se pueden cambiar hasta que se revelen las notas."
+    },
+    "laser": {
+      "unseen": "Los demás no ven tu puntero, así que tampoco verían el puntero láser.",
+      "showPointer": "Mostrar mi puntero"
+    }
+  },
+  "boards": {
+    "boards": {
+      "menu": {
+        "rename": "Cambiar nombre",
+        "move": "Mover",
+        "duplicate": "Duplicar",
+        "trash": "Mover a la papelera"
+      },
+      "rename": {
+        "title": "Cambiar el nombre del tablero",
+        "name": "Nombre del tablero",
+        "save": "Cambiar nombre"
+      },
+      "copy": {
+        "title": "Duplicar «{board}»",
+        "name": "Nombre",
+        "suggestion": "Copia de {board}",
+        "votes": "Incluir resultados de votaciones",
+        "hint": "No se copian los comentarios, el contenido eliminado u oculto ni el acceso de otras personas.",
+        "create": "Crear copia"
+      },
+      "trash": {
+        "title": "Papelera",
+        "hint": "Nadie puede abrir un tablero mientras está en la papelera. Al restaurarlo, vuelve con todo su contenido y con acceso para las mismas personas.",
+        "loading": "Cargando la papelera",
+        "failed": "No se pudo cargar la papelera",
+        "empty": "La papelera está vacía.",
+        "list": "Tableros en la papelera",
+        "since": "En la papelera desde el {date}",
+        "until": "Se eliminará definitivamente el {date}",
+        "erasing": "Eliminando definitivamente",
+        "restore": "Restaurar",
+        "restored": "«{board}» vuelve a estar en el inicio.",
+        "erase": "Eliminar definitivamente",
+        "ask": "¿Eliminar «{board}» definitivamente? Desaparecerán todo el contenido, las versiones y las imágenes para todas las personas que usaban el tablero. No se puede deshacer.",
+        "confirm": "Eliminar definitivamente"
+      },
+      "details": {
+        "title": "Detalles de «{board}»",
+        "owner": "Titular",
+        "place": "Lugar",
+        "objects": "Objetos",
+        "created": "Creado el",
+        "changed": "Último cambio el",
+        "unknown": "Desconocido",
+        "never": "Sin cambios todavía",
+        "loading": "Cargando detalles"
+      },
+      "settings": {
+        "title": "Ajustes del tablero",
+        "forAll": "Los cambios se aplican al instante a todas las personas de este tablero.",
+        "readOnly": "Estos ajustes se aplican a todas las personas de este tablero. Solo quienes tienen acceso total pueden cambiarlos.",
+        "on": "Activado",
+        "off": "Desactivado",
+        "assigning": {
+          "label": "Asignaciones",
+          "hint": "Las notas, tarjetas y formas se pueden asignar a personas. Si se desactiva, ya no se puede asignar a nadie. Las asignaciones existentes siguen visibles y se pueden quitar."
+        },
+        "recording": {
+          "label": "Registrar quién crea y cambia objetos",
+          "hint": "Con esta opción, «Info», en el menú de un objeto, muestra el nombre, la fecha y la hora. No hay historial.",
+          "askOn": "A partir de ahora, Zukumi guarda quién creó cada objeto y quién lo cambió por última vez, con fecha y hora. Pueden verlo todas las personas de este tablero, excepto los visitantes. Los visitantes se registran sin su nombre. Durante Incógnito, este registro queda en pausa.",
+          "askOff": "Todo lo registrado en este tablero se eliminará de inmediato. No se puede deshacer.",
+          "on": "Activar",
+          "off": "Desactivar y eliminar"
+        },
+        "start": {
+          "label": "Vista inicial",
+          "set": "Quien abre el tablero por primera vez empieza en el lugar elegido.",
+          "unset": "Quien abre el tablero por primera vez lo ve entero."
+        }
+      }
+    }
+  },
+  "comments": {
+    "comments": {
+      "one": "Comentar",
+      "new": "Nuevo comentario",
+      "resolved": "Resuelto",
+      "thread": "Comentarios de este hilo",
+      "write": "Escribe un comentario",
+      "reply": "Escribe una respuesta",
+      "send": "Enviar",
+      "save": "Guardar",
+      "edit": "Editar",
+      "delete": "Eliminar",
+      "report": "Denunciar …",
+      "edited": "(editado)",
+      "now": "ahora mismo",
+      "more": "Opciones del comentario de {name}",
+      "resolve": "Marcar como resuelto",
+      "reopen": "Reabrir",
+      "copyLink": "Copiar enlace",
+      "linkCopied": "Enlace copiado.",
+      "linkShown": "El navegador no permite copiar aquí. Este es el enlace: {address}",
+      "deleted": "Comentario eliminado.",
+      "done": "Comentario resuelto.",
+      "mention": "Mencionar a alguien",
+      "people": "Personas",
+      "offers": "{count} persona encontrada | {count} de personas encontradas | {count} personas encontradas",
+      "noAccess": "Sin acceso",
+      "invite": "{name} aún no tiene acceso a este tablero. ¿Permitir que lo vea y comente?",
+      "giveAccess": "Dar acceso",
+      "room": "Queda {count} carácter | Quedan {count} de caracteres | Quedan {count} caracteres",
+      "tooLong": "Sobra {count} carácter | Sobran {count} de caracteres | Sobran {count} caracteres",
+      "paused": "Los comentarios están en pausa hasta que termine Incógnito.",
+      "former": "Antiguo miembro",
+      "gone": "Este comentario ya no existe.",
+      "placeGone": "El objeto que estabas comentando ya no existe. Tu texto sigue en el campo.",
+      "notReachable": "Una persona que mencionaste ya no tiene acceso a este tablero.",
+      "full": "Aquí no se pueden añadir más comentarios.",
+      "pin": "{count} comentario, iniciado por {name} | {count} de comentarios, iniciados por {name} | {count} comentarios, iniciados por {name}",
+      "pinUnread": "Nuevo: {count} comentario, iniciado por {name} | Nuevo: {count} de comentarios, iniciados por {name} | Nuevo: {count} comentarios, iniciados por {name}",
+      "answers": "{count} respuesta | {count} de respuestas | {count} respuestas",
+      "unreadOne": "Sin leer",
+      "filter": {
+        "label": "Mostrar",
+        "open": "Abiertos",
+        "unread": "Sin leer",
+        "mine": "Para mí",
+        "resolved": "Resueltos"
+      },
+      "empty": {
+        "open": "No hay comentarios abiertos. Elige «Comentar» y luego un lugar del tablero.",
+        "unread": "Ya has leído todo.",
+        "mine": "Nadie te ha mencionado en un comentario abierto.",
+        "resolved": "Todavía no hay comentarios resueltos."
+      },
+      "rescued": "Alguien eliminó el comentario. Tu texto se conserva y está en el campo para un comentario nuevo.",
+      "excluded": "Esta persona está excluida del tablero. Puedes cambiarlo en «Compartir».",
+      "tooManyInvited": "Son muchas invitaciones en poco tiempo. Inténtalo de nuevo en una hora.",
+      "loading": "Cargando comentarios",
+      "pinUnnamed": "{count} comentario | {count} de comentarios | {count} comentarios",
+      "nameHidden": "Nombre oculto"
+    }
+  },
+  "exporting": {
+    "exporting": {
+      "title": "Exportar tablero",
+      "format": "Archivo",
+      "formats": {
+        "pdf": "Documento (PDF)",
+        "png": "Imagen (PNG)",
+        "svg": "Dibujo (SVG)",
+        "csv": "Tabla (CSV)"
+      },
+      "part": "Contenido",
+      "parts": {
+        "board": "Tablero completo",
+        "selection": "Selección, {count} objeto | Selección, {count} de objetos | Selección, {count} objetos",
+        "frames": "Marcos",
+        "area": "Dibujar un área"
+      },
+      "frames": "Elegir marcos",
+      "allFrames": "Todos los marcos",
+      "noFrame": "Elige al menos un marco.",
+      "untitled": "Marco {number} sin título",
+      "size": "Tamaño",
+      "sizes": "{scale}×, {width} por {height} píxeles",
+      "colors": "Colores",
+      "schemes": {
+        "light": "Claro",
+        "dark": "Oscuro"
+      },
+      "background": "Con fondo",
+      "raised": "Notas en 3D",
+      "preview": "Vista previa de la exportación",
+      "firstPage": "La vista previa muestra la primera página.",
+      "firstFile": "La vista previa muestra el primer marco. Cada marco se exporta en un archivo propio.",
+      "preparing": "Preparando la vista previa",
+      "empty": "Todavía no hay nada que exportar.",
+      "small": "Impreso en A4, el texto más pequeño mide solo {points} puntos y se lee mal.",
+      "smallFrames": "Exporta los marcos en lugar del tablero completo.",
+      "smallNoFrames": "Rodea con marcos las partes del tablero y expórtalos.",
+      "missing": "No se pudo cargar {count} imagen; su lugar queda vacío. | No se pudieron cargar {count} de imágenes; su lugar queda vacío. | No se pudieron cargar {count} imágenes; su lugar queda vacío.",
+      "unreadable": "{count} objeto no se puede mostrar y falta aquí. | {count} de objetos no se pueden mostrar y faltan aquí. | {count} objetos no se pueden mostrar y faltan aquí.",
+      "download": "Descargar",
+      "working": "Creando el archivo",
+      "failed": "No se pudo crear el archivo. Prueba con un tamaño menor o un solo marco.",
+      "area": {
+        "about": "A continuación, dibuja en el tablero un recuadro alrededor del área que quieras.",
+        "draw": "Dibujar un área",
+        "again": "Dibujar otra área",
+        "hint": "Arrastra para dibujar un recuadro o toca dos esquinas opuestas.",
+        "keys": "Las flechas lo mueven; Mayús con una flecha cambia su tamaño.",
+        "size": "{width} por {height}",
+        "confirm": "Exportar",
+        "back": "Atrás"
+      },
+      "votes": "{count} voto | {count} de votos | {count} votos",
+      "connector": "Conector de «{from}» a «{to}»",
+      "right": {
+        "label": "Quién puede exportar",
+        "view": "Todas las personas con acceso",
+        "edit": "Solo quienes pueden editar",
+        "hint": "Esto solo oculta la exportación. Quien puede ver el tablero puede hacer igualmente una captura de pantalla."
+      },
+      "aboutTable": "La tabla contiene los textos con su marco, color, etiquetas, votos y la persona a la que están asignados.",
+      "aboutOneTable": "El archivo contiene las filas y columnas de la tabla seleccionada.",
+      "writers": "El archivo no indica quién ha escrito las notas.",
+      "columns": {
+        "kind": "Tipo",
+        "text": "Texto",
+        "description": "Descripción",
+        "frame": "Marco",
+        "color": "Color",
+        "labels": "Etiquetas",
+        "votes": "Votos",
+        "assignee": "Asignado a",
+        "due": "Vencimiento",
+        "done": "Hecho"
+      },
+      "finished": "El archivo se ha creado.",
+      "done": {
+        "yes": "Sí",
+        "no": "No"
+      },
+      "print": {
+        "title": "Imprimir tablero",
+        "paper": "Papel",
+        "papers": {
+          "a4": "A4",
+          "a3": "A3",
+          "letter": "Carta"
+        },
+        "layout": "Disposición",
+        "one": "Ajustar a una página",
+        "oneEach": "Ajustar cada marco a una página",
+        "several": "Repartir en varias páginas a tamaño real",
+        "pages": "{count} página. | {count} de páginas. | {count} páginas.",
+        "tooMany": "No se admiten más de {most} páginas. Elige un área menor o ajústala a una página.",
+        "small": "Impreso, el texto más pequeño mide solo {points} puntos y se lee mal. Reparte el contenido en varias páginas o imprime marcos sueltos.",
+        "start": "Imprimir",
+        "working": "Preparando las páginas",
+        "failed": "No se pudo abrir el diálogo de impresión. Exporta el tablero como PDF e imprime el archivo.",
+        "writers": "La copia impresa no indica quién ha escrito las notas."
+      }
+    },
+    "closing": {
+      "sheet": {
+        "title": "Resultado",
+        "notes": "{count} nota | {count} de notas | {count} notas",
+        "voters": "Ha votado {count} persona | Han votado {count} de personas | Han votado {count} personas",
+        "chosen": "Lo que más nos importa",
+        "moreChosen": "Hay {count} nota más en los tres primeros puestos. | Hay {count} de notas más en los tres primeros puestos. | Hay {count} notas más en los tres primeros puestos.",
+        "steps": "Próximos pasos",
+        "moreSteps": "Hay {count} tarjeta más en el tablero. | Hay {count} de tarjetas más en el tablero. | Hay {count} tarjetas más en el tablero.",
+        "nobody": "sin asignar",
+        "due": "vence el {due}",
+        "noDay": "sin fecha",
+        "frames": "Lo que hemos reunido",
+        "where": "Hay {count} nota en el marco «{frame}». | Hay {count} de notas en el marco «{frame}». | Hay {count} notas en el marco «{frame}».",
+        "place": "Poner en el tablero",
+        "placed": "La hoja ya está en el tablero."
+      },
+      "frame": "{title}, {count} texto | {title}, {count} de textos | {title}, {count} textos",
+      "empty": "Todavía no hay contenido para la hoja de resultados: no hay votos, tarjetas pendientes ni marcos con texto.",
+      "copy": "Copiar",
+      "copied": "Se ha copiado el resultado.",
+      "notCopied": "El navegador no permitió copiar. Selecciona el texto y cópialo manualmente.",
+      "keep": "Conservar el resultado",
+      "about": "Esto termina la fase actual, el temporizador y la moderación para todo el mundo. El tablero y la agenda se quedan como están.",
+      "version": "Taller terminado"
+    }
+  },
+  "figures": {
+    "figures": {
+      "title": "Personas",
+      "alone": "Por ahora no hay nadie más aquí.",
+      "invite": "Invitar",
+      "you": "{name} (tú)",
+      "follow": "Seguir",
+      "more": "Más sobre {name}",
+      "place": "Poner en el tablero",
+      "placeIn": "Poner en el marco «{frame}»",
+      "assign": "Asignar «{object}» a esta persona",
+      "release": "Quitar la asignación de «{object}»",
+      "hold": "Asignar varias notas",
+      "hint": "También puedes arrastrar una figura al tablero: sobre una nota, una tarjeta o una forma para asignársela a la persona, o a otro lugar para dejar allí la figura.",
+      "hintPlain": "También puedes arrastrar una figura al tablero, al lugar donde deba estar.",
+      "plan": {
+        "open": "Grupos y marcos",
+        "title": "Colocar personas",
+        "what": "¿Qué quieres hacer?",
+        "all": "Todo el mundo al tablero",
+        "groups": "Grupos al azar",
+        "frames": "Repartir entre los marcos",
+        "split": "Dividir por",
+        "by": {
+          "groups": "Número de grupos",
+          "size": "Personas por grupo"
+        },
+        "people": "¿Quién participa?",
+        "group": "Grupo {number}",
+        "preview": "Vista previa",
+        "again": "Volver a mezclar"
+      }
+    }
+  },
+  "formatting": {
+    "formatting": {
+      "tools": "Formato de texto",
+      "bold": "Negrita",
+      "italic": "Cursiva",
+      "underline": "Subrayado",
+      "strike": "Tachado",
+      "link": "Enlace",
+      "address": "Dirección web o de correo",
+      "saveLink": "Guardar enlace",
+      "openLink": "Abrir enlace",
+      "removeLink": "Quitar enlace",
+      "wrongAddress": "Introduce una dirección web o de correo, por ejemplo «example.org».",
+      "list": "Lista",
+      "bullet": "Lista con viñetas",
+      "number": "Lista numerada",
+      "check": "Lista de tareas",
+      "indent": "Aumentar sangría",
+      "outdent": "Reducir sangría",
+      "tick": "Marcar o desmarcar",
+      "direction": "Dirección del texto",
+      "automatic": "Automática",
+      "ltr": "De izquierda a derecha",
+      "rtl": "De derecha a izquierda"
+    }
+  },
+  "hiding": {
+    "hiding": {
+      "sign": {
+        "own": "Oculto para los demás",
+        "by": "Lo ocultó {name}",
+        "contents": "Contenido oculto",
+        "open": "{sign}: {name}. Mostrar a todo el mundo …"
+      },
+      "hide": {
+        "frame": "¿Ocultar el contenido de «{name}»?",
+        "object": "¿Ocultar «{name}»?",
+        "hintFrame": "Los demás solo verán el título hasta que muestres el contenido. Las personas con acceso total lo siguen viendo. Quien ya tenía el tablero abierto puede haberlo visto.",
+        "hintObject": "Los demás dejarán de verlo hasta que lo muestres. Las personas con acceso total lo siguen viendo. Quien ya tenía el tablero abierto puede haberlo visto.",
+        "above": "{count} objeto está sobre el marco sin pertenecer a él y sigue visible. | {count} de objetos están sobre el marco sin pertenecer a él y siguen visibles. | {count} objetos están sobre el marco sin pertenecer a él y siguen visibles.",
+        "confirm": "Ocultar"
+      },
+      "show": {
+        "frame": "¿Mostrar el contenido de «{name}» a todo el mundo?",
+        "object": "¿Mostrar «{name}» a todo el mundo?",
+        "hint": "{count} objeto aparece para todo el mundo en el mismo momento. | {count} de objetos aparecen para todo el mundo en el mismo momento. | {count} objetos aparecen para todo el mundo en el mismo momento.",
+        "confirm": "Mostrar a todo el mundo"
+      },
+      "done": {
+        "hidden": "Oculto para los demás.",
+        "shown": "Visible para todo el mundo."
+      },
+      "news": {
+        "hidden": "El contenido de «{name}» está oculto ahora.",
+        "shown": "Ahora todo el mundo puede ver el contenido de «{name}»."
+      },
+      "problem": {
+        "vote": "Hay una votación sobre esto. Ocúltalo cuando termine.",
+        "round": "No se puede ocultar nada mientras Incógnito está activo.",
+        "hidden": "Aquí hay otra cosa oculta. Muéstrala antes.",
+        "gone": "Esto ya se ha mostrado o eliminado.",
+        "protected": "Aquí hay algo protegido. Solo las personas con acceso total pueden ocultarlo o mostrarlo.",
+        "notAllowed": "Ya no tienes permiso para hacer esto."
+      }
+    }
+  },
+  "history": {
+    "history": {
+      "versions": "Versiones",
+      "name": "Nombre de la versión",
+      "save": "Guardar versión",
+      "keep": "Cambiar nombre",
+      "saved": "Versión «{name}» guardada.",
+      "loading": "Cargando versiones",
+      "opening": "Abriendo la versión",
+      "none": "Todavía no hay versiones. Se guarda una cada diez minutos mientras alguien hace cambios.",
+      "older": "Mostrar anteriores",
+      "rename": "Cambiar nombre",
+      "deleteAsk": "Eliminar versión …",
+      "delete": "Eliminar versión",
+      "forGood": "Después, nadie podrá ver ni restaurar esta versión. El tablero no cambia.",
+      "by": "de {name}",
+      "more": "Opciones de «{name}», {date}",
+      "kind": {
+        "automatic": "Guardada automáticamente",
+        "named": "Versión con nombre",
+        "before_restore": "Antes de restaurar una versión anterior"
+      },
+      "viewing": "Versión del {date}",
+      "hint": "Estás viendo una versión anterior. No incluye el contenido oculto.",
+      "restore": "Restaurar esta versión",
+      "copy": "Copiar en un tablero nuevo",
+      "copyName": "{board}, {date}",
+      "copyPaused": "No puedes crear un tablero nuevo a partir de esta versión hasta que se revelen las notas.",
+      "back": "Volver al tablero",
+      "restored": "La versión está ahora en el tablero, para todo el mundo. Lo que había antes se ha guardado como versión.",
+      "same": "El tablero ya está así.",
+      "refused": "No puedes restaurar esta versión. Si cambia objetos protegidos, hace falta acceso total.",
+      "gone": "Esta versión ya no existe.",
+      "paused": "Las versiones están en pausa hasta que se revelen las notas.",
+      "changed": "El tablero acaba de cambiar, por lo que no se restauró nada. Míralo y vuelve a restaurar la versión si aún quieres hacerlo.",
+      "full": "Este tablero ha alcanzado el máximo de versiones con nombre. Elimina una que no necesites."
+    },
+    "deleted": {
+      "title": "Objetos eliminados",
+      "hint": "Los objetos eliminados se pueden recuperar durante {count} día. | Los objetos eliminados se pueden recuperar durante {count} de días. | Los objetos eliminados se pueden recuperar durante {count} días.",
+      "loading": "Cargando objetos eliminados",
+      "none": "No se ha eliminado nada en el último día. | No se ha eliminado nada en los últimos {count} de días. | No se ha eliminado nada en los últimos {count} días.",
+      "objects": "{count} objeto | {count} de objetos | {count} objetos",
+      "restore": "Recuperar",
+      "eraseAsk": "Eliminar definitivamente …",
+      "erase": "Eliminar definitivamente",
+      "forGood": "Esto también quita los objetos de todas las versiones y no se puede deshacer. Las copias de seguridad los conservan hasta que caduquen."
+    },
+    "events": {
+      "title": "Historial del tablero",
+      "hint": "Lo que ha ocurrido con el tablero en conjunto. No muestra quién editó qué.",
+      "loading": "Cargando el historial",
+      "none": "Todavía no hay nada. Aquí aparecerán, por ejemplo, nombres nuevos, versiones, Incógnito y votaciones.",
+      "renamed": "Nombre nuevo: {name}",
+      "access": {
+        "none": "{person} no tiene acceso",
+        "view": "{person} puede ver el tablero",
+        "comment": "{person} puede comentar",
+        "edit": "{person} puede editar el tablero",
+        "full": "{person} tiene acceso total",
+        "removed": "Se quitó el acceso concedido a {person}"
+      },
+      "team": {
+        "none": "Solo algunos miembros del equipo tienen acceso",
+        "view": "Todo el equipo puede ver el tablero",
+        "comment": "Todo el equipo puede comentar",
+        "edit": "Todo el equipo puede editar el tablero",
+        "full": "Todo el equipo tiene acceso total"
+      },
+      "moved": {
+        "none": "Movido a un equipo en el que solo algunos miembros tienen acceso",
+        "view": "Movido a un equipo en el que todo el mundo puede ver el tablero",
+        "comment": "Movido a un equipo en el que todo el mundo puede comentar",
+        "edit": "Movido a un equipo en el que todo el mundo puede editar el tablero",
+        "full": "Movido a un equipo en el que todo el mundo tiene acceso total",
+        "out": "Retirado del equipo, que ya no tiene acceso",
+        "project": "Movido a otro proyecto, lo que puede afectar a quién tiene acceso"
+      },
+      "link": {
+        "view": "Enlace para ver creado",
+        "comment": "Enlace para comentar creado",
+        "edit": "Enlace para editar creado",
+        "revoked": "Enlace revocado"
+      },
+      "versionKept": "Versión «{name}» guardada",
+      "versionKeptUnnamed": "Versión guardada",
+      "versionRestored": "Versión del {date} restaurada",
+      "round": "Incógnito iniciado",
+      "vote": "Votación iniciada: {question}",
+      "voteUnnamed": "Votación iniciada",
+      "trashed": "Movido a la papelera",
+      "untrashed": "Restaurado de la papelera"
+    },
+    "boardFile": {
+      "title": "Tablero como archivo",
+      "save": "Guardar el tablero como archivo",
+      "saveHint": "El archivo contiene todos los objetos con sus textos e imágenes, pero no los nombres de personas, los comentarios ni las versiones.",
+      "unreadable": "{count} objeto no se puede mostrar y falta en el archivo. | {count} de objetos no se pueden mostrar y faltan en el archivo. | {count} objetos no se pueden mostrar y faltan en el archivo.",
+      "saveNow": "Guardar archivo",
+      "tooLargeToSave": "El tablero con sus imágenes supera los 50 MB y no cabe en un archivo.",
+      "tooManyToSave": "El tablero tiene más de 20 000 objetos y no cabe en un archivo.",
+      "insert": "Insertar objetos de un archivo",
+      "insertHint": "Los objetos se añaden a este tablero. Todo lo que hay en él se queda como está.",
+      "choose": "Archivo de Zukumi",
+      "insertNow": "Insertar {count} objeto | Insertar {count} de objetos | Insertar {count} objetos",
+      "objects": "{count} objeto | {count} de objetos | {count} objetos",
+      "pictures": "con {count} imagen | con {count} de imágenes | con {count} imágenes",
+      "storing": "Enviando imágenes: {done} de {total}",
+      "leftOut": "Estos objetos no se pueden insertar:",
+      "unknown": "{count} del tipo desconocido «{kind}» | {count} del tipo desconocido «{kind}» | {count} del tipo desconocido «{kind}»",
+      "damaged": "{count} dañado del tipo «{kind}» | {count} dañados del tipo «{kind}» | {count} dañados del tipo «{kind}»",
+      "nameless": "{count} entrada ilegible | {count} de entradas ilegibles | {count} entradas ilegibles",
+      "noRoom": "No queda espacio suficiente para las imágenes. No se insertó nada.",
+      "refused": {
+        "no_board": "Esto no es un tablero de Zukumi.",
+        "newer_version": "Este archivo procede de una versión más reciente de Zukumi. Recarga la página e inténtalo de nuevo.",
+        "too_many_objects": "Este archivo contiene más objetos de los que caben en un tablero.",
+        "too_large": "Este archivo supera los 50 MB."
+      }
+    }
+  },
+  "joining": {
+    "join": {
+      "title": "Unirse a un tablero",
+      "loading": "Cargando la invitación",
+      "invitedBy": "{name} te invita a este tablero.",
+      "may": {
+        "view": "Puedes ver todo lo que contiene.",
+        "comment": "Puedes ver todo lo que contiene y comentar.",
+        "edit": "Puedes ver y editar todo lo que contiene."
+      },
+      "name": "¿Cómo te llamas?",
+      "nameMissing": "Escribe un nombre.",
+      "nameInvalid": "Este nombre contiene caracteres que los demás no pueden ver. Escríbelo de nuevo.",
+      "full": "Ahora mismo hay demasiados visitantes en este tablero. Inténtalo más tarde.",
+      "privacy": "Zukumi guarda tu nombre y lo que añades a este tablero. Todas las personas con acceso al tablero pueden ver ambas cosas. Las notas ocultas también se guardan, pero Zukumi solo te las muestra a ti hasta que se revelen.",
+      "join": "Unirse",
+      "joining": "Abriendo el tablero …",
+      "withAccount": "Iniciar sesión con una cuenta",
+      "signedInAs": "Tu sesión está abierta como {name}.",
+      "accountNeeded": "Necesitas una cuenta para este tablero.",
+      "signIn": "Iniciar sesión",
+      "endedTitle": "Este enlace ya no es válido",
+      "endedHint": "Ha caducado o se ha revocado. Pide a {name} un enlace nuevo.",
+      "unknownTitle": "Este enlace no funciona",
+      "unknownHint": "Comprueba que tienes el enlace completo o pregunta a la persona que te lo envió.",
+      "domainNotAllowed": "El dominio de tu correo electrónico no está permitido aquí. Pregunta a {name} qué hacer."
+    },
+    "guest": {
+      "leftTitle": "Has salido del tablero",
+      "leftHint": "Lo que añadiste se queda allí. Tus datos se han eliminado de este navegador."
+    }
+  },
+  "notes": {
+    "notes": {
+      "sort": {
+        "title": "Ordenar notas",
+        "by": "Ordenar por",
+        "color": "Color",
+        "label": "Etiqueta",
+        "person": "Persona",
+        "personHint": "Los nombres aparecerán entonces en el tablero como títulos de las columnas, visibles para todo el mundo.",
+        "votes": "Votos",
+        "keyword": "Palabras en común",
+        "keywordHint": "Propone grupos de notas que comparten una palabra. Esto ocurre en tu navegador.",
+        "summary": "{notes} notas en {columns} columnas",
+        "one": "Las {notes} notas acaban en la misma columna.",
+        "leftOut": "{count} nota sin autoría se queda donde está. | {count} de notas sin autoría se quedan donde están. | {count} notas sin autoría se quedan donde están.",
+        "nothing": "No hay nada que ordenar por {by}."
+      },
+      "column": {
+        "noLabel": "Sin etiqueta",
+        "noWord": "Todo lo demás",
+        "votes": "{count} voto | {count} de votos | {count} votos",
+        "person": "Persona desconocida"
+      },
+      "deal": {
+        "title": "Repartir notas",
+        "to": "Repartir entre",
+        "people": "Personas en este tablero",
+        "frames": "Marcos",
+        "targets": "Notas para cada destino",
+        "untitled": "Marco sin título",
+        "count": "{count} nota | {count} de notas | {count} notas",
+        "again": "Volver a mezclar",
+        "noFrames": "Todavía no hay marcos en este tablero.",
+        "none": "Elige al menos una opción."
+      },
+      "apply": "Aplicar",
+      "label": {
+        "button": "Etiquetas",
+        "add": "Nueva etiqueta",
+        "hint": "Hasta {most} caracteres",
+        "remove": "Quitar la etiqueta «{label}»",
+        "suggestions": "Etiquetas de este tablero",
+        "tooMany": "Una nota puede tener hasta {most} etiquetas."
+      },
+      "reaction": {
+        "button": "Reaccionar",
+        "thumbs_up": "Pulgar arriba",
+        "heart": "Corazón",
+        "celebrate": "Celebración",
+        "laugh": "Risa",
+        "idea": "Idea",
+        "question": "Pregunta",
+        "withdraw": "Quitar: {reaction}",
+        "people": "¿Quién ha reaccionado?",
+        "by": "{reaction}: {names}",
+        "nobody": "Nadie ha reaccionado todavía.",
+        "counted": "{reaction}, {count}"
+      },
+      "next": {
+        "sort": "Ordenar notas"
+      },
+      "pad": {
+        "take": "Sacar una nota",
+        "hint": "Arrastra notas desde el bloc cuando ya no esté seleccionado, o elige «Sacar una nota».",
+        "limit": "Notas por persona",
+        "unlimited": "Sin límite",
+        "each": "{count} nota por persona | {count} de notas por persona | {count} notas por persona",
+        "left": "Puedes sacar {count} nota más. | Puedes sacar {count} de notas más. | Puedes sacar {count} notas más.",
+        "share": "Un bloc para cada persona presente",
+        "shareHint": "Solo la persona indicada en un bloc puede sacar notas de él. Mientras Incógnito está activo, estos blocs están cerrados."
+      }
+    }
+  },
+  "notifications": {
+    "notifications": {
+      "title": "Notificaciones",
+      "unread": "Sin leer",
+      "loading": "Cargando notificaciones",
+      "empty": "Todavía no hay notificaciones. Aparecen aquí cuando alguien te menciona, te responde o te asigna algo.",
+      "readAll": "Marcar todo como leído",
+      "older": "Mostrar anteriores",
+      "now": "ahora mismo",
+      "choose": "Avisarme de",
+      "kind": {
+        "mention": "Menciones",
+        "reply": "Respuestas a mis comentarios",
+        "assigned": "Objetos asignados a mí",
+        "invited": "Invitaciones a tableros",
+        "access_requested": "Solicitudes de acceso",
+        "access_answered": "Respuestas a mis solicitudes de acceso",
+        "board_unused": "Tableros que nadie usa desde hace mucho",
+        "reported": "Denuncias en tableros que puedo moderar"
+      },
+      "by": {
+        "mention": "{name} te mencionó en «{board}».",
+        "reply": "{name} respondió a tu comentario en «{board}».",
+        "assigned": "Te asignaron algo en «{board}».",
+        "invited": "{name} te invitó a «{board}».",
+        "access_requested": "{name} pide acceso a «{board}».",
+        "nobody_decides": "{name} pide acceso a «{board}», pero nadie en el equipo puede decidirlo. Asigna una persona titular al equipo.",
+        "access_answered": "{name} respondió a tu solicitud para «{board}».",
+        "board_unused": "Nadie usa «{board}» desde hace mucho.",
+        "reported": "Hay una denuncia en «{board}»."
+      },
+      "without": {
+        "mention": "Alguien te mencionó en «{board}».",
+        "reply": "Alguien respondió a tu comentario en «{board}».",
+        "assigned": "Te asignaron algo en «{board}».",
+        "invited": "Te invitaron a «{board}».",
+        "access_requested": "Alguien pide acceso a «{board}».",
+        "nobody_decides": "Alguien pide acceso a «{board}», pero nadie en el equipo puede decidirlo. Asigna una persona titular al equipo.",
+        "access_answered": "Tu solicitud para «{board}» tiene respuesta.",
+        "board_unused": "Nadie usa «{board}» desde hace mucho.",
+        "reported": "Hay una denuncia en «{board}»."
+      },
+      "allowed": {
+        "view": "{name} ya puede ver «{board}».",
+        "comment": "{name} ya puede comentar en «{board}».",
+        "edit": "{name} ya puede editar «{board}»."
+      },
+      "declined": "Solicitud rechazada. {name} no recibirá ningún aviso.",
+      "settled": "Otra persona ya ha respondido a esta solicitud."
+    }
+  },
+  "objects": {
+    "insert": {
+      "search": "Buscar",
+      "nothing": "Sin resultados para «{search}».",
+      "lines": "Una línea por nota",
+      "linesHint": "Escribe las líneas o pega una lista o una tabla. Cada celda de una tabla se convierte en una nota.",
+      "count": "{count} nota | {count} de notas | {count} notas",
+      "tooMany": "Puedes insertar hasta {most} notas a la vez. Quita {count} línea. | Puedes insertar hasta {most} notas a la vez. Quita {count} de líneas. | Puedes insertar hasta {most} notas a la vez. Quita {count} líneas.",
+      "confirm": "Insertar",
+      "stickers": "Todos los stickers",
+      "linkTo": "Tarjeta de enlace a {target}",
+      "as": {
+        "label": "Insertar como",
+        "table": "Tabla",
+        "notes": "Notas"
+      },
+      "tooLarge": "Una tabla puede tener hasta 100 filas y 30 columnas.",
+      "words": {
+        "template": "modelo, patrón, esquema, ejemplo",
+        "frame": "sección, área, zona, contenedor",
+        "image": "foto, fotografía, gráfico, captura de pantalla, archivo, subir",
+        "table": "cuadrícula, filas, columnas, hoja de cálculo, Excel",
+        "card": "tarea, pendiente, to-do, ticket",
+        "kanban": "tareas, tablero de tareas, scrum, pendientes",
+        "lanes": "calles, diagrama de flujo, interfuncional, proceso, flujo de trabajo, responsabilidades",
+        "mindmap_node": "lluvia de ideas, brainstorming, ideas, árbol",
+        "sticker": "emoji, emoticono, pegatina, calcomanía, símbolo, icono",
+        "link_card": "marcador, favorito, URL, dirección web, sitio web, página web, hipervínculo",
+        "list": "viñetas, varias notas, líneas",
+        "connector": "flecha, línea, conexión, unión",
+        "note": "nota adhesiva, Post-it, Postit, papelito",
+        "text": "título, encabezado, leyenda, etiqueta, cuadro de texto",
+        "shape": "rectángulo, cuadrado, círculo, triángulo, rombo, flecha",
+        "stroke": "dibujar, a mano alzada, boceto",
+        "pad": "notas adhesivas, post-its, taco de notas",
+        "room": "espacio, hueco, distancia, empujar, separar",
+        "laser": "señalar, resaltar, rayo, presentar"
+      }
+    },
+    "link": {
+      "open": "Abrir enlace",
+      "edit": "Editar tarjeta de enlace",
+      "title": "Título",
+      "address": "Dirección",
+      "invalid": "Esto no es una dirección web ni de correo. Ejemplo: https://example.com",
+      "save": "Guardar",
+      "example": "https://example.com"
+    },
+    "picture": {
+      "preparing": "Preparando {count} imagen | Preparando {count} de imágenes | Preparando {count} imágenes",
+      "sending": "Subiendo {count} imagen | Subiendo {count} de imágenes | Subiendo {count} imágenes",
+      "waiting": "{count} imagen en espera de conexión | {count} de imágenes en espera de conexión | {count} imágenes en espera de conexión",
+      "progress": "Progreso de la subida",
+      "failed": "No se subió {count} imagen. | No se subieron {count} de imágenes. | No se subieron {count} imágenes.",
+      "reason": {
+        "forbidden": "No tienes permiso para editar este tablero.",
+        "quota_exceeded": "En este tablero no queda espacio para imágenes.",
+        "payload_too_large": "El archivo es demasiado grande.",
+        "other": "Se produjo un error técnico."
+      },
+      "discard": "Descartar",
+      "words": "Texto alternativo",
+      "addWords": "Añadir texto alternativo",
+      "wordsHint": "Describe lo que muestra la imagen para las personas que no pueden verla.",
+      "save": "Guardar",
+      "replace": "Reemplazar imagen",
+      "crop": "Recortar imagen",
+      "cropHint": "Recorte en porcentaje",
+      "whole": "Mostrar la imagen completa",
+      "side": {
+        "left": "Izquierda",
+        "top": "Arriba",
+        "right": "Derecha",
+        "bottom": "Abajo"
+      }
+    },
+    "table": {
+      "header": "Primera fila como encabezado",
+      "rows": {
+        "add": "Añadir fila",
+        "limit": "Una tabla puede tener hasta {count} filas.",
+        "size": "Alto",
+        "back": "Subir",
+        "forth": "Bajar",
+        "insert": "Insertar una fila debajo",
+        "remove": "Eliminar fila",
+        "choose": "Elegir una fila",
+        "place": "Fila {number} de {count}",
+        "previous": "Fila de arriba",
+        "next": "Fila de abajo",
+        "insertBefore": "Insertar una fila encima",
+        "sizeAndPlace": "Alto y posición"
+      },
+      "columns": {
+        "add": "Añadir columna",
+        "limit": "Una tabla puede tener hasta {count} columnas.",
+        "size": "Ancho",
+        "back": "Hacia la izquierda",
+        "forth": "Hacia la derecha",
+        "insert": "Insertar una columna a la derecha",
+        "remove": "Eliminar columna",
+        "choose": "Elegir una columna",
+        "place": "Columna {number} de {count}",
+        "previous": "Columna de la izquierda",
+        "next": "Columna de la derecha",
+        "insertBefore": "Insertar una columna a la izquierda",
+        "sizeAndPlace": "Ancho y posición"
+      },
+      "fit": "Ajustar al texto",
+      "whole": "Volver a la tabla completa"
+    },
+    "card": {
+      "done": "Hecho",
+      "details": "Fecha de vencimiento y etiquetas",
+      "due": "Fecha de vencimiento",
+      "labels": "Etiquetas",
+      "addLabel": "Añadir",
+      "removeLabel": "Quitar la etiqueta {name}"
+    },
+    "kanban": {
+      "columns": "Columnas",
+      "unnamed": "Columna {number}",
+      "card": "Añadir tarjeta",
+      "cardBelow": "Añadir tarjeta debajo",
+      "addCard": "Añadir tarjeta a «{column}»",
+      "move": "Mover tarjeta",
+      "column": "Columna",
+      "limit": "Un tablero kanban puede tener hasta {count} columnas."
+    },
+    "mindmap": {
+      "child": "Añadir un subtema",
+      "childOn": {
+        "left": "Añadir un subtema a la izquierda",
+        "right": "Añadir un subtema a la derecha"
+      },
+      "sibling": "Añadir un tema debajo",
+      "collapse": "Contraer la rama",
+      "expand": "Expandir la rama",
+      "arrange": "Mover la rama",
+      "hangOn": "Unir a",
+      "otherSide": "Al otro lado"
+    },
+    "pen": {
+      "tool": "Herramienta",
+      "color": "Color",
+      "erase": {
+        "label": "El borrador elimina",
+        "whole": "Líneas enteras",
+        "part": "Solo partes"
+      }
+    },
+    "lanes": {
+      "all": "Carriles",
+      "unnamed": "Carril {number}",
+      "size": "Tamaño",
+      "add": "Añadir carril",
+      "insert": "Añadir un carril a continuación",
+      "limit": "Un diagrama puede tener hasta {count} carriles.",
+      "remove": "Eliminar carril",
+      "move": "Mover al carril",
+      "length": "Longitud de todos los carriles",
+      "direction": "Dirección",
+      "rows": "Horizontal",
+      "columns": "Vertical"
+    },
+    "stack": {
+      "previous": "Nota anterior",
+      "next": "Siguiente nota",
+      "fan": "Desplegar",
+      "order": "Mezclar u ordenar",
+      "shuffle": "Mezclar",
+      "sort": {
+        "color": "Ordenar por color",
+        "label": "Ordenar por etiqueta",
+        "person": "Ordenar por persona",
+        "votes": "Ordenar por votos"
+      },
+      "layOut": "Extender todas las notas"
+    }
+  },
+  "privacy": {
+    "privacy": {
+      "title": "Aviso de privacidad",
+      "back": "Atrás",
+      "storedTitle": "Qué guarda Zukumi",
+      "stored": {
+        "account": "De tu cuenta, Zukumi guarda tu nombre, tu correo electrónico, tus ajustes, tus permisos y cuándo iniciaste sesión. De los visitantes sin cuenta, guarda el nombre, los ajustes, la última vista del tablero y cuándo lo usaron por última vez.",
+        "work": "También guarda tus tableros con todo lo que contienen, los comentarios, las reacciones, las plantillas, los favoritos y las notificaciones. Además, Zukumi guarda cuándo abriste un tablero por última vez y qué parte viste. Lo que votas solo se guarda mientras la votación está abierta.",
+        "names": "Con cada nota, Zukumi guarda quién la creó. No lo hace si alguien inicia Incógnito con «No guardar nunca los nombres». Aun así, quien gestiona el servidor puede averiguar con esfuerzo técnico quién envía algo. Con «No mostrar los nombres», Zukumi elimina los nombres cuando se revelan las notas. Si un tablero no muestra nunca los nombres en las notas, estos siguen guardados y se pueden leer con medios técnicos.",
+        "actions": "Zukumi guarda, con nombre y hora, quién cambia el nombre de un tablero, lo comparte, lo mueve, lo pone en la papelera o lo saca de ella. Lo mismo ocurre con las versiones y con el inicio de Incógnito y de las votaciones.",
+        "log": "Un registro anota quién cambia permisos, enlaces para compartir, equipos o el lugar de un tablero, quién elimina algo definitivamente y qué hace la administración. También contiene los inicios de sesión de la administración y los inicios de sesión fallidos. Solo puede leerlo la administración de la organización.",
+        "objects": "En un tablero puede estar activado el ajuste «Registrar quién crea y cambia objetos». En ese caso, Zukumi guarda quién creó cada objeto y quién lo cambió por última vez, con fecha y hora. En los tableros nuevos está desactivado.",
+        "changes": "Zukumi conserva durante siete días los cambios individuales del contenido con su hora. Quién los hizo solo se conserva en el caso de las notas nuevas."
+      },
+      "seenTitle": "Quién puede verlo",
+      "seen": {
+        "board": "Todas las personas con acceso a un tablero ven su contenido, los nombres que aparecen en él y quién está allí en ese momento. Hasta que se revelen las notas ocultas, Zukumi las muestra solo a la persona que las escribe.",
+        "hidden": "Los marcos y objetos que alguien ha ocultado solo se muestran a esa persona y a las personas con acceso total. Zukumi guarda quién los ha ocultado.",
+        "changes": "Cuando Zukumi guarda quién ha cambiado un tablero o sus objetos, pueden verlo todas las personas con acceso, excepto los visitantes. Los cambios en la forma de compartir y en los permisos solo se muestran a las personas con acceso total.",
+        "visits": "Zukumi solo te muestra a ti cuáles son los últimos tableros que abriste. Si llegas a un tablero mediante un enlace, todas las personas con acceso total a ese tablero pueden ver que has llegado así.",
+        "administration": "Zukumi muestra tu correo electrónico solo a ti y a la administración de la organización. La administración también ve tu rol, tus equipos y tus permisos. Puede abrir y editar tableros de equipos durante una hora si indica un motivo. Los tableros personales solo puede abrirlos si alguien los comparte con ella.",
+        "operator": "Quien gestiona el servidor puede leer todo el contenido guardado, incluido el contenido oculto."
+      },
+      "notTitle": "Qué no guarda Zukumi",
+      "not": "Zukumi no mantiene un historial que indique quién hizo cada cambio del contenido. Tampoco guarda cuánto tiempo estuviste en un tablero. No contiene rastreadores ni usa servicios de otras empresas.",
+      "localTitle": "Qué se conserva en este dispositivo",
+      "local": {
+        "work": "Los cambios, las imágenes y las notas ocultas permanecen en este dispositivo hasta que el servidor los confirma o cierras sesión. Los comentarios que has empezado permanecen hasta que los envías o eliminas, cierras sesión o cierras la pestaña. La pestaña abierta conserva además tus últimos pasos para «Deshacer», con su contenido, hasta que cierras sesión o cierras la pestaña.",
+        "settings": "Una cookie mantiene tu sesión abierta y otra recuerda tu idioma. El navegador también recuerda tu esquema de color, los últimos comandos que usaste, tu última elección al exportar y qué consejos has visto. El idioma y el esquema de color permanecen después de cerrar sesión. También permanecen las direcciones de las páginas que visitaste, hasta que cierras la pestaña."
+      },
+      "demoTitle": "Sobre esta instalación",
+      "demo": "Esto es una demostración. Todas las personas y todos los tableros son ficticios. No introduzcas datos reales."
+    }
+  },
+  "rounds": {
+    "rounds": {
+      "title": "Incógnito",
+      "hint": "Todo el mundo escribe a la vez y nadie puede leer lo de los demás. Los punteros y los nombres están ocultos para todo el mundo.",
+      "open": "Iniciar Incógnito",
+      "start": "Empezar",
+      "more": "Más ajustes",
+      "area": {
+        "label": "Zona",
+        "board": "Tablero completo",
+        "view": "Lo que ves ahora mismo",
+        "frame": "Marco: {name}",
+        "unnamed": "Marco sin título"
+      },
+      "duration": {
+        "label": "Duración",
+        "minutes": "{count} minuto | {count} de minutos | {count} minutos",
+        "unlimited": "Sin límite de tiempo"
+      },
+      "names": {
+        "label": "Nombres",
+        "shown": "Mostrar los nombres después de revelar las notas",
+        "withheld": "No mostrar los nombres",
+        "anonymous": "No guardar nunca los nombres"
+      },
+      "promise": {
+        "hidden": "Hasta que se revelen las notas, Zukumi solo te muestra a ti lo que escribes.",
+        "shown": "Hasta que se revelen las notas, Zukumi solo te muestra a ti lo que escribes. Los nombres aparecerán cuando termine Incógnito.",
+        "withheld": "Los nombres no se muestran y se eliminan cuando se revelan las notas.",
+        "anonymous": "Los nombres no se guardan y no aparecerán nunca.",
+        "pointers": "Cuando se revelen las notas, los punteros volverán a verse. Pueden mostrar quién escribe qué.",
+        "limit": "Zukumi no guarda ningún nombre con tus notas. Quien gestiona el servidor puede leer el texto y, con esfuerzo técnico, averiguar quién lo envía."
+      },
+      "warning": {
+        "smallGroup": "Con menos de cuatro personas aquí, los demás pueden adivinar quién escribió qué.",
+        "severalFrames": "Las notas se quedan en su marco. Si un grupo trabaja allí, se puede reconocer al grupo.",
+        "cannotWrite": "{count} persona de aquí no puede escribir en este tablero y no se incluye en el recuento de quienes han terminado. | {count} de personas de aquí no pueden escribir en este tablero y no se incluyen en el recuento de quienes han terminado. | {count} personas de aquí no pueden escribir en este tablero y no se incluyen en el recuento de quienes han terminado."
+      },
+      "openForAll": "Permitir a todo el mundo editar en el taller",
+      "others": {
+        "label": "Hasta que se revelen, los demás ven",
+        "sheets": "Hojas en blanco",
+        "count": "Solo el número de notas",
+        "anonymous": "Los demás solo ven el número de notas, y todas tienen el mismo aspecto."
+      },
+      "announced": "Incógnito empieza en {count}",
+      "countdown": "Las notas se revelan en {count}",
+      "revealing": "Revelando …",
+      "progress": "Han terminado {done} de {total}",
+      "notes": "{count} nota | {count} de notas | {count} notas",
+      "inFrame": "{name}: {count} nota | {name}: {count} de notas | {name}: {count} notas",
+      "outsideFrames": "Fuera de los marcos: {count} nota | Fuera de los marcos: {count} de notas | Fuera de los marcos: {count} notas",
+      "done": "He terminado",
+      "notDone": "Seguir escribiendo",
+      "reveal": "Revelar",
+      "goOn": "Cancelar la cuenta regresiva",
+      "wholeBoard": "Se aplica a las notas nuevas de todo el tablero. Las notas anteriores siguen visibles y todo el mundo puede editarlas.",
+      "details": "Quién ve qué",
+      "said": {
+        "announced": "Incógnito empieza en cinco segundos.",
+        "running": "Incógnito ha empezado. Hasta que se revelen, Zukumi te muestra tus notas solo a ti.",
+        "countdown": "Las notas se revelan en cinco segundos. Puedes terminar tu frase.",
+        "over": "Todas las notas están visibles ahora."
+      },
+      "emptyStays": "Todo el mundo puede leer esta nota, así que por ahora se queda vacía. Estás escribiendo en una oculta, justo al lado.",
+      "openObjects": "Solo se ocultan las notas. Todo el mundo ve al instante las formas, los textos y todo lo demás que añadas.",
+      "late": {
+        "title": "Notas posteriores a la revelación",
+        "new": "Esta nota no se guardó antes de que se revelaran las notas.",
+        "single": "Una sola nota tardía llama la atención.",
+        "earlier": "Una versión anterior de esta nota ya está visible.",
+        "deleted": "Eliminaste esta nota, pero las notas se revelaron antes.",
+        "add": "Añadir para todo el mundo",
+        "addAnother": "Añadir como otra nota",
+        "discard": "Descartar"
+      },
+      "areaMark": "Zona de Incógnito"
+    }
+  },
+  "search": {
+    "search": {
+      "title": "Buscar",
+      "label": "Buscar en todos los tableros",
+      "hint": "Escribe al menos {count} caracteres para buscar también en contenidos y comentarios.",
+      "loading": "Buscando",
+      "nothing": "Sin resultados para «{text}».",
+      "count": "{count} entrada encontrada | {count} de entradas encontradas | {count} entradas encontradas",
+      "countOfMore": "Más de {count} entrada encontrada | Más de {count} de entradas encontradas | Más de {count} entradas encontradas",
+      "teams": "Equipos y proyectos",
+      "boards": "Tableros",
+      "more": "Mostrar más tableros",
+      "moreOnBoard": "Hay más resultados en el tablero.",
+      "kind": {
+        "name": "Nombre",
+        "object": "En el tablero",
+        "comment": "Comentar"
+      }
+    }
+  },
+  "settings": {
+    "mySpace": {
+      "picture": {
+        "label": "Mostrar mi foto",
+        "hint": "Los demás ven la foto que tienes en tu servicio de inicio de sesión. Si lo desactivas, ven tu figura."
+      },
+      "title": "Mis ajustes",
+      "forYou": "Todo lo de aquí se aplica solo a ti, en todos tus dispositivos.",
+      "search": "Buscar en los ajustes",
+      "found": "{count} ajuste encontrado | {count} de ajustes encontrados | {count} ajustes encontrados",
+      "fromLevel": "Desde el nivel {level}",
+      "about": {
+        "simple": "Las herramientas más importantes con su nombre",
+        "advanced": "Más herramientas y todos los comandos directamente en los menús",
+        "expert": "Todas las herramientas y todos los ajustes"
+      },
+      "section": {
+        "general": "General",
+        "overview": "Inicio",
+        "accessibility": "Accesibilidad",
+        "toolbar": "Barra de herramientas",
+        "board": "Tablero",
+        "input": "Ratón y teclado",
+        "notifications": "Avisos y sonidos"
+      },
+      "undoIn": "Deshacer el último cambio en «{section}»",
+      "resetIn": "Restablecer «{section}»",
+      "reset": "Restablecer",
+      "resetAll": "Restablecer todo",
+      "hidden": "Ajustes ocultos",
+      "stillActive": "Tu nivel oculta este ajuste, pero sigue aplicándose: {names} | Tu nivel oculta estos ajustes, pero siguen aplicándose: {names} | Tu nivel oculta estos ajustes, pero siguen aplicándose: {names}",
+      "show": "Mostrar",
+      "hide": "Ocultar",
+      "webGpu": {
+        "label": "WebGPU (beta)",
+        "hint": "Dibuja el tablero con la interfaz gráfica más reciente del navegador. Se aplica solo en este dispositivo.",
+        "missing": "Este navegador o dispositivo no es compatible con WebGPU.",
+        "failed": "WebGPU ha fallado. El tablero sigue funcionando con los gráficos habituales."
+      }
+    },
+    "settings": {
+      "level": {
+        "label": "Nivel",
+        "hint": "Cuánto muestra Zukumi. Lo que puedes hacer es igual en todos los niveles.",
+        "keywords": "principiante, profesional, herramientas, menús",
+        "options": {
+          "simple": "Sencillo",
+          "advanced": "Avanzado",
+          "expert": "Experto"
+        }
+      },
+      "language": {
+        "label": "Idioma",
+        "hint": "Para menús y mensajes. El contenido de los tableros no cambia.",
+        "keywords": "traducción, inglés, alemán, español, castellano"
+      },
+      "colorScheme": {
+        "label": "Esquema de color",
+        "hint": "Las notas y las formas conservan su color. En el esquema oscuro, las notas se ven más apagadas.",
+        "keywords": "oscuro, claro, noche, tema, apariencia",
+        "options": {
+          "system": "Igual que el dispositivo",
+          "light": "Claro",
+          "dark": "Oscuro"
+        }
+      },
+      "overviewTeams": {
+        "label": "Equipos junto a los tableros",
+        "hint": "«Automático» los muestra ahí a partir de 6 equipos; si hay menos, en una fila encima de los tableros.",
+        "keywords": "columna, barra lateral, lista, fila, página de inicio, proyectos",
+        "options": {
+          "automatic": "Automático",
+          "always": "Siempre",
+          "never": "Nunca"
+        }
+      },
+      "overviewLayout": {
+        "label": "Tableros en el inicio",
+        "hint": "«Automático» muestra un mosaico con hasta 50 tableros; si hay más, una lista. También se aplica a equipos y proyectos.",
+        "keywords": "vista, mosaico, lista, imagen, página de inicio, equipos",
+        "options": {
+          "automatic": "Automático",
+          "tiles": "Mosaico",
+          "list": "Lista"
+        }
+      },
+      "largerText": {
+        "label": "Texto más grande",
+        "hint": "Para todos los textos, excepto los del tablero. Allí se usa el zoom.",
+        "keywords": "fuente, letra, tamaño, leer, accesibilidad"
+      },
+      "strongerContrast": {
+        "label": "Más contraste",
+        "hint": "Los textos, líneas y bordes tenues destacan más.",
+        "keywords": "color, líneas, leer, enfoque, accesibilidad"
+      },
+      "largerTargets": {
+        "label": "Botones y campos más grandes",
+        "hint": "Tan grandes como en una pantalla táctil, para que sea más fácil acertar.",
+        "keywords": "clic, objetivo, ratón, mouse, tamaño, accesibilidad"
+      },
+      "motion": {
+        "label": "Movimiento",
+        "hint": "Los punteros y objetos que mueven otras personas se deslizan hasta su lugar. Con el movimiento reducido, saltan.",
+        "keywords": "animación, deslizar, calma, accesibilidad",
+        "options": {
+          "system": "Igual que el dispositivo",
+          "reduced": "Reducido",
+          "full": "Completo"
+        }
+      },
+      "toolbarSide": {
+        "label": "Lugar de la barra de herramientas",
+        "hint": "En un tablero también puedes arrastrar la barra de herramientas por su asa. En ventanas estrechas está abajo.",
+        "keywords": "acoplar, mover, borde, posición",
+        "options": {
+          "bottom": "Abajo",
+          "left": "Izquierda",
+          "right": "Derecha",
+          "top": "Arriba"
+        }
+      },
+      "toolbarSize": {
+        "label": "Tamaño de la barra de herramientas",
+        "hint": "Es más fácil acertar con herramientas más grandes.",
+        "keywords": "pequeño, grande, botones",
+        "options": {
+          "small": "Pequeño",
+          "medium": "Mediano",
+          "large": "Grande"
+        }
+      },
+      "toolbarLabels": {
+        "label": "Nombres de las herramientas",
+        "hint": "Sin nombres, al señalar una herramienta se muestra cómo se llama.",
+        "keywords": "etiquetas, texto, iconos",
+        "options": {
+          "by_level": "Solo en «Sencillo»",
+          "always": "Siempre",
+          "never": "Nunca"
+        }
+      },
+      "tools": {
+        "label": "Herramientas de la barra",
+        "hint": "Elige las herramientas y su orden. Encontrarás las demás al buscar comandos.",
+        "keywords": "orden, organizar, seleccionar, personalizar"
+      },
+      "toolsets": {
+        "label": "Conjuntos de herramientas",
+        "hint": "Cambia con un clic a las herramientas para una tarea.",
+        "keywords": "escribir, dibujar, moderar, facilitar, presentar, guardar"
+      },
+      "handedness": {
+        "label": "Mano que usas",
+        "hint": "Los paneles y el zoom están en el lado de esta mano.",
+        "keywords": "zurdo, zurda, diestro, diestra, panel, zoom",
+        "options": {
+          "right": "Derecha",
+          "left": "Izquierda"
+        }
+      },
+      "toolbarHides": {
+        "label": "Ocultar la barra de herramientas cuando no haga falta",
+        "hint": "Aparece cuando el puntero llega a su borde o cuando pulsas F6.",
+        "keywords": "automático, espacio, pantalla completa"
+      },
+      "notePaper": {
+        "label": "Notas en 3D",
+        "hint": "Las notas parecen hojas de papel con el borde inferior curvado.",
+        "keywords": "papel, curvo, plano, sombra, nota adhesiva",
+        "options": {
+          "flat": "Desactivado",
+          "raised": "Activado"
+        }
+      },
+      "showOwnPointer": {
+        "label": "Mostrar mi puntero a los demás",
+        "hint": "Los demás ven dónde señalas, junto con tu nombre.",
+        "keywords": "ratón, mouse, cursor, privacidad"
+      },
+      "showOtherPointers": {
+        "label": "Mostrar los punteros ajenos",
+        "hint": "Ves dónde señalan los demás, junto con sus nombres.",
+        "keywords": "ratón, mouse, cursor, distracción"
+      },
+      "snapping": {
+        "label": "Ajustar a los objetos",
+        "hint": "Al arrastrar, los objetos se alinean con los bordes y centros de otros. Mantén pulsada la tecla Ctrl, o ⌘ en un Mac, para desactivarlo un momento.",
+        "keywords": "magnético, imán, guías, alinear",
+        "options": {
+          "off": "Desactivado",
+          "soft": "Suave",
+          "strong": "Fuerte"
+        }
+      },
+      "grid": {
+        "label": "Ajustar a la cuadrícula",
+        "hint": "La distancia es de 10, 20 o 50 unidades. Los bordes de otros objetos tienen prioridad.",
+        "keywords": "rejilla, alinear, precisión, separación",
+        "options": {
+          "off": "Desactivado",
+          "fine": "Fina",
+          "medium": "Mediano",
+          "coarse": "Gruesa"
+        }
+      },
+      "wheel": {
+        "label": "Rueda del ratón",
+        "hint": "También se aplica a dos dedos en el panel táctil.",
+        "keywords": "desplazar, scroll, zoom, panel táctil, trackpad",
+        "options": {
+          "pan": "Mueve la vista",
+          "zoom": "Cambia el zoom"
+        }
+      },
+      "singleKeyShortcuts": {
+        "label": "Atajos de una sola letra",
+        "hint": "Por ejemplo, N para una nota. Los atajos de varias teclas funcionan siempre.",
+        "keywords": "teclado, teclas, letras, accesibilidad"
+      },
+      "nudgeStep": {
+        "label": "Paso de las flechas",
+        "hint": "Cuánto mueve la selección cada pulsación, de 1 a 20. Con Mayús, diez veces más.",
+        "keywords": "teclado, mover, distancia, precisión"
+      },
+      "shortcuts": {
+        "label": "Atajos propios",
+        "hint": "Elige las teclas para cada comando.",
+        "keywords": "teclado, teclas, atajos, combinaciones de teclas"
+      },
+      "announceOthers": {
+        "label": "Anunciar los cambios de otras personas",
+        "hint": "Tu lector de pantalla dice cuántos objetos han cambiado otras personas.",
+        "keywords": "lector de pantalla, voz, accesibilidad"
+      },
+      "timerSound": {
+        "label": "Reproducir un sonido al terminar el temporizador",
+        "hint": "Solo lo oyes tú.",
+        "keywords": "tono, campana, tiempo, silencio"
+      },
+      "showComments": {
+        "label": "Mostrar los comentarios en el tablero",
+        "hint": "Si están ocultos, siguen en la lista y el botón todavía indica cuántos son nuevos.",
+        "keywords": "chincheta, ocultar, distracción"
+      }
+    },
+    "ownKeys": {
+      "open": "Cambiar atajos",
+      "close": "Cerrar la lista",
+      "none": "Ninguno",
+      "change": "Cambiar",
+      "changeFor": "Cambiar el atajo de «{command}»",
+      "press": "Pulsa las teclas nuevas",
+      "remove": "Quitar atajo",
+      "usual": "Usar el predeterminado",
+      "takeOver": "Usarlas igualmente",
+      "taken": "Estas teclas pertenecen a «{command}». Si las usas aquí, «{command}» se queda sin atajo.",
+      "unusable": "No todos los teclados tienen estas teclas. Elige otras.",
+      "reserved": {
+        "browser": "El navegador usa estas teclas. Elige otras.",
+        "system": "El sistema operativo usa estas teclas. Elige otras.",
+        "writing": "Estas teclas sirven para escribir. Elige otras.",
+        "board": "Estas teclas siempre hacen lo mismo en un tablero. Elige otras."
+      }
+    },
+    "palette": {
+      "title": "Comandos",
+      "search": "Buscar un comando o un ajuste",
+      "results": "Resultados",
+      "nothing": "Sin resultados",
+      "on": "Activado",
+      "off": "Desactivado",
+      "toolset": "Herramientas: {name}"
+    },
+    "toolChoice": {
+      "earlier": "Mover {tool} hacia delante",
+      "later": "Mover {tool} hacia atrás",
+      "name": "Guardar las herramientas actuales como",
+      "save": "Guardar",
+      "remove": "Eliminar «{name}»",
+      "full": "Has guardado {count} conjuntos de herramientas, el máximo posible."
+    }
+  },
+  "sharing": {
+    "share": {
+      "title": "Compartir «{board}»",
+      "onlyYou": "Solo tú tienes acceso.",
+      "others": "Tú y {count} persona más tienen acceso. | Tú y {count} de personas más tienen acceso. | Tú y {count} personas más tienen acceso.",
+      "people": "Personas con acceso",
+      "owner": "Titular",
+      "right": "Acceso de {name}",
+      "rights": {
+        "none": "Sin acceso",
+        "view": "Puede ver",
+        "comment": "Puede comentar",
+        "edit": "Puede editar",
+        "full": "Acceso total"
+      },
+      "add": "Añadir a una persona",
+      "choose": "Elige una persona",
+      "search": "Buscar por nombre",
+      "noMatch": "Ninguna persona coincide",
+      "everyone": "Todas las personas ya tienen acceso.",
+      "preview": {
+        "view": "{name} verá todo lo que hay en este tablero.",
+        "comment": "{name} verá todo lo que hay en este tablero y podrá comentar.",
+        "edit": "{name} verá todo lo que hay en este tablero y podrá cambiarlo.",
+        "full": "{name} verá todo lo que hay en este tablero, podrá cambiarlo y dar acceso a otras personas."
+      },
+      "inviting": "Invitando a {name} …",
+      "give": "Dar acceso",
+      "remove": "Quitar a {name}",
+      "removed": "{name} ya no tiene acceso.",
+      "loading": "Cargando personas",
+      "failed": "No se pudo cargar la lista de personas.",
+      "team": {
+        "none": "Solo algunos miembros del equipo {team} tienen acceso.",
+        "view": "Todo el equipo {team} puede ver.",
+        "comment": "Todo el equipo {team} puede comentar.",
+        "edit": "Todo el equipo {team} puede editar.",
+        "full": "Todo el equipo {team} tiene acceso total."
+      },
+      "single": "{count} persona figura individualmente. | {count} de personas figuran individualmente. | {count} personas figuran individualmente.",
+      "members": "Miembros de {team}",
+      "source": {
+        "owner": "Titular",
+        "administration": "Administración",
+        "team_role": "Titular o admin del equipo",
+        "board_entry": "Con acceso directo a este tablero",
+        "project_entry": "Con acceso al proyecto",
+        "team_default": "A través del equipo",
+        "link": "Entró con un enlace",
+        "none": "Sin acceso",
+        "banned": "Acceso denegado, incluso con un enlace"
+      },
+      "changed": "{name}: {right}.",
+      "entryRemoved": "{name} ya no tiene acceso individual.",
+      "requests": "Solicitudes de acceso",
+      "requested": "{name} pide acceso.",
+      "allow": "Permitir",
+      "decline": "Rechazar",
+      "stillBanned": "{name} tiene denegado el acceso a este tablero. Para dárselo, cambia la entrada en la lista.",
+      "readOnly": "Estás de visita en este tablero como administración. Puedes ver quién tiene acceso, pero no cambiarlo.",
+      "email": {
+        "label": "Invitar por correo electrónico",
+        "hint": "Zukumi no envía ningún correo. Las personas con cuenta reciben acceso de inmediato y lo ven en sus notificaciones.",
+        "right": "Acceso para esta dirección",
+        "invite": "Invitar",
+        "inviting": "Comprobando la dirección …",
+        "invalid": "Introduce una dirección de correo completa.",
+        "unknown": "Nadie en tu organización tiene una cuenta con esta dirección. Crea un enlace más abajo y envíaselo tú a la persona."
+      },
+      "tooMany": "Son muchas invitaciones en poco tiempo. Inténtalo de nuevo en una hora.",
+      "tellYourself": "Zukumi no envía ningún correo. Para avisar enseguida a la persona, envíale tú la dirección del tablero.",
+      "copyAddress": "Copiar la dirección del tablero",
+      "addressCopied": "Dirección del tablero copiada.",
+      "addressShown": "Copia tú la dirección: {address}",
+      "final": "Después, {name} no podrá volver a obtener acceso porque su dominio de correo no está permitido.",
+      "removeNow": "Quitar acceso"
+    },
+    "links": {
+      "title": "Enlace",
+      "right": "Personas con el enlace",
+      "validDays": "Validez (días)",
+      "daysOutOfRange": "Introduce un número entero entre 1 y {max}.",
+      "afterwards": {
+        "label": "Después",
+        "view": "Solo ver",
+        "none": "Sin acceso"
+      },
+      "lapses": "Si nadie lo usa, caduca al cabo de {count} hora. | Si nadie lo usa, caduca al cabo de {count} de horas. | Si nadie lo usa, caduca al cabo de {count} horas.",
+      "unusedHours": "Validez si no se usa (horas)",
+      "hoursOutOfRange": "Introduce un número entero entre 1 y {max}.",
+      "edit": "Cambiar",
+      "save": "Guardar",
+      "copy": "Copiar enlace",
+      "allows": {
+        "view": "Quien tenga el enlace puede ver todo lo que hay en este tablero.",
+        "comment": "Quien tenga el enlace puede ver todo lo que hay en este tablero y comentar.",
+        "edit": "Quien tenga el enlace puede ver y editar todo lo que hay en este tablero."
+      },
+      "copied": "Enlace copiado.",
+      "notCopied": "No se pudo copiar el enlace. Cópialo del campo de abajo.",
+      "created": "Dirección del enlace",
+      "byFormerMember": "Creado por un antiguo miembro",
+      "once": "Cuando recargues la página o cierres sesión, este enlace ya no se podrá copiar. En ese caso, sustitúyelo por uno nuevo.",
+      "list": "Enlaces válidos",
+      "until": "Válido hasta el {date}",
+      "untilThenView": "Válido hasta el {date}; después, solo ver hasta el {end}",
+      "unused": "Sin usar todavía",
+      "unusedUntil": "Aún sin usar; si nadie lo usa, caduca el {date}",
+      "used": "Lo ha usado {count} persona | Lo han usado {count} de personas | Lo han usado {count} personas",
+      "replaced": "Ya no admite a nadie más",
+      "replace": "Reemplazar",
+      "revoke": "Revocar",
+      "revokeUsed": "{count} persona perderá el acceso de inmediato. | {count} de personas perderán el acceso de inmediato. | {count} personas perderán el acceso de inmediato.",
+      "revokeLowered": "{count} persona conservará el acceso, pero podrá hacer menos. | {count} de personas conservarán el acceso, pero podrán hacer menos. | {count} personas conservarán el acceso, pero podrán hacer menos.",
+      "revokeUnused": "Ya nadie podrá entrar con este enlace.",
+      "revokeNow": "Revocar enlace",
+      "people": "Personas que entraron con un enlace",
+      "through": "Entró con un enlace",
+      "canReturn": "Con el mismo enlace, esta persona puede volver con otro nombre.",
+      "replaceNow": "Sustituir enlace",
+      "anyone": {
+        "view": "Quien tenga un enlace válido puede ver el tablero.",
+        "comment": "Quien tenga un enlace válido puede ver el tablero y comentar.",
+        "edit": "Quien tenga un enlace válido puede editar el tablero."
+      }
+    },
+    "access": {
+      "ask": "Pedir acceso",
+      "asked": "Si el tablero existe, alguien que pueda dar acceso verá tu solicitud. En cuanto se apruebe, el tablero se abrirá aquí.",
+      "reasonHint": "No perteneces a este equipo. Para abrir el tablero, elige un motivo. Tu acceso dura 60 minutos y queda anotado en el registro de auditoría.",
+      "reasonLabel": "Motivo",
+      "reasonChoose": "Elige un motivo",
+      "open": "Abrir tablero",
+      "reason": {
+        "owner_absent": "Titular ausente",
+        "support_request": "Alguien ha pedido ayuda",
+        "security": "Incidente de seguridad",
+        "legal": "Obligación legal"
+      }
+    }
+  },
+  "signIn": {
+    "signIn": {
+      "title": "¿Quién quieres ser?",
+      "intro": "Todas las personas de aquí son ficticias. Con un clic inicias sesión, sin contraseña.",
+      "persons": "Personas ficticias",
+      "signingIn": "Iniciando sesión …",
+      "privacy": "Zukumi guarda, entre otras cosas, tu nombre, tus ajustes, tus tableros con todo lo que contienen y qué tableros has abierto.",
+      "provider": {
+        "title": "Iniciar sesión",
+        "intro": "Inicias sesión con la cuenta de tu organización. Zukumi nunca ve tu contraseña.",
+        "start": "Continuar al inicio de sesión",
+        "shared": "¿Usan otras personas este dispositivo?",
+        "leave": "Cerrar también la sesión de la cuenta de tu organización"
+      },
+      "problem": {
+        "expired": "El inicio de sesión tardó demasiado o ya se había completado. Empieza de nuevo.",
+        "failed": "El servicio de inicio de sesión de tu organización no pudo confirmar quién eres. Inténtalo de nuevo.",
+        "not_admitted": "No puedes usar Zukumi con esta cuenta. Pide acceso a la administración de tu organización.",
+        "rate_limited": "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
+        "unavailable": "El servicio de inicio de sesión de tu organización no responde. Inténtalo de nuevo más tarde."
+      },
+      "persona": {
+        "owner": {
+          "role": "Titular",
+          "hint": "Se encarga de la organización"
+        },
+        "admin": {
+          "role": "Admin",
+          "hint": "Ayuda a gestionar la organización"
+        },
+        "member": {
+          "role": "Miembro",
+          "hint": "Trabaja cada día en tableros"
+        },
+        "guest": {
+          "role": "Visitante",
+          "hint": "Participa por invitación en algunos tableros y puede comentar"
+        },
+        "viewer": {
+          "role": "Miembro, solo lectura",
+          "hint": "Puede ver tableros compartidos, pero no cambiarlos"
+        }
+      }
+    },
+    "ended": {
+      "signedInTitle": "Has vuelto a iniciar sesión.",
+      "signedInHint": "Puedes cerrar esta ventana y seguir trabajando."
+    }
+  },
+  "stickers": {
+    "sticker": {
+      "thumbs_up": "Pulgar arriba, me gusta, sí, bien",
+      "thumbs_down": "Pulgar abajo, no me gusta, no, mal",
+      "clapping_hands": "Manos aplaudiendo, aplauso, bravo",
+      "raised_hands": "Manos levantadas, hurra, celebrar",
+      "folded_hands": "Manos juntas, por favor, gracias",
+      "handshake": "Apretón de manos, acuerdo, trato",
+      "waving_hand": "Mano saludando, hola, adiós",
+      "raised_hand": "Mano levantada, pregunta, alto",
+      "ok_hand": "Mano de OK, bien, perfecto",
+      "victory_hand": "Mano de victoria, paz, dos",
+      "crossed_fingers": "Dedos cruzados, suerte, esperanza",
+      "flexed_biceps": "Bíceps flexionado, fuerte, fuerza",
+      "pointing_up": "Dedo hacia arriba, atención, uno",
+      "pointing_right": "Dedo a la derecha, siguiente",
+      "pointing_left": "Dedo a la izquierda, atrás",
+      "pointing_down": "Dedo hacia abajo, aquí",
+      "writing_hand": "Mano escribiendo, firmar, nota",
+      "heart_hands": "Manos en forma de corazón, amor, gracias",
+      "eyes": "Ojos, mirar, ver",
+      "brain": "Cerebro, pensar, inteligente",
+      "grinning_face": "Cara sonriente, sonrisa, feliz",
+      "beaming_face": "Cara radiante, sonrisa, orgullo",
+      "laughing_face": "Llorar de risa, divertido, broma",
+      "smiling_face": "Cara risueña, feliz, amable",
+      "winking_face": "Cara guiñando un ojo, broma",
+      "heart_eyes": "Ojos de corazón, amor, bonito",
+      "star_struck": "Ojos de estrella, guau, entusiasmo",
+      "cool_face": "Cara con gafas de sol, lentes, genial",
+      "thinking_face": "Cara pensativa, hmm, considerar",
+      "raised_eyebrow": "Ceja levantada, duda, escéptico",
+      "neutral_face": "Cara neutral, indiferencia",
+      "rolling_eyes": "Ojos en blanco, fastidio",
+      "grimacing_face": "Cara con mueca, incómodo",
+      "relieved_face": "Cara de alivio, calma",
+      "sleeping_face": "Cara durmiendo, cansancio, descanso",
+      "exploding_head": "Cabeza que explota, asombro, guau",
+      "confused_face": "Cara confusa, poco claro",
+      "worried_face": "Cara preocupada, preocupación",
+      "surprised_face": "Cara sorprendida, oh",
+      "flushed_face": "Cara sonrojada, vergüenza",
+      "crying_face": "Cara llorando, triste, lágrima",
+      "loudly_crying_face": "Cara llorando a mares, triste, lágrimas",
+      "screaming_face": "Cara gritando, miedo, susto",
+      "tired_face": "Cara cansada, agotamiento",
+      "angry_face": "Cara enfadada, enojo, molestia",
+      "partying_face": "Cara de fiesta, fiesta, celebrar",
+      "nerd_face": "Cara de nerd, gafas, lentes, inteligente",
+      "hugging_face": "Cara con abrazo, abrazo, bienvenida",
+      "saluting_face": "Cara con saludo militar, sí, respeto",
+      "melting_face": "Cara derritiéndose, calor, agobio",
+      "upside_down_face": "Cara al revés, ironía, tontería",
+      "robot": "Robot, máquina, automático",
+      "ghost": "Fantasma, miedo",
+      "alien": "Extraterrestre, espacio",
+      "red_heart": "Corazón rojo, amor",
+      "orange_heart": "Corazón naranja, amor",
+      "yellow_heart": "Corazón amarillo, amor",
+      "green_heart": "Corazón verde, amor",
+      "blue_heart": "Corazón azul, amor",
+      "purple_heart": "Corazón morado, amor",
+      "black_heart": "Corazón negro, amor",
+      "white_heart": "Corazón blanco, amor",
+      "broken_heart": "Corazón roto, triste",
+      "sparkling_heart": "Corazón brillante, amor",
+      "star": "Estrella, favorito",
+      "glowing_star": "Estrella brillante, genial",
+      "sparkles": "Destellos, nuevo, magia",
+      "fire": "Fuego, caliente, urgente",
+      "high_voltage": "Rayo, energía, rápido",
+      "collision": "Choque, estallido, conflicto",
+      "hundred_points": "Cien puntos, perfecto",
+      "speech_balloon": "Globo de diálogo, bocadillo, hablar, comentario",
+      "thought_balloon": "Globo de pensamiento, bocadillo, idea, pensar",
+      "check_mark": "Marca de verificación, hecho, sí",
+      "cross_mark": "Cruz, incorrecto, no",
+      "question_mark": "Signo de interrogación, abierto, poco claro",
+      "exclamation_mark": "Signo de exclamación, importante",
+      "warning": "Advertencia, atención, peligro",
+      "no_entry": "Prohibido el paso, prohibido, bloqueado",
+      "stop_sign": "Señal de stop, alto",
+      "construction": "Obras, en curso, barrera",
+      "recycling": "Reciclaje, reutilizar, medio ambiente",
+      "red_circle": "Círculo rojo, alto, estado",
+      "orange_circle": "Círculo naranja, estado",
+      "yellow_circle": "Círculo amarillo, esperar, estado",
+      "green_circle": "Círculo verde, adelante, estado",
+      "blue_circle": "Círculo azul, estado",
+      "purple_circle": "Círculo morado, estado",
+      "white_flag": "Bandera blanca, rendirse",
+      "chequered_flag": "Bandera a cuadros, llegada, meta",
+      "triangular_flag": "Bandera roja, hito, problema",
+      "pushpin": "Chincheta, fijar, importante",
+      "paperclip": "Clip, archivo adjunto",
+      "link": "Enlace, cadena, conexión",
+      "magnifying_glass": "Lupa, buscar, encontrar",
+      "light_bulb": "Bombilla, foco, idea",
+      "key": "Llave, acceso, solución",
+      "locked": "Candado cerrado, seguro, privado",
+      "unlocked": "Candado abierto, libre",
+      "bell": "Campana, recordatorio, alarma",
+      "megaphone": "Megáfono, anuncio, marketing",
+      "hammer": "Martillo, construir, trabajo",
+      "wrench": "Llave inglesa, reparar, herramienta",
+      "gear": "Engranaje, ajustes, proceso",
+      "toolbox": "Caja de herramientas, reparar",
+      "test_tube": "Tubo de ensayo, experimento, prueba",
+      "microscope": "Microscopio, investigación, detalle",
+      "telescope": "Telescopio, visión, futuro",
+      "compass": "Brújula, dirección, estrategia",
+      "world_map": "Mapamundi, viaje, plan",
+      "globe": "Globo terráqueo, tierra, mundo",
+      "house": "Casa, hogar",
+      "office_building": "Edificio de oficinas, empresa",
+      "factory": "Fábrica, producción, industria",
+      "shopping_cart": "Carrito de compra, comprar, tienda",
+      "package": "Paquete, entrega",
+      "envelope": "Sobre, carta, correo electrónico",
+      "telephone": "Teléfono, llamada",
+      "mobile_phone": "Teléfono inteligente, móvil, celular, app",
+      "laptop": "Portátil, laptop, ordenador, computadora, trabajo",
+      "desktop_computer": "Ordenador de escritorio, computadora, pantalla",
+      "printer": "Impresora, imprimir",
+      "camera": "Cámara, foto, imagen",
+      "video_camera": "Cámara de cine, vídeo, video, grabación",
+      "microphone": "Micrófono, pódcast, cantar",
+      "headphones": "Auriculares, audífonos, escuchar, música",
+      "musical_note": "Nota musical, música, canción",
+      "books": "Libros, aprender, biblioteca",
+      "open_book": "Libro abierto, leer",
+      "memo": "Bloc de notas, nota, escribir",
+      "pencil": "Lápiz, escribir, borrador",
+      "calendar": "Calendario, fecha, cita",
+      "clipboard": "Portapapeles, lista, tareas",
+      "chart_increasing": "Gráfico en alza, crecimiento",
+      "chart_decreasing": "Gráfico en baja, pérdida",
+      "bar_chart": "Gráfico de barras, estadística",
+      "money_bag": "Bolsa de dinero, presupuesto, costes, costos",
+      "credit_card": "Tarjeta de crédito, pagar",
+      "hourglass": "Reloj de arena, esperar, tiempo",
+      "alarm_clock": "Despertador, hora, plazo",
+      "stopwatch": "Cronómetro, tiempo, rápido",
+      "rocket": "Cohete, lanzamiento, rápido",
+      "airplane": "Avión, vuelo, viaje",
+      "train": "Tren, ferrocarril, viaje",
+      "bicycle": "Bicicleta, bici, montar",
+      "car": "Coche, carro, auto, conducir, manejar",
+      "anchor": "Ancla, barco, sujetar",
+      "trophy": "Trofeo, ganar, éxito",
+      "gold_medal": "Medalla de oro, primer puesto",
+      "bullseye": "Diana, objetivo, meta",
+      "puzzle_piece": "Pieza de puzle, rompecabezas, parte, solución",
+      "game_die": "Dado, juego, azar",
+      "artist_palette": "Paleta, arte, diseño",
+      "balloon": "Globo, fiesta, cumpleaños",
+      "party_popper": "Confeti, felicidades, celebrar",
+      "wrapped_gift": "Regalo, obsequio, sorpresa",
+      "birthday_cake": "Tarta de cumpleaños, pastel, torta, fiesta",
+      "hot_beverage": "Café, bebida caliente, pausa",
+      "teacup": "Té, taza, pausa",
+      "pizza": "Pizza, comida, almuerzo",
+      "red_apple": "Manzana roja, fruta, saludable",
+      "banana": "Plátano, banana, fruta",
+      "popcorn": "Palomitas, cine, ver",
+      "seedling": "Brote, planta, crecimiento",
+      "deciduous_tree": "Árbol, naturaleza",
+      "sunflower": "Girasol, flor, verano",
+      "four_leaf_clover": "Trébol de cuatro hojas, suerte",
+      "sun": "Sol, tiempo, clima, verano",
+      "cloud": "Nube, tiempo, clima",
+      "umbrella": "Paraguas, lluvia, tiempo, clima",
+      "rainbow": "Arcoíris, colorido, diversidad",
+      "snowflake": "Copo de nieve, invierno, frío",
+      "moon": "Luna, noche",
+      "wave": "Ola, mar, agua",
+      "mountain": "Montaña, cumbre, reto",
+      "dog": "Perro, animal",
+      "cat": "Gato, animal",
+      "fox": "Zorro, animal, astuto",
+      "bear": "Oso, animal",
+      "panda": "Panda, animal",
+      "unicorn": "Unicornio, especial",
+      "owl": "Búho, animal, sabio",
+      "turtle": "Tortuga, animal, lento",
+      "butterfly": "Mariposa, animal, cambio",
+      "bee": "Abeja, animal, trabajador",
+      "snail": "Caracol, animal, lento",
+      "elephant": "Elefante, animal, memoria"
+    }
+  },
+  "teams": {
+    "teams": {
+      "loading": "Cargando el equipo",
+      "empty": "Este equipo todavía no tiene tableros.",
+      "delete": "Eliminar equipo",
+      "deleteAsk": "¿Eliminar el equipo {team}? Solo es posible si no tiene tableros, tampoco en la papelera. No se puede deshacer.",
+      "form": {
+        "create": "Crear equipo",
+        "change": "Editar equipo",
+        "save": "Guardar equipo",
+        "name": "Nombre",
+        "color": "Color",
+        "sign": "Símbolo",
+        "logo": "Logotipo",
+        "addLogo": "Subir logotipo",
+        "otherLogo": "Elegir otro logotipo",
+        "removeLogo": "Quitar logotipo",
+        "waitsForLogo": "El equipo se guardará en cuanto el logotipo esté listo.",
+        "logoHint": "Zukumi recorta la imagen en forma cuadrada. Usa solo logotipos que tu equipo esté autorizado a utilizar.",
+        "logoFirst": "Mientras el equipo tenga logotipo, el color y el símbolo solo aparecen si este no se puede cargar.",
+        "letters": "Iniciales",
+        "refusedLogo": {
+          "too_large": "Esta imagen es demasiado grande. Redúcela e inténtalo de nuevo.",
+          "unreadable": "Esta imagen no se puede abrir. Es posible que el archivo esté dañado.",
+          "unsupported": "Este navegador no puede abrir este tipo de imagen. PNG, JPEG y WebP funcionan siempre."
+        }
+      },
+      "color": {
+        "ochre": "Ocre",
+        "ocean": "Azul océano",
+        "violet": "Violeta",
+        "green": "Verde",
+        "copper": "Cobre",
+        "indigo": "Índigo",
+        "berry": "Frutos rojos",
+        "olive": "Oliva",
+        "umber": "Tierra de sombra",
+        "slate": "Pizarra",
+        "plum": "Ciruela",
+        "graphite": "Grafito"
+      },
+      "sign": {
+        "anchor": "Ancla",
+        "bell": "Campana",
+        "bridge": "Puente",
+        "kite": "Cometa",
+        "key": "Llave",
+        "lamp": "Lámpara",
+        "leaf": "Hoja",
+        "moon": "Luna",
+        "mountain": "Montaña",
+        "sun": "Sol",
+        "tree": "Árbol",
+        "wave": "Ola",
+        "briefcase": "Maletín",
+        "calendar": "Calendario",
+        "clipboard_list": "Portapapeles",
+        "megaphone": "Megáfono",
+        "target": "Diana",
+        "chart_line": "Gráfico",
+        "folder": "Carpeta",
+        "presentation": "Pantalla de presentación",
+        "handshake": "Apretón de manos",
+        "scale": "Balanza",
+        "landmark": "Edificio con columnas",
+        "lightbulb": "Bombilla",
+        "wrench": "Llave inglesa",
+        "hammer": "Martillo",
+        "paintbrush": "Pincel",
+        "scissors": "Tijeras",
+        "ruler": "Regla",
+        "cog": "Engranaje",
+        "drill": "Taladro",
+        "plug": "Enchufe",
+        "package": "Paquete",
+        "warehouse": "Almacén",
+        "truck": "Furgoneta",
+        "shovel": "Pala",
+        "flower": "Flor",
+        "sprout": "Brote",
+        "clover": "Trébol",
+        "trees": "Árboles",
+        "tent_tree": "Tienda y árbol",
+        "cat": "Gato",
+        "bird": "Pájaro",
+        "fish": "Pez",
+        "snail": "Caracol",
+        "cloud_sun": "Nube y sol",
+        "snowflake": "Copo de nieve",
+        "flame": "Llama",
+        "bike": "Bicicleta",
+        "car": "Coche",
+        "bus": "Bus",
+        "train_front": "Tren",
+        "sailboat": "Velero",
+        "plane": "Avión",
+        "compass": "Brújula",
+        "map": "Mapa",
+        "backpack": "Mochila",
+        "tent": "Tienda",
+        "footprints": "Huellas",
+        "globe": "Globo",
+        "house": "Casa",
+        "door_open": "Puerta",
+        "sofa": "Sofá",
+        "bed": "Cama",
+        "cooking_pot": "Olla",
+        "coffee": "Taza",
+        "cake_slice": "Tarta",
+        "apple": "Manzana",
+        "shopping_basket": "Cesta de la compra",
+        "washing_machine": "Lavadora",
+        "armchair": "Sillón",
+        "umbrella": "Paraguas",
+        "book": "Libro",
+        "guitar": "Guitarra",
+        "camera": "Cámara",
+        "palette": "Paleta",
+        "ticket": "Entrada",
+        "trophy": "Trofeo",
+        "gamepad": "Mando de juego",
+        "puzzle": "Pieza de puzle",
+        "drama": "Máscaras de teatro",
+        "gift": "Regalo",
+        "graduation_cap": "Birrete",
+        "heart": "Corazón"
+      },
+      "signGroup": {
+        "work": "Trabajo",
+        "tools": "Herramientas",
+        "nature": "Naturaleza",
+        "travel": "De viaje",
+        "home": "Hogar y comida",
+        "leisure": "Cultura y ocio"
+      },
+      "members": {
+        "open": "Miembros",
+        "title": "Miembros de {team}",
+        "list": "Miembros",
+        "loading": "Cargando miembros",
+        "role": "Rol de {name}",
+        "add": "Añadir un miembro",
+        "choose": "Elige una persona",
+        "search": "Buscar por nombre",
+        "noMatch": "Ninguna persona coincide",
+        "addNow": "Añadir",
+        "remove": "Quitar",
+        "removeName": "Quitar a {name}",
+        "removeNow": "Quitar del equipo",
+        "removeAsk": "¿Quitar a {name} del equipo? El acceso a través del equipo termina de inmediato.",
+        "leave": "Salir del equipo",
+        "leaveAsk": "¿Salir del equipo {team}? Tu acceso a través del equipo termina de inmediato.",
+        "loses": "También termina este acceso: {names}"
+      },
+      "project": {
+        "list": "Proyectos",
+        "create": "Nuevo proyecto",
+        "save": "Crear proyecto",
+        "change": "Editar proyecto",
+        "rename": "Cambiar nombre",
+        "name": "Nombre del proyecto",
+        "empty": "Este proyecto todavía no tiene tableros.",
+        "full": "Este equipo ya tiene {count} proyectos y no se admiten más. Las personas titulares y admins del equipo pueden eliminar proyectos que ya nadie necesite.",
+        "access": "Acceso a este proyecto",
+        "accessHint": "Se aplica a todos los tableros del proyecto, salvo que la persona tenga otro acceso en un tablero.",
+        "usual": "Igual que el equipo",
+        "delete": "Eliminar proyecto",
+        "deleteAsk": "¿Eliminar este proyecto? Sus tableros se quedan en el equipo. El acceso concedido para el proyecto termina."
+      },
+      "move": {
+        "title": "Mover «{board}»",
+        "place": "Lugar",
+        "project": "Proyecto",
+        "loading": "Cargando equipos …",
+        "noProject": "Sin proyecto",
+        "same": "Nadie obtiene ni pierde acceso.",
+        "gain": "{count} persona obtiene acceso: {names} | {count} de personas obtienen acceso: {names} | {count} personas obtienen acceso: {names}",
+        "lose": "{count} persona pierde el acceso: {names} | {count} de personas pierden el acceso: {names} | {count} personas pierden el acceso: {names}",
+        "more": "{count} más",
+        "now": "Mover tablero",
+        "noProjects": "Este equipo todavía no tiene proyectos. Solo las personas titulares y admins del equipo pueden llevar el tablero a otro lugar.",
+        "memberDefault": "Acceso para los miembros del equipo",
+        "memberDefaultHint": "Se aplica a todas las personas del equipo que no tienen un acceso propio.",
+        "noUndo": "El traslado no se puede deshacer con un clic. Quien tenga los permisos en el nuevo lugar puede volver a mover el tablero."
+      },
+      "moveAll": {
+        "title": "Mover {count} tablero | Mover {count} de tableros | Mover {count} tableros",
+        "asShown": "Como se indica en cada tablero",
+        "effects": "Qué cambia con el traslado",
+        "default": "Miembros del equipo: {right}",
+        "there": "Los tableros ya están en este lugar.",
+        "refused": "{count} tablero se queda donde está porque no tienes permiso para moverlo allí: {names} | {count} de tableros se quedan donde están porque no tienes permiso para moverlos allí: {names} | {count} tableros se quedan donde están porque no tienes permiso para moverlos allí: {names}",
+        "now": "Mover {count} tablero | Mover {count} de tableros | Mover {count} tableros",
+        "checking": "Comprobando quién obtiene y quién pierde acceso"
+      },
+      "problem": {
+        "not_found": "Este equipo no existe o no perteneces a él.",
+        "last_owner": "El equipo necesita al menos una persona titular. Asigna antes ese rol a otra persona.",
+        "team_not_empty": "El equipo todavía tiene tableros, quizá en la papelera. Muévelos o elimínalos definitivamente antes.",
+        "quota_exceeded": "Se ha alcanzado el límite. Primero quita algo que ya no haga falta."
+      }
+    }
+  },
+  "templates": {
+    "templates": {
+      "title": "Plantillas",
+      "loading": "Cargando plantillas",
+      "using": "Preparando «{name}» …",
+      "search": "Buscar plantillas",
+      "categories": "Categorías",
+      "category": {
+        "all": "Todas",
+        "own": "Guardadas",
+        "retrospectives": "Retrospectivas",
+        "ideas": "Ideas y decisiones",
+        "planning": "Planificación",
+        "meetings": "Reuniones",
+        "processes": "Procesos y diagramas",
+        "team": "Equipo y rompehielos",
+        "product": "Producto e investigación",
+        "strategy": "Estrategia",
+        "personal": "Personal",
+        "teaching": "Enseñanza"
+      },
+      "found": "{count} plantilla encontrada | {count} de plantillas encontradas | {count} plantillas encontradas",
+      "nothing": "Ninguna plantilla coincide con esta búsqueda.",
+      "minutes": "De {from} a {to} minutos",
+      "people": "De {from} a {to} personas",
+      "exactly": "{count} persona | {count} de personas | {count} personas",
+      "use": "Usar plantilla",
+      "back": "Volver a todas las plantillas",
+      "paused": "Incógnito está activo. Podrás volver a insertar plantillas cuando se revelen las notas.",
+      "full": "En este tablero no queda espacio para la plantilla. Elimina objetos que ya no necesites.",
+      "noneSaved": "Todavía nadie ha guardado una plantilla para ti. Abre un tablero y elige «Guardar como plantilla» en su menú.",
+      "audience": {
+        "personal": "Solo tú",
+        "team": "Equipo {name}",
+        "organization": "Toda la organización"
+      },
+      "delete": "Eliminar",
+      "deleteNamed": "Eliminar la plantilla «{name}»",
+      "deleteAsk": "¿Eliminar «{name}» para todas las personas que pueden usarla? Los tableros en los que se insertó se quedan como están.",
+      "deleteNow": "Eliminar definitivamente",
+      "save": {
+        "title": "Guardar como plantilla",
+        "name": "Nombre",
+        "content": "Contenido",
+        "board": "Tablero completo",
+        "frame": "Marco: {name}",
+        "unnamed": "Marco sin título",
+        "audience": "Quién puede usarla",
+        "hint": "La plantilla no contiene nombres de autoría, comentarios, votos ni contenido oculto. Es una copia independiente: si después cambias o eliminas algo en el tablero, la plantilla no cambia.",
+        "submit": "Guardar plantilla",
+        "working": "Guardando la plantilla «{name}» …",
+        "done": "Plantilla «{name}» guardada.",
+        "paused": "Incógnito está activo. Podrás volver a guardar plantillas cuando se revelen las notas.",
+        "empty": "Todavía no hay nada que guardar en el tablero.",
+        "noRoom": "En la organización no queda espacio para las imágenes. La plantilla no se guardó.",
+        "tooMany": "Ya hay {limit} plantillas. Elimina una que ya no necesites."
+      }
+    }
+  },
+  "turns": {
+    "turns": {
+      "title": "Orden de turnos",
+      "you": "Es tu turno",
+      "now": "Es el turno de {name}",
+      "youNext": "Después te toca a ti",
+      "next": "A continuación: {name}",
+      "position": "{number} de {count}",
+      "forth": "Siguiente persona",
+      "skip": "Saltar",
+      "shuffle": "Mezclar el resto",
+      "end": "Terminar",
+      "plan": {
+        "what": "¿Qué necesitas?",
+        "order": "Un orden para todo el grupo",
+        "draw": "Una persona por sorteo",
+        "people": "¿Quién participa?",
+        "none": "Elige al menos una persona.",
+        "preview": "Orden",
+        "drawn": "Resultado del sorteo: {name}",
+        "up": "Subir a {name}",
+        "down": "Bajar a {name}",
+        "again": "Volver a mezclar"
+      }
+    }
+  },
+  "workshop": {
+    "workshop": {
+      "label": "Taller",
+      "activity": {
+        "hidden": "Incógnito",
+        "vote": "Votación",
+        "show": "Presentación"
+      },
+      "step": "Paso {number} de {count}",
+      "turns": "Orden de turnos",
+      "back": "Volver al taller",
+      "brief": "Instrucciones",
+      "timer": {
+        "title": "Temporizador",
+        "left": "Tiempo restante: {time}",
+        "paused": "En pausa",
+        "over": "Se acabó el tiempo",
+        "pause": "Pausar",
+        "resume": "Reanudar",
+        "add": "+{count}",
+        "addMinutes": "+{count} minuto | +{count} de minutos | +{count} minutos",
+        "end": "Terminar",
+        "remove": "Quitar temporizador",
+        "suggestion": "{count} minuto | {count} de minutos | {count} minutos",
+        "choices": "Duración",
+        "minutes": "Minutos",
+        "seconds": "Segundos",
+        "start": "Iniciar temporizador",
+        "outOfRange": "Elige entre 10 segundos y 3 horas."
+      },
+      "said": {
+        "started": "El tiempo corre: {time}.",
+        "oneMinute": "Queda un minuto.",
+        "over": "Se acabó el tiempo."
+      },
+      "saveBrief": "Guardar",
+      "finish": "Terminar taller",
+      "facilitators": {
+        "open": "Quién puede moderar …",
+        "title": "¿Quién puede moderar?",
+        "hint": "Las personas con acceso total siempre pueden.",
+        "mode": "Moderar en este tablero",
+        "editors": "Todas las personas que pueden editar",
+        "editorsHint": "Los visitantes, solo si los seleccionas abajo.",
+        "named": "Solo personas seleccionadas",
+        "people": "Personas seleccionadas",
+        "none": "Ahora mismo no hay nadie que seleccionar.",
+        "save": "Guardar",
+        "saved": "Tu elección se aplica desde ahora."
+      },
+      "moderator": {
+        "title": "Moderación",
+        "nobody": "Nadie modera todavía. Quien inicie algo asume la moderación.",
+        "me": "Estás moderando.",
+        "other": "{name} está moderando.",
+        "away": "{name} modera, pero no está aquí ahora mismo.",
+        "takeOver": "Asumir moderación",
+        "successor": "Ceder a",
+        "handOn": "Ceder",
+        "notAllowed": "{name} no puede moderar este tablero.",
+        "asked": "Se ha preguntado a {name}.",
+        "wish": "{name} quiere moderar."
+      },
+      "problem": {
+        "nothing_running": "El tiempo ya ha terminado.",
+        "somebody_presents": "Otra persona está presentando ahora mismo. Puedes tomar el relevo en el menú «Taller».",
+        "step_changed": "El siguiente paso ya ha empezado.",
+        "no_votes_left": "No te quedan votos.",
+        "vote_over": "Esta votación ya ha terminado.",
+        "vote_running": "Hay otra votación abierta.",
+        "round_over": "Incógnito ya ha terminado.",
+        "round_running": "Incógnito sigue activo. Inténtalo más tarde.",
+        "contents_hidden": "El contenido de este marco está oculto. Muéstralo antes."
+      },
+      "tools": "Herramientas para todo el mundo"
+    },
+    "follow": {
+      "summoned": "{name} ha reunido a todo el mundo.",
+      "back": "Volver",
+      "called": "Has traído a todo el mundo a tu vista.",
+      "stay": "Quedarme aquí",
+      "join": "Ir con el grupo",
+      "summon": "Traer a todo el mundo a mi vista",
+      "active": "Estás siguiendo a {name}.",
+      "stop": "Dejar de seguir"
+    },
+    "vote": {
+      "title": "Votación",
+      "question": "Pregunta",
+      "perPerson": "Votos por persona",
+      "perObject": "Máximo por nota",
+      "area": "Zona",
+      "board": "Tablero completo",
+      "unlimited": "Sin límite de tiempo",
+      "guests": "Los visitantes pueden votar",
+      "guestsHint": "Los visitantes podrían votar más de una vez.",
+      "start": "Iniciar votación",
+      "left": "Quedan {left} de {total} votos",
+      "progress": "Han terminado {done} de {total}",
+      "done": "He terminado",
+      "notDone": "Seguir votando",
+      "end": "Cerrar votación",
+      "ended": "La votación ha terminado.",
+      "ranking": "Clasificación",
+      "hide": "Ocultar",
+      "give": "Dar un voto",
+      "take": "Retirar un voto",
+      "here": "{count} voto tuyo | {count} de votos tuyos | {count} votos tuyos",
+      "said": {
+        "started": "Ha empezado una votación: {question}",
+        "given": "Voto emitido, quedan {left} de {total}.",
+        "taken": "Voto retirado, quedan {left} de {total}.",
+        "givenAtEnd": "La votación ha terminado. Tu último voto se contó.",
+        "takenAtEnd": "La votación ha terminado. El voto que retiraste no se contó.",
+        "givenTooLate": "La votación ha terminado. Tu último voto no se contó.",
+        "takenTooLate": "La votación ha terminado. El voto que querías retirar sí se contó."
+      },
+      "refused": {
+        "none_left": "No te quedan votos.",
+        "object_full": "No puedes dar más votos a esta nota.",
+        "none_given": "No has votado por esta nota."
+      },
+      "described": {
+        "own": "{name}, {count} voto tuyo | {name}, {count} de votos tuyos | {name}, {count} votos tuyos",
+        "all": "{name}, {count} voto | {name}, {count} de votos | {name}, {count} votos"
+      },
+      "chosen": "Votación",
+      "voters": "Ha votado {count} persona. | Han votado {count} de personas. | Han votado {count} personas.",
+      "count": "{count} voto | {count} de votos | {count} votos",
+      "none": "No se emitió ningún voto.",
+      "untilDate": "Hasta una fecha",
+      "endsAt": "Final",
+      "endOutOfRange": "Elige un final dentro de los próximos 14 días.",
+      "until": "Termina el {end}"
+    },
+    "agenda": {
+      "title": "Agenda",
+      "edit": "Editar agenda",
+      "prepare": "Preparar agenda",
+      "empty": "Todavía no hay pasos. Añade lo que hará el grupo, paso a paso.",
+      "add": "Añadir paso",
+      "save": "Guardar agenda",
+      "kind": "Tipo",
+      "activity": {
+        "open": "Trabajar en abierto",
+        "hidden": "Escribir en Incógnito",
+        "vote": "Votar",
+        "show": "Presentar"
+      },
+      "up": "Subir el paso {number}",
+      "down": "Bajar el paso {number}",
+      "remove": "Quitar el paso {number}",
+      "begin": "Iniciar agenda",
+      "next": "Siguiente paso",
+      "end": "Terminar agenda",
+      "changed": "Alguien ha cambiado el taller mientras tanto. Tu agenda sigue aquí. Vuelve a guardarla para usarla.",
+      "notSaved": "Tu agenda todavía no se ha guardado.",
+      "goOn": "Seguir editando"
+    },
+    "presentation": {
+      "title": "Presentación",
+      "start": "Iniciar presentación",
+      "takeOver": "Tomar el relevo de la presentación",
+      "end": "Terminar presentación",
+      "noFrames": "Cada marco se convierte en una diapositiva. Añade antes un marco.",
+      "by": "{name} está presentando.",
+      "handedOver": "{name} ha tomado el relevo de la presentación.",
+      "announced": "{name} está presentando. Tu vista se moverá en cinco segundos.",
+      "watch": "Ver",
+      "leave": "Dejar de ver",
+      "slide": "Diapositiva {number} de {count}",
+      "titled": "Diapositiva {number} de {count}: {title}",
+      "gone": "Esta diapositiva se ha eliminado.",
+      "next": "Siguiente diapositiva",
+      "previous": "Diapositiva anterior",
+      "full": "Pantalla completa",
+      "leaveFull": "Salir de pantalla completa",
+      "ended": "La presentación ha terminado.",
+      "notes": {
+        "title": "Notas de presentación",
+        "label": "Notas para esta diapositiva",
+        "onlyYou": "Solo tú puedes ver estas notas.",
+        "upNext": "A continuación: {title}",
+        "window": "Abrir en una ventana nueva"
+      }
+    },
+    "reports": {
+      "title": "Contenido denunciado",
+      "ask": "¿Denunciar este contenido?",
+      "promise": "Quien pueda moderar este tablero verá el contenido al cabo de unos minutos. Zukumi no guarda quién lo denunció.",
+      "send": "Denunciar",
+      "sent": "El contenido se ha denunciado.",
+      "notThere": "Esto no se puede denunciar porque se ha eliminado o porque no todo el mundo puede verlo.",
+      "tooMany": "Has enviado muchas denuncias en poco tiempo. Inténtalo de nuevo en una hora.",
+      "loading": "Cargando denuncias …",
+      "none": "No hay denuncias abiertas.",
+      "show": "Mostrar en el tablero",
+      "writtenBy": "Escrito por {name}",
+      "commentBy": "Comentario de {name}",
+      "writtenByNobody": "Escrito sin nombre. Zukumi no sabe quién lo escribió.",
+      "resolve": "Hecho",
+      "resolveNamed": "Listo: {name}",
+      "remove": "Eliminar",
+      "removeNamed": "Eliminar: {name}",
+      "open": "{count} denuncia abierta | {count} de denuncias abiertas | {count} denuncias abiertas",
+      "look": "Ver denuncias",
+      "hide": "Ocultar a los demás …",
+      "hideNamed": "Ocultar a los demás: {name}",
+      "showAgain": "Mostrar a todo el mundo …",
+      "showAgainNamed": "Mostrar a todo el mundo: {name}"
+    }
+  },
+  "help": {
+    "title": "Ayuda",
+    "guidesTitle": "Guías breves",
+    "guides": [
+      {
+        "title": "Escribir notas",
+        "steps": [
+          "Elige «Nota», haz clic en un lugar libre y escribe.",
+          "Tab añade la siguiente nota al lado y Esc termina la escritura."
+        ]
+      },
+      {
+        "title": "Orientarse en el tablero",
+        "steps": [
+          "Mover la vista: rueda del ratón, dos dedos en el panel táctil o un dedo en una pantalla táctil.",
+          "Zoom: mantén pulsada además la tecla Ctrl o ⌘. En una pantalla táctil, separa dos dedos.",
+          "«Mostrar todo» muestra el tablero completo."
+        ]
+      },
+      {
+        "title": "Mover objetos",
+        "steps": [
+          "Haz clic en un objeto y arrástralo. En una pantalla táctil, tócalo antes.",
+          "Sin arrastrar: selecciónalo y elige «Más» y «Mover a …» en la barra que aparece al lado."
+        ]
+      },
+      {
+        "title": "Mostrar u ocultar nombres",
+        "steps": [
+          "Arriba, abre «Más», «Tablero» y «Ajustes del tablero …», y elige una opción en «Nombres en las notas».",
+          "Se aplica a todas las personas del tablero y requiere acceso total.",
+          "Con «Nunca», nadie ve los nombres, pero siguen guardados."
+        ]
+      },
+      {
+        "title": "Escribir en privado con Incógnito",
+        "steps": [
+          "Elige «Taller» e «Iniciar Incógnito».",
+          "Hasta que se revelen las notas, Zukumi solo te muestra a ti tus notas nuevas. Los demás ven hojas en blanco o solo el número.",
+          "Con «Revelar» o al acabar el límite de tiempo, todo el mundo ve las notas en el mismo momento.",
+          "Los punteros y los nombres siguen ocultos hasta que termina Incógnito, unos segundos después de revelarse las notas."
+        ]
+      },
+      {
+        "title": "Escribir sin nombres",
+        "steps": [
+          "Elige «Taller», «Iniciar Incógnito» y «No guardar nunca los nombres». No se puede cambiar después de empezar.",
+          "Zukumi no guarda entonces ningún nombre con las notas, y todas tienen el mismo aspecto.",
+          "En grupos pequeños, la forma de escribir puede delatar a la persona.",
+          "Quien gestiona el servidor puede leer los textos y, con esfuerzo técnico, averiguar quién los envía."
+        ]
+      },
+      {
+        "title": "Buscar y reemplazar",
+        "steps": [
+          "Pulsa Ctrl+F o ⌘+F, o elige «Buscar en este tablero» arriba.",
+          "Intro lleva al siguiente resultado. Con «Filtros» los limitas por tipo, color o etiqueta.",
+          "«Reemplazar» cambia resultados sueltos o todos. «Deshacer» solo sirve hasta que recargas la página."
+        ]
+      },
+      {
+        "title": "Invitar a otras personas",
+        "steps": [
+          "Elige «Compartir» y «Copiar enlace», y envía el enlace.",
+          "Quien lo abre solo escribe un nombre. Si no se permiten visitantes, hace falta una cuenta.",
+          "En «Compartir» también puedes quitar visitantes, revocar el enlace o añadir a personas con cuenta. Ellas encontrarán el tablero en su inicio."
+        ]
+      },
+      {
+        "title": "Presentar",
+        "steps": [
+          "Dibuja un marco para cada diapositiva. La lista de marcos determina el orden.",
+          "Elige «Taller» e «Iniciar presentación». Los demás ven un aviso y pueden quedarse donde están.",
+          "Pasar de diapositiva: flechas, barra espaciadora o botones; en pantalla completa, también deslizando el dedo.",
+          "Todo lo que hay fuera del marco solo está tapado. Quien pueda abrir el tablero puede encontrarlo allí."
+        ]
+      },
+      {
+        "title": "Comentar",
+        "steps": [
+          "Elige «Comentar» y haz clic en un objeto o en un lugar libre.",
+          "La persona mencionada con @ recibe una notificación.",
+          "«Marcar como resuelto» quita la chincheta del tablero. El comentario queda en la lista, en «Resueltos»."
+        ]
+      },
+      {
+        "title": "Trabajar sin conexión",
+        "steps": [
+          "Sigue escribiendo. Los cambios permanecen en este dispositivo hasta que el servidor los haya guardado.",
+          "La línea superior indica si está todo guardado."
+        ]
+      }
+    ],
+    "report": {
+      "title": "Informar de un problema",
+      "intro": "El informe contiene solo lo que ves aquí. No te nombra a ti ni a tu tablero.",
+      "number": "Número del mensaje de error, si lo había",
+      "numberWrong": "Este número no está completo. Cópialo del mensaje de error.",
+      "browser": "Navegador",
+      "version": "Versión",
+      "send": "Enviar informe",
+      "sent": "El informe se ha enviado."
+    },
+    "licenses": {
+      "title": "Licencias",
+      "own": "Zukumi es software de código abierto bajo la Apache License 2.0.",
+      "others": "Licencias de las fuentes, los iconos y los paquetes de Zukumi (se abre en una pestaña nueva)"
+    }
+  }
+}

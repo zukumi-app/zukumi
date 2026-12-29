@@ -221,6 +221,23 @@ it('OBJ-01 AK3: with a link should make its characters lead there', async () => 
   expect(String.fromCharCode(...bytes)).toBe(href);
 });
 
+it('SVE-05 AK4: with a text across the edge should contain neither the rest of it nor its links', async () => {
+  const link = (href: string): Mark => ({ type: 'link', attrs: { href } });
+  const line = text(
+    'a',
+    ['Hier', link('https://example.org/in')],
+    [' geheim', link('https://example.org/out')],
+  );
+
+  const pdf = await write([line], {
+    targets: [{ type: 'area', area: { x: 0, y: 0, width: 45, height: 100 } }],
+  });
+
+  const [page = ''] = pdf.ofType('Page');
+  expect((await pdf.textOf(page)).trim()).toBe('Hier');
+  expect(pdf.ofType('Annot')).toHaveLength(1);
+});
+
 describe('structure', () => {
   it('SVE-06 AK2, SPR-03 AK3: with a title and a language should name both', async () => {
     const pdf = await write([testObject('a', 'note')], { title: 'Größe „A“', language: 'de' });

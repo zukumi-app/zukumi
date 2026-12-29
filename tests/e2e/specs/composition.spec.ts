@@ -1,11 +1,34 @@
 import { expect } from '@playwright/test';
 import { centerOf, objectOn, openBoardPage, statusLine, writingField } from '../board-page.ts';
 import { fullField, holdFieldBack, plainField } from '../first-field.ts';
+import { boardIn, firstNote, hideBoards, hold } from '../first-sentence.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 import { expectShown, savedText } from '../typing-together.ts';
 
 if (needsServer) {
+  test('SPR-06: with Enter choosing characters in the name of a board should go on with the name', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Name'));
+    const name = page.getByRole('textbox', { name: 'Name of the board' });
+    await name.click();
+    const input = await mira.newCDPSession(page);
+    const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 };
+
+    await input.send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 });
+    await input.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...enter });
+    await input.send('Input.insertText', { text: '日本' });
+    await input.send('Input.dispatchKeyEvent', { type: 'keyUp', ...enter });
+
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue('日本');
+    await page.keyboard.press('Enter');
+    await expect(name).not.toBeFocused();
+  });
+
   test('OBJ-01 AK2, AK4: with someone else typing during a composition should keep both and not end it', async ({
     signIn,
     baseURL,
@@ -64,5 +87,58 @@ if (needsServer) {
 
     await expect(fullField(page)).toHaveText('日本');
     await expect.poll(() => savedText(page, board)).toBe('日本');
+  });
+
+  test('OBJ-01 AK4, Q-08: with an input method composing while the board opens should not end it', async ({
+    signIn,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await mira.newPage();
+    await hideBoards(page);
+    const release = await hold(page, /\/api\/boards\/[^/]+\/document/);
+    await page.goto('/');
+    await expect(firstNote(page)).toBeFocused();
+    const input = await mira.newCDPSession(page);
+    const compose = (text: string): Promise<unknown> =>
+      input.send('Input.imeSetComposition', {
+        ...{ text, selectionStart: text.length, selectionEnd: text.length },
+      });
+    await compose('な');
+    await input.send('Input.insertText', { text: '夏' });
+    await compose('ま');
+    await expect(page).toHaveURL(/\/boards\//);
+    await compose('まつ');
+
+    release();
+    await expect(plainField(page)).toBeFocused();
+    await compose('まつり');
+    await input.send('Input.insertText', { text: '祭り' });
+
+    await expect(fullField(page)).toHaveText('夏祭り');
+    await expect.poll(() => savedText(page, boardIn(page))).toBe('夏祭り');
+  });
+
+  test('OBJ-01 AK4: with half a character on the overview should wait with the board', async ({
+    signIn,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await mira.newPage();
+    await hideBoards(page);
+    await page.goto('/');
+    await expect(firstNote(page)).toBeFocused();
+    const input = await mira.newCDPSession(page);
+    const created: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST') created.push(request.url());
+    });
+
+    await input.send('Input.imeSetComposition', {
+      ...{ text: 'zhongwen', selectionStart: 8, selectionEnd: 8 },
+    });
+    const whileComposing = [...created];
+    await input.send('Input.insertText', { text: '中文' });
+
+    await expect(fullField(page)).toHaveText('中文');
+    expect(whileComposing).toEqual([]);
   });
 }

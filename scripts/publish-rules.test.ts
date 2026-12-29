@@ -90,18 +90,19 @@ it.each([
   expect(problemsOf(findInFile(file(path)))).toEqual(['is not a kind of file to publish']);
 });
 
-it.each(['src/a.ts', 'App.vue', 'docs/a.md', 'compose.yml', 'Dockerfile', '.githooks/pre-push'])(
-  'with the file %s should accept it',
-  (path) => {
-    expect(findInFile(file(path))).toEqual([]);
-  },
-);
+it.each([
+  ...['src/a.ts', 'App.vue', 'docs/a.md', 'compose.yml'],
+  ...['Dockerfile', '.githooks/pre-push', 'deploy/zukumi'],
+])('with the file %s should accept it', (path) => {
+  expect(findInFile(file(path))).toEqual([]);
+});
 
 it.each([
   ['compose.yml', 'POSTGRES_PASSWORD: k4tzenklappe'],
   ['compose.yml', '  - api_key=k4tzenklappe'],
   ['compose.yml', 'SECRET_KEY: k4tzen/klappe'],
   ['Dockerfile', 'ENV API_TOKEN=k4tzenklappe'],
+  ['deploy/zukumi', 'API_TOKEN=k4tzenklappe'],
 ])('with a secret without quotes in %s should find it', (path, line) => {
   expect(problemsOf(findInFile(file(path, line)))).toEqual(['looks like a secret in settings']);
 });

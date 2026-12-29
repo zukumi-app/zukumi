@@ -50,6 +50,9 @@ test('ZUG-09 AK2: with a person chosen should say what they will see before givi
   quietPage,
   api,
 }) => {
+  api.on('GET /api/boards/*/links', () => ({
+    body: { links: [], people: [], limits: { right: 'edit', days: 30 } },
+  }));
   await openDialog(quietPage, api);
   await expect(quietPage.getByText('Only you have access.')).toBeVisible();
   await quietPage.getByLabel('Add a person').click();

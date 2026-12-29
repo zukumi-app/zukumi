@@ -22,6 +22,7 @@ export default defineConfig({
       input: [
         `${import.meta.dirname}/text/page/index.html`,
         `${import.meta.dirname}/engine/page/index.html`,
+        `${import.meta.dirname}/surfaces/page/index.html`,
         `${root}/packages/engine/dev/index.html`,
       ],
     },

@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import {
   board,
   detailsOf,
@@ -22,6 +22,13 @@ export const others = names.map((name, index) => ({
 
 export const [garden] = others;
 
+/** So many that they get a place beside the boards. */
+export const sixTeams = [
+  team,
+  ...others,
+  { ...team, id: '00000000-0000-4000-8000-000000000450', name: 'Bicycles' },
+];
+
 export const many = Array.from({ length: 30 }, (_, index) =>
   board(index + 1, {
     name: index < 3 ? `Cash plan ${String(index + 1)}` : `Board ${String(index + 1)}`,
@@ -34,7 +41,7 @@ export function answerTeams(api: MockApi, teams: readonly object[]): MockApi {
     .boards(...many)
     .on('GET /api/teams', () => ({ body: { teams } }))
     .on('GET /api/teams/*', ({ url }) => ({
-      body: [team, ...others].find(({ id }) => url.pathname.endsWith(id)) ?? team,
+      body: sixTeams.find(({ id }) => url.pathname.endsWith(id)) ?? team,
     }))
     .on('GET /api/teams/*/projects', () => ({ body: { projects: [project] } }))
     .on('GET /api/boards/*', () => problem(404, 'not_found'));
@@ -58,10 +65,29 @@ export async function isLeftOf(first: Locator, second: Locator): Promise<boolean
   return one.x + one.width <= other.x;
 }
 
+export async function isAbove(first: Locator, second: Locator): Promise<boolean> {
+  const [one, other] = [await first.boundingBox(), await second.boundingBox()];
+  if (one === null || other === null) throw new Error('Something is not on the page');
+  return one.y + one.height <= other.y;
+}
+
 export const idsIn = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
 
+/** The button that arranges a long list on a phone. */
+export const phoneChoice = (page: Page): Locator =>
+  listIn(page).getByRole('button', { name: 'Filter, sort and select' });
+
+/** On a phone the choice stands in a menu. */
+async function startPicking(page: Page): Promise<void> {
+  const button = listIn(page).getByRole('button', { name: 'Select', exact: true });
+  await expect(button.or(phoneChoice(page))).toBeVisible();
+  if (await button.isVisible()) return button.click();
+  await phoneChoice(page).click();
+  return page.getByRole('menuitem', { name: 'Select', exact: true }).click();
+}
+
 export async function pickTwo(page: Page): Promise<void> {
-  await listIn(page).getByRole('button', { name: 'Select', exact: true }).click();
+  await startPicking(page);
   await listIn(page).getByRole('checkbox', { name: 'Cash plan 1' }).click();
   await listIn(page).getByRole('checkbox', { name: 'Cash plan 2' }).click();
 }

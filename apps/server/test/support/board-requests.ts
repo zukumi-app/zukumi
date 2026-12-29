@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import type { Id } from '@zukumi/model';
+import { deletedPageSchema } from '@zukumi/model/service';
 import {
   agenda,
   anywhere,
@@ -34,6 +36,7 @@ import { plainAnswer, sendPicture, type PlainAnswer } from './plain-answer.ts';
 import { wholeView } from './rounds.ts';
 import { accountOf } from './server.ts';
 import { saying } from './talk.ts';
+import { trashedAtOf } from './trash.ts';
 
 export { frame, note, round };
 export type { Parts, Place, PlainAnswer };
@@ -196,7 +199,7 @@ export const boardRequests: Readonly<Record<BoardRoute, BoardRequest | readonly 
     ...edit,
     status: 201,
     headers: newKey,
-    prepare: () => Promise.resolve({ template: 'ideas' }),
+    prepare: () => Promise.resolve({ template: 'brainstorming' }),
   },
   'POST /api/boards/:board/own-templates/:template': {
     ...{ row: 'change', needs: 'edit', status: 201, notFor: ['guest'] },
@@ -289,7 +292,6 @@ export const boardRequests: Readonly<Record<BoardRoute, BoardRequest | readonly 
   'POST /api/boards/:board/rounds': { ...moderate, status: 201, body: always(wholeView) },
   'POST /api/boards/:board/rounds/:round/reveal': { ...moderate, prepare: round },
   'POST /api/boards/:board/rounds/:round/continue': { ...moderate, prepare: round },
-  'POST /api/boards/:board/rounds/:round/off': { ...moderate, prepare: shownRound },
   'POST /api/boards/:board/votes': { ...moderate, status: 201, body: always(rules) },
   'POST /api/boards/:board/votes/:vote/close': { ...moderate, prepare: vote },
   'GET /api/boards/:board/reports': moderate,
@@ -334,6 +336,12 @@ export const boardRequests: Readonly<Record<BoardRoute, BoardRequest | readonly 
   'GET /api/boards/:board/links': administer,
   'POST /api/boards/:board/links': { ...administer, status: 201, body: newLink },
   'POST /api/boards/:board/links/:link/replace': { ...administer, status: 201, prepare: link },
+  'PUT /api/boards/:board/links/:link': {
+    ...administer,
+    status: 204,
+    prepare: link,
+    body: newLink,
+  },
   'DELETE /api/boards/:board/links/:link': { ...administer, status: 204, prepare: link },
   'PUT /api/boards/:board/workshop/facilitators': {
     ...administer,
@@ -351,8 +359,13 @@ export const boardRequests: Readonly<Record<BoardRoute, BoardRequest | readonly 
     ...administer,
     status: 202,
     prepare: deletedNote,
-    // The note was the first change and its deletion the second.
-    body: always({ steps: [2] }),
+    body: async ({ owner, board }) => {
+      const { items } = await owner.get(`/api/boards/${board}/deleted`, deletedPageSchema);
+      return {
+        steps: items.map(({ seq }) => seq),
+        fingerprints: items.map(({ fingerprint }) => fingerprint),
+      };
+    },
   },
   'POST /api/boards/:board/trash': { ...administer, status: 204 },
   'DELETE /api/boards/:board/trash': { ...administer, status: 204, inTrash: true },
@@ -360,24 +373,36 @@ export const boardRequests: Readonly<Record<BoardRoute, BoardRequest | readonly 
     ...administer,
     status: 202,
     inTrash: true,
-    body: always({ name: 'Plans' }),
+    body: async ({ server, board }) => ({
+      name: 'Plans',
+      trashedAt: await trashedAtOf(server.database, board),
+    }),
   },
 };
 
-/** Sends the request to the place, with what has been prepared there. */
+interface Prepared {
+  readonly place: Place;
+  readonly parts: Parts;
+  readonly target?: Id;
+}
+
+/**
+ * Sends the request to the place, with what has been prepared there. Another board as the target gets
+ * the very same request.
+ */
 export async function send(
   client: Client,
   route: string,
   { body, headers }: BoardRequest,
-  { place, parts }: { readonly place: Place; readonly parts: Parts },
+  { place, parts, target = place.board }: Prepared,
 ): Promise<PlainAnswer> {
   const [method = '', pattern = ''] = route.split(' ');
   const path = pattern
-    .replace(':board', place.board)
+    .replace(':board', target)
     .replaceAll(/:\w+/g, (name) => parts[name.slice(1)] ?? 'missing');
   if (route === 'PUT /api/boards/:board/media/:picture') return sendPicture(client, path);
   // Most of what is prepared is only named in the path, reports name it in the request.
-  const sent = route === 'POST /api/boards/:board/reports' ? parts : body?.(place);
+  const sent = route === 'POST /api/boards/:board/reports' ? parts : await body?.(place);
   const extra = headers?.() ?? {};
   if (sent === undefined) return plainAnswer(client, method, path, { headers: extra });
   return plainAnswer(client, method, path, {

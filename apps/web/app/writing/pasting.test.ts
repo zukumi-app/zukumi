@@ -112,3 +112,14 @@ it.each([
     );
   },
 );
+
+it('with a chosen direction pasted should keep it, unless the line has words of its own', () => {
+  const given = formatted(
+    { ...line('one'), direction: 'rtl' },
+    { ...line('two'), direction: 'rtl' },
+  );
+  const directionsOf = ({ content }: RichText) => content.map(({ direction }) => direction);
+
+  expect(directionsOf(after(docOf(line('')), [1], given))).toEqual(['rtl', 'rtl']);
+  expect(directionsOf(after(docOf(line('ab')), [2], given))).toEqual([undefined, 'rtl']);
+});

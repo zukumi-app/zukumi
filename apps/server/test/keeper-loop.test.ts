@@ -8,7 +8,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createClock } from '../src/clock.ts';
 import { connect, type Database } from '../src/database/database.ts';
 import { keep } from '../src/keeper/keep.ts';
-import { offerDeletion, resetDeletionOffer } from './support/account-deletion.ts';
 import { asKeeper, countRows, createFiles, demoBoard } from './support/keeper.ts';
 import { accountOf, createDemoDatabase } from './support/server.ts';
 
@@ -31,7 +30,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  resetDeletionOffer();
   ending.abort();
   await running;
   await Promise.all([owner.destroy(), keeper.destroy()]);
@@ -91,6 +89,8 @@ it('VWC-05 AK1: with ended sessions at the start should delete them and log numb
       invitation_counts: 0,
       admin_visits: 0,
       creation_keys: 0,
+      recovery_records: 0,
+      sign_in_attempts: 0,
       unused_pictures: 0,
     });
   }, longestWait);
@@ -194,32 +194,7 @@ it('BRD-05 AK2: with an order that is not justified should log the reason', asyn
   expect(await countRows(owner, 'board')).toBe(2);
 });
 
-it('VWC-04 AK3: with the deletion of accounts switched off should delete none, even if one is due', async () => {
-  offerDeletion(false);
-  await sql`
-    update account set blocked_at = now(), deletion_at = now() - interval '1 day'
-    where id = ${accountOf('aylin')}
-  `.execute(owner);
-  const before = await countRows(owner, 'account');
-
-  start();
-
-  // The second order is given after the first round has begun, so a whole round lies in between.
-  for (const count of [1, 2]) {
-    await sql`
-      insert into deletion_order (id, kind, target, ordered_by, ordered_at)
-      values (gen_random_uuid(), 'board', gen_random_uuid(), gen_random_uuid(), now())
-    `.execute(owner);
-    await vi.waitFor(() => {
-      const executed = logger.log.mock.calls.filter(([message]) => message === 'order executed');
-      expect(executed).toHaveLength(count);
-    }, longestWait);
-  }
-  expect(await countRows(owner, 'account')).toBe(before);
-});
-
 it('VWC-04 AK1: with an account whose time has come should delete it and log only the number', async () => {
-  offerDeletion(true);
   const account = accountOf('aylin');
   await sql`
     update account set blocked_at = now(), deletion_at = now() - interval '1 minute' where id = ${account}
@@ -234,7 +209,6 @@ it('VWC-04 AK1: with an account whose time has come should delete it and log onl
 });
 
 it('VWC-04 AK1: with an account that cannot be deleted should log it once and go on', async () => {
-  offerDeletion(true);
   await sql`
     update account set blocked_at = now(), deletion_at = now() - interval '1 minute' where role = 'owner'
   `.execute(owner);

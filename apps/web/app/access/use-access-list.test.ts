@@ -110,6 +110,30 @@ it('ZUG-12 AK3: with a slow answer for one person should already send the change
   ]);
 });
 
+it('ZUG-12 AK3: with a right changed should tell that links may show it, but not if it is refused', async () => {
+  const afterChange = vi.fn<() => void>();
+  vi.mocked(loadAccess).mockResolvedValue(empty);
+  const list = useAccessList('board', afterChange);
+  const refused = list.change('mira', give(mira, 'edit'), () =>
+    Promise.reject(new Error('refused')),
+  );
+  await expect(refused).rejects.toThrow('refused');
+  const before = afterChange.mock.calls.length;
+
+  await list.change('mira', give(mira, 'edit'), () => Promise.resolve());
+
+  expect([before, afterChange.mock.calls.length]).toEqual([0, 1]);
+});
+
+it('ZUG-04 AK3: with rights changed elsewhere should show them once asked again', async () => {
+  state.take(give(mira, 'edit')(empty));
+  vi.mocked(loadAccess).mockResolvedValue(give(mira, 'view')(empty));
+
+  await state.reload();
+
+  expect(shown(state)).toEqual(['mira view']);
+});
+
 it('with the dialog closed before the answer should not ask for the list again', async () => {
   const answer = Promise.withResolvers<undefined>();
   const scope = effectScope();

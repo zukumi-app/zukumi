@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { personColors } from '@zukumi/model';
-import { boardDetailsSchema, boardPageSchema, createdLinkSchema } from '@zukumi/model/service';
+import {
+  accessListSchema,
+  boardDetailsSchema,
+  boardPageSchema,
+  createdLinkSchema,
+} from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { PresentPeople } from '../src/bus/present-people.ts';
@@ -55,7 +60,10 @@ it('ZUG-04 AK1: with a new link should tell its right, its end and how many peop
     {
       id: link.id,
       right: 'comment',
+      chosenRight: 'comment',
       expiresAt,
+      viewOnlyFrom: null,
+      unusedUntil: null,
       createdBy: { id: accountOf('aylin'), name: 'Aylin Torun', color: 'violet', label: null },
       usedBy: 2,
       state: 'active',
@@ -82,9 +90,9 @@ it('ZUG-04 AK4: with a link created should store its secret only as a hash and n
 
 it.each([
   ['that has passed', 400, -1_000],
-  ['in exactly 90 days', 201, 90 * dayMs],
-  ['in 90 days by a clock that is two minutes ahead', 201, 90 * dayMs + 2 * 60_000],
-  ['in 90 days and ten minutes', 400, 90 * dayMs + 10 * 60_000],
+  ['in exactly 365 days', 201, 365 * dayMs],
+  ['in 365 days by a clock that is two minutes ahead', 201, 365 * dayMs + 2 * 60_000],
+  ['in 365 days and ten minutes', 400, 365 * dayMs + 10 * 60_000],
 ])('ZUG-04: with an end %s should answer %i', async (...[, status, milliseconds]) => {
   const board = await aylin.createBoard();
 
@@ -249,7 +257,36 @@ it('ZUG-12 AK2: with an account that has opened a link should tell where its rig
   const { people } = await sharingOf(board);
 
   const person = { id: accountOf('jonas'), name: 'Jonas Perlich', color: 'ocean', label: null };
-  expect(people).toEqual([{ person, right: 'edit', link: link.id }]);
+  expect(people).toEqual([{ person, right: 'edit', link: link.id, withoutLink: 'view' }]);
+});
+
+it('ZUG-04 AK3: with several ways to a board should tell what each person keeps without the link', async () => {
+  const board = await aylin.createBoard();
+  const people = ['jonas', 'emil', 'lotte', 'mira'] as const;
+  const [viewer, other, twice, only] = await Promise.all([
+    server.signIn('jonas'),
+    server.signIn('emil'),
+    server.signIn('lotte'),
+    server.signIn('mira'),
+  ]);
+  const { link, token } = await createLink(aylin, board, 'edit', inTime(5 * dayMs));
+  const { token: weaker } = await createLink(aylin, board, 'comment');
+  const { token: same } = await createLink(aylin, board, 'edit', inTime(3 * dayMs));
+  await aylin.share(board, accountOf('jonas'), 'view');
+  for (const person of [viewer, other, twice, only]) await acceptLink(person, token);
+  await acceptLink(other, weaker);
+  await acceptLink(twice, same);
+  const told = new Map(
+    (await sharingOf(board)).people.map((entry) => [entry.person.id, entry.withoutLink]),
+  );
+
+  await revoke(board, link.id);
+
+  const { entries } = await aylin.get(`/api/boards/${board}/access`, accessListSchema);
+  const kept = new Map(entries.map(({ person, right }) => [person.id, right]));
+  const ids = people.map((name) => accountOf(name));
+  expect(ids.map((id) => told.get(id))).toEqual(['view', 'comment', 'edit', 'none']);
+  expect(ids.map((id) => kept.get(id) ?? 'none')).toEqual(['view', 'comment', 'edit', 'none']);
 });
 
 it('ZUG-10 AK1: with an entry that allows more should keep it and not name the link as the reason', async () => {

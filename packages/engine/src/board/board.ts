@@ -14,7 +14,6 @@ import type { GridOptions } from '../arrange/grid.ts';
 import type {
   ArrangePlan,
   Badge,
-  CameraControl,
   Command,
   Engine,
   EngineOptions,
@@ -50,7 +49,7 @@ const MANY_OBJECTS = 1000;
 
 /** Connects document, input and picture. Everything with rules of its own has its own module. */
 export class Board implements Engine, Surroundings {
-  readonly camera: CameraControl;
+  readonly camera: BoardCamera;
   readonly #parts: BoardParts;
   readonly #texts: BoardTexts;
   readonly #signs: BoardSigns;
@@ -80,7 +79,7 @@ export class Board implements Engine, Surroundings {
       { texts: this.#texts, signs: this.#signs, marks: this.#marks, mirror: this.#mirror },
       new Reports(options),
     );
-    this.camera = new BoardCamera(parts);
+    this.camera = new BoardCamera(parts, () => this.writing !== null);
 
     this.#applySettings();
     this.#texts.setCaptionTools();
@@ -213,7 +212,7 @@ export class Board implements Engine, Surroundings {
   }
 
   reveal(object: Id): void {
-    this.camera.ensureVisible(object);
+    this.camera.reveal(object);
   }
 
   showFocus(): void {
@@ -319,6 +318,10 @@ export class Board implements Engine, Surroundings {
     return this.#places.middleOf(connector);
   }
 
+  isFreeBeside(object: Id, at: Point, reach: number): boolean {
+    return this.#places.isFreeBeside(object, at, reach);
+  }
+
   bounds(id: Id): Rect | null {
     return this.#parts.scene.get(id)?.rect ?? null;
   }
@@ -334,9 +337,12 @@ export class Board implements Engine, Surroundings {
     let isStopped = false;
     void loadMinimap().then(({ Overview, surfaceOf }) => {
       if (isStopped) return;
-      overview = new Overview(surfaceOf(canvas), { scene, viewport }, this.#parts, (center) => {
-        this.camera.jumpTo({ ...viewport.camera.view, center });
-      });
+      overview = new Overview(
+        surfaceOf(canvas),
+        { scene, viewport },
+        this.#parts,
+        this.camera.look,
+      );
       this.#picture.overview?.destroy();
       this.#picture.overview = overview;
     });
@@ -419,12 +425,13 @@ export class Board implements Engine, Surroundings {
   }
 
   #applySettings(): void {
-    const { settings, root, scene, foreign, interaction } = this.#parts;
+    const { settings, root, scene, foreign, interaction, graphics } = this.#parts;
     const { theme, reducedMotion, labels, boardLanguage, readOnly, mayProtect } = settings;
     if (this.#parts.palette.theme !== theme) {
       this.#parts.palette = createPalette(theme);
       this.#signs.setPalette();
     }
+    graphics.preferWebGpu(settings.prefersWebGpu ?? false);
     foreign.reducedMotion = reducedMotion;
     this.#signs.setReducedMotion(reducedMotion);
     root.setAttribute('aria-label', labels.canvas);

@@ -84,11 +84,14 @@ const entries = computed(() =>
             v-if="entry.author"
             :id="entry.author.id"
             :color="entry.author.color"
+            :picture="entry.author.picture"
             class="h-9"
           />
           <span class="flex min-w-0 flex-1 flex-col gap-0.5">
             <span class="flex items-center gap-2">
-              <span class="min-w-0 truncate text-label">{{ entry.name }}</span>
+              <span class="min-w-0 truncate text-label"
+                ><bdi>{{ entry.name }}</bdi></span
+              >
               <AppIcon v-if="entry.isResolved" name="check" />
               <span v-if="entry.isResolved" class="sr-only">{{ text('comments.resolved') }}</span>
               <span
@@ -96,10 +99,12 @@ const entries = computed(() =>
                 class="ms-auto flex shrink-0 items-center gap-1.5 text-small"
               >
                 <span class="size-2.5 rounded-full bg-signal" aria-hidden="true" />
-                {{ text('comments.filter.unread') }}
+                {{ text('comments.unreadOne') }}
               </span>
             </span>
-            <span class="line-clamp-2 break-words">{{ entry.excerpt }}</span>
+            <span class="line-clamp-2 break-words"
+              ><bdi>{{ entry.excerpt }}</bdi></span
+            >
             <span class="text-small">
               {{ entry.when }}
               <template v-if="entry.answers > 0">

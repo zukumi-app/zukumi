@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { languages, limits, type Id, type Language, type Right } from '@zukumi/model';
+import { limits, type Id, type Language, type Right } from '@zukumi/model';
 import type { Clock } from '../clock.ts';
 import type { Database, DatabaseTransaction } from '../database/database.ts';
 import { applySubmissions } from '../document/apply-submissions.ts';
 import { writableObjects } from '../copies/writable-objects.ts';
 import { saveChanges, saveSnapshot } from '../document/document-store.ts';
 import { demoId, demoIssuer, demoPersons, roleOf } from '../identity/demo-persons.ts';
+import { demoPortraits } from '../identity/demo-portraits.ts';
 import { replaceSteps } from '../workshop/workshop-store.ts';
 import { demoAreaBoards } from './demo-areas.ts';
-import { demoBoard, demoSteps } from './demo-board.ts';
+import { demoBoard, demoLanguages, demoSteps } from './demo-board.ts';
 
 const organization = demoId('organization');
 /** Enough for one organization per test that runs at the same time, besides the first one. */
@@ -28,10 +29,28 @@ export async function createDemoContent(database: Database, clock: Clock): Promi
   return database.transaction().execute(async (transaction) => {
     await createPeople(transaction, clock);
     const created: Language[] = [];
-    for (const language of languages) {
+    for (const language of demoLanguages) {
       if (await createBoard(transaction, clock, language)) created.push(language);
     }
     return created;
+  });
+}
+
+/** Gives each demo person the picture drawn for them. A former drawing makes room. */
+export async function createDemoPortraits(database: Database): Promise<void> {
+  await database.transaction().execute(async (transaction) => {
+    for (const { id, account, type, bytes, checksum } of demoPortraits) {
+      await transaction
+        .deleteFrom('account_picture')
+        .where('account_id', '=', account)
+        .where('id', '!=', id)
+        .execute();
+      await transaction
+        .insertInto('account_picture')
+        .values({ id, account_id: account, type, bytes: bytes.length, sha256: checksum })
+        .onConflict((conflict) => conflict.doNothing())
+        .execute();
+    }
   });
 }
 
@@ -39,7 +58,7 @@ export async function createDemoContent(database: Database, clock: Clock): Promi
 export async function createDemoAreas(database: Database, clock: Clock): Promise<number> {
   return database.transaction().execute(async (transaction) => {
     let created = 0;
-    for (const language of languages) {
+    for (const language of demoLanguages) {
       for (const { area, name, objects, steps } of demoAreaBoards(language, accountOf)) {
         const board = demoId(`board/${language}/${area}`);
         const epoch = await insertDemoBoard(transaction, board, { name, language });

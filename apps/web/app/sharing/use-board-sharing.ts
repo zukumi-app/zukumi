@@ -1,5 +1,5 @@
 import type { Id } from '@zukumi/model';
-import type { BoardSharing, CreatedLink, ShareLink, ShareLinkCreate } from '@zukumi/model/service';
+import type { BoardSharing, CreatedLink, ShareLink, ShareLinkWish } from '@zukumi/model/service';
 import { computed, readonly, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import { failureCode } from '../api/request';
 import { useLocks } from '../api/use-locks';
@@ -28,7 +28,8 @@ export interface SharingState {
   isBusy: (id: Id) => boolean;
   load: () => Promise<void>;
   /** These answer whether it worked. The first one copies a link again that does the same. */
-  create: (choice: ShareLinkCreate) => Promise<boolean>;
+  create: (choice: ShareLinkWish) => Promise<boolean>;
+  change: (link: Id, wish: ShareLinkWish) => Promise<boolean>;
   replace: (link: Id) => Promise<boolean>;
   revoke: (link: Id) => Promise<boolean>;
   remove: (guest: LinkPerson) => Promise<boolean>;
@@ -36,7 +37,8 @@ export interface SharingState {
 
 const copying = 'copying';
 
-export function useBoardSharing(board: Id): SharingState {
+/** Whatever changes at a link can also change what people may do, which others show. */
+export function useBoardSharing(board: Id, afterChange?: () => void): SharingState {
   const sharing = shallowRef<BoardSharing | null>(null);
   const fresh = shallowRef<FreshLink | null>(null);
   const removed = shallowRef<LinkPerson | null>(null);
@@ -48,9 +50,7 @@ export function useBoardSharing(board: Id): SharingState {
   async function attempt(keys: readonly string[], action: () => Promise<void>): Promise<boolean> {
     const letGo = lock(...keys);
     if (letGo === null) return false;
-    problem.value = null;
-    fresh.value = null;
-    removed.value = null;
+    for (const shown of [problem, fresh, removed]) shown.value = null;
     try {
       await action();
     } catch (error) {
@@ -59,6 +59,7 @@ export function useBoardSharing(board: Id): SharingState {
     } finally {
       letGo();
     }
+    afterChange?.();
     await load();
     return true;
   }
@@ -72,6 +73,7 @@ export function useBoardSharing(board: Id): SharingState {
     isBusy: (id) => isLocked(id),
     load,
     create: (choice) => attempt([copying], () => copy(fresh, sameOrNew(board, choice))),
+    change: (link, wish) => attempt([link], () => routes.changeLink(board, link, wish)),
     replace: (link) =>
       attempt([copying, link], async () => {
         await copy(fresh, made(routes.replaceLink(board, link)));
@@ -97,7 +99,7 @@ async function made(created: Promise<CreatedLink>): Promise<string> {
 }
 
 /** Reads the list first, because somebody else may have revoked the link. */
-async function sameOrNew(board: Id, choice: ShareLinkCreate): Promise<string> {
+async function sameOrNew(board: Id, choice: ShareLinkWish): Promise<string> {
   const current = await routes.loadSharing(board);
   return knownToken(current, choice) ?? made(routes.createLink(board, choice));
 }

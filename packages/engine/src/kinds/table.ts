@@ -1,3 +1,4 @@
+import { tokens } from '@zukumi/design';
 import {
   cellField,
   columnsOf,
@@ -10,10 +11,12 @@ import { contains, grow } from '../geometry.ts';
 import { fixedSize } from '../text/index.ts';
 import type { DrawItem, PathCommand } from './draw-item.ts';
 import type { KindView, SizeOf } from './kind-view.ts';
-import { rectanglePath } from './paths.ts';
+import { rectanglePath, roundedPath } from './paths.ts';
 
-const PADDING = 8;
-const FONT_SIZE = 16;
+const MEASURES = {
+  compact: { padding: { x: 8, y: 8 }, radius: 0 },
+  regular: { padding: { x: 16, y: 12 }, radius: tokens.rounded.md },
+} as const;
 /** Tables without any row or column can come about while several people work on them. */
 const LEAST_SIDE = 16;
 
@@ -44,11 +47,12 @@ export function gridOf({ props }: ObjectOf<'table'>, sizeOf: SizeOf): TableGrid 
 }
 
 function calculateGrid(props: TableProps, sizeOf: SizeOf): TableGrid {
+  const { padding } = MEASURES[props.density];
   const columns = tracksOf(columnsOf(props).map(({ id, value }) => ({ id, size: value.width })));
   const rows = tracksOf(
     rowsOf(props).map(({ id, value }) => {
       const heights = columns.map((column) => sizeOf(cellField(id, column.id)).height);
-      return { id, size: Math.max(value.height, ...heights.map((each) => each + 2 * PADDING)) };
+      return { id, size: Math.max(value.height, ...heights.map((each) => each + 2 * padding.y)) };
     }),
   );
   return { rows, columns, width: endOf(columns), height: endOf(rows) };
@@ -69,25 +73,39 @@ function endOf(tracks: readonly Track[]): number {
 }
 
 /** How wide a column has to be for all of its texts, 0 if there are none. */
-export function widthForTexts(widths: readonly number[]): number {
+export function widthForTexts({ props }: ObjectOf<'table'>, widths: readonly number[]): number {
   const widest = Math.max(0, ...widths);
-  return widest === 0 ? 0 : Math.ceil(widest + 2 * PADDING);
+  return widest === 0 ? 0 : Math.ceil(widest + 2 * MEASURES[props.density].padding.x);
+}
+
+const shareAbove: Readonly<Record<TableProps['verticalAlign'], number>> = {
+  top: 0,
+  middle: 0.5,
+  bottom: 1,
+};
+
+/** Where a text of this height begins within its row. */
+function topOfText(row: Track, height: number, { density, verticalAlign }: TableProps): number {
+  const { padding } = MEASURES[density];
+  const free = Math.max(0, row.size - 2 * padding.y - height);
+  return row.start + padding.y + free * shareAbove[verticalAlign];
 }
 
 export const tableView: KindView<'table'> = {
   textBox({ props, ...object }, field, ...[, { sizeOf }]) {
     const { rows, columns } = gridOf({ ...object, props }, sizeOf);
     const [, row, column] = field.split('/');
+    const { padding } = MEASURES[props.density];
     const { start: x, size } = columns.find(({ id }) => id === column) ?? { start: 0, size: 0 };
-    const { start: y } = rows.find(({ id }) => id === row) ?? { start: 0 };
+    const track = rows.find(({ id }) => id === row) ?? { id: '', start: 0, size: 0 };
     return {
-      x: x + PADDING,
-      y: y + PADDING,
+      x: x + padding.x,
+      y: topOfText(track, sizeOf(field).height, props),
       scale: 1,
-      width: Math.max(1, size - 2 * PADDING),
+      width: Math.max(1, size - 2 * padding.x),
       height: null,
-      align: 'start',
-      attempts: fixedSize(FONT_SIZE),
+      align: props.align,
+      attempts: fixedSize(props.fontSize),
       color: 'ink',
       growsTo: null,
     };
@@ -102,19 +120,20 @@ export const tableView: KindView<'table'> = {
     const { rows, columns, width, height } = gridOf(object, context.sizeOf);
     const [head] = rows;
     const area = { x: 0, y: 0, width, height };
-    const header =
-      object.props.header && head !== undefined ? { ...area, height: head.size } : null;
+    const { padding, radius } = MEASURES[object.props.density];
+    const headHeight = object.props.header ? (head?.size ?? 0) : 0;
     const texts = rows.flatMap((row) =>
       columns.flatMap((column): DrawItem[] => {
-        const text = context.text(cellField(row.id, column.id));
+        const field = cellField(row.id, column.id);
+        const text = context.text(field);
         if (text === null || text.layout.width === 0) return [];
-        const place = { x: column.start + PADDING, y: row.start + PADDING, scale: 1 };
+        const y = topOfText(row, context.sizeOf(field).height, object.props);
+        const place = { x: column.start + padding.x, y, scale: 1 };
         return [{ type: 'text', text, color: 'ink', ...place }];
       }),
     );
     return [
-      filled(area, 'raised'),
-      ...(header === null ? [] : [filled(header, 'sunken')]),
+      ...sheetOf(area, headHeight, radius),
       {
         type: 'path',
         path: linesBetween(rows, columns, area),
@@ -123,7 +142,7 @@ export const tableView: KindView<'table'> = {
       },
       {
         type: 'path',
-        path: rectanglePath(area),
+        path: outlineOf(area, radius),
         fill: null,
         stroke: { color: 'frame-line', width: 1, style: 'solid' },
       },
@@ -146,8 +165,24 @@ export const tableView: KindView<'table'> = {
   opacity: () => 1,
 };
 
-function filled(rect: Rect, fill: 'raised' | 'sunken'): DrawItem {
-  return { type: 'path', path: rectanglePath(rect), fill, stroke: null };
+/** A sheet with a darker head. Only the outer corners are round. */
+function sheetOf(area: Rect, headHeight: number, radius: number): DrawItem[] {
+  if (headHeight === 0) return [filled(area, 'raised', radius)];
+  const body = { ...area, y: headHeight, height: area.height - headHeight };
+  if (body.height <= 0) return [filled(area, 'sunken', radius)];
+  return [
+    filled(area, 'sunken', radius),
+    filled({ ...body, height: Math.max(0, body.height - radius) }, 'raised', 0),
+    filled(body, 'raised', radius),
+  ];
+}
+
+function filled(rect: Rect, fill: 'raised' | 'sunken', radius: number): DrawItem {
+  return { type: 'path', path: outlineOf(rect, radius), fill, stroke: null };
+}
+
+function outlineOf(rect: Rect, radius: number): PathCommand[] {
+  return radius === 0 ? rectanglePath(rect) : roundedPath(rect, radius);
 }
 
 function linesBetween(

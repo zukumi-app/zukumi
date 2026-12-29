@@ -96,6 +96,10 @@ function useUnsaved(
 
   async function saveNow(): Promise<void> {
     clearTimeout(timer);
+    await turns.take();
+  }
+
+  async function saveWaiting(): Promise<void> {
     for (const [place, written] of [...unsaved]) {
       try {
         await save(place, written);
@@ -108,16 +112,14 @@ function useUnsaved(
     }
   }
 
-  /** Whoever closes or reloads the page also hides it. */
-  function onVisibilityChange(): void {
-    if (document.visibilityState === 'hidden') void saveNow();
-  }
+  const turns = useTurns(saveWaiting);
 
-  document.addEventListener('visibilitychange', onVisibilityChange);
-  onScopeDispose(() => {
-    document.removeEventListener('visibilitychange', onVisibilityChange);
+  whenHidden(() => {
+    // A page that closes cannot wait for its turn. If it stays, the next save settles the order.
+    turns.squeezeIn(() => [...unsaved].map(([place, written]) => save(place, written).catch(tell)));
     void saveNow();
   });
+  onScopeDispose(() => void saveNow());
   return {
     isWaiting: () => unsaved.size > 0,
     get: (place) => unsaved.get(place) ?? null,
@@ -126,5 +128,36 @@ function useUnsaved(
       saveIn(pauseMs);
     },
     saveNow,
+  };
+}
+
+/** Whoever closes or reloads the page also hides it. */
+function whenHidden(act: () => void): void {
+  const listener = (): void => {
+    if (document.visibilityState === 'hidden') act();
+  };
+  document.addEventListener('visibilitychange', listener);
+  onScopeDispose(() => {
+    document.removeEventListener('visibilitychange', listener);
+  });
+}
+
+/** Does the same thing one after the other, because the server keeps whatever arrives last. */
+function useTurns(work: () => Promise<void>): {
+  take: () => Promise<void>;
+  /** Does something at once if a turn is running. The next turn waits for both. */
+  squeezeIn: (start: () => Promise<void>[]) => void;
+} {
+  let running: Promise<unknown> | null = null;
+  return {
+    take: async () => {
+      const own = running === null ? work() : running.then(work);
+      running = own;
+      await own;
+      if (running === own) running = null;
+    },
+    squeezeIn: (start) => {
+      if (running !== null) running = Promise.all([running, ...start()]);
+    },
   };
 }

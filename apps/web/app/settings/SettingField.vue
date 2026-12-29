@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { settings, type PreferencesPatch, type SettingKey } from '@zukumi/model/service';
-import { languages } from '~~/i18n/languages';
+import { languages, sourceLanguage } from '~~/i18n/languages';
 import type { SettingValues } from './setting-list';
 import ShortcutEditor from './ShortcutEditor.vue';
 import ToolChoice from './ToolChoice.vue';
@@ -22,6 +22,9 @@ const id = useId();
 const definition = computed(() => settings[name]);
 const label = computed(() => text(`settings.${name}.label`));
 const hint = computed(() => text(`settings.${name}.hint`));
+const isTranslated = computed(
+  () => definition.value.control === 'language' && locale.value !== sourceLanguage,
+);
 
 const options = computed<{ value: string; label: string }[]>(() => {
   const setting = definition.value;
@@ -78,7 +81,10 @@ function changeNumber(event: Event): void {
           :for="definition.control === 'number' ? id : undefined"
           >{{ label }}</component
         >
-        <p :id="`${id}-hint`" class="text-small text-ink-soft">{{ hint }}</p>
+        <div :id="`${id}-hint`" class="text-small text-ink-soft">
+          <p>{{ hint }}</p>
+          <p v-if="isTranslated">{{ text('language.unread') }}</p>
+        </div>
       </div>
       <ShortcutEditor
         v-if="definition.control === 'shortcuts'"
@@ -108,6 +114,15 @@ function changeNumber(event: Event): void {
         :max="definition.max"
         :aria-describedby="`${id}-hint`"
         @change="changeNumber"
+      />
+      <USelect
+        v-else-if="definition.control === 'language'"
+        class="w-48"
+        :items="options"
+        :model-value="chosen"
+        :aria-labelledby="`${id}-label`"
+        :aria-describedby="`${id}-hint`"
+        @update:model-value="change"
       />
       <URadioGroup
         v-else

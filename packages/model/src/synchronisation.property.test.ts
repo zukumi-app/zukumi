@@ -392,26 +392,31 @@ function charactersOf(update: string): string[] {
 it('with a refused text should keep the own text', async () => {
   await holds(({ tabs, erased }) => {
     for (const { settled, keptTexts } of tabs) {
-      const kept = new Set(keptTexts.map(({ object }) => object));
       const lost = settled
-        .flatMap((each) => refusedOwnTexts(each, erased))
-        .filter((object) => !kept.has(object));
+        .flatMap((each) => refusedCharacters(each, erased))
+        .filter(
+          ({ object, character }) =>
+            !keptTexts.some(
+              (kept) => kept.object === object && plainText(kept.content).includes(character),
+            ),
+        );
       expect(lost).toEqual([]);
     }
   });
 });
 
-/** The objects with a refused text of which somebody can still miss a character. */
-function refusedOwnTexts(
+/** The own characters in refused texts that somebody can still miss. */
+function refusedCharacters(
   { transaction, result }: SettledTransaction,
   erased: ReadonlySet<string>,
-): Id[] {
+): { object: Id; character: string }[] {
   return transaction.operations.flatMap((operation) => {
     if (operation.op !== 'text') return [];
-    const remaining = charactersOf(operation.update).filter((each) => !erased.has(each));
-    if (remaining.length === 0) return [];
-    const isRefused =
-      result.status === 'rejected' || refusedTexts(result).includes(operation.object);
-    return isRefused ? [operation.object] : [];
+    const { object } = operation;
+    const isRefused = result.status === 'rejected' || refusedTexts(result).includes(object);
+    if (!isRefused) return [];
+    return charactersOf(operation.update)
+      .filter((character) => !erased.has(character))
+      .map((character) => ({ object, character }));
   });
 }

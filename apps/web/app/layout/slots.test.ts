@@ -70,9 +70,9 @@ it.each(combinations)('with %o should leave the free height to the row of the bo
   const heights: string[] = grid['gridTemplateRows']?.match(/minmax\(.+, 1fr\)|auto/g) ?? [];
   const free = plan.rows[heights.findIndex((height) => height !== 'auto')] ?? [];
   expect(heights).toHaveLength(plan.rows.length);
-  expect(free.filter((area) => area !== null && area !== 'toolbar' && area !== 'panel')).toEqual(
-    [],
-  );
+  // At the top the view reaches as far down as it needs, beside the board.
+  const mayReachDown = ['toolbar', 'panel', ...(plan.isZoomUp ? ['zoom'] : [])];
+  expect(free.filter((area) => area !== null && !mayReachDown.includes(area))).toEqual([]);
 });
 
 it.each([
@@ -112,6 +112,23 @@ it('with the toolbar at the side should have no row apart', () => {
   expect(gridOf(plan)['gridTemplateAreas']).not.toContain('base');
   expect(baseOf(plan)).toEqual({});
 });
+
+it.each([
+  ['right', ['panel', 'zoom']],
+  ['left', ['zoom', 'panel']],
+] as const)(
+  'PER-02 AK2: with the view at the top and the %s hand should open panels beside it from the upper edge on',
+  (handedness, beside) => {
+    const { rows } = slotsFor({ width: 967, side: 'bottom', handedness });
+
+    const above = rows.slice(0, -1);
+
+    for (const row of above) {
+      expect(row.filter((area) => area === 'panel' || area === 'zoom')).toEqual(beside);
+    }
+    expect(above).toHaveLength(3);
+  },
+);
 
 it.each(sides.flatMap((side) => (['left', 'right'] as const).map((hand) => [side, hand] as const)))(
   'PER-02 AK5: with the toolbar %s and the %s hand should open panels on the side of the hand',

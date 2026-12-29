@@ -18,6 +18,21 @@ it('SVE-05 AK1: with a part that is too large for the third size should end with
   expect(width).toBeGreaterThan(2 * area.width);
 });
 
+it.each([1, 2, 3] as const)(
+  'SVE-05 AK4: with a side a hair shorter than whole pixels at %i× should keep the last pixel',
+  (scale) => {
+    expect(pictureSize(view(119.99995, 79.99995), scale)).toEqual({
+      width: 120 * scale,
+      height: 80 * scale,
+      scale,
+    });
+  },
+);
+
+it('SVE-05 AK4: with a last pixel that is only partly covered should leave it out', () => {
+  expect(pictureSize(view(119.9, 80.6), 1)).toEqual({ width: 119, height: 80, scale: 1 });
+});
+
 it('SVE-05 AK1: with a huge board should make the one possible picture smaller', () => {
   const area = view(40_000, 1000);
 

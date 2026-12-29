@@ -1,17 +1,18 @@
 import { expect, type Page } from '@playwright/test';
 import {
-  centerOf,
   clickObject,
   drawFrame,
   expectAt,
   objectOn,
   openBoardPage,
   settledCenterOf,
+  showUnitsAsPixels,
   writeNotes,
 } from '../board-page.ts';
 import { expectAccessible, overflow } from '../fixtures.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { phoneView } from '../support/narrow.ts';
 
 const hint = 'Choose the objects one after the other.';
 
@@ -208,9 +209,10 @@ if (needsServer) {
       viewport: { width: 390, height: 844 },
     });
     const page = await openBoardPage(phone, board);
-    await page.getByRole('button', { name: 'Show everything' }).tap();
+    await phoneView(page).tap();
+    await page.getByRole('menuitem', { name: 'Show everything' }).tap();
     const note = objectOn(page, 'Note, Straw: One');
-    // 200 wide at 100 %. The elements follow the drawing when nothing else is to be done.
+    // Two of them fit side by side. The elements follow the drawing when nothing else is to be done.
     await expect.poll(async () => (await note.boundingBox())?.width ?? 200).toBeLessThan(190);
     const one = await settledCenterOf(note);
     await page.touchscreen.tap(one.x, one.y);
@@ -304,7 +306,8 @@ if (needsServer) {
     const mira = await signIn('mira');
     const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Position'));
     await writeNotes(page, 'One');
-    const start = await centerOf(objectOn(page, 'Note, Straw: One'));
+    await showUnitsAsPixels(page);
+    const start = await settledCenterOf(objectOn(page, 'Note, Straw: One'));
     await chooseInMenu(page, 'Move to …', 'menuitem');
     // The only object of a board has nothing it could lie next to.
     await expect(page.getByRole('radio', { name: 'Position' })).toBeChecked();

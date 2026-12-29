@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import type { Id } from '@zukumi/model';
-import { boardDetailsSchema, boardVersionSchema, templateKeys } from '@zukumi/model/service';
+import { boardDetailsSchema, boardVersionSchema } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { expect, it } from 'vitest';
-import { z } from 'zod';
 import { Documents } from '../src/document/documents.ts';
 import { noteUnusedPictures } from '../src/keeper/unused-pictures.ts';
+import { buildTemplate } from '../src/templates/build-template.ts';
+import { templateKeys } from '../src/templates/catalogue.ts';
 import {
   aylin,
   board,
@@ -26,10 +27,6 @@ import {
 } from './keeper-pictures-setup.ts';
 
 prepareTests();
-
-const shownTemplatesSchema = z.object({
-  templates: z.array(z.object({ objects: z.array(z.object({ kind: z.string() })) })),
-});
 
 /** As after all periods: only what the board and its versions contain is left. */
 async function forgetPast(): Promise<void> {
@@ -181,16 +178,14 @@ it('BRD-05 AK3: with the original gone should keep the picture of the copy', asy
   expect(existsSync(await fileOf(copied))).toBe(true);
 });
 
-it('VWC-05 AK1: with the built-in templates should find no picture nobody would know of', async () => {
-  const { body } = await aylin.request('GET', '/api/templates?language=en');
+it.each(templateKeys)(
+  'VWC-05 AK1: with the built-in template "%s" should find no picture nobody would know of',
+  (key) => {
+    const { objects } = buildTemplate(key, 'en');
 
-  const { templates } = shownTemplatesSchema.parse(body);
-
-  expect(templates).toHaveLength(templateKeys.length);
-  expect(
-    templates.flatMap(({ objects }) => objects).filter(({ kind }) => kind === 'image'),
-  ).toEqual([]);
-});
+    expect(objects.filter(({ kind }) => kind === 'image')).toEqual([]);
+  },
+);
 
 it('VWC-05 AK1: with a picture used again after the note should keep it and forget the note', async () => {
   const picture = await upload();

@@ -6,6 +6,7 @@ import { labelKeyOf } from '~/commands/label';
 import type { KeyCap } from '~/look/key-cap';
 import KeyCaps from '~/look/KeyCaps.vue';
 import { showNotice } from '~/notice/notices';
+import { ownHabits } from '~/session/habits';
 import { currentMe } from '~/session/session';
 import { openMySpace } from '~/settings/my-space';
 import { presetNames, presets } from '~/toolbar/chosen-tools';
@@ -42,7 +43,7 @@ const list = useTemplateRef<HTMLElement>('list');
 
 const search = shallowRef('');
 const chosen = shallowRef(0);
-const recent = recentItems(localStorage);
+const recent = recentItems(ownHabits);
 
 const textsOf = useBlockTexts();
 /** Commands that choose a tool are found with the same words as the tool. */
@@ -174,7 +175,7 @@ function change(key: SettingKey, value: unknown): void {
 
 function run(item: Item | undefined): void {
   if (item === undefined || item.isIdle === true) return;
-  rememberItem(localStorage, item.id);
+  rememberItem(ownHabits, item.id);
   item.run();
 }
 

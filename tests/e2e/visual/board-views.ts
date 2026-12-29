@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { clickObject, showBoard, writeNotes, writingField } from '../board-page.ts';
 import { speak } from '../language.ts';
@@ -6,6 +7,10 @@ import { ownPreferences } from '../preferences.ts';
 import { createBoard } from '../real-server.ts';
 import type { Look } from './picture.ts';
 import { messageIn } from '../answers.ts';
+
+const portrait = fileURLToPath(
+  new URL('../../../apps/server/content/people/mira.png', import.meta.url),
+);
 
 export const boardViews = {
   'board-empty': async (page) => {
@@ -18,7 +23,8 @@ export const boardViews = {
     await page.keyboard.type('Who has the keys to the yard?');
   },
   'board-selected': async (page) => {
-    await writeNotes(page, 'Bring a ladder', 'Who has the keys to the yard?');
+    // Lines that lie between two pixels at this zoom would come out one higher or lower each time.
+    await writeNotes(page, 'Bring a ladder', 'Who has the keys?');
     await clickObject(page, 'Note, Straw: Bring a ladder');
     await page.getByRole('button', { name: 'Mint' }).click();
     // Otherwise the name of the colour appears after a moment.
@@ -57,9 +63,16 @@ export async function openBoardView(
 ): Promise<Page> {
   const board = await createBoard(person, baseURL, 'Winter party in the yard');
   const page = await person.newPage();
-  await ownPreferences(page, preferences);
+  // Only the first of the people with this name has a picture, and their figures differ.
+  const picture = crypto.randomUUID();
+  await page.route(`**/api/accounts/*/picture/${picture}`, (route) =>
+    route.fulfill({ path: portrait }),
+  );
+  await ownPreferences(page, preferences, picture);
   await readEverything(page);
   await showBoard(page, board);
+  // Until the picture has arrived, a figure stands in for it, in both places.
+  await expect(page.getByRole('banner').locator('image')).toHaveCount(2);
   await page.setViewportSize({ width, height });
   await page.emulateMedia({ colorScheme });
   await boardViews[name](page);

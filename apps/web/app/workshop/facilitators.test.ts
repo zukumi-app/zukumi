@@ -19,7 +19,12 @@ const access = (memberDefault: Right | null, ...entries: AccessList['entries']):
 });
 const sharing = (...names: string[]): BoardSharing => ({
   links: [],
-  people: names.map((name) => ({ person: person(name), right: 'edit', link: 'link' })),
+  people: names.map((name) => ({
+    person: person(name),
+    right: 'edit',
+    link: 'link',
+    withoutLink: 'none',
+  })),
   limits: { right: 'edit', days: 30 },
 });
 const namesOf = (people: readonly PersonRef[]) => people.map(({ name }) => name);

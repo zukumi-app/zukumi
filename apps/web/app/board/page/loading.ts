@@ -1,10 +1,11 @@
+import type { BoardDocument, Unreadable } from '@zukumi/model';
 import type { BoardDetails, FoundBoard, BoardPatch } from '@zukumi/model/service';
+import * as content from '~/api/board-content';
 import { ApiError } from '~/api/request';
 import { changeBoard, changeFavorite, findBoard } from '~/api/routes';
 import { createTurns } from '~/api/turns';
 import { useChoices } from '~/api/use-choices';
 import { showNotice } from '~/notice/notices';
-import type { PageCore } from './core';
 import type { PageBasePart, PageOpenedPart } from './surroundings';
 
 export interface PageLoadingPart {
@@ -12,11 +13,34 @@ export interface PageLoadingPart {
   readonly load: () => Promise<void>;
   readonly show: (found: FoundBoard) => void;
   readonly lookAgain: () => Promise<void>;
+  /** What is on the board. */
+  readonly loadDocument: () => Promise<BoardDocument & Unreadable>;
+}
+
+interface LoadingSurroundings {
+  readonly base: Pick<PageBasePart, 'id'>;
+  readonly opened: Pick<PageOpenedPart, 'board' | 'closed' | 'problem'>;
+  readonly isViewMissing: boolean;
 }
 
 /** Loads the board. */
-export function usePageLoading(core: PageCore): PageLoadingPart {
+export function usePageLoading(core: LoadingSurroundings): PageLoadingPart {
   const { problem } = core.opened;
+  const leaving = new AbortController();
+  onBeforeUnmount(() => {
+    leaving.abort();
+  });
+  /** Already on its way, for the next opening only. */
+  let early: Promise<BoardDocument & Unreadable> | null = null;
+
+  const askForDocument = (): Promise<BoardDocument & Unreadable> =>
+    content.loadDocument(core.base.id, leaving.signal);
+
+  function loadDocument(): Promise<BoardDocument & Unreadable> {
+    const document = early ?? askForDocument();
+    early = null;
+    return document;
+  }
 
   function show(found: FoundBoard): void {
     core.opened.board.value = found.needsReason ? null : found;
@@ -35,8 +59,14 @@ export function usePageLoading(core: PageCore): PageLoadingPart {
     // Some browsers do not ask for a file again that was missing once.
     if (core.isViewMissing) globalThis.location.reload();
     problem.value = null;
+    // It takes the longest, so it does not wait for anything else.
+    const document = askForDocument();
+    // Whoever opens the board hears about a failure.
+    document.catch(() => undefined);
     try {
-      show(await findBoard(core.base.id));
+      const found = await findBoard(core.base.id);
+      early = found.needsReason ? null : document;
+      show(found);
     } catch (error) {
       problem.value = error;
     }
@@ -48,7 +78,7 @@ export function usePageLoading(core: PageCore): PageLoadingPart {
     if (found !== null) show(found);
   }
 
-  return { refresh, load, show, lookAgain };
+  return { refresh, load, show, lookAgain, loadDocument };
 }
 
 export interface PageSavingPart {

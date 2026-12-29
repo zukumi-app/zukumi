@@ -20,10 +20,17 @@ const personName = usePersonName();
       aria-haspopup="dialog"
       @click="emit('open')"
     >
-      <PersonFigure :id="account.person.id" :color="account.person.color" class="h-10" />
+      <PersonFigure
+        :id="account.person.id"
+        :color="account.person.color"
+        :picture="account.person.picture"
+        class="h-10"
+      />
       <span class="flex min-w-0 flex-1 flex-col gap-x-4 sm:flex-row sm:items-center">
         <span class="flex min-w-0 flex-1 flex-col">
-          <span class="break-words text-label">{{ personName(account.person) }}</span>
+          <span class="break-words text-label"
+            ><bdi>{{ personName(account.person) }}</bdi></span
+          >
           <span class="text-small break-all text-ink-soft">
             {{ account.email ?? text('administration.accounts.noEmail') }}
           </span>

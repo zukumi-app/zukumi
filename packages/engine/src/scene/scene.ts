@@ -180,6 +180,12 @@ export class Scene extends SceneObjects {
     return entry;
   }
 
+  /** Everything a press at a point could mean, from bottom to top. */
+  objectsAt(point: Point, tolerance: number): SceneObject[] {
+    this.catchUp();
+    return this.layers.filter((entry) => this.#hit(entry, point, tolerance) !== null);
+  }
+
   /** The topmost object of these kinds around a point, no matter what lies on it or in it. */
   objectAround(point: Point, isWanted: (object: BoardObject) => boolean): SceneObject | null {
     return topmostAround(

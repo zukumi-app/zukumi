@@ -135,9 +135,9 @@ export class HistoryController {
   async eraseDeleted(
     @CurrentSession() { person }: Session,
     @Param('board', idPipe) board: Id,
-    @Body(new SchemaPipe(deletedEraseSchema)) { steps }: DeletedErase,
+    @Body(new SchemaPipe(deletedEraseSchema)) confirmed: DeletedErase,
   ): Promise<void> {
-    await this.deletedObjects.erase(board, person.id, steps);
+    await this.deletedObjects.erase(board, person.id, confirmed);
   }
 
   private countVersion(person: Id): void {

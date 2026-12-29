@@ -13,7 +13,8 @@ import type { BoardCore } from './core';
 const { core } = defineProps<{ core: BoardCore }>();
 const { board, voting, votes } = toRefs(core.props);
 const { host, obstacles, canvasSize } = core.elements;
-const { menu } = core.state;
+const { menu, engineState } = core.state;
+const chosenLine = computed(() => engineState.value?.chosenLine ?? null);
 const { mayProtect } = core.habits;
 const { mayEdit } = core.phase;
 const { selected, boardView, shownDesk } = core.objects;
@@ -56,6 +57,7 @@ const { act } = core.act;
     :may-protect="mayProtect"
     :is-anchored="movable.some((object) => isAnchored(object))"
     :offered="objectActions.offered.value"
+    :is-part-chosen="chosenLine !== null"
     @change="change"
     @remember="keepChoice"
     @connect="connecting.point"
@@ -94,6 +96,7 @@ const { act } = core.act;
       <KindControls
         v-if="boardView"
         :object="object"
+        :chosen-line="chosenLine"
         :view="boardView"
         :own="ownId"
         :closed-pads="closed"
@@ -101,6 +104,7 @@ const { act } = core.act;
         :side="side"
         :facts="{ votes, authorDisplay }"
         @change="change"
+        @run="core.desk?.engine.run($event)"
         @lay-out="layOutStack(object.id)"
         @take="core.desk?.engine.run({ type: 'take_note' })"
         @share="sharePad(object)"

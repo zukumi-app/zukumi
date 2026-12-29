@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { lateNoteOperations, type Id } from '@zukumi/model';
-import { incognitoAfterRevealMs, type LateNote } from '@zukumi/model/service';
+import type { LateNote } from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
 import type { Clock } from '../clock.ts';
 import type { Database } from '../database/database.ts';
@@ -11,7 +11,7 @@ import { ProblemException } from '../http/problem.ts';
 import type { Session } from '../identity/sessions.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { sentText } from './fresh-text.ts';
-import { areaOf, refuseDuringRound, type StoredRound } from './round-store.ts';
+import { areaOf, isTooLate, refuseDuringRound, type StoredRound } from './round-store.ts';
 import { Inject } from '../inject.ts';
 
 /** Notes that arrive after their round was shown. They keep the rule about names it had. */
@@ -59,11 +59,6 @@ export class LateNotes {
       },
     );
   }
-}
-
-/** Otherwise an old round would be a way to write without a name forever. */
-function isTooLate({ shown_at: shownAt }: StoredRound, now: Date): boolean {
-  return shownAt === null || now.getTime() >= shownAt.getTime() + incognitoAfterRevealMs;
 }
 
 async function shownRound(database: Database, board: Id, id: Id): Promise<StoredRound> {

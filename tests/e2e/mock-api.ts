@@ -35,7 +35,8 @@ export const preferences = {
   nudgeStep: 1,
   shortcuts: noShortcuts,
   levelHintShown: false,
-  overviewLayout: 'tiles',
+  overviewTeams: 'automatic',
+  overviewLayout: 'automatic',
   settingsHintShown: true,
   largerText: false,
   strongerContrast: false,
@@ -61,7 +62,7 @@ export const preferences = {
   },
   toolDefaults: {
     note: { format: 'normal', scale: 1, color: 'straw' },
-    text: { fontSize: 24, color: 'ink' },
+    text: { fontSize: 26, color: 'ink' },
     shape: {
       variant: 'rectangle',
       fill: 'white',

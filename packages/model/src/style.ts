@@ -1,6 +1,7 @@
 import type { InkColor, PaperColor } from './colors.ts';
 import type { ObjectKind } from './kinds/index.ts';
 import type { ShapeProps } from './kinds/shape.ts';
+import { widthWithLetters } from './kinds/text.ts';
 import { isAllowedChange } from './known-names.ts';
 import { propsOf, type BoardObject } from './objects.ts';
 
@@ -40,7 +41,7 @@ const propertiesOfStyle: Readonly<Record<ObjectKind, { readonly [Part in keyof S
     hidden_sheet: {},
     stroke: { stroke: 'color', strokeWidth: 'width' },
     image: {},
-    table: {},
+    table: { fontSize: 'fontSize', align: 'align', verticalAlign: 'verticalAlign' },
     card: { fill: 'color' },
     kanban: {},
     mindmap_node: { stroke: 'color' },
@@ -64,11 +65,14 @@ export function applyStyle(object: BoardObject, style: Style): Record<string, un
   // A marker keeps its own colours and widths. With others it would hide the text below it.
   if (object.kind === 'stroke' && object.props.tool === 'marker') return {};
   const names: Readonly<Record<string, string>> = propertiesOfStyle[object.kind];
-  return Object.fromEntries(
+  const props = Object.fromEntries(
     Object.entries<unknown>({ ...style }).flatMap(([part, value]): [string, unknown][] => {
       const name = names[part];
       if (name === undefined || !isAllowedChange(object, { [name]: value })) return [];
       return [[name, value]];
     }),
   );
+  if (object.kind !== 'text' || typeof props['fontSize'] !== 'number') return props;
+  const width = widthWithLetters(object.props, props['fontSize']);
+  return width === object.props.width ? props : { ...props, width };
 }

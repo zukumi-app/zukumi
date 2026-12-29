@@ -279,7 +279,7 @@ test('BRD-06 AK1: with the templates open should show a different picture of the
   await insert(page, 'Template');
   // Those that others have saved meanwhile may look the same.
   const cards = page
-    .getByRole('list', { name: 'Templates' })
+    .getByRole('dialog', { name: 'Templates' })
     .getByRole('listitem')
     .filter({ hasNot: page.getByRole('button', { name: 'Delete' }) });
   await expect(cards.first()).toBeVisible();

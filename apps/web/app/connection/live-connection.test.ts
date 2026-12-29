@@ -290,3 +290,14 @@ it('ZUS-04 AK3: with a late answer about an earlier attempt should go on with th
   expect(connection.state.type).toBe('connecting');
   expect(sockets.at(-1)?.isClosed).toBe(false);
 });
+
+it('with a damaged object in the difference should pass on the rest and stay connected', () => {
+  const connection = connect();
+  sockets[0]?.events.opened();
+  const damaged = { id: '00000000-0000-4000-8000-000000000009', kind: 'note', props: {} };
+
+  say({ ...catchUp, objects: [damaged] });
+
+  expect(receive).toHaveBeenCalledExactlyOnceWith({ ...catchUp, unreadable: [damaged.id] });
+  expect(connection.state.type).toBe('live');
+});

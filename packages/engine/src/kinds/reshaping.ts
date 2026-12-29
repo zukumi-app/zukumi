@@ -1,9 +1,12 @@
 import {
+  columnsOf,
   cornersOf,
   kinds,
+  leastTableCell,
   noteScale,
   noteScaleSteps,
   objectSize,
+  rowsOf,
   stickerSizes,
   type BoardObject,
   type Handle,
@@ -18,7 +21,15 @@ const CORNERS: readonly Handle[] = ['top-left', 'top-right', 'bottom-right', 'bo
 
 const EDGES: readonly Handle[] = ['top', 'right', 'bottom', 'left'];
 
+/** At the other two sides a table is taken by its rows and columns. */
+const TABLE_HANDLES: readonly Handle[] = [...CORNERS, 'right', 'bottom'];
+
+/** A corner scales the letters, a side only changes where lines break. */
+const TEXT_HANDLES: readonly Handle[] = [...CORNERS, 'left', 'right'];
+
 const SMALLEST_SIDE = 4;
+
+const SMALLEST: Size = { width: SMALLEST_SIDE, height: SMALLEST_SIDE };
 
 const LARGEST_SIDE = 100_000;
 
@@ -28,6 +39,8 @@ const LARGEST_FONT = 400;
 
 /** Where a person can take an object to change its size. */
 export function handlesOf({ kind }: BoardObject): readonly Handle[] {
+  if (kind === 'table') return TABLE_HANDLES;
+  if (kind === 'text') return TEXT_HANDLES;
   switch (kinds[kind].abilities.resizes) {
     case 'free':
       return [...CORNERS, ...EDGES];
@@ -55,7 +68,7 @@ export function reshapingOf(object: BoardObject): Reshaping {
     return { limits: { keepsRatio: true, ...sizesInRatio(object) }, heights: [] };
   }
   if (object.kind !== 'note') {
-    const least = { width: SMALLEST_SIDE, height: SMALLEST_SIDE };
+    const least = object.kind === 'table' ? leastTableSize(object) : SMALLEST;
     const most = { width: LARGEST_SIDE, height: LARGEST_SIDE };
     return { limits: { keepsRatio: false, least, most }, heights: [] };
   }
@@ -68,6 +81,25 @@ export function reshapingOf(object: BoardObject): Reshaping {
       most: sizeAt(noteScale.max),
     },
     heights: Object.values(noteScaleSteps).map((scale) => height * scale),
+  };
+}
+
+/** What counts when a corner is dragged. The letters of a text keep to the sizes there are. */
+export function cornerLimitsOf(object: BoardObject, box: TurnedRect): ResizeLimits {
+  if (object.kind !== 'text') return reshapingOf(object).limits;
+  const { least, most } = factorsOf(object, box);
+  const sizeAt = (factor: number): Size => ({
+    width: box.width * factor,
+    height: box.height * factor,
+  });
+  return { keepsRatio: true, least: sizeAt(least), most: sizeAt(most) };
+}
+
+/** So that every row and every column can still be read and hit. */
+function leastTableSize({ props }: ObjectOf<'table'>): Size {
+  return {
+    width: leastTableCell.width * columnsOf(props).length,
+    height: leastTableCell.height * rowsOf(props).length,
   };
 }
 
@@ -98,6 +130,11 @@ export function factorsOf(object: BoardObject, box: TurnedRect): { least: number
   if (object.kind === 'text') {
     const { fontSize } = object.props;
     return { least: SMALLEST_FONT / fontSize, most: LARGEST_FONT / fontSize };
+  }
+  if (object.kind === 'table') {
+    const { fontSize } = object.props;
+    const largest = LARGEST_SIDE / Math.max(box.width, box.height);
+    return { least: SMALLEST_FONT / fontSize, most: Math.min(LARGEST_FONT / fontSize, largest) };
   }
   const { least, most } = reshapingOf(object).limits;
   return {

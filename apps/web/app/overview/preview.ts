@@ -53,8 +53,9 @@ function itemOf(object: BoardObject, byId: ReadonlyMap<Id, BoardObject>): Previe
 }
 
 /** Of objects as high as their text, which nobody measures for a small picture. */
-function leastHeight({ kind }: BoardObject): number {
-  return kind === 'mindmap_node' ? mindmapTopic.leastHeight : tokens.boardObjects.card.height;
+function leastHeight({ kind, props }: BoardObject): number {
+  if (kind !== 'mindmap_node') return tokens.boardObjects.card.height;
+  return mindmapTopic[props.density].leastHeight;
 }
 
 function noteItem(object: KindOf<'note'>): PreviewItem {
@@ -77,7 +78,7 @@ function shapeItem(object: KindOf<'shape'>): PreviewItem {
     fill: paperToken(fill),
     ink: fill === 'none' ? 'ink-soft' : 'note-meta',
     stroke: stroke === 'none' ? 'none' : inkToken(stroke),
-    bars: barsFor(textOf(object), inset(rect, rect.width * 0.16), 18, true),
+    bars: barsFor(textOf(object), inset(rect, rect.width * 0.16), object.props.fontSize, true),
   };
 }
 

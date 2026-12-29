@@ -206,7 +206,12 @@ function actionsFor({ id }: PersonRef): DropdownMenuItem[][] {
                 :class="{ 'cursor-grab touch-none select-none': hasFigures }"
                 v-bind="hasFigures ? dragOut.listenersFor(person.id) : {}"
               >
-                <PersonFigure :id="person.id" :color="person.color" class="h-9" />
+                <PersonFigure
+                  :id="person.id"
+                  :color="person.color"
+                  :picture="person.picture"
+                  class="h-9"
+                />
               </span>
             </PersonRow>
             <UButton

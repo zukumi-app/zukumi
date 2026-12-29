@@ -126,8 +126,8 @@ if (needsServer) {
     baseURL,
   }) => {
     const { host, other } = await openPlan(signIn, baseURL);
-    await plan(host).getByRole('radio', { name: 'One person by lot' }).click();
-    await expect(plan(host).getByText(/^Drawn: /)).toBeVisible();
+    await plan(host).getByRole('radio', { name: 'One person at random' }).click();
+    await expect(plan(host).getByText(/^Chosen at random: /)).toBeVisible();
     await plan(host).getByRole('button', { name: 'Apply' }).click();
     await expect(bar(other).getByText(/your turn|has the turn/)).toBeVisible();
 

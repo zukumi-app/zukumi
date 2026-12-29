@@ -34,8 +34,8 @@ it('OBJ-10 AK3: with a kanban board should end every column in the middle of the
   const grid = linesOn(kanban(ids.a, ids.b), engine);
 
   expect(grid?.rows).toEqual([]);
-  expect(grid?.columns.map(({ start, size }) => start + size)).toEqual([282, 558]);
-  expect(grid?.width).toBe(564);
+  expect(grid?.columns.map(({ start, size }) => start + size)).toEqual([384, 760]);
+  expect(grid?.width).toBe(768);
 });
 
 it.each([

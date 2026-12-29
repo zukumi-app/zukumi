@@ -168,16 +168,12 @@ it('with no round running should neither stop a countdown nor report anybody as 
   expect(routes.tellDone).not.toHaveBeenCalled();
 });
 
-it('WRK-04 AK16: with Incognito started and turned off should take over both answers', async () => {
+it('WRK-04 AK1: with Incognito started should take over the answer', async () => {
   vi.mocked(routes.startRound).mockResolvedValue(answer);
-  vi.mocked(routes.turnOffIncognito).mockResolvedValue(answer);
 
   await opened.result.start(roundSettings);
-  opened.result.turnOff('round');
-  await vi.advanceTimersByTimeAsync(0);
 
-  expect(routes.turnOffIncognito).toHaveBeenCalledExactlyOnceWith(board, 'round');
-  expect(received).toEqual([answer, answer]);
+  expect(received).toEqual([answer]);
 });
 
 it('WRK-06 AK2: with a late note added again should keep its id, so that it appears once', async () => {

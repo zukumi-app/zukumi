@@ -139,9 +139,16 @@ void load();
           :key="member.person.id"
           class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1"
         >
-          <PersonFigure :id="member.person.id" :color="member.person.color" class="h-10" />
+          <PersonFigure
+            :id="member.person.id"
+            :color="member.person.color"
+            :picture="member.person.picture"
+            class="h-10"
+          />
           <div class="min-w-14 flex-1">
-            <p class="break-words">{{ personName(member.person) }}</p>
+            <p class="break-words">
+              <bdi>{{ personName(member.person) }}</bdi>
+            </p>
             <SavingHint :is-saving="isSaving(member.person.id)" />
           </div>
           <USelect

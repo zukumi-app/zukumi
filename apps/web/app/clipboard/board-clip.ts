@@ -68,6 +68,13 @@ function tableHtml(table: ObjectOf<'table'>): string {
   return `<table>${rows.join('')}</table>`;
 }
 
+/** Some hundred objects. Checking them takes longer than a page may stand still. */
+const LARGE = 300_000;
+
+export function isLargeClip(html: string): boolean {
+  return html.length > LARGE && html.includes(`${attribute}="`);
+}
+
 /** Objects from another board or tab, `null` for everything else. Checked like any foreign input. */
 export function readClip(html: string): Clip | null {
   const encoded = new RegExp(`${attribute}="([^"]*)"`).exec(html)?.[1];
