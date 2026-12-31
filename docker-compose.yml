@@ -205,7 +205,7 @@ services:
   # Carries hints only and stores nothing.
   valkey:
     <<: *hardened
-    image: valkey/valkey:9.1.5-alpine@sha256:c2047d12bffb8c00e1aafbb2b64322250bc3ca09a3da7e0cb740d678969e94bc
+    image: valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
     # Twice of what it may store, for its connections.
     mem_limit: 512m
     memswap_limit: 512m
