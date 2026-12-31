@@ -16,7 +16,7 @@
     "@zukumi/engine": "workspace:*",
     "prosemirror-model": "catalog:",
     "prosemirror-state": "1.4.4",
-    "prosemirror-view": "1.44.4",
+    "prosemirror-view": "1.45.0",
     "typescript": "catalog:",
     "vite": "8.4.6"
   }

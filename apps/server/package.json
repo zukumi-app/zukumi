@@ -33,7 +33,7 @@
     "@types/pg": "8.23.1",
     "@types/ws": "8.18.2",
     "@zukumi/model": "workspace:*",
-    "rolldown": "1.5.1",
+    "rolldown": "1.6.0",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

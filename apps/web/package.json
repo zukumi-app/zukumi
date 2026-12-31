@@ -24,7 +24,7 @@
     "prosemirror-model": "catalog:",
     "prosemirror-schema-list": "1.6.1",
     "prosemirror-state": "1.4.4",
-    "prosemirror-view": "1.44.4",
+    "prosemirror-view": "1.45.0",
     "tailwindcss": "4.3.5",
     "vue": "3.5.48",
     "yjs": "catalog:",
