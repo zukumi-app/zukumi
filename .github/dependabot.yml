@@ -19,9 +19,11 @@ updates:
           - '@types/*'
           - knip
         update-types: [minor, patch]
-      # Whatever the group above has not taken.
-      minor-and-patch:
-        update-types: [minor, patch]
+      # Takes what the group above has left. Both merge themselves once the checks are green.
+      patch:
+        update-types: [patch]
+      minor:
+        update-types: [minor]
 
   - package-ecosystem: docker
     directory: /
@@ -38,6 +40,10 @@ updates:
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
     commit-message: { prefix: build }
+    ignore:
+      # Its odd minor versions are maintained for about a year only, so a person chooses the next one.
+      - dependency-name: haproxy
+        update-types: ['version-update:semver-minor', 'version-update:semver-major']
     groups:
       services:
         patterns: ['*']

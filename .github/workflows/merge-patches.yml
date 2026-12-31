@@ -1,0 +1,27 @@
+name: Merge patches
+
+# GitHub merges only once every required check is green. Everything outside of these groups is for people,
+# also images, because the checks do not start them.
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge:
+    if: github.repository == 'zukumi-app/zukumi' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The name ends with a hash, so a single package whose name begins like a group does not match.
+      - run: |
+          if [[ "$BRANCH" =~ ^dependabot/npm_and_yarn/(patch|check-tools)-[0-9a-f]{10}$ ]]; then
+            gh pr merge --auto --squash "$PULL_REQUEST"
+          else
+            echo 'Left for people'
+          fi
+        env:
+          BRANCH: ${{ github.head_ref }}
+          PULL_REQUEST: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ github.token }}
