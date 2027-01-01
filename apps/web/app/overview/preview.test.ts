@@ -1,3 +1,4 @@
+import { tokens } from '@zukumi/design';
 import { encodeStroke, type BoardObject, type PropsByKind, type AnyObjectOf } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
@@ -139,3 +140,20 @@ it.each(['card', 'mindmap_node'] as const)(
     expect(item?.rect.height).toBeGreaterThan(0);
   },
 );
+
+it.each([
+  ['1a2b3c', tokens.colors.dark.ink],
+  ['fff6c0', 'note-meta'],
+])('OBJ-01, BRD-01 AK2: on mixed paper of %s should show the words readably', (digits, ink) => {
+  const color = `#${digits}` as const;
+
+  const items = previewItems([
+    boardObject('note', { color }, { text: 'Start' }),
+    textObject('shape', { fill: color }, 'Start'),
+  ]);
+
+  expect(items.map((item) => [item.fill, item.ink])).toEqual([
+    [`note-${color}`, ink],
+    [`note-${color}`, ink],
+  ]);
+});

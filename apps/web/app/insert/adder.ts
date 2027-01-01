@@ -4,6 +4,7 @@ import type { ContentKind } from '../kinds/new-content';
 import type { NewContent } from '../kinds/plain-content';
 import { untilLoaded, type AskAgain } from '../loading/retry';
 import type { WaitingField } from '../loading/waiting-field';
+import { isPluginOn } from '../session/plugins';
 import type { Templates } from '../toolbar/templates';
 import { loadInsertionTools, loadTextFormat, type InsertionTools } from './insertion-parts';
 import type { ListBoard } from './list-insertion';
@@ -14,7 +15,16 @@ export interface InsertingBoard extends ListBoard {
 }
 
 export type ChosenTool =
-  'connector' | 'frame' | 'laser' | 'note' | 'room' | 'shape' | 'stroke' | 'text';
+  | 'comment'
+  | 'connector'
+  | 'frame'
+  | 'hand'
+  | 'laser'
+  | 'note'
+  | 'room'
+  | 'shape'
+  | 'stroke'
+  | 'text';
 
 export interface InsertingSurroundings {
   board: () => InsertingBoard | null;
@@ -27,7 +37,7 @@ export interface InsertingSurroundings {
   chooseTemplate: () => void;
   write: (object: BoardObject, field: string) => void;
   /** Keeps what the person types until the new object can take it. */
-  keepTyped: (object: Id) => WaitingField;
+  keepTyped: (object: Id) => Pick<WaitingField, 'arrived'>;
   /** Tells the canvas what covers it right now. */
   measureRoom: () => void;
   /** A pad looks like an empty note, so somebody has to say what it is for. */
@@ -40,7 +50,7 @@ export interface Adding {
   readonly object?: Id;
   /** Free space without one. */
   readonly middle?: Point;
-  readonly typed?: WaitingField;
+  readonly typed?: Pick<WaitingField, 'arrived'>;
 }
 
 /** Puts new objects onto the board. What is on its way counts as not saved from the start. */
@@ -70,7 +80,7 @@ export class Adder {
     const typed = kind === 'pad' ? null : keepTyped(object);
     const titles = columnTitles();
     const content = this.loadTools().then(({ newContent }) =>
-      newContent(kind, templates(), titles, () => crypto.randomUUID()),
+      newContent(kind, templates(), titles, { newId: () => crypto.randomUUID(), isOn: isPluginOn }),
     );
     await this.add(content, { object, ...(typed !== null && { typed }) });
   }

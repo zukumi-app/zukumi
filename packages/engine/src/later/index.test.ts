@@ -1,4 +1,4 @@
-import type { BoardObject } from '@zukumi/model';
+import type { BoardObject, ObjectOf } from '@zukumi/model';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Scene } from '../scene/scene.ts';
 import { TestDocument, testMeasure, testObject } from '../test-support.ts';
@@ -116,7 +116,36 @@ it('Q-08, OBJ-14 AK12: with a shape somebody takes care of should name them once
 
   for (const entry of scene.layers) scene.layOut(entry);
   expect(before).toEqual([['text']]);
-  expect(scene.layers.map(({ texts }) => [...texts.keys()])).toEqual([['text', 'assignee']]);
+  expect(scene.layers.map(({ texts }) => [...texts.keys()])).toEqual([['text', 'assignee/0']]);
+});
+
+const straight = (look: Partial<ObjectOf<'connector'>['props']>): BoardObject =>
+  testObject('connector', 'connector', {
+    route: 'straight',
+    start: { object: null, anchor: null, x: 0, y: 0 },
+    end: { object: null, anchor: null, x: 400, y: 200 },
+    ...look,
+  });
+
+it.each([
+  ['a double line', testObject('shape', 'shape', { strokeStyle: 'double' })],
+  ['a line with teeth', testObject('shape', 'shape', { strokeStyle: 'zigzag' })],
+  ['a double side', testObject('frame', 'frame', { edgeTop: 'double' })],
+  ['a double connector', straight({ strokeStyle: 'double' })],
+  ['a connector with teeth', straight({ strokeStyle: 'zigzag' })],
+  ['a double connector that jumps', straight({ strokeStyle: 'double', jumpsLines: true })],
+  ['a connector with teeth that jumps', straight({ strokeStyle: 'zigzag', jumpsLines: true })],
+  ['a double connector in a curve', straight({ strokeStyle: 'double', route: 'curved' })],
+])('Q-08, OBJ-03 AK1: with %s should draw it once it can', async (_case, object) => {
+  const scene = new engine.Fresh(() => undefined);
+  scene.load(new TestDocument(object));
+  const drawn = () => JSON.stringify(scene.layers.map((entry) => scene.groupOf(entry)));
+  const before = drawn();
+
+  await engine.loadLaterParts();
+  scene.refresh(scene.takeMissing());
+
+  expect(drawn().length).toBeGreaterThan(before.length);
 });
 
 it('Q-08: with several such objects should ask for the code once', () => {
@@ -142,4 +171,70 @@ it('Q-08: with an export should know every kind from the beginning', async () =>
 
   const { areLaterPartsHere } = await import('./index.ts');
   expect(areLaterPartsHere()).toBe(true);
+});
+
+it('Q-08, OBJ-04 AK3: with a connector around a note should run straight until the way can be searched', async () => {
+  const onMissing = vi.fn<(...given: unknown[]) => void>();
+  const scene = new engine.Fresh(() => undefined, onMissing);
+  const free = { object: null, anchor: null, y: 50 };
+  const connector = testObject('connector', 'connector', {
+    ...{ route: 'elbow', start: { ...free, x: -300 }, end: { ...free, x: 600 } },
+  });
+  scene.load(new TestDocument(note, connector));
+  scene.route(Infinity);
+  const before = scene.get('connector')?.way;
+
+  await engine.loadLaterParts();
+  scene.refresh(scene.takeMissing());
+  scene.route(Infinity);
+
+  expect(onMissing).toHaveBeenCalledTimes(1);
+  expect(before).toEqual([
+    ['M', -300, 50],
+    ['L', 600, 50],
+  ]);
+  expect(scene.get('connector')?.way.length).toBeGreaterThan(2);
+});
+
+it('Q-08, OBJ-04 AK3: with straight connectors across each other should make the bow once it can', async () => {
+  const onMissing = vi.fn<(...given: unknown[]) => void>();
+  const scene = new engine.Fresh(() => undefined, onMissing);
+  const free = { object: null, anchor: null };
+  const [lower, upper] = [
+    testObject('lower', 'connector', {
+      ...{ route: 'straight', order: 'V1' },
+      ...{ start: { ...free, x: 0, y: -200 }, end: { ...free, x: 0, y: 200 } },
+    }),
+    testObject('upper', 'connector', {
+      ...{ route: 'straight', order: 'V2' },
+      ...{ start: { ...free, x: -200, y: 0 }, end: { ...free, x: 200, y: 0 } },
+    }),
+  ];
+  scene.load(new TestDocument(lower, upper));
+  const drawn = () => JSON.stringify(scene.layers.map((entry) => scene.groupOf(entry)));
+  const before = drawn();
+
+  await engine.loadLaterParts();
+  scene.refresh(scene.takeMissing());
+
+  expect(onMissing).toHaveBeenCalledTimes(1);
+  expect(before).not.toContain('"C"');
+  expect(drawn()).toContain('"C"');
+});
+
+it('Q-08, OBJ-04 AK3: with a way that cannot be searched yet should offer nothing to bend it by', async () => {
+  const scene = new engine.Fresh(() => undefined);
+  const free = { object: null, anchor: null };
+  const connector = testObject('connector', 'connector', {
+    ...{ route: 'elbow', bend: 40 },
+    ...{ start: { ...free, x: 0, y: 0 }, end: { ...free, x: 600, y: 300 } },
+  });
+  scene.load(new TestDocument(connector));
+  const before = scene.lineGripsOf(connector);
+
+  await engine.loadLaterParts();
+  scene.refresh(scene.takeMissing());
+
+  expect(before).toBeNull();
+  expect(scene.lineGripsOf(connector)).not.toBeNull();
 });

@@ -32,7 +32,7 @@ test('VWC-02: with a change by somebody else should keep what was entered', asyn
 
   await quietPage.getByRole('button', { name: 'Save changes' }).click();
 
-  await expect(quietPage.getByRole('alert')).toContainText('Your entries are still here');
+  await expect(quietPage.getByRole('alert')).toContainText('Your entries are not saved yet');
   await expect(name).toHaveValue('Hof');
 });
 
@@ -49,7 +49,7 @@ test('VWC-02 AK1: with domains that leave accounts outside should tell the numbe
   await quietPage.getByLabel('Allowed domains').fill('example.org');
   await quietPage.getByRole('button', { name: 'Save changes' }).click();
   await expect(quietPage.getByRole('alert')).toContainText(
-    '2 people with an account have an e-mail address with another domain',
+    '2 people with an account have another e-mail domain',
   );
   expect(isSaved()).toBe(false);
 

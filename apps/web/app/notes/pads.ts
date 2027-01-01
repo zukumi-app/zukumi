@@ -1,11 +1,5 @@
 import type { Badge } from '@zukumi/engine';
-import {
-  countTaken,
-  takingRefusal,
-  type DocumentView,
-  type Id,
-  type ObjectOf,
-} from '@zukumi/model';
+import { mayTakeFrom, type DocumentView, type Id, type ObjectOf } from '@zukumi/model';
 
 export type Pad = ObjectOf<'pad'>;
 
@@ -21,14 +15,9 @@ function padsOn(view: DocumentView): Pad[] {
  * them would show who has written it.
  */
 export function closedPads(view: DocumentView, own: Id, isIncognito: boolean): ReadonlySet<Id> {
-  const objects = [...view.ids()].flatMap((id) => view.get(id) ?? []);
   return new Set(
     padsOn(view)
-      .filter(
-        (pad) =>
-          (isIncognito && pad.props.assignee !== null) ||
-          takingRefusal(pad, own, () => countTaken(objects, pad.id, own)) !== null,
-      )
+      .filter((pad) => (isIncognito && pad.props.assignee !== null) || !mayTakeFrom(pad, own))
       .map(({ id }) => id),
   );
 }

@@ -8,6 +8,6 @@ export function similarTo(objects: readonly BoardObject[], all: Iterable<BoardOb
 
 /** The colour people would name: paper or fill, otherwise that of the text or line. */
 function lookOf(object: BoardObject): string {
-  const { fill, ink, stroke } = styleOf(object);
-  return `${object.kind}/${fill ?? ink ?? stroke ?? ''}`;
+  const { fill, ink, stroke, marker } = styleOf(object);
+  return `${object.kind}/${fill ?? ink ?? stroke ?? marker ?? ''}`;
 }

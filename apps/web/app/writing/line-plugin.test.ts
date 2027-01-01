@@ -13,6 +13,7 @@ const line = (start: number, next: number, inset: number): TextLine => {
   const look = { start, end: next, face: 'regular', color: null, href: null } as const;
   return {
     ...{ paragraph: 0, start, end: next, next, hyphen: false, direction: 'ltr', inset, width: 0 },
+    ...{ top: 0, height: 26, fontSize: 20 },
     pictures: [],
     parts: [
       {

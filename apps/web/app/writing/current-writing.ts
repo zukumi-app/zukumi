@@ -18,7 +18,7 @@ import type { WritingDocument } from './writing-document';
 
 /** The open field with everything that belongs to it until it is closed. */
 export interface CurrentWriting {
-  readonly start: WritingStart;
+  start: WritingStart;
   readonly document: WritingDocument;
   readonly writing: WritingSession;
   readonly field: TextField;

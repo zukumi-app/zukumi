@@ -10,7 +10,7 @@ import type { StoredHiddenNote } from './hidden-storage';
 export type LateStep =
   /** Everything the person wrote is in view, or there is nothing to show. */
   | { readonly type: 'nothing' }
-  /** Nobody has touched the revealed version, so the latest one takes its place. */
+  /** The revealed version is from here and nobody has touched it, so the latest one takes its place. */
   | { readonly type: 'replace'; readonly note: ObjectOf<'note'> }
   | { readonly type: 'delete' }
   | { readonly type: 'keep'; readonly cause: KeptText['cause'] }
@@ -23,9 +23,8 @@ export function lateStep(note: StoredHiddenNote, board: DocumentView): LateStep 
   // A change of a note right after somebody has come back would show who has written it.
   if (note.names !== 'shown') return { type: 'ask' };
   const revealed = board.get(note.draft.id);
-  const isEmpty = isEmptyDraft(note.draft);
-  if (revealed?.kind === 'note') return stepFor(revealed, isEmpty);
-  if (isEmpty) return { type: 'nothing' };
+  if (revealed?.kind === 'note') return stepFor(revealed, note);
+  if (isEmptyDraft(note.draft)) return { type: 'nothing' };
   return note.wasSaved ? { type: 'keep', cause: 'deleted' } : { type: 'ask' };
 }
 
@@ -38,11 +37,29 @@ function isSettled(note: StoredHiddenNote, board: DocumentView): boolean {
   return !wasSaved && board.get(draft.id) === undefined;
 }
 
-function stepFor(revealed: ObjectOf<'note'>, isEmpty: boolean): LateStep {
-  if (Object.hasOwn(revealed.changedSeqs, 'text:text')) {
-    return isEmpty ? { type: 'nothing' } : { type: 'keep', cause: 'changed' };
+function stepFor(revealed: ObjectOf<'note'>, note: StoredHiddenNote): LateStep {
+  const isEmpty = isEmptyDraft(note.draft);
+  const isElsewhere = isFromElsewhere(revealed, note);
+  if (isElsewhere || Object.hasOwn(revealed.changedSeqs, 'text:text')) {
+    const isNothingNew = isEmpty || (isElsewhere && !hasNewText(note));
+    return isNothingNew ? { type: 'nothing' } : { type: 'keep', cause: 'changed' };
   }
   return isEmpty ? { type: 'delete' } : { type: 'replace', note: revealed };
+}
+
+/** Whether the person has written the revealed text in another place, after everything sent from here. */
+function isFromElsewhere({ texts }: ObjectOf<'note'>, { sent }: StoredHiddenNote): boolean {
+  const content = texts['text']?.content;
+  if (sent === undefined || content === undefined) return false;
+  const shown = runsOf(content);
+  return !sent.some((text) => text.content !== null && runsOf(text.content) === shown);
+}
+
+/** Whether more has changed than the place or the look since the last confirmed version. */
+function hasNewText({ draft: { content }, wasSaved, sent = [] }: StoredHiddenNote): boolean {
+  const confirmed = wasSaved ? sent[0]?.content : null;
+  if (content === null || confirmed === null || confirmed === undefined) return true;
+  return runsOf(content) !== runsOf(confirmed);
 }
 
 /**

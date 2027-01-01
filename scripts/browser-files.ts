@@ -69,6 +69,12 @@ export const browserFiles: readonly BrowserFile[] = [
   },
   {
     suite: 'app',
+    path: 'apps/web/app/look/still.ts',
+    needs: 'the focus',
+    specs: ['lines.spec.ts', 'votes.spec.ts', 'workshop-timer.spec.ts'],
+  },
+  {
+    suite: 'app',
     path: 'apps/web/app/look/roving-focus.ts',
     needs: 'the focus and which buttons are shown',
     specs: ['speaking.spec.ts', 'narrow.spec.ts'],

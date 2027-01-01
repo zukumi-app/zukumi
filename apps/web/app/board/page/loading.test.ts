@@ -1,3 +1,4 @@
+import { fetchLaterParts } from '@zukumi/engine/ahead';
 import type { BoardDetails } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { nextTick, shallowRef } from 'vue';
@@ -5,16 +6,18 @@ import { ApiError } from '~/api/request';
 import { loadDocument } from '~/api/board-content';
 import { changeBoard, changeFavorite, findBoard } from '~/api/routes';
 import { showNotice } from '~/notice/notices';
+import { refreshSession } from '~/session/session';
 import { boardDetailsOf, signedIn, somebody } from '~/session/test-support';
 import { usePageFavorite, usePageLoading, usePageSaving } from './loading';
 
 vi.mock(import('~/session/session'), async () => {
   const { signedIn: currentMe } = await import('~/session/test-support');
-  return { currentMe };
+  return { currentMe, refreshSession: vi.fn(() => Promise.resolve()) };
 });
 vi.mock('~/api/routes');
 vi.mock(import('~/api/board-content'));
 vi.mock('~/notice/notices');
+vi.mock(import('@zukumi/engine/ahead'));
 
 const board = shallowRef<BoardDetails | null>(null);
 let leave: () => void;
@@ -131,6 +134,19 @@ const openLoading = () =>
   });
 const content = { epoch: 'epoch', seq: 0, objects: [] };
 
+it('Q-08: with the board still being looked up should already ask for the parts its connectors need', async () => {
+  const found = Promise.withResolvers<BoardDetails>();
+  vi.mocked(findBoard).mockReturnValue(found.promise);
+  vi.mocked(loadDocument).mockResolvedValue(content);
+
+  const loading = openLoading().load();
+  const before = vi.mocked(fetchLaterParts).mock.calls.length;
+  found.resolve(boardDetailsOf());
+  await loading;
+
+  expect(before).toBe(1);
+});
+
 it('BRD-05: with the board still being looked up should already load what is on it, and only once', async () => {
   const found = Promise.withResolvers<BoardDetails>();
   vi.mocked(findBoard).mockReturnValue(found.promise);
@@ -145,6 +161,28 @@ it('BRD-05: with the board still being looked up should already load what is on 
   expect(before).toBe(1);
   expect(await take()).toBe(content);
   expect(loadDocument).toHaveBeenCalledOnce();
+});
+
+it('with a board opened in a tab that is open for long should learn what the organization allows now', async () => {
+  const session = Promise.withResolvers<undefined>();
+  vi.mocked(refreshSession).mockReturnValue(session.promise);
+  vi.mocked(findBoard).mockResolvedValue(boardDetailsOf({ name: 'Plans' }));
+  vi.mocked(loadDocument).mockResolvedValue(content);
+
+  await openLoading().load();
+
+  expect(refreshSession).toHaveBeenCalledOnce();
+  expect(board.value?.name).toBe('Plans');
+});
+
+it('with something changed by others should also learn what the organization allows now', async () => {
+  vi.mocked(findBoard).mockResolvedValue(boardDetailsOf({ name: 'Plans' }));
+  const { refresh: lookUp } = openLoading();
+
+  await lookUp();
+
+  expect(board.value?.name).toBe('Plans');
+  expect(refreshSession).toHaveBeenCalledOnce();
 });
 
 it('with the board needed again later should load the present contents', async () => {

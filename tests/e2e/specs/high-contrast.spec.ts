@@ -4,6 +4,7 @@ import { test } from '../fixtures.ts';
 import { accessList, board, persons, team } from '../mock-api.ts';
 import { createBoard, test as realTest } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { chooseColor, openColors } from '../support/colors.ts';
 
 test.use({ asksForCard: true });
 
@@ -108,7 +109,9 @@ if (needsServer) {
       const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Contrast'));
       await writeNotes(page, 'One');
       const bar = page.getByRole('toolbar', { name: 'Selected objects' });
-      const mint = bar.getByRole('button', { name: 'Mint', exact: true });
+      const mint = (await openColors(bar))
+        .getByRole('button', { name: 'Mint', exact: true })
+        .locator('.paper');
       const paper = page.getByRole('toolbar', { name: 'Tools' }).locator('.paper');
       const before = [
         await styleOf(mint, 'background-color'),
@@ -121,6 +124,7 @@ if (needsServer) {
         await styleOf(mint, 'background-color'),
         await styleOf(paper, 'background-color'),
       ]).toEqual(before);
+      await page.keyboard.press('Escape');
       await expect(bar).toHaveCSS('border-top-style', 'solid');
       const view = page.getByRole('toolbar', { name: 'View' });
       await expect(view).toHaveCSS('border-top-style', 'solid');
@@ -137,9 +141,11 @@ if (needsServer) {
       await writeNotes(page, 'One');
       const bar = page.getByRole('toolbar', { name: 'Selected objects' });
 
-      await bar.getByRole('button', { name: 'Mint', exact: true }).click();
+      await chooseColor(bar, 'Mint');
 
-      const swatches = bar.getByRole('group', { name: 'Colour' }).getByRole('button');
+      const swatches = (await openColors(bar))
+        .getByRole('group', { name: 'Colour' })
+        .getByRole('button');
       await expect(swatches.and(page.locator('[aria-pressed=true]'))).toHaveAccessibleName('Mint');
       await expect(swatches.locator('svg')).toHaveCount(1);
       for (const swatch of await swatches.all()) await expect(swatch).toHaveAccessibleName(/\w/);

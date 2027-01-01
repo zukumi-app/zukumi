@@ -8,6 +8,12 @@ const day = 24 * 60 * minute;
  */
 const textSteps = 60 * 1_000;
 
+/**
+ * Names of properties, texts and changes a transaction may go through again. Pasting into 200 cells of
+ * the largest table needs about two million.
+ */
+const repeatedNames = 3_000_000;
+
 /** Limits both sides know. The security documentation explains them. */
 export const limits = {
   objectsPerBoard: 20_000,
@@ -18,6 +24,9 @@ export const limits = {
   textStateBytes: 256 * kibibyte,
   textUpdatesPerTransaction: 200,
   textSteps,
+  repeatedNames,
+  /** Objects an entry may contain as a whole more than once, for example deleted and restored ones. */
+  repeatedBytes: 16 * kibibyte * kibibyte,
   /** Where the browser stops accepting input. */
   textCharactersWhileWriting: 10_000,
   /** What the server accepts at most, with room for merged changes. */
@@ -32,7 +41,8 @@ export const limits = {
   guestsPerBoard: 100,
   alternativeCharacters: 1_000,
   labelCharacters: 40,
-  /** Most notes each person can be allowed to take from a pad. */
+  assigneesPerObject: 10,
+  /** Greatest number a pad can have stored as its limit. */
   notesPerPad: 50,
   linkTitleCharacters: 200,
   /** Entries of a collection including removed ones, which are needed to bring them back. */

@@ -47,6 +47,8 @@ function contextOf({ objects, selection, context }: TestBoard): ToolContext {
     checkAt: () => null,
     captionAt: () => null,
     assigneeAt: () => null,
+    isGivable: () => false,
+    takerAt: () => null,
     connectionPointAt: () => null,
     objectsIn: (area) =>
       entries.filter(([, rect]) => intersects(rect, area)).map(([object]) => object),
@@ -96,9 +98,14 @@ export class TestPointer {
     return this.#take(this.runner.abort(contextOf(this.#board)));
   }
 
+  /** The browser takes a pointer away. */
+  lose(pointer: number): this {
+    return this.#take(this.runner.lose(pointer, contextOf(this.#board)));
+  }
+
   /** Takes over a gesture that has begun elsewhere. What it does at once is not recorded. */
   adopt(gesture: Gesture): void {
-    this.runner.adopt(gesture, contextOf(this.#board));
+    this.runner.adopt(gesture, contextOf(this.#board), 1);
   }
 
   /** The names of the effects so far. */

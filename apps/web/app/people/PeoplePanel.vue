@@ -53,7 +53,8 @@ const emit = defineEmits<{
   follow: [person: PersonRef];
   drag: [person: Id, event: PointerEvent];
   place: [person: Id, frame: Id | null];
-  assign: [person: Id | null, object: Id];
+  assign: [person: Id, object: Id];
+  release: [person: Id, object: Id];
   hold: [person: Id];
   plan: [];
   turns: [];
@@ -111,7 +112,7 @@ const dragOut = new DragOut<Id>((person, event) => {
 });
 
 function actionsFor({ id }: PersonRef): DropdownMenuItem[][] {
-  const isAssigned = target?.assignee === id;
+  const isAssigned = target?.assignees.includes(id) === true;
   return [
     [
       {
@@ -143,7 +144,8 @@ function actionsFor({ id }: PersonRef): DropdownMenuItem[][] {
           {
             label: text(isAssigned ? 'figures.release' : 'figures.assign', { object: target.name }),
             onSelect: () => {
-              emit('assign', isAssigned ? null : id, target.id);
+              if (isAssigned) emit('release', id, target.id);
+              else emit('assign', id, target.id);
             },
           },
         ],
@@ -208,8 +210,10 @@ function actionsFor({ id }: PersonRef): DropdownMenuItem[][] {
               >
                 <PersonFigure
                   :id="person.id"
+                  :name="person.name"
                   :color="person.color"
                   :picture="person.picture"
+                  :is-away="group.name !== 'here'"
                   class="h-9"
                 />
               </span>

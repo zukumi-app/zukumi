@@ -9,8 +9,8 @@ import {
   type Id,
   type Seq,
 } from '@zukumi/model';
-import { expect, it } from 'vitest';
-import { marksOf } from './marks.ts';
+import { expect, it, vi } from 'vitest';
+import { isAnonymous, marksOf } from './marks.ts';
 
 const [mira, jonas] = [randomUUID(), randomUUID()];
 const actors = new Map<Seq, Id>([
@@ -46,10 +46,16 @@ const created = (added: BoardObject, createdSeq: Seq = 1): EntryOperation => ({
 function markOf(
   about: BoardObject,
   entries: readonly Entry[],
-  { isIncognito = false, isNew = false, by = actors, fromTemplate = new Set<Id>() } = {},
+  {
+    isIncognito = false,
+    isNew = false,
+    by = actors,
+    unnamed = new Set<Seq>(),
+    fromTemplate = new Set<Id>(),
+  } = {},
 ) {
   const objects = new Map(isNew ? [] : [[about.id, about] as const]);
-  return marksOf(entries, { objects }, by, { isIncognito, fromTemplate }).get(about.id);
+  return marksOf(entries, { objects }, by, { isIncognito, unnamed, fromTemplate }).get(about.id);
 }
 
 it('OBJ-15 AK1: with an object created and changed by somebody else should name both', () => {
@@ -109,6 +115,28 @@ it('OBJ-15 AK3: with a card created during Incognito should seal it, because its
   expect(mark).toEqual({ created: null, changed: null, isForgotten: false, isSealed: true });
 });
 
+it('OBJ-15 AK3: with a card that comes late from Incognito should seal it, also against later changes', () => {
+  const card = object('card');
+
+  const mark = markOf(card, [entry(1, created(card)), entry(2, moved(card))], {
+    isNew: true,
+    unnamed: new Set([1]),
+  });
+
+  expect(mark).toEqual({ created: null, changed: null, isForgotten: false, isSealed: true });
+});
+
+it('OBJ-15 AK3: with a late change from Incognito should name nobody, but whoever changes it next', () => {
+  const card = object('card');
+  const unnamed = new Set([1]);
+
+  const late = markOf(card, [entry(1, moved(card))], { unnamed });
+  const next = markOf(card, [entry(1, moved(card)), entry(2, moved(card))], { unnamed });
+
+  expect(late).toMatchObject({ created: null, changed: null, isForgotten: true, isSealed: false });
+  expect(next).toMatchObject({ changed: jonas, isForgotten: false });
+});
+
 it.each([
   ['a note without an author', note(null)],
   ['a card that was such a note', object('card', {}, { author: null })],
@@ -140,4 +168,29 @@ it('OBJ-15 AK1: with a note from a template, which nobody here has written, shou
   const mark = markOf(taken, [entry(1, moved(taken))], { fromTemplate: new Set([taken.id]) });
 
   expect(mark).toMatchObject({ changed: mira, isSealed: false });
+});
+
+it.each([
+  ['a note without an author', note(null), true],
+  ['a note with an author', note(), false],
+  ['a note from a file', object('note', { author: null, imported: true }), false],
+  ['a card that was a note without an author', object('card', {}, { author: null }), true],
+  [
+    'a card that was a note from a file',
+    object('card', {}, { author: null, imported: true }),
+    false,
+  ],
+  ['a card that was no note', object('card'), false],
+])('WRK-04 AK14: with %s should tell whether nobody may be named', (_, about, expected) => {
+  expect(isAnonymous(about)).toBe(expected);
+});
+
+it('with a note among many should not walk through all of its properties', () => {
+  const known = note(null);
+  if (known.kind !== 'note') throw new Error('Only a note has an author');
+  const walk = vi.fn((props: object) => Reflect.ownKeys(props));
+
+  isAnonymous({ ...known, props: new Proxy<typeof known.props>(known.props, { ownKeys: walk }) });
+
+  expect(walk).not.toHaveBeenCalled();
 });

@@ -17,7 +17,11 @@ const text = useText();
 </script>
 
 <template>
-  <BarPopover :side="side" :label="text('shape.change')">
+  <BarPopover
+    :side="side"
+    :label="text('shape.change')"
+    :description="text(chosen === undefined ? 'connector.mixed' : `variant.${chosen}`)"
+  >
     <template #button><ShapeOutline :variant="chosen ?? 'rectangle'" /></template>
     <template #default="{ close }">
       <ShapePicker

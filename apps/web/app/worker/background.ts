@@ -1,6 +1,8 @@
 import { Turns } from '@zukumi/engine/turns';
 import {
   batchesOf,
+  isBatch,
+  isShare,
   type Answer,
   type Given,
   type Handlers,
@@ -23,6 +25,8 @@ interface Places<All extends Jobs<All>> {
   readonly start: (() => PageWorker<All>) | null;
   /** The same work on the page, loaded only if no worker can do it. */
   readonly here: () => Promise<Handlers<All>>;
+  /** False for work that has no list to give. */
+  readonly givesItems?: boolean;
 }
 
 export interface RunOptions {
@@ -43,7 +47,8 @@ export type Run<All extends Jobs<All>> = <Name extends keyof All>(
  * Does long work away from the page. Every job has a worker of its own, so that one can be stopped in
  * the middle and its memory is free afterwards.
  */
-export function inBackground<All extends Jobs<All>>({ start, here }: Places<All>): Run<All> {
+export function inBackground<All extends Jobs<All>>(places: Places<All>): Run<All> {
+  const { start, here, givesItems = true } = places;
   return async (name, taken, options = {}) => {
     const { signal, onProgress = () => undefined } = options;
     signal?.throwIfAborted();
@@ -56,7 +61,7 @@ export function inBackground<All extends Jobs<All>>({ start, here }: Places<All>
     }
     try {
       signal?.throwIfAborted();
-      return await handedOver(worker, name, taken, { ...options, onProgress });
+      return await handedOver(worker, name, taken, { ...options, onProgress, givesItems });
     } finally {
       worker.terminate();
     }
@@ -95,13 +100,18 @@ function started<All extends Jobs<All>>(
   });
 }
 
+interface Terms extends RunOptions {
+  readonly givesItems: boolean;
+}
+
 async function handedOver<All extends Jobs<All>, Name extends keyof All>(
   worker: PageWorker<All, Name>,
   name: Name,
   { content, items }: Taken<All[Name]>,
-  { signal, onProgress, transfer = [] }: RunOptions,
+  terms: Terms,
 ): Promise<Given<All[Name]>> {
-  const answer = answerOf(worker, signal, onProgress);
+  const { signal, transfer = [] } = terms;
+  const answer = answerOf(worker, terms);
   // Whoever waits hears of a failure below, also while parts are still going over.
   answer.catch(() => undefined);
   const turns = new Turns();
@@ -116,23 +126,29 @@ async function handedOver<All extends Jobs<All>, Name extends keyof All>(
 
 function answerOf<All extends Jobs<All>, Name extends keyof All>(
   worker: PageWorker<All, Name>,
-  signal: AbortSignal | undefined,
-  onProgress: RunOptions['onProgress'],
+  { signal, onProgress, givesItems }: Terms,
 ): Promise<Given<All[Name]>> {
   const items: All[Name]['givesItem'][] = [];
   return new Promise((resolve, reject) => {
+    const refuse = (): void => {
+      reject(new Error('The answer of a worker cannot be read'));
+    };
     signal?.addEventListener('abort', () => {
       reject(notNeeded());
     });
     worker.onerror = ({ message }) => {
       reject(new Error(message));
     };
-    worker.onmessageerror = () => {
-      reject(new Error('The answer of a worker cannot be read'));
-    };
+    worker.onmessageerror = refuse;
     worker.onmessage = ({ data }) => {
-      if (data.type === 'progress') onProgress?.(data.share);
-      if (data.type === 'items') items.push(...data.items);
+      if (data.type === 'progress') {
+        if (isShare(data.share)) onProgress?.(data.share);
+        else refuse();
+      }
+      if (data.type === 'items') {
+        if (givesItems && isBatch(data.items)) items.push(...data.items);
+        else refuse();
+      }
       if (data.type === 'failed') reject(data.error);
       if (data.type === 'content') resolve({ content: data.content, items });
     };

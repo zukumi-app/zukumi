@@ -25,6 +25,7 @@ it.each([
   ['create a table', 'create table own (id integer)'],
   ['change saved entries', "update board_entry set operations = '[]'"],
   ['remove saved entries', 'delete from board_entry'],
+  ['empty the history of all boards', 'truncate board_entry'],
   ['give somebody another name', "update account set display_name = 'x'"],
   ['take over an identity', "update account set subject = 'x'"],
   ['create an account at will', 'insert into account default values'],
@@ -38,6 +39,30 @@ it.each([
   const attempt = sql.raw(statement).execute(application);
 
   await expect(attempt).rejects.toMatchObject({ code: permissionDenied });
+});
+
+it('with the history of the boards should only let it read and add', async () => {
+  const { rows } = await sql<{ right: string }>`
+    select "right" from unnest(array[
+      'select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger', 'maintain'
+    ]) as "right"
+    where has_table_privilege(${applicationRole}, 'board_entry', "right")
+      -- Some rights can also be granted for single columns.
+      or "right" in ('select', 'insert', 'update', 'references')
+        and has_any_column_privilege(${applicationRole}, 'board_entry', "right")
+  `.execute(owner);
+
+  expect(rows.map(({ right }) => right)).toEqual(['select', 'insert']);
+});
+
+it('with every table should not let it empty one at once', async () => {
+  const { rows } = await sql<{ name: string; isAllowed: boolean }>`
+    select relname as name, has_table_privilege(${applicationRole}, oid, 'truncate') as "isAllowed"
+    from pg_class where relkind in ('r', 'p') and relnamespace = 'public'::regnamespace
+  `.execute(owner);
+
+  expect(rows.map(({ name }) => name)).toContain('board_entry');
+  expect(rows.filter(({ isAllowed }) => isAllowed)).toEqual([]);
 });
 
 it('VWC-02 AK1: with each column of the organization should only let it change the settings', async () => {
@@ -65,6 +90,7 @@ it('VWC-02 AK1: with each column of the organization should only let it change t
     [
       'allowed_domains',
       'allows_guests',
+      'allows_hiding_pointer',
       'automatic_version_days',
       'board_megabytes',
       'board_objects',
@@ -74,6 +100,7 @@ it('VWC-02 AK1: with each column of the organization should only let it change t
       'longest_link_days',
       'name',
       'organization_megabytes',
+      'plugins',
       'trash_days',
       'version',
     ].toSorted(),

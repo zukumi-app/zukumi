@@ -41,8 +41,18 @@ let trashed: Id;
 let erased: Id;
 let late: Id;
 let link: Id;
-let seqBefore: number;
+let boardsBefore: BoardNumbers[];
 let report: RecoveryReport;
+
+/** Which history a board has and how far it has come. */
+interface BoardNumbers {
+  readonly id: Id;
+  readonly epoch: Id;
+  readonly seq: number;
+}
+
+const numbersOfBoards = (database: Database): Promise<BoardNumbers[]> =>
+  database.selectFrom('board').select(['id', 'epoch', 'seq']).orderBy('id').execute();
 
 const boardRow = (database: Database, id: Id) =>
   database.selectFrom('board').selectAll().where('id', '=', id).executeTakeFirst();
@@ -97,8 +107,8 @@ beforeAll(async () => {
   });
   link = createdLinkSchema.parse(body).link.id;
   const note = await addNote(before.database, demoBoard, secret);
-  const { seq } = (await boardRow(before.database, demoBoard)) ?? { seq: 0 };
-  seqBefore = seq;
+  await before.database.updateTable('account').set({ email_confirmed_at: new Date() }).execute();
+  boardsBefore = await numbersOfBoards(before.database);
 
   const directory = join(root, 'backups');
   const dumped = dump(before.databaseUrl);
@@ -187,17 +197,24 @@ it('SVE-04 AK4: with an object erased after the backup should erase it again', a
 });
 
 it('ZUS-06 AK1: with every board should begin a new history far ahead of the old one', async () => {
-  const [old, renewed] = [
-    await boardRow(before.database, demoBoard),
-    await boardRow(recovered, demoBoard),
-  ];
+  const kept = boardsBefore.filter(({ id }) => id !== erased);
 
-  const loaded = await loadBoard(recovered, demoBoard);
+  const boardsAfter = await numbersOfBoards(recovered);
+  const loaded = await Promise.all(boardsAfter.map(({ id }) => loadBoard(recovered, id)));
 
-  expect(renewed?.epoch).not.toBe(old?.epoch);
-  expect(renewed?.seq).toBeGreaterThanOrEqual(seqBefore + 1_000_000);
-  expect(loaded?.state.seq).toBe(renewed?.seq);
-  expect(loaded?.state.objects.size).toBeGreaterThan(0);
+  const renewed = new Map(boardsAfter.map((board) => [board.id, board]));
+  const epochs = new Set(boardsBefore.map(({ epoch }) => epoch));
+  const sizes = loaded.map((board) => board?.state.objects.size);
+  expect([...renewed.keys()]).toEqual(kept.map(({ id }) => id));
+  expect([...renewed.keys()]).toEqual(expect.arrayContaining([demoBoard, shared, trashed]));
+  expect(boardsAfter.filter(({ epoch }) => epochs.has(epoch))).toEqual([]);
+  expect(kept.filter(({ id, seq }) => (renewed.get(id)?.seq ?? 0) < seq + 1_000_000)).toEqual([]);
+  expect(loaded.map((board) => [board?.state.epoch, board?.state.seq])).toEqual(
+    boardsAfter.map(({ epoch, seq }) => [epoch, seq]),
+  );
+  // Both kinds have to be among them, because each could be treated in its own way.
+  expect(sizes).toContain(0);
+  expect(sizes.some((size) => size !== undefined && size > 0)).toBe(true);
 });
 
 it('with sessions from before should ask everybody to sign in again', async () => {
@@ -208,6 +225,16 @@ it('with sessions from before should ask everybody to sign in again', async () =
 
   expect(status).toBe(401);
   expect(report.endedSessions).toBeGreaterThan(0);
+});
+
+it('ZUG-05: with addresses confirmed before the backup should send no mail to them until the next sign-in', async () => {
+  const kept = await recovered
+    .selectFrom('account')
+    .select('id')
+    .where('email_confirmed_at', 'is not', null)
+    .execute();
+
+  expect(kept).toEqual([]);
 });
 
 it('with a board from after the backup should not have it', async () => {

@@ -13,6 +13,7 @@ const nobody: ServerState = {
   admission: null,
   isBusUp: true,
   oldestDeletionMs: 0,
+  oldestMailMs: 0,
 };
 
 /** Every server behind the name, by address. Those that have ended have no address any more. */
@@ -64,6 +65,7 @@ export function readMetrics(text: string): Omit<ServerState, 'isReady'> {
     admission: { answered, failed: checks('misconfigured') },
     isBusUp: values.get('zukumi_bus_up') !== 0,
     oldestDeletionMs: read('zukumi_oldest_deletion_seconds') * 1000,
+    oldestMailMs: read('zukumi_oldest_mail_seconds') * 1000,
   };
 }
 

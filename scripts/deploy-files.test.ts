@@ -1,5 +1,13 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { expect, it, onTestFinished } from 'vitest';
@@ -35,24 +43,40 @@ it('with a dump made by another version than the database should fail', () => {
   expect(imageOf(server, 'dump')).toBe(imageOf(local, 'postgres'));
 });
 
-it('with a dump should leave out sessions and the secrets that belong to them', () => {
+it('with a dump should leave out sessions, the secrets that belong to them and mail', () => {
   const excluded = [...serviceIn(server, 'dump').matchAll(/--exclude-table-data=(\w+)/g)];
 
   expect(excluded.map(([, table]) => table)).toEqual([
     'session',
     'provider_grant',
     'sign_in_attempt',
+    'outgoing_mail',
+    'sent_mail',
   ]);
 });
 
-it('with a request from before its start should still answer it', () => {
+it('with a server from before there was mail should ask for no file it does not have', () => {
+  const known = new Set([
+    'alarm-url',
+    'backup-public-key.pem',
+    'heartbeat-url',
+    'oidc-client-secret',
+  ]);
+
+  const asked = [...server.matchAll(/file: \.\/deploy\/secrets\/([\w.-]+)/g)];
+
+  expect(new Set(asked.map(([, name]) => name))).toEqual(known);
+});
+
+/** Runs what the container with the dumps does, but only once. */
+function dumpOnce(...files: readonly string[]) {
   const place = mkdtempSync(join(tmpdir(), 'zukumi-dump-'));
   onTestFinished(() => {
     rmSync(place, { recursive: true });
   });
   writeFileSync(join(place, 'pg_dump'), '#!/bin/sh\necho boards >database.part\n');
   chmodSync(join(place, 'pg_dump'), 0o755);
-  writeFileSync(join(place, 'dump.request'), '');
+  for (const name of files) writeFileSync(join(place, name), '');
   const [, block = ''] = serviceIn(server, 'dump').split('- |\n');
   const [loop = ''] = block.split(/^ {4}\w/m);
   const once = loop
@@ -63,6 +87,23 @@ it('with a request from before its start should still answer it', () => {
   const { status } = spawnSync('/bin/sh', ['-uc', once], {
     env: { PATH: `${place}${delimiter}${process.env['PATH'] ?? ''}` },
   });
+  return { status, place };
+}
+
+it('with something left from a recovery should delete it, because it is not encrypted', () => {
+  const { place } = dumpOnce('database', 'database.part', 'settings-key', 'settings-key.part');
+
+  expect(readdirSync(place)).toEqual(['pg_dump']);
+});
+
+it('with a dump nobody has fetched yet should keep it', () => {
+  const { place } = dumpOnce('database', 'dump.done');
+
+  expect(existsSync(join(place, 'database'))).toBe(true);
+});
+
+it('with a request from before its start should still answer it', () => {
+  const { status, place } = dumpOnce('dump.request');
 
   expect(status).toBe(0);
   expect(readFileSync(join(place, 'database'), 'utf8')).toBe('boards\n');
@@ -78,6 +119,17 @@ it('with volumes for backups and the watch should let their processes write ther
 
   expect(volumes).toEqual(['backup-exchange', 'status']);
   expect(owned.map(([, name]) => name)).toEqual(expect.arrayContaining(volumes));
+});
+
+it('with an update that has not ended should let the backups and the watch see it, and change nothing', () => {
+  const mounts = server.match(/^.*- .*unfinished-update.*$/gm);
+
+  expect(mounts).toEqual([
+    '      - ./deploy/unfinished-update:/backups/.update:ro',
+    '      - ./deploy/unfinished-update:/unfinished-update:ro',
+  ]);
+  expect(serviceIn(server, 'backup')).toContain(mounts?.[0]);
+  expect(serviceIn(server, 'watch')).toContain(mounts?.[1]);
 });
 
 it('with a web server of its own should open nothing to others', () => {

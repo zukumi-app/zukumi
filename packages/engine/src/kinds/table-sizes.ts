@@ -21,7 +21,7 @@ export function withHeights(
   return rows;
 }
 
-/** All columns in these widths, from left to right. */
+/** All columns in these widths, the first one first. */
 export function withWidths(
   props: TableProps,
   widths: readonly number[],
@@ -36,6 +36,6 @@ export function withWidths(
 /** The table with every row as high as its texts have made it. */
 export function withShownRows(table: ObjectOf<'table'>, sizeOf: SizeOf): ObjectOf<'table'> {
   const { props } = table;
-  const heights = gridOf(table, sizeOf).rows.map(({ size }) => size);
+  const heights = gridOf(table, { sizeOf }).rows.map(({ size }) => size);
   return { ...table, props: { ...props, ...withHeights(props, heights) } };
 }

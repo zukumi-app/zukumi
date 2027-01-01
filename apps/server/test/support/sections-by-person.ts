@@ -12,6 +12,7 @@ import {
   vote,
   round,
   closed,
+  database,
   insert,
   hexOf,
   wordsOf,
@@ -122,8 +123,14 @@ export const sectionsByPerson: Readonly<Record<string, Section>> = {
   },
   assignments: {
     expected: () => [
-      { board: shared, id: idOf('figure'), kind: 'person_figure', isDeleted: false },
-      { board: shared, id: idOf('task'), kind: 'shape', isDeleted: false },
+      {
+        board: shared,
+        id: idOf('figure'),
+        kind: 'person_figure',
+        isDeleted: false,
+        isRemoved: false,
+      },
+      { board: shared, id: idOf('task'), kind: 'shape', isDeleted: false, isRemoved: false },
     ],
   },
   comments: {
@@ -173,4 +180,30 @@ export const sectionsByPerson: Readonly<Record<string, Section>> = {
       caused: [{ kind: 'invited', board: shared, createdAt: later }],
     }),
   },
+  mails: {
+    fill: async (whom) => {
+      const [notification] = await notificationsOf(whom);
+      await insert('outgoing_mail', {
+        ...{ id: randomUUID(), notification_id: notification, attempts: 1 },
+        ...{ created_at: whom === person ? at : later, next_attempt_at: later },
+      });
+      await insert('sent_mail', {
+        ...{ mail_id: randomUUID(), person_id: whom, board_id: shared },
+        sent_at: whom === person ? at : later,
+      });
+    },
+    expected: () => ({
+      waiting: [{ board: shared, createdAt: at }],
+      sent: [{ board: shared, sentAt: at }],
+    }),
+  },
 };
+
+async function notificationsOf(whom: Id): Promise<Id[]> {
+  const rows = await database
+    .selectFrom('notification')
+    .select('id')
+    .where('person_id', '=', whom)
+    .execute();
+  return rows.map(({ id }) => id);
+}

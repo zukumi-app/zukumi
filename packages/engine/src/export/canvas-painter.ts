@@ -11,7 +11,7 @@ import { drawEmoji } from '../render/picture-canvas.ts';
 import { outlineOf } from '../strokes/outline.ts';
 import { drawText, type TextMeasure } from '../text/index.ts';
 import { Grounds, type Region, regionsOf } from './grounds.ts';
-import { dashesOf, lit, type Look } from './look.ts';
+import { capOf, dashesOf, lit, type Look } from './look.ts';
 import { raisedSheet, type SheetShadow } from './raised-sheet.ts';
 
 type Item<T extends DrawItem['type']> = Extract<DrawItem, { type: T }>;
@@ -100,6 +100,8 @@ export class CanvasPainter {
       case 'emoji':
         context.drawImage(drawEmoji(this.#tools.document, item.emoji), 0, 0, item.size, item.size);
         break;
+      case 'portrait':
+        break;
       case 'text':
         this.#paintText(context, item, scale);
         break;
@@ -115,13 +117,13 @@ export class CanvasPainter {
       context.fill(shape);
     }
     if (stroke !== null && stroke.width > 0) {
-      const { color, width, style } = stroke;
+      const { color, width } = stroke;
       context.strokeStyle = this.#palette.css(color);
       context.lineWidth = width;
       context.lineJoin = 'round';
-      context.lineCap = style === 'dashed' ? 'butt' : 'round';
+      context.lineCap = capOf(stroke);
       const dashes = dashesOf(path, stroke);
-      context.setLineDash(dashes === null ? [] : [dashes.dash, dashes.gap]);
+      context.setLineDash([...(dashes?.pattern ?? [])]);
       context.lineDashOffset = dashes?.offset ?? 0;
       context.stroke(shape);
     }

@@ -1,11 +1,6 @@
 import type { Point, Rect } from '@zukumi/model';
+import { gap, overlaps, type Size } from '../selection/bar-place';
 
-export interface Size {
-  readonly width: number;
-  readonly height: number;
-}
-
-const gap = 12;
 const distanceToEdge = 24;
 
 /**
@@ -28,7 +23,7 @@ export function placeNotices(
   const isFree = (place: Point) =>
     place.y >= 0 &&
     place.y + size.height <= canvas.height &&
-    !selection.some((area) => touches({ ...place, ...size }, area));
+    !selection.some((area) => overlaps({ ...place, ...size }, area));
   return places.find(isFree) ?? inSight(places[0] ?? middle, size, canvas);
 }
 
@@ -41,7 +36,7 @@ function inSight({ x, y }: Point, size: Size, canvas: Size): Point {
 function lowest(x: number, size: Size, canvas: Size, bars: readonly Rect[]): number {
   let y = canvas.height - distanceToEdge - size.height;
   for (const bar of bars.toSorted((a, b) => b.y - a.y)) {
-    if (touches({ x, y, ...size }, bar)) y = bar.y - gap - size.height;
+    if (overlaps({ x, y, ...size }, bar)) y = bar.y - gap - size.height;
   }
   return y;
 }
@@ -49,17 +44,7 @@ function lowest(x: number, size: Size, canvas: Size, bars: readonly Rect[]): num
 function highest(x: number, size: Size, bars: readonly Rect[]): number {
   let y = gap;
   for (const bar of bars.toSorted((a, b) => a.y - b.y)) {
-    if (touches({ x, y, ...size }, bar)) y = bar.y + bar.height + gap;
+    if (overlaps({ x, y, ...size }, bar)) y = bar.y + bar.height + gap;
   }
   return y;
-}
-
-/** Closer than the usual distance counts as well. */
-function touches(a: Rect, b: Rect): boolean {
-  return (
-    a.x < b.x + b.width + gap &&
-    b.x < a.x + a.width + gap &&
-    a.y < b.y + b.height + gap &&
-    b.y < a.y + a.height + gap
-  );
 }

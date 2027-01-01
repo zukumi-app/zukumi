@@ -100,7 +100,7 @@ it('ZUS-07 AK3: with the card closed while changing a comment should still know 
   expect(comments.changes.value.get('comment')?.text).toBe('Better words');
 });
 
-it('with more typed while a reply is on its way should keep what is not sent yet', async () => {
+it('with more typed while a reply is on its way should keep only what is not sent yet', async () => {
   const comments = await openThread();
   const answer = Promise.withResolvers<ReturnType<typeof thread>>();
   server.reply.mockReturnValue(answer.promise);
@@ -111,7 +111,40 @@ it('with more typed while a reply is on its way should keep what is not sent yet
   answer.resolve(thread({ version: 2, comments: [comment(), comment({ id: 'reply' })] }));
   await sending;
 
-  expect(comments.draft.value.text).toBe('First and second');
+  expect(comments.draft.value.text).toBe('and second');
+});
+
+it('with the beginning changed while a reply is on its way should keep the whole text', async () => {
+  const comments = await openThread();
+  const answer = Promise.withResolvers<ReturnType<typeof thread>>();
+  server.reply.mockReturnValue(answer.promise);
+  comments.draft.value = { text: 'First', mentions: [] };
+  const sending = comments.send(words('First'));
+  comments.draft.value = { text: 'At first', mentions: [] };
+
+  answer.resolve(thread({ version: 2, comments: [comment(), comment({ id: 'reply' })] }));
+  await sending;
+
+  expect(comments.draft.value.text).toBe('At first');
+});
+
+it('ZUS-07 AK1: with more typed while a new comment is on its way should go on with it as a reply', async () => {
+  const comments = await loadedWith();
+  const arrived = Promise.withResolvers<undefined>();
+  server.startThread.mockImplementation(async (_board, { id }) => {
+    await arrived.promise;
+    return thread({ id });
+  });
+  comments.begin(middle);
+  comments.draft.value = { text: 'Who has', mentions: [] };
+  const sending = comments.send(words('Who has'));
+  comments.draft.value = { text: 'Who has the key?', mentions: [] };
+
+  arrived.resolve(undefined);
+  await sending;
+
+  expect(comments.openedThread.value).not.toBeNull();
+  expect(comments.draft.value.text).toBe('the key?');
 });
 
 it('with the first answer lost should ask once more by itself', async () => {
@@ -272,7 +305,7 @@ it('ZUS-07 AK3: with a comment deleted should bring it back with "Undo"', async 
   expect(whileDeleted).toBe(0);
   expect(showNotice).toHaveBeenCalledExactlyOnceWith(
     // Nothing else brings the comment back, so the offer must not go by itself.
-    expect.objectContaining({ text: 'comments.deleted', stays: true }),
+    expect.objectContaining({ text: 'comments.deleted', stays: true, about: 'comment' }),
   );
 });
 

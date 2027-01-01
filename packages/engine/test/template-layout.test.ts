@@ -3,8 +3,13 @@ import { expect, it } from 'vitest';
 import { buildTemplate } from '../../../apps/server/src/templates/build-template.ts';
 import { templateKeys, type TemplateKey } from '../../../apps/server/src/templates/catalogue.ts';
 import { languages, plainText, type BoardObject, type Language, type Rect } from '@zukumi/model';
+import { uncoveredParts, headingAt } from '../src/connectors/captions.ts';
+import { courseOf } from '../src/connectors/way.ts';
+import { captionsOn } from '../src/kinds/connector.ts';
+import { range } from '../src/range.ts';
 import { Scene } from '../src/scene/scene.ts';
 import type { SceneObject } from '../src/scene/scene-object.ts';
+import { lineHeightOf } from '../src/text/index.ts';
 import { TestDocument, testMeasure } from '../src/test-support.ts';
 
 const everyTemplate = templateKeys.flatMap((key) =>
@@ -57,7 +62,8 @@ function isOverlapping(a: Rect, b: Rect): boolean {
 
 /** Connectors lead to objects, and only the parts of a drawing without a text lie on each other. */
 function takesRoom({ object }: SceneObject): boolean {
-  const isScenery = object.kind === 'shape' && object.props.locked && textOf(object) === '';
+  const isMilestone = object.kind === 'shape' && object.props.variant === 'diamond';
+  const isScenery = object.kind === 'shape' && !isMilestone && textOf(object) === '';
   return object.kind !== 'connector' && !isScenery;
 }
 
@@ -102,5 +108,68 @@ it.each(everyTemplate)(
     const { scene, entries } = shown(key, language);
 
     expect(entries.filter((entry) => scene.hidesText(entry)).map(nameOf)).toEqual([]);
+  },
+);
+
+/** Connectors between two objects, with their way in steps of one unit. */
+function linksOf(entries: readonly SceneObject[]) {
+  return entries.flatMap((entry) => {
+    const { object, way } = entry;
+    if (object.kind !== 'connector' || object.props.start.object === null) return [];
+    const course = courseOf(way);
+    const points = range(Math.floor(course.length)).map((distance) => course.at(distance));
+    return [{ object, way, course, points }];
+  });
+}
+type Link = ReturnType<typeof linksOf>[number];
+
+/** How far one of them runs so close to the other that both look like one. */
+function sharedWay(one: Link, other: Link): number {
+  return one.points.filter(({ x, y }) =>
+    other.points.some((point) => Math.hypot(point.x - x, point.y - y) < 10),
+  ).length;
+}
+
+/** Lines without tips may branch out from the same object. */
+function isBranching(one: Link, other: Link): boolean {
+  const [a, b] = [one.object.props, other.object.props];
+  return a.start.object === b.start.object && a.endTip === 'none' && b.endTip === 'none';
+}
+
+it.each(templateKeys)('BRD-06 AK2: with "%s" should lead no arrow along another one', (key) => {
+  const links = linksOf(shown(key, 'en').entries);
+
+  const together = links.flatMap((one, index) =>
+    links
+      .slice(index + 1)
+      .filter((other) => !isBranching(one, other) && sharedWay(one, other) > 12)
+      .map((other) => [one.object.props, other.object.props]),
+  );
+
+  expect(together).toEqual([]);
+});
+
+it.each(everyTemplate)(
+  'BRD-06 AK2: with "%s" in "%s" should show the arrow on both sides of its caption',
+  (key, language) => {
+    const captioned = linksOf(shown(key, language).entries).filter(
+      ({ object }) => textOf(object) !== '',
+    );
+
+    const unclear = captioned.filter(({ object, way, course }) => {
+      const { fontSize } = object.props;
+      const size = { width: widthOf(textOf(object), fontSize), height: lineHeightOf(fontSize) };
+      const parts = uncoveredParts(
+        course,
+        captionsOn(object, way, () => size),
+        [0, course.length],
+      );
+      const [[, before] = [0, 0], [after] = [0, 0]] = parts;
+      const [from, to] = [headingAt(course, before), headingAt(course, after)];
+      const isStraight = Math.hypot(from.x - to.x, from.y - to.y) < 0.01;
+      return parts.length !== 2 || !isStraight || parts.some(([start, end]) => end - start < 16);
+    });
+
+    expect(unclear.map(({ object }) => textOf(object))).toEqual([]);
   },
 );

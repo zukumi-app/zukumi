@@ -1,13 +1,31 @@
 import { tokens } from '@zukumi/design';
-import { kinds, labelsOf, noteAuthorOf, type Id, type ObjectOf } from '@zukumi/model';
+import { assigneesOf, kinds, labelsOf, noteAuthorOf, type Id, type ObjectOf } from '@zukumi/model';
 import { contains, grow } from '../geometry.ts';
-import { attemptsUpTo, fixedSize, lineHeightOf } from '../text/index.ts';
+import { attemptsUpTo, fixedSize, lineHeightOf, linesHeight } from '../text/index.ts';
 import type { DrawItem } from './draw-item.ts';
 import { fittingLines } from './fitting-lines.ts';
+import {
+  FOOTER_SIZE,
+  footerCaptions,
+  footerWords,
+  isBesideCircles,
+  isInFooter,
+  LABEL_EDGE,
+  widthOfWords,
+} from './footer-words.ts';
 import { areLaterPartsHere, later } from '../later/index.ts';
-import { figureWidth } from './figure-size.ts';
+import {
+  circleRow,
+  rowWidth,
+  slotBox,
+  slotCaptions,
+  slotsOf,
+  smallCircle,
+  squareOf,
+  type CirclePlace,
+} from './circle-size.ts';
+import { inkOn } from './ink-name.ts';
 import type { DrawContext, KindView } from './kind-view.ts';
-import { oneLine } from './one-line.ts';
 import { ellipsePath, placedPath } from './paths.ts';
 
 type Note = ObjectOf<'note'>;
@@ -17,28 +35,25 @@ const PADDING = tokens.components.note.padding;
 const FOOTER = 24;
 const DOT = 4;
 const MORE_TEXT_WIDTH = 5 * DOT;
-/** Not a field of the note, because nobody writes it: who has written the note, and its labels. */
-const ORIGIN = 'origin';
-/** Who takes care of the note. Their figure in front tells them from the person who has written it. */
-const ASSIGNEE = 'assignee';
-const FOOTER_SIZE = 12;
 /** Close to the text, so that the words also stand on a sheet whose lower corners are raised. */
 const ABOVE_FOOTER = 1;
-const MOST_LABELS = 2;
-/** Share of the footer for the person in charge. The rest is for everything on the left. */
-const ASSIGNEE_SHARE = 0.44;
-const FIGURE_HEIGHT = 14;
-const PERSON = { width: figureWidth(FIGURE_HEIGHT), distance: 3 };
+/** Between the circles of those in charge and what stands on the left. */
+const BESIDE_CIRCLE = 6;
 
-/** How much of the footer its words may take, with room for the sign that they go on. */
-function widthInFooter({ props }: Note, field: string, width: number): number {
-  const inner = width - 2 * PADDING;
+/** How much of the footer its words may take. While nobody may be named, no gap tells how many there are. */
+function roomForWords(note: Note, isBeside: boolean): number {
+  const circles = rowWidth(slotsOf(note).length, smallCircle.size);
   // The dots for more text always have their room.
-  if (props.assignee === null) return inner - MORE_TEXT_WIDTH - FOOTER_SIZE;
-  const { width: person, distance } = PERSON;
-  return field === ASSIGNEE
-    ? inner * ASSIGNEE_SHARE - person - distance - FOOTER_SIZE
-    : inner * (1 - ASSIGNEE_SHARE) - 2 * distance - FOOTER_SIZE;
+  const others = isBeside ? circles + BESIDE_CIRCLE : MORE_TEXT_WIDTH;
+  return sizeAtScaleOne(note).width - 2 * PADDING - others;
+}
+
+/** Where the circles of those in charge stand, at scale 1. They fill the height of the footer. */
+function circlePlaces(note: Note, down = 0): CirclePlace[] {
+  const { width, height } = sizeAtScaleOne(note);
+  const { length: count } = slotsOf(note);
+  const x = width - PADDING - rowWidth(count, smallCircle.size);
+  return circleRow({ ...smallCircle, x, y: height - FOOTER + down }, count);
 }
 
 function sizeAtScaleOne({ props }: Note): { width: number; height: number } {
@@ -60,33 +75,33 @@ function authorName(
 }
 
 export const noteView: KindView<'note'> = {
-  captions({ id, props }, tools): Readonly<Record<string, string>> {
-    const assignee = props.assignee === null ? null : tools.personName(props.assignee);
-    const name = authorName(id, noteAuthorOf(props), assignee !== null, tools);
+  captions(note, tools): Readonly<Record<string, string>> {
+    const { id, props } = note;
+    const circles = slotCaptions(note, tools);
+    const isBeside = Object.keys(circles).length > 0;
+    const name = authorName(id, noteAuthorOf(props), isBeside, tools);
     const labels = labelsOf(props).map(({ value }) => value);
-    const hidden = labels.length - MOST_LABELS;
-    const shown = [name ?? [], labels.slice(0, MOST_LABELS)].flat().join(' · ');
-    return {
-      ...(shown !== '' && { [ORIGIN]: hidden > 0 ? `${shown} +${String(hidden)}` : shown }),
-      ...(assignee !== null && { [ASSIGNEE]: assignee }),
-    };
+    return { ...footerCaptions(name, labels, isBeside), ...circles };
   },
 
   textBox(note, field) {
     const { width, height } = sizeAtScaleOne(note);
-    if (field === ORIGIN || field === ASSIGNEE) {
+    if (isInFooter(field)) {
+      const room = roomForWords(note, isBesideCircles(field));
       return {
         x: PADDING,
         y: height - FOOTER + ABOVE_FOOTER,
         scale: note.props.scale,
-        width: widthInFooter(note, field, width),
+        width: widthOfWords(field, room, labelsOf(note.props).length),
         height: null,
         align: 'start',
         attempts: fixedSize(FOOTER_SIZE),
-        color: 'note-ink',
+        color: inkOn(note.props.color),
         growsTo: null,
       };
     }
+    const circle = slotBox(note, field, circlePlaces(note), note.props.scale);
+    if (circle !== null) return circle;
     return {
       x: PADDING,
       y: PADDING,
@@ -95,7 +110,7 @@ export const noteView: KindView<'note'> = {
       height: height - PADDING - FOOTER,
       align: 'center',
       attempts: attemptsUpTo(note.props.fontSizeLimit),
-      color: 'note-ink',
+      color: inkOn(note.props.color),
       growsTo: null,
     };
   },
@@ -112,14 +127,14 @@ export const noteView: KindView<'note'> = {
 
     const place = {
       type: 'text',
-      color: 'note-ink',
+      color: inkOn(color),
       x: PADDING * scale,
       y: PADDING * scale,
       scale,
     } as const;
     const { layout } = text;
     if (layout.overflows && context.expanded) {
-      const needed = PADDING + layout.lines.length * layout.lineHeight + FOOTER;
+      const needed = PADDING + linesHeight(layout) + FOOTER;
       return [
         { ...paper, height: needed * scale },
         { ...place, text },
@@ -133,20 +148,18 @@ export const noteView: KindView<'note'> = {
     ];
   },
 
-  assigneePlace(note, name) {
-    const { width, height } = sizeAtScaleOne(note);
+  slotPlaces(note) {
     const { scale } = note.props;
-    const words = oneLine(name, FOOTER_SIZE).width + PERSON.distance + PERSON.width;
-    return {
-      x: (width - PADDING - words) * scale,
-      y: (height - FOOTER) * scale,
-      width: words * scale,
-      height: FOOTER * scale,
-    };
+    return circlePlaces(note).map((place) => squareOf(place, scale));
   },
 
-  roomBelowWords: ({ props: { scale } }) =>
-    (FOOTER - ABOVE_FOOTER - lineHeightOf(FOOTER_SIZE)) * scale,
+  roomBelowWords(note) {
+    const edge = labelsOf(note.props).length === 0 ? 0 : LABEL_EDGE;
+    const words = ABOVE_FOOTER + lineHeightOf(FOOTER_SIZE) + edge;
+    return (
+      (FOOTER - (assigneesOf(note).length === 0 ? words : smallCircle.size)) * note.props.scale
+    );
+  },
 
   hit(note, point, tolerance) {
     const { width, height } = sizeAtScaleOne(note);
@@ -164,79 +177,46 @@ export const noteView: KindView<'note'> = {
  */
 function footerItems(note: Note, context: DrawContext, hidesText: boolean, down = 0): DrawItem[] {
   const { width, height } = sizeAtScaleOne(note);
-  const { scale } = note.props;
-  const middle = height - FOOTER + ABOVE_FOOTER + lineHeightOf(FOOTER_SIZE) / 2 + down;
-  const assignee = note.props.assignee === null ? null : wordsOf(note, ASSIGNEE, context);
-  const origin = wordsOf(note, ORIGIN, context);
+  const top = height - FOOTER + ABOVE_FOOTER + down;
+  const middle = top + lineHeightOf(FOOTER_SIZE) / 2;
   const signAt = (center: number): DrawItem[] =>
-    hidesText ? moreTextSign(center, middle, scale) : [];
-  if (assignee !== null) {
-    const start = width - PADDING - assignee.width;
-    const onTheLeft = hidesText ? null : origin;
+    hidesText ? moreTextSign(center, middle, note.props) : [];
+  const circles = circleItemsOf(note, context, down);
+  const room = roomForWords(note, circles !== null);
+  const words = footerWords(context.text, room, labelsOf(note.props).length);
+  if (circles !== null) {
+    const onTheLeft = hidesText ? null : words;
     return [
-      ...(onTheLeft?.itemsAt(PADDING, down) ?? signAt(PADDING + MORE_TEXT_WIDTH / 2)),
-      ...figureBefore(start, middle, note, context),
-      ...assignee.itemsAt(start, down),
+      ...(onTheLeft?.itemsAt(PADDING, top, note.props) ?? signAt(PADDING + MORE_TEXT_WIDTH / 2)),
+      ...circles,
     ];
   }
-  if (origin === null) return signAt(width / 2);
-  if (!hidesText) return origin.itemsAt((width - origin.width) / 2, down);
+  if (words === null) return signAt(width / 2);
+  if (!hidesText) return words.itemsAt((width - words.width) / 2, top, note.props);
   const sign = signAt(width - PADDING - MORE_TEXT_WIDTH / 2);
-  return [...sign, ...origin.itemsAt(PADDING, down)];
+  return [...sign, ...words.itemsAt(PADDING, top, note.props)];
 }
 
-/** The figure of the person in charge, in front of the name that begins there. */
-function figureBefore(
-  start: number,
-  middle: number,
-  { props: { assignee, scale } }: Note,
-  context: DrawContext,
-): DrawItem[] {
+/** Null while there is nobody to be named. */
+function circleItemsOf(note: Note, context: DrawContext, down: number): DrawItem[] | null {
+  if (slotsOf(note).every(({ field }) => context.text(field) === null)) return null;
   if (!areLaterPartsHere()) return [];
-  return later().figureItems(assignee ?? '', context.figure ?? null, {
-    center: (start - PERSON.distance - PERSON.width / 2) * scale,
-    y: (middle - FIGURE_HEIGHT / 2) * scale,
-    height: FIGURE_HEIGHT * scale,
-    opacity: 1,
+  return later().slotItems(note, circlePlaces(note, down), context, {
+    scale: note.props.scale,
+    numberColor: inkOn(note.props.color),
   });
 }
 
-interface FooterWords {
-  readonly width: number;
-  itemsAt: (left: number, down: number) => DrawItem[];
-}
-
-function wordsOf(note: Note, field: string, context: DrawContext): FooterWords | null {
-  const text = context.text(field);
-  if (text === null) return null;
-  const { y, scale, color } = noteView.textBox(note, field, context.way, context);
-  const { parts, width } = oneLine(text, FOOTER_SIZE);
-  return {
-    width,
-    itemsAt: (left, down) =>
-      parts.map((part) => ({
-        type: 'text',
-        text: part.text,
-        color,
-        x: (left + part.start) * scale,
-        y: (y + down) * scale,
-        scale,
-        isExtra: true,
-      })),
-  };
-}
-
 /** Three dots: there is more to read. */
-function moreTextSign(center: number, middle: number, scale: number): DrawItem[] {
-  return [-2, 0, 2].map((step) => dot(center + step * DOT, middle, DOT / 2, scale));
-}
-
-function dot(x: number, y: number, radius: number, scale: number): DrawItem {
-  const rect = { x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius };
-  return {
-    type: 'path',
-    path: placedPath(ellipsePath(rect), scale, { x: 0, y: 0 }),
-    fill: 'note-meta',
-    stroke: null,
-  };
+function moreTextSign(center: number, middle: number, { color, scale }: Note['props']): DrawItem[] {
+  return [-2, 0, 2].map((step) => {
+    const [x, y] = [center + step * DOT - DOT / 2, middle - DOT / 2];
+    const circle = ellipsePath({ x, y, width: DOT, height: DOT });
+    return {
+      type: 'path',
+      path: placedPath(circle, scale, { x: 0, y: 0 }),
+      fill: inkOn(color, 'meta'),
+      stroke: null,
+    };
+  });
 }

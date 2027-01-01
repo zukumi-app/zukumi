@@ -31,13 +31,15 @@ interface SentProgress {
   readonly at: number;
 }
 
-/** Shows everybody on one board the same workshop. */
+/** Shows everybody on one board the same workshop, except for steps about something hidden. */
 export class WorkshopRoom implements RoomExtension {
   readonly accepts = ['summon'] as const;
   /** Recognises own hints, which come back from the bus. */
   private readonly instance = randomUUID();
   /** What everybody here has been told. */
   private known: WorkshopLook | null = null;
+  /** Whether the people here may moderate. Only asked while it makes a difference. */
+  private moderating: ReadonlyMap<Id, boolean> = new Map();
   /** Of the rights the known state was read with. */
   private accessVersion: number | null = null;
   private lane: Promise<void> = Promise.resolve();
@@ -54,9 +56,10 @@ export class WorkshopRoom implements RoomExtension {
   }
 
   async greeted(connection: Connection): Promise<void> {
-    if (this.known === null) await this.refresh();
+    // Whoever comes back may have lost the right to moderate meanwhile.
+    if (this.known === null || this.hasHiddenSteps(this.known)) await this.refresh();
     if (this.known === null) return;
-    connection.send(this.messageWith(this.known.state));
+    connection.send(this.messageWith(this.stateFor(connection, this.known)));
     if (this.progress !== null) connection.send(this.progress.message);
   }
 
@@ -93,15 +96,19 @@ export class WorkshopRoom implements RoomExtension {
     // The moderator may have lost the right to moderate, which ends the control over the workshop.
     const hasNewRights = accessVersion !== this.accessVersion;
     const hasChanged = workshopVersion > state.version || (changesAt !== null && now >= changesAt);
-    if (hasChanged || hasNewRights) await this.refresh();
+    // Somebody has come while the state was being read.
+    const isAnybodyNew = [...this.room.connections].some((each) => !this.knowsWhatToTell(each));
+    if (hasChanged || hasNewRights || isAnybodyNew) await this.refresh();
     this.accessVersion = accessVersion;
     await this.reportModerator(now);
     await this.reportProgress(now);
   }
 
-  /** The state is the same for everyone, so each browser works out what its person may do. */
+  /** Each browser works out itself what its person may do, but not what is hidden from them. */
   rightChanged({ account }: Connection): void {
-    if (account !== this.known?.state.moderator?.person.id) return;
+    if (this.known === null) return;
+    const { state } = this.known;
+    if (account !== state.moderator?.person.id && !this.hasHiddenSteps(this.known)) return;
     this.context.inBackground(() => this.refresh());
   }
 
@@ -125,14 +132,45 @@ export class WorkshopRoom implements RoomExtension {
 
   private async read(): Promise<void> {
     const before = this.known;
-    this.known = await this.context.workshops.lookAt(this.room.board);
-    const { state } = this.known;
+    const known = await this.context.workshops.lookAt(this.room.board);
+    const moderating = await this.whoModerates(known);
+    const hadModerated = this.moderating;
+    this.known = known;
+    this.moderating = moderating;
     // Whoever comes now should not hear about a vote that has ended.
     if (this.openVote()?.id !== this.progress?.message.vote) this.progress = null;
     // Whoever is greeted gets the first one.
-    if (before !== null && !isSame(before.state, state)) {
-      this.room.broadcast(this.messageWith(state));
+    if (before === null) return;
+    const hasChanged =
+      !isSame(before.state, known.state) || !isSame(before.openState, known.openState);
+    for (const connection of this.room.connections) {
+      const { account, phase } = connection;
+      if (phase === 'waiting') continue;
+      if (hasChanged || hadModerated.get(account) !== moderating.get(account)) {
+        connection.send(this.messageWith(this.stateFor(connection, known)));
+      }
     }
+  }
+
+  private async whoModerates(known: WorkshopLook): Promise<ReadonlyMap<Id, boolean>> {
+    if (!this.hasHiddenSteps(known)) return new Map();
+    const { board, connections } = this.room;
+    const accounts = [...new Set([...connections].map(({ account }) => account))];
+    const moderators = await this.context.moderation.moderatorsAmong(board, accounts);
+    return new Map(accounts.map((account) => [account, moderators.has(account)]));
+  }
+
+  private hasHiddenSteps({ state, openState }: WorkshopLook): boolean {
+    return state !== openState;
+  }
+
+  private knowsWhatToTell({ account }: Connection): boolean {
+    return this.known === null || !this.hasHiddenSteps(this.known) || this.moderating.has(account);
+  }
+
+  /** Whoever has only just come counts as somebody who may not moderate. */
+  private stateFor({ account }: Connection, { state, openState }: WorkshopLook): WorkshopState {
+    return this.moderating.get(account) === true ? state : openState;
   }
 
   private async reportModerator(now: number): Promise<void> {

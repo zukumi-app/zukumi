@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { accessRequestsSchema, notificationPageSchema } from '@zukumi/model/service';
+import {
+  accessListSchema,
+  accessRequestsSchema,
+  notificationPageSchema,
+} from '@zukumi/model/service';
+import { sql } from 'kysely';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { BoardAccess } from '../src/access/board-access.ts';
 import type { Client } from './support/client.ts';
 import { meetAtLock } from './support/locks.ts';
 import { accountOf } from './support/server.ts';
@@ -127,6 +133,24 @@ it('B8: with 20 requests in an hour should refuse more until the hour is over', 
   expect([during.status, later.status]).toEqual([429, 202]);
 });
 
+it('B8: with two requests at once after 19 in an hour should refuse one of them', async () => {
+  for (let count = 0; count < 19; count += 1) {
+    await ask(emil, 'POST', '/api/access-requests', { board: randomUUID() });
+  }
+  const askAgain = () =>
+    emil.request('POST', '/api/access-requests', { body: { board: randomUUID() } });
+
+  // Counting goes on meanwhile, only adding waits.
+  const answers = await meetAtLock(
+    server.database,
+    (lock) => sql`lock table access_request in share row exclusive mode`.execute(lock),
+    askAgain,
+    askAgain,
+  );
+
+  expect(answers.map(({ status }) => status).toSorted((a, b) => a - b)).toEqual([202, 429]);
+});
+
 it('ZUG-13 AK2: with a request declined should give nothing, tell the person nothing and be done', async () => {
   const board = await aylin.createBoard();
   await ask(emil, 'POST', '/api/access-requests', { board });
@@ -202,6 +226,37 @@ it.each([
   },
 );
 
+it.each([
+  ['more', 'edit', 'view'],
+  ['less', 'view', 'edit'],
+])(
+  'ZUG-13 AK2: with %s given meanwhile than the answer says should keep that and close the request',
+  async (...[, given, answered]) => {
+    const board = await aylin.createBoard();
+    await ask(emil, 'POST', '/api/access-requests', { board });
+    const path = `/api/boards/${board}/access-requests`;
+    const { requests } = await aylin.get(path, accessRequestsSchema);
+    await aylin.share(board, accountOf('emil'), given);
+
+    const { status } = await aylin.request(
+      'POST',
+      `/api/access-requests/${requests[0]?.id ?? ''}/answer`,
+      { body: { right: answered } },
+    );
+
+    const { entries } = await aylin.get(`/api/boards/${board}/access`, accessListSchema);
+    const open = await server.database
+      .selectFrom('access_request')
+      .select('id')
+      .where('board_id', '=', board)
+      .where('answered_at', 'is', null)
+      .execute();
+    expect([status, await rightOf(emil, board)]).toEqual([404, given]);
+    expect(entries.find(({ person }) => person.id === accountOf('emil'))?.entry).toBe(given);
+    expect(open).toEqual([]);
+  },
+);
+
 it('ZUG-13 AK2: with somebody who may not share should not let them answer', async () => {
   const board = await aylin.createBoard();
   await ask(emil, 'POST', '/api/access-requests', { board });
@@ -217,4 +272,28 @@ it('ZUG-13 AK2: with somebody who may not share should not let them answer', asy
   );
 
   expect([status, await rightOf(emil, board)]).toEqual([404, '404']);
+});
+
+it('ZUG-13 AK2: with the right withdrawn while requests are read should not name who has asked since', async () => {
+  const board = await aylin.createBoard();
+  await aylin.share(board, accountOf('jonas'), 'full');
+  const jonas = await server.signIn('jonas');
+  const access = server.app.get(BoardAccess);
+  const check = access.require.bind(access);
+  const withdraw = vi.fn(async () => {
+    await ask(aylin, 'DELETE', `/api/boards/${board}/access/${accountOf('jonas')}`);
+    await ask(emil, 'POST', '/api/access-requests', { board });
+  });
+  vi.spyOn(access, 'require').mockImplementationOnce(async (...given) => {
+    const right = await check(...given);
+    await withdraw();
+    return right;
+  });
+  const path = `/api/boards/${board}/access-requests`;
+
+  const during = await jonas.get(path, accessRequestsSchema);
+
+  expect(withdraw).toHaveBeenCalledOnce();
+  expect(during).toEqual({ requests: [] });
+  expect((await aylin.get(path, accessRequestsSchema)).requests).toHaveLength(1);
 });

@@ -7,18 +7,21 @@ import {
   Param,
   Patch,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import type { Id } from '@zukumi/model';
 import {
   accessChangeSchema,
+  entrySeenSchema,
   projectChangeSchema,
   type AccessChange,
+  type EntrySeen,
   type Project,
   type ProjectAccess,
   type ProjectChange,
 } from '@zukumi/model/service';
-import { idPipe, SchemaPipe } from '../http/schema.pipe.ts';
+import { idPipe, idsPipe, SchemaPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { Projects } from './projects.ts';
@@ -63,11 +66,11 @@ export class ProjectsController {
   @HttpCode(204)
   async grant(
     @CurrentSession() session: Session,
-    @Param('project', idPipe) project: Id,
-    @Param('account', idPipe) account: Id,
+    @Param(idsPipe('project', 'account')) { project, account }: Record<'project' | 'account', Id>,
     @Body(new SchemaPipe(accessChangeSchema)) { right }: AccessChange,
+    @Query(new SchemaPipe(entrySeenSchema)) seen: EntrySeen,
   ): Promise<void> {
-    await this.projects.setAccess(session, project, account, right);
+    await this.projects.setAccess(session, project, { account, right, seen });
   }
 
   @Delete('access/:account')
@@ -76,7 +79,8 @@ export class ProjectsController {
     @CurrentSession() session: Session,
     @Param('project', idPipe) project: Id,
     @Param('account', idPipe) account: Id,
+    @Query(new SchemaPipe(entrySeenSchema)) seen: EntrySeen,
   ): Promise<void> {
-    await this.projects.setAccess(session, project, account, null);
+    await this.projects.setAccess(session, project, { account, right: null, seen });
   }
 }

@@ -3,11 +3,12 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { senderHeaders } from '../api/request';
 import * as routes from '../api/routes';
 import { dismissAllNotices, notices, showNotice } from '../notice/notices';
+import { isPluginOn } from './plugins';
 import {
   changePreferences,
   currentMe,
   forgetSession,
-  refreshSessionEnd,
+  refreshSession,
   showOrganization,
   startSession,
   suggestLanguage,
@@ -150,6 +151,18 @@ it('PER-06 AK1: with another colour scheme should apply it before it is saved', 
   expect(targets.setColorScheme).toHaveBeenLastCalledWith('dark');
 });
 
+it('PER-05 AK2: with a choice made just before the page is left should have sent it, whatever still loads', async () => {
+  await startSession(targets);
+  targets.setLanguage.mockReturnValueOnce(Promise.withResolvers<never>().promise);
+  vi.mocked(routes.savePreferences).mockResolvedValue(preferences);
+
+  void changePreferences({ timerSound: false }, targets);
+
+  await vi.waitFor(() => {
+    expect(routes.savePreferences).toHaveBeenCalledExactlyOnceWith({ timerSound: false });
+  });
+});
+
 it('with two quick changes should keep the second while the first is being saved', async () => {
   await startSession(targets);
   const answers = [Promise.withResolvers<Preferences>(), Promise.withResolvers<Preferences>()];
@@ -247,11 +260,67 @@ it.each([
     };
     vi.mocked(routes.loadMe).mockResolvedValue(next);
 
-    await refreshSessionEnd();
+    await refreshSession();
 
     expect(currentMe.value).toMatchObject({ person: { id: 'mira' }, sessionExpiresAt: expected });
   },
 );
+
+it('with another rule about pointers should take it over and keep the choice of the person', async () => {
+  const mira = meOf({ ...me, person: personOf({ id: 'mira' }) });
+  vi.mocked(routes.loadMe).mockResolvedValue(mira);
+  await startSession(targets);
+  const before = currentMe.value?.preferences;
+  vi.mocked(routes.loadMe).mockResolvedValue({ ...mira, mayHidePointer: false });
+
+  await refreshSession();
+
+  expect(currentMe.value).toMatchObject({ mayHidePointer: false, preferences: before });
+});
+
+it('with a plugin switched on by the administration should know it without signing in again', async () => {
+  const mira = meOf({ ...me, person: personOf({ id: 'mira' }) });
+  vi.mocked(routes.loadMe).mockResolvedValue(mira);
+  await startSession(targets);
+  const before = isPluginOn('markdown');
+  vi.mocked(routes.loadMe).mockResolvedValue({ ...mira, plugins: ['markdown', 'newer'] });
+
+  await refreshSession();
+
+  expect([before, isPluginOn('markdown')]).toEqual([false, true]);
+});
+
+it('with an older answer arriving last should leave a plugin switched off', async () => {
+  const mira = meOf({ ...me, person: personOf({ id: 'mira' }), plugins: ['markdown'] });
+  vi.mocked(routes.loadMe).mockResolvedValue(mira);
+  await startSession(targets);
+  const older = Promise.withResolvers<typeof mira>();
+  vi.mocked(routes.loadMe).mockReturnValueOnce(older.promise);
+  const refreshing = refreshSession();
+  vi.mocked(routes.loadMe).mockResolvedValue({ ...mira, plugins: [] });
+  await refreshSession();
+
+  older.resolve(mira);
+  await refreshing;
+
+  expect(isPluginOn('markdown')).toBe(false);
+});
+
+it('with the newer question unanswered should take the older answer', async () => {
+  const mira = meOf({ ...me, person: personOf({ id: 'mira' }), plugins: ['markdown'] });
+  vi.mocked(routes.loadMe).mockResolvedValue(mira);
+  await startSession(targets);
+  const older = Promise.withResolvers<typeof mira>();
+  vi.mocked(routes.loadMe).mockReturnValueOnce(older.promise);
+  const refreshing = refreshSession();
+  vi.mocked(routes.loadMe).mockRejectedValueOnce(new Error('offline'));
+  await refreshSession();
+
+  older.resolve({ ...mira, plugins: [] });
+  await refreshing;
+
+  expect(isPluginOn('markdown')).toBe(false);
+});
 
 it('ZUG-03 AK2: with no answer about the session should keep what is known', async () => {
   vi.mocked(routes.loadMe).mockResolvedValue(meOf({ ...me, person: personOf({ id: 'mira' }) }));
@@ -259,7 +328,7 @@ it('ZUG-03 AK2: with no answer about the session should keep what is known', asy
   const before = currentMe.value;
   vi.mocked(routes.loadMe).mockRejectedValueOnce(new Error('offline'));
 
-  await refreshSessionEnd();
+  await refreshSession();
 
   expect(currentMe.value).toEqual(before);
 });

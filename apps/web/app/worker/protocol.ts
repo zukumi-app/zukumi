@@ -44,6 +44,16 @@ export type Answer<Work extends Job> =
 /** Takes a few milliseconds to hand over, even with large objects. */
 const ITEMS_AT_ONCE = 250;
 
+/** Nobody has to go through a list to know that it is too long. */
+export function isBatch(items: unknown): boolean {
+  return Array.isArray(items) && items.length <= ITEMS_AT_ONCE;
+}
+
+/** From nothing to all of the work. */
+export function isShare(share: unknown): boolean {
+  return typeof share === 'number' && share >= 0 && share <= 1;
+}
+
 export function* batchesOf<Item>(items: readonly Item[]): Generator<readonly Item[]> {
   for (let start = 0; start < items.length; start += ITEMS_AT_ONCE) {
     yield items.slice(start, start + ITEMS_AT_ONCE);

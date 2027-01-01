@@ -3,7 +3,7 @@ import { textUpdateFrom, yjsTextMerger } from '@zukumi/model/text';
 import { Slice } from 'prosemirror-model';
 import { EditorState, TextSelection, type Transaction } from 'prosemirror-state';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { contentOf, docFrom, plainContent } from './editor-schema';
+import { contentOf, docFrom, editorMark, plainContent } from './editor-schema';
 import { followShared, sharedTextPlugin } from './shared-text-plugin';
 import { commanded, splitLine, switches, type TextCommand } from './text-commands';
 import { WritingDocument } from './writing-document';
@@ -262,7 +262,7 @@ it('OBJ-01 AK3: with text written beside bold text should only become bold if me
   mira.select(1, 6);
   mira.run({ type: 'bold' });
   mira.select(6);
-  mira.run({ type: 'bold' });
+  mira.dispatch(mira.state.tr.setStoredMarks([]));
   mira.type(' du');
 
   exchange(mira, aylin);
@@ -274,7 +274,7 @@ it('OBJ-01 AK3: with text written beside bold text should only become bold if me
 });
 
 it('OBJ-01 AK4: with a look chosen for the next character should keep it when others write', () => {
-  mira.run({ type: 'bold' });
+  mira.dispatch(mira.state.tr.setStoredMarks([editorMark({ type: 'bold' })]));
   aylin.select(1);
   aylin.type('Oh, ');
 

@@ -2,6 +2,7 @@ import { kinds, padThickness, type ObjectOf } from '@zukumi/model';
 import { contains, grow } from '../geometry.ts';
 import { NOTE_ATTEMPTS } from '../text/index.ts';
 import type { DrawItem, Outline, PathCommand } from './draw-item.ts';
+import { inkOn } from './ink-name.ts';
 import type { KindView } from './kind-view.ts';
 import { placedPath } from './paths.ts';
 
@@ -71,7 +72,7 @@ export const padView: KindView<'pad'> = {
       scale: pad.props.scale,
       align: 'center',
       attempts: NOTE_ATTEMPTS,
-      color: 'note-ink',
+      color: inkOn(pad.props.color),
       growsTo: null,
     };
   },

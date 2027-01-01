@@ -9,6 +9,10 @@ const patienceMs = 1_000;
 export interface WaitingField {
   /** The panel is there, or nobody wants it any more. */
   arrived: () => void;
+  /** Whether keys still go into the field. Escape and going elsewhere end that. */
+  isOpen: () => boolean;
+  /** Stops waiting and returns what has been typed. */
+  takeBack: () => string;
 }
 
 interface Purpose {
@@ -34,6 +38,8 @@ export function waitForField(
     arrived: () => {
       stand.arrive();
     },
+    isOpen: () => stand.isOpen,
+    takeBack: () => stand.takeBack(),
   };
 }
 
@@ -64,6 +70,15 @@ class StandIn {
     );
     document.body.append(this.#field);
     this.#field.focus({ preventScroll: true });
+  }
+
+  get isOpen(): boolean {
+    return this.#field.isConnected;
+  }
+
+  takeBack(): string {
+    this.#leave();
+    return this.#field.value;
   }
 
   arrive(): void {

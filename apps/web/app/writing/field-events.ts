@@ -3,8 +3,9 @@ import { openAddress } from './address';
 import { dispatched, type FieldActions } from './field-actions';
 import { boxAt } from './field-places';
 import { linesKey } from './line-plugin';
-import { contentOfHtml } from './pasted-html';
-import { pasted } from './pasting';
+import { pastedInTitle } from './one-line-plugin';
+import { contentOfHtml, ownLine } from './pasted-html';
+import { pasted, pastedAsSigns, type Pasted } from './pasting';
 import { moveCaret } from './field-caret';
 import { typeCharacter } from './typed-text';
 import { lookInput } from './written-keys';
@@ -13,13 +14,24 @@ import { lookInput } from './written-keys';
 export function paste(view: EditorView, event: ClipboardEvent, actions: FieldActions): true {
   actions.start();
   actions.options.document.inputs.stopCapturing();
-  const plain = event.clipboardData?.getData('text/plain') ?? '';
-  const html = event.clipboardData?.getData('text/html') ?? '';
-  // Parsing alone neither loads nor runs anything.
-  const parsed = html === '' ? null : new DOMParser().parseFromString(html, 'text/html');
-  const formatted = parsed === null ? null : contentOfHtml(parsed.body);
-  dispatched(view, pasted(view.state, { plain, formatted }));
+  const copied = copiedIn(event);
+  if (!actions.offers('switches')) {
+    dispatched(view, pastedAsSigns(view.state, copied));
+    return true;
+  }
+  const wanted = actions.options.isOneLine ? pastedInTitle(copied) : copied;
+  dispatched(view, pasted(view.state, wanted));
   return true;
+}
+
+function copiedIn({ clipboardData }: ClipboardEvent): Pasted {
+  const plain = clipboardData?.getData('text/plain') ?? '';
+  const html = clipboardData?.getData('text/html') ?? '';
+  if (html === '') return { plain, formatted: null };
+  // Parsing alone neither loads nor runs anything.
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  const isOwn = body.querySelector(`[${ownLine}]`) !== null;
+  return { plain, formatted: contentOfHtml(body), isOwn };
 }
 
 /** Emoji, dictation and spelling corrections arrive without a key. */

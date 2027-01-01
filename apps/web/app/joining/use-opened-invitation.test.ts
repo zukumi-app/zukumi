@@ -17,7 +17,7 @@ const ports = {
 
 function invitationTo(
   boardName: string,
-  you: 'unknown' | 'guest_of_this_link' = 'unknown',
+  you: 'unknown' | 'guest_of_this_link' | 'signed_in' = 'unknown',
   invitedBy = 'Mira',
 ): Invitation {
   return {
@@ -131,4 +131,18 @@ it('with a link that has ended meanwhile should ask for its state again', async 
 
   expect(opened.invitation.value).toEqual(ended);
   expect(opened.isBusy.value).toBe(false);
+});
+
+it('ZUG-06: with somebody signed in meanwhile should offer to join with that account', async () => {
+  vi.mocked(openInvitation)
+    .mockResolvedValueOnce(invitationTo('First'))
+    .mockResolvedValueOnce(invitationTo('First', 'signed_in'));
+  const opened = useOpenedInvitation(ports);
+  await opened.load();
+
+  await opened.join(() => Promise.reject(new ApiError('forbidden')));
+
+  expect(opened.invitation.value).toEqual(invitationTo('First', 'signed_in'));
+  expect(opened.problem.value).toBeNull();
+  expect(ports.enter).not.toHaveBeenCalled();
 });

@@ -136,6 +136,14 @@ it.each(['/', '/_nuxt/entry.js', '/health/live', '/api/unknown'])(
   },
 );
 
+it('with a file of the app should keep a worker made of it from loading anything', async () => {
+  const response = await ask({ url: '/_nuxt/entry.js' });
+
+  expect(response.headers['content-security-policy']).toBe(
+    "default-src 'none'; frame-ancestors 'none'",
+  );
+});
+
 it('with a hashed file should deliver the compressed copy with a long lifetime', async () => {
   const response = await ask({
     url: '/_nuxt/entry.js',

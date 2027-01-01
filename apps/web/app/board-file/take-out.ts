@@ -1,5 +1,6 @@
 import { fitsBoardFile, limits, type BoardObject, type Id } from '@zukumi/model';
 import type { BoardDetails } from '@zukumi/model/service';
+import { hasLost, stillOf } from '../exporting/still-board';
 import { runFileJob } from '../worker/run-file-job';
 
 /** Fetches a stored picture of the board. */
@@ -32,6 +33,19 @@ export async function boardFileBlob(
     signal === undefined ? {} : { signal },
   );
   return content;
+}
+
+/** Makes a file of the board, and once more if something in it may no longer be seen by then. */
+export async function withoutLost<Made>(
+  objects: () => readonly BoardObject[],
+  make: (objects: readonly BoardObject[]) => Promise<Made>,
+): Promise<Made> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const taken = objects();
+    const file = await make(taken);
+    if (!hasLost(stillOf(taken, false), stillOf(objects(), false).view)) return file;
+  }
+  throw new Error('The board has changed once more.');
 }
 
 /** Systems refuse some characters in names of files, and a leading dot hides the file. */

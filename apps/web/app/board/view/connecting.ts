@@ -41,8 +41,10 @@ export interface BoardLabelsPart {
   readonly describing: {
     personName: (account: string) => string | null;
     shortName: (account: string) => string | null;
+    isAway: (account: string) => boolean;
     authorOf: (object: BoardObject) => string | null;
     notesOf: (stack: string) => StackedNote[];
+    dayOf: (day: string) => string;
   };
   readonly labels: ComputedRef<EngineLabels>;
 }
@@ -56,16 +58,19 @@ export function useBoardLabels(core: BoardCore): BoardLabelsPart {
     personName: (account: Id) => (props.incognito === null ? core.naming.nameOf(account) : null),
     shortName: (account: Id) =>
       props.incognito === null ? core.naming.shortNameOf(account) : null,
+    isAway: (account: Id) => core.figures.figures.value.get(account)?.isHere === false,
     authorOf: core.authorship.authors.authorOf,
     notesOf: (stack: Id) => {
       const view = core.desk?.session?.view;
       return view === undefined ? [] : stackedNotes(stack, view);
     },
+    dayOf: useDayName(),
   };
   const labels = computed<EngineLabels>(() => {
     // Names are looked up later, and then every description changes.
     toValue(core.authorship.authors.names);
     toValue(() => props.incognito);
+    toValue(core.figures.figures);
     const plain = engineLabels(core.tellers.text, describing);
     const { describe } = core.connecting.ballot;
     return { ...plain, describe: (object) => describe(plain.describe(object), object.id) };

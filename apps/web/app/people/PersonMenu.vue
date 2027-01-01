@@ -47,15 +47,15 @@ function leaveFor(open: () => void): void {
           })
         }}
       </span>
-      <!-- The figure stands on the edge. A photo is round as well and fills the circle. -->
       <span
         class="grid size-10 place-items-center overflow-hidden rounded-full bg-raised pointer-coarse:size-11"
       >
         <PersonFigure
           :id="currentMe.person.id"
+          :name="currentMe.person.name"
           :color="currentMe.person.color"
           :picture="currentMe.person.picture"
-          class="mt-1.5 h-9 data-photo:-my-2 data-photo:h-auto data-photo:w-full"
+          class="w-full"
         />
       </span>
       <span

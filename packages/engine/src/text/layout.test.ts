@@ -1,7 +1,13 @@
 import * as fc from 'fast-check';
 import { beforeAll, expect, it } from 'vitest';
 import { graphemes } from './characters.ts';
-import { attemptsUpTo, layoutText as layoutStyled, NOTE_ATTEMPTS, onPixelGrid } from './layout.ts';
+import {
+  attemptsUpTo,
+  layoutText as layoutStyled,
+  NOTE_ATTEMPTS,
+  onPixelGrid,
+  sizeForCharacters,
+} from './layout.ts';
 import type { TextMeasure } from './measure.ts';
 import { styledParagraphs } from './styled.ts';
 import { createWordSplitter, loadHyphenate, type SplitWord } from './word-breaks.ts';
@@ -106,6 +112,25 @@ it('SPR-03 AK2: with a long word and no patterns should break it anywhere', () =
 
   expect(linesOf(texts, layout)).toEqual(['Haftpflich', 'tversicher', 'ung']);
 });
+
+it.each([
+  ['wide enough for each character', 20, 40, ['H', 'o', 'l', 'z']],
+  ['narrower than a character', 10, 20, ['H', 'o', 'l', 'z']],
+  ['too narrow for the smallest size', 2, 12, ['H', 'o', 'l', 'z']],
+])(
+  'OBJ-08: with a box %s should keep the size as large as possible',
+  (_case, width, size, lines) => {
+    const layout = layoutText(
+      ['Holz'],
+      box({ width, attempts: sizeForCharacters(40) }),
+      measure,
+      wholeWords,
+    );
+
+    expect(layout.fontSize).toBe(size);
+    expect(linesOf(['Holz'], layout)).toEqual(lines);
+  },
+);
 
 it('with a web address should never add a hyphen', () => {
   const layout = layoutText(

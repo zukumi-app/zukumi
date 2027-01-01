@@ -1,6 +1,7 @@
 import { limits, plainText } from '@zukumi/model';
 import { beforeEach, expect, it } from 'vitest';
-import { jonas, openTab, pass } from '../connection/test-support';
+import { jonas, newId, openTab, pass } from '../connection/test-support';
+import { lockedByRound } from '../rounds/test-support';
 import {
   noText,
   server,
@@ -75,6 +76,21 @@ it('OBJ-01 AK2, ZUS-05 AK2: with a refusal during a composition should wait unti
   expect(composing.isOpen).toBe(false);
   expect(field.isOpen).toBe(true);
   expect(plainText(field.document.content)).toBe('');
+});
+
+it('WRK-04 AK15: with a note refused that was to appear without a name should say so of what was typed last', async () => {
+  server.rules = [lockedByRound];
+  session.setIncognito({ unnamedBy: newId() });
+  const note = createNote();
+  open(note);
+  type('Secret');
+
+  await pass();
+
+  expect(session.state.undecided).toHaveLength(1);
+  expect(session.state.keptTexts).toMatchObject([
+    { object: note.id, cause: 'deleted', wasUnnamed: true, content: richText('Secret') },
+  ]);
 });
 
 it('with an earlier kept text of the same note should not take it for a new refusal', async () => {

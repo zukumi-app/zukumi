@@ -39,7 +39,7 @@ import type {
   TextTools,
 } from './session-contract';
 import { SessionStatus } from './session-status';
-import { namesPicture } from './waiting-pictures';
+import { namesPicture, picturesIn } from './waiting-pictures';
 
 const retryAfter = 2_000;
 const pauseBeforeRetry = (): Promise<void> =>
@@ -155,7 +155,7 @@ export class BoardSession {
   }
 
   #perform(gesture: Gesture, replaced?: QueueChange): void {
-    const { operations, texts = [], onlyIf, aside } = gesture;
+    const { operations, texts = [], onlyIf, aside, unnamedBy } = gesture;
     if (operations.length === 0 && aside === undefined) return;
     if (!this.#mayEdit) {
       // The right can go while somebody writes. What they have typed until then stays theirs.
@@ -163,7 +163,7 @@ export class BoardSession {
       return;
     }
     this.#steps.record(gesture);
-    this.#changes.submit(operations, texts, onlyIf, replaced);
+    this.#steps.sentAs(this.#changes.submit(operations, texts, { onlyIf, replaced, unnamedBy }));
   }
 
   /**
@@ -239,6 +239,7 @@ export class BoardSession {
 
   showPresence(change: Partial<Presence>): void {
     this.#presence.show(change);
+    if (change.writing !== undefined) this.#hidden?.writingChanged();
   }
 
   /** Something has been typed that is no change yet, so not everything is saved. */
@@ -260,8 +261,12 @@ export class BoardSession {
     return this.#leftWork.adopt(transaction, place);
   }
 
-  discard(transaction: Id): void {
+  /** Returns the pictures nothing waits for any more. */
+  discard(transaction: Id): Id[] {
+    const discarded = this.state.undecided.filter((each) => each.transaction.id === transaction);
     this.#leftWork.discard(transaction);
+    const pictures = discarded.flatMap(picturesIn).map(({ media }) => media);
+    return pictures.filter((media) => !this.isWaitingFor(media));
   }
 
   insertText(id: Id, place: Point): Promise<void> {
@@ -301,8 +306,8 @@ export class BoardSession {
       session: this.#ports,
       view: this.view,
       pending: () => this.#client.pending,
-      submit: (operations, texts) => {
-        this.#changes.submit(operations, texts);
+      submit: (operations, texts, step) => {
+        this.#changes.submit(operations, texts, { step });
       },
       stepped: () => {
         this.#events.stepped();
@@ -342,6 +347,7 @@ export class BoardSession {
       session: this.#ports,
       status: this.#status,
       isStillWaiting: (note) => this.#hidden?.waiting.includes(note) === true,
+      goOnWith: (notes) => void this.#hidden?.goOnWith(notes),
       failed: () => {
         this.#events.storageFailed();
       },
@@ -391,9 +397,7 @@ export class BoardSession {
       changes: this.#changes,
       leftWork: this.#leftWork,
       keeping: this.#keeping,
-      reload: () => {
-        void this.#reload();
-      },
+      reload: () => void this.#reload(),
       signedOut: () => {
         this.#connection.end('signed_out');
       },

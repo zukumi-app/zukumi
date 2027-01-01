@@ -60,7 +60,9 @@ export async function replaceHits(
   replacement: string,
   tools: ReplacingTools,
 ): Promise<Replacement> {
-  const worked = await inTurns(changeSteps(hits, replacement, tools));
+  // Kept before the first pause, because the hits belong to these texts and to no later ones.
+  const searched = new Map(hits.map(({ object }) => [object, tools.view.get(object)]));
+  const worked = await inTurns(changeSteps(hits, replacement, { ...tools, view: searched }));
   const changes = worked.filter(({ object: id, field, from }) => {
     const object = tools.view.get(id);
     return object !== undefined && valueOf(object, field) === from;

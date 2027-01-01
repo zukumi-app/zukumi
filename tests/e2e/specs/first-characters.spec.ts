@@ -8,7 +8,13 @@ import {
   writeNotes,
   writingField,
 } from '../board-page.ts';
-import { fullField, holdBoardBack, holdFieldBack, plainField } from '../first-field.ts';
+import {
+  fullField,
+  holdBoardBack,
+  holdCodeBack,
+  holdFieldBack,
+  plainField,
+} from '../first-field.ts';
 import { createBoard, test } from '../real-server.ts';
 import { savedText } from '../typing-together.ts';
 
@@ -153,6 +159,24 @@ test('BRD-03 AK1, Q-08: with somebody typing while the field loads should keep e
   await expect
     .poll(() => savedText(page, board))
     .toBe('The quick brown fox jumps over the lazy dog');
+});
+
+test('BRD-03 AK1, Q-08: with the tooltips arriving last should not keep anybody from writing', async ({
+  signIn,
+  baseURL,
+}) => {
+  const mira = await signIn('mira');
+  const board = await createBoard(mira, baseURL, 'Tooltips later');
+  const tooltips = await holdCodeBack(mira, 'tip floating');
+  const page = await mira.newPage();
+  await page.goto(`/boards/${board}`);
+  await tooltips.isWanted;
+
+  await expect(fullField(page)).toBeFocused();
+  await page.keyboard.type('Bring ladders');
+
+  await expect(fullField(page)).toHaveText('Bring ladders');
+  await mira.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('OBJ-01 AK1: with the field taking over should leave place and caret where they are', async ({

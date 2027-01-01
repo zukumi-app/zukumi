@@ -16,7 +16,11 @@ export function insert(text: string): void {
 
 /** Reads the modifiers, too, when it gets the key that was pressed. */
 export function press(target: Element | null, key: KeyboardEventInit): void {
-  target?.dispatchEvent(new KeyboardEvent('keydown', key));
+  const isLeft = target?.dispatchEvent(new KeyboardEvent('keydown', key));
+  if (isLeft === true && key.key === 'Enter' && target instanceof HTMLInputElement) {
+    // A browser only presses the button of a form for a key that comes from a person.
+    target.form?.querySelector<HTMLElement>('[type=submit]')?.click();
+  }
 }
 
 /** Scripts cannot move the caret with keys here, but the waiting field has already done it. */

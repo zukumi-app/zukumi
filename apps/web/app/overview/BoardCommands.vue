@@ -5,6 +5,7 @@ import { rememberPlace } from '~/look/keep-place';
 import { showNotice } from '~/notice/notices';
 import { choiceOf, placeKey } from '~/teams/place-choices';
 import { previewPlace } from '~/teams/routes';
+import { changesAccess } from '~/teams/changes-access';
 import { useMoveRange } from '~/teams/use-move-range';
 import { mayCopy } from './may-copy';
 import { mayRename } from './may-rename';
@@ -23,7 +24,7 @@ defineSlots<{ default?: (scope: { actions: typeof actions }) => unknown }>();
 
 const withTexts = useAreaLoader();
 const ShareDialog = defineAsyncComponent(
-  withTexts(['sharing'], () => import('~/access/ShareDialog.vue')),
+  withTexts(['sharing', 'notifications'], () => import('~/access/ShareDialog.vue')),
 );
 const BoardMenu = defineAsyncComponent(withTexts(['boards'], () => import('./BoardMenu.vue')));
 const CopyDialog = defineAsyncComponent(withTexts(['boards'], () => import('./CopyDialog.vue')));
@@ -114,9 +115,13 @@ function carryOut(command: 'rename' | 'move' | 'duplicate' | 'trash'): void {
   else void trash(board);
 }
 
-function rename(board: BoardSummary, name: string): void {
+async function rename(board: BoardSummary, name: string): Promise<void> {
+  const begun = ownPlace;
   renamed.value = null;
-  void attempt(() => state.rename(board, name));
+  await attempt(() => state.rename(board, name));
+  await nextTick();
+  // With another name, the board may have left the matches, and the focus with it.
+  if (document.activeElement === document.body) goOnBeside(begun);
 }
 
 async function trash(board: BoardSummary): Promise<void> {
@@ -137,10 +142,8 @@ async function drop(board: BoardSummary, to: PlaceChange): Promise<void> {
   ownPlace = rememberPlace(document.activeElement);
   if (placeKey(to) === placeKey(choiceOf(board.place))) return;
   await attempt(async () => {
-    const { gainCount, loseCount } = await sayWhile(movingText(board), () =>
-      previewPlace(board.id, to),
-    );
-    if (gainCount + loseCount > 0) moved.value = { board, to };
+    const preview = await sayWhile(movingText(board), () => previewPlace(board.id, to));
+    if (changesAccess(preview)) moved.value = { board, to };
     else await move(board, to);
   });
 }

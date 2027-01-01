@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { inkColors, paperColors } from '@zukumi/model';
 import RouteChoice from '~/connectors/RouteChoice.vue';
-import ColorSwatches from '~/look/ColorSwatches.vue';
+import ColorChoice from '~/selection/ColorChoice.vue';
 import { useRovingFocus } from '~/look/roving-focus';
 import FormatChoice from '~/selection/FormatChoice.vue';
 import SizeChoice from '~/selection/SizeChoice.vue';
@@ -36,14 +36,15 @@ function change<K extends keyof ToolDefaults>(kind: K, values: Partial<ToolDefau
     @focusin="roving.onFocusin"
   >
     <template v-if="tool === 'note'">
-      <ColorSwatches
+      <FormatChoice :chosen="defaults.note.format" @choose="change('note', { format: $event })" />
+      <ColorChoice
         :colors="paperColors"
         :label="text('note.color')"
         :token-of="(color) => `note-${color}`"
         :chosen="defaults.note.color"
+        usual="straw"
         @choose="change('note', { color: $event })"
       />
-      <FormatChoice :chosen="defaults.note.format" @choose="change('note', { format: $event })" />
       <SizeChoice
         :chosen="sizeStepOf(defaults.note.scale)"
         @choose="change('note', { scale: noteScaleOf($event) })"
@@ -54,11 +55,13 @@ function change<K extends keyof ToolDefaults>(kind: K, values: Partial<ToolDefau
         :chosen="defaults.text.fontSize"
         @choose="change('text', { fontSize: $event })"
       />
-      <ColorSwatches
+      <ColorChoice
+        mark="text"
         :colors="inkColors"
         :label="text('text.color')"
         :token-of="inkToken"
         :chosen="defaults.text.color"
+        usual="ink"
         @choose="change('text', { color: $event })"
       />
     </template>

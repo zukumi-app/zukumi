@@ -1,21 +1,18 @@
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { connect, type Database } from '../src/database/database.ts';
-import { migrations } from '../src/database/migrations.ts';
-import { migrate } from '../src/database/migrator.ts';
 import {
   columnsWithOwnPictures,
   columnsWithoutPictures,
   columnsWithPictures,
 } from '../src/keeper/content-columns.ts';
 import { ownersOfFiles } from '../src/keeper/erase-files.ts';
-import { createDatabase } from './database.ts';
+import { createMigratedDatabase } from './database.ts';
 
 let database: Database;
 
 beforeAll(async () => {
-  database = connect(await createDatabase());
-  await migrate(database, migrations);
+  database = connect(await createMigratedDatabase());
 });
 
 afterAll(async () => {

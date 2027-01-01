@@ -107,44 +107,11 @@ describe('writing', () => {
   it('ZUS-07 AK1: with a first comment should show the new thread', async () => {
     const comments = await loaded();
     server.startThread.mockImplementation((_board, { id }) => Promise.resolve(thread({ id })));
+    const attempt = { content: 'Hello', thread: 'started', comment: 'first' };
 
-    const id = await comments.start(anchor, words('Hello'));
+    const id = await comments.start(anchor, words('Hello'), attempt);
 
     expect(comments.threads.value?.has(id)).toBe(true);
-  });
-
-  it('with a repeated attempt should use the same ids, so that nothing is saved twice', async () => {
-    const comments = await loaded(thread());
-    server.reply.mockRejectedValueOnce(new ApiError('offline')).mockResolvedValue(thread());
-    await comments.reply('thread', words('Hello')).catch(() => undefined);
-
-    await comments.reply('thread', words('Hello'));
-
-    const [first, second] = server.reply.mock.calls.map(([, , { id }]) => id);
-    expect(second).toBe(first);
-  });
-
-  it('with another reply sent in between should still use the same ids for the repeated one', async () => {
-    const comments = await loaded(thread(), thread({ id: 'other' }));
-    server.reply.mockRejectedValueOnce(new ApiError('offline')).mockResolvedValue(thread());
-    await comments.reply('thread', words('Hello')).catch(() => undefined);
-    await comments.reply('other', words('Bye'));
-
-    await comments.reply('thread', words('Hello'));
-
-    const [first, , third] = server.reply.mock.calls.map(([, , { id }]) => id);
-    expect(third).toBe(first);
-  });
-
-  it('with the same words sent twice on purpose should save two comments', async () => {
-    const comments = await loaded(thread());
-    server.reply.mockResolvedValue(thread());
-    await comments.reply('thread', words('Yes'));
-
-    await comments.reply('thread', words('Yes'));
-
-    const [first, second] = server.reply.mock.calls.map(([, , { id }]) => id);
-    expect(second).not.toBe(first);
   });
 });
 

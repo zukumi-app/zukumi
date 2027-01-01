@@ -50,10 +50,20 @@ import { OrganizationSettingsStore } from './organization-settings.ts';
 import { Inject } from '../inject.ts';
 
 const cursorPipe = new SchemaPipe(cursorSchema);
-/** The longest validity of links the tab understands. Tabs of 0.1 do not say. */
+/** What the tab understands. Older tabs do not say. */
 const tabSchema = z.object({
+  /** The longest validity of links. */
   linkDays: z.string().transform(Number).pipe(linkDaysSchema).catch(longestLinkDaysInOldTabs),
+  /** Whether it knows the choice about hidden pointers, and the plugins. */
+  pointers: z
+    .literal('1')
+    .transform(() => true)
+    .catch(false),
 });
+
+type LaterPart = 'allowsHidingPointer' | 'plugins';
+/** The settings for one tab. */
+type ShownOrganization = Omit<Organization, LaterPart> & Partial<Pick<Organization, LaterPart>>;
 
 @Controller('api/organization')
 @UseGuards(SessionGuard, AdministratorGuard)
@@ -76,7 +86,7 @@ export class OrganizationController {
   async show(
     @CurrentSession() { organization }: Session,
     @Res({ passthrough: true }) reply: FastifyReply,
-  ): Promise<Organization> {
+  ): Promise<ShownOrganization> {
     return answerWith(reply, await this.settings.of(organization));
   }
 
@@ -86,7 +96,7 @@ export class OrganizationController {
     @Headers('if-match') tag: unknown,
     @Body(new SchemaPipe(organizationChangeSchema)) patch: OrganizationPatch,
     @Res({ passthrough: true }) reply: FastifyReply,
-  ): Promise<Organization> {
+  ): Promise<ShownOrganization> {
     const version = versionTagPipe.transform(tag);
     return answerWith(reply, await this.settings.change(session, version, patch));
   }
@@ -194,9 +204,14 @@ export class OrganizationController {
   }
 }
 
-/** With the version, and with no longer validity of links than the tab understands. */
-function answerWith(reply: FastifyReply, organization: Organization): Organization {
-  const { linkDays } = tabSchema.parse(reply.request.query);
-  reply.header('etag', `"${String(organization.version)}"`);
-  return { ...organization, longestLinkDays: Math.min(organization.longestLinkDays, linkDays) };
+/** With the version, and only with what the tab understands. */
+function answerWith(reply: FastifyReply, organization: Organization): ShownOrganization {
+  const { linkDays, pointers } = tabSchema.parse(reply.request.query);
+  const { allowsHidingPointer, plugins, ...known } = organization;
+  reply.header('etag', `"${String(known.version)}"`);
+  return {
+    ...known,
+    longestLinkDays: Math.min(known.longestLinkDays, linkDays),
+    ...(pointers && { allowsHidingPointer, plugins }),
+  };
 }

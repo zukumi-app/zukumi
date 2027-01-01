@@ -6,7 +6,9 @@ import {
   orderBetween,
   type Point,
   rowsOf,
+  withFirstColumnKept,
 } from '@zukumi/model';
+import { looksWithoutLine } from '@zukumi/model/tables';
 import type { LineName } from '../contract.ts';
 import type { Acting } from './acting.ts';
 
@@ -27,7 +29,9 @@ export function deleteChosenLine(acting: Acting): void {
   const { table, line } = chosen;
   const removal = lineRemoved(table, line);
   if (removal === null) return;
-  acting.commit([removal.operation], [table.id]);
+  const { scene } = acting;
+  const kept = withFirstColumnKept([removal.operation], () => table, scene.direction);
+  acting.commit(kept, [table.id]);
   // The same key once more must not delete the whole table.
   acting.chosenPart = { object: table.id, line: removal.next };
 }
@@ -37,7 +41,8 @@ export function nudgeChosenLine(acting: Acting, { x, y }: Point): void {
   const chosen = chosenIn(acting);
   if (chosen === null) return;
   const { table, line } = chosen;
-  const way = line.startsWith('rows/') ? y : x;
+  const onwards = acting.scene.direction === 'rtl' ? -x : x;
+  const way = line.startsWith('rows/') ? y : onwards;
   if (way === 0) return;
   const move = lineMoved(table, line, way > 0 ? 1 : -1);
   if (move !== null) acting.commit([move], [table.id]);
@@ -62,7 +67,8 @@ function lineRemoved(
   if (neighbour === undefined) return null;
   const kind = line.startsWith('rows/') ? 'rows' : 'columns';
   const next: LineName = `${kind}/${neighbour.id}`;
-  return { operation: { op: 'set', object: id, props: { [line]: null } }, next };
+  const looks = looksWithoutLine(props, kind, line.slice(kind.length + 1));
+  return { operation: { op: 'set', object: id, props: { [line]: null, ...looks } }, next };
 }
 
 /** Lets a row or a column change places with its neighbour. Null at the edge. */

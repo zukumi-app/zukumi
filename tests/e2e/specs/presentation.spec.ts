@@ -254,6 +254,34 @@ if (needsServer) {
     await expect(field(other)).toHaveValue('');
   });
 
+  test('WRK-11 AK2: with a slide deleted before its notes were saved should still offer them', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const { host } = await prepare(await signIn('mira'), baseURL, 'Prepared talk');
+    await host.route('**/presenter-notes/**', (route) =>
+      route.request().method() === 'PUT' ? route.abort() : route.continue(),
+    );
+    await host.getByRole('button', { name: 'Workshop', exact: true }).click();
+    await host.getByRole('button', { name: 'Speaker notes' }).click();
+    await expect(host.getByText('Slide 1 of 2: Welcome')).toBeVisible();
+    await host.getByRole('textbox', { name: 'Notes for this slide' }).fill('Greet everybody');
+    // The key deletes what is selected, and the focus alone selects nothing.
+    await slide(host, 'Welcome').focus();
+    await host.keyboard.press('Space');
+    await expect(host.getByRole('toolbar', { name: 'Selected objects' })).toBeVisible();
+
+    await host.keyboard.press('Delete');
+
+    await expect(host.getByRole('status').getByText('This slide has been deleted.')).toBeVisible();
+    const kept = host.getByRole('textbox', { name: 'This slide has been deleted.' });
+    await expect(kept).toHaveValue('Greet everybody');
+    await expect(kept).not.toBeEditable();
+    await expectAccessible(host);
+    await host.getByRole('button', { name: 'Next slide' }).click();
+    await expect(host.getByText('Slide 1 of 1: Ideas')).toBeVisible();
+  });
+
   test('WRK-11 AK1: with a phone should offer watching and staying side by side', async ({
     signIn,
     baseURL,
@@ -261,12 +289,16 @@ if (needsServer) {
     const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
     const { board, host } = await prepare(mira, baseURL, 'Side by side', aylin);
     const other = await openBoardPage(aylin, board);
+    // Whoever arrives after the start watches at once and is not asked.
+    await expect(other.getByRole('button', { name: /2 people here/ })).toBeVisible();
     await other.setViewportSize({ width: 390, height: 844 });
 
     await start(host);
 
     const [watch, stay] = await Promise.all(
-      ['Watch', 'Stay here'].map((name) => bar(other).getByRole('button', { name }).boundingBox()),
+      ['Watch', 'Stay here'].map((name) =>
+        bar(other).getByRole('button', { name, exact: true }).boundingBox(),
+      ),
     );
     expect(watch?.y).toBeDefined();
     expect(stay?.y).toBe(watch?.y);

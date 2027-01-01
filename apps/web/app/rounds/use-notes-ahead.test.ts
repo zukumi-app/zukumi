@@ -31,6 +31,7 @@ beforeEach(() => {
 const at = (count: number | null): RoundMoment => ({
   round,
   phase: count === null ? 'revealing' : 'countdown',
+  isOverdue: false,
   count,
 });
 

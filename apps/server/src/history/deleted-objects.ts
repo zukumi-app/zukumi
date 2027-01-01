@@ -23,7 +23,7 @@ import { Documents } from '../document/documents.ts';
 import { decodeCursor, toPage } from '../http/cursor.ts';
 import { ProblemException } from '../http/problem.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
-import { deletedAmongHidden, emptyAmong, hiddenIds } from '../withheld/withheld-store.ts';
+import { hiddenAmongDeleted } from '../withheld/withheld-store.ts';
 import { needsOf } from '../needs.ts';
 
 /** A single one can contain thousands of objects. */
@@ -71,9 +71,13 @@ export class DeletedObjects {
   }
 
   /** Last deleted first. */
-  async list(board: Id, person: Id, cursor: string | undefined): Promise<DeletedPage> {
-    await this.access.require(board, person, 'see_history');
-    const after = decodeCursor(seqSchema, cursor);
+  list(board: Id, person: Id, cursor: string | undefined): Promise<DeletedPage> {
+    return this.access.answer(board, person, 'see_history', () =>
+      this.pageAfter(board, decodeCursor(seqSchema, cursor)),
+    );
+  }
+
+  private async pageAfter(board: Id, after: Seq | null): Promise<DeletedPage> {
     const numbers = await this.numbersOf(board, after);
     const steps = new Map(
       (await stepsOf(this.database, board, numbers.slice(0, stepsPerPage))).map((step) => [
@@ -170,17 +174,11 @@ async function stepsOf(
     .where('seq', 'in', numbers)
     .where((builder) => builder.not(isBeingErased(builder)))
     .execute();
-  // What it was tied to may have been deleted in another step.
-  const ids = rows.map(({ object }) => object.id);
-  const hidden = new Set([
-    ...(await hiddenIds(database, board)),
-    ...(await deletedAmongHidden(database, board, ids)),
-    ...(await emptyAmong(
-      database,
-      board,
-      rows.map(({ object }) => object),
-    )),
-  ]);
+  const hidden = await hiddenAmongDeleted(
+    database,
+    board,
+    rows.map(({ object }) => object),
+  );
   return [...Map.groupBy(rows, ({ seq }) => seq)].flatMap(([seq, deleted]) => {
     const [first] = deleted;
     const objects = withoutHidden(

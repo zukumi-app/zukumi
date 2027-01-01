@@ -30,6 +30,7 @@ export type SettingsDraft = {
   /** One domain per line. */
   allowedDomains: string;
   allowsGuests: boolean;
+  allowsHidingPointer: boolean;
   highestLinkRight: LinkRight;
 } & Record<NumberSetting, string>;
 
@@ -44,6 +45,7 @@ export function draftOf(settings: OrganizationSettings): SettingsDraft {
     defaultLanguage: settings.defaultLanguage,
     allowedDomains: settings.allowedDomains.join('\n'),
     allowsGuests: settings.allowsGuests,
+    allowsHidingPointer: settings.allowsHidingPointer,
     highestLinkRight: settings.highestLinkRight,
     longestLinkDays: String(settings.longestLinkDays),
     'retention.trashDays': String(settings.retention.trashDays),

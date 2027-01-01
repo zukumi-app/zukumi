@@ -1,11 +1,15 @@
 import {
   captionFieldsOf,
+  captionLookOf,
   captionsOf,
   mostCaptions,
+  sizeWithShare,
+  textOf,
   type ConnectorProps,
   type ObjectOf,
 } from '@zukumi/model';
 import { sharedValue } from '../selection/properties';
+import { common, marksOf, shareIn } from '../selection/text-style';
 
 type Connector = ObjectOf<'connector'>;
 
@@ -21,8 +25,31 @@ export function captionLook(connectors: readonly Connector[]): CaptionLook | nul
   if (written.length === 0) return null;
   return {
     textDirection: sharedValue(written, 'textDirection'),
-    fontSize: sharedValue(written, 'fontSize'),
+    fontSize: common(written.map(sizeOfLine)),
   };
+}
+
+/** The texts with a size of their own say nothing about the others. */
+function sizeOfLine(connector: Connector): number | undefined {
+  const { props } = connector;
+  const following = captionsOf(connector).filter(({ fontSize }) => fontSize === undefined);
+  if (following.length === 0) return props.fontSize;
+  return shownSizeOf(
+    connector,
+    following.map(({ field }) => field),
+  );
+}
+
+/** How large the words in some texts really are, `undefined` for several sizes. */
+export function shownSizeOf(connector: Connector, fields: readonly string[]): number | undefined {
+  const sizes = fields.flatMap((field) => {
+    const { fontSize } = captionLookOf(connector.props, field);
+    const text = textOf(connector, field);
+    return text === undefined
+      ? []
+      : marksOf(text.content).map((marks) => sizeWithShare(fontSize, shareIn(marks)));
+  });
+  return common(sizes);
 }
 
 /** Whether a connector can take another text. */

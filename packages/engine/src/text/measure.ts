@@ -1,9 +1,10 @@
 import { tokens } from '@zukumi/design';
-import { hasEmoji } from './characters.ts';
 import { type CommonWidth, createCommonWidth } from './font-units.ts';
+import { scaledPieces } from './scaled-pieces.ts';
 import type { Face } from './styled.ts';
 
 export const BOARD_FONT = tokens.typography.board;
+export const CODE_FONT = tokens.typography.code;
 
 /**
  * For letters the family does not have. The font of the system goes with it in every script. Without
@@ -20,8 +21,8 @@ export interface TextMeasure {
   advance: (text: string, fontSize: number, face: Face) => number;
   /** Rounds down to a distance that the document keeps without rounding it again. */
   snap: (distance: number) => number;
-  /** Distance from the top of a line to its baseline. */
-  baseline: (fontSize: number, lineHeight: number) => number;
+  /** Distance from the top of a line to its baseline, where the font of the face puts it. */
+  baseline: (fontSize: number, lineHeight: number, face?: Face) => number;
   /**
    * Whether the document puts a baseline on a whole device pixel before the text is moved and
    * scaled. Otherwise it is rounded only where the text appears.
@@ -41,24 +42,23 @@ export interface TextMeasure {
   readonly language: string;
 }
 
-/** At which multiple of its size the canvas gives a text the width it has in the document. */
-export function scaleOf(
-  text: string,
-  { fontScale, letterScale }: Pick<TextMeasure, 'fontScale' | 'letterScale'>,
-): number {
-  return hasEmoji(text) ? fontScale : letterScale;
-}
-
 const { fontWeight: REGULAR, boldWeight: BOLD } = BOARD_FONT;
 const faces: Readonly<Record<Face, string>> = {
   regular: String(REGULAR),
   bold: String(BOLD),
   italic: `italic ${String(REGULAR)}`,
   bold_italic: `italic ${String(BOLD)}`,
+  mono: String(CODE_FONT.fontWeight),
 };
 
+export function familyOf(face: Face): string {
+  // Every system has letters of equal width, and about as wide.
+  if (face === 'mono') return `${CODE_FONT.fontFamily}, ui-monospace, monospace`;
+  return fontStack(BOARD_FONT.fontFamily);
+}
+
 export function boardFont(fontSize: number, face: Face = 'regular'): string {
-  return `${faces[face]} ${String(fontSize)}px ${fontStack(BOARD_FONT.fontFamily)}`;
+  return `${faces[face]} ${String(fontSize)}px ${familyOf(face)}`;
 }
 
 /** Whole pixels, so that every browser stacks lines the same way. */
@@ -91,10 +91,10 @@ export function prepareContext(
   context.textBaseline = 'alphabetic';
 }
 
-/**
- * Waits for both files of the board font. Measuring before they are there yields the widths of
- * another font. Style sheets may arrive after the script, and only they declare the font.
- */
+/** One letter of every file. */
+const usualSample = 'a\u0105';
+const samples: Partial<Record<Face, string>> = { mono: 'aąж' };
+
 /** The part of a document that knows its fonts. */
 interface FontDocument {
   readonly readyState: DocumentReadyState;
@@ -102,14 +102,19 @@ interface FontDocument {
   readonly fonts: { load: (font: string, text: string) => Promise<readonly unknown[]> };
 }
 
+/**
+ * Waits for the files of a font on the board. Measuring before they are there yields the widths of
+ * another font. Style sheets may arrive after the script, and only they declare the font.
+ */
 export async function loadBoardFont(document: FontDocument, face: Face = 'regular'): Promise<void> {
   if (document.readyState !== 'complete') {
     await new Promise((resolve) => {
       document.defaultView?.addEventListener('load', resolve, { once: true });
     });
   }
-  const found = await document.fonts.load(boardFont(16, face), 'a\u0105');
-  if (found.length < 2) throw new Error('The board font is not declared.');
+  const sample = samples[face] ?? usualSample;
+  const found = await document.fonts.load(boardFont(16, face), sample);
+  if (found.length < sample.length) throw new Error('The board font is not declared.');
 }
 
 const MOST_CACHED_WIDTHS = 20_000;
@@ -117,6 +122,14 @@ const MOST_CACHED_WIDTHS = 20_000;
 const LAYOUT_UNITS = 64;
 /** The other steps in use. Whoever has them does not round baselines in advance. */
 const FINER_FOR_THIRDS = 60;
+
+/**
+ * Some browsers remember how the font of the system spaces its letters by the size in device pixels,
+ * for the document and the canvas together. The canvas then gets what small text in the document has
+ * left there, or the other way round. A size that differs by this factor has an entry of its own.
+ * Between whole pixel ratios it would do harm: letters are then drawn a different part of a pixel off.
+ */
+const OWN_SIZE = 1.002;
 
 /**
  * Measures in the browser, for the current pixel ratio. The host must be in the document and free
@@ -132,13 +145,16 @@ export function createBrowserMeasure(
     findScale(host, context, { language, pixelRatio, sample, sizes });
   const fontScale = scaleFor('\u{1F600}', [14]);
   // Cyrillic, which the board font does not have.
-  const letterScale = scaleFor('\u{416}', [14, 20]);
+  const sizeOfLetters = scaleFor('\u{416}', [14, 20]);
+  const needsOwnSize = sizeOfLetters !== fontScale && Number.isInteger(pixelRatio);
+  const letterScale = needsOwnSize ? sizeOfLetters * OWN_SIZE : sizeOfLetters;
   const roundsUp = findRounding(host, context, language, fontScale);
   const hasSixtieths = keepsSixtieths(host);
   const habits = { fontScale, letterScale, roundsUp, hasSixtieths, language };
-  const baselineOf = (fontSize: number, lineHeight: number): number =>
-    measureBaseline(host, fontSize, lineHeight);
-  return { ...createMeasure(context, habits, baselineOf), habits };
+  const measure = createMeasure(context, habits, (fontSize, lineHeight, face) =>
+    measureBaseline(host, fontSize, lineHeight, face),
+  );
+  return { ...measure, habits };
 }
 
 /** How a browser lays out text in a document. */
@@ -159,7 +175,7 @@ export interface BrowserMeasure extends TextMeasure {
 export function createMeasure(
   context: FontPencil & { readonly measureText: (text: string) => Pick<TextMetrics, 'width'> },
   { fontScale, letterScale, roundsUp, hasSixtieths, language }: LayoutHabits,
-  baselineOf: (fontSize: number, lineHeight: number) => number,
+  baselineOf: (fontSize: number, lineHeight: number, face: Face) => number,
 ): TextMeasure {
   const unitsPerPixel = hasSixtieths ? FINER_FOR_THIRDS : LAYOUT_UNITS * fontScale;
   const widths = new Map<string, number>();
@@ -169,9 +185,12 @@ export function createMeasure(
   function shownWidth(text: string, fontSize: number, face: Face): number {
     if (widths.size >= MOST_CACHED_WIDTHS) widths.clear();
     return remember(widths, `${face} ${String(fontSize)} ${text}`, () => {
-      const scale = scaleOf(text, { fontScale, letterScale });
-      prepareContext(context, language, fontSize * scale, face);
-      return context.measureText(text).width / scale;
+      // Their order does not matter for the sum.
+      const pieces = scaledPieces(text, 'ltr', { fontScale, letterScale });
+      return pieces.reduce((sum, piece) => {
+        prepareContext(context, language, fontSize * piece.scale, face);
+        return sum + context.measureText(piece.text).width / piece.scale;
+      }, 0);
     });
   }
 
@@ -182,6 +201,7 @@ export function createMeasure(
     bold: commonWidthOf('bold'),
     italic: commonWidthOf('italic'),
     bold_italic: commonWidthOf('bold_italic'),
+    mono: commonWidthOf('mono'),
   };
 
   return {
@@ -195,10 +215,10 @@ export function createMeasure(
       return roundsUp ? Math.ceil(exact * unitsPerPixel) / unitsPerPixel : exact;
     },
     snap: (distance) => Math.floor(distance * unitsPerPixel) / unitsPerPixel,
-    baseline(fontSize, lineHeight) {
-      return remember(baselines, `${String(fontSize)} ${String(lineHeight)}`, () => {
+    baseline(fontSize, lineHeight, face = 'regular') {
+      return remember(baselines, `${face} ${String(fontSize)} ${String(lineHeight)}`, () => {
         // Reported distances can lie a hair beside their step, which decides at half pixels.
-        const reported = baselineOf(fontSize, lineHeight);
+        const reported = baselineOf(fontSize, lineHeight, face);
         return Math.round(reported * unitsPerPixel) / unitsPerPixel;
       });
     },
@@ -283,8 +303,13 @@ function createContext(document: Document): CanvasRenderingContext2D {
 }
 
 /** Browsers round font metrics differently, so only the document itself knows its baseline. */
-function measureBaseline(host: HTMLElement, fontSize: number, lineHeight: number): number {
-  const { element, remove } = attachLine(host, fontSize, lineHeight);
+function measureBaseline(
+  host: HTMLElement,
+  fontSize: number,
+  lineHeight: number,
+  face: Face,
+): number {
+  const { element, remove } = attachLine(host, fontSize, lineHeight, face);
   const mark = host.ownerDocument.createElement('span');
   mark.style.cssText = 'display:inline-block;width:0;height:0';
   element.append('x', mark);
@@ -297,11 +322,12 @@ function attachLine(
   host: HTMLElement,
   fontSize: number,
   lineHeight: number,
+  face: Face = 'regular',
 ): { element: HTMLElement; remove: () => void } {
   const element = host.ownerDocument.createElement('div');
   element.style.cssText =
     'position:absolute;top:0;left:0;visibility:hidden;white-space:pre;text-rendering:geometricPrecision';
-  element.style.font = boardFont(fontSize);
+  element.style.font = boardFont(fontSize, face);
   element.style.lineHeight = `${String(lineHeight)}px`;
   host.append(element);
   return {

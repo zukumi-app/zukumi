@@ -19,8 +19,6 @@ export interface TemplateTables {
     objects: ColumnType<BoardObject[], string, never>;
     preview: ColumnType<BoardObject[], string, never>;
     steps: ColumnType<AgendaStep[], string, never>;
-    /** Whether objects could be assigned to people on the board it comes from. */
-    allows_assigning: ColumnType<boolean, boolean | undefined, never>;
     /** Whether a note among them kept back who has written it. In a template, no note has an author. */
     has_anonymous: ColumnType<boolean, boolean | undefined, never>;
   };

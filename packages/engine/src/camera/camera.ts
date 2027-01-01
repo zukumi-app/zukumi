@@ -123,10 +123,13 @@ export class Camera {
     if (!this.isHeld) this.view = fitted(rect, this.size, this.#covered, fit);
   }
 
-  /** As large as it fits, with a small gap to the edges and to what covers the canvas. */
+  /**
+   * As large as it fits, with a small gap to the edges and to what covers the canvas. All of it is
+   * shown, also where people could not zoom out that far themselves.
+   */
   fill(rect: Rect): void {
     if (this.isHeld) return;
-    this.view = this.#fitting(rect, SLIDE_GAP, zoomLimits.max);
+    this.view = this.#fitting(rect, SLIDE_GAP, { maxZoom: zoomLimits.max, minZoom: 0 });
   }
 
   /** Whether it can be seen as a whole without zooming out. */
@@ -155,17 +158,17 @@ export class Camera {
   include(rect: Rect, maxZoom: number, above = VISIBLE_MARGIN): void {
     if (this.isHeld) return;
     if (!this.hasRoomFor(rect, above)) {
-      const { zoom } = this.#fitting(rect, VISIBLE_MARGIN, maxZoom, this.#coveredWith(above));
+      const { zoom } = this.#fitting(rect, VISIBLE_MARGIN, { maxZoom }, this.#coveredWith(above));
       this.view = { ...this.view, zoom: Math.min(zoom, this.view.zoom) };
     }
     this.reveal(rect, above);
   }
 
   /** Keeps the gap also to what covers the canvas. */
-  #fitting(rect: Rect, gap: number, maxZoom: number, covered = this.#covered): View {
+  #fitting(rect: Rect, gap: number, zoom: Omit<Fit, 'margin'>, covered = this.#covered): View {
     const { left, top, right, bottom } = covered;
     const kept = { left: left + gap, top: top + gap, right: right + gap, bottom: bottom + gap };
-    return fitted(rect, this.size, kept, { margin: 0, maxZoom });
+    return fitted(rect, this.size, kept, { margin: 0, ...zoom });
   }
 
   reveal(rect: Rect, above = VISIBLE_MARGIN): void {

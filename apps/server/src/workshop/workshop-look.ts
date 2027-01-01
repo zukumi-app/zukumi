@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Id } from '@zukumi/model';
 import {
   endingIn,
@@ -30,7 +31,9 @@ export function presentationOf(
 ): WorkshopState['presentation'] {
   if (presentation === null) return null;
   const [presenter] = refsOf([presentation.presenter]);
-  return presenter === undefined ? null : { presenter, frame: presentation.frame };
+  if (presenter === undefined) return null;
+  const { id = presentation.presenter, frame } = presentation;
+  return { id, presenter, frame };
 }
 
 /** From when on the state is another one without any change. */
@@ -52,14 +55,34 @@ function momentOf(time: string | null | undefined): number {
   return Date.parse(time ?? '');
 }
 
+/** Goes on with the presentation that is running, or begins one. */
+export function presentedBy(
+  presenter: Id,
+  frame: Id,
+  running: StoredWorkshop['presentation'],
+): NonNullable<StoredWorkshop['presentation']> {
+  return { id: running?.id ?? randomUUID(), presenter, frame };
+}
+
+/** Whoever takes over may not know yet that the page has been turned meanwhile. */
+function presentationFor(
+  wanted: WorkshopPatch['presentation'],
+  presenter: Id,
+  running: StoredWorkshop['presentation'],
+): StoredWorkshop['presentation'] {
+  if (wanted === null || wanted === undefined) return null;
+  const frame = wanted.takesOver === true ? (running?.frame ?? wanted.frame) : wanted.frame;
+  return presentedBy(presenter, frame, running);
+}
+
 export function columnsOfPatch(
   { brief, tools, turns, presentation, isOpenForEditing }: WorkshopPatch,
-  presenter: Id,
+  { presenter, running }: { presenter: Id; running: StoredWorkshop['presentation'] },
   now: Date,
 ): Partial<Record<'brief' | 'tools' | 'turns' | 'presentation', string | null>> & {
   open_until?: Date | null;
 } {
-  const shown = presentation === null ? null : { frame: presentation?.frame, presenter };
+  const shown = presentationFor(presentation, presenter, running);
   return {
     ...(brief !== undefined && { brief }),
     ...(tools !== undefined && { tools: jsonOf(tools) }),

@@ -24,13 +24,14 @@ const anonymous: Partial<RoundSettings> = {
   others: 'count',
   look: { format: 'normal', scale: 1, color: 'mint' },
 };
-/** The held ones come first, so that they would be revealed first. */
+/** The one without notes comes last, so that the held ones would be revealed before it. */
 const kinds = {
   discarded: anonymous,
   released: anonymous,
   untouched: anonymous,
   withheld: { names: 'withheld' },
   shown: { names: 'shown' },
+  emptied: { names: 'shown' },
 } satisfies Record<string, Partial<RoundSettings>>;
 type Kind = keyof typeof kinds;
 
@@ -54,7 +55,9 @@ async function prepare(client: Client, kind: Kind): Promise<void> {
   const { id: round } = await startRound(client, board, kinds[kind]);
   rounds.set(kind, { board, round });
   const writer = await LiveConnection.join(client, board);
-  await save(writer, hiddenNote(round, { content: richText(keptIn(kind)) }));
+  if (kind !== 'emptied') {
+    await save(writer, hiddenNote(round, { content: richText(keptIn(kind)) }));
+  }
   const place = { x: 400, y: 100 };
   await save(writer, hiddenNote(round, { content: richText(erasedIn(kind)), place }));
   writer.socket.terminate();
@@ -93,7 +96,13 @@ async function eraseRevealed(kind: Kind): Promise<void> {
   `.execute(before.database);
 }
 
-const all: readonly Kind[] = ['discarded', 'released', 'untouched', 'withheld', 'shown'];
+const held: readonly Kind[] = ['discarded', 'released', 'untouched', 'withheld', 'shown'];
+const all: readonly Kind[] = [...held, 'emptied'];
+const heldBack = () =>
+  held.map((kind) => {
+    const { board, round } = placeOf(kind);
+    return { source: 'round', key: { id: round, board_id: board }, reason: 'held_back' };
+  });
 
 beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'zukumi-recovery-erased-'));
@@ -111,7 +120,7 @@ beforeAll(async () => {
   const { records } = await readRecords(directory, new Date(0));
   replayed = await replayRecords(recovered, records);
   after = await startServer({ databaseUrl });
-  await reveal(recovered, ['untouched', 'withheld', 'shown']);
+  await reveal(recovered, ['emptied']);
 }, 180_000);
 
 afterAll(async () => {
@@ -120,31 +129,30 @@ afterAll(async () => {
 });
 
 it.each(['shown', 'withheld'] as const)(
-  'with a note of a round with names %s erased after the reveal should reveal only the others',
+  'with a note of a round with names %s erased after the reveal should keep only the others',
   async (kind) => {
     expect(await tablesWith(recovered, erasedIn(kind))).toEqual([]);
-    expect(await tablesWith(recovered, keptIn(kind))).toContain('board_entry');
+    expect(await tablesWith(recovered, keptIn(kind))).toEqual(['hidden_note']);
   },
 );
 
-it('with a note of an anonymous round erased after the reveal should report the round and hold it back', async () => {
-  const keyOf = (kind: Kind) => {
-    const { board, round } = placeOf(kind);
-    return { source: 'round', key: { id: round, board_id: board }, reason: 'held_back' };
-  };
-
-  expect(replayed.failures).toHaveLength(2);
-  expect(replayed.failures).toEqual(
-    expect.arrayContaining([keyOf('discarded'), keyOf('released')]),
-  );
+it('with notes left in an open round should report the round and hold it back', async () => {
+  expect(replayed.failures).toHaveLength(held.length);
+  expect(replayed.failures).toEqual(expect.arrayContaining(heldBack()));
+  for (const kind of held) {
+    expect(await tablesWith(recovered, keptIn(kind))).toEqual(['hidden_note']);
+  }
+  // Nothing tells which note of a round without names it was.
   for (const kind of ['discarded', 'released'] as const) {
     expect(await tablesWith(recovered, erasedIn(kind))).toEqual(['hidden_note']);
-    expect(await tablesWith(recovered, keptIn(kind))).toEqual(['hidden_note']);
   }
 });
 
-it('with nothing of an anonymous round erased should reveal it as usual', async () => {
-  expect(await tablesWith(recovered, keptIn('untouched'))).toContain('board_entry');
+it('with a backup of rounds held back should report them again after the next recovery', async () => {
+  const { failures } = await replayRecords(recovered, []);
+
+  expect(failures).toHaveLength(held.length);
+  expect(failures).toEqual(expect.arrayContaining(heldBack()));
 });
 
 it('with a held round discarded or released as the guide says should end it that way', async () => {

@@ -1,4 +1,6 @@
 import {
+  meSchema,
+  type Me,
   accountPageSchema,
   auditPageSchema,
   type AccountRow,
@@ -55,4 +57,8 @@ export function prepareTests(): void {
   afterEach(async () => {
     await server.close();
   });
+}
+
+export function meOf(...clients: Client[]): Promise<Me[]> {
+  return Promise.all(clients.map((client) => client.get('/api/me', meSchema)));
 }

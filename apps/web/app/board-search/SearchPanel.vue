@@ -3,6 +3,7 @@ import type { SearchColor, SearchFilter, SearchHit, SearchQuery } from '@zukumi/
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 import FilterGroup from './FilterGroup.vue';
+import { colorWord } from '~/selection/color-word';
 import { colorToken, inOrder, toggled } from './filter-choices';
 
 /** Search field for the open board. The board itself shows what has been found. */
@@ -84,7 +85,7 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 function colorName(color: SearchColor): string {
-  return text(`color.${color}`);
+  return colorWord(color, text);
 }
 
 onMounted(focus);

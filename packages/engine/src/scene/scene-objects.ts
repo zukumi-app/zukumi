@@ -1,4 +1,11 @@
-import { layerOrder, type BoardObject, type DocumentView, type Id, type Rect } from '@zukumi/model';
+import {
+  directionFor,
+  layerOrder,
+  type BoardObject,
+  type DocumentView,
+  type Id,
+  type Rect,
+} from '@zukumi/model';
 import { intersects, isSameRect } from '../geometry.ts';
 import { holdsAnything } from '../kinds/holding.ts';
 import type { CaptionTools } from '../kinds/kind-view.ts';
@@ -148,6 +155,11 @@ export class SceneObjects implements SceneHost {
     );
     const missing = new Set([...this.#missing, ...held]);
     this.#missing.clear();
+    // The object itself is the same, only what draws it is new.
+    for (const id of missing) {
+      const entry = this.#entries.get(id);
+      if (entry !== undefined) entry.group = null;
+    }
     // Until now, some objects could not say what stands on them.
     this.#texts.forgetCaptions();
     return missing;
@@ -221,10 +233,13 @@ export class SceneObjects implements SceneHost {
 
   /** What texts depend on that are not written by people, for example a date. */
   setCaptionTools(tools: CaptionTools): void {
+    const turns = directionFor(this.#texts.captionTools.language) !== directionFor(tools.language);
     this.#texts.captionTools = tools;
     this.#texts.forgetCaptions();
+    const isAffected = (object: BoardObject): boolean =>
+      hasCaptions(object) || (turns && (object.kind === 'table' || object.kind === 'kanban'));
     const ids = [...this.#objects.values()].flatMap(({ object }) =>
-      hasCaptions(object) ? object.id : [],
+      isAffected(object) ? object.id : [],
     );
     if (ids.length > 0) this.refresh(ids);
   }
@@ -262,9 +277,11 @@ export class SceneObjects implements SceneHost {
 
   /** A field someone writes in is not drawn, but counts for the size of the object. */
   setWriting(writing: WritingText | null): void {
-    const affected = [this.#texts.writing?.object, writing?.object];
+    const ids = [this.#texts.writing?.object, writing?.object].filter((id) => id !== undefined);
     this.#texts.writing = writing;
-    this.refresh(affected.filter((id) => id !== undefined));
+    // Without a change to the object, a drawing without its letters would stay.
+    for (const entry of ids.flatMap((id) => this.#objects.get(id) ?? [])) entry.group = null;
+    this.refresh(ids);
   }
 
   /** Titles of frames and lanes grow when the board gets small. */

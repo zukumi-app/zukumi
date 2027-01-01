@@ -7,6 +7,8 @@ import {
   finish,
   type Gesture,
   hasMoved,
+  linePointOf,
+  type LinePointGrip,
   nextOnLine,
   type PointerInput,
   type ToolContext,
@@ -47,9 +49,9 @@ export function connecting(from: ConnectorStart): Gesture {
 }
 
 /**
- * Takes one end of a connector to another place, or bends its middle. A click chooses an end for the
- * keyboard, and one on the middle a connector that lies below. A double click leaves the place of an
- * end or the way of the middle to the connector.
+ * Takes one end of a connector to another place, or leads its way through one. A click chooses the end
+ * or the point for the keyboard. A double click leaves the place of an end to the connector, and takes
+ * a point away.
  */
 export function reconnect(
   press: PointerInput,
@@ -58,27 +60,39 @@ export function reconnect(
 ): Gesture {
   const from = context.toBoard(press.at);
   const showAt = (to: Point, keys: HeldKeys): Effect =>
-    grip === 'middle'
-      ? { type: 'bend', object, from, to }
-      : { type: 'reconnect', object, end: grip, to, ...keys };
+    grip === 'start' || grip === 'end'
+      ? { type: 'reconnect', object, end: grip, to, ...keys }
+      : { type: 'lead_line', object, grip, from, to };
   return {
     name: 'none',
     next(input, current) {
       if (input.type === 'abort') return finish();
       if (input.type === 'wait' || input.pointer !== press.pointer) return continueWith(this);
       if (input.type === 'up') {
-        const isDouble = press.clicks === 2;
-        if (grip === 'middle') {
-          if (isDouble) return finish({ type: 'unbend', object });
-          const next = nextOnLine(object, current);
-          return next === null ? finish() : finish({ type: 'select', objects: [next] });
+        if (grip !== 'start' && grip !== 'end') {
+          return finish(...clickOnLine(press, { object, grip }, current));
         }
-        return finish({ type: isDouble ? 'loosen' : 'choose_end', object, end: grip });
+        return finish({ type: press.clicks === 2 ? 'loosen' : 'choose_end', object, end: grip });
       }
       if (!hasMoved(press, input)) return continueWith(this);
       return leading(press.pointer, showAt).next(input, current);
     },
   };
+}
+
+/** Where there is no point yet, the line below is meant. */
+function clickOnLine(
+  { at, clicks, device }: PointerInput,
+  { object, grip }: { readonly object: Id; readonly grip: LinePointGrip },
+  context: ToolContext,
+): Effect[] {
+  const { index, isNew } = linePointOf(grip);
+  const isDouble = clicks === 2;
+  if (!isNew) return [{ type: isDouble ? 'remove_point' : 'choose_point', object, point: index }];
+  const isTouch = device === 'touch';
+  const next = isTouch || !isDouble ? nextOnLine(object, context) : null;
+  if (next !== null) return [{ type: 'select', objects: [next] }];
+  return isTouch || isDouble ? [{ type: 'write', object, at }] : [];
 }
 
 interface HeldKeys {

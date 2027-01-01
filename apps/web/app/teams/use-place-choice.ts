@@ -63,7 +63,7 @@ export function usePlaceChoice(
     placeItems: computed(() => [
       { value: 'personal', label: text('place.personal') },
       ...knownTeams.value
-        .filter((team) => standingOf(team).mayWork)
+        .filter((team) => standingOf(team).mayAddBoards)
         .map(({ id, name }) => ({ value: id, label: name })),
     ]),
     project,

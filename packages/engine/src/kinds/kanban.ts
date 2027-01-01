@@ -1,5 +1,6 @@
 import {
   columnTitleField,
+  fromTheLeft,
   kanbanColumn,
   kanbanColumnsOf,
   leastKanbanColumn,
@@ -11,7 +12,7 @@ import {
 import { contains, grow } from '../geometry.ts';
 import { fixedSize, lineHeightOf } from '../text/index.ts';
 import type { DrawItem } from './draw-item.ts';
-import type { KindView, SizeOf } from './kind-view.ts';
+import type { KindView, LineSurroundings } from './kind-view.ts';
 import { roundedPath } from './paths.ts';
 
 interface Measures {
@@ -29,6 +30,7 @@ const MEASURES: Readonly<Record<Density, Measures>> = {
 type Kanban = ObjectOf<'kanban'>;
 
 export interface KanbanLayout {
+  /** The first one comes first, wherever it stands. */
   readonly columns: readonly { readonly id: Id; readonly x: number; readonly width: number }[];
   /** Where the columns begin, below the title of the board. */
   readonly top: number;
@@ -37,15 +39,19 @@ export interface KanbanLayout {
   readonly width: number;
 }
 
-export function kanbanLayoutOf({ props }: Kanban, sizeOf: SizeOf): KanbanLayout {
+export function kanbanLayoutOf(
+  { props }: Kanban,
+  { sizeOf, direction = 'ltr' }: LineSurroundings,
+): KanbanLayout {
   const { gap } = kanbanColumn[props.density];
   const { title, columnTitle } = MEASURES[props.density];
   let x = gap;
-  const columns = kanbanColumnsOf(props).map(({ id, value: { width } }) => {
-    const column = { id, x, width };
-    x += width + gap;
+  const placed = fromTheLeft(kanbanColumnsOf(props), direction).map(({ id, value }) => {
+    const column = { id, x, width: value.width };
+    x += value.width + gap;
     return column;
   });
+  const columns = fromTheLeft(placed, direction);
   const top = gap + Math.max(lineHeightOf(title), sizeOf('text').height) + gap;
   const titles = columns.map(({ id }) => sizeOf(columnTitleField(id)).height);
   const cards = top + gap + Math.max(lineHeightOf(columnTitle), ...titles) + gap;
@@ -75,8 +81,8 @@ export function widthForColumn(
 }
 
 export const kanbanView: KindView<'kanban'> = {
-  textBox(kanban, field, ...[, { sizeOf }]) {
-    const { columns, top, width } = kanbanLayoutOf(kanban, sizeOf);
+  textBox(kanban, field, ...[, surroundings]) {
+    const { columns, top, width } = kanbanLayoutOf(kanban, surroundings);
     const { gap } = kanbanColumn[kanban.props.density];
     const { title, columnTitle } = MEASURES[kanban.props.density];
     const usual = { scale: 1, height: null, align: 'start', color: 'ink', growsTo: null } as const;
@@ -95,13 +101,13 @@ export const kanbanView: KindView<'kanban'> = {
   },
 
   measure(kanban, sizeOf) {
-    const { cards, width } = kanbanLayoutOf(kanban, sizeOf);
+    const { cards, width } = kanbanLayoutOf(kanban, { sizeOf });
     const { gap } = kanbanColumn[kanban.props.density];
     return { width, height: Math.max(kanban.props.height, cards + 2 * gap) };
   },
 
   draw(kanban, context) {
-    const { columns, top, width } = kanbanLayoutOf(kanban, context.sizeOf);
+    const { columns, top, width } = kanbanLayoutOf(kanban, context);
     const { height } = context;
     const { gap } = kanbanColumn[kanban.props.density];
     const { radius, columnRadius } = MEASURES[kanban.props.density];
@@ -131,8 +137,9 @@ export const kanbanView: KindView<'kanban'> = {
     ];
   },
 
-  hit(kanban, point, tolerance, { height, sizeOf }) {
-    const { columns, top, cards, width } = kanbanLayoutOf(kanban, sizeOf);
+  hit(kanban, point, tolerance, placement) {
+    const { height } = placement;
+    const { columns, top, cards, width } = kanbanLayoutOf(kanban, placement);
     if (!contains(grow({ x: 0, y: 0, width, height }, tolerance), point)) return null;
     if (point.y < top) return { type: 'body', field: 'text' };
     const column = columns.find(({ x, width: own }) => point.x >= x && point.x < x + own);
@@ -154,10 +161,10 @@ export interface CardPlaces {
 export function placesOfCards(
   kanban: Kanban,
   cards: readonly ObjectOf<'card'>[],
-  sizeOf: SizeOf,
+  surroundings: LineSurroundings,
   heightAt: (card: ObjectOf<'card'>, width: number) => number,
 ): CardPlaces {
-  const { columns, cards: top, width } = kanbanLayoutOf(kanban, sizeOf);
+  const { columns, cards: top, width } = kanbanLayoutOf(kanban, surroundings);
   const { gap } = kanbanColumn[kanban.props.density];
   const byColumn = Map.groupBy(cards, (card) => columnOfCard(card, columns));
   const rects = new Map<Id, Rect>();

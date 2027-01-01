@@ -116,7 +116,7 @@ it('SVE-04 AK4: with a deleted note should remove its content from every table',
   const executed = await executeNextOrder(keeper, place.files, new Date());
 
   expect(before).toEqual(['board_entry', 'deleted_object']);
-  expect(executed).toEqual({ id, kind: 'objects', failure: null });
+  expect(executed).toEqual({ id, kind: 'objects', failure: null, isWithdrawn: false });
   expect(await tablesWith(owner, secret)).toEqual([]);
 });
 
@@ -198,7 +198,7 @@ it('SVE-04 AK4: with an attempt that was interrupted after the versions should f
   const executed = await executeNextOrder(keeper, place.files, new Date());
 
   expect(between).toEqual(['board_entry', 'deleted_object']);
-  expect(executed).toEqual({ id, kind: 'objects', failure: null });
+  expect(executed).toEqual({ id, kind: 'objects', failure: null, isWithdrawn: false });
   expect(await tablesWith(owner, secret)).toEqual([]);
 });
 
@@ -378,5 +378,5 @@ it('SVE-04 AK4: with a board that is gone should count the order as done', async
 
   const executed = await executeNextOrder(keeper, place.files, new Date());
 
-  expect(executed).toEqual({ id, kind: 'objects', failure: null });
+  expect(executed).toEqual({ id, kind: 'objects', failure: null, isWithdrawn: false });
 });

@@ -9,6 +9,8 @@ export interface TestContext {
   readonly calls: { readonly name: string; readonly parameters: readonly unknown[] }[];
   isLinked: boolean;
   isLost: boolean;
+  /** Why the shaders do not fit together. */
+  reason: string;
 }
 
 const numbers = [
@@ -119,7 +121,7 @@ const names = new Map<unknown, string>(numbers.map((name, index) => [FIRST_NUMBE
 export function createTestContext(canvas = { width: 0, height: 0 }): TestContext {
   const alive = new Map<object, string>();
   const calls: { name: string; parameters: unknown[] }[] = [];
-  const state = { isLinked: true, isLost: false };
+  const state = { isLinked: true, isLost: false, reason: 'varying does not match' };
   const note = (name: string, ...given: unknown[]): void => {
     calls.push({ name, parameters: given.map((value) => names.get(value) ?? value) });
   };
@@ -140,7 +142,7 @@ export function createTestContext(canvas = { width: 0, height: 0 }): TestContext
       note(name, ...parameters);
     }),
     getProgramParameter: () => state.isLinked,
-    getProgramInfoLog: () => 'varying does not match',
+    getProgramInfoLog: () => state.reason,
     getUniformLocation: (...[, name]) => name,
     isContextLost: () => state.isLost,
   };

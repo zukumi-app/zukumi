@@ -18,7 +18,8 @@ export type SceneView = Pick<
   | 'closedStackOf'
   | 'membersOf'
   | 'naturalFontSize'
-  | 'sizesOf'
+  | 'surroundingsOf'
+  | 'direction'
   | 'revision'
 >;
 
@@ -112,8 +113,12 @@ export class OpenScene implements SceneView {
     return this.#scene.isProtected(object);
   }
 
-  sizesOf(entry: SceneObject): ReturnType<Scene['sizesOf']> {
-    return this.#scene.sizesOf(entry);
+  surroundingsOf(entry: SceneObject): ReturnType<Scene['surroundingsOf']> {
+    return this.#scene.surroundingsOf(entry);
+  }
+
+  get direction(): Scene['direction'] {
+    return this.#scene.direction;
   }
 
   naturalFontSize(note: ObjectOf<'note'> & BoardObject): number | null {

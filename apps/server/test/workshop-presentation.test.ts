@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Id } from '@zukumi/model';
 import { presenterNoteSchema } from '@zukumi/model/service';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { Documents } from '../src/document/documents.ts';
 import { newNote } from './support/changes.ts';
 import { accountOf } from './support/server.ts';
 import {
@@ -59,6 +60,36 @@ it('WRK-11 AK5: with the presentation taken over should let only the new person 
   const { presentation } = await stateFor(emil, board);
   expect([taken.status, former.status]).toEqual([200, 409]);
   expect(presentation).toMatchObject({ frame, presenter: { id: accountOf('aylin') } });
+});
+
+it('WRK-11 AK5: with the page turned while somebody takes over should stay at the new page', async () => {
+  const board = await openBoard();
+  const [before, now] = [randomUUID(), randomUUID()];
+  await send(jonas, board, 'PATCH', { presentation: { frame: before } });
+  await send(jonas, board, 'PATCH', { presentation: { frame: now } });
+
+  await send(aylin, board, 'PATCH', { presentation: { frame: before, takesOver: true } });
+
+  const { presentation } = await stateFor(emil, board);
+  expect(presentation).toMatchObject({ frame: now, presenter: { id: accountOf('aylin') } });
+});
+
+it('WRK-11 AK1: with a presentation ended and begun again should be another one, but not after taking over', async () => {
+  const board = await openBoard();
+  const shown = { presentation: { frame: randomUUID() } };
+  const idNow = async (): Promise<string | undefined> =>
+    (await stateFor(emil, board)).presentation?.id;
+  await send(jonas, board, 'PATCH', shown);
+  const first = await idNow();
+  await send(aylin, board, 'PATCH', { presentation: { ...shown.presentation, takesOver: true } });
+  const takenOver = await idNow();
+
+  await send(aylin, board, 'PATCH', { presentation: null });
+  await send(aylin, board, 'PATCH', shown);
+
+  expect(first).toBeDefined();
+  expect(takenOver).toBe(first);
+  expect(await idNow()).not.toBe(first);
 });
 
 it('WRK-11 AK5: with somebody presenting should let them turn the page and end it', async () => {
@@ -125,6 +156,33 @@ it('WRK-11 AK2: with the frame gone should still let people empty their note', a
   const note = await jonas.get(path, presenterNoteSchema);
   expect(status).toBe(204);
   expect(note.text).toBe('');
+});
+
+it('WRK-11 AK2: with the frame deleted while its notes are on the way should store nothing', async () => {
+  const board = await openBoard();
+  const frame = await createFrame(board);
+  const documents = server.app.get(Documents);
+  const read = documents.read.bind(documents);
+  vi.spyOn(documents, 'read').mockImplementationOnce(async (...given) => {
+    const contents = await read(...given);
+    await change(board, { op: 'delete', object: frame });
+    return contents;
+  });
+
+  const { status } = await jonas.request(
+    'PUT',
+    `/api/boards/${board}/workshop/presenter-notes/${frame}`,
+    { body: { text: 'Pause' } },
+  );
+
+  vi.restoreAllMocks();
+  const rows = await server.database
+    .selectFrom('presenter_note')
+    .select('text')
+    .where('board_id', '=', board)
+    .execute();
+  expect(status).toBe(404);
+  expect(rows).toEqual([]);
 });
 
 it('WRK-11 AK2: with an emptied note should store nothing', async () => {

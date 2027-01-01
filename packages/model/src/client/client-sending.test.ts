@@ -44,6 +44,27 @@ it('ZUS-04 AK4: with a batch on its way should hold back conditional changes', (
   expect(client.nextBatch()).toBeNull();
 });
 
+it('ZUS-04 AK4: with undo stored before what it takes back should still send everything', () => {
+  const step = { transactions: [second], compared: [], isRepeating: false };
+  const undo = { ...queued(transaction(first, setX(0))), step };
+  const later = [second, third].map((id, x) => queued(transaction(id, setX(x))));
+  const client = createBoardClient({ now: () => 0 });
+
+  client.load(board(), [undo, ...later]);
+
+  expect(client.nextBatch()?.map(({ id }) => id)).toEqual([first, second, third]);
+});
+
+it('ZUS-04 AK4: with undo stored after what it takes back should wait for the answer', () => {
+  const step = { transactions: [first], compared: [], isRepeating: false };
+  const undo = { ...queued(transaction(second, setX(0))), step };
+  const client = createBoardClient({ now: () => 0 });
+
+  client.load(board(), [queued(transaction(first, setX(1))), undo]);
+
+  expect(client.nextBatch()?.map(({ id }) => id)).toEqual([first]);
+});
+
 it('ZUS-04 AK4: with the own predecessor saved should raise the condition to its number', () => {
   const client = clientWith();
   client.submit(transaction(first, setX(1)), [], true);

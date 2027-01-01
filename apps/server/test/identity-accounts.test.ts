@@ -1,6 +1,7 @@
 import { completePreferences, meSchema, personPageSchema } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
+import { orderDeletion } from './support/account-deletion.ts';
 import { Client } from './support/client.ts';
 import { accountOf, startServer } from './support/server.ts';
 import { codeOf, prepareTests, server } from './identity-setup.ts';
@@ -24,7 +25,7 @@ it('with nothing chosen yet should answer with the default preferences', async (
 
   expect(preferences).toMatchObject({
     language: null,
-    colorScheme: 'system',
+    colorScheme: 'light',
     showOwnPointer: true,
     toolDefaults: { note: { format: 'normal', scale: 1, color: 'straw' } },
   });
@@ -70,7 +71,7 @@ it('with changes from two tabs should keep both', async () => {
     body: { showOwnPointer: false },
   });
 
-  expect(body).toMatchObject({ language: 'de', showOwnPointer: false, colorScheme: 'system' });
+  expect(body).toMatchObject({ language: 'de', showOwnPointer: false, colorScheme: 'light' });
 });
 
 it('with the first changes ever from many tabs at once should keep all of them', async () => {
@@ -210,6 +211,26 @@ it('with the list of people should sort by name and tell nothing but how to show
   expect(next).toBeNull();
   const sent = z.object({ items: z.array(z.looseObject({})) }).parse(body);
   expect(Object.keys(sent.items[0] ?? {})).toEqual(['id', 'name', 'color', 'label']);
+});
+
+it('ZUG-09 AK2: with somebody blocked or about to be deleted should not offer them until they are back', async () => {
+  const mira = await server.signIn('mira');
+  const accountPath = (person: 'emil' | 'jonas') =>
+    `/api/organization/accounts/${accountOf(person)}`;
+  const offered = async () => {
+    const { items } = await mira.get('/api/accounts', personPageSchema);
+    return items.map(({ name }) => name?.split(' ')[0]);
+  };
+  await mira.request('PUT', `${accountPath('emil')}/block`);
+  await orderDeletion(mira, accountOf('jonas'));
+  const during = await offered();
+
+  await mira.request('DELETE', `${accountPath('jonas')}/deletion`);
+  await mira.request('DELETE', `${accountPath('emil')}/block`);
+  await mira.request('DELETE', `${accountPath('jonas')}/block`);
+
+  expect(during).toEqual(['Aylin', 'Lotte', 'Mira']);
+  expect(await offered()).toEqual(['Aylin', 'Emil', 'Jonas', 'Lotte', 'Mira']);
 });
 
 it('with a guest should not show who belongs to the organization', async () => {

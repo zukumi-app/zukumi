@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { idSchema, recordSchema, seqSchema, type Id, type Seq } from './base.ts';
 import { kindDefinition, type ObjectKind, type PropsByKind } from './kinds/index.ts';
+import { pluginNames, type PluginName } from './plugins.ts';
 import { textFieldSchema, type TextField } from './rich-text.ts';
 
 /** One object of a given kind. */
@@ -125,9 +126,9 @@ export function completeObject<T extends Stored>(stored: T): T {
 
 /** Size at the current scale. The height of free text follows from its content. */
 export function objectSize<K extends ObjectKind>(
-  object: Pick<ObjectOf<K>, 'kind' | 'props'>,
+  object: Pick<ObjectOf<K>, 'kind' | 'props'> & Partial<Pick<ObjectOf<K>, 'texts'>>,
 ): { width: number; height: number | 'content' } {
-  return kindDefinition(object.kind).size(object.props);
+  return kindDefinition(object.kind).size(object.props, object.texts);
 }
 
 /** What an object of the kind can have. Of several kinds, only what they share. */
@@ -153,6 +154,13 @@ export function changedObject<Whole extends BoardObject, Props extends ChangesOf
   props: string extends keyof Props ? never : Props,
 ): Whole {
   return { ...object, props: { ...object.props, ...props } };
+}
+
+/** A text whose signs have a meaning. */
+export function isReadText(
+  object: BoardObject,
+): object is ObjectOf<'text'> & { readonly props: { readonly readAs: PluginName } } {
+  return object.kind === 'text' && pluginNames.some((name) => name === object.props.readAs);
 }
 
 /** Order in which frames are listed and presented. The id decides between equal positions. */

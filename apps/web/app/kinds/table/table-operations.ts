@@ -9,11 +9,19 @@ import {
   type ObjectOf,
   type Operation,
 } from '@zukumi/model';
+import {
+  looksOfNewLine,
+  looksWithoutLine,
+  lookOf,
+  sizedCells,
+  withLooks,
+  type TableLine,
+} from '@zukumi/model/tables';
 import { rankBehind, rankMoved, type Entry } from '../ranks';
+import { withSize } from './cell-style';
 
 type Table = ObjectOf<'table'>;
-/** Rows and columns behave alike, only their sizes have different names. */
-export type TableLine = 'rows' | 'columns';
+export type { TableLine };
 
 /** What the table tool creates: empty rows and columns in the usual sizes. */
 export function tableTemplate(
@@ -44,13 +52,24 @@ export function insertLine(
   const rank = rankBehind(entriesIn(table, line), after);
   const { width, height } = tableCell[table.props.density];
   const size = line === 'rows' ? { height } : { width };
-  return change(table, { [`${line}/${id}`]: { rank, ...size } });
+  const looks = looksOfNewLine(table.props, line, after, id);
+  return change(table, { [`${line}/${id}`]: { rank, ...size }, ...looks });
 }
 
 /** The last row and the last column stay, the table itself can be deleted. */
 export function removeLine(table: Table, line: TableLine, id: Id): Operation | null {
   if (linesOf(table, line).length <= 1) return null;
-  return change(table, { [`${line}/${id}`]: null });
+  return change(table, { [`${line}/${id}`]: null, ...looksWithoutLine(table.props, line, id) });
+}
+
+/** Lets all cells follow the size of the table again. `null` if they do already. */
+export function evenSizes(table: Table): Operation | null {
+  const own = sizedCells(table.props);
+  if (own.length === 0) return null;
+  const looks = own.map(
+    ({ place }) => [place, withSize(lookOf(table.props, place), null)] as const,
+  );
+  return change(table, withLooks(table.props, looks));
 }
 
 /** Exchanges the place with the neighbour. `null` at the end of the table. */

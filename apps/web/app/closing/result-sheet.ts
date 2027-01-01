@@ -1,12 +1,13 @@
 import {
+  assigneesOf,
   isBlank,
   isVeiled,
   plainText,
+  type AnyPaper,
   type BoardObject,
   type DocumentView,
   type Id,
   type ObjectOf,
-  type PaperColor,
 } from '@zukumi/model';
 import type { VoteInfo } from '@zukumi/model/service';
 import { placedSheetsOn } from './placed-sheet';
@@ -17,14 +18,14 @@ type Paper = BoardObject & (ObjectOf<'note'> | ObjectOf<'card'>);
 interface ChosenNote {
   readonly id: Id;
   readonly text: string;
-  readonly color: PaperColor;
+  readonly color: AnyPaper;
   readonly votes: number;
 }
 
 interface NextStep {
   readonly id: Id;
   readonly text: string;
-  readonly assignee: Id | null;
+  readonly assignees: readonly Id[];
   /** Day as YYYY-MM-DD. */
   readonly due: string | null;
 }
@@ -48,6 +49,7 @@ export interface ResultSheet {
   readonly moreSteps: number;
   /** What was collected, without earlier sheets. Empty if the votes already tell what counts. */
   readonly frames: Summary['frames'];
+  readonly moreFrames: number;
 }
 
 export interface SheetSource {
@@ -59,7 +61,7 @@ export interface SheetSource {
 }
 
 const lastPlace = 3;
-const most = { chosen: 6, steps: 20 } as const;
+const most = { chosen: 6, steps: 20, frames: 50 } as const;
 
 /** Only what everybody on the board can see. */
 export function resultSheetOf({ view, vote, isHidden }: SheetSource): ResultSheet {
@@ -72,8 +74,8 @@ export function resultSheetOf({ view, vote, isHidden }: SheetSource): ResultShee
     return paper === null ? [] : [{ id, text: textOf(paper), color: paper.props.color, votes }];
   });
   const best = bestOf(chosen);
-  const sheets = placedSheetsOn(open);
-  const collected = frames.filter(({ id, texts }) => texts > 0 && !sheets.has(id));
+  // With a result of the vote, it already tells what counts.
+  const collected = best.length > 0 ? [] : collectedIn(open, frames);
   const steps = papers.flatMap(stepOf).toSorted(byDay);
   return {
     question: closed?.question ?? null,
@@ -84,7 +86,8 @@ export function resultSheetOf({ view, vote, isHidden }: SheetSource): ResultShee
     moreChosen: Math.max(0, best.length - most.chosen),
     steps: steps.slice(0, most.steps),
     moreSteps: Math.max(0, steps.length - most.steps),
-    frames: best.length > 0 ? [] : collected,
+    frames: collected.slice(0, most.frames),
+    moreFrames: Math.max(0, collected.length - most.frames),
   };
 }
 
@@ -122,6 +125,12 @@ function closedVote(open: DocumentView, vote: VoteInfo | null): ClosedVote | nul
   return { question, frame, voters: result.voters, votes };
 }
 
+/** Frames with something in them that are no sheets themselves. */
+function collectedIn(view: DocumentView, frames: Summary['frames']): Summary['frames'] {
+  const sheets = placedSheetsOn(view);
+  return frames.filter(({ id, texts }) => texts > 0 && !sheets.has(id));
+}
+
 /** Whoever shares the last place belongs to them. */
 function bestOf(chosen: readonly ChosenNote[]): ChosenNote[] {
   const enough = chosen[lastPlace - 1]?.votes ?? 0;
@@ -145,12 +154,12 @@ function textOf({ texts }: BoardObject): string {
 
 /** Every card that is not done, and every note somebody takes care of. */
 function stepOf(paper: Paper): NextStep[] {
-  const { assignee } = paper.props;
-  const step = { id: paper.id, text: textOf(paper), assignee };
+  const assignees = assigneesOf(paper);
+  const step = { id: paper.id, text: textOf(paper), assignees };
   if (paper.kind === 'card') {
     return paper.props.done ? [] : [{ ...step, due: paper.props.due }];
   }
-  return assignee === null ? [] : [{ ...step, due: null }];
+  return assignees.length === 0 ? [] : [{ ...step, due: null }];
 }
 
 /** Whatever has no day comes last. */

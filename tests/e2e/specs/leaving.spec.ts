@@ -1,7 +1,4 @@
-import { expect, type Page, type Response } from '@playwright/test';
-import { longList } from '../../../apps/web/app/overview/arrange.ts';
-import { isRecord } from '../../../scripts/json.ts';
-import { answerOf } from '../answers.ts';
+import { expect, type Page } from '@playwright/test';
 import {
   leaveFirstNote,
   networkOf,
@@ -9,6 +6,7 @@ import {
   openBoardPage,
   showBoard,
   statusLine,
+  untilCaughtUp,
   writeNotes,
   writingField,
 } from '../board-page.ts';
@@ -94,19 +92,12 @@ async function leaveTraces(page: Page): Promise<void> {
   expect((await leftovers(page)).join('\n')).toContain('localStorage zukumi-palette/');
 }
 
-/** Waits for all of a long list, as Firefox reports parts it was still loading when the page went away. */
-async function overviewLoaded(page: Page, boards: Response): Promise<void> {
+/** Waits for all parts, as Firefox reports those it was still loading when the page went away. */
+async function overviewLoaded(page: Page): Promise<void> {
   // Others may have opened more boards meanwhile, so none of them is sure to be listed by name.
   await expect(page.getByRole('article').first()).toBeVisible();
-  const { items, next } = await answerOf(boards, isRecord);
-  if (next === null && Array.isArray(items) && items.length < longList) return;
-  await expect(page.getByRole('searchbox', { name: 'Filter boards by name' })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Show' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Search boards' })).toBeVisible();
 }
-
-/** What the overview asks for first. To be called before the page goes there. */
-const firstBoards = (page: Page): Promise<Response> =>
-  page.waitForResponse(/\/api\/boards\?sort=visited/);
 
 async function signOut(page: Page): Promise<void> {
   await page.getByRole('button', { name: /settings and sign out/ }).click();
@@ -154,7 +145,7 @@ if (needsServer) {
     const board = await createBoard(mira, baseURL, 'Tool wall');
     const page = await mira.newPage();
     const network = await networkOf(page);
-    await showBoard(page, board);
+    await Promise.all([untilCaughtUp(page), showBoard(page, board)]);
     await expect(writingField(page)).toBeFocused();
     // The same session in another browser, so that it can end while this one has no connection.
     const elsewhere = await openBrowser();
@@ -171,10 +162,9 @@ if (needsServer) {
     await expect(page.getByRole('button', { name: /Aylin Torun, settings/ })).toBeVisible();
     await signOut(page);
     await expect(page).toHaveURL(/sign-in/);
-    const boards = firstBoards(page);
     await page.getByRole('button', { name: 'Mira Sandhoff' }).click();
     await expect(page.getByRole('button', { name: /Mira Sandhoff, settings/ })).toBeVisible();
-    await overviewLoaded(page, await boards);
+    await overviewLoaded(page);
 
     await showBoard(page, board);
 
@@ -239,9 +229,8 @@ if (needsServer) {
     expect(await isStored(page, loaded[0] ?? '')).toBe(false);
     await signOut(page);
     await expect(page).toHaveURL(/sign-in/);
-    const boards = firstBoards(page);
     await page.getByRole('button', { name: 'Mira Sandhoff' }).click();
-    await overviewLoaded(page, await boards);
+    await overviewLoaded(page);
     // Other tests have boards with the same name.
     await page.locator(`a[href="/boards/${board}"]`).first().click();
 
@@ -262,13 +251,13 @@ if (needsServer) {
 
     await expect(page.getByRole('button', { name: /Aylin Torun, settings/ })).toBeVisible();
     const kept = await page.evaluate(() => Object.entries(localStorage));
-    // The overview writes these two for the new person once their teams are there.
-    const own = ['zukumi-many-teams yes', 'zukumi-any-team yes'];
+    // The overview writes these for the new person once their teams are there.
+    const own = /^zukumi-(?:many-teams yes|any-team yes|teams-height \d+)$/;
     expect(
       kept
         .filter(([key]) => key !== 'zukumi-scheme')
         .map((entry) => entry.join(' '))
-        .filter((entry) => !own.includes(entry)),
+        .filter((entry) => !own.test(entry)),
     ).toEqual([]);
   });
 
@@ -283,10 +272,9 @@ if (needsServer) {
     await leaveTraces(page);
     await mira.clearCookies({ name: /zukumi_session/ });
     await page.goto('/');
-    const boards = firstBoards(page);
     await page.getByRole('button', { name: 'Aylin Torun' }).click();
     await expect(page.getByRole('button', { name: /Aylin Torun, settings/ })).toBeVisible();
-    await overviewLoaded(page, await boards);
+    await overviewLoaded(page);
 
     await showBoard(page, await createBoard(mira, baseURL, 'Shelf'));
     // In a text the same keys make a link.

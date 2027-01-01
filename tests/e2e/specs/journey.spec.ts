@@ -67,7 +67,7 @@ if (needsServer) {
     await page.getByLabel('Add a person').click();
     await page.getByRole('option', { name: 'Aylin Torun' }).click();
 
-    await page.getByRole('button', { name: 'Give access' }).click();
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(page.getByText('You and 1 other person have access.')).toBeVisible();
 
     const overview = await openPage(await signIn('aylin'), '/');

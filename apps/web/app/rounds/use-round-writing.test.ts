@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 
 function inPhase(phase: RoundMoment['phase']): RoundMoment {
-  return { round: openRound(), phase, count: null };
+  return { round: openRound(), phase, count: null, isOverdue: false };
 }
 
 function open(changes: Partial<RoundWritingPorts> = {}) {

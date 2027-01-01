@@ -31,7 +31,10 @@ export const workshopPatchSchema = z
       .strictObject({ people: peopleSchema.min(1), position: z.int().min(0) })
       .refine(({ people, position }) => position < people.length)
       .nullable(),
-    /** Whoever sets the frame presents it. While somebody else does, only by taking over. */
+    /**
+     * Whoever sets the frame presents it. While somebody else does, only by taking over, and then
+     * everybody stays at the frame they are at.
+     */
     presentation: z
       .strictObject({ frame: idSchema, takesOver: z.literal(true).exactOptional() })
       .nullable(),
@@ -62,6 +65,8 @@ export type Agenda = z.infer<typeof agendaSchema>;
 /** Names the step the person sees, so that two clicks at once never skip one. */
 export const nextStepSchema = z.strictObject({
   from: idSchema.nullable(),
+  /** The step to start instead of the one behind it, `null` to end the agenda. */
+  to: idSchema.nullable().exactOptional(),
   /** Needed for a step that starts a round. */
   center: roundSettingsSchema.shape.center.optional(),
 });

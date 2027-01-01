@@ -9,6 +9,8 @@ export interface BoardRules {
   readonly isUnnamed: boolean;
   /** Those of the named rounds that keep the names from notes made during them. */
   readonly unnamedRounds: ReadonlySet<Id>;
+  /** Room for objects that nobody sees yet, but that will be on the board. */
+  readonly reservedObjects: number;
 }
 
 /** What the transactions name that are about to be applied. */
@@ -45,5 +47,6 @@ export async function loadRules(
     rulesFor: (actor) => loaded.flatMap((rules) => rules.rulesFor(actor)),
     isUnnamed: loaded.some(({ isUnnamed }) => isUnnamed),
     unnamedRounds: new Set(loaded.flatMap(({ unnamedRounds }) => [...unnamedRounds])),
+    reservedObjects: loaded.reduce((sum, { reservedObjects }) => sum + reservedObjects, 0),
   };
 }

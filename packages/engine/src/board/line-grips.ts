@@ -6,6 +6,7 @@ import {
   entriesOf,
   kanbanColumn,
   kanbanColumnsOf,
+  keepingFirstColumn,
   lanePlaces,
   lanesChange,
   lanesOf,
@@ -21,24 +22,17 @@ import {
   type Id,
   type ObjectOf,
   type Point,
-  type Rect,
 } from '@zukumi/model';
 import type { Size } from '../geometry.ts';
 import { widthForCard } from '../kinds/card.ts';
-import type { DrawGroup, DrawItem } from '../kinds/draw-item.ts';
 import { kanbanLayoutOf, widthForColumn } from '../kinds/kanban.ts';
-import type { SizeOf } from '../kinds/kind-view.ts';
+import type { LineSurroundings } from '../kinds/kind-view.ts';
 import { laneTitles } from '../kinds/lanes.ts';
-import { ellipsePath, roundedPath } from '../kinds/paths.ts';
 import { gridOf, widthForTexts } from '../kinds/table.ts';
-import type { LineName } from '../contract.ts';
-import type { Mark } from '../render/encode.ts';
 import type { FoundGrip, LineGrip, LineKind } from '../tools/tool.ts';
-import type { SceneView } from '../scene/open-scene.ts';
 import type { SceneObject } from '../scene/scene-object.ts';
 import type { Acting } from './acting.ts';
 import { isLined, type Lined } from './lined.ts';
-import { guideMark } from './marks.ts';
 import type { Change } from './previews.ts';
 
 /** From the beginning of the lane, in front of its title. */
@@ -48,14 +42,10 @@ const LEAST_LANE = 40;
 const LEAST_LINE = 24;
 /** How far beside a line it can still be taken, as a share of how far handles reach. */
 const LINE_REACH = 0.5;
-/** CSS pixels. */
-const LINE_SIGN = 3;
 /** Longer texts break, so that a whole paragraph does not make a column endless. */
 const WIDEST_FITTED = 600;
-/** CSS pixels. */
-const ORDER_GRIP = { long: 20, short: 10, dot: 2.5, step: 5, line: 1.5 };
 
-interface Line {
+export interface Line {
   readonly id: Id;
   /** Along the axis, from the corner of the object. */
   readonly start: number;
@@ -69,6 +59,8 @@ interface Lines {
   readonly lines: readonly Line[];
   /** Across the axis, where the lines begin. */
   readonly from: number;
+  /** Whether each line lies in front of the one before it along the axis. */
+  readonly isReversed: boolean;
 }
 
 interface PlacedLineGrip {
@@ -77,21 +69,22 @@ interface PlacedLineGrip {
   readonly at: Point;
 }
 
-function linesOf(object: Lined, sizeOf: SizeOf): Lines[] {
+function linesOf(object: Lined, surroundings: LineSurroundings): Lines[] {
+  const isReversed = surroundings.direction === 'rtl';
   switch (object.kind) {
     case 'lanes': {
       const axis = object.props.direction === 'rows' ? 'y' : 'x';
-      return [{ kind: 'lanes', axis, lines: lanePlaces(object.props), from: 0 }];
+      return [{ kind: 'lanes', axis, lines: lanePlaces(object.props), from: 0, isReversed: false }];
     }
     case 'table': {
-      const { rows, columns } = gridOf(object, sizeOf);
+      const { rows, columns } = gridOf(object, surroundings);
       return [
-        { kind: 'columns', axis: 'x', lines: columns, from: 0 },
-        { kind: 'rows', axis: 'y', lines: rows, from: 0 },
+        { kind: 'columns', axis: 'x', lines: columns, from: 0, isReversed },
+        { kind: 'rows', axis: 'y', lines: rows, from: 0, isReversed: false },
       ];
     }
     case 'kanban': {
-      const { columns, top } = kanbanLayoutOf(object, sizeOf);
+      const { columns, top } = kanbanLayoutOf(object, surroundings);
       const { gap } = kanbanColumn[object.props.density];
       // Each column ends in the middle of the gap behind it.
       const lines = columns.map(({ id, x, width }) => ({
@@ -99,18 +92,22 @@ function linesOf(object: Lined, sizeOf: SizeOf): Lines[] {
         start: x - gap / 2,
         size: width + gap,
       }));
-      return [{ kind: 'columns', axis: 'x', lines, from: top }];
+      return [{ kind: 'columns', axis: 'x', lines, from: top, isReversed }];
     }
   }
 }
 
 /** What shows where rows, columns and lanes can be taken. */
-export function gripsOfLines(object: Lined, zoom: number, sizeOf: SizeOf): PlacedLineGrip[] {
+export function gripsOfLines(
+  object: Lined,
+  zoom: number,
+  surroundings: LineSurroundings,
+): PlacedLineGrip[] {
   const { x, y } = object.props;
   const grips =
     object.kind === 'lanes'
       ? laneGripsOf(object, LEAST_LANE / zoom)
-      : linesOf(object, sizeOf).flatMap((lines) => orderGripsOf(lines, LEAST_LINE / zoom));
+      : linesOf(object, surroundings).flatMap((lines) => orderGripsOf(lines, LEAST_LINE / zoom));
   return grips.map(({ grip, at }) => ({ grip, at: { x: x + at.x, y: y + at.y } }));
 }
 
@@ -164,18 +161,18 @@ export function lineEndAt(
     zoom,
     box: { width, height },
   }: { readonly reach: number; readonly zoom: number; readonly box: Size },
-  sizeOf: SizeOf,
+  surroundings: LineSurroundings,
 ): LineGrip | null {
   if (object.kind === 'lanes') return null;
   const at = { x: point.x - object.props.x, y: point.y - object.props.y };
   const within = (reach * LINE_REACH) / zoom;
   let nearest: LineGrip | null = null;
   let distance = Infinity;
-  for (const { kind, axis, lines, from } of linesOf(object, sizeOf)) {
+  for (const { kind, axis, lines, from, isReversed } of linesOf(object, surroundings)) {
     const [along, across, most] = axis === 'x' ? [at.x, at.y, height] : [at.y, at.x, width];
     if (across < from || across > most) continue;
     for (const { id, start, size } of lines) {
-      const away = Math.abs(along - start - size);
+      const away = Math.abs(along - (isReversed ? start : start + size));
       if (away > Math.min(within, size / 4) || away >= distance) continue;
       distance = away;
       nearest = `size/${kind}/${id}`;
@@ -195,7 +192,7 @@ export function axisOf(object: Lined, grip: LineGrip): 'x' | 'y' {
   return isRows === (grip === 'length') ? 'x' : 'y';
 }
 
-function partsOf(grip: LineGrip): { readonly kind: string; readonly id: Id } {
+export function partsOf(grip: LineGrip): { readonly kind: string; readonly id: Id } {
   const [, kind = '', ...rest] = grip.split('/');
   return { kind, id: rest.join('/') };
 }
@@ -203,7 +200,12 @@ function partsOf(grip: LineGrip): { readonly kind: string; readonly id: Id } {
 const unchanged: Change = (before) => before;
 
 /** What a person changes by dragging a grip this far. */
-export function lineDragged(object: Lined, grip: LineGrip, by: Point, sizeOf: SizeOf): Change {
+export function lineDragged(
+  object: Lined,
+  grip: LineGrip,
+  by: Point,
+  surroundings: LineSurroundings,
+): Change {
   const way = by[axisOf(object, grip)];
   if (way === 0) return unchanged;
   if (object.kind === 'lanes' && grip === 'length') {
@@ -211,21 +213,34 @@ export function lineDragged(object: Lined, grip: LineGrip, by: Point, sizeOf: Si
     return (before) => (before.kind === 'lanes' ? changedObject(before, { length }) : before);
   }
   const { kind, id } = partsOf(grip);
-  const found = linesOf(object, sizeOf).find((lines) => lines.kind === kind);
+  const found = linesOf(object, surroundings).find((lines) => lines.kind === kind);
   const line = found?.lines.find((each) => each.id === id);
   if (found === undefined || line === undefined) return unchanged;
   if (!isOrderGrip(grip)) {
-    const gap = object.kind === 'kanban' ? kanbanColumn[object.props.density].gap : 0;
-    return lineResized(object, grip, line.size - gap + way);
+    const wider = found.isReversed ? -way : way;
+    return lineResized(object, grip, line.size - gapBehind(object) + wider, surroundings);
   }
   const rank = rankAfter(object, found, line, way);
   return rank === null ? unchanged : entryChange(object, grip, { rank });
 }
 
+function gapBehind(object: Lined): number {
+  return object.kind === 'kanban' ? kanbanColumn[object.props.density].gap : 0;
+}
+
 /** The change that gives a row, a column or a lane this size, or the least one it may have. */
-export function lineResized(object: Lined, grip: LineGrip, size: number): Change {
+export function lineResized(
+  object: Lined,
+  grip: LineGrip,
+  size: number,
+  { direction = 'ltr' }: Pick<LineSurroundings, 'direction'>,
+): Change {
   const least = leastSizeOf(object, partsOf(grip).kind);
-  return entryChange(object, grip, { size: Math.max(least, Math.round(size)) });
+  const change = entryChange(object, grip, { size: Math.max(least, Math.round(size)) });
+  return (before) => {
+    const after = change(before);
+    return changedObject(after, keepingFirstColumn(before, after, direction));
+  };
 }
 
 function leastSizeOf(object: Lined, kind: string): number {
@@ -235,7 +250,7 @@ function leastSizeOf(object: Lined, kind: string): number {
 }
 
 /** What tells how much room the content of a row or a column needs. */
-export interface Content {
+export interface Content extends Pick<LineSurroundings, 'direction'> {
   /** How wide a text is without any break. */
   wholeWidthOf: (object: BoardObject, field: string) => number;
   cardsIn: (kanban: Id) => readonly ObjectOf<'card'>[];
@@ -246,7 +261,7 @@ export function lineFitted(object: Lined, grip: LineGrip, content: Content): Cha
   const { kind, id } = partsOf(grip);
   if (object.kind === 'lanes') return unchanged;
   // Rows are never lower than their texts.
-  if (kind === 'rows') return lineResized(object, grip, 0);
+  if (kind === 'rows') return lineResized(object, grip, 0, content);
   const width =
     object.kind === 'kanban'
       ? widthForColumn(object, id, content.cardsIn(object.id), {
@@ -262,7 +277,9 @@ export function lineFitted(object: Lined, grip: LineGrip, content: Content): Cha
           object,
           rowsOf(object.props).map((row) => content.wholeWidthOf(object, cellField(row.id, id))),
         );
-  return width === 0 ? unchanged : lineResized(object, grip, Math.min(width, WIDEST_FITTED));
+  return width === 0
+    ? unchanged
+    : lineResized(object, grip, Math.min(width, WIDEST_FITTED), content);
 }
 
 /** The change of an object together with those of everything that lies in its lanes. */
@@ -336,10 +353,17 @@ function entryOf<Value>(
 }
 
 /** It changes places with another one once it covers half of it. Null if it stays. */
-function rankAfter({ props }: Lined, { kind, lines }: Lines, own: Line, by: number): string | null {
+function rankAfter(
+  { props }: Lined,
+  { kind, lines, isReversed }: Lines,
+  own: Line,
+  by: number,
+): string | null {
   const front = (by > 0 ? own.start + own.size : own.start) + by;
   const others = lines.filter((line) => line !== own);
-  const passed = others.filter(({ start, size }) => start + size / 2 < front).length;
+  const isPassed = ({ start, size }: Line): boolean =>
+    isReversed ? start + size / 2 > front : start + size / 2 < front;
+  const passed = others.filter(isPassed).length;
   if (passed === lines.indexOf(own)) return null;
   const ranks = entriesOf(props, kind)
     .filter(({ id }) => id !== own.id)
@@ -357,92 +381,6 @@ export function lineGripAt(
   const { object, box } = entry;
   if (!isLined(object)) return null;
   const reach = { reach: tolerance, zoom: camera.view.zoom, box };
-  const line = lineEndAt(object, camera.toBoard(point), reach, scene.sizesOf(entry));
+  const line = lineEndAt(object, camera.toBoard(point), reach, scene.surroundingsOf(entry));
   return line === null ? null : { object: object.id, grip: line };
-}
-
-/** All of a row or a column, on the board. */
-function areaOfLine(table: ObjectOf<'table'>, line: LineName, sizeOf: SizeOf): Rect | undefined {
-  const { rows, columns, width, height } = gridOf(table, sizeOf);
-  const { x, y } = table.props;
-  const isThis = ({ id }: Line): boolean => line.endsWith(`/${id}`);
-  const row = line.startsWith('rows/') ? rows.find(isThis) : undefined;
-  if (row !== undefined) return { x, y: y + row.start, width, height: row.size };
-  const column = line.startsWith('columns/') ? columns.find(isThis) : undefined;
-  if (column === undefined) return undefined;
-  return { x: x + column.start, y, width: column.size, height };
-}
-
-/** The chosen row or column of the selected object, and the line below the pointer. */
-export function lineMarks(
-  scene: Pick<SceneView, 'sizesOf'>,
-  selected: SceneObject | null,
-  chosen: LineName | null,
-  below: { readonly entry: SceneObject | null; readonly grip: LineGrip | null },
-): Mark[] {
-  const marks: Mark[] = [];
-  if (selected?.object.kind === 'table' && chosen !== null) {
-    const rect = areaOfLine(selected.object, chosen, scene.sizesOf(selected));
-    if (rect !== undefined) marks.push({ type: 'area', rect });
-  }
-  if (below.entry?.object.kind === 'table' && below.grip !== null) {
-    const sign = lineSign(below.entry.object, below.grip, scene.sizesOf(below.entry));
-    if (sign !== undefined) marks.push(sign);
-  }
-  return marks;
-}
-
-/** Along the whole line that would be dragged. */
-function lineSign(table: ObjectOf<'table'>, grip: LineGrip, sizeOf: SizeOf): Mark | undefined {
-  const { kind, id } = partsOf(grip);
-  if (!grip.startsWith('size/') || (kind !== 'rows' && kind !== 'columns')) return undefined;
-  const area = areaOfLine(table, `${kind}/${id}`, sizeOf);
-  if (area === undefined) return undefined;
-  const { x, y, width, height } = area;
-  return kind === 'rows'
-    ? guideMark('y', y + height, [x, x + width], LINE_SIGN)
-    : guideMark('x', x + width, [y, y + height], LINE_SIGN);
-}
-
-/** What the rows and columns of a table are taken by. */
-export function orderGripMarks({ object }: SceneObject, zoom: number, sizeOf: SizeOf): Mark[] {
-  if (!isLined(object)) return [];
-  return gripsOfLines(object, zoom, sizeOf)
-    .filter(({ grip }) => isOrderGrip(grip))
-    .map(({ grip, at }) => orderGripMark(at, axisOf(object, grip), zoom));
-}
-
-/** Longer than wide and with three dots, so that nobody takes it for a connection point. */
-export function orderGripMark(at: Point, axis: 'x' | 'y', zoom: number): Mark {
-  // In sizes of the board, because outlines take only turns and places from the matrix.
-  const [long, short] = [ORDER_GRIP.long / zoom, ORDER_GRIP.short / zoom];
-  const [dot, step] = [ORDER_GRIP.dot / zoom, ORDER_GRIP.step / zoom];
-  const [width, height] = axis === 'x' ? [long, short] : [short, long];
-  const body = { x: -width / 2, y: -height / 2, width, height };
-  const dots = [-step, 0, step].map((along): DrawItem => {
-    const middle = axis === 'x' ? { x: along, y: 0 } : { x: 0, y: along };
-    const rect = { x: middle.x - dot / 2, y: middle.y - dot / 2, width: dot, height: dot };
-    return { type: 'path', path: ellipsePath(rect), fill: 'selection', stroke: null };
-  });
-  const group: DrawGroup = {
-    object: 'grip',
-    matrix: [1, 0, 0, 1, at.x, at.y],
-    bounds: {
-      x: at.x - width / 2,
-      y: at.y - height / 2,
-      width,
-      height,
-    },
-    opacity: 1,
-    items: [
-      {
-        type: 'path',
-        path: roundedPath(body, short / 2),
-        fill: 'canvas',
-        stroke: { color: 'selection', width: ORDER_GRIP.line / zoom, style: 'solid' },
-      },
-      ...dots,
-    ],
-  };
-  return { type: 'drawing', group };
 }

@@ -1,5 +1,6 @@
 import type { ServerContext } from './apply-context.ts';
-import type { Seq } from './base.ts';
+import type { Id, Seq } from './base.ts';
+import { isAssigneeProperty } from './kinds/assignees.ts';
 import { hasProperty, kindDefinition } from './kinds/index.ts';
 import { limits } from './limits.ts';
 import { propsOf, type BoardObject } from './objects.ts';
@@ -27,7 +28,26 @@ export function namesOnlyKnown(
   return (
     (kind !== 'image' || isKnown('media', media)) &&
     (!hasProperty(kind, 'assignee') || isKnown('assignee', accounts)) &&
-    (kind !== 'person_figure' || isKnown('person', accounts))
+    addedAssignees(props).every((person) => accounts.has(person))
+  );
+}
+
+/**
+ * Whether somebody else has locked the object since the condition. Whoever locks it wants it to stay as
+ * it is from then on.
+ */
+export function isLockedSince(
+  own: OwnWrites,
+  object: BoardObject,
+  condition: Seq | undefined,
+): boolean {
+  return object.props.locked && !isUnchanged(own, object, 'locked', condition);
+}
+
+/** Whom the properties make responsible. Taking somebody off is always possible. */
+function addedAssignees(props: Readonly<Record<string, unknown>>): Id[] {
+  return Object.keys(props).flatMap((name) =>
+    isAssigneeProperty(name) && props[name] !== null ? [name.slice(name.indexOf('/') + 1)] : [],
   );
 }
 

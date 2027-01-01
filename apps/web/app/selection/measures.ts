@@ -20,8 +20,11 @@ const sides = {
 } as const;
 
 /** A straight connector has no middle that could lie elsewhere. */
+/** Points a person has set lead the way instead. */
 export function canBend(object: BoardObject): boolean {
-  return object.kind === 'connector' && object.props.route !== 'straight';
+  if (object.kind !== 'connector') return false;
+  const { route, points } = object.props;
+  return route !== 'straight' && points.length === 0;
 }
 
 /**

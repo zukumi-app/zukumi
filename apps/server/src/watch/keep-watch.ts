@@ -1,5 +1,7 @@
+import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import type { LoggerService } from '@nestjs/common';
+import { exists } from '../backup/dump-request.ts';
 import { StatusFile } from '../backup/status.ts';
 import type { Clock } from '../clock.ts';
 import { describeError } from '../log.ts';
@@ -12,6 +14,7 @@ import {
   checkProvider,
   checkRequests,
   checkServers,
+  checkUpdate,
   type ServerState,
 } from './checks.ts';
 import type { WatchConfiguration } from './configuration.ts';
@@ -68,12 +71,13 @@ export class Watch {
 
   async look(): Promise<void> {
     const { configuration, clock, logger } = this.watching;
-    const { page, webHost, servers, directories, statusDirectory } = configuration;
-    const [states, pageState, disks, backup] = await Promise.all([
+    const { page, webHost, servers, directories, statusDirectory, updateDirectory } = configuration;
+    const [states, pageState, disks, backup, isUpdating] = await Promise.all([
       lookAtServers(servers),
       lookAtPage(page, webHost),
       lookAtDisks(directories),
       this.backups.read(),
+      exists(join(updateDirectory, 'state')),
     ]);
     const now = clock.now();
     const requests = this.requests.look(countsOf(states, 'requests'), now);
@@ -82,6 +86,7 @@ export class Watch {
       ...checkPage(pageState, now),
       ...checkDisks(disks),
       ...checkBackups(backup, now),
+      ...checkUpdate(isUpdating),
       ...checkRequests(requests),
       ...checkProvider(this.provider.look(countsOf(states, 'provider'), now)),
       ...checkAdmission(this.admission.look(countsOf(states, 'admission'), now)),

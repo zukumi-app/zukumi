@@ -16,7 +16,8 @@ export type CaptionChange = Partial<Pick<ConnectorProps, 'textDirection' | 'font
 /** What the bar changes for a single kind. The look that several kinds share is a style. */
 export interface ChangeByKind {
   readonly note: Partial<Pick<NoteProps, 'color' | 'format' | 'scale'>>;
-  readonly text: Partial<Pick<TextProps, 'color' | 'fontSize'>>;
+  readonly pad: Partial<Pick<ObjectOf<'pad'>['props'], 'scale'>>;
+  readonly text: Partial<Pick<TextProps, 'color' | 'fontSize' | 'readAs' | 'language'>>;
   readonly shape: Partial<Pick<ShapeProps, 'variant'>>;
   readonly connector: Partial<Preferences['toolDefaults']['connector']> & CaptionChange;
 }

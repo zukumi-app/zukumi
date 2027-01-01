@@ -2,7 +2,7 @@ import type { Id, ObjectKind, Point, Rect } from '@zukumi/model';
 import type { GridOptions } from '../arrange/grid.ts';
 import { blockPlaces } from '../arrange/places.ts';
 import { toBoard } from '../camera/view.ts';
-import type { ArrangePlan, EngineSettings } from '../contract.ts';
+import type { ArrangePlan, Engine, EngineSettings } from '../contract.ts';
 import { holdsAnything } from '../kinds/holding.ts';
 import { later } from '../later/index.ts';
 import type { TableGrid } from '../kinds/table.ts';
@@ -73,19 +73,21 @@ export class BoardPlaces {
   tableGrid(id: Id): TableGrid | null {
     const entry = this.#board.scene.get(id);
     return entry?.object.kind === 'table'
-      ? later().gridOf(entry.object, this.#board.scene.sizesOf(entry))
+      ? later().gridOf(entry.object, this.#board.scene.surroundingsOf(entry))
       : null;
   }
 
   cardsTop(kanban: Id): number | null {
     const entry = this.#board.scene.get(kanban);
     if (entry?.object.kind !== 'kanban') return null;
-    return later().kanbanLayoutOf(entry.object, this.#board.scene.sizesOf(entry)).cards;
+    return later().kanbanLayoutOf(entry.object, this.#board.scene.surroundingsOf(entry)).cards;
   }
 
-  middleOf(connector: Id): Rect | null {
-    const entry = this.#board.scene.get(connector);
-    return entry?.object.kind === 'connector' ? this.#board.scene.middleOf(entry) : null;
+  lineAreas(connector: Id): ReturnType<Engine['lineAreas']> {
+    const { scene } = this.#board;
+    const entry = scene.get(connector);
+    if (entry?.object.kind !== 'connector') return null;
+    return { middle: scene.middleOf(entry), outline: scene.outlineOf(entry) };
   }
 
   isFreeBeside(object: Id, at: Point, reach: number): boolean {

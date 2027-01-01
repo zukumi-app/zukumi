@@ -14,6 +14,7 @@ export class TestElement implements SignElement {
   hidden = false;
   textContent = '';
   offsetWidth = 60;
+  offsetHeight = 20;
   /** How often it has been given the focus. */
   focused = 0;
   /** How often it has been put somewhere. In a browser that takes the focus away. */
@@ -88,7 +89,7 @@ export function signOf(element: TestElement): Sign {
     createMovable: (style, attributes) => {
       const child = new TestElement(style, attributes);
       return {
-        element: child,
+        ...signOf(child),
         moveTo: (index) => {
           element.put(child, index);
         },

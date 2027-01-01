@@ -84,9 +84,9 @@ if (needsServer) {
     await ownPreferences(page);
     await showBoard(page, board);
     const header = page.getByRole('banner');
-    const pointers = header.getByRole('button', { name: 'Hide the pointers of others' });
+    const pointers = header.getByRole('button', { name: 'Show the pointers of others' });
     // Stands there as well while nobody else is here.
-    await expect(pointers).toHaveAttribute('aria-pressed', 'false');
+    await expect(pointers).toHaveAttribute('aria-pressed', 'true');
     const before = await header.getByRole('button', { name: 'Comments' }).boundingBox();
     const moving = await openBoardPage(mira, board);
     await writeNotes(moving, 'One');
@@ -97,13 +97,15 @@ if (needsServer) {
     await expect(names).toHaveCount(2);
     expect(await header.getByRole('button', { name: 'Comments' }).boundingBox()).toEqual(before);
 
+    await pointers.hover();
+    await expect(page.getByRole('tooltip')).toContainText('Show the pointers of others');
     await pointers.click();
 
-    await expect(pointers).toHaveAttribute('aria-pressed', 'true');
+    await expect(pointers).toHaveAttribute('aria-pressed', 'false');
     await expect(names).toHaveCount(1);
     await expect(header.getByRole('button', { name: '2 people here, show all' })).toBeVisible();
     await page.reload();
-    await expect(pointers).toHaveAttribute('aria-pressed', 'true');
+    await expect(pointers).toHaveAttribute('aria-pressed', 'false');
     await moving.mouse.move(400, 400, { steps: 5 });
     await expect(names).toHaveCount(1);
   });

@@ -1,4 +1,4 @@
-import type { Id, Point, Rect } from '@zukumi/model';
+import { withContent, type Id, type Point, type Rect } from '@zukumi/model';
 import { moved, union } from '../geometry.ts';
 import { factorsOf } from '../kinds/reshaping.ts';
 import type { Scene } from '../scene/scene.ts';
@@ -106,9 +106,27 @@ function scalableOf(selected: readonly SceneObject[], scene: Scene): Scalable | 
   );
   const rect = union(entries.map((entry) => entry.rect));
   if (entries.length < 2 || rect === null) return null;
-  const factors = entries.map(({ object, box }) => factorsOf(object, box));
-  const least = Math.max(...factors.map((factor) => factor.least));
-  const most = Math.min(...factors.map((factor) => factor.most));
   // With kinds of a fixed size alone, only the gaps between them would change.
-  return most === Infinity ? null : { rect, least, most };
+  if (factorsFor(entries).most === Infinity) return null;
+  return { rect, ...factorsFor(withWhatTheyHold(entries, scene)) };
+}
+
+function factorsFor(entries: readonly SceneObject[]): Pick<Scalable, 'least' | 'most'> {
+  const factors = entries.map(({ object, box }) => factorsOf(object, box));
+  return {
+    least: Math.max(...factors.map(({ least }) => least)),
+    most: Math.min(...factors.map(({ most }) => most)),
+  };
+}
+
+/** Everything that is scaled along. */
+function withWhatTheyHold(entries: readonly SceneObject[], scene: Scene): SceneObject[] {
+  if (scene.view === null) return [...entries];
+  const ids = withContent(
+    entries.map(({ object }) => object.id),
+    scene.view,
+  );
+  return [...ids]
+    .flatMap((id) => scene.get(id) ?? [])
+    .filter(({ object }) => object.kind !== 'connector');
 }

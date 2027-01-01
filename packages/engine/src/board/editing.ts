@@ -1,7 +1,14 @@
-import type { DocumentView, Id, Operation, Point, TurnedRect } from '@zukumi/model';
+import {
+  kinds,
+  type DocumentView,
+  type Id,
+  type Operation,
+  type Point,
+  type TurnedRect,
+} from '@zukumi/model';
 import type { Command } from '../contract.ts';
 import { clamp, union, rounded } from '../geometry.ts';
-import { canTurn, cornerLimitsOf, handlesOf, reshapingOf } from '../kinds/reshaping.ts';
+import { canTurn, cornerLimitsOf, reshapingOf } from '../kinds/reshaping.ts';
 import { asShown, propsFor } from '../kinds/reshapes.ts';
 import type { SceneView } from '../scene/open-scene.ts';
 import type { SceneObject } from '../scene/scene-object.ts';
@@ -44,9 +51,9 @@ export function editOperations(
   );
   if (command.type === 'resize') {
     return entries
-      .filter(({ object }) => handlesOf(object).length > 0)
+      .filter(({ object }) => kinds[object.kind].abilities.resizes !== 'none')
       .flatMap((entry) => {
-        const shown = asShown(entry.object, scene.sizesOf(entry));
+        const shown = asShown(entry.object, scene.surroundingsOf(entry).sizeOf);
         return setOperation(entry, propsFor(shown, resized(entry, command), entry.box));
       });
   }

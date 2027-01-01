@@ -166,6 +166,20 @@ it('SPR-02 AK3: with two languages chosen quickly should show the last one, whic
   expect(keep).toHaveBeenCalledExactlyOnceWith('en');
 });
 
+it('SPR-02 AK5: with further texts arriving should look again only for those', async () => {
+  const { messages } = setUp();
+  await messages.loadStart('en');
+  const look = vi.fn((key: string) => messages.t(key));
+  const [shown, awaited] = [computed(() => look('app.name')), computed(() => look('later.name'))];
+  expect([shown.value, awaited.value]).toEqual(['Board', 'later.name']);
+  look.mockClear();
+
+  messages.add('en', { later: { name: 'Settings' } });
+
+  expect([shown.value, awaited.value]).toEqual(['Board', 'Settings']);
+  expect(look).toHaveBeenCalledExactlyOnceWith('later.name');
+});
+
 it('SPR-02 AK5: with other texts still on their way should wait before it shows the language', async () => {
   const others = Promise.withResolvers<undefined>();
   const { messages } = setUp();

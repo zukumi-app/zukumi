@@ -19,6 +19,7 @@ const sections = [
       'stored.log',
       'stored.objects',
       'stored.changes',
+      'stored.mail',
     ],
   ],
   [

@@ -9,9 +9,25 @@ import type { CurrentRight } from '../access/current-right.ts';
 import type { Database } from '../database/database.ts';
 import { ProblemException } from '../http/problem.ts';
 import { accountRef, shownPicture } from '../identity/people.ts';
+import { OutgoingMails } from '../mail/outgoing-mails.ts';
 import { Notifications } from '../notifications/notifications.ts';
 import { InvitationLimit } from './invitation-limit.ts';
-import { Inject } from '../inject.ts';
+import { needsOf } from '../needs.ts';
+
+interface BoardInvitationsNeeds {
+  readonly access: BoardAccess;
+  readonly entries: AccessEntries;
+  readonly notifications: Notifications;
+  readonly mails: OutgoingMails;
+  readonly limit: InvitationLimit;
+}
+export const boardInvitationsNeeds = needsOf<BoardInvitationsNeeds>('BoardInvitations', {
+  access: BoardAccess,
+  entries: AccessEntries,
+  notifications: Notifications,
+  mails: OutgoingMails,
+  limit: InvitationLimit,
+});
 
 /** Gives people of the organization access to a board and tells them about it. */
 @Injectable()
@@ -19,17 +35,17 @@ export class BoardInvitations {
   private readonly access: BoardAccess;
   private readonly entries: AccessEntries;
   private readonly notifications: Notifications;
+  private readonly mails: OutgoingMails;
   private readonly limit: InvitationLimit;
 
   constructor(
-    @Inject(BoardAccess) access: BoardAccess,
-    @Inject(AccessEntries) entries: AccessEntries,
-    @Inject(Notifications) notifications: Notifications,
-    @Inject(InvitationLimit) limit: InvitationLimit,
+    @boardInvitationsNeeds.injected
+    { access, entries, notifications, mails, limit }: BoardInvitationsNeeds,
   ) {
     this.access = access;
     this.entries = entries;
     this.notifications = notifications;
+    this.mails = mails;
     this.limit = limit;
   }
 
@@ -53,11 +69,14 @@ export class BoardInvitations {
         ...{ board, actor, account: account.id },
         right: invitation.right,
       });
-      await this.notifications.add(transaction, [
+      const told = await this.notifications.add(transaction, [
         { person: account.id, kind: 'invited', board, actor },
       ]);
       // Guests can get less than the entry says.
       const { lasting } = await this.rightOf(transaction, board, account.id);
+      if (!includesRight(before.lasting, lasting)) {
+        for (const notification of told) await this.mails.add(transaction, notification);
+      }
       return { person, right: lasting };
     });
   }

@@ -3,6 +3,7 @@ import type { PlaceChoice } from '@zukumi/model/service';
 import { createBoard } from '~/api/routes';
 import { sayWhile } from '~/notice/in-background';
 import { showNotice } from '~/notice/notices';
+import { placeKey } from '~/teams/place-choices';
 
 /** Creates a board where the person is right now and opens it. */
 export function useNewBoard(): {
@@ -14,8 +15,8 @@ export function useNewBoard(): {
   const text = useText();
   const problemText = useProblemText();
   const isCreating = shallowRef(false);
-  // Stays the same until it worked, so that a second attempt finds the board of the first.
-  let key = crypto.randomUUID();
+  /** Of the attempts that have not worked, by place, so that the next one there finds their board. */
+  const keys = new Map<string, string>();
 
   return {
     isCreating,
@@ -23,6 +24,9 @@ export function useNewBoard(): {
       if (isCreating.value) return;
       isCreating.value = true;
       try {
+        const where = placeKey(place ?? { type: 'personal' });
+        const key = keys.get(where) ?? crypto.randomUUID();
+        keys.set(where, key);
         const language = languages.find((offered) => offered === locale.value) ?? 'en';
         const board = {
           name: text('board.untitled'),
@@ -31,7 +35,7 @@ export function useNewBoard(): {
         };
         await sayWhile(text('overview.creating'), async () => {
           const { id } = await createBoard(board, key);
-          key = crypto.randomUUID();
+          keys.delete(where);
           await navigateTo(`/boards/${id}`);
         });
       } catch (error) {

@@ -70,6 +70,28 @@ it('VWC-04 AK1: with personal boards should delete them with their pictures', as
   expect(existsSync(picture)).toBe(false);
 });
 
+it('VWC-04 AK1: with more personal boards than a statement has parameters should delete all of them', async () => {
+  await sql`
+    insert into board
+      (id, organization_id, owner_id, created_by, creation_key, name, language, epoch)
+    select gen_random_uuid(), organization_id, ${person}::uuid, ${person}::uuid, gen_random_uuid(),
+      'One of many', 'en', gen_random_uuid()
+    from board cross join generate_series(1, 13108) where id = ${demoBoard}::uuid
+  `.execute(owner);
+  const own = await owner.selectFrom('board').select('id').where('owner_id', '=', person).execute();
+  await order(aMinuteAgo());
+
+  const result = await eraseDueAccounts(keeper, new Date());
+
+  const orders = await owner
+    .selectFrom('deletion_order')
+    .select('target')
+    .where('kind', '=', 'board')
+    .execute();
+  expect(result).toEqual({ erased: 1, failures: [] });
+  expect(new Set(orders.map(({ target }) => target))).toEqual(new Set(own.map(({ id }) => id)));
+});
+
 it('VWC-04 AK1: with boards of others should keep contents, authors and pictures', async () => {
   const note = await addNote(owner, sharedBoard, 'Still needed');
   await sql`

@@ -21,6 +21,7 @@ export interface ServerState {
   readonly admission: Counts | null;
   readonly isBusUp: boolean;
   readonly oldestDeletionMs: number;
+  readonly oldestMailMs: number;
 }
 
 export interface DiskState {
@@ -40,6 +41,7 @@ export function checkServers(servers: readonly ServerState[]): Finding[] {
   const detail = `${String(ready.length)} of ${String(serversExpected)} ready`;
   if (ready.length === 0) return [{ code: 'server_down', detail }];
   const oldestMs = Math.max(...servers.map(({ oldestDeletionMs }) => oldestDeletionMs));
+  const oldestMailMs = Math.max(...servers.map((server) => server.oldestMailMs));
   return [
     ...(ready.length < serversExpected ? [{ code: 'too_few_servers', detail } as const] : []),
     ...(ready.every(({ isBusUp }) => isBusUp)
@@ -48,6 +50,10 @@ export function checkServers(servers: readonly ServerState[]): Finding[] {
     // The keeper tries every hour, so a day means that it does not succeed or is gone.
     ...(oldestMs > dayMs
       ? [{ code: 'deletion_stalled', detail: `for ${hours(oldestMs)}` } as const]
+      : []),
+    // Several attempts have failed by then.
+    ...(oldestMailMs > 2 * hourMs
+      ? [{ code: 'mail_stalled', detail: `for ${hours(oldestMailMs)}` } as const]
       : []),
   ];
 }
@@ -88,6 +94,11 @@ export function checkBackups(status: BackupStatus, now: Date): Finding[] {
       ? [{ code: 'deletions_not_saved', detail: `last: ${changesSavedAt ?? 'none'}` } as const]
       : []),
   ];
+}
+
+export function checkUpdate(isUpdating: boolean): Finding[] {
+  if (!isUpdating) return [];
+  return [{ code: 'update_unfinished', detail: 'the status says what to do' }];
 }
 
 /** Over the last minutes. A few failures or rare ones are no reason to get up. */

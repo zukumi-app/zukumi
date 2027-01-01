@@ -10,13 +10,13 @@ import type {
 } from '../kinds/draw-item.ts';
 import { inkWithin } from '../kinds/ink-name.ts';
 import { pathData, rounded } from '../kinds/paths.ts';
-import { createPalette, parseColor } from '../render/palette.ts';
+import { createPalette, lastingColor, parseColor } from '../render/palette.ts';
 import { paperLook, sheetLook } from '../render/paper-look.ts';
 import { outlineOf } from '../strokes/outline.ts';
-import { checkPaths, type ListMarker, type StyledRun } from '../text/index.ts';
-import { BOARD_FONT, fontStack } from '../text/measure.ts';
+import { checkPaths, type ListMarker, sizeOfRun, type StyledRun } from '../text/index.ts';
+import { BOARD_FONT, CODE_FONT, familyOf } from '../text/measure.ts';
 import { Grounds } from './grounds.ts';
-import { baselineIn, dashesOf, type Look } from './look.ts';
+import { baselineIn, capOf, dashesOf, type Look } from './look.ts';
 import { raisedSheet } from './raised-sheet.ts';
 import { spansOf } from './spans.ts';
 import {
@@ -81,7 +81,7 @@ export function toSvg(list: readonly DrawGroup[], options: SvgOptions): string {
       height: view.height,
       lang: language,
       'xml:space': 'preserve',
-      'font-family': fontStack(BOARD_FONT.fontFamily),
+      'font-family': familyOf('regular'),
       'font-weight': BOARD_FONT.fontWeight,
       ...isDecorative,
     },
@@ -105,7 +105,9 @@ interface Looks {
 
 function painterFor(colors: SvgOptions['colors']): Paint {
   if (colors === 'css_variables') {
-    return (property, name) => ({ [property]: `var(--zk-color-${name})` });
+    return (property, name) => ({
+      [property]: lastingColor(name) ?? `var(--zk-color-${name})`,
+    });
   }
   const palette = createPalette(colors);
   const valueOf = (name: PaintName): string => {
@@ -163,6 +165,8 @@ function itemElements(item: DrawItem, group: DrawGroup, looks: Looks): string | 
       return imageElement(item, looks);
     case 'emoji':
       return emojiElement(item);
+    case 'portrait':
+      return [];
     case 'text':
       return textElements(item, looks);
   }
@@ -179,7 +183,7 @@ function pathElement({ path, fill, stroke, opacity = 1 }: PathItem, paint: Paint
           ...paint('stroke', stroke.color),
           'stroke-width': stroke.width,
           'stroke-linejoin': 'round',
-          'stroke-linecap': stroke.style === 'dashed' ? 'butt' : 'round',
+          'stroke-linecap': capOf(stroke),
           ...dashAttributes(path, stroke),
         }),
   });
@@ -220,7 +224,7 @@ function dashAttributes(
   const dashes = dashesOf(path, stroke);
   if (dashes === null) return {};
   return {
-    'stroke-dasharray': [dashes.dash, dashes.gap].map(rounded).join(' '),
+    'stroke-dasharray': dashes.pattern.map(rounded).join(' '),
     'stroke-dashoffset': dashes.offset,
   };
 }
@@ -305,14 +309,13 @@ function lineElements(
   { text, color, x, y, scale }: TextItem,
   { paint, hasLinks }: Looks,
 ): string[] {
-  const { fontSize, lineHeight, offsetTop, lines } = text.layout;
-  const baseline = baselineIn(text.layout);
-  return lines.flatMap((line, index) => {
+  const { fontSize, offsetTop, lines } = text.layout;
+  return lines.flatMap((line) => {
     const isLeftToRight = line.direction === 'ltr';
     const placeOf = (distance: number): number =>
       x + (isLeftToRight ? distance : text.boxWidth - distance) * scale;
     const common = {
-      y: y + (offsetTop + index * lineHeight + baseline) * scale,
+      y: y + (offsetTop + line.top + baselineIn(line)) * scale,
       'font-size': fontSize * scale,
       ...paint('fill', color),
       ...(isLeftToRight ? {} : { direction: 'rtl' }),
@@ -328,6 +331,9 @@ function lineElements(
           x: placeOf(span.start),
           textLength: span.width * scale,
           lengthAdjust: 'spacing',
+        }),
+        ...(span.look.share !== undefined && {
+          'font-size': sizeOfRun(span.look, fontSize) * scale,
         }),
         ...lookAttributes(span.look, color, paint),
       },
@@ -365,6 +371,7 @@ function lookAttributes(
     ...(strike ? ['line-through'] : []),
   ];
   return {
+    ...(face === 'mono' && { 'font-family': familyOf(face), 'font-weight': CODE_FONT.fontWeight }),
     ...(face.startsWith('bold') && { 'font-weight': BOARD_FONT.boldWeight }),
     ...(face.endsWith('italic') && { 'font-style': 'italic' }),
     ...(color !== null && paint('fill', inkWithin(text, color))),

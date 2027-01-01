@@ -25,6 +25,7 @@ scene.load(
       end: { object: null, anchor: null, x: 400, y: 700 },
     }),
     testObject('e', 'connector', { route: 'curved' }),
+    testObject('pad', 'pad', { x: 1300 }),
   ),
 );
 
@@ -52,8 +53,8 @@ function marksWith(changes: Partial<Marked>): ReturnType<typeof marksOf> {
     target: null,
     dock: null,
     resizable: null,
-    middle: null,
-    chosenEnd: null,
+    line: null,
+    chosenGrip: null,
     chosenCaption: null,
     scalable: null,
     connectionPoints: [],
@@ -61,7 +62,7 @@ function marksWith(changes: Partial<Marked>): ReturnType<typeof marksOf> {
     theme: 'light',
     zoom: 1,
     entryOf: (id) => scene.get(id) ?? null,
-    sizesOf: () => sizeOf,
+    surroundingsOf: () => ({ sizeOf }),
     ...changes,
   });
 }
@@ -158,7 +159,7 @@ it('BAR-01 AK2: with the focus on a straight connector should leave its line and
   expect(isAround).toEqual([true, true]);
 });
 
-it('NOT-03 AK1, ZFL-06: with a note should show handles at its corners and one to turn it', () => {
+it('NOT-03 AK1, NOT-03 AK4, ZFL-06: with a note should show handles at its corners, at two sides and one to turn it', () => {
   const marks = marksWith({ resizable: entry('a') });
 
   const [turn, ...corners] = marks.map((mark) => mark.type === 'handle' && mark.at).reverse();
@@ -167,6 +168,8 @@ it('NOT-03 AK1, ZFL-06: with a note should show handles at its corners and one t
     { x: 200, y: 0 },
     { x: 200, y: 200 },
     { x: 0, y: 200 },
+    { x: 0, y: 100 },
+    { x: 200, y: 100 },
   ]);
   // Diagonally outwards, 16 pixels from the corner.
   const x: unknown = expect.closeTo(-16 * Math.SQRT1_2, 9);
@@ -182,6 +185,16 @@ it('OBJ-14 AK4: with a shape should show eight handles, as long as its sides are
   expect(counts).toEqual([8, 6]);
 });
 
+it.each([
+  { zoom: 0.44, count: 2 },
+  { zoom: 0.43, count: 0 },
+])(
+  'NOT-09 AK5: with a pad at a zoom of $zoom should show $count handles, so that it can still be moved',
+  ({ zoom, count }) => {
+    expect(gripsOf(entry('pad'), { zoom, sizeOf })).toHaveLength(count);
+  },
+);
+
 it('OBJ-14 AK4: with a shape should also show one handle to turn it', () => {
   const grips = gripsOf(entry('c'), { zoom: 1, sizeOf }).map(({ grip }) => grip);
 
@@ -196,14 +209,40 @@ it('ZFL-06: with a turned object should turn its frame around the same middle', 
   expect(mark?.type === 'frame' && mark.turn).toBeCloseTo(Math.PI / 2, 9);
 });
 
-it('OBJ-04 AK10: with a connector that is not straight should also offer its middle', () => {
-  const middle = scene.bendPointOf(entry('e').object);
+it('OBJ-04 AK10: with a connector should also offer its middle', () => {
+  const line = scene.lineGripsOf(entry('e').object);
 
-  const grips = gripsOf(entry('e'), { zoom: 1, sizeOf }, middle);
+  const grips = gripsOf(entry('e'), { zoom: 1, sizeOf }, line);
 
   // The connector is level and goes from 0 to 160.
-  expect(grips.map(({ grip }) => grip)).toEqual(['start', 'end', 'middle']);
+  expect(grips.map(({ grip }) => grip)).toEqual(['start', 'end', 'gap-0']);
   expect(grips[2]?.at).toEqual({ x: 80, y: 0 });
+});
+
+it('OBJ-04 AK10: with points close to each other should offer nothing between them', () => {
+  // The connector is level and goes from 0 to 160.
+  const line = {
+    points: [{ x: 30, y: 0 }],
+    gaps: [
+      { x: 15, y: 0 },
+      { x: 95, y: 0 },
+    ],
+  };
+
+  const namesAt = (zoom: number): string[] =>
+    gripsOf(entry('e'), { zoom, sizeOf }, line).map(({ grip }) => grip);
+
+  expect(namesAt(1)).toEqual(['start', 'end', 'point-0', 'gap-1']);
+  expect(namesAt(2)).toEqual(['start', 'end', 'point-0', 'gap-0', 'gap-1']);
+});
+
+it('OBJ-04 AK10: with as many points as possible should offer no more', () => {
+  const points = Array.from({ length: 10 }, (_none, index) => ({ x: 100 * index, y: 500 }));
+  const line = { points, gaps: points.map(({ x }) => ({ x, y: 900 })) };
+
+  const grips = gripsOf(entry('e'), { zoom: 1, sizeOf }, line).map(({ grip }) => grip);
+
+  expect(grips.filter((grip) => grip.startsWith('gap'))).toEqual([]);
 });
 
 it('OBJ-04 AK10: with a label in the middle should offer the grip below it', () => {
@@ -216,8 +255,8 @@ it('OBJ-04 AK10: with a label in the middle should offer the grip below it', () 
 
   const grips = gripsOf(
     connector,
-    { zoom: 1, sizeOf: labelled.sizesOf(connector) },
-    labelled.bendPointOf(connector.object),
+    { zoom: 1, ...labelled.surroundingsOf(connector) },
+    labelled.lineGripsOf(connector.object),
   );
 
   // Half of a line of the label, and a distance.

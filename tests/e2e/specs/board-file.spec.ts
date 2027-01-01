@@ -6,10 +6,12 @@ import {
   inBoardMenu,
   objectOn,
   openBoardPage,
+  openBoardSettings,
   statusLine,
   writeNotes,
 } from '../board-page.ts';
 import { expectAccessible, overflow } from '../fixtures.ts';
+import { hold } from '../first-sentence.ts';
 import { createBoard, giveRight, idOf, openPage, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 import { isRecord, listOf, parseJson } from '../../../scripts/json.ts';
@@ -83,6 +85,8 @@ if (needsServer) {
     expect(file).not.toContain(await idOf(mira));
     await second.reload();
     await expect(objectOn(second, /Repair corner/)).toHaveCount(1);
+    const settings = await openBoardSettings(second);
+    await expect(settings.getByRole('switch', { name: 'Assigning' })).toBeChecked();
   });
 
   test('ZUS-05 AK4: with a file inserted should not say "Saved" before its objects are', async ({
@@ -331,6 +335,41 @@ if (needsServer) {
     await own.keyboard.press('ControlOrMeta+v');
 
     await expect(objectOn(own, /Tool wall/)).toBeVisible();
+  });
+
+  test('ZUG-10 AK3: with the right taken away before the file is there should close the dialog and save nothing', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, emil] = await Promise.all([signIn('mira'), signIn('emil')]);
+    const board = await createBoard(mira, baseURL, 'Limited');
+    const person = await idOf(emil);
+    await giveRight(mira, { baseURL, board, person, right: 'edit' });
+    const limited = await mira.request.patch(`/api/boards/${board}`, {
+      data: { exportRight: 'edit' },
+      headers: { origin: baseURL ?? '', 'if-match': '"1"' },
+    });
+    expect(limited.status()).toBe(200);
+    const page = await openBoardPage(emil, board);
+    await writeNotes(page, 'Repair corner');
+    const files: string[] = [];
+    page.on('download', (file) => files.push(file.suggestedFilename()));
+    const worker = /\/files\.worker[^/]*\.js/;
+    const letWorkerCome = await hold(page, worker);
+    await openDialog(page);
+    const asked = page.waitForRequest(worker);
+    await dialog(page).getByRole('button', { name: 'Save file' }).click();
+    await asked;
+
+    await giveRight(mira, { baseURL, board, person, right: 'view' });
+    await expect(dialog(page)).toHaveCount(0);
+    letWorkerCome();
+
+    // Whoever may save again gets a file, so the one before would have come by now.
+    await giveRight(mira, { baseURL, board, person, right: 'edit' });
+    await openDialog(page);
+    await savedFile(page);
+    expect(files).toHaveLength(1);
   });
 
   test('BAR-01 AK1: with a phone should be accessible and fit', async ({ signIn, baseURL }) => {

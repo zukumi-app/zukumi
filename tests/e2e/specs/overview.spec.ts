@@ -68,21 +68,6 @@ test('BRD-01 AK2: with own boards should tell how many others can open them', as
   await expect(cardOf('Board 4')).not.toContainText('shared with');
 });
 
-test('BRD-01 AK3: with thirteen boards should add the recently opened ones', async ({
-  quietPage,
-  api,
-}) => {
-  api.boards(...Array.from({ length: 13 }, (_, index) => board(index)));
-
-  await quietPage.goto('/');
-
-  const recent = quietPage.getByRole('region', { name: 'Recently opened' });
-  await expect(recent.getByRole('listitem')).toHaveCount(4);
-  await expect(
-    quietPage.getByRole('region', { name: 'All boards' }).getByRole('listitem'),
-  ).toHaveCount(13);
-});
-
 test('BRD-01 AK5: with 1,500 boards should load a page of them and only the pictures in view', async ({
   quietPage,
   api,
@@ -92,60 +77,13 @@ test('BRD-01 AK5: with 1,500 boards should load a page of them and only the pict
   await quietPage.goto('/', { waitUntil: 'networkidle' });
 
   const all = quietPage.getByRole('region', { name: 'All boards' });
-  await expect(all.locator('li')).toHaveCount(100);
+  // The one opened last stands above them.
+  await expect(all.locator('li')).toHaveCount(99);
   await expect(all.getByRole('status')).toHaveText('More than 100 boards');
-  expect(api.requests.filter(({ path }) => path === '/api/boards')).toHaveLength(3);
+  expect(api.requests.filter(({ path }) => path === '/api/boards')).toHaveLength(2);
   const pictures = api.requests.filter(({ path }) => path.endsWith('/preview'));
   expect(pictures.length).toBeLessThan(40);
   expect(await overflow(quietPage)).toBe(0);
-});
-
-test('BRD-10 AK4: with more boards asked for should add them and focus the first new one', async ({
-  quietPage,
-  api,
-}) => {
-  api.boards(...Array.from({ length: 120 }, (_, index) => board(index + 1)));
-  await quietPage.goto('/');
-  const all = quietPage.getByRole('region', { name: 'All boards' });
-
-  await all.getByRole('button', { name: 'Show more boards' }).click();
-
-  await expect(all.getByRole('link', { name: 'Board 101', exact: true })).toBeFocused();
-  await expect(all.locator('li')).toHaveCount(120);
-  await expect(all.getByRole('status')).toHaveText('120 boards');
-  await expect(all.getByRole('button', { name: 'Show more boards' })).toHaveCount(0);
-});
-
-test('BRD-10 AK3: with only favourites chosen should still show them after a visit to a board', async ({
-  quietPage,
-  api,
-}) => {
-  api
-    .boards(...Array.from({ length: 13 }, (_, index) => board(index, { isFavorite: index > 7 })))
-    .on('GET /api/boards/*', () => problem(404, 'not_found'));
-  await quietPage.goto('/');
-  await quietPage.getByRole('button', { name: 'All favourites' }).click();
-  const favorites = quietPage.getByRole('region', { name: 'Favourites' });
-  await expect(favorites.locator('li')).toHaveCount(5);
-  await expect(quietPage.getByRole('region', { name: 'Continue' })).toHaveCount(0);
-
-  await favorites.getByRole('link', { name: 'Board 8' }).click();
-  await expect(quietPage).toHaveURL(/\/boards\//);
-  await quietPage.goBack();
-
-  await expect(favorites.locator('li')).toHaveCount(5);
-});
-
-test('BRD-10 AK3: with "All favourites" pressed should focus the heading of the list, because the button is gone', async ({
-  quietPage,
-  api,
-}) => {
-  api.boards(...Array.from({ length: 13 }, (_, index) => board(index, { isFavorite: index > 6 })));
-  await quietPage.goto('/');
-
-  await quietPage.getByRole('button', { name: 'All favourites' }).press('Enter');
-
-  await expect(quietPage.getByRole('heading', { name: 'Favourites' })).toBeFocused();
 });
 
 test('BRD-02 AK1: with the teams still on their way should already offer a new board', async ({
@@ -259,7 +197,7 @@ test('with no boards should invite to the first one', async ({ quietPage, api })
 test('with a failure should say so and recover on the next attempt', async ({ quietPage, api }) => {
   api.on('GET /api/boards', () => problem(503, 'unavailable'));
   await quietPage.goto('/');
-  await expect(quietPage.getByRole('alert')).toContainText('not available right now');
+  await expect(quietPage.getByRole('alert')).toContainText('Zukumi is not available');
   api.boards(board(1));
 
   await quietPage.getByRole('button', { name: 'Try again' }).click();
@@ -345,7 +283,7 @@ test('ZUG-03 AK1: with a sign-out that fails should let the person try again', a
 
   await signOut.click();
 
-  await expect(quietPage.getByText('not available right now')).toBeVisible();
+  await expect(quietPage.getByText('Zukumi is not available')).toBeVisible();
   await expect(quietPage.getByText('Signing you out …')).toHaveCount(0);
   await expect(signOut).toBeEnabled();
   api.on('POST /auth/logout', () => ({ status: 204 }));

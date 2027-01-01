@@ -4,9 +4,20 @@ import { range } from '../range.ts';
 /** A way as people see it: by the distance from its beginning. */
 export interface Course {
   readonly length: number;
+  /** Its pieces without curves. */
+  readonly straights: readonly Straight[];
   at: (distance: number) => Point;
   /** The part between two distances, with its curves unchanged. */
   between: (from: number, to: number) => PathCommand[];
+}
+
+/** A piece of a way that leads straight from one point to another. */
+export interface Straight {
+  readonly from: Point;
+  readonly to: Point;
+  /** Distance from the beginning of the way. */
+  readonly start: number;
+  readonly length: number;
 }
 
 /** Start, control points and end: two points for a line, four for a curve. */
@@ -38,6 +49,11 @@ export function courseOf(way: readonly PathCommand[]): Course {
 
   return {
     length,
+    straights: pieces.flatMap(({ points: [from, to, ...others], start, length: own }) =>
+      from === undefined || to === undefined || others.length > 0
+        ? []
+        : { from, to, start, length: own },
+    ),
     at(distance) {
       const piece = pieceAt(distance);
       if (piece === undefined) return NOWHERE;

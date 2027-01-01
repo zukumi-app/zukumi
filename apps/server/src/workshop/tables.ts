@@ -24,7 +24,7 @@ export interface WorkshopTables {
     tools: NullableJson<ToolName[]>;
     current_step: Id | null;
     turns: NullableJson<Turns>;
-    presentation: NullableJson<{ presenter: Id; frame: Id }>;
+    presentation: NullableJson<{ id?: Id; presenter: Id; frame: Id }>;
     timer_ends_at: Date | null;
     timer_remaining_ms: number | null;
     /** `null` without a timer. */

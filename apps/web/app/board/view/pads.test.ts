@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { computed } from 'vue';
 import type { CommandContext } from '~/commands/command';
+import type { FinalReason } from '~/connection/live-connection';
 import type { ObjectAction } from '~/selection/object-action';
 import { boardDetailsOf } from '~/session/test-support';
 import { useBoardCommands } from './pads';
@@ -21,6 +22,7 @@ const idle: CommandContext['idle'] = new Set<ObjectAction>(['reverse']);
 function contextWith(changes: Partial<Surroundings> = {}): CommandContext {
   return useBoardCommands({
     props: { board: boardDetailsOf(), incognito: null, mayComment: false, mayStartRound: false },
+    state: { sessionState: { value: null } },
     phase: { mayEdit: off },
     objects: { selected: { value: [] } },
     movable: { movable: { value: [] } },
@@ -38,6 +40,9 @@ const quiet: CommandContext = {
   ...{ canArrange: false, canStartRound: false, showsPointers: false, offered, idle },
 };
 const on = { value: true };
+const endedBy = (reason: FinalReason): Partial<Surroundings> => ({
+  state: { sessionState: { value: { connection: { type: 'ended', reason } } } },
+});
 
 it('with somebody who only looks should offer what needs no right', () => {
   expect(contextWith()).toEqual(quiet);
@@ -45,6 +50,9 @@ it('with somebody who only looks should offer what needs no right', () => {
 
 it.each<[string, Partial<Surroundings>, Partial<CommandContext>]>([
   ['the right to edit', { phase: { mayEdit: on } }, { mayEdit: true }],
+  ['the access taken away', endedBy('no_access'), { mayExport: false }],
+  ['the person signed out', endedBy('signed_out'), { mayExport: false }],
+  ['a new version waiting', endedBy('protocol_unsupported'), {}],
   ['a selection', { objects: { selected: { value: ['note'] } } }, { hasSelection: true }],
   ['something to move', { movable: { movable: { value: ['note'] } } }, { hasMovable: true }],
   [

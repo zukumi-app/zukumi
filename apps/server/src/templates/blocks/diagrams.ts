@@ -1,9 +1,13 @@
 import { laneTitleRoom, type Id, type PaperColor } from '@zukumi/model';
-import type { Layout, Place } from '../layout.ts';
+import type { Layout, Place, Way } from '../layout.ts';
 import type { AreaColor } from './areas.ts';
 import { gap, note, type Block } from './block.ts';
 
 const cell = { width: 360, height: 240 };
+/** Lanes lie close together, and what stands on an arrow between them needs room. */
+const laneHeight = 300;
+/** Lines without tips branch out from below, like a tree. */
+const branching = { from: 'bottom', to: 'top' } as const;
 const looks = {
   step: { variant: 'rounded_rectangle', fill: 'white', width: 240, height: 160 },
   end: { variant: 'ellipse', fill: 'mint', width: 240, height: 160 },
@@ -13,11 +17,16 @@ const looks = {
 
 type BoxPlan = readonly [text: string, column: number, row: number, look?: keyof typeof looks];
 
+type Link = readonly [from: number, to: number, caption?: string | null, way?: Way];
+
 interface Diagram {
   /** Columns and rows may be halves, to stand between others. */
   readonly boxes: readonly BoxPlan[];
-  /** By the place of the boxes in their list. A caption stands on the line. */
-  readonly links: readonly (readonly [from: number, to: number, caption?: string])[];
+  /**
+   * By the place of the boxes in their list. A caption stands on the line. Without a way, each arrow takes
+   * the nearest sides.
+   */
+  readonly links: readonly Link[];
   readonly lines?: 'arrows' | 'plain';
   /** Whoever does what stands in this row. */
   readonly lanes?: readonly string[];
@@ -40,16 +49,20 @@ export function diagram({ boxes, links, lines = 'arrows', lanes }: Diagram): Blo
   }
 
   return {
-    size: { width: room + columns * cell.width, height: rows * cell.height },
+    size: {
+      width: room + columns * cell.width,
+      height: rows * (lanes === undefined ? cell.height : laneHeight),
+    },
     draw({ layout, place, frame }) {
       const holder =
         lanes === undefined
           ? frame
           : layout.lanes(place, place.height / lanes.length, lanes, frame);
       const ids = drawBoxes(layout, place, holder);
-      for (const [from, to, caption] of links) {
+      const isPlain = lines === 'plain';
+      for (const [from, to, caption = null, way = isPlain ? branching : {}] of links) {
         const ends = [ids[from] ?? '', ids[to] ?? ''] as const;
-        layout.connector(...ends, frame, { isPlain: lines === 'plain', caption });
+        layout.connector(...ends, frame, { isPlain, caption, way });
       }
     },
   };

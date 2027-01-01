@@ -5,6 +5,7 @@ import {
   objectOn,
   openBoardPage,
   openBoardSettings,
+  openWithUsualTools,
   showBoard,
   statusLine,
   writeNotes,
@@ -12,7 +13,13 @@ import {
 } from '../board-page.ts';
 import { expectAccessible, test } from '../fixtures.ts';
 import { MockApi, problem } from '../mock-api.ts';
-import { createBoard, giveRight, idOf, test as realTest } from '../real-server.ts';
+import {
+  createBoard,
+  giveRight,
+  idOf,
+  refusedInFirefox,
+  test as realTest,
+} from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 
 /** Checks what is open now in both schemes. */
@@ -34,23 +41,27 @@ test('BAR-08 AK1: with the privacy notice should have no violation', async ({ qu
   await expectAccessibleInBothSchemes(quietPage);
 });
 
-test('BAR-08 AK1: with an unknown address should have no violation', async ({ page }) => {
-  await new MockApi(page).start();
+test.describe(() => {
+  test.use({ expected: [[/^\[NUXT_E1005\]$/], { scope: 'test' }] });
 
-  await page.goto('/nowhere');
+  test('BAR-08 AK1: with an unknown address should have no violation', async ({ page }) => {
+    await new MockApi(page).start();
 
-  await expect(page.getByRole('heading', { name: 'This page does not exist' })).toBeVisible();
-  await expectAccessibleInBothSchemes(page);
-});
+    await page.goto('/nowhere');
 
-test('BAR-08 AK1: with a failed start should have no violation', async ({ page }) => {
-  const api = await new MockApi(page).start();
-  api.on('GET /api/me', () => problem(503, 'unavailable'));
+    await expect(page.getByRole('heading', { name: 'This page does not exist' })).toBeVisible();
+    await expectAccessibleInBothSchemes(page);
+  });
 
-  await page.goto('/');
+  test('BAR-08 AK1: with a failed start should have no violation', async ({ page }) => {
+    const api = await new MockApi(page).start();
+    api.on('GET /api/me', () => problem(503, 'unavailable'));
 
-  await expect(page.getByRole('heading', { name: 'Zukumi could not start' })).toBeVisible();
-  await expectAccessibleInBothSchemes(page);
+    await page.goto('/');
+
+    await expect(page.getByRole('heading', { name: 'Zukumi could not start' })).toBeVisible();
+    await expectAccessibleInBothSchemes(page);
+  });
 });
 
 test('BAR-08 AK1: with a board that does not exist should have no violation', async ({
@@ -118,7 +129,8 @@ if (needsServer) {
   for (const [name, open] of Object.entries(onBoard)) {
     realTest(`BAR-08 AK1: with ${name} should have no violation`, async ({ signIn, baseURL }) => {
       const mira = await signIn('mira');
-      const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Accessible'));
+      const board = await createBoard(mira, baseURL, 'Accessible');
+      const page = await openWithUsualTools(mira, board, 'advanced');
       await writeNotes(page, 'One', 'Two');
       await expect(objectOn(page, 'Note, Straw: Two')).toBeFocused();
 
@@ -146,43 +158,64 @@ if (needsServer) {
     },
   );
 
-  realTest(
-    'BAR-08 AK1: with the access taken away should have no violation',
-    async ({ signIn, baseURL }) => {
-      const mira = await signIn('mira');
-      const aylin = await signIn('aylin');
-      const board = await createBoard(mira, baseURL, 'Accessible', aylin);
-      const page = await openBoardPage(aylin, board);
+  realTest.describe(() => {
+    realTest.use({
+      expected: [
+        [/\/live' failed: .*Unexpected response code: 404$/, refusedInFirefox],
+        { scope: 'test' },
+      ],
+    });
 
-      await mira.request.delete(`/api/boards/${board}/access/${await idOf(aylin)}`, {
-        headers: { origin: baseURL ?? '' },
-      });
+    realTest(
+      'BAR-08 AK1: with the access taken away should have no violation',
+      async ({ signIn, baseURL }) => {
+        const mira = await signIn('mira');
+        const aylin = await signIn('aylin');
+        const board = await createBoard(mira, baseURL, 'Accessible', aylin);
+        const page = await openBoardPage(aylin, board);
 
-      await expect(page.getByRole('alertdialog')).toBeVisible();
-      await expectAccessibleInBothSchemes(page);
-    },
-  );
+        await mira.request.delete(`/api/boards/${board}/access/${await idOf(aylin)}`, {
+          headers: { origin: baseURL ?? '' },
+        });
 
-  realTest(
-    'BAR-08 AK1: with the session over should have no violation',
-    async ({ signIn, openBrowser, baseURL }) => {
-      const mira = await signIn('mira');
-      const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Accessible'));
-      // The same session in another browser, so that this one learns about the end by itself.
-      const elsewhere = await openBrowser();
-      await elsewhere.addCookies(await mira.cookies());
+        await expect(page.getByRole('alertdialog')).toBeVisible();
+        await expectAccessibleInBothSchemes(page);
+      },
+    );
+  });
 
-      const ended = await elsewhere.request.post('/auth/logout', {
-        headers: { origin: baseURL ?? '' },
-      });
+  realTest.describe(() => {
+    realTest.use({
+      expected: [
+        [
+          /\/live' failed: HTTP Authentication failed; no valid credentials available$/,
+          refusedInFirefox,
+        ],
+        { scope: 'test' },
+      ],
+    });
 
-      expect(ended.status()).toBe(204);
-      await expect(page.getByRole('alertdialog')).toContainText('Your session has ended.', {
-        timeout: 20_000,
-      });
-      await expectAccessibleInBothSchemes(page);
-    },
-  );
+    realTest(
+      'BAR-08 AK1: with the session over should have no violation',
+      async ({ signIn, openBrowser, baseURL }) => {
+        const mira = await signIn('mira');
+        const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Accessible'));
+        // The same session in another browser, so that this one learns about the end by itself.
+        const elsewhere = await openBrowser();
+        await elsewhere.addCookies(await mira.cookies());
+
+        const ended = await elsewhere.request.post('/auth/logout', {
+          headers: { origin: baseURL ?? '' },
+        });
+
+        expect(ended.status()).toBe(204);
+        await expect(page.getByRole('alertdialog')).toContainText('Your session has ended.', {
+          timeout: 20_000,
+        });
+        await expectAccessibleInBothSchemes(page);
+      },
+    );
+  });
 
   realTest(
     'BAR-06 AK2, BAR-08 AK1: with the network gone should say so in words and have no violation',

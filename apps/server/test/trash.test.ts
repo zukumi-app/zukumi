@@ -8,8 +8,11 @@ import {
 } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { connect } from '../src/database/database.ts';
+import { discardUnusedBoards } from '../src/keeper/unused-boards.ts';
 import { newNote, transaction } from './support/changes.ts';
 import type { Answer, Client } from './support/client.ts';
+import { asKeeper } from './support/keeper.ts';
 import { LiveConnection } from './support/live.ts';
 import { accountOf, startServer, type TestServer } from './support/server.ts';
 import { trashedAtOf } from './support/trash.ts';
@@ -246,6 +249,32 @@ it('BRD-05 AK3: with the name of the board should order its deletion once', asyn
   expect(await findInTrash(aylin, board)).toMatchObject({ isErasing: true });
 });
 
+it('BRD-05 AK3: with a deletion ordered because of the period should still order it once by hand', async () => {
+  const board = await discardedBoard('Old plans');
+  await server.database
+    .insertInto('deletion_order')
+    .values({
+      id: randomUUID(),
+      kind: 'board',
+      target: board,
+      board_id: board,
+      ordered_at: new Date(),
+    })
+    .execute();
+
+  const first = await erase(aylin, board, 'Old plans');
+  const second = await erase(aylin, board, 'Old plans');
+
+  const orders = await server.database
+    .selectFrom('deletion_order')
+    .select('ordered_by')
+    .where('board_id', '=', board)
+    .orderBy('ordered_by')
+    .execute();
+  expect([first.status, second.status]).toEqual([202, 202]);
+  expect(orders).toEqual([{ ordered_by: accountOf('aylin') }, { ordered_by: null }]);
+});
+
 it('BRD-05 AK3: with another name should order nothing', async () => {
   const board = await discardedBoard('Old plans');
 
@@ -305,4 +334,22 @@ it('BRD-05: with a guest should not show a trash', async () => {
   const { status } = await lotte.request('GET', '/api/trash');
 
   expect(status).toBe(403);
+});
+
+it('VWC-05 AK1: with the board just opened and no visit told yet should not go to the trash', async () => {
+  const [opened, unused] = [await aylin.createBoard(), await aylin.createBoard()];
+  await sql`
+    update board set unused_notice_at = now() - interval '91 days',
+      last_used_month = date_trunc('month', now() at time zone 'UTC') - interval '28 months'
+    where id in (${opened}, ${unused})
+  `.execute(server.database);
+  await aylin.request('GET', `/api/boards/${opened}/document`);
+  const keeper = connect(asKeeper(server.databaseUrl));
+
+  const discarded = await discardUnusedBoards(keeper, new Date(), 1000);
+
+  await keeper.destroy();
+  expect(discarded).toBe(1);
+  expect((await aylin.request('GET', `/api/boards/${opened}`)).status).toBe(200);
+  expect((await aylin.request('GET', `/api/boards/${unused}`)).status).toBe(404);
 });

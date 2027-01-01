@@ -33,16 +33,17 @@ export function createPictureTools(look: Look, tools: CanvasTools): PictureTools
       return measuring.measureText(characters).width / MEASURED_SIZE;
     },
 
-    drawSnippet({ text, line, fontSize, lineHeight, width, color }: TextSnippet) {
-      const margin = SNIPPET_MARGIN * fontSize;
+    drawSnippet({ text, line, fontSize, width, color }: TextSnippet) {
+      const margin = SNIPPET_MARGIN * line.fontSize;
       const pixels = canvasOf(
         document,
         (width + 2 * margin) * SHARPNESS,
-        (lineHeight + 2 * margin) * SHARPNESS,
+        (line.height + 2 * margin) * SHARPNESS,
       );
       const { context } = pixels;
       context.scale(SHARPNESS, SHARPNESS);
       context.translate(margin, margin);
+      const { height: lineHeight } = line;
       const layout = { fontSize, lineHeight, offsetTop: 0, lines: [line], width, overflows: false };
       painter.paintLines(context, {
         text: { paragraphs: [text], layout, boxWidth: width },

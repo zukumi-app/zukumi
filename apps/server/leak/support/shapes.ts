@@ -34,6 +34,11 @@ const anyReport = '<any report>';
 const atMostCounted = 20;
 /** Come as often as time allows. Their values are compared, their number is not. */
 const irregular = ['presence', 'people', 'hsetex', 'round_progress', 'vote_progress'];
+/**
+ * Every report of the people also keeps the places of the guests. A guest who arrives asks for a place
+ * with more commands than these, and those are counted.
+ */
+const keepingPlaces = /^(?:(?:zadd|expire) places:|eval\s.*\s1 places:)/is;
 
 /**
  * Every value somebody has received with its place in the message, the length of every list and the
@@ -82,7 +87,8 @@ function shownAs(path: string, value: unknown): string {
 /** How many messages of each kind somebody has received, apart from regular reports. */
 export function numbersOf(heard: readonly Heard[]): string[] {
   const counted = heard.filter(
-    ({ channel }) => channel !== log && !irregular.includes(messageOf(channel)),
+    ({ channel, text }) =>
+      channel !== log && !irregular.includes(messageOf(channel)) && !keepingPlaces.test(text),
   );
   return [...Map.groupBy(counted, ({ channel }) => channel)]
     .map(([channel, messages]) => `${channel}: ${String(messages.length)} times`)

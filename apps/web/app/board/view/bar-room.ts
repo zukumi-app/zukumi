@@ -17,7 +17,7 @@ export interface BoardBarRoomPart {
 
 interface BarSurroundings {
   readonly desk: {
-    readonly engine: Pick<Engine, 'bounds' | 'badgeReach' | 'middleOf'>;
+    readonly engine: Pick<Engine, 'bounds' | 'badgeReach' | 'lineAreas'>;
   } | null;
   readonly state: { readonly engineState: Now<Pick<EngineState, 'selection' | 'view'> | null> };
   readonly elements: { readonly canvasSize: Now<CanvasSize> };
@@ -94,13 +94,19 @@ function useSelectedLine(core: BarSurroundings): ComputedRef<LineRoom | null> {
     connector: ObjectOf<'connector'>,
     state: Pick<EngineState, 'view'>,
   ): LineRoom | null {
-    const middle = core.desk?.engine.middleOf(connector.id) ?? null;
-    if (middle === null) return null;
+    const areas = core.desk?.engine.lineAreas(connector.id) ?? null;
+    if (areas === null) return null;
+    const { middle, outline } = areas;
     const onCanvas = (rect: Rect): Rect =>
       rectOnCanvas(rect, state.view, core.elements.canvasSize.value);
-    const { width = 0, height = 0 } = core.desk?.engine.bounds(connector.id) ?? {};
+    const line = core.desk?.engine.bounds(connector.id) ?? middle;
     const ends = endsOf(connector).map(onCanvas);
-    return { middle: onCanvas(middle), ends, isUpright: height > width };
+    return {
+      middle: onCanvas(middle),
+      outline: onCanvas(outline),
+      ends,
+      isUpright: line.height > line.width,
+    };
   }
 
   function endsOf({ props: { start: from, end: to } }: ObjectOf<'connector'>): Rect[] {

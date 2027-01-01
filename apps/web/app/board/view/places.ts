@@ -1,6 +1,7 @@
 import type { BoardObject } from '@zukumi/model';
 import { showNotice } from '~/notice/notices';
 import { isFixed } from '~/selection/fixed';
+import { canUnlock } from '~/selection/unlocking';
 import type { BoardPlaces } from '~/selection/into-frame';
 import type { BoardCore } from './core';
 
@@ -8,6 +9,8 @@ export interface BoardPlacesPart {
   readonly returnFocus: () => void;
   readonly boardPlaces: (areForHidden?: boolean) => BoardPlaces | null;
   readonly explainAnchored: (objects?: readonly BoardObject[]) => void;
+  /** Says why nothing is deleted, and what to do about it. */
+  readonly explainFixed: () => void;
   readonly endMoving: () => void;
 }
 
@@ -49,5 +52,16 @@ export function useBoardPlaces(core: BoardCore): BoardPlacesPart {
     });
   }
 
-  return { returnFocus, boardPlaces, explainAnchored, endMoving };
+  function explainFixed(): void {
+    const mayProtect = core.habits.mayProtect.value;
+    const selected = core.objects.selected.value;
+    const isStuck = selected.length > 0 && selected.every((object) => isFixed(object, mayProtect));
+    if (!isStuck || !core.phase.mayEdit.value) return;
+    if (selected.some((object) => canUnlock(object, mayProtect)))
+      showNotice({ text: core.tellers.text('selection.unlockFirst') });
+    else if (selected.every(({ props }) => props.protected))
+      showNotice({ text: core.tellers.text('selection.onlyFull') });
+  }
+
+  return { returnFocus, boardPlaces, explainAnchored, explainFixed, endMoving };
 }

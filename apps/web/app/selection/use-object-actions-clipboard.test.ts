@@ -1,6 +1,14 @@
-import { plainText, type BoardObject, type Id } from '@zukumi/model';
+import {
+  cellField,
+  columnsOf,
+  plainText,
+  rowsOf,
+  tableOf,
+  type BoardObject,
+  type Id,
+} from '@zukumi/model';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { boardObject } from '../board/test-support';
+import { boardObject, calm, withTexts } from '../board/test-support';
 import { clipHtml, readClip } from '../clipboard/board-clip';
 import { newId } from '../connection/test-support';
 import {
@@ -336,6 +344,23 @@ it('ZUS-05 AK4: with objects of another board pasted should count as on their wa
   expect(perform).toHaveBeenCalledOnce();
 });
 
+it('WRK-04 AK15: with objects of another board pasted during a round without names should name the round however late their pictures are there', async () => {
+  now.unnamedBy = 'round';
+  open([], 0);
+  const copied = note({}, 'Ladder');
+  const brought = Promise.withResolvers<readonly BoardObject[]>();
+  bringPictures.mockReturnValue(brought.promise);
+  clipboardEvent('paste', canvas, {
+    'text/html': clipHtml({ board: otherBoard, objects: [copied] }),
+  });
+
+  now.unnamedBy = undefined;
+  brought.resolve([copied]);
+  await prepare.mock.calls[0]?.[0];
+
+  expect(perform.mock.lastCall?.[3]).toBe('round');
+});
+
 it('ZUG-10: with the right to edit taken away before the copy is made should change nothing', async () => {
   open([note()]);
 
@@ -428,3 +453,24 @@ it('ZFL-16 AK2: with a connector copied without what it connects should end at t
   expect(ends.map(({ object }) => object)).toEqual([null, null]);
   expect(Number(ends[1]?.x) - Number(ends[0]?.x)).toBeGreaterThan(300);
 });
+
+it.each(['copy', 'cut'] as const)(
+  'ZFL-16 AK4: should take only the chosen column of a table when the event is %s',
+  (type) => {
+    const table = boardObject('table', tableOf(1, 3, newId), { id: newId() });
+    const [row] = rowsOf(table.props);
+    const columns = columnsOf(table.props);
+    const fields = columns.map(({ id }) => cellField(row?.id ?? '', id));
+    const texts = Object.fromEntries(fields.map((field, at) => [field, `Text ${String(at + 1)}`]));
+    open([withTexts(table, texts)]);
+    shown.value = { ...calm, chosenLine: `columns/${columns[1]?.id ?? ''}` };
+
+    const { parts } = clipboardEvent(type, canvas);
+
+    expect(parts.get('text/plain')).toBe('Text 2');
+    const html = decodeURIComponent(parts.get('text/html') ?? '');
+    expect(html).toContain('Text 2');
+    expect(html).not.toMatch(/Text [13]/);
+    expect(readClip(parts.get('text/html') ?? '')?.objects).toHaveLength(1);
+  },
+);

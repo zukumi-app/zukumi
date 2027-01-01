@@ -77,8 +77,8 @@ if (needsServer) {
     await expect(nameOnCanvas(first, 'Jonas')).toBeVisible(longWait);
     await expect(objectOn(first, note)).not.toHaveAccessibleName(/Author:/);
     const id = await objectOn(first, note).getAttribute('data-object');
-    expect(id).toBeTruthy();
-    expect(presenceIn(messages).filter((message) => message.includes(id ?? ''))).toEqual([]);
+    if (id === null) throw new Error('The note has no id');
+    expect(presenceIn(messages).filter((message) => message.includes(id))).toEqual([]);
   });
 
   test('WRK-04 AK15: with a round with names running by the time a note without one arrives should not take it over', async ({

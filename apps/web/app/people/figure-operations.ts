@@ -14,7 +14,6 @@ import {
   type Rect,
 } from '@zukumi/model';
 import { highestOrder } from '../connection/adoption';
-import { figuresByPerson } from './figures-by-person';
 
 export const figureSize = figureExtent();
 
@@ -40,41 +39,21 @@ export function inCell({ x, y }: Point): Point {
   return { x: x + indent, y };
 }
 
-/** Another place for the figure that is there. */
-interface FigureMove {
-  readonly op: 'set';
-  readonly object: Id;
-  readonly props: Readonly<{ x: number; y: number; parent: Id | null }>;
-}
-
-export interface Placed {
-  readonly object: Id;
-  readonly operation: CreateOperation | FigureMove;
-}
-
 /** The board a figure comes onto. */
 export interface FigureBoard {
   readonly view: DocumentView;
   readonly newId: () => Id;
 }
 
-/** A person has one figure at most, so the one that is there moves. */
-export function figureAt(
+/** Always a new one. Whoever wants to move a figure pulls the figure itself. */
+function figureAt(
   person: Id,
   { x, y }: Point,
   parent: Id | null,
   { view, newId }: FigureBoard,
-): Placed {
+): CreateOperation {
   const place = { x: Math.round(x), y: Math.round(y), parent };
-  const known = figuresByPerson(view).get(person);
-  if (known !== undefined) {
-    return { object: known.id, operation: { op: 'set', object: known.id, props: place } };
-  }
-  const object = newId();
-  return {
-    object,
-    operation: creationOfFigure(object, person, place, orderBetween(highestOrder(view), null)),
-  };
+  return creationOfFigure(newId(), person, place, orderBetween(highestOrder(view), null));
 }
 
 export function creationOfFigure(
@@ -101,20 +80,18 @@ export function cornerAround({ x, y }: Point): Point {
 export const assignableTargets = ['note', 'card', 'shape'] as const;
 export const personTargets = [...assignableTargets, 'frame'] as const;
 
-/** Puts the figure of a person around the point, into the frame there if it is one. */
+/** Puts a figure of a person around the point, into the frame there if it is one. */
 export function dropPerson(
   person: Id,
   target: BoardObject | undefined,
   at: Point,
   board: FigureBoard,
-): Placed {
+): CreateOperation {
   const corner = cornerAround(at);
-  const own = figuresByPerson(board.view).get(person);
-  const moved = new Set(own === undefined ? [] : [own.id]);
   const parent =
     target?.kind === 'frame'
       ? target.id
-      : holderAt({ ...corner, ...figureSize }, moved, board.view);
+      : holderAt({ ...corner, ...figureSize }, new Set(), board.view);
   return figureAt(person, corner, parent, board);
 }
 
@@ -124,7 +101,7 @@ export function figureInFrame(
   frame: ObjectOf<'frame'>,
   taken: readonly Rect[],
   board: FigureBoard,
-): Placed {
+): CreateOperation {
   const [place = frame.props] = placesInRows(frame.props, figureCell, 1, taken);
   return figureAt(person, inCell(place), frame.id, board);
 }

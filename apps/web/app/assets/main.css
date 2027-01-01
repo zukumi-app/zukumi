@@ -34,6 +34,18 @@
 }
 
 :root {
+  /* Where the header of every page begins and ends, and how far its parts stand from each other. */
+  --header-inset: --spacing(3);
+  --header-gap: --spacing(1);
+
+  @media (width >= 40rem) {
+    --header-gap: --spacing(3);
+  }
+
+  @media (width >= 48rem) {
+    --header-inset: --spacing(4);
+  }
+
   /* Something that lies on a surface, and something above it. */
   --shadow-on: 0 1px 2px var(--zk-color-shadow-near);
   --shadow-above: var(--shadow-on), 0 10px 30px var(--zk-color-shadow-far);
@@ -230,6 +242,13 @@ body {
     outline: 1px solid;
   }
 
+  /* The system replaces the button below, but not a colour that stands for an object. */
+  .own-color,
+  [data-tool] svg[style] {
+    filter: drop-shadow(1px 0 buttontext) drop-shadow(-1px 0 buttontext)
+      drop-shadow(0 1px buttontext) drop-shadow(0 -1px buttontext) !important;
+  }
+
   /* Its place says whether the switch is on. */
   [role='switch'] > * {
     background: canvastext;
@@ -315,6 +334,11 @@ textarea:not(.writing-field) {
   white-space: pre;
 }
 
+.writing-field.code {
+  font-family: var(--zk-typography-code-font-family), ui-monospace, monospace;
+  font-weight: var(--zk-typography-code-font-weight);
+}
+
 .writing-field p {
   margin: 0;
 }
@@ -344,6 +368,11 @@ textarea:not(.writing-field) {
 .writing-field :is(u, s, a) {
   color: inherit;
   text-decoration: none;
+}
+
+/* The largest characters of a line give it its height themselves. */
+.writing-field [data-share] {
+  line-height: 0;
 }
 
 /* The canvas draws emoji in the look of the plain text, too. */

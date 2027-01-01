@@ -1,11 +1,12 @@
-import type { InkColor, PathCommand, Point } from '@zukumi/model';
+import type { AnyInk, PathCommand, Point, TextDirection } from '@zukumi/model';
 import { pathData, roundedPath } from '../kinds/paths.ts';
 import type { Pencil } from '../render/pencil.ts';
 import { hasRightToLeft } from './characters.ts';
 import type { PlacedPart, TextLayout, TextLine } from './layout.ts';
 import type { ListMarker } from './lists.ts';
-import { BOARD_FONT, prepareContext, scaleOf, type TextMeasure } from './measure.ts';
-import type { Face, StyledRun } from './styled.ts';
+import { BOARD_FONT, prepareContext, type TextMeasure } from './measure.ts';
+import { scaledPieces } from './scaled-pieces.ts';
+import { type Face, sizeOfRun, type StyledRun } from './styled.ts';
 
 /** What drawing a text needs of a canvas. */
 export type TextPencil = Pick<
@@ -35,7 +36,7 @@ export interface TextSurface {
   readonly pixelRatio: number;
   readonly measure: TextMeasure;
   /** Value of a colour that a person has chosen for some of the characters. */
-  readonly inkOf: (color: InkColor) => string;
+  readonly inkOf: (color: AnyInk) => string;
   /** Without letters only the lines at them and the markers of lists appear. */
   readonly hasLetters: boolean;
 }
@@ -79,49 +80,103 @@ export function drawText(
   layout: TextLayout,
   { boxWidth, pixelRatio, measure, inkOf, hasLetters }: TextSurface,
 ): void {
-  const { fontSize, lineHeight, offsetTop, lines } = layout;
+  const { fontSize, offsetTop, lines } = layout;
   const { fontScale, language } = measure;
   const ink = context.fillStyle;
-  const exact = measure.baseline(fontSize, lineHeight);
-  const baseline = measure.hasWholeBaselines ? Math.round(exact * pixelRatio) / pixelRatio : exact;
   context.save();
   context.scale(1 / fontScale, 1 / fontScale);
   prepareContext(context, language, fontSize * fontScale);
-  lines.forEach((line, index) => {
-    const y = offsetTop + index * lineHeight + baseline;
+  lines.forEach((line) => {
+    const exact = measure.baseline(line.fontSize, line.height, layout.face);
+    const baseline = measure.hasWholeBaselines
+      ? Math.round(exact * pixelRatio) / pixelRatio
+      : exact;
+    const y = offsetTop + line.top + baseline;
     context.direction = line.direction;
     if (line.marker !== null) {
       context.fillStyle = ink;
       drawMarker(context, line, line.marker, { y, boxWidth, fontSize, fontScale, language });
     }
-    const runs = runsOf(texts[line.paragraph] ?? '', line, boxWidth, (run, face) =>
-      measure.advance(run, fontSize, face),
+    const runs = runsOf(texts[line.paragraph] ?? '', line, boxWidth, (run, look, face) =>
+      measure.advance(run, sizeOfRun(look, fontSize), face),
     );
-    for (const { text, x, width, look, face } of runs) {
+    for (const run of runs) {
+      const { x, width, look } = run;
+      const size = sizeOfRun(look, fontSize);
       context.fillStyle = look.color === null ? ink : inkOf(look.color);
-      if (hasLetters) {
-        const scale = scaleOf(text, measure);
-        prepareContext(context, language, fontSize * scale, face);
-        drawRun(context, text, { x: x * fontScale, y: y * fontScale }, fontScale / scale);
-      }
+      if (hasLetters)
+        drawLetters(context, run, { y, direction: line.direction, fontSize: size, measure });
       const left = line.direction === 'rtl' ? x - width : x;
-      const drawLine = (top: number): void => {
-        context.fillRect(
-          left * fontScale,
-          top * fontScale,
-          width * fontScale,
-          textRules.thickness * fontSize * fontScale,
-        );
-      };
-      if (look.underline || look.href !== null) drawLine(y + textRules.underline * fontSize);
-      if (look.strike) drawLine(y + textRules.strike * fontSize);
+      drawRules(context, look, { left, y, width, size, fontScale });
     }
   });
   context.restore();
 }
 
-/** Moves the canvas for a run of another scale, so that its baseline stays on a whole device pixel. */
-function drawRun(context: TextPencil, text: string, { x, y }: Point, scale: number): void {
+interface RulePlace {
+  readonly left: number;
+  readonly y: number;
+  readonly width: number;
+  readonly size: number;
+  readonly fontScale: number;
+}
+
+/** The lines below and through some characters. */
+function drawRules(
+  context: TextPencil,
+  { underline, strike, href }: StyledRun,
+  { left, y, width, size, fontScale }: RulePlace,
+): void {
+  const tops = [
+    ...(underline || href !== null ? [textRules.underline] : []),
+    ...(strike ? [textRules.strike] : []),
+  ];
+  for (const top of tops) {
+    context.fillRect(
+      left * fontScale,
+      (y + top * size) * fontScale,
+      width * fontScale,
+      textRules.thickness * size * fontScale,
+    );
+  }
+}
+
+interface LetterPlace {
+  readonly y: number;
+  readonly direction: TextDirection;
+  readonly fontSize: number;
+  readonly measure: TextMeasure;
+}
+
+function drawLetters(
+  context: TextPencil,
+  { text, x, face }: Run,
+  { y, direction, fontSize, measure }: LetterPlace,
+): void {
+  const { fontScale, language } = measure;
+  const pieces = scaledPieces(text, direction, measure);
+  const step = direction === 'rtl' ? -1 : 1;
+  let near = x;
+  for (const piece of pieces) {
+    const width = pieces.length === 1 ? 0 : measure.advance(piece.text, fontSize, face);
+    const far = near + step * width;
+    // Every piece is drawn from the side where it starts reading itself.
+    const start = piece.direction === direction ? near : far;
+    prepareContext(context, language, fontSize * piece.scale, face);
+    context.direction = piece.direction;
+    drawPiece(
+      context,
+      piece.text,
+      { x: start * fontScale, y: y * fontScale },
+      fontScale / piece.scale,
+    );
+    near = far;
+  }
+  context.direction = direction;
+}
+
+/** Moves the canvas for a piece of another scale, so that its baseline stays on a whole device pixel. */
+function drawPiece(context: TextPencil, text: string, { x, y }: Point, scale: number): void {
   if (scale === 1) {
     context.fillText(text, x, y);
     return;
@@ -178,7 +233,7 @@ function runsOf(
   text: string,
   line: TextLine,
   boxWidth: number,
-  widthOf: (run: string, face: Face) => number,
+  widthOf: (run: string, look: StyledRun, face: Face) => number,
 ): Run[] {
   const runs: Run[] = [];
   const last = line.parts.findLast(({ start }) => start < line.end);
@@ -191,7 +246,7 @@ function runsOf(
     const face = isPicture ? 'regular' : look.face;
     const run =
       text.slice(start, Math.min(end, line.end)) + (line.hyphen && part === last ? '-' : '');
-    const width = widthOf(run, face);
+    const width = widthOf(run, look, face);
     runs.push({ text: run, x: x + step * inset, width, look, face });
     x += step * (width + 2 * inset);
   }

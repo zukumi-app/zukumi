@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { partsOf, type KnownModule } from '../apps/web/build/board-chunk.ts';
+import { neededBy, partsOf, type KnownModule } from '../apps/web/build/board-chunk.ts';
 
 /** Modules with what they import, the later ones after an arrow. */
 const graph: Readonly<Record<string, { now: string[]; later: string[] }>> = {
@@ -29,34 +29,29 @@ function lookUp(id: string): KnownModule | null {
   };
 }
 
-const isPage = (id: string): boolean => id === 'overview';
-
 it('Q-08: with a page should put together what nobody else needs', () => {
-  const { own } = partsOf(['board'], lookUp, isPage);
+  const { own } = partsOf(['board'], lookUp);
 
   expect([...own].toSorted()).toEqual(['board', 'canvas', 'shader']);
 });
 
-it('Q-08: with a module of another page should leave it out, or that page would load the board', () => {
-  const { shared } = partsOf(['board'], lookUp, isPage);
+it('Q-08: with a module of another page should put it where every page begins, or that page would load the board', () => {
+  const { own, first } = partsOf(['board'], lookUp);
 
-  expect(shared.has('card')).toBe(false);
-  expect(shared.has('switch')).toBe(true);
+  expect([...first].toSorted()).toEqual(['card', 'entry', 'switch', 'vue']);
+  expect([...first].filter((id) => own.has(id))).toEqual([]);
 });
 
-it('Q-08: with every part should only import itself and those after it', () => {
-  const { own, shared, common } = partsOf(['board'], lookUp, isPage);
-  const importsOf = (part: ReadonlySet<string>) =>
-    [...part].flatMap((id) => lookUp(id)?.importedIds ?? []);
+it('Q-08: with the engine in a file of its own should hold all it imports', () => {
+  const ofEngine = neededBy('canvas', lookUp);
 
-  expect(importsOf(shared).filter((id) => own.has(id))).toEqual([]);
-  expect(importsOf(common).filter((id) => own.has(id) || shared.has(id))).toEqual([]);
-  expect([...own, ...shared, ...common].toSorted()).toEqual([
-    'board',
-    'canvas',
-    'card',
-    'shader',
-    'switch',
-    'vue',
-  ]);
+  expect([...ofEngine].toSorted()).toEqual(['canvas', 'shader']);
+});
+
+it('Q-08: with what every page begins with should not wait for the page', () => {
+  const { own, first } = partsOf(['board'], lookUp);
+
+  const imported = [...first].flatMap((id) => lookUp(id)?.importedIds ?? []);
+
+  expect(imported.filter((id) => own.has(id))).toEqual([]);
 });

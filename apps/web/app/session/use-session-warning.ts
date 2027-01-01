@@ -3,7 +3,7 @@ import { isLinkGuest } from '../joining/link-guest';
 import { changeNotice, dismissNotice, showNotice } from '../notice/notices';
 import { hasAnonymousNotes } from '../rounds/anonymous-writing';
 import { beforeSessionEnds, endOfSession, signInBeside } from './renew';
-import { currentMe, refreshSessionEnd } from './session';
+import { currentMe, refreshSession } from './session';
 
 interface Warning {
   readonly id: number;
@@ -27,7 +27,7 @@ function useSignInBeside(): () => void {
   onScopeDispose(() => stopWaiting?.());
   return () => {
     stopWaiting?.();
-    stopWaiting = signInBeside(() => void refreshSessionEnd());
+    stopWaiting = signInBeside(() => void refreshSession());
   };
 }
 
@@ -44,7 +44,7 @@ function watchSessionEnd(warn: (expiresAt: string) => void, withdraw: () => void
           () => {
             withdraw();
             // The person may have signed in again in another tab.
-            void refreshSessionEnd();
+            void refreshSession();
           },
           Date.parse(expiresAt) - Date.now(),
         );

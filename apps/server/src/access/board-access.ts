@@ -73,6 +73,20 @@ export class BoardAccess {
     return new Map(boards.map((board) => [board, rights.get(keyOf(board, person)) ?? noAccess]));
   }
 
+  /** What one person may still do on each board of a team after leaving it. Only bans outlast that. */
+  async rightsAfterLeaving(boards: readonly Id[], person: Id): Promise<Map<Id, Right>> {
+    const wanted = { boards, persons: [person], shelf: 'in_use' } as const;
+    const rows = await rightRows(this.database, wanted, this.clock.now());
+    const onlyBan = (entry: Right | null): Right | null => (entry === 'none' ? entry : null);
+    return new Map(
+      rows.map((row) => {
+        const [entry, projectEntry] = [onlyBan(row.entry), onlyBan(row.projectEntry)];
+        const { right } = currentRightOf({ ...row, teamRole: null, entry, projectEntry });
+        return [row.board, right];
+      }),
+    );
+  }
+
   /** Tells the right of each of these pairs, all read at once. */
   async rightsOfPairs(
     pairs: readonly Candidate[],
@@ -88,12 +102,12 @@ export class BoardAccess {
     return (board, person) => rights.get(keyOf(board, person)) ?? noAccess;
   }
 
-  /** Everybody who may open the board, for each board of a list. With moves, after them. */
+  /** The right of everybody who may open the board, for each of a list. With moves, after them. */
   async readersOf(
     boards: readonly Id[],
     moves: readonly PlannedMove[] = [],
-  ): Promise<Map<Id, Set<Id>>> {
-    const readers = new Map<Id, Set<Id>>(boards.map((board) => [board, new Set()]));
+  ): Promise<Map<Id, Map<Id, Right>>> {
+    const readers = new Map<Id, Map<Id, Right>>(boards.map((board) => [board, new Map()]));
     if (boards.length === 0) return readers;
     const source = moves.length === 0 ? this.database : withMoves(this.database, moves);
     const candidates = await candidatesOn(source, boards);
@@ -106,7 +120,7 @@ export class BoardAccess {
     });
     for (const { board, person } of candidates) {
       const right = rights.get(keyOf(board, person))?.right ?? 'none';
-      if (right !== 'none') readers.get(board)?.add(person);
+      if (right !== 'none') readers.get(board)?.set(person, right);
     }
     return readers;
   }
@@ -177,6 +191,28 @@ export class BoardAccess {
     if (!can(current.right, 'view')) throw new ProblemException('not_found');
     if (!can(current.right, action)) throw new ProblemException('forbidden');
     return current;
+  }
+
+  /**
+   * The way for every answer about a board: check, build, check. What it contains may be newer than the
+   * first check. With another right than before it is built once more. The check in front only keeps
+   * others from having a board read that they may not see.
+   */
+  async answer<T>(
+    board: Id,
+    account: Id,
+    action: BoardAction,
+    build: (current: CurrentRight) => Promise<T>,
+  ): Promise<T> {
+    const asked = { board, account, action, shelf: 'in_use' } as const;
+    let current = await this.allowed(asked, this.database);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const answer = await build(current);
+      const { right } = current;
+      current = await this.allowed(asked, this.database);
+      if (current.right === right) return answer;
+    }
+    throw new ProblemException('unavailable');
   }
 
   /**

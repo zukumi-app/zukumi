@@ -1,4 +1,4 @@
-import { isAssignable, type DocumentView, type Id } from '@zukumi/model';
+import { assigneesOf, type DocumentView, type Id } from '@zukumi/model';
 import type { PersonRef } from '@zukumi/model/service';
 
 /**
@@ -19,9 +19,9 @@ export function assignedCounts(view: DocumentView): ReadonlyMap<Id, number> {
   const counts = new Map<Id, number>();
   for (const id of view.ids()) {
     const object = view.get(id);
-    if (object === undefined || !isAssignable(object)) continue;
-    const { assignee } = object.props;
-    if (assignee !== null) counts.set(assignee, (counts.get(assignee) ?? 0) + 1);
+    for (const person of object === undefined ? [] : assigneesOf(object)) {
+      counts.set(person, (counts.get(person) ?? 0) + 1);
+    }
   }
   return counts;
 }

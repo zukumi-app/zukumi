@@ -7,6 +7,7 @@ declare global {
   var tellSize: () => void;
   var seenDirections: (string | null)[];
   var places: Record<string, number[]>;
+  var moved: Record<string, number[]>;
 }
 
 export {};

@@ -33,10 +33,14 @@ const PICTURE_UNIT = 1;
 /** Corners of a triangle that covers the whole picture. */
 const COVERING = new Float32Array([-1, -1, 3, -1, -1, 3]);
 
-/** Null if the browser has no graphics card to offer. */
-export function createSurface(canvas: CardCanvas, pages: number): Surface | null {
+/** Null if the browser has no graphics card to offer. Tells if the card refuses without a reason. */
+export function createSurface(
+  canvas: CardCanvas,
+  pages: number,
+  onUnexplained: () => void,
+): Surface | null {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false });
-  return gl === null ? null : new WebGlSurface(gl, pages);
+  return gl === null ? null : new WebGlSurface(gl, pages, onUnexplained);
 }
 
 /** Tells when the graphics card has forgotten a canvas, and when it can be used again. */
@@ -63,10 +67,10 @@ class WebGlSurface implements Surface {
   /** Bound while there is no picture, because the shader always wants one. */
   readonly #noPicture: WebGLTexture;
 
-  constructor(gl: GraphicsCard, pages: number) {
+  constructor(gl: GraphicsCard, pages: number, onUnexplained: () => void) {
     this.#gl = gl;
-    this.#board = createProgram(gl, boardVertexShader, boardFragmentShader);
-    this.#grid = createProgram(gl, gridVertexShader, gridFragmentShader);
+    this.#board = createProgram(gl, [boardVertexShader, boardFragmentShader], onUnexplained);
+    this.#grid = createProgram(gl, [gridVertexShader, gridFragmentShader], onUnexplained);
     this.#covering = createCovering(gl);
     this.#text = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.#text);
@@ -387,7 +391,11 @@ interface Program {
   readonly use: () => Uniforms;
 }
 
-function createProgram(gl: GraphicsCard, vertexSource: string, fragmentSource: string): Program {
+function createProgram(
+  gl: GraphicsCard,
+  [vertexSource, fragmentSource]: readonly [string, string],
+  onUnexplained: () => void,
+): Program {
   const program = gl.createProgram();
   const locations = new Map<string, WebGLUniformLocation | null>();
   attachShader(gl, program, gl.VERTEX_SHADER, vertexSource);
@@ -395,7 +403,10 @@ function createProgram(gl: GraphicsCard, vertexSource: string, fragmentSource: s
   gl.linkProgram(program);
   const isLinked = gl.getProgramParameter(program, gl.LINK_STATUS) === true;
   if (!isLinked && !gl.isContextLost()) {
-    throw new Error(`The shaders do not fit together: ${gl.getProgramInfoLog(program) ?? ''}`);
+    const reason = gl.getProgramInfoLog(program) ?? '';
+    if (reason !== '') throw new Error(`The shaders do not fit together: ${reason}`);
+    // A lost card gives no reason, and the browser may tell about the loss only after this.
+    onUnexplained();
   }
   const locationOf = (name: string): WebGLUniformLocation | null => {
     const known = locations.get(name);

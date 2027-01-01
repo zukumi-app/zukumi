@@ -4,7 +4,9 @@ import { sql, type RawBuilder } from 'kysely';
 import { z } from 'zod';
 import type { Database } from '../database/database.ts';
 import { loadBoard, saveChanges, saveSnapshot } from '../document/document-store.ts';
-import { emptyErasedNotes, holdUncertainRound } from './erased-notes.ts';
+import { emptyErasedNotes, heldRounds, holdOpenRounds } from './erased-notes.ts';
+import { keepFormerOwners, withoutDeletedProjects } from './moved-boards.ts';
+import { listFromVersions } from './objects-in-versions.ts';
 import type { RecoveryRecord } from './recovery-list.ts';
 import { recoverySources, type RecoverySource } from './recovery-sources.ts';
 import { hiddenNotes, repeatWithdrawal, withoutOutdated } from './withdrawn-notes.ts';
@@ -17,7 +19,7 @@ const objectsOrderSchema = z.object({ board_id: idSchema, objects: z.array(idSch
 export interface NotReplayed {
   readonly source: string;
   readonly key: RecoveryRecord['key'];
-  /** Code of the database, the name of the error, or that a round is held back. */
+  /** Code of the database, the name of the error, or why something waits for a decision. */
   readonly reason: string;
 }
 
@@ -40,7 +42,7 @@ export async function replayRecords(
   let applied = 0;
   let skipped = 0;
   const failures: NotReplayed[] = [];
-  for (const record of withoutOutdated(records)) {
+  for (const record of withoutDeletedProjects(withoutOutdated(records))) {
     try {
       if (await isOutOfReach(database, record)) {
         skipped += 1;
@@ -52,31 +54,35 @@ export async function replayRecords(
       failures.push({ source: record.source, key: record.key, reason: codeOf(error) });
     }
   }
-  failures.push(...(await holdUncertainRounds(database, records)));
+  failures.push(...(await keepAccounts(database, records)));
+  failures.push(...(await holdRounds(database)));
   // Everything the replay itself has noted is in the list already.
   await sql`delete from recovery_record`.execute(database);
   return { applied, skipped, failures };
 }
 
-/** Last, because only then it is certain which objects the backup knows. */
-async function holdUncertainRounds(
+/** Only after everything else it is certain who owns which board. */
+async function keepAccounts(
   database: Database,
   records: readonly RecoveryRecord[],
 ): Promise<NotReplayed[]> {
-  const held = new Map<Id, NotReplayed>();
-  for (const { source, key } of records) {
-    if (source !== 'deletion_order') continue;
-    const { success, data } = objectsOrderSchema.safeParse(key);
-    if (!success) continue;
-    const round = await holdUncertainRound(database, data.board_id, data.objects);
-    if (round === null) continue;
-    held.set(round, {
-      source: 'round',
-      key: { id: round, board_id: data.board_id },
-      reason: 'held_back',
-    });
-  }
-  return [...held.values()];
+  const kept = await keepFormerOwners(database, records);
+  return kept.map(({ account, board }) => ({
+    source: 'account',
+    key: { id: account, board_id: board },
+    reason: 'owns_moved_board',
+  }));
+}
+
+/** Last, because only then it is certain which notes are left. */
+async function holdRounds(database: Database): Promise<NotReplayed[]> {
+  await holdOpenRounds(database);
+  const held = await heldRounds(database);
+  return held.map(({ id, board }) => ({
+    source: 'round',
+    key: { id, board_id: board },
+    reason: 'held_back',
+  }));
 }
 
 /** Whether a right is noted whose board, project or person the backup does not have. */
@@ -235,6 +241,7 @@ async function eraseObjectsAgain(
       await saveChanges(transaction, board, changes, at);
       await saveSnapshot(transaction, board, state, at);
     }
+    await listFromVersions(transaction, board, objects, at);
     const known = await transaction
       .selectFrom('deleted_object')
       .select('object_id')
@@ -297,6 +304,18 @@ export async function endOpenings(database: Database): Promise<void> {
 export async function endSessions(database: Database): Promise<number> {
   const { numDeletedRows } = await database.deleteFrom('session').executeTakeFirstOrThrow();
   return Number(numDeletedRows);
+}
+
+/**
+ * Nobody gets mail before signing in again, because nobody knows which addresses have come to belong to
+ * somebody else since the backup.
+ */
+export async function forgetConfirmations(database: Database): Promise<void> {
+  await database
+    .updateTable('account')
+    .set({ email_confirmed_at: null })
+    .where('email_confirmed_at', 'is not', null)
+    .execute();
 }
 
 function codeOf(error: unknown): string {

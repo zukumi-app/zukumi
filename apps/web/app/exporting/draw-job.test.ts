@@ -10,6 +10,7 @@ const view = { x: 0, y: 0, width: 400, height: 200 };
 const line = {
   ...{ start: 0, end: 5, paragraph: 0, next: 5, hyphen: false, direction: 'ltr' as const },
   ...{ inset: 0, width: 60, pictures: [], marker: null },
+  ...{ top: 0, height: 26, fontSize: 20 },
 };
 const look = { start: 0, end: 5, face: 'bold' as const, color: null, href: 'https://example.org' };
 const run = { ...look, underline: true, strike: false };

@@ -75,7 +75,7 @@ function save(): void {
 <template>
   <DialogFrame :title="text('picture.crop')" @close="emit('close')">
     <form class="flex flex-col gap-4" @submit.prevent="save">
-      <div class="mx-6 mt-2 grid place-items-center">
+      <div class="mx-6 mt-2 grid place-items-center pointer-coarse:mt-6">
         <div ref="frame" class="relative" aria-hidden="true">
           <canvas ref="canvas" class="block max-h-[40dvh] max-w-full" />
           <div class="rest absolute" :style="rest">
@@ -123,6 +123,7 @@ function save(): void {
   /* Covers what is cut off, wherever the sides are. */
   box-shadow: 0 0 0 100vmax var(--zk-color-scrim);
   clip-path: none;
+  container-type: size;
   outline: 2px solid var(--zk-color-selection);
 }
 
@@ -131,10 +132,18 @@ function save(): void {
   overflow-clip-margin: 12px;
 }
 
+@media (pointer: coarse) {
+  [aria-hidden] {
+    overflow-clip-margin: 22px;
+  }
+}
+
 .grip {
-  block-size: 24px;
-  inline-size: 24px;
-  margin: -12px;
+  --size: 24px;
+
+  block-size: var(--size);
+  inline-size: var(--size);
+  margin: calc(var(--size) / -2);
   touch-action: none;
 }
 
@@ -144,7 +153,7 @@ function save(): void {
   border-radius: var(--zk-rounded-note);
   background: var(--zk-color-raised);
   content: '';
-  inset: 6px;
+  inset: calc(var(--size) / 2 - 6px);
 }
 
 .left,
@@ -165,5 +174,40 @@ function save(): void {
 .right.top,
 .left.bottom {
   cursor: nesw-resize;
+}
+
+/* The handles in the middle go when they would cover those at the corners. */
+@container (width < 48px) {
+  .top:not(.left, .right),
+  .bottom:not(.left, .right) {
+    display: none;
+  }
+}
+
+@container (height < 48px) {
+  .left:not(.top, .bottom),
+  .right:not(.top, .bottom) {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .grip {
+    --size: 44px;
+  }
+
+  @container (width < 88px) {
+    .top:not(.left, .right),
+    .bottom:not(.left, .right) {
+      display: none;
+    }
+  }
+
+  @container (height < 88px) {
+    .left:not(.top, .bottom),
+    .right:not(.top, .bottom) {
+      display: none;
+    }
+  }
 }
 </style>

@@ -10,7 +10,6 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { connect } from '../src/database/database.ts';
 import { migrations } from '../src/database/migrations.ts';
 import { migrate } from '../src/database/migrator.ts';
-import { demoId } from '../src/identity/demo-persons.ts';
 import { Documents } from '../src/document/documents.ts';
 import { createDatabase } from './database.ts';
 import type { Client } from './support/client.ts';
@@ -68,26 +67,26 @@ async function insert(client: Client, board: Id, template: Id): Promise<void> {
   insertedTemplateSchema.parse(body);
 }
 
-it('BRD-09 AK2: with a new board should not allow assigning', async () => {
-  expect((await detailsOf(await aylin.createBoard())).allowsAssigning).toBe(false);
+it('BRD-09 AK2: with a new board should allow assigning', async () => {
+  expect((await detailsOf(await aylin.createBoard())).allowsAssigning).toBe(true);
 });
 
-it('BRD-09 AK2: with a demo board, which shows people in charge, should allow assigning', async () => {
-  expect((await detailsOf(demoId('board/en'))).allowsAssigning).toBe(true);
-});
+it.each([false, true])(
+  'BRD-09 AK2: with assigning set to %s should tell everybody on the board',
+  async (allowsAssigning) => {
+    const board = await aylin.createBoard();
+    await aylin.share(board, accountOf('jonas'), 'view');
+    await change(aylin, board, { allowsAssigning: !allowsAssigning });
 
-it('BRD-09 AK2: with assigning allowed should tell everybody on the board', async () => {
-  const board = await aylin.createBoard();
-  await aylin.share(board, accountOf('jonas'), 'view');
+    const { status } = await change(aylin, board, { allowsAssigning }, 2);
 
-  const { status } = await change(aylin, board, { allowsAssigning: true });
-
-  expect(status).toBe(200);
-  expect(await detailsOf(board, jonas)).toMatchObject({ allowsAssigning: true, version: 2 });
-});
+    expect(status).toBe(200);
+    expect(await detailsOf(board, jonas)).toMatchObject({ allowsAssigning, version: 3 });
+  },
+);
 
 it.each([
-  ['assigning', { allowsAssigning: true }],
+  ['assigning', { allowsAssigning: false }],
   ['the names on notes', { authorDisplay: 'always' }],
   ['the language', { language: 'de' }],
   ['who may export', { exportRight: 'edit' }],
@@ -128,43 +127,31 @@ it.each([true, false])(
   },
 );
 
-it('BRD-09 AK3: with a board started from a template should allow what its origin allows', async () => {
+it.each([true, false])(
+  'BRD-09 AK3: with a template from a board that has assigning set to %s should allow it on a new board',
+  async (allowsAssigning) => {
+    const origin = await aylin.createBoard();
+    await addNote(origin);
+    await change(aylin, origin, { allowsAssigning });
+    const template = await templateFrom(origin);
+    const board = await aylin.createBoard();
+
+    await insert(aylin, board, template);
+
+    expect(await detailsOf(board)).toMatchObject({ allowsAssigning: true, version: 1 });
+  },
+);
+
+it('BRD-09 AK3: with a template put on a board without assigning should leave its settings alone', async () => {
   const origin = await aylin.createBoard();
   await addNote(origin);
-  await change(aylin, origin, { allowsAssigning: true });
   const template = await templateFrom(origin);
   const board = await aylin.createBoard();
+  await change(aylin, board, { allowsAssigning: false });
 
   await insert(aylin, board, template);
 
-  expect(await detailsOf(board)).toMatchObject({ allowsAssigning: true, version: 2 });
-});
-
-it('BRD-09 AK3: with a template put on a board in use should leave its settings alone', async () => {
-  const origin = await aylin.createBoard();
-  await addNote(origin);
-  await change(aylin, origin, { allowsAssigning: true });
-  const template = await templateFrom(origin);
-  const board = await aylin.createBoard();
-  await addNote(board);
-
-  await insert(aylin, board, template);
-
-  expect(await detailsOf(board)).toMatchObject({ allowsAssigning: false, version: 1 });
-});
-
-it('BRD-09 AK1, AK3: with the right to edit a new board should not change its settings with a template', async () => {
-  const origin = await jonas.createBoard();
-  await jonas.share(origin, accountOf('aylin'), 'full');
-  await addNote(origin);
-  await change(aylin, origin, { allowsAssigning: true });
-  const template = await templateFrom(origin);
-  const board = await jonas.createBoard();
-  await jonas.share(board, accountOf('aylin'), 'edit');
-
-  await insert(aylin, board, template);
-
-  expect((await detailsOf(board)).allowsAssigning).toBe(false);
+  expect(await detailsOf(board)).toMatchObject({ allowsAssigning: false, version: 2 });
 });
 
 it('BRD-09 AK2: with boards from before should allow assigning only where somebody is assigned', async () => {

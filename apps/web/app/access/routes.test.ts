@@ -5,16 +5,16 @@ import {
   answerRequest,
   askForAccess,
   changeMemberDefault,
-  giveAccess,
+  changeEntry,
   giveReason,
   inviteToBoard,
   loadAccess,
   loadAccessRequests,
-  removeAccess,
 } from './routes';
 
 const board = '3f0c2f5e-8a53-4b0e-9d6f-0d5a4c1f7b11';
 const person = '8d3f6a44-6f0e-4a53-9f3b-0c5a7d1e2b90';
+const team = 'c1e7a2d4-5b38-4f69-8a0c-2d9e6b7f1a35';
 const request = '5a1d9c7e-2b64-4f0a-8c3d-7e6f5a4b3c21';
 const path = `/api/boards/${board}`;
 const jonas: PersonRef = { id: person, name: 'Jonas', color: 'ocean', label: null };
@@ -31,6 +31,7 @@ it('ZUG-09 AK2: with the access of a board to show should give everybody with th
     entry: 'edit',
     canReturn: false,
     staysWithoutEntry: true,
+    linkRight: null,
   };
   const list: AccessList = { memberDefault: null, memberCount: 0, entries: [entry] };
   const asked = answerRequests(list);
@@ -44,18 +45,18 @@ it('ZUG-09 AK2: with the access of a board to show should give everybody with th
 it.each([
   [
     'another default for the team',
-    () => changeMemberDefault(board, 'view'),
-    ...(['PATCH', `${path}/access`, { memberDefault: 'view' }] as const),
+    () => changeMemberDefault(board, 'view', { team, before: 'edit' }),
+    ...(['PATCH', `${path}/access?team=${team}&before=edit`, { memberDefault: 'view' }] as const),
   ],
   [
     'a right given to somebody',
-    () => giveAccess(board, person, 'comment'),
-    ...(['PUT', `${path}/access/${person}`, { right: 'comment' }] as const),
+    () => changeEntry(board, person, 'comment', { before: 'no_entry' }),
+    ...(['PUT', `${path}/access/${person}?before=no_entry`, { right: 'comment' }] as const),
   ],
   [
     'the entry of somebody removed',
-    () => removeAccess(board, person),
-    ...(['DELETE', `${path}/access/${person}`, null] as const),
+    () => changeEntry(board, person, null, { before: 'view' }),
+    ...(['DELETE', `${path}/access/${person}?before=view`, null] as const),
   ],
   [
     'a reason given by the administration',
@@ -134,9 +135,9 @@ it.each([
 );
 
 it.each([
-  ['a right given', () => giveAccess(board, person, 'view')],
-  ['a right taken away', () => removeAccess(board, person)],
-  ['another default for the team', () => changeMemberDefault(board, 'none')],
+  ['a right given', () => changeEntry(board, person, 'view', { before: 'edit' })],
+  ['a right taken away', () => changeEntry(board, person, null, { before: 'edit' })],
+  ['another default for the team', () => changeMemberDefault(board, 'none', { team })],
   ['a request answered', () => answerRequest(request, null)],
 ])('ZUG-12 AK3: with %s just before the page closes should still arrive', async (_what, act) => {
   const fetched = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));

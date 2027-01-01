@@ -107,13 +107,13 @@ export const product = {
           schedule({
             columns: activities,
             lanes: ['first', 'next', 'later'],
-            bars: [0, 1, 2].flatMap((lane) =>
-              activities.map((_, from) => {
-                const fill = lane === 0 ? 'mint' : 'sand';
-                return { text: 'feature', lane, from, to: from + 1, fill } as const;
+            notes: [0, 1, 2].flatMap((lane) =>
+              activities.map((_, column) => {
+                const color = lane === 0 ? 'mint' : 'sand';
+                return { text: 'feature', lane, column, color } as const;
               }),
             ),
-            columnWidth: 340,
+            columnWidth: 388,
           }),
         ],
       },

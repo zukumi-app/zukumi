@@ -1,4 +1,4 @@
-import type { Rect } from '@zukumi/model';
+import type { Point, Rect } from '@zukumi/model';
 import type { PathCommand } from './draw-item.ts';
 
 /** In the notation of SVG, which the canvas reads as well. */
@@ -37,6 +37,58 @@ export function roundedPath({ x, y, width, height }: Rect, radius: number): Path
     ['C', x + control, bottom, x, bottom - control, x, bottom - corner],
     ['L', x, y + corner],
     ['C', x, y + control, x + control, y, x + corner, y],
+    ['Z'],
+  ];
+}
+
+/** Clockwise from the upper left. */
+export type CornerRadii = readonly [number, number, number, number];
+
+/** With corners of their own, all of them this much smaller. */
+export function sheetPath(rect: Rect, radii: CornerRadii, less = 0): PathCommand[] {
+  const [first] = radii;
+  if (radii.every((radius) => radius === first)) {
+    return first <= less ? rectanglePath(rect) : roundedPath(rect, first - less);
+  }
+  const { x, y, width, height } = rect;
+  const [right, bottom] = [x + width, y + height];
+  const most = Math.min(width, height) / 2;
+  const [upperLeft = 0, upperRight = 0, lowerRight = 0, lowerLeft = 0] = radii.map((radius) =>
+    Math.min(Math.max(0, radius - less), most),
+  );
+  const bend = (radius: number, corner: Point, from: Point, to: Point): PathCommand[] => {
+    if (radius === 0) return [];
+    const near = (end: Point): [number, number] => [
+      end.x + (corner.x - end.x) * ROUNDNESS,
+      end.y + (corner.y - end.y) * ROUNDNESS,
+    ];
+    return [['C', ...near(from), ...near(to), to.x, to.y]];
+  };
+  return [
+    ['M', x + upperLeft, y],
+    ['L', right - upperRight, y],
+    ...bend(
+      upperRight,
+      { x: right, y },
+      { x: right - upperRight, y },
+      { x: right, y: y + upperRight },
+    ),
+    ['L', right, bottom - lowerRight],
+    ...bend(
+      lowerRight,
+      { x: right, y: bottom },
+      { x: right, y: bottom - lowerRight },
+      { x: right - lowerRight, y: bottom },
+    ),
+    ['L', x + lowerLeft, bottom],
+    ...bend(
+      lowerLeft,
+      { x, y: bottom },
+      { x: x + lowerLeft, y: bottom },
+      { x, y: bottom - lowerLeft },
+    ),
+    ['L', x, y + upperLeft],
+    ...bend(upperLeft, { x, y }, { x, y: y + upperLeft }, { x: x + upperLeft, y }),
     ['Z'],
   ];
 }
@@ -81,16 +133,6 @@ function mappedCommand(command: PathCommand, across: Mapping, down: Mapping): Pa
     case 'Z':
       return command;
   }
-}
-
-export function diamondPath({ x, y, width, height }: Rect): PathCommand[] {
-  return [
-    ['M', x + width / 2, y],
-    ['L', x + width, y + height / 2],
-    ['L', x + width / 2, y + height],
-    ['L', x, y + height / 2],
-    ['Z'],
-  ];
 }
 
 /** Distance of the control points that makes four curves a circle, as a share of the radius. */

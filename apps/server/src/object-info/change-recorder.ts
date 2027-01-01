@@ -29,7 +29,7 @@ export class ChangeRecorder implements EntryObserver, OnModuleInit {
   }
 
   async saved(
-    { board, entries, before, actors }: SavedEntries,
+    { board, entries, before, actors, unnamed }: SavedEntries,
     transaction: Database,
   ): Promise<null> {
     const operations = entries.flatMap((entry) => entry.operations).filter(isRelevant);
@@ -45,7 +45,7 @@ export class ChangeRecorder implements EntryObserver, OnModuleInit {
     const isIncognito = (await incognitoMode(transaction, board, now)) !== null;
     const anonymous = anonymousAmong(operations, before);
     const fromTemplate = await thoseFromTemplates(transaction, board, anonymous);
-    const marks = marksOf(entries, before, actors, { isIncognito, fromTemplate });
+    const marks = marksOf(entries, before, actors, { isIncognito, unnamed, fromTemplate });
     await recordMarks(transaction, board, isRecording ? marks : onlySealed(marks), now);
     return null;
   }

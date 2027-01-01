@@ -1,4 +1,5 @@
 import type { BoardObject } from '@zukumi/model';
+import { assigneeProperty } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
 import {
@@ -18,6 +19,9 @@ import {
   press,
 } from './test-support/figures';
 
+/** What makes somebody take care of an object nobody else was added to. */
+const added = (person: string) => ({ [assigneeProperty(person)]: { rank: 'V00000' } });
+
 beforeEach(forgetCalls);
 
 afterEach(forgetPage);
@@ -33,8 +37,8 @@ it('WRK-09 AK7: with a person chosen for several objects should change those tha
 
   expect(perform).toHaveBeenCalledOnce();
   expect(perform.mock.lastCall?.[0]).toEqual([
-    { op: 'set', object: note.id, props: { assignee: 'mira' } },
-    { op: 'set', object: card.id, props: { assignee: 'mira' } },
+    { op: 'set', object: note.id, props: added('mira') },
+    { op: 'set', object: card.id, props: added('mira') },
   ]);
 });
 
@@ -219,7 +223,7 @@ it('WRK-04 AK13: with nobody to be named should not let a name be pulled off', (
   const note = boardObject('note', { assignee: 'mira' });
   const { figures } = overCanvas(note);
 
-  figures.dragOff(note.id, pointerAt(300, 200));
+  figures.dragOff('mira', note.id, pointerAt(300, 200));
 
   expect(preview).not.toHaveBeenCalled();
   expect(listeners.has('pointerup')).toBe(false);
@@ -257,18 +261,20 @@ it('WRK-09 AK2: with a person without a figure placed should put it on free spac
   expect(engine.camera.include).toHaveBeenCalledExactlyOnceWith([created?.object]);
 });
 
-it('WRK-09 AK2: with a person whose figure is there should show it and create no second one', () => {
+it('WRK-09 AK2: with a person whose figure is there should put another one beside it', () => {
   const known = boardObject('person_figure', { person: 'mira' });
   const { figures, engine } = openWithEngine(null, [known]);
 
+  engine.freePlace.mockReturnValue({ x: 400, y: 100 });
   figures.place('mira', null);
 
-  expect([figures.has('mira'), figures.has('tom')]).toEqual([true, false]);
-  expect(engine.camera.include).toHaveBeenCalledExactlyOnceWith([known.id]);
-  expect(perform).not.toHaveBeenCalled();
+  const [created] = perform.mock.lastCall?.[0] ?? [];
+  expect(created).toMatchObject({ op: 'create', props: { person: 'mira' } });
+  expect(created?.object).not.toBe(known.id);
+  expect(engine.camera.include).toHaveBeenCalledExactlyOnceWith([created?.object]);
 });
 
-it('WRK-09 AK2: with a figure put into a frame should move the one that is there', () => {
+it('WRK-09 AK2: with a figure put into a frame should leave the one that is there', () => {
   const known = boardObject('person_figure', { person: 'mira' });
   const frame = boardObject('frame', { x: 1000, y: 0, width: 800, height: 600 });
   const { figures } = openWithEngine(null, [known, frame]);
@@ -276,7 +282,7 @@ it('WRK-09 AK2: with a figure put into a frame should move the one that is there
   figures.place('mira', frame.id);
 
   expect(perform.mock.lastCall?.[0]).toMatchObject([
-    { op: 'set', object: known.id, props: { parent: frame.id } },
+    { op: 'create', props: { person: 'mira', parent: frame.id } },
   ]);
 });
 

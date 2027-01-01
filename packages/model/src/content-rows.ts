@@ -1,10 +1,11 @@
-import { isAssignable } from './assignable.ts';
+import { assigneesOf } from './assignable.ts';
 import type { Id } from './base.ts';
 import { captionsOf } from './captions.ts';
 import { cellField, columnsOf, rowsOf } from './kinds/table.ts';
 import type { ObjectKind } from './kinds/index.ts';
 import { acceptsField } from './object-changes.ts';
 import type { BoardObject, ObjectOf } from './objects.ts';
+import { inOneLine } from './one-line.ts';
 import { plainText } from './rich-text.ts';
 import { colorOf, type SearchColor } from './search.ts';
 import { labelNamesOf } from './label-names.ts';
@@ -22,7 +23,7 @@ export interface ContentRow {
   readonly labels: readonly string[];
   /** Null without a vote, or where nobody could vote for it. */
   readonly votes: number | null;
-  readonly assignee: Id | null;
+  readonly assignees: readonly Id[];
   /** Day as YYYY-MM-DD. */
   readonly due: string | null;
   /** Null for everything that cannot be done. */
@@ -50,7 +51,7 @@ export function contentRows(objects: Iterable<BoardObject>, facts: ContentFacts)
       color: colorOf(object),
       labels: object.kind === 'note' || isCard ? labelNamesOf(object) : [],
       votes: facts.votes.get(object.id) ?? null,
-      assignee: isAssignable(object) ? object.props.assignee : null,
+      assignees: assigneesOf(object),
       due: isCard ? object.props.due : null,
       done: isCard ? object.props.done : null,
     };
@@ -103,5 +104,5 @@ function frameAround({ props }: BoardObject, facts: ContentFacts): string {
   if (holder === undefined) return '';
   if (holder.kind !== 'frame') return frameAround(holder, facts);
   const title = holder.texts['text']?.content;
-  return title === undefined ? '' : plainText(title).trim();
+  return title === undefined ? '' : plainText(inOneLine(title)).trim();
 }

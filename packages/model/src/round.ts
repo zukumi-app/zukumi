@@ -3,6 +3,7 @@ import { idSchema, pointSchema } from './base.ts';
 import { coordinateSchema, lengthSchema } from './kinds/definition.ts';
 import { noteToolSchema } from './kinds/note.ts';
 import { limits } from './limits.ts';
+import { noteOriginSchema } from './note-origin.ts';
 import { richTextSchema } from './rich-text.ts';
 import { timeBoxSchema } from './time-box.ts';
 
@@ -93,6 +94,8 @@ export const hiddenResultSchema = z.object({
   status: z.enum(['saved', 'outdated', 'round_over', 'forbidden', 'invalid', 'limit_reached']),
   /** Where the server has put the note, if not where the browser wanted it. */
   place: pointSchema.nullable(),
+  /** The outdated version was saved once, so nothing of it is missing. */
+  wasSaved: z.literal(true).exactOptional(),
 });
 export type HiddenResult = z.infer<typeof hiddenResultSchema>;
 
@@ -103,7 +106,11 @@ export const lateNoteSchema = hiddenNoteDraftSchema
 export type LateNote = z.infer<typeof lateNoteSchema>;
 
 export const roundClientMessages = [
-  z.object({ type: z.literal('hidden_note'), note: hiddenNoteDraftSchema }),
+  z.object({
+    type: z.literal('hidden_note'),
+    note: hiddenNoteDraftSchema,
+    origin: noteOriginSchema.exactOptional(),
+  }),
 ] as const;
 
 export const roundServerMessages = [

@@ -112,12 +112,7 @@ it('with an object that is gone should skip the step', () => {
 
 function createdNote(): History {
   const history = createHistory();
-  history.record(
-    step({
-      undo: [{ op: 'delete', object: note }],
-      redo: [{ op: 'restore', object: note }],
-    }),
-  );
+  history.record(step(reverseOperations([createNote(note)], view([]))));
   history.settle(transaction(id, createNote(note)), {
     transaction: id,
     status: 'accepted',
@@ -134,6 +129,19 @@ it('ZFL-13 AK2: with an own object nobody has touched should delete it', () => {
   expect(createdNote().undo(view([object]))).toMatchObject({
     operations: [{ op: 'delete', object: note, ifUnchangedSince: 11 }],
   });
+});
+
+it('ZFL-13 AK2: with a creation taken back should leave the object if somebody has commented on it', () => {
+  const history = createdNote();
+  const stored = history.serialize();
+
+  const action = history.undo(view([noteObject(note, {}, { createdSeq: 11 })]));
+
+  expect(action).toMatchObject({
+    operations: [{ op: 'delete', object: note, ifUnchangedSince: 11, unlessDiscussed: true }],
+  });
+  // A page of the released version would throw away all steps because of it.
+  expect(stored).not.toContain('unlessDiscussed');
 });
 
 it('ZFL-13 AK2: with an own object someone else has edited should keep it and say so', () => {
@@ -400,6 +408,7 @@ it('with a note of somebody else brought back should delete it again with undo',
   expect(broughtBack().undo(view([back]))).toMatchObject({
     operations: [{ op: 'delete', object: note, ifUnchangedSince: 20 }],
   });
+  expect(broughtBack().undo(view([back]))).not.toHaveProperty('operations.0.unlessDiscussed');
 });
 
 it('with a note brought back and changed by somebody since should keep it with undo', () => {

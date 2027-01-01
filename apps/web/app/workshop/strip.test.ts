@@ -11,6 +11,7 @@ import {
 } from './test-support';
 
 const presentation = {
+  id: 'talk',
   presenter: { id: 'mira', name: 'Mira', color: 'berry' as const, label: null },
   frame: 'frame',
 };

@@ -4,7 +4,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { databaseFile, placesIn, readManifest, settingsKeyFile } from '../backup/backup-set.ts';
-import { exists } from '../backup/dump-request.ts';
+import { exchangedFiles, exists } from '../backup/dump-request.ts';
 import { checkFile, decryptFile, UnreadableBackup } from '../backup/encryption.ts';
 
 export interface Checked {
@@ -46,12 +46,17 @@ export async function checkBackup(
     }
     await checkFile(path, key, name);
   }
-  const lost = await failing(pictures, (picture) =>
-    checkFile(join(places.pictures, picture), key, picture),
-  );
+  const lost = await failing(pictures, (picture) => checkPicture(places.pictures, picture, key));
   const checked = { pictures: pictures.length, lost };
   if (lost.length > 0) throw new IncompleteBackup(checked);
   return checked;
+}
+
+/** The name of a picture is the checksum of its content. */
+async function checkPicture(directory: string, picture: string, key: KeyObject): Promise<void> {
+  if ((await checkFile(join(directory, picture), key, picture)) !== basename(picture)) {
+    throw new UnreadableBackup('The picture is not the one its name promises');
+  }
 }
 
 /**
@@ -64,13 +69,15 @@ export async function unpackDatabase(
   key: KeyObject,
   target: string,
 ): Promise<void> {
+  // Otherwise the container with the dumps would keep the database for a backup that waits for it.
+  await rm(join(target, exchangedFiles.done), { force: true });
   for (const name of [databaseFile, settingsKeyFile]) {
     await rm(join(target, name), { force: true });
     await decryptFile(join(placesIn(directory).sets, set, name), join(target, name), key, name);
   }
 }
 
-/** Adds the pictures that are missing. Those that are there already are the same. */
+/** Adds the pictures that are missing and replaces damaged ones, if the backup has them undamaged. */
 export async function unpackPictures(
   directory: string,
   set: string,
@@ -78,15 +85,13 @@ export async function unpackPictures(
   mediaDirectory: string,
 ): Promise<Checked> {
   const { pictures } = await readManifest(directory, set);
+  const stored = placesIn(directory).pictures;
   const lost = await failing(pictures, async (picture) => {
     const target = join(mediaDirectory, picture);
-    if (await exists(target)) return;
+    if ((await exists(target)) && (await checksumOf(target)) === basename(picture)) return;
+    await checkPicture(stored, picture, key);
     await mkdir(dirname(target), { recursive: true });
-    await decryptFile(join(placesIn(directory).pictures, picture), target, key, picture);
-    if ((await checksumOf(target)) !== basename(picture)) {
-      await rm(target);
-      throw new UnreadableBackup('The picture is not the one its name promises');
-    }
+    await decryptFile(join(stored, picture), target, key, picture);
   });
   return { pictures: pictures.length, lost };
 }

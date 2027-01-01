@@ -1,19 +1,12 @@
 <script setup lang="ts">
-import type { Point } from '@zukumi/model';
-import { swipeOf } from './swipe';
+import { SlidePress } from './swipe';
 
 /** Lies over the slide on the full screen, so that a touch turns the page and moves nothing. */
 const emit = defineEmits<{ turn: [step: 1 | -1] }>();
-let start: Point | null = null;
+const press = new SlidePress();
 
-function press({ isPrimary, clientX, clientY }: PointerEvent): void {
-  start = isPrimary ? { x: clientX, y: clientY } : null;
-}
-
-function release({ clientX, clientY }: PointerEvent): void {
-  if (start === null) return;
-  const step = swipeOf(start, { x: clientX, y: clientY });
-  start = null;
+function release(event: PointerEvent): void {
+  const step = press.end(event);
   if (step !== null) emit('turn', step);
 }
 </script>
@@ -21,8 +14,8 @@ function release({ clientX, clientY }: PointerEvent): void {
 <template>
   <div
     class="absolute inset-0 touch-none select-none"
-    @pointerdown="press"
+    @pointerdown="press.begin($event)"
     @pointerup="release"
-    @pointercancel="start = null"
+    @pointercancel="press.cancel()"
   />
 </template>

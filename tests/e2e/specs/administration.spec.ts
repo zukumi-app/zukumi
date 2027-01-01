@@ -82,9 +82,7 @@ test('VWC-05 AK1: with an account blocked for more than 12 months should ask for
   await quietPage.goto('/administration');
 
   await expect(
-    quietPage.getByText(
-      '1 account has been blocked for more than 12 months. Decide whether it is still needed.',
-    ),
+    quietPage.getByText('1 account has been blocked for more than 12 months. Is it still needed?'),
   ).toBeVisible();
   const entry = (name: string) => quietPage.getByRole('listitem').filter({ hasText: name });
   await expect(entry('Aylin Torun')).toContainText('Blocked for more than 12 months');
@@ -118,9 +116,7 @@ test('VWC-03 AK4: with links on boards of others should leave them alone unless 
   await dialog.getByRole('button', { name: 'Block account' }).click();
 
   await expect(dialog.getByRole('status').first()).toHaveText('Blocked');
-  await expect(
-    dialog.getByText('2 links created by this person on boards of others'),
-  ).toBeVisible();
+  await expect(dialog.getByText('2 links of this person on others’ boards')).toBeVisible();
   expect(api.requests.filter(({ path }) => path.endsWith('/links'))).toEqual([]);
 });
 

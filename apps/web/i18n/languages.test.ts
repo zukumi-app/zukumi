@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { describeLanguage, directionFor, formatsFor, languages } from './languages';
+import { describeLanguage, formatsFor, languages } from './languages';
 
 it('SPR-01 AK5: with a further code in the list should know its name and its formats', () => {
   expect(describeLanguage('nl')).toEqual({ code: 'nl', name: 'Nederlands', formats: 'nl' });
@@ -51,13 +51,4 @@ it('SPR-05 AK1: with the offered languages should use their own formats, and Bri
     ['中文（简体）', '2026/12/3'],
     ['日本語', '2026/12/3'],
   ]);
-});
-
-it.each([
-  ['en', 'ltr'],
-  ['ar', 'rtl'],
-  ['ar-EG', 'rtl'],
-  ['zh-Hans', 'ltr'],
-])('with %s should run from the side of its script', (code, direction) => {
-  expect(directionFor(code)).toBe(direction);
 });

@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { BoardAccess } from '../src/access/board-access.ts';
+import type { Database } from '../src/database/database.ts';
+import { DATABASE } from '../src/tokens.ts';
 import { newNote } from './support/changes.ts';
 import { idIn } from './support/client.ts';
 import { accountOf } from './support/server.ts';
 import {
+  first,
   aylin,
   jonas,
   mira,
@@ -205,3 +209,56 @@ it.each([
     expect(status).toBe(404);
   },
 );
+
+it('WRK-13 AK2: with full access withdrawn while the list is read should not contain what is hidden since', async () => {
+  const { board, frame } = await boardWithFrame();
+  await aylin.share(board, accountOf('mira'), 'full');
+  const access = first.app.get(BoardAccess);
+  const rightFor = access.rightFor.bind(access);
+  const answers: number[] = [];
+  vi.spyOn(access, 'rightFor').mockImplementationOnce(async (...given) => {
+    const right = await rightFor(...given);
+    await aylin.share(board, accountOf('mira'), 'view');
+    answers.push((await hide(jonas, board, frame)).status);
+    return right;
+  });
+
+  const during = await withheldFor(mira, board);
+
+  expect(answers).toHaveLength(1);
+  expect(await withheldFor(jonas, board)).toHaveLength(1);
+  expect(during).toEqual([]);
+});
+
+it('WRK-13 AK2: with several objects hidden should read all of them with one query', async () => {
+  const { board, note, other } = await boardWithFrame();
+  for (const object of [note, other]) {
+    await aylin.request('POST', `/api/boards/${board}/objects/${object}/hide`);
+  }
+  const database = first.app.get<Database>(DATABASE);
+  let reads = 0;
+  const watched = database.withPlugin({
+    transformQuery: ({ node }) => node,
+    transformResult: ({ result }) => {
+      if (result.rows.some((row) => 'object' in row)) reads += 1;
+      return Promise.resolve(result);
+    },
+  });
+  const starting = vi
+    .spyOn(database, 'transaction')
+    .mockImplementation(() => watched.transaction());
+  onTestFinished(() => {
+    starting.mockRestore();
+  });
+
+  const parts = await withheldFor(aylin, board);
+
+  const contents = new Map(parts.map(({ id, objects }) => [id, objects.map((each) => each.id)]));
+  expect(contents).toEqual(
+    new Map([
+      [note, [note]],
+      [other, [other]],
+    ]),
+  );
+  expect(reads).toBe(1);
+});

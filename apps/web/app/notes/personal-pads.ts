@@ -31,7 +31,7 @@ export function personalPads(
   people: readonly Pick<PersonRef, 'id'>[],
   { corner, view, newId }: PadRow,
 ): Operation[] {
-  const { format, scale, color, limit } = pad.props;
+  const { format, scale, color } = pad.props;
   const { width } = padSize(pad);
   const orders = orderRun(highestOrder(view), null, people.length);
   return people.map(({ id: assignee }, index) => ({
@@ -40,7 +40,7 @@ export function personalPads(
     kind: 'pad',
     props: {
       ...kinds.pad.defaults(),
-      ...{ format, scale, color, limit, assignee },
+      ...{ format, scale, color, assignee },
       x: Math.round(corner.x) + index * (width + gap),
       y: Math.round(corner.y),
       order: orders[index] ?? '',

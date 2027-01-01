@@ -150,7 +150,7 @@ const written = 150;
 
 for (const [block, object] of [
   ['Table', /^Table:/],
-  ['Card', /^Card:/],
+  ['Card', /^Card, /],
   ['Kanban board', /^Kanban board:/],
   ['Mind map', /^Mind map topic:/],
   ['Swimlanes', /^Swimlanes/],
@@ -186,7 +186,7 @@ test('ZFL-15 AK1: with notes, a stack and a figure should draw paper, writing an
   await page.getByRole('button', { name: '1 person here, show all' }).click();
   await page.getByRole('button', { name: /^More for Mira/ }).click();
   await page.getByRole('menuitem', { name: 'Put on the board' }).click();
-  const figure = objectOn(page, /^Figure of Mira/);
+  const figure = objectOn(page, /^Person: Mira/);
   await expect.poll(async () => (await inkOn(figure)).colour).toBeGreaterThan(60);
   await page.keyboard.press('Escape');
 

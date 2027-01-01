@@ -14,6 +14,7 @@ import {
   type KnownText,
   type SceneObject,
   type Connector,
+  NO_CROSSINGS,
   NO_WAY,
   ON_THE_BOARD,
   matrixOf,
@@ -51,7 +52,8 @@ export class Deriving {
     const placed = object.kind === 'connector' ? this.#run(object) : this.#placed(object, texts);
     const extent = this.#texts.extentOf(object, { ...placed, texts });
     const layer = known?.layer ?? 0;
-    return { object, texts, group: null, isLaidOut: false, layer, ...placed, extent };
+    const drawing = { group: null, crossings: NO_CROSSINGS, isLaidOut: false };
+    return { object, texts, layer, ...drawing, ...placed, extent };
   }
 
   #run(connector: Connector): Placed {

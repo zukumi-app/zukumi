@@ -359,15 +359,17 @@ it('OBJ-04, WRK-09 AK7: with a choice to offer should pass it on as the canvas r
   };
   const offer = { type: 'offer_target', at, from: 'note', connector } as const;
   const choose = { type: 'choose_assignee', object: 'note', at } as const;
-  const take = { type: 'take_assignee', object: 'note', pointer: 1, at } as const;
+  const take = { type: 'take_assignee', object: 'note', person: 'mira', pointer: 1, at } as const;
 
   for (const intent of [offer, choose, take]) engine.intend(intent);
   engine.intend({ type: 'pick', object: 'note' });
+  engine.intend({ type: 'give', person: 'mira', object: 'note' });
 
   expect(listener.offerTarget).toHaveBeenCalledExactlyOnceWith(offer);
   expect(listener.chooseAssignee).toHaveBeenCalledExactlyOnceWith(choose);
   expect(listener.takeAssignee).toHaveBeenCalledExactlyOnceWith(take);
   expect(listener.pick).toHaveBeenCalledExactlyOnceWith('note');
+  expect(listener.give).toHaveBeenCalledExactlyOnceWith('mira', 'note');
 });
 
 it('WRK-04 AK2: with a hidden note not saved before a reload should tell the canvas from its first moment that nobody else sees it', async () => {
@@ -402,4 +404,24 @@ it('WRK-04 AK2: with a hidden note not saved before a reload should tell the can
 
   expect(known.length).toBeGreaterThan(0);
   expect(new Set(known)).toEqual(new Set([true]));
+});
+
+it('WRK-04 AK15: with a change that had to wait until after a round without names should pass its round on', async () => {
+  const { desk } = await openDesk();
+  await pass();
+  if (desk.session === null) throw new Error('The board is not open');
+  const performed = vi.spyOn(desk.session, 'perform');
+  const round = newId();
+  desk.setIncognito({ unnamedBy: round });
+  const { unnamedBy } = desk;
+  desk.setIncognito(null);
+
+  desk.perform(
+    [{ op: 'create', object: newId(), kind: 'note', props: noteProps() }],
+    [],
+    [],
+    unnamedBy,
+  );
+
+  expect(performed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ unnamedBy: round }));
 });

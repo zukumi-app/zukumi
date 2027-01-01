@@ -3,7 +3,7 @@ import type { BoardObject, Id, SearchQuery } from '@zukumi/model';
 import type { Desk } from '~/board/desk';
 import { useAskAgain } from '~/loading/use-ask-again';
 import { showNotice } from '~/notice/notices';
-import { isFixed } from '~/selection/fixed';
+import { isTextFixed } from '~/selection/fixed';
 import { saveVersion } from '~/versions/routes';
 import { useWorkshopProblemText } from '~/workshop/use-attempt';
 import SearchPanel from './SearchPanel.vue';
@@ -37,7 +37,7 @@ const search = useBoardSearch({
 const replacing = useReplacing({
   session: () => desk.session,
   search,
-  mayChange: (object) => mayReplace && !isFixed(object, mayProtect),
+  mayChange: (object) => mayReplace && !isTextFixed(object, mayProtect),
   secure: async () => {
     await saveVersion(board, null);
   },

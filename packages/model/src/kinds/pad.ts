@@ -18,7 +18,7 @@ const schema = z.strictObject({
   ...baseShape,
   /** What a note taken from it looks like. */
   ...noteToolSchema.shape,
-  /** Notes each person may take, `null` for as many as they like. */
+  /** Limits nobody. Stays readable for boards and tabs that have it. */
   limit: z.int().min(1).max(limits.notesPerPad).nullable(),
   /** Only this person takes notes from it, `null` for everybody. */
   assignee: idSchema.nullable(),

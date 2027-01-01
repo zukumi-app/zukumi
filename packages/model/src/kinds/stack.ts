@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { paperColors } from '../colors.ts';
+import { anyPaperSchema } from '../colors.ts';
 import {
   baseDefaults,
   baseShape,
@@ -18,7 +18,7 @@ const schema = z.strictObject({
   format: z.enum(['normal', 'wide']),
   scale: z.number().min(noteScale.min).max(noteScale.max),
   /** Of the place that is left when all notes are gone. */
-  color: z.enum(paperColors),
+  color: anyPaperSchema,
   /** Closed it only shows the top note. Open all of them lie next to each other. */
   fan: z.enum(['closed', 'open']),
 });

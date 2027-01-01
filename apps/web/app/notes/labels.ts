@@ -4,6 +4,7 @@ import {
   type BoardObject,
   type DocumentView,
   type Id,
+  type ObjectOf,
   type Operation,
 } from '@zukumi/model';
 import { compareNames } from '@zukumi/model/service';
@@ -11,11 +12,17 @@ import type { Note } from './column-plan';
 
 export const mostLabels = 10;
 
-/** Labels all of these notes have. */
-export function sharedLabels(notes: readonly Note[]): string[] {
-  const [first, ...others] = notes.map((note) => entriesOf(note).map(({ label }) => label));
+export type Labelled = Note | ObjectOf<'card'>;
+
+export function isLabelled(object: BoardObject): object is Labelled {
+  return object.kind === 'note' || object.kind === 'card';
+}
+
+/** Labels all of these objects have. */
+export function sharedLabels(objects: readonly Labelled[]): string[] {
+  const [first, ...others] = objects.map((object) => entriesOf(object).map(({ label }) => label));
   if (first === undefined) return [];
-  return uniqueLabels(first).filter((label) => others.every((each) => includes(each, label)));
+  return uniqueLabels(first).filter((label) => others.every((each) => hasLabel(each, label)));
 }
 
 /** Everything the board uses already, the most common first. */
@@ -38,7 +45,7 @@ export function labelsOnBoard(view: DocumentView): string[] {
   });
 }
 
-/** Suggestions for what has been typed, without those the notes already have. */
+/** Suggestions for what has been typed, without those the objects already have. */
 export function suggestedLabels(
   known: readonly string[],
   present: readonly string[],
@@ -46,33 +53,34 @@ export function suggestedLabels(
 ): string[] {
   const { folded } = foldText(typed.trim());
   return known.filter(
-    (label) => !includes(present, label) && foldText(label).folded.includes(folded),
+    (label) => !hasLabel(present, label) && foldText(label).folded.includes(folded),
   );
 }
 
 /** Adds a label where it is missing. An existing way of writing it wins over the typed one. */
 export function addLabel(
-  notes: readonly Note[],
+  objects: readonly Labelled[],
   typed: string,
   known: readonly string[],
   newId: () => Id,
 ): Operation[] {
-  const label = known.find((each) => isSame(each, typed.trim())) ?? typed.trim();
+  const written = writtenOf(typed);
+  const label = known.find((each) => isSame(each, written)) ?? written;
   if (label === '') return [];
-  return notes
-    .filter((note) => {
-      const present = entriesOf(note);
+  return objects
+    .filter((object) => {
+      const present = entriesOf(object);
       return present.length < mostLabels && !present.some((each) => isSame(each.label, label));
     })
     .map(({ id }) => ({ op: 'set', object: id, props: { [`labels/${newId()}`]: label } }));
 }
 
-export function removeLabel(notes: readonly Note[], label: string): Operation[] {
-  return notes.flatMap((note): Operation[] => {
-    const names = entriesOf(note).filter((each) => isSame(each.label, label));
+export function removeLabel(objects: readonly Labelled[], label: string): Operation[] {
+  return objects.flatMap((object): Operation[] => {
+    const names = entriesOf(object).filter((each) => isSame(each.label, label));
     if (names.length === 0) return [];
     const props = Object.fromEntries(names.map(({ name }) => [name, null]));
-    return [{ op: 'set', object: note.id, props }];
+    return [{ op: 'set', object: object.id, props }];
   });
 }
 
@@ -82,8 +90,13 @@ function entriesOf({ props }: BoardObject): { name: string; label: string }[] {
   );
 }
 
-function includes(labels: readonly string[], label: string): boolean {
-  return labels.some((each) => isSame(each, label));
+/** Whether a typed label is among these, however it is written. */
+export function hasLabel(labels: readonly string[], typed: string): boolean {
+  return labels.some((each) => isSame(each, writtenOf(typed)));
+}
+
+function writtenOf(typed: string): string {
+  return typed.replaceAll(/\s+/g, ' ').trim();
 }
 
 function isSame(a: string, b: string): boolean {

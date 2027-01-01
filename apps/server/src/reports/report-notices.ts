@@ -4,7 +4,8 @@ import { candidatesFor } from '../access/candidates.ts';
 import { Bus } from '../bus/bus.ts';
 import { PresentPeople } from '../bus/present-people.ts';
 import type { Database } from '../database/database.ts';
-import { Deadlines, type DueTask } from '../deadlines/deadlines.ts';
+import { Deadlines, unhurriedMs, type DueTask } from '../deadlines/deadlines.ts';
+import { anyOf } from '../identity/people.ts';
 import { Notifications } from '../notifications/notifications.ts';
 import { DATABASE } from '../tokens.ts';
 import { Moderation } from '../workshop/moderation.ts';
@@ -31,6 +32,7 @@ export const reportNoticesNeeds = needsOf<ReportNoticesNeeds>('ReportNotices', {
 @Injectable()
 export class ReportNotices implements DueTask, OnModuleInit {
   readonly name = 'tell about reports';
+  readonly everyMs = unhurriedMs;
 
   private readonly database: Database;
   private readonly bus: Bus;
@@ -103,7 +105,7 @@ export class ReportNotices implements DueTask, OnModuleInit {
       .where('board_id', '=', board)
       .where('kind', '=', 'reported')
       .where('read_at', 'is', null)
-      .where('person_id', 'in', people)
+      .where('person_id', '=', anyOf(people))
       .execute();
     const known = new Set(unread.map(({ person }) => person));
     const recipients = people.filter((person) => !known.has(person));

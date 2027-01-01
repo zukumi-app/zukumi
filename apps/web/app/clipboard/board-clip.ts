@@ -4,6 +4,7 @@ import {
   limits,
   plainText,
   tableCells,
+  withoutAssignees,
   withoutFormulas,
   type BoardObject,
   type Id,
@@ -75,12 +76,17 @@ export function isLargeClip(html: string): boolean {
   return html.length > LARGE && html.includes(`${attribute}="`);
 }
 
-/** Objects from another board or tab, `null` for everything else. Checked like any foreign input. */
+/**
+ * Objects from another board or tab, `null` for everything else. Checked like any foreign input. A tab
+ * that does not know of several people in charge may have left them in.
+ */
 export function readClip(html: string): Clip | null {
   const encoded = new RegExp(`${attribute}="([^"]*)"`).exec(html)?.[1];
   if (encoded === undefined) return null;
   const parsed = clipSchema.safeParse(decoded(encoded));
-  return parsed.success ? parsed.data : null;
+  if (!parsed.success) return null;
+  const { board, objects } = parsed.data;
+  return { board, objects: objects.map((object) => withoutAssignees(object)) };
 }
 
 function decoded(encoded: string): unknown {

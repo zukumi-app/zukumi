@@ -1,6 +1,6 @@
 import { kinds, type Density, type LinkCardProps, type ObjectOf } from '@zukumi/model';
 import { contains, grow } from '../geometry.ts';
-import { fixedSize } from '../text/index.ts';
+import { fixedSize, linesWithin } from '../text/index.ts';
 import type { DrawItem } from './draw-item.ts';
 import type { KindView } from './kind-view.ts';
 import { firstLines } from './one-line.ts';
@@ -78,7 +78,7 @@ export const linkCardView: KindView<'link_card'> = {
       const text = context.text(field);
       if (text === null) return [];
       const { x, y, color } = linkCardView.textBox(object, field, context.way, context);
-      const lines = Math.floor(room / text.layout.lineHeight);
+      const lines = linesWithin(text.layout, room).length;
       return firstLines(text, lines, title.fontSize).map((part) => ({
         type: 'text',
         text: part.text,

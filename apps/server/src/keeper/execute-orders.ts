@@ -2,7 +2,7 @@ import type { Id } from '@zukumi/model';
 import type { Database } from '../database/database.ts';
 import type { BoardFiles } from './board-files.ts';
 import { OrderRefused, type DeletionOrder, type OrderHandler } from './deletion-order.ts';
-import { eraseBoard } from './erase-board.ts';
+import { eraseBoard, withdrawIfEarly } from './erase-board.ts';
 import { eraseFiles } from './erase-files.ts';
 import { eraseEverywhere, eraseFromVersions } from './erase-objects.ts';
 import type { OrderKind } from './tables.ts';
@@ -18,8 +18,10 @@ const longestPauseMs = 60 * 60_000;
 export interface ExecutedOrder {
   readonly id: Id;
   readonly kind: OrderKind;
-  /** `null` if everything is deleted. */
+  /** `null` if everything is deleted or the order is withdrawn. */
   readonly failure: unknown;
+  /** The time was not over any more, so nothing is deleted and the order is gone. */
+  readonly isWithdrawn: boolean;
 }
 
 /** Executes the oldest order that is due. Returns `null` if there is none. */
@@ -41,11 +43,11 @@ export async function executeNextOrder(
   if (order === undefined) return null;
   const { id, kind } = order;
   try {
-    await execute(database, files, order, now);
-    return { id, kind, failure: null };
+    const isWithdrawn = await execute(database, files, order, now);
+    return { id, kind, failure: null, isWithdrawn };
   } catch (failure) {
     await postpone(database, order, now);
-    return { id, kind, failure };
+    return { id, kind, failure, isWithdrawn: false };
   }
 }
 
@@ -53,30 +55,33 @@ export async function executeNextOrder(
  * Either everything is deleted and the order is done, or nothing has happened. There are two exceptions:
  * the pictures of a board go when it can no longer be brought back, and versions are cleaned one by one
  * before the rest. The order stays open until the end, so that the next attempt finishes what was
- * interrupted.
+ * interrupted. Tells whether the order was withdrawn instead.
  */
 async function execute(
   database: Database,
   files: BoardFiles,
   order: DeletionOrder,
   now: Date,
-): Promise<void> {
+): Promise<boolean> {
   if (order.kind === 'files') {
     await eraseFiles(database, files, order.target);
     await finish(database, order, now);
-    return;
+    return false;
   }
   const handler = handlers[order.kind];
   if (handler === undefined) throw new OrderRefused('unknown_kind');
   const hasFiles = order.kind === 'board';
   if (order.kind === 'objects') await eraseFromVersions(database, order);
-  await database.transaction().execute(async (transaction) => {
+  const isWithdrawn = await database.transaction().execute(async (transaction) => {
+    if (order.kind === 'board' && (await withdrawIfEarly(transaction, order))) return true;
     await handler(transaction, order);
     if (!hasFiles) await finish(transaction, order, now);
+    return false;
   });
-  if (!hasFiles) return;
+  if (isWithdrawn || !hasFiles) return isWithdrawn;
   await files.erase(order.target);
   await finish(database, order, now);
+  return false;
 }
 
 async function finish(database: Database, { id }: DeletionOrder, now: Date): Promise<void> {

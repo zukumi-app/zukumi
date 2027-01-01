@@ -7,16 +7,21 @@ export const ownersOfFiles = ['board', 'template', 'team_logo', 'account_picture
 
 /**
  * Deletes the pictures of something that no longer exists or was never finished. If it exists, they
- * stay and there is nothing to do.
+ * stay and there is nothing to do. Tells whether they are gone.
  */
-export async function eraseFiles(database: Database, files: BoardFiles, target: Id): Promise<void> {
+export async function eraseFiles(
+  database: Database,
+  files: BoardFiles,
+  target: Id,
+): Promise<boolean> {
   for (const table of ownersOfFiles) {
     const owner = await database
       .selectFrom(table)
       .select('id')
       .where('id', '=', target)
       .executeTakeFirst();
-    if (owner !== undefined) return;
+    if (owner !== undefined) return false;
   }
   await files.erase(target);
+  return true;
 }

@@ -12,12 +12,16 @@ export interface PresentationPorts {
   readonly mayControl: Readonly<Ref<boolean>>;
   own: () => Id | null;
   board: () => Pick<BoardHandle, 'view' | 'show' | 'isBusy'> | null;
+  /** Whether an invitation reaches the person now. */
+  isInvitationSeen: () => boolean;
   change: (patch: WorkshopPatch) => Promise<void>;
   failed: (error: unknown) => void;
   /** The person looks at the slides from now on. */
   joined: () => void;
   /** The slides are over for somebody who looked at them. */
   ended: () => void;
+  /** Leaves the full screen and runs something once the board has the size it had before. */
+  afterFullScreen: (run: () => void) => void;
   /** Somebody else turns the pages for the people who look at the slides. */
   handedOver: (presenter: PersonRef) => void;
 }
@@ -79,12 +83,15 @@ export function usePresentation(ports: PresentationPorts): Presentation {
       if (!isPresenting.value) leave();
     },
     start: async () => {
-      const place = index.value === -1 ? slides.value[0]?.id : frame.value;
-      if (place === undefined || place === null) return;
+      // Without any slide left, somebody still has to be able to end what is running.
+      const place = index.value === -1 ? (slides.value[0]?.id ?? frame.value) : frame.value;
+      if (place === null) return;
       isStartedHere.value = true;
       await present(place, running.value !== null && !isPresenting.value);
+      if (!isPresenting.value) return;
       // Somebody who takes over may not have looked so far.
-      if (isPresenting.value) join();
+      join();
+      if (index.value === -1 && slides.value[0] !== undefined) await present(slides.value[0].id);
     },
     turn: async (step) => {
       if (!isPresenting.value) return;
@@ -113,13 +120,26 @@ function usePlace(
   return { index, lastPlace: () => last };
 }
 
-function useTurning({ change, failed }: Pick<PresentationPorts, 'change' | 'failed'>): {
+function useTurning({
+  state,
+  own,
+  change,
+  failed,
+}: Pick<PresentationPorts, 'state' | 'own' | 'change' | 'failed'>): {
   /** Turned to here, while the server does not know yet. */
   readonly wanted: Ref<Id | null>;
   present: (slide: Id, takesOver?: boolean) => Promise<void>;
 } {
   const wanted = shallowRef<Id | null>(null);
   let isSending = false;
+  watch(
+    () => state.value?.presentation?.presenter.id,
+    (presenter) => {
+      // Somebody else turns the pages now, so an answer on its way must not hold this person back.
+      if (presenter !== undefined && presenter !== own()) wanted.value = null;
+    },
+    { flush: 'sync' },
+  );
 
   async function sendAll(takesOver: boolean): Promise<void> {
     let sent: Id | null = null;
@@ -155,14 +175,19 @@ type Running = NonNullable<WorkshopState['presentation']>;
 
 /** Whether this person looks at the slides, and what they saw before. */
 function useWatching(
-  { state, own, board, joined, ended, handedOver }: PresentationPorts,
+  ports: PresentationPorts,
   /** Nobody presents any more. */
   over: () => void,
 ): Pick<Presentation, 'isWatching' | 'join' | 'leave' | 'call'> {
+  const { state, own, board, joined, ended, afterFullScreen, handedOver } = ports;
   const isWatching = shallowRef(false);
   /** What the person saw before the first slide. */
   let before: BoardView | null = null;
-  const invitation = useInvitation({ isBusy: () => board()?.isBusy() ?? false, join });
+  const invitation = useInvitation({
+    isBusy: () => board()?.isBusy() ?? false,
+    isSeen: ports.isInvitationSeen,
+    join,
+  });
 
   function join(): void {
     if (isWatching.value || (state.value?.presentation ?? null) === null) return;
@@ -182,32 +207,66 @@ function useWatching(
     leave();
     over();
     if (!hasWatched) return;
-    // Nobody is moved in the middle of a sentence.
-    if (before !== null && board()?.isBusy() === false) board()?.show(before);
+    const view = before;
+    afterFullScreen(() => {
+      // Nobody is moved in the middle of a sentence, or away from slides that have begun since.
+      if (view === null || isWatching.value || board()?.isBusy() !== false) return;
+      board()?.show(view);
+    });
     ended();
   }
 
-  function goOn({ presenter }: Running, last: Running): void {
-    if (presenter.id === last.presenter.id || presenter.id === own()) return;
-    if (isWatching.value) handedOver(presenter);
+  function begin({ presenter }: Running): void {
+    if (presenter.id === own()) join();
+    else invitation.invite(presenter);
   }
 
+  function goOn({ presenter }: Running, last: Running): void {
+    if (presenter.id === last.presenter.id) return;
+    // The next step of the agenda can put somebody in charge who has not looked so far.
+    if (presenter.id === own()) join();
+    else if (isWatching.value) handedOver(presenter);
+    // The name in the invitation is another one, so the time to decide begins anew.
+    else if (invitation.state.value?.type === 'announced') invitation.invite(presenter);
+  }
+
+  watchCourse(state, { arrive: join, begin, goOn, finish });
+
+  return { isWatching, join, leave, call: invitation.state };
+}
+
+interface Course {
+  /** The first state known here already has a presentation. */
+  arrive: () => void;
+  begin: (now: Running) => void;
+  goOn: (now: Running, last: Running) => void;
+  finish: () => void;
+}
+
+function watchCourse(
+  state: PresentationPorts['state'],
+  { arrive, begin, goOn, finish }: Course,
+): void {
   watch(
     state,
     (current, previous) => {
-      const now = current?.presentation ?? null;
-      const last = previous?.presentation ?? null;
-      if (now === null) {
-        if (last !== null) finish();
-      } else if (last !== null) goOn(now, last);
-      // Whoever has just arrived or presents looks at once.
-      else if (isFirst(previous) || now.presenter.id === own()) join();
-      else invitation.invite(now.presenter);
+      const [now, last] = [presentationIn(current), presentationIn(previous)];
+      if (last !== null && last.id === now?.id) {
+        goOn(now, last);
+        return;
+      }
+      // The end of the one before may have got lost with the connection.
+      if (last !== null) finish();
+      if (now === null) return;
+      if (isFirst(previous)) arrive();
+      else begin(now);
     },
     { flush: 'sync', immediate: true },
   );
+}
 
-  return { isWatching, join, leave, call: invitation.state };
+function presentationIn(state: WorkshopState | null | undefined): Running | null {
+  return state?.presentation ?? null;
 }
 
 function isFirst(previous: WorkshopState | null | undefined): boolean {

@@ -92,6 +92,23 @@ it('VWC-05 AK1: with an unused board of a team should tell all its owners and no
   expect(await stateOfBoard()).toEqual({ isTrashed: false, isTold: true });
 });
 
+it('VWC-05 AK1: with more unused boards than fit in one portion should tell about all in one night', async () => {
+  await sql`
+    insert into board
+      (id, organization_id, owner_id, created_by, creation_key, name, language, epoch,
+        last_used_month)
+    select gen_random_uuid(), organization_id, owner_id, created_by, gen_random_uuid(), 'Old', 'en',
+      gen_random_uuid(), date_trunc('month', now() at time zone 'UTC') - interval '25 months'
+    from board cross join generate_series(1, 2001)
+    where board.id = ${demoBoard}::uuid
+  `.execute(owner);
+
+  const result = await runRetentionIfDue(keeper, new Date());
+
+  expect(result?.failures).toEqual([]);
+  expect(await notices()).toHaveLength(2001);
+});
+
 it('VWC-05 AK1: with a board unused for less than 24 months should tell nobody', async () => {
   await leaveUnused(24);
 

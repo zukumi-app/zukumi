@@ -1,21 +1,8 @@
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { connect, type Database } from '../src/database/database.ts';
-import { migrations } from '../src/database/migrations.ts';
-import { migrate } from '../src/database/migrator.ts';
 import { prepareOrganization } from '../src/identity/prepare-organization.ts';
-import { createDatabase } from './database.ts';
+import { createMigratedDatabase } from './database.ts';
 import { createDemoDatabase } from './support/server.ts';
-
-let database: Database;
-
-beforeEach(async () => {
-  database = connect(await createDatabase());
-  await migrate(database, migrations);
-});
-
-afterEach(async () => {
-  await database.destroy();
-});
 
 function organizations(of: Database): Promise<{ name: string; firstOwner: string | null }[]> {
   return of
@@ -25,14 +12,15 @@ function organizations(of: Database): Promise<{ name: string; firstOwner: string
 }
 
 it('VWC-08 AK3: with a new installation started twice should have one organization and the later address', async () => {
+  const database = connect(await createMigratedDatabase());
   await prepareOrganization(database, 'mira@example.org');
 
   const hasOwner = await prepareOrganization(database, 'jonas@example.org');
 
+  const found = await organizations(database);
+  await database.destroy();
   expect(hasOwner).toBe(false);
-  expect(await organizations(database)).toEqual([
-    { name: 'Zukumi', firstOwner: 'jonas@example.org' },
-  ]);
+  expect(found).toEqual([{ name: 'Zukumi', firstOwner: 'jonas@example.org' }]);
 });
 
 it('VWC-08 AK3: with an owner already there should name nobody', async () => {

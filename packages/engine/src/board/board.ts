@@ -50,6 +50,7 @@ const MANY_OBJECTS = 1000;
 /** Connects document, input and picture. Everything with rules of its own has its own module. */
 export class Board implements Engine, Surroundings {
   readonly camera: BoardCamera;
+  readonly tryOut: Engine['tryOut'];
   readonly #parts: BoardParts;
   readonly #texts: BoardTexts;
   readonly #signs: BoardSigns;
@@ -64,11 +65,10 @@ export class Board implements Engine, Surroundings {
       draw: (time) => {
         this.#picture.next(time);
       },
-      showMissing: () => {
-        void this.#showMissing();
-      },
+      showMissing: () => void this.#showMissing(),
     });
     this.#parts = parts;
+    this.tryOut = parts.tryOut;
     this.#texts = new BoardTexts(parts);
     this.#signs = new BoardSigns(parts, options.onIntent);
     this.#marks = new BoardMarks(parts);
@@ -201,6 +201,10 @@ export class Board implements Engine, Surroundings {
     return this.#parts.scene.sizeOf(object);
   }
 
+  fontSizeOf(object: BoardObject): number | null {
+    return this.#parts.scene.shownFontSize(object);
+  }
+
   // What acting on the board needs
 
   get settings(): EngineSettings {
@@ -223,32 +227,21 @@ export class Board implements Engine, Surroundings {
     this.#parts.request();
   }
 
-  // Settings and surroundings
-
   #forgetMissing(): void {
-    this.#parts.selection.forgetMissing();
+    this.#mirror.forgetMissing();
     this.#parts.interaction.forgetMissing();
     this.#parts.request();
   }
-
-  // Camera
-
-  // Picture
-
-  // Object tree
 
   update(settings: Partial<EngineSettings>): void {
     const before = this.#parts.settings;
     const now = { ...before, ...settings };
     this.#parts.settings = now;
     this.#applySettings();
-    const captionSettings = ['boardLanguage', 'labels', 'authors', 'figures'] as const;
-    if (captionSettings.some((name) => now[name] !== before[name])) this.#texts.setCaptionTools();
+    this.#texts.follow(before);
+    this.#mirror.follow(before);
     if (now.pointers !== before.pointers) this.#signs.updatePointers();
     if ((now.laser ?? null) === null) this.#stopPointing();
-    if (now.boardLanguage !== before.boardLanguage || now.hyphenate !== before.hyphenate) {
-      this.#texts.setTextTools();
-    }
     this.changed();
   }
 
@@ -314,8 +307,8 @@ export class Board implements Engine, Surroundings {
     return this.#places.cardsTop(kanban);
   }
 
-  middleOf(connector: Id): Rect | null {
-    return this.#places.middleOf(connector);
+  lineAreas(connector: Id): ReturnType<Engine['lineAreas']> {
+    return this.#places.lineAreas(connector);
   }
 
   isFreeBeside(object: Id, at: Point, reach: number): boolean {
@@ -443,12 +436,11 @@ export class Board implements Engine, Surroundings {
 
   #watchSize(): void {
     const { viewport, window, host, stop } = this.#parts;
-    const { signal } = stop;
     const observer = new ResizeObserver(() => {
       this.#fitToHost();
     });
     observer.observe(host);
-    signal.addEventListener('abort', () => {
+    stop.signal.addEventListener('abort', () => {
       observer.disconnect();
     });
 
@@ -462,7 +454,7 @@ export class Board implements Engine, Surroundings {
           this.#fitToHost();
           this.#texts.setTextTools();
         },
-        { once: true, signal },
+        { once: true, signal: stop.signal },
       );
     };
     watchPixelRatio();

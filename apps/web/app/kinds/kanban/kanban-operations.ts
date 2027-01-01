@@ -14,7 +14,7 @@ import {
   type Operation,
 } from '@zukumi/model';
 import { highestOrder } from '../../connection/adoption';
-import { rankBehind, rankMoved, type Entry } from '../ranks';
+import { compareEntries, rankBehind, rankMoved, type Entry } from '../ranks';
 
 type Kanban = ObjectOf<'kanban'>;
 type Card = ObjectOf<'card'>;
@@ -80,7 +80,7 @@ export function cardsIn(kanban: Kanban, column: Id, view: DocumentView): Entry[]
       cards.push({ id, value: { rank: slot?.rank ?? order } });
     }
   }
-  return cards.toSorted((a, b) => compareRanked(a, b));
+  return cards.toSorted(compareEntries);
 }
 
 /** The kanban board that holds a card, and the column it stands in. */
@@ -130,19 +130,4 @@ export function shiftCard(card: Card, by: -1 | 1, view: DocumentView): Operation
 
 function change({ id: object }: Kanban, props: Record<string, unknown>): Operation {
   return { op: 'set', object, props };
-}
-
-function compareRanked(a: Ranked, b: Ranked): number {
-  const byRank = compare(a.value.rank, b.value.rank);
-  return byRank === 0 ? compare(a.id, b.id) : byRank;
-}
-
-interface Ranked {
-  id: string;
-  value: { rank: string };
-}
-
-function compare(a: string, b: string): number {
-  if (a === b) return 0;
-  return a < b ? -1 : 1;
 }

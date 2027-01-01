@@ -41,6 +41,19 @@ it('NOT-11 AK1: with several colours should make a column for each in the order 
   ]);
 });
 
+it('NOT-11 AK1: with mixed colours should give each a column after those of the palette', () => {
+  const notes = [
+    note(first, { color: '#1a2b3c' }),
+    note(second, { color: 'mint' }),
+    note(third, { color: '#1a2b3c' }),
+  ];
+
+  expect(arrangeInColumns(notes, 'color', facts)).toEqual([
+    { title: { type: 'color', color: 'mint' }, notes: [second] },
+    { title: { type: 'color', color: '#1a2b3c' }, notes: [first, third] },
+  ]);
+});
+
 it('NOT-08 AK1: with the same label in other capitals should put the notes into one column', () => {
   const notes = [labelled(first, 'Küche'), labelled(second, 'kuche'), note(third)];
 

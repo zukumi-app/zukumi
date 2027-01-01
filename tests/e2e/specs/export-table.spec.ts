@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { openBoardPage, writeNotes } from '../board-page.ts';
-import { createBoard, test } from '../real-server.ts';
+import { hold } from '../first-sentence.ts';
+import { createBoard, idOf, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 import { dialogOf, openExport, download } from '../support/export.ts';
 
@@ -93,6 +94,33 @@ if (needsServer) {
       '"","",""',
       '',
     ]);
+  });
+
+  test('ZUG-10 AK3: with the access taken away before the file is there should save nothing and say so', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
+    const board = await createBoard(mira, baseURL, 'Ending', aylin);
+    const page = await openBoardPage(aylin, board);
+    await writeNotes(page, 'Holz');
+    const files: string[] = [];
+    page.on('download', (file) => files.push(file.suggestedFilename()));
+    const letWorkerCome = await hold(page, /\/drawing\.worker[^/]*\.js/);
+    await openExport(page);
+    await dialogOf(page).getByRole('radio', { name: 'Drawing (SVG)' }).click();
+    const asked = page.waitForRequest(/\/drawing\.worker[^/]*\.js/);
+    await dialogOf(page).getByRole('button', { name: 'Download' }).click();
+    await asked;
+
+    await mira.request.delete(`/api/boards/${board}/access/${await idOf(aylin)}`, {
+      headers: { origin: baseURL ?? '' },
+    });
+    await expect(page.getByText('You no longer have access to this board.')).toBeVisible();
+    letWorkerCome();
+
+    await expect(page.getByText('Exporting is not allowed here.')).toBeVisible();
+    expect(files).toEqual([]);
   });
 
   test('WRK-12 AK1: with a workshop to finish should show the result, keep it and end the workshop', async ({

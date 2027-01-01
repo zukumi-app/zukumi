@@ -67,6 +67,27 @@ if (needsServer) {
     await phone.close();
   });
 
+  test('ZUG-12 AK3: with the right to share taken away should close the dialog with its people and links', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, emil] = await Promise.all([signIn('mira'), signIn('emil')]);
+    const board = await createBoard(mira, baseURL, 'Shared');
+    const person = await idOf(emil);
+    await giveRight(mira, { baseURL, board, person, right: 'full' });
+    const page = await openBoardPage(emil, board);
+    await page.getByRole('banner').getByRole('button', { name: 'Share' }).click();
+    const dialog = page.getByRole('dialog', { name: /Share/ });
+    await expect(dialog.getByRole('heading', { name: 'Link', exact: true })).toBeVisible();
+
+    await giveRight(mira, { baseURL, board, person, right: 'edit' });
+
+    await expect(dialog).toHaveCount(0);
+    await giveRight(mira, { baseURL, board, person, right: 'full' });
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Share' })).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+  });
+
   test('SPR-02 AK4, SPR-03 AK1: with two languages on one board should leave each person theirs', async ({
     signIn,
     baseURL,
@@ -102,7 +123,7 @@ if (needsServer) {
     await writeNotes(page, 'Straßenbahnhaltestelle');
 
     const settings = await openBoardSettings(page);
-    await expect(settings.getByText('Lines may then break differently')).toBeVisible();
+    await expect(settings.getByText('Lines may break differently')).toBeVisible();
 
     await selectOption(page, 'Language of the board', 'Deutsch');
 
@@ -117,14 +138,18 @@ if (needsServer) {
     signIn,
     baseURL,
   }) => {
-    const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Direction'));
-
-    await page.evaluate(() => {
-      document.documentElement.dir = 'rtl';
+    const mira = await signIn('mira', 'ar');
+    const board = await createBoard(mira, baseURL, 'Direction');
+    const page = await mira.newPage();
+    await page.goto(`/boards/${board}`);
+    const header = page.getByRole('banner');
+    await expect(header.getByRole('heading', { name: 'Direction' })).toBeVisible({
+      timeout: 15_000,
     });
+    await expect(page.getByRole('toolbar').first()).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
 
-    const home = await page.getByRole('link', { name: 'To the overview' }).boundingBox();
+    const home = await header.locator('a[href="/"]').boundingBox();
     expect(home?.x).toBeGreaterThan((page.viewportSize()?.width ?? 0) / 2);
     expect(await overflow(page)).toBe(0);
   });

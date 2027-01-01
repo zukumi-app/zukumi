@@ -80,31 +80,46 @@ it('OBJ-04 AK2: with the end of a connector dragged should lead only this end el
   ]);
 });
 
-it('OBJ-04 AK10: with the middle of a connector dragged should bend it there', () => {
-  const board = createBoard({ context: { gripAt: () => ({ object: 'c', grip: 'middle' }) } });
+it('OBJ-04 AK10: with a gap of a connector dragged should lead it there', () => {
+  const board = createBoard({ context: { gripAt: () => ({ object: 'c', grip: 'gap-0' }) } });
   const pointer = new TestPointer(board, select);
 
   pointer.down({ x: 300, y: 200 }).move({ x: 300, y: 260 }).up({ x: 300, y: 270 });
 
   expect(pointer.effects.slice(-2)).toEqual([
-    { type: 'bend', object: 'c', from: { x: 300, y: 200 }, to: { x: 300, y: 270 } },
+    {
+      ...{ type: 'lead_line', object: 'c', grip: 'gap-0' },
+      ...{ from: { x: 300, y: 200 }, to: { x: 300, y: 270 } },
+    },
     { type: 'finish_reshape' },
   ]);
 });
 
-it('OBJ-04 AK10: with a double click on the middle should let the connector run by itself', () => {
-  const board = createBoard({ context: { gripAt: () => ({ object: 'c', grip: 'middle' }) } });
+it('OBJ-04 AK10: with a click on a point should choose it and with a second one remove it', () => {
+  const board = createBoard({ context: { gripAt: () => ({ object: 'c', grip: 'point-1' }) } });
   const pointer = new TestPointer(board, select);
 
   pointer.click({ x: 300, y: 200 }).click({ x: 300, y: 200 }, { clicks: 2 });
 
-  expect(pointer.effects).toEqual([{ type: 'unbend', object: 'c' }]);
+  expect(pointer.effects).toEqual([
+    { type: 'choose_point', object: 'c', point: 1 },
+    { type: 'remove_point', object: 'c', point: 1 },
+  ]);
+});
+
+it('OBJ-04 AK10: with a double click where a point could be added should open the text', () => {
+  const board = createBoard({ context: { gripAt: () => ({ object: 'c', grip: 'gap-0' }) } });
+  const pointer = new TestPointer(board, select);
+
+  pointer.click({ x: 300, y: 200 }).click({ x: 300, y: 200 }, { clicks: 2 });
+
+  expect(pointer.effects).toEqual([{ type: 'write', object: 'c', at: { x: 300, y: 200 } }]);
 });
 
 it('OBJ-04 AK12: with a click on the middle should choose the connector below on the same line', () => {
   const board = createBoard({
     context: {
-      gripAt: () => ({ object: 'c', grip: 'middle' }),
+      gripAt: () => ({ object: 'c', grip: 'gap-0' }),
       onSameLine: () => ['c', 'below'],
     },
   });

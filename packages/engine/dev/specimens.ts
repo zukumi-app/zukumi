@@ -5,12 +5,14 @@ import {
   connectorRoutes,
   emptyTextField,
   encodeStroke,
+  frameEdges,
   keysOf,
   kinds,
   orderRun,
   paperColors,
   rowsOf,
   shapeVariants,
+  strokeStyles,
   tableOf,
   type BoardObject,
   type Id,
@@ -39,12 +41,11 @@ export const specimenNames: ReadonlyMap<Id, string> = new Map([
   [AWAY, 'Person B'],
 ]);
 export const specimenFigures: ReadonlyMap<Id, Figure> = new Map([
-  [HERE, { label: 'Person A', remark: '', color: 'plum', isHere: true }],
-  [AWAY, { label: 'Person B', remark: 'not here', color: 'ochre', isHere: false }],
+  [HERE, { label: 'Person A', initials: 'PA', picture: null, color: 'plum', isHere: true }],
+  [AWAY, { label: 'Person B', initials: 'PB', picture: null, color: 'ochre', isHere: false }],
 ]);
 
 const long = 'Reparaturcafé mit dem Fahrradladen planen und alle Nachbarn einladen. '.repeat(8);
-const styles = ['solid', 'dashed', 'dotted'] as const;
 const pick = <T>(items: readonly T[], index: number): T => {
   const item = items[index % items.length];
   if (item === undefined) throw new Error('Nothing to pick from.');
@@ -102,7 +103,7 @@ const specimens: Readonly<Record<ObjectKind, Specimen>> = {
     draw(add, at) {
       shapeVariants.forEach((variant, index) => {
         const place = at((index % 8) * 152, Math.floor(index / 8) * 160);
-        const look = { fill: pick(paperColors, index), strokeStyle: pick(styles, index) };
+        const look = { fill: pick(paperColors, index), strokeStyle: pick(strokeStyles, index) };
         const props = {
           ...place,
           variant,
@@ -130,25 +131,41 @@ const specimens: Readonly<Record<ObjectKind, Specimen>> = {
     },
   },
   connector: {
-    height: 130,
+    height: 330,
     draw(add, at) {
       connectorRoutes.forEach((route, index) => {
         const free = (x: number, y: number) => ({ object: null, anchor: null, ...at(x, y) });
         const [start, end] = [free(index * 380, 10), free(index * 380 + 300, 100)];
         const look = {
-          strokeStyle: pick(styles, index),
+          strokeStyle: pick(strokeStyles, index),
           startTip: 'dot',
           strokeWidth: 2 + index,
         };
         add('connector', { route, start, end, ...look }, 'Weg');
       });
+      strokeStyles.forEach((strokeStyle, index) => {
+        connectorRoutes.forEach((route, down) => {
+          const free = (x: number, y: number) => ({ object: null, anchor: null, ...at(x, y) });
+          const start = free(index * 200, 140 + down * 60);
+          const end = free(index * 200 + 160, 180 + down * 60);
+          add('connector', { route, start, end, strokeStyle, strokeWidth: 2 ** down });
+        });
+      });
     },
   },
   frame: {
-    height: 190,
+    height: 370,
     draw(add, at) {
       add('frame', { ...at(0, 30), width: 380, height: 140, fill: 'none' }, 'Ideen');
       add('frame', { ...at(420, 30), width: 380, height: 140, fill: 'mint' }, long);
+      frameEdges.forEach((edge, index) => {
+        const edges = { edgeTop: edge, edgeRight: edge, edgeBottom: edge, edgeLeft: edge };
+        const look = { fill: index % 2 === 0 ? 'mint' : 'none', corners: 'round' };
+        const place = { ...at(index * 135, 210), width: 120, height: 60 };
+        add('frame', { ...place, ...look, ...edges });
+        const half = { edgeTop: edge, edgeRight: edge, corners: 'square' };
+        add('frame', { ...place, ...at(index * 135, 290), ...half });
+      });
     },
   },
   stroke: {

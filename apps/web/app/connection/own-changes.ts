@@ -5,6 +5,7 @@ import {
   type SentOperation,
   type Outcome,
   type OwnText,
+  type PendingStep,
 } from '@zukumi/model';
 import type { HiddenWriting } from '../rounds/hidden-writing';
 import type { LiveConnection } from './live-connection';
@@ -26,6 +27,17 @@ export interface OwnChangesPorts extends Pick<SessionPorts, 'clock' | 'newId'> {
   readonly events: SessionEvents;
   /** Null before anything can arrive. */
   hidden: () => HiddenWriting | null;
+}
+
+interface SubmitOptions {
+  /** Without these objects, nothing of the change applies. */
+  readonly onlyIf?: readonly Id[] | undefined;
+  /** To store in the same step as the change. */
+  readonly replaced?: QueueChange | undefined;
+  /** What undo or redo takes along, as far as that has no result yet. */
+  readonly step?: PendingStep | undefined;
+  /** The round that keeps the name, unless it is the one of now. */
+  readonly unnamedBy?: Id | undefined;
 }
 
 /** Brings the changes of the person onto the board and to the server, and takes the answers. */
@@ -69,12 +81,12 @@ export class OwnChanges {
     for (const timer of this.#reveals) clearTimeout(timer);
   }
 
+  /** Returns the transactions that carry the change. */
   submit(
     operations: readonly SentOperation[],
     texts: readonly OwnText[],
-    onlyIf: readonly Id[] = [],
-    replaced?: QueueChange,
-  ): void {
+    { onlyIf = [], replaced, step, unnamedBy = this.#unnamedBy ?? undefined }: SubmitOptions = {},
+  ): Id[] {
     const { open, hidden } = this.#withoutHidden(operations, texts);
     const needed = onlyIf.filter((id) => !this.#isHidden(id));
     const parts = transactionParts(open, needed.length > 0).map((part) => {
@@ -84,10 +96,11 @@ export class OwnChanges {
         {
           ...{ id: this.#ports.newId(), operations: part },
           ...(own.length > 0 && { onlyIf: own }),
-          ...(this.#unnamedBy !== null && { unnamedBy: this.#unnamedBy }),
+          ...(unnamedBy !== undefined && { unnamedBy }),
         },
         textsIn(part, texts),
         this.#ports.connection.state.type === 'live',
+        step,
       );
     });
     if (parts.length > 0) {
@@ -97,6 +110,7 @@ export class OwnChanges {
     if (hidden.length > 0 && replaced !== undefined) this.#ports.keeping.storeOnceSafe(replaced);
     if (parts.length > 0) this.take(joinOutcomes(parts.map(({ outcome }) => outcome)));
     this.send();
+    return parts.map(({ queued }) => queued.transaction.id);
   }
 
   send(): void {

@@ -28,3 +28,9 @@ it.each([
     expect(slideAfter(slides, 'gone', step, 1)?.id).toBe(expected);
   },
 );
+
+it('WRK-11 AK1: with several slides deleted should still lead back to the last one left', () => {
+  const [first] = slides;
+
+  expect(slideAfter(slides.slice(0, 1), 'gone', -1, 2)).toBe(first);
+});

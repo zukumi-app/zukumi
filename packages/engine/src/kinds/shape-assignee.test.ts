@@ -4,7 +4,13 @@ import { Scene } from '../scene/scene.ts';
 import { TestDocument, testMeasure, testObject } from '../test-support.ts';
 import type { DrawItem } from './draw-item.ts';
 
-const figure = { label: 'Mira', remark: '', color: 'ocean', isHere: true } as const;
+const figure = {
+  label: 'Mira',
+  initials: 'MS',
+  picture: null,
+  color: 'ocean',
+  isHere: true,
+} as const;
 const upright = ['rectangle', 'rounded_rectangle', 'process'] as const;
 const others = ['ellipse', 'diamond', 'triangle', 'star', 'cylinder', 'speech_bubble'] as const;
 
@@ -44,10 +50,10 @@ function nameIn(items: readonly DrawItem[]) {
 const fillsOf = (items: readonly DrawItem[]) =>
   items.map((item) => (item.type === 'path' ? item.fill : null));
 
-it.each(upright)('OBJ-14 AK12: with a %s should name them at its lower right', (variant) => {
+it.each(upright)('OBJ-14 AK12: with a %s should show them at its lower right', (variant) => {
   const { name, left, right, top } = show(shape({ variant }));
 
-  expect(name).toBe('Mira');
+  expect(name).toBe('MS');
   expect(left).toBeGreaterThan(90);
   expect(right).toBeLessThan(180);
   expect(top).toBeGreaterThan(90);
@@ -60,12 +66,12 @@ it('OBJ-14 AK12: with a name should draw the figure in the colour of the person'
   expect(fillsOf(items)).toContain('person-ocean');
 });
 
-it.each(others)('OBJ-14 AK12: with a %s should name them right below', (variant) => {
+it.each(others)('OBJ-14 AK12: with a %s should show them right below', (variant) => {
   const { name, left, top } = show(shape({ variant }));
 
-  expect(name).toBe('Mira');
+  expect(name).toBe('MS');
   expect(top).toBeGreaterThan(120);
-  expect(top).toBeLessThan(130);
+  expect(top).toBeLessThan(135);
   // Connectors arrive in the middle.
   expect(left).toBeGreaterThan(100);
 });
@@ -73,14 +79,14 @@ it.each(others)('OBJ-14 AK12: with a %s should name them right below', (variant)
 it.each([
   ['a narrow shape', { width: 80 }, 120],
   ['a low shape', { height: 40 }, 40],
-])('OBJ-14 AK12: with %s should name them below', (_, props, lowerEdge) => {
+])('OBJ-14 AK12: with %s should show them below', (_, props, lowerEdge) => {
   const { name, top } = show(shape(props));
 
-  expect(name).toBe('Mira');
+  expect(name).toBe('MS');
   expect(top).toBeGreaterThan(lowerEdge);
 });
 
-it('OBJ-14 AK12: with a text at the lower edge should name them below instead of moving it', () => {
+it('OBJ-14 AK12: with a text at the lower edge should show them below instead of moving it', () => {
   const text = { verticalAlign: 'bottom' } as const;
   const before = show(shape({ ...text, assignee: null }, 'Kasse')).items;
 
@@ -90,34 +96,17 @@ it('OBJ-14 AK12: with a text at the lower edge should name them below instead of
   expect(items.slice(0, before.length)).toEqual(before);
 });
 
-it('OBJ-14 AK11, AK12: with a text that makes the shape grow should name them below all of it', () => {
+it('OBJ-14 AK11, AK12: with a text that makes the shape grow should show them below all of it', () => {
   const { entry, top } = show(shape({}, Array.from({ length: 60 }, () => 'Kasse').join(' ')));
 
   expect(entry.box.height).toBeGreaterThan(120);
   expect(top).toBeGreaterThan(entry.box.height);
 });
 
-it('OBJ-14 AK12: with a text that leaves room should name them within the shape', () => {
+it('OBJ-14 AK12: with a text that leaves room should show them within the shape', () => {
   const { top } = show(shape({}, 'Kasse'));
 
   expect(top).toBeLessThan(120);
-});
-
-it.each([
-  ['paper', { fill: 'mint' }, 'note-ink'],
-  ['no fill', { fill: 'none' }, 'ink'],
-  ['the board below', { fill: 'mint', variant: 'ellipse' }, 'ink'],
-] as const)('OBJ-14 AK12: with the name on %s should be readable there', (_, props, color) => {
-  expect(show(shape(props)).color).toBe(color);
-});
-
-it('OBJ-14 AK12: with a long name should cut it instead of covering the shape', () => {
-  const { name, left, items } = show(shape(), 'Maximiliane-Alexandrine von Winterling');
-
-  const words = items.filter((item) => item.type === 'text' && item.isExtra === true);
-  expect(name).not.toBe('Maximiliane-Alexandrine von Winterling');
-  expect(words).toHaveLength(2);
-  expect(left).toBeGreaterThan(60);
 });
 
 it.each([

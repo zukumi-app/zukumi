@@ -5,7 +5,7 @@ import { save, type ChangingText, type Draft, type Refusal } from './draft.ts';
 import { textOf, withChangedSeq, withText } from './object-changes.ts';
 import type { BoardObject } from './objects.ts';
 import type { TextField } from './rich-text.ts';
-import { lastChangeOf, textProperty, writeKey } from './writes.ts';
+import { lastChangeOf, lastTextChange, noteTextBefore, textProperty, writeKey } from './writes.ts';
 
 export function changeText(
   draft: Draft,
@@ -55,6 +55,12 @@ function changingText(
     content: current.content,
     previous: lastChangeOf(object),
   };
+  noteTextBefore(
+    { get: draft.own.get, set: draft.added.set.bind(draft.added) },
+    object.id,
+    textProperty(field),
+    lastTextChange(object, field),
+  );
   save(draft, operation);
   const changing = { text: draft.merger.open(current), operation };
   draft.texts.set(key, changing);

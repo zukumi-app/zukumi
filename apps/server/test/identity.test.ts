@@ -130,6 +130,23 @@ it('ZUG-03 AK2: with a change from the tab of the person before should leave the
   expect((await client.request('GET', '/api/me')).body).toEqual(before.body);
 });
 
+it.each(['/api/me/data', '/api/me/notifications', '/api/boards'])(
+  'ZUG-03 AK2: with the tab of the person before reading %s should tell it nothing of the next one',
+  async (path) => {
+    const client = await server.signIn('mira');
+    const { person } = await client.get('/api/me', meSchema);
+    await client.request('POST', '/auth/demo', { body: { person: 'jonas' } });
+    const headers = { 'x-zukumi-person': person.id };
+
+    const { status, body } = await client.request('GET', path, { headers });
+    const present = await client.request('GET', '/api/me', { headers });
+
+    expect(status).toBe(401);
+    expect(codeOf(body)).toBe('signed_out');
+    expect(meSchema.parse(present.body).person.id).not.toBe(person.id);
+  },
+);
+
 it('ZUG-03 AK2: with signing out in the tab of the person before should keep the session', async () => {
   const client = await server.signIn('mira');
   const { person } = meSchema.parse((await client.request('GET', '/api/me')).body);

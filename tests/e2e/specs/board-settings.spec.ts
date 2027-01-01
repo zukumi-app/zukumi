@@ -7,7 +7,7 @@ import { needsServer } from '../stack.ts';
 const assigning = (page: Page) => page.getByRole('switch', { name: 'Assigning' });
 
 if (needsServer) {
-  test('BRD-09 AK2: with assigning switched on should show it at once to somebody who is looking, and after a reload', async ({
+  test('BRD-09 AK2: with assigning switched off should show it at once to somebody who is looking, and after a reload', async ({
     signIn,
     baseURL,
   }) => {
@@ -16,16 +16,16 @@ if (needsServer) {
     const [page, other] = [await openBoardPage(mira, board), await openBoardPage(jonas, board)];
     await openBoardSettings(page);
     const read = await openBoardSettings(other);
-    await expect(assigning(page)).not.toBeChecked();
-    await expect(read.getByRole('definition').first()).toHaveText('Off');
+    await expect(assigning(page)).toBeChecked();
+    await expect(read.getByRole('definition').first()).toHaveText('On');
 
     await assigning(page).click();
 
-    await expect(assigning(page)).toBeChecked();
-    await expect(read.getByRole('definition').first()).toHaveText('On');
+    await expect(assigning(page)).not.toBeChecked();
+    await expect(read.getByRole('definition').first()).toHaveText('Off');
     await page.reload();
     await openBoardSettings(page);
-    await expect(assigning(page)).toBeChecked();
+    await expect(assigning(page)).not.toBeChecked();
   });
 
   test('BRD-09 AK1: with the right to edit should tell all settings, but offer to change none', async ({
@@ -46,7 +46,7 @@ if (needsServer) {
       'Start view',
     ]);
     await expect(settings.getByRole('definition')).toHaveText([
-      'Off',
+      'On',
       'Off',
       'When pointing at a note',
       'English',
@@ -105,6 +105,7 @@ if (needsServer) {
       const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Off'));
       await page.emulateMedia({ colorScheme: scheme });
       await openBoardSettings(page);
+      await assigning(page).click();
       await expect(assigning(page)).not.toBeChecked();
 
       const contrasts = await assigning(page).evaluate((button) => {

@@ -8,12 +8,11 @@ import { useWorkshopProblemText } from '~/workshop/use-attempt';
 import { ClearSelection, type ClearingCounts } from './clear-selection';
 
 /** Names the number of objects before their contents go. */
-const { board, chosen, session, reactions, heightOf } = defineProps<{
+const { board, chosen, session, reactions } = defineProps<{
   board: Id;
   chosen: readonly Id[];
   session: () => BoardSession | null;
   reactions: ReadonlyMap<Id, NoteReactions>;
-  heightOf: (object: Id) => number | undefined;
 }>();
 const emit = defineEmits<{
   /** Says what has happened. It can be taken back. */
@@ -32,7 +31,6 @@ const selection = new ClearSelection(chosen, {
   board,
   session,
   hasReactions: (note) => reactions.has(note),
-  heightOf: (object) => heightOf(object),
   failed: (error) => {
     showNotice({ text: text('clearing.reactionsLeft', { reason: problemText(error) }) });
   },

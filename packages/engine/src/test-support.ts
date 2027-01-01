@@ -4,6 +4,7 @@ import {
   type AnyObjectOf,
   type BoardObject,
   type DocumentView,
+  type FreeColor,
   type Id,
   type ObjectKind,
   type PropsByKind,
@@ -156,4 +157,9 @@ export class TestDocument implements DocumentView {
   remove(id: Id): void {
     this.#objects.delete(id);
   }
+}
+
+/** A colour beside those of the design, from its six digits. */
+export function mixed(digits: string): FreeColor {
+  return `#${digits}`;
 }

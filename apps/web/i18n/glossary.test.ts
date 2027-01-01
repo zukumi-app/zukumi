@@ -58,7 +58,7 @@ it.each([
   [enBoard.kind.person_figure, deBoard.kind.person_figure],
   [enBoard.saving.keptTitle, deBoard.saving.keptTitle],
   [enBoard.zoom.map, deBoard.zoom.map],
-  [enBoardParts.commands.room, deBoardParts.commands.room],
+  [enBoard.commands.room, deBoard.commands.room],
   [enBoardParts.tools.template, deBoardParts.tools.template],
   [enWorkshop.agenda.title, deWorkshop.agenda.title],
   [enWorkshop.vote.title, deWorkshop.vote.title],

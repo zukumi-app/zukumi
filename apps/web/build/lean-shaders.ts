@@ -9,7 +9,7 @@ interface LeanShaders {
   readonly name: string;
   readonly enforce: 'pre';
   readonly applyToEnvironment: (environment: { readonly name: string }) => boolean;
-  readonly transform: (source: string, id: string) => string | null;
+  readonly transform: (source: string, id: string) => { code: string; map: null } | null;
 }
 
 /** Shaders are texts to the bundler, so it would deliver their comments to everybody. */
@@ -18,6 +18,8 @@ export function leanShaders(): LeanShaders {
     name: 'lean-shaders',
     enforce: 'pre',
     applyToEnvironment: ({ name }) => name === 'client',
-    transform: (source, id) => (shaders.test(id) ? withoutComments(source) : null),
+    // Lines keep their number, so the map from before still leads to the right one.
+    transform: (source, id) =>
+      shaders.test(id) ? { code: withoutComments(source), map: null } : null,
   };
 }

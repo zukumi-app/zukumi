@@ -18,11 +18,15 @@ export {
 export {
   attemptsUpTo,
   fixedSize,
+  largestSizeIn,
   layoutText,
+  linesHeight,
+  linesWithin,
   NOTE_ATTEMPTS,
   onPixelGrid,
   type PictureSlot,
   type PlacedPart,
+  sizeForCharacters,
   singlePart,
   type TextBox,
   type TextLayout,
@@ -34,9 +38,11 @@ export type { ListMarker } from './lists.ts';
 export {
   containsItalic,
   hasItalic,
+  sizeOfRun,
+  type LaterFace,
   plainParagraph,
   type StyledParagraph,
   styledParagraphs,
   type StyledRun,
 } from './styled.ts';
-export type { ParagraphRange } from './range-rects.ts';
+export type { ParagraphRange, WrittenPlace } from './range-rects.ts';

@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import { Valkey } from 'iovalkey';
-import type { Heard } from './traces.ts';
+import { withoutOwnTime, type Heard } from './traces.ts';
 
 const attempts = 5;
 
@@ -19,13 +19,13 @@ export class BusMonitor {
     const listening = new BusMonitor(() => {
       monitor.disconnect();
     });
-    monitor.on('monitor', (_time: string, command: string[]) => {
+    monitor.on('monitor', (time: string, command: string[]) => {
       // Other tests may use the same bus.
       if (!command.some((part) => part.includes(board))) return;
       listening.heard.push({
         at: Date.now(),
         channel: `bus ${kindOf(command)}`,
-        text: command.join(' '),
+        text: withoutOwnTime(command.join(' '), Number(time)),
       });
     });
     return listening;

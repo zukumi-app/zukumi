@@ -8,7 +8,7 @@ import { CoreModule, type CoreOptions } from './core.module.ts';
 import { DocumentModule } from './document/document.module.ts';
 import { EventsModule } from './events/events.module.ts';
 import { ObjectInfoModule } from './object-info/object-info.module.ts';
-import { HealthController } from './health/health.controller.ts';
+import { HealthController, healthNeeds } from './health/health.controller.ts';
 import { ProblemFilter } from './http/problem.filter.ts';
 import { HistoryModule } from './history/history.module.ts';
 import { IdentityModule } from './identity/identity.module.ts';
@@ -71,7 +71,7 @@ export class AppModule {
         ProblemsModule,
       ],
       controllers: [HealthController],
-      providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],
+      providers: [healthNeeds, { provide: APP_FILTER, useClass: ProblemFilter }],
     };
   }
 }

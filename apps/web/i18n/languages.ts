@@ -36,12 +36,5 @@ export function formatsFor(code: string): string {
   return regions[code] ?? code;
 }
 
-const rightToLeft: ReadonlySet<string> = new Set(['ar', 'fa', 'he', 'ur']);
-
-/** Side from which the pages of a language run. */
-export function directionFor(code: string): 'ltr' | 'rtl' {
-  return rightToLeft.has(code.replace(/-.*/, '')) ? 'rtl' : 'ltr';
-}
-
 /** Everything the app offers follows from the list of codes and the tables next to it. */
 export const languages: readonly OfferedLanguage[] = codes.map((code) => describeLanguage(code));

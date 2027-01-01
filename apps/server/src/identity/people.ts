@@ -53,19 +53,20 @@ export async function knownPeople(
   now: Date,
 ): Promise<Map<Id, KnownPerson>> {
   if (ids.length === 0) return new Map();
+  const wanted = anyOf(ids);
   const accounts = await database
     .selectFrom('account')
     .select([
       ...(['id', 'display_name as name', 'color', 'role'] as const),
       shownPicture('account.id').as('picture'),
     ])
-    .where('id', 'in', ids)
+    .where('id', '=', wanted)
     .execute();
   const guests = await database
     .selectFrom('guest')
     .innerJoin('share_link as link', 'link.id', 'guest.link_id')
     .select(['guest.id', 'guest.name', 'guest.color', 'link.expires_at as linkEndsAt'])
-    .where('guest.id', 'in', ids)
+    .where('guest.id', '=', wanted)
     .execute();
   const known = new Map<Id, KnownPerson>([
     ...accounts.map(
@@ -96,8 +97,13 @@ async function formerPeople(
   return database
     .selectFrom('former_person')
     .select(['id', 'kind'])
-    .where('id', 'in', ids)
+    .where('id', '=', anyOf(ids))
     .execute();
+}
+
+/** As one value, because there is a limit to their number. */
+export function anyOf(ids: readonly Id[]): RawBuilder<Id> {
+  return sql<Id>`any(${ids}::uuid[])`;
 }
 
 export function formerMemberRef(id: Id): PersonRef {

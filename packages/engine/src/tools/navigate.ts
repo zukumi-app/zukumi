@@ -1,5 +1,12 @@
 import type { Point } from '@zukumi/model';
-import { type Begin, continueWith, finish, type Gesture, type PointerInput } from './tool.ts';
+import {
+  type Begin,
+  continueWith,
+  finish,
+  type Gesture,
+  hasMoved,
+  type PointerInput,
+} from './tool.ts';
 
 /** The board follows the pointer, and stands still as soon as the pointer lets go. */
 export function pan(last: PointerInput): Gesture {
@@ -11,6 +18,20 @@ export function pan(last: PointerInput): Gesture {
       if (input.type === 'up') return finish();
       const by = { x: input.at.x - last.at.x, y: input.at.y - last.at.y };
       return continueWith(pan(input), { type: 'pan', by });
+    },
+  };
+}
+
+/** A touch beside a pen may be the hand that holds it. It moves the view, but only by a swipe. */
+export function rest(press: PointerInput, isAlone: boolean): Gesture {
+  return {
+    name: 'pan',
+    rests: isAlone,
+    next(input, context) {
+      if (input.type === 'abort') return finish();
+      if (input.type === 'wait' || input.pointer !== press.pointer) return continueWith(this);
+      if (input.type === 'up') return finish();
+      return hasMoved(press, input) ? pan(press).next(input, context) : continueWith(this);
     },
   };
 }

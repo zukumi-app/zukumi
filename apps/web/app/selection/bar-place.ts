@@ -21,6 +21,12 @@ export interface BarPlace extends Point {
   readonly side: 'above' | 'below' | 'over';
 }
 
+/** A button of the bar with the side on which its panel opens. */
+export interface BarAnchor {
+  readonly button: HTMLElement;
+  readonly side: 'top' | 'bottom';
+}
+
 /** The canvas with what is in the way there. */
 export interface BarRoom {
   readonly canvas: Size;
@@ -28,7 +34,7 @@ export interface BarRoom {
   readonly clicked?: Point | null;
 }
 
-/** Whether anything of the selection is to be seen. Without it the bar would refer to nothing. */
+/** Whether any part of the one lies in the other. A shared edge is not enough. */
 export function isWithin({ x, y, width, height }: Rect, shown: Rect): boolean {
   return (
     x < shown.x + shown.width &&
@@ -42,6 +48,8 @@ export function isWithin({ x, y, width, height }: Rect, shown: Rect): boolean {
 export interface LineRoom {
   /** Its middle, as large as the label. */
   readonly middle: Rect;
+  /** All of the line with what is written on it. */
+  readonly outline: Rect;
   /** The objects it connects, or the places where it ends without one. */
   readonly ends: readonly Rect[];
   /** Runs from top to bottom rather than from side to side. */

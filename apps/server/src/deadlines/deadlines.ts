@@ -12,11 +12,17 @@ import { Inject } from '../inject.ts';
 /** Something that has to happen at a certain time, on exactly one instance. */
 export interface DueTask {
   readonly name: string;
+  /** The wait while nothing is due. Without it, short enough for people who watch a countdown. */
+  readonly everyMs?: number;
   /** Claims the next one that is due in the database, or returns `null`. */
   claim: (now: Date) => Promise<(() => Promise<void>) | null>;
+  /** Cuts short what is under way and may be done later. The server is ending and waits for it. */
+  stop?: () => void;
 }
 
 const intervalMs = 250;
+/** For what nobody waits for. Every instance asks the database, also when nobody is there. */
+export const unhurriedMs = 2000;
 
 /**
  * Asks the database for due tasks. Nothing is kept in memory, so another instance takes over if this
@@ -28,6 +34,7 @@ export class Deadlines implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly tasks: DueTask[] = [];
   private readonly beingClaimed = new Set<DueTask>();
   private readonly running = new Set<Promise<void>>();
+  private readonly askedAt = new Map<DueTask, number>();
   private timer: NodeJS.Timeout | undefined;
   private isEnding = false;
 
@@ -44,7 +51,8 @@ export class Deadlines implements OnApplicationBootstrap, OnModuleDestroy {
 
   onApplicationBootstrap(): void {
     this.timer = setInterval(() => {
-      for (const task of this.tasks) this.track(this.claimAll(task));
+      const now = this.clock.now().getTime();
+      for (const task of this.tasks) if (this.isTurnOf(task, now)) this.track(this.claimAll(task));
     }, intervalMs);
   }
 
@@ -52,12 +60,21 @@ export class Deadlines implements OnApplicationBootstrap, OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     clearInterval(this.timer);
     this.isEnding = true;
+    for (const task of this.tasks) task.stop?.();
     while (this.running.size > 0) await Promise.all(this.running);
+  }
+
+  /** By the clock of the server, which somebody may also have set back. */
+  private isTurnOf(task: DueTask, now: number): boolean {
+    if (this.beingClaimed.has(task)) return false;
+    const { everyMs = 0 } = task;
+    const isTurn = Math.abs(now - (this.askedAt.get(task) ?? 0)) >= everyMs;
+    if (isTurn) this.askedAt.set(task, now);
+    return isTurn;
   }
 
   /** Several can be due at the same moment. None of them waits for another one. */
   private async claimAll(task: DueTask): Promise<void> {
-    if (this.beingClaimed.has(task)) return;
     this.beingClaimed.add(task);
     try {
       let work = await task.claim(this.clock.now());
@@ -80,6 +97,9 @@ export class Deadlines implements OnApplicationBootstrap, OnModuleDestroy {
       await work();
     } catch (error) {
       this.logger.error('due task failed', { task: task.name, ...describeError(error) });
+    } finally {
+      // More may be waiting, so the next round asks at once.
+      this.askedAt.delete(task);
     }
   }
 

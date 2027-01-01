@@ -1,8 +1,8 @@
-import { centerOf } from '../geometry.ts';
 import type { PathCommand } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import { BESIDE_GAP, captionMoved, nearestShare } from './caption-moves.ts';
-import { captionBox, type CaptionLook, uncoveredParts } from './captions.ts';
+import { captionBox, type CaptionLook, MOST_BESIDE, uncoveredParts } from './captions.ts';
+import { centerOf } from '../geometry.ts';
 import { courseOf } from './way.ts';
 
 const line = (...points: readonly (readonly [number, number])[]): PathCommand[] =>
@@ -36,6 +36,19 @@ describe('place of a text', () => {
   );
 
   it.each([
+    ['level', look],
+    ['along', along],
+  ] as const)(
+    'OBJ-04 AK19: with a %s text saved further away should show it at the largest distance',
+    (...[, own]) => {
+      const farthest = captionBox(level, { at: 0.25, offset: -MOST_BESIDE }, own);
+
+      expect(captionBox(level, { at: 0.25, offset: -400 }, own)).toEqual(farthest);
+      expect(farthest.y + farthest.height).toBe(-MOST_BESIDE);
+    },
+  );
+
+  it.each([
     ['to the right', [400, 0], 0],
     ['to the left', [-400, 0], 0],
     ['down', [0, 400], -90],
@@ -62,13 +75,19 @@ describe('moving a text', () => {
   });
 
   it('OBJ-04 AK19: with a drag straight away from the line should keep its point', () => {
-    const next = captionMoved(level, look, { from: onLine, to: { x: 100, y: -60 }, snap: 14 });
+    const next = captionMoved(level, look, { from: onLine, to: { x: 100, y: -30 }, snap: 14 });
 
-    expect(next).toEqual({ at: 0.25, offset: -50 });
+    expect(next).toEqual({ at: 0.25, offset: -20 });
+  });
+
+  it('OBJ-04 AK19: with a drag far away should stay close to the line and go along with the pointer', () => {
+    const next = captionMoved(level, look, { from: onLine, to: { x: 300, y: 900 }, snap: 14 });
+
+    expect(next).toEqual({ at: 0.75, offset: MOST_BESIDE });
   });
 
   it('OBJ-04 AK19: with a text beside the line brought back close to it should lie on it again', () => {
-    const from = { at: 0.25, offset: -50 };
+    const from = { at: 0.25, offset: -20 };
 
     const next = captionMoved(level, look, { from, to: { x: 100, y: -9 }, snap: 14 });
 

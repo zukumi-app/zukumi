@@ -6,6 +6,7 @@ import {
   teamsSchema,
 } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { acceptLink, createLink } from './support/guests.ts';
 import { accountOf } from './support/server.ts';
 import {
   server,
@@ -148,6 +149,21 @@ it.each([
   },
 );
 
+it.each([
+  ['who may change the members', 'admin', ['lotte']],
+  ['who may not', 'member', []],
+] as const)(
+  'ZUG-07 AK3: with somebody %s should answer who can only be a guest',
+  async (_case, role, expected) => {
+    const team = await createTeam(aylin);
+    await putMember(aylin, team, 'emil', role);
+
+    const { guests } = await emil.get(`/api/teams/${team}/members`, teamMembersSchema);
+
+    expect(guests).toEqual(expected.map(accountOf));
+  },
+);
+
 it('ZUG-10 AK5: with the administration outside should not let it join without a trace', async () => {
   const team = await createTeam(aylin);
 
@@ -175,10 +191,44 @@ it('ZUG-07 AK4: with somebody leaving should show before what ends and then end 
   expect(before).toEqual({
     boards: [{ id: board, name: 'Plans', right: 'full' }],
     projects: [{ id: project, name: 'Spring', right: 'view' }],
+    staying: [],
   });
   expect(members.map(({ person }) => person.id)).toEqual([accountOf('aylin')]);
   expect(entries).toEqual([]);
   expect(await rightOf(emil, board)).toBe('404');
+});
+
+it('ZUG-07 AK4: with links used should say before which boards stay open, and be right about it', async () => {
+  const team = await createTeam(aylin);
+  await putMember(aylin, team, 'emil');
+  const [both, onlyLink, onlyEntry, banned] = [
+    await createBoard(aylin, team),
+    await createBoard(aylin, team),
+    await createBoard(aylin, team),
+    await createBoard(aylin, team),
+  ];
+  for (const board of [both, onlyLink, banned]) {
+    const { token } = await createLink(aylin, board, 'comment');
+    await acceptLink(emil, token);
+  }
+  await aylin.share(both, accountOf('emil'), 'edit');
+  await aylin.share(onlyEntry, accountOf('emil'), 'edit');
+  await aylin.share(banned, accountOf('emil'), 'none');
+  const before = await aylin.get(`${memberPath(team, 'emil')}/leaving`, teamLeavingSchema);
+
+  await ask(aylin, 'DELETE', memberPath(team, 'emil'));
+
+  const after = await Promise.all(
+    [both, onlyLink, onlyEntry, banned].map((board) => rightOf(emil, board)),
+  );
+  expect(before.boards.map(({ id, right }) => [id, right])).toEqual([[onlyEntry, 'edit']]);
+  expect(new Map(before.staying.map(({ id, right }) => [id, right]))).toEqual(
+    new Map([
+      [both, 'comment'],
+      [onlyLink, 'comment'],
+    ]),
+  );
+  expect(after).toEqual(['comment', 'comment', '404', '404']);
 });
 
 it('VWC-01 AK1: with somebody removed from a team should record in one entry what they had there, without bans', async () => {
@@ -242,6 +292,10 @@ it('ZUG-06 AK2: with a guest leaving a team should name the boards, but no proje
     await aylin.get(path, teamLeavingSchema),
   ];
 
-  expect(toGuest).toEqual({ boards: [{ id: board, name: 'Plans', right: 'view' }], projects: [] });
+  expect(toGuest).toEqual({
+    boards: [{ id: board, name: 'Plans', right: 'view' }],
+    projects: [],
+    staying: [],
+  });
   expect(toOwner.projects).toEqual([{ id: project, name: 'Spring', right: 'view' }]);
 });

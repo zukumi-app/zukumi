@@ -198,3 +198,19 @@ it('with nothing changed should save nothing', () => {
 
   expect(previews.finishReshape()).toEqual([]);
 });
+
+it('with a look tried out should show it, and the old one again afterwards', () => {
+  const { previews, scene } = setUp();
+  const document = new TestDocument(testObject('a', 'note'));
+  const colorNow = () => {
+    const object = scene.get('a')?.object;
+    return object?.kind === 'note' ? object.props.color : null;
+  };
+  const before = colorNow();
+
+  previews.tryOut([{ op: 'set', object: 'a', props: { color: 'mint' } }], document);
+  expect(colorNow()).toBe('mint');
+  previews.tryOut([{ op: 'set', object: 'gone', props: { color: 'mint' } }], document);
+
+  expect(colorNow()).toBe(before);
+});

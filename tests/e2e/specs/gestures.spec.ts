@@ -1,7 +1,10 @@
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { centerOf, objectOn, openBoardPage, settledCenterOf, writeNotes } from '../board-page.ts';
+import { ownPreferences } from '../preferences.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { insert } from '../support/contents.ts';
+import { tools } from '../support/layout.ts';
 
 interface Place {
   readonly x: number;
@@ -69,6 +72,8 @@ function eventsOf(page: Page, pointerType: 'touch' | 'pen'): Touch {
     );
 }
 
+const phone = { width: 390, height: 844 } as const;
+
 /** A tablet of the person, with a board that has one note. */
 async function openTablet(
   browser: Browser,
@@ -91,6 +96,36 @@ async function openTablet(
 }
 
 if (needsServer) {
+  test('NOT-03 AK4: with a finger on the right side of a note should pull it wide and connect nothing', async ({
+    signIn,
+    baseURL,
+    browser,
+  }) => {
+    const { tablet, page } = await openTablet(browser, await signIn('mira'), baseURL);
+    const note = objectOn(page, 'Note, Straw: One');
+    const middle = await settledCenterOf(note);
+    await page.touchscreen.tap(middle.x, middle.y);
+    await expect(page.getByRole('toolbar', { name: 'Selected objects' })).toBeVisible();
+    await settledCenterOf(note);
+    const before = await note.boundingBox();
+    if (before === null) throw new Error('The note is not visible');
+    const side = { x: before.x + before.width, y: before.y + before.height / 2 };
+    const touch = await fingersOn(tablet, page);
+
+    await touch('start', side);
+    for (const part of [0.1, 0.3, 0.5]) {
+      await touch('move', { x: side.x + before.width * part, y: side.y });
+    }
+    await touch('end', { x: side.x + before.width * 0.5, y: side.y });
+
+    await expect
+      .poll(async () => ((await note.boundingBox())?.width ?? 0) / before.width)
+      .toBeCloseTo(1.7, 1);
+    expect((await note.boundingBox())?.x).toBeCloseTo(before.x, 0);
+    await expect(page.locator('[data-object]')).toHaveCount(1);
+    await tablet.close();
+  });
+
   test('ZFL-01 AK3: with one finger moved should move the view, also from an object', async ({
     signIn,
     baseURL,
@@ -101,9 +136,12 @@ if (needsServer) {
     const { x, y } = await settledCenterOf(note);
     const touch = await fingersOn(tablet, page);
 
-    await touch('start', { x, y });
-    for (const way of [20, 60, 100, 140]) await touch('move', { x: x - way, y });
-    await touch('end', { x: x - 140, y });
+    // At once, because a finger that rests until the page has answered asks for the menu.
+    await Promise.all([
+      touch('start', { x, y }),
+      ...[20, 60, 100, 140].map((way) => touch('move', { x: x - way, y })),
+      touch('end', { x: x - 140, y }),
+    ]);
 
     await expect.poll(async () => x - (await centerOf(note)).x).toBeGreaterThan(100);
     await expect(page.getByRole('toolbar', { name: 'Selected objects' })).toHaveCount(0);
@@ -158,12 +196,16 @@ if (needsServer) {
     browserName,
   }) => {
     const { tablet, page } = await openTablet(browser, await signIn('mira'), baseURL, {
-      width: 390,
+      width: 320,
       height: 844,
     });
+    // The widths of the pen make the bar wider than such a phone.
+    await ownPreferences(page, { level: 'advanced' });
+    await page.reload();
+    await expect(objectOn(page, 'Note, Straw: One')).toBeVisible();
     await page.keyboard.press('p');
     const bar = page.getByRole('toolbar', { name: 'Options for the next pen' });
-    const color = bar.getByRole('group').nth(1).getByRole('button').nth(2);
+    const color = bar.getByRole('button', { name: 'Colour', exact: true });
     const { x, y } = await settledCenterOf(color);
     expect(await bar.evaluate((part) => part.scrollWidth - part.clientWidth)).toBeGreaterThan(40);
 
@@ -180,6 +222,68 @@ if (needsServer) {
     await touch('end', { x: x - 110, y });
 
     await expect.poll(() => bar.evaluate((part) => part.scrollLeft)).toBeGreaterThan(30);
+    await tablet.close();
+  });
+
+  test('ZFL-10 AK7: with a finger moved along the toolbar of a phone should scroll it from a tool too', async ({
+    signIn,
+    baseURL,
+    browser,
+    browserName,
+  }) => {
+    const { tablet, page } = await openTablet(browser, await signIn('mira'), baseURL, phone);
+    const bar = tools(page);
+    const tool = bar.getByRole('button', { name: 'Note', exact: true });
+    const { x, y } = await settledCenterOf(tool);
+    expect(await bar.evaluate((part) => part.scrollWidth - part.clientWidth)).toBeGreaterThan(40);
+
+    // Elsewhere no finger of a test scrolls, so the browser is asked whether it would.
+    if (browserName !== 'chromium') {
+      await expect(tool).toHaveCSS('touch-action', 'pan-x');
+      await tablet.close();
+      return;
+    }
+    const touch = await fingersOn(tablet, page);
+    await touch('start', { x, y });
+    for (const way of [10, 30, 60, 90]) await touch('move', { x: x - way, y });
+    await touch('end', { x: x - 90, y });
+
+    await expect.poll(() => bar.evaluate((part) => part.scrollLeft)).toBeGreaterThan(30);
+    await expect(page.locator('[data-object]')).toHaveCount(1);
+    await tablet.close();
+  });
+
+  test('ZFL-10 AK7: with a finger moved up and down the stickers should scroll them, and to the side take one out', async ({
+    signIn,
+    baseURL,
+    browser,
+    browserName,
+  }) => {
+    const { tablet, page } = await openTablet(browser, await signIn('mira'), baseURL, phone);
+    await insert(page, 'Sticker');
+    const stickers = page.getByRole('group', { name: 'Stickers' });
+    const sticker = stickers.getByRole('button').nth(14);
+    const { x, y } = await settledCenterOf(sticker);
+
+    if (browserName !== 'chromium') {
+      await expect(sticker).toHaveCSS('touch-action', 'pan-y');
+      await tablet.close();
+      return;
+    }
+    const touch = await fingersOn(tablet, page);
+    await touch('start', { x, y });
+    for (const way of [10, 30, 60, 90]) await touch('move', { x, y: y - way });
+    await touch('end', { x, y: y - 90 });
+
+    await expect.poll(() => stickers.evaluate((part) => part.scrollTop)).toBeGreaterThan(30);
+    await expect(page.locator('[data-object]')).toHaveCount(1);
+
+    await touch('start', { x, y });
+    for (const way of [10, 40, 80]) await touch('move', { x: x + way, y });
+    await touch('move', { x: 195, y: 200 });
+    await touch('end', { x: 195, y: 200 });
+
+    await expect(page.locator('[data-object]')).toHaveCount(2);
     await tablet.close();
   });
 

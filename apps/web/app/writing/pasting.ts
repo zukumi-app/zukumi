@@ -1,13 +1,60 @@
-import { linkSchema, type RichText } from '@zukumi/model';
+import { givenText, linkSchema, type GivenText, type RichText } from '@zukumi/model';
 import { DOMSerializer, Slice, type Node } from 'prosemirror-model';
 import type { EditorState, Transaction } from 'prosemirror-state';
 import { directionIn, docFrom, editorSchema, listOf, plainContent } from './editor-schema';
+import { ownLine } from './pasted-html';
 import { addressWritten, commanded, setList } from './text-commands';
 
 export interface Pasted {
   readonly plain: string;
   /** `null` if the other program only offers plain text. */
   readonly formatted: RichText | null;
+  /** From a text on a board. Its characters say nothing of lists and of where links lead. */
+  readonly isOwn?: boolean;
+}
+
+interface Link {
+  readonly start: number;
+  end: number;
+  readonly href: string;
+}
+
+/**
+ * Where signs have a meaning, only they count, and so does the distance of a line from the side.
+ * `null` if there is nothing to insert.
+ */
+export function pastedAsSigns(
+  state: EditorState,
+  { plain, formatted, isOwn = false }: Pasted,
+): Transaction | null {
+  const isIncomplete = plain === '' || isOwn;
+  const text =
+    isIncomplete && formatted !== null ? writtenOut(formatted) : plain.replaceAll('\t', '    ');
+  return text === '' ? null : inserted(state, state.tr, plainContent(text));
+}
+
+/** As somebody would type it. The address of a link would be lost with its look. */
+function writtenOut(formatted: RichText): string {
+  const given = givenText(formatted);
+  // From the end, so that the places before stay the same.
+  return linksIn(given).reduceRight((written, { start, end, href }) => {
+    const words = given.text.slice(start, end);
+    if (href.replace(/^mailto:/, '') === words) return written;
+    return `${written.slice(0, start)}[${words}](${href})${written.slice(end)}`;
+  }, given.text);
+}
+
+/** Each of them once, also with words that look different from each other. */
+function linksIn({ looks }: GivenText): Link[] {
+  const links: Link[] = [];
+  for (const { start, end, marks } of looks) {
+    const href = marks.find((mark) => mark.type === 'link')?.attrs.href;
+    if (href === undefined) continue;
+    const last = links.at(-1);
+    if (last?.end === start && last.href === href) last.end = end;
+    else links.push({ start, end, href });
+  }
+  return links;
 }
 
 /** `null` if there is nothing to insert. */
@@ -67,6 +114,7 @@ export const clipboardSerializer = new DOMSerializer(
       return [
         'p',
         {
+          [ownLine]: '',
           style: 'white-space: pre-wrap',
           ...(direction !== null && { dir: direction, 'data-direction': direction }),
           ...(list !== null && {

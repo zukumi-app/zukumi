@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Id } from '@zukumi/model';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { AuditLog } from '../src/audit/audit-log.ts';
@@ -124,4 +125,74 @@ it('VWC-01 AK3: with the keeper deleting everything should keep young audit even
   await sql`delete from audit_event`.execute(keeper);
 
   expect(await countRows(owner, 'audit_event')).toBe(before);
+});
+
+it.each([
+  ['a person has ordered', { ordered_by: accountOf('mira'), finished_at: null }],
+  ['is done', { ordered_by: null, finished_at: new Date() }],
+])(
+  'VWC-01 AK3: with an order that %s should not let the keeper take it back',
+  async (_case, more) => {
+    const id = randomUUID();
+    await owner
+      .insertInto('deletion_order')
+      .values({ id, kind: 'board', target: demoBoard, ordered_at: new Date(), ...more })
+      .execute();
+
+    const attempt = keeper.deleteFrom('deletion_order').where('id', '=', id).execute();
+
+    await expect(attempt).rejects.toMatchObject({ code: permissionDenied });
+  },
+);
+
+it('with the keeper deleting everything should keep what a recovery may still need', async () => {
+  await sql`
+    insert into recovery_record (happened_at, source, key)
+    select now() - make_interval(days => days), 'days', to_jsonb(days)
+    from unnest(array[0, 39, 41]) as days
+  `.execute(owner);
+
+  await sql`delete from recovery_record`.execute(keeper);
+
+  const { rows } = await sql<{ days: number }>`
+    select key as days from recovery_record where source = 'days' order by id
+  `.execute(owner);
+  expect(rows.map(({ days }) => days)).toEqual([0, 39]);
+});
+
+/** Adds a picture unused for that many days. */
+async function addPicture(days: number | null): Promise<Id> {
+  const id = randomUUID();
+  await sql`
+    insert into media
+      (id, board_id, type, width, height, bytes, sha256, created_at, unused_since)
+    values (${id}, ${demoBoard}, 'image/png', 1, 1, 7, sha256('picture'), now(),
+      now() - make_interval(days => ${days}::int))
+  `.execute(owner);
+  return id;
+}
+
+it('with the keeper deleting all pictures should keep those in use and those within their period', async () => {
+  const [used, recent, due] = [await addPicture(null), await addPicture(29), await addPicture(31)];
+
+  await sql`delete from media`.execute(keeper);
+
+  const left = await owner.selectFrom('media').select('id').execute();
+  const ids = left.map(({ id }) => id);
+  expect(ids).toEqual(expect.arrayContaining([used, recent]));
+  expect(ids).not.toContain(due);
+});
+
+it('with a picture should let the keeper skip its period only if a deleted object shows it', async () => {
+  const [used, deleted] = [await addPicture(null), await addPicture(null)];
+  await sql`
+    insert into deleted_object (board_id, object_id, seq, object, deleted_at)
+    values (${demoBoard}, gen_random_uuid(), 1,
+      ${JSON.stringify({ props: { media: deleted.toUpperCase() } })}::jsonb, now())
+  `.execute(owner);
+  const release = (picture: Id) =>
+    sql`update media set unused_since = 'epoch' where id = ${picture}`.execute(keeper);
+
+  await expect(release(used)).rejects.toMatchObject({ code: permissionDenied });
+  await expect(release(deleted)).resolves.toMatchObject({ numAffectedRows: 1n });
 });

@@ -33,7 +33,7 @@ export interface BoardChoice {
 export function readChoice(query: Readonly<Record<string, unknown>>): BoardChoice {
   return {
     show: boardFilters.find((filter) => filter === query['show']) ?? 'all',
-    sort: boardOrders.find((order) => order === query['sort']) ?? 'name',
+    sort: boardOrders.find((order) => order === query['sort']) ?? 'visited',
     text:
       typeof query['text'] === 'string' ? query['text'].trim().slice(0, longestText).trim() : '',
   };
@@ -43,18 +43,13 @@ export function readChoice(query: Readonly<Record<string, unknown>>): BoardChoic
 export function writeChoice({ show, sort, text }: BoardChoice): Record<string, string | undefined> {
   return {
     show: show === 'all' ? undefined : show,
-    sort: sort === 'name' ? undefined : sort,
+    sort: sort === 'visited' ? undefined : sort,
     text: text === '' ? undefined : text,
   };
 }
 
-export const usualChoice: BoardChoice = { show: 'all', sort: 'name', text: '' };
+export const usualChoice: BoardChoice = { show: 'all', sort: 'visited', text: '' };
 
 export function isUsual({ show, sort, text }: BoardChoice): boolean {
   return show === usualChoice.show && sort === usualChoice.sort && text === usualChoice.text;
-}
-
-/** Whether the choice leaves out boards. */
-export function isNarrowed({ show, text }: BoardChoice): boolean {
-  return show !== 'all' || text !== '';
 }

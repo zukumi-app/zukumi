@@ -93,7 +93,7 @@ export class Reactions {
   /** Replaces the reaction the person had before. */
   react(board: Id, person: Id, object: Id, emoji: ReactionEmoji): Promise<NoteReactions> {
     return this.change(board, person, object, async (transaction) => {
-      const reaction = { emoji, cleared_in: null };
+      const reaction = { emoji, cleared_in: null, restored_from: null };
       await transaction
         .insertInto('note_reaction')
         .values({ board_id: board, object_id: object, person_id: person, ...reaction })
@@ -118,9 +118,9 @@ export class Reactions {
 
   /**
    * Hides the reactions of everybody to these notes. Returns what brings them back. Locked and
-   * protected notes keep theirs.
+   * protected notes keep theirs. Repeating an undone step leaves reactions given since then.
    */
-  async clear(board: Id, person: Id, notes: readonly Id[]): Promise<Id> {
+  async clear(board: Id, person: Id, notes: readonly Id[], repeated?: Id): Promise<Id> {
     await this.access.require(board, person, 'edit_objects');
     const objects = await this.documents.read(board, (state) =>
       notes.filter((id) => {
@@ -128,16 +128,17 @@ export class Reactions {
         return note !== undefined && !note.props.locked && !note.props.protected;
       }),
     );
-    const step = randomUUID();
+    const step = repeated ?? randomUUID();
     await this.access.change(board, person, 'edit_objects', async (transaction) => {
       // The rest of the contents cannot be cleared either.
       await refuseWhileIncognito(transaction, board, this.clock.now());
       await transaction
         .updateTable('note_reaction')
-        .set({ cleared_in: step })
+        .set({ cleared_in: step, restored_from: null })
         .where('board_id', '=', board)
         .where('object_id', '=', anyOf(objects))
         .where('cleared_in', 'is', null)
+        .$if(repeated !== undefined, (query) => query.where('restored_from', '=', step))
         .execute();
     });
     this.bus.tellBoard(board, { type: 'reactions' });
@@ -149,7 +150,7 @@ export class Reactions {
     await this.save(board, person, 'edit_objects', async (transaction) => {
       await transaction
         .updateTable('note_reaction')
-        .set({ cleared_in: null })
+        .set({ cleared_in: null, restored_from: step })
         .where('board_id', '=', board)
         .where('cleared_in', '=', step)
         .execute();

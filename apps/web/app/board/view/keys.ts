@@ -76,6 +76,7 @@ interface PressSurroundings {
   readonly connecting: {
     readonly ballot: Pick<BoardCore['connecting']['ballot'], 'press'>;
   };
+  readonly offers: Pick<BoardCore['offers'], 'closeOffers'>;
 }
 
 /** Whether a key writes something, also as part of an accent or with an input method. */
@@ -121,6 +122,12 @@ export function useBoardKeyPresses(core: PressSurroundings): BoardKeyPressesPart
   /** Whether the key means something else than a command. */
   function isTakenAtOnce(event: KeyboardEvent, focus: KeySituation['focus']): boolean {
     if (core.wishes.mute.swallows(event.timeStamp)) {
+      event.preventDefault();
+      return true;
+    }
+    // In a field Escape ends the writing first.
+    const isLeaving = event.key === 'Escape' && (focus === 'canvas' || focus === 'control');
+    if (isLeaving && core.offers.closeOffers()) {
       event.preventDefault();
       return true;
     }

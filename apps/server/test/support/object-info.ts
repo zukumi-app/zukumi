@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { boardDocumentSchema, kinds, type Id, type Operation } from '@zukumi/model';
+import {
+  boardDocumentSchema,
+  kinds,
+  type Id,
+  type Operation,
+  type SentTransaction,
+} from '@zukumi/model';
 import {
   boardDetailsSchema,
   insertedTemplateSchema,
@@ -48,12 +54,22 @@ export async function setTo(patch: BoardPatch): Promise<void> {
   version += 1;
 }
 
-export async function changeAs(account: Id, ...operations: Operation[]): Promise<void> {
+async function submit(account: Id, made: SentTransaction): Promise<void> {
   const { copy, leave } = await server.app.get(Documents).follow(board, () => undefined);
-  const results = await copy.submit(account, [transaction(...operations)]);
+  const results = await copy.submit(account, [made]);
   leave();
   if (results.some(({ status }) => status !== 'accepted')) throw new Error('Not accepted');
 }
+
+export const changeAs = (account: Id, ...operations: Operation[]): Promise<void> =>
+  submit(account, transaction(...operations));
+
+/** Made during the round, but sent only after it. */
+export const changeLate = (
+  person: Person,
+  unnamedBy: Id,
+  ...operations: Operation[]
+): Promise<void> => submit(accountOf(person), { ...transaction(...operations), unnamedBy });
 
 export const change = (person: Person, ...operations: Operation[]): Promise<void> =>
   changeAs(accountOf(person), ...operations);

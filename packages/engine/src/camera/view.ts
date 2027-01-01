@@ -89,6 +89,8 @@ export function coveredInsets(size: Size, obstacles: readonly Rect[]): Insets {
 export interface Fit {
   readonly margin: number;
   readonly maxZoom: number;
+  /** Smaller only where the whole matters more than what can still be read. */
+  readonly minZoom?: number;
 }
 
 const LARGEST_MARGIN_SHARE = 1 / 8;
@@ -96,7 +98,8 @@ const LARGEST_MARGIN_SHARE = 1 / 8;
 export const LEAST_SHARE = 1 / 3;
 
 /** Shows the whole rectangle in the part of the canvas nothing covers. */
-export function fitted(rect: Rect, size: Size, covered: Insets, { margin, maxZoom }: Fit): View {
+export function fitted(rect: Rect, size: Size, covered: Insets, fit: Fit): View {
+  const { margin, maxZoom, minZoom = zoomLimits.min } = fit;
   const marginX = Math.min(margin, size.width * LARGEST_MARGIN_SHARE);
   const marginY = Math.min(margin, size.height * LARGEST_MARGIN_SHARE);
   const left = Math.max(marginX, covered.left);
@@ -109,7 +112,7 @@ export function fitted(rect: Rect, size: Size, covered: Insets, { margin, maxZoo
   const height = Math.max(size.height * LEAST_SHARE, free.height);
   const zoom = clamp(
     Math.min(width / Math.max(rect.width, 1), height / Math.max(rect.height, 1), maxZoom),
-    zoomLimits.min,
+    minZoom,
     zoomLimits.max,
   );
   const middle = centerOf(rect);

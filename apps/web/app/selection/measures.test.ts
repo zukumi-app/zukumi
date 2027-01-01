@@ -44,10 +44,12 @@ it.each([
   expect(measureCommand('rotation', entered, outer)).toEqual({ type: 'turn_to', rotation });
 });
 
-it('OBJ-04: with a connector should offer its bend, unless it is straight', () => {
+it('OBJ-04: with a connector should offer its bend, unless it is straight or led by points', () => {
   expect(namesFor('connector', { route: 'elbow' })).toEqual(['bend']);
   expect(namesFor('connector', { route: 'curved' })).toEqual(['bend']);
   expect(namesFor('connector', { route: 'straight' })).toEqual([]);
+  const points = [{ at: 0.5, x: 0, y: 60 }];
+  expect(namesFor('connector', { route: 'curved', points })).toEqual([]);
 });
 
 it('ZFL-06 AK3: with a width or a place from the top entered should change nothing else', () => {

@@ -73,9 +73,9 @@ it('ZUS-02 AK1: with a new position should glide there instead of jumping', () =
 });
 
 it.each([
-  ['of its own', null],
+  ['of its own', 'moving'],
   ['among the gathered ones', { x: 50, y: 50 }],
-])(
+] as const)(
   'ZUS-02 AK1: with a pointer %s that has just come should not show it before it has its place',
   (...[, at]) => {
     const { layer, pointers } = createLayer();
@@ -253,4 +253,48 @@ it('WRK-04 AK14: with the mode turned off should name them at once and move them
 
   expect(placed).toEqual(['translate(300.0px, 200.0px)', 'Person B']);
   expect(pointers.at(-1)?.style.transform).toBe('translate(700.0px, 500.0px)');
+});
+
+const inHand = (place: Point): PresentPerson => {
+  const { presence, ...rest } = person(place);
+  return { ...rest, presence: { ...presence, laser: true } };
+};
+
+it('ZUS-12 AK3: with only the laser wanted should show nobody who just points', () => {
+  const { layer, pointers } = createLayer();
+  const foreign = new ForeignPointers(signOf(layer));
+
+  foreign.update(others(at, { x: 1, y: 1 }), palette, 0, 'laser');
+
+  expect(pointers).toHaveLength(0);
+});
+
+it('ZUS-12 AK3: with only the laser wanted should show name and trail while the person draws, up to where they let go', () => {
+  const { layer, pointers } = createLayer();
+  const foreign = new ForeignPointers(signOf(layer));
+  const trails = new Trails(signOf(new TestElement()), palette);
+  trails.reducedMotion = true;
+  foreign.trails = trails;
+  const draw = vi.spyOn(trails, 'draw');
+  foreign.update([inHand(at)], palette, 0, 'laser');
+  foreign.advance(FRAME, 16, (point) => point, size);
+  const label = pointers.at(-1)?.children.at(-1)?.textContent;
+
+  foreign.update([person({ x: 700, y: 500 })], palette, 100, 'laser');
+
+  expect(label).toBe('Person B');
+  expect(pointers).toHaveLength(0);
+  expect(draw.mock.lastCall?.[2]).toEqual({ x: 700, y: 500 });
+  expect(trails.nextChange(100)).toBe(1_600);
+});
+
+it('ZUS-12 AK3: with the pointers hidden meanwhile should take away who does not draw', () => {
+  const { layer, pointers } = createLayer();
+  const foreign = new ForeignPointers(signOf(layer));
+  foreign.update([person(at)], palette, 0);
+  const before = pointers.length;
+
+  foreign.update([person(at)], palette, 10, 'laser');
+
+  expect([before, pointers.length]).toEqual([1, 0]);
 });

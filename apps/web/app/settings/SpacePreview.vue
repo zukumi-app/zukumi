@@ -7,9 +7,7 @@ const { preferences } = defineProps<{ preferences: SettingValues }>();
 /** There is no room for more. */
 const mostTools = 6;
 
-const tools = computed(() =>
-  Math.min(mostTools, toolsFor(preferences.level, preferences.tools).length),
-);
+const tools = computed(() => Math.min(mostTools, toolsFor(preferences.tools).length));
 const hasNames = computed(() => hasToolNames(preferences.toolbarLabels, preferences.level));
 
 const isUpright = computed(() => ['left', 'right'].includes(preferences.toolbarSide));

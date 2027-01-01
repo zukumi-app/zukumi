@@ -1,4 +1,4 @@
-import type { Id, PaperColor, Point } from '@zukumi/model';
+import type { AnyPaper, Id, Point } from '@zukumi/model';
 import type { Way } from '../kinds/kind-view.ts';
 
 export interface PlaceFromOthers extends Point {
@@ -17,7 +17,7 @@ export class Arranged {
   /** How many topics each collapsed one hides. */
   readonly hiddenTopics = new Map<Id, number>();
   /** Colours of the notes in each stack, from the top one down. */
-  readonly papers = new Map<Id, readonly PaperColor[]>();
+  readonly papers = new Map<Id, readonly AnyPaper[]>();
   /** What the cards in a kanban need. */
   readonly heights = new Map<Id, number>();
 

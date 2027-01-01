@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import type { Id } from '@zukumi/model';
 import type { PersonRef } from '@zukumi/model/service';
+import AppIcon from '~/look/AppIcon.vue';
 import type { PeopleToChoose } from './assigning';
+import type { Share } from './changing-assignee';
 import PersonRow from './PersonRow.vue';
 import { usePeopleSearch } from './use-people-search';
 import { usePersonName } from './use-person-name';
 
 /** All people to choose from, to be searched. The field has the focus, the arrow keys move below it. */
-const { people, own, counts, inCharge, isFree, begun } = defineProps<{
+const { people, own, counts, shares, isFree, begun } = defineProps<{
   people: PeopleToChoose;
   own: Id;
   counts: ReadonlyMap<Id, number>;
-  /** Who takes care of all of it. */
-  inCharge: Id | null;
+  /** Of how many of the objects each person takes care. */
+  shares: ReadonlyMap<Id, Share>;
   /** Whether nobody takes care of any of it. */
   isFree: boolean;
   /** What the person has typed before the field was there. */
@@ -57,12 +59,18 @@ const isChosen = (person: Id | null): boolean => options.value[chosen.value] ===
 const nameOf = (person: PersonRef): string =>
   person.id === own ? text('assign.you', { name: personName(person) }) : personName(person);
 
+/** The next name can follow at once. */
+function choose(person: Id | null, event: KeyboardEvent | MouseEvent): void {
+  emit('choose', person, event);
+  query.value = '';
+}
+
 function onKeydown(event: KeyboardEvent): void {
   const { length } = options.value;
   if (event.isComposing || length === 0) return;
   if (event.key === 'Enter') {
     const person = options.value[chosen.value];
-    if (person !== undefined) emit('choose', person, event);
+    if (person !== undefined) choose(person, event);
   } else if (event.key === 'ArrowDown') chosen.value = (chosen.value + 1) % length;
   else if (event.key === 'ArrowUp')
     chosen.value = (Math.max(chosen.value, 0) - 1 + length) % length;
@@ -75,7 +83,7 @@ function onKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <div ref="root" class="flex w-80 max-w-full flex-col gap-2">
+  <div ref="root" class="flex flex-col gap-2">
     <UInput
       v-model="query"
       class="w-full"
@@ -107,7 +115,7 @@ function onKeydown(event: KeyboardEvent): void {
         :aria-selected="isChosen(null)"
         class="flex min-h-11 cursor-pointer items-center gap-2 rounded-sm px-2 hover:bg-hover aria-selected:bg-hover"
         :class="{ 'font-semibold': isFree }"
-        @click="emit('choose', null, $event)"
+        @click="choose(null, $event)"
       >
         {{ text('assign.nobody') }}
       </div>
@@ -127,10 +135,21 @@ function onKeydown(event: KeyboardEvent): void {
           role="option"
           :aria-selected="isChosen(person.id)"
           class="flex min-h-11 cursor-pointer items-center gap-2 rounded-sm px-2 hover:bg-hover aria-selected:bg-hover"
-          :class="{ 'font-semibold': person.id === inCharge }"
-          @click="emit('choose', person.id, $event)"
+          :class="{ 'font-semibold': shares.get(person.id) === 'all' }"
+          @click="choose(person.id, $event)"
         >
-          <PersonRow :person="person" :name="nameOf(person)" :count="counts.get(person.id) ?? 0" />
+          <PersonRow
+            :person="person"
+            :name="nameOf(person)"
+            :count="counts.get(person.id) ?? 0"
+            :is-away="group.name === 'away'"
+          />
+          <span v-if="shares.get(person.id) === 'all'" class="shrink-0">
+            <AppIcon name="check" /><span class="sr-only">{{ text('assign.inCharge') }}</span>
+          </span>
+          <span v-else-if="shares.get(person.id) === 'some'" class="shrink-0 text-small">{{
+            text('assign.partly')
+          }}</span>
         </div>
       </div>
     </div>

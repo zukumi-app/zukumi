@@ -1,10 +1,11 @@
+import { isDeepStrictEqual } from 'node:util';
 import { Injectable } from '@nestjs/common';
 import { can, isGuest, limits, type Id, type Right } from '@zukumi/model';
 import {
   mentionedIn,
   type BoardComments,
-  type CommentBody,
   type CommentCreate,
+  type CommentPatch,
   type PersonRef,
   type Thread,
   type ThreadCreate,
@@ -43,6 +44,7 @@ import {
   requireNewThread,
   requireRoom,
   requireComment,
+  requireStillThere,
   type Place,
 } from './comment-checks.ts';
 
@@ -119,19 +121,20 @@ export class Comments {
     this.requestLimits = requestLimits;
   }
 
-  async list(board: Id, person: Id): Promise<BoardComments> {
-    await this.access.require(board, person, 'view');
-    const { visible } = await this.stateOf(board);
-    const ids = visible.map(({ id }) => id);
-    const { threads, people } = await this.read(board, ids);
-    const marks = await this.database
-      .selectFrom('comment_read')
-      .select(['thread_id as thread', 'read_until as until'])
-      .where('person_id', '=', person)
-      .where('thread_id', '=', sql<Id>`any(${ids}::uuid[])`)
-      .execute();
-    const readUntil = marks.map(({ thread, until }) => [thread, until.toISOString()] as const);
-    return { threads, people, readUntil: Object.fromEntries(readUntil) };
+  list(board: Id, person: Id): Promise<BoardComments> {
+    return this.access.answer(board, person, 'view', async () => {
+      const { visible } = await this.stateOf(board);
+      const ids = visible.map(({ id }) => id);
+      const { threads, people } = await this.read(board, ids);
+      const marks = await this.database
+        .selectFrom('comment_read')
+        .select(['thread_id as thread', 'read_until as until'])
+        .where('person_id', '=', person)
+        .where('thread_id', '=', sql<Id>`any(${ids}::uuid[])`)
+        .execute();
+      const readUntil = marks.map(({ thread, until }) => [thread, until.toISOString()] as const);
+      return { threads, people, readUntil: Object.fromEntries(readUntil) };
+    });
   }
 
   /** Whom the person can mention. Guests only learn who is on the board right now. */
@@ -160,15 +163,17 @@ export class Comments {
       throw new ProblemException('not_found');
     }
     const place = { board, thread, comment };
+    const object = anchor.type === 'object' ? anchor.object : null;
     await this.write(board, person, async ({ transaction, now }) => {
       if (await isRepeated(transaction, place, person)) return false;
+      await requireStillThere(transaction, board, object);
       await requireNewThread(transaction, board, thread);
       await transaction
         .insertInto('comment_thread')
         .values({
           id: thread,
           board_id: board,
-          object_id: anchor.type === 'object' ? anchor.object : null,
+          object_id: object,
           place: anchor.type === 'point' ? JSON.stringify(anchor.at) : null,
           created_at: now,
           version: await countTalkChange(transaction, board),
@@ -176,12 +181,11 @@ export class Comments {
         .execute();
       await insertComment(transaction, thread, { id: comment, author: person, body }, now);
       await requireRoom(transaction, board);
-      const object = anchor.type === 'object' ? anchor.object : null;
       await setComment(transaction, board, { id: comment, object, body });
       await this.notifyMentioned(transaction, place, person, mentionedIn(body));
       return true;
     });
-    return this.one(board, thread);
+    return this.one(board, person, thread);
   }
 
   /** Can be repeated with the same id. */
@@ -214,16 +218,21 @@ export class Comments {
     });
   }
 
-  /** Only what somebody has written themselves. */
+  /** Only what somebody has written themselves, and nothing they have changed in another tab since. */
   async edit(
     { board, thread, comment }: Record<'board' | 'thread' | 'comment', Id>,
     person: Id,
-    body: CommentBody,
+    { body, from }: CommentPatch,
   ): Promise<Thread> {
     return this.changeThread(board, person, thread, async ({ transaction, now }, { object_id }) => {
       const stored = await requireComment(transaction, thread, comment);
       if (stored.author_id !== person) throw new ProblemException('forbidden');
       if (stored.deleted_at !== null) throw new ProblemException('not_found');
+      if (from !== undefined && !isDeepStrictEqual(stored.body, from)) {
+        // Repeated, because the first answer got lost.
+        if (isDeepStrictEqual(stored.body, body)) return false;
+        throw new ProblemException('version_mismatch');
+      }
       this.countComment(person);
       await transaction
         .updateTable('comment')
@@ -325,10 +334,12 @@ export class Comments {
     return [...people.values()].map(({ ref }) => ref);
   }
 
-  private async one(board: Id, id: Id): Promise<Thread> {
-    const [thread] = await readThreads(this.database, board, [id]);
-    if (thread === undefined) throw new ProblemException('not_found');
-    return thread;
+  private one(board: Id, person: Id, id: Id): Promise<Thread> {
+    return this.access.answer(board, person, 'view', async () => {
+      const [thread] = await readThreads(this.database, board, [id]);
+      if (thread === undefined) throw new ProblemException('not_found');
+      return thread;
+    });
   }
 
   private async isOnBoard(board: Id, object: Id): Promise<boolean> {
@@ -357,6 +368,7 @@ export class Comments {
       const { transaction } = writing;
       const stored = await threadOf(transaction, board, thread);
       if (stored === null) throw new ProblemException('not_found');
+      await requireStillThere(transaction, board, stored.object_id);
       if (!(await change(writing, stored))) return false;
       await transaction
         .updateTable('comment_thread')
@@ -365,7 +377,7 @@ export class Comments {
         .execute();
       return true;
     });
-    return this.one(board, thread);
+    return this.one(board, person, thread);
   }
 
   /** The only way to change comments. */

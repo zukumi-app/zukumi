@@ -6,6 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./characters": "./src/text/characters.ts",
+    "./ahead": "./src/later/ahead.ts",
     "./export": "./src/export/index.ts",
     "./turns": "./src/turns.ts",
     "./web-gpu": "./src/render/gpu/offered.ts"

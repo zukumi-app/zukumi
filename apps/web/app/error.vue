@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { NuxtError } from '#app';
-import { directionFor } from '~~/i18n/languages';
+import { directionFor } from '@zukumi/model';
 import { ApiError } from '~/api/request';
-import AppSign from '~/look/AppSign.vue';
+import PlainHeader from '~/look/PlainHeader.vue';
 
 const { error } = defineProps<{ error: NuxtError }>();
 defineOptions({ name: 'ErrorPage' });
@@ -32,18 +32,20 @@ useHead({
 </script>
 
 <template>
-  <main class="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-4 p-6">
-    <div v-if="isMissingPage" class="mb-4 size-25">
-      <AppMascot pose="search" class="size-full" />
-    </div>
-    <AppSign v-else />
-    <h1 class="text-display">
-      {{ isMissingPage ? text('error.pageTitle') : text('error.failedTitle') }}
-    </h1>
-    <p class="text-ink-soft">{{ isMissingPage ? text('error.pageHint') : problemText(cause) }}</p>
-    <div>
-      <UButton v-if="isMissingPage" :label="text('common.toOverview')" @click="leave" />
-      <UButton v-else :label="text('common.retry')" @click="retry" />
-    </div>
-  </main>
+  <div class="flex min-h-dvh flex-col">
+    <PlainHeader v-if="!isMissingPage" />
+    <main class="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center gap-4 p-6">
+      <div v-if="isMissingPage" class="mb-4 size-25">
+        <AppMascot pose="search" class="size-full" />
+      </div>
+      <h1 class="text-display">
+        {{ isMissingPage ? text('error.pageTitle') : text('error.failedTitle') }}
+      </h1>
+      <p class="text-ink-soft">{{ isMissingPage ? text('error.pageHint') : problemText(cause) }}</p>
+      <div>
+        <UButton v-if="isMissingPage" :label="text('common.toOverview')" @click="leave" />
+        <UButton v-else :label="text('common.retry')" @click="retry" />
+      </div>
+    </main>
+  </div>
 </template>

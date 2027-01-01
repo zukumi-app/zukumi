@@ -151,7 +151,7 @@ it('ZUS-03 AK3: with every further state should leave the view alone', () => {
 });
 
 it('WRK-11 AK1: with a presentation going on should leave the view to the slide', () => {
-  const presentation = { presenter: mira, frame: 'frame' };
+  const presentation = { id: 'talk', presenter: mira, frame: 'frame' };
 
   open().arrive(workshopState({ presentation, moderator: { person: mira, isAway: false } }));
 
@@ -192,6 +192,28 @@ it.each([
 
   expect(wasLed).toBe(true);
   expect(gathering.isLed.value).toBe(false);
+  expect(board.show).not.toHaveBeenCalled();
+});
+
+it('ZUS-03 AK3: with somebody else moderating meanwhile should not go to the former moderator', () => {
+  people.value = [];
+  const { arrive } = open();
+  arrive(workshopState({ moderator: { person: mira, isAway: false } }));
+  arrive(workshopState({ moderator: { person: { ...mira, id: 'aylin' }, isAway: false } }));
+
+  people.value = [tab('c1', viewAt(10))];
+
+  expect(board.show).not.toHaveBeenCalled();
+});
+
+it('ZUS-03 AK3: with an own input before the workshop is known should leave the view alone', () => {
+  const { isLed, stop, arrive } = open();
+  const wasLed = isLed.value;
+  stop();
+
+  arrive(workshopState({ moderator: { person: mira, isAway: false } }));
+
+  expect([wasLed, isLed.value]).toEqual([true, false]);
   expect(board.show).not.toHaveBeenCalled();
 });
 

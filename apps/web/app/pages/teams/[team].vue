@@ -9,6 +9,7 @@ import BoardCommands from '~/overview/BoardCommands.vue';
 import BoardSections from '~/overview/BoardSections.vue';
 import { readChoice, writeChoice, type BoardChoice } from '~/overview/choice';
 import { useNewBoard } from '~/overview/use-new-board';
+import { keptListPlace, useListPlace } from '~/overview/use-list-place';
 import { useBoards } from '~/overview/useBoards';
 import { currentMe } from '~/session/session';
 import { deleteTeam, loadProjects, loadTeam } from '~/teams/routes';
@@ -57,15 +58,31 @@ const project = computed(
   () => projects.value.find((candidate) => candidate.id === route.query['project']) ?? null,
 );
 const choice = computed(() => readChoice(route.query));
+const listPlace = keptListPlace();
 const boards = useBoards(
   () => ({ team: id, ...(project.value !== null && { project: project.value.id }) }),
   () => choice.value,
+  listPlace?.pages,
 );
-const { list } = boards;
+const { list, isArriving } = boards;
+useListPlace(
+  () => list.value,
+  listPlace,
+  () => team.value !== null && !isArriving.value,
+);
 const isEmpty = computed(() => list.value.state === 'ready' && list.value.visited.length === 0);
+/** The field above the boards finds them. While they load, the link must not come and go. */
+const hasSearch = computed(
+  () =>
+    problem.value === null &&
+    (team.value === null ||
+      list.value.state === 'loading' ||
+      (list.value.state === 'ready' && !isEmpty.value)),
+);
 const standingOf = useStanding();
 const standing = computed(() => (team.value === null ? null : standingOf(team.value)));
 const canWork = computed(() => standing.value?.mayWork === true);
+const canAddBoards = computed(() => standing.value?.mayAddBoards === true);
 const canManage = computed(() => standing.value?.mayManage === true);
 
 async function load(): Promise<void> {
@@ -150,6 +167,8 @@ void load();
     :team="id"
     :projects="sorted"
     :project="project?.id ?? null"
+    :is-loading="problem === null && (team === null || isArriving)"
+    :has-search="hasSearch"
     @drop="drop"
   >
     <div v-if="problem" role="alert" class="flex flex-col items-start gap-3">
@@ -190,7 +209,7 @@ void load();
             @click="dialog = 'team'"
           />
           <UButton
-            v-if="canWork"
+            v-if="canAddBoards"
             :label="text('overview.newBoard')"
             :disabled="isCreating"
             @click="create({ type: 'team', team: id, project: project?.id ?? null })"
@@ -256,7 +275,6 @@ void load();
           :state="boards"
           :choice="choice"
           :filters="['all', 'favorites']"
-          :label="project?.name ?? team.name"
           v-on="actions"
           @choose="choose"
           @drag="startDrag"
@@ -264,7 +282,11 @@ void load();
         />
       </BoardCommands>
 
-      <div v-if="canManage" class="flex flex-col items-start gap-3 border-t border-line pt-6">
+      <div
+        v-if="canManage"
+        class="flex flex-col items-start gap-3 border-t border-line pt-6"
+        :class="{ invisible: isArriving }"
+      >
         <template v-if="isAsking">
           <p id="delete-team">{{ text('teams.deleteAsk', { team: team.name }) }}</p>
           <div role="group" aria-labelledby="delete-team" class="flex flex-wrap gap-2">

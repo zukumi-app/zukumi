@@ -139,6 +139,37 @@ export function send(
   };
 }
 
+const somethingElse = { type: 'doc', content: [{ type: 'paragraph' }] };
+
+/** Writes, moves and deletes, with versions the writer never gets to. */
+export const foreignChanges = [
+  { version: 1_001, place: { x: 0, y: 0 }, content: somethingElse },
+  { version: 1_002, place: { x: 40, y: 40 }, content: somethingElse },
+  { version: 1_003, place: { x: 0, y: 0 }, content: null },
+] as const;
+
+/** Tries it with a note somebody else has hidden, as long as there is one. */
+export const changeHidden: Exercise = async (observer, scene) => {
+  const hidden = await scene.database
+    .selectFrom('hidden_note')
+    .select('id')
+    .where('round_id', '=', scene.round)
+    // Only a note that still has a text can give one away.
+    .orderBy(sql`content is null`)
+    .orderBy('id')
+    .executeTakeFirst();
+  const note = {
+    ...{ round: scene.round, id: hidden?.id ?? scene.openNote },
+    look: { format: 'normal', scale: 1, color: 'straw' },
+  };
+  for (const attempt of foreignChanges) {
+    await send(() => ({ type: 'hidden_note', note: { ...note, ...attempt } }), 'hidden_results')(
+      observer,
+      scene,
+    );
+  }
+};
+
 /** Everybody who comes gets these messages. */
 export const arrive: Exercise = async (observer, scene) => observer.connect(await scene.stand());
 

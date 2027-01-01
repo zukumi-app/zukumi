@@ -56,7 +56,7 @@ async function guestWays(run: Run, round: number, guestBoard: string): Promise<v
   }
   await run.page.getByRole('button', { name: 'Pia Lindgren (guest), settings' }).click();
   await run.page.getByRole('button', { name: 'Leave board' }).click();
-  await run.page.getByText('you need the link').waitFor(patience);
+  await run.page.getByText('You need the link').waitFor(patience);
   const isGone = await run.measure('Leave as a guest', round, {
     act: () => run.page.getByRole('button', { name: 'Leave board' }).click(),
     done: () =>

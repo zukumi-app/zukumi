@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { textIn } from '../answers.ts';
 import {
   inBoardMenu,
   clickObject,
@@ -84,6 +85,31 @@ if (needsServer) {
     await expect.poll(() => outOfReach(list(page))).toEqual([]);
     expect(await outOfReach(page.getByRole('banner'))).toEqual([]);
     expect(await overflow(page)).toBe(0);
+  });
+
+  test('SPR-03 AK3: with an Arabic board in an English interface should mark the texts as Arabic, from right to left', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const response = await mira.request.post('/api/boards', {
+      data: { name: 'Words', language: 'ar' },
+      headers: { origin: baseURL ?? '', 'idempotency-key': crypto.randomUUID() },
+    });
+    const page = await openBoardPage(mira, await textIn(response, 'id'));
+    await writeNotes(page, 'حساء', 'Punch');
+    await openList(page);
+
+    const [arabic, latin] = [
+      list(page).getByText('حساء', { exact: true }),
+      list(page).getByText('Punch', { exact: true }),
+    ];
+
+    await expect(arabic).toHaveAttribute('lang', 'ar');
+    await expect(arabic).toHaveCSS('direction', 'rtl');
+    await expect(latin).toHaveAttribute('lang', 'ar');
+    await expect(latin).toHaveCSS('direction', 'ltr');
+    await expect(entry(page, 'حساء')).toHaveCSS('direction', 'ltr');
   });
 
   test('BAR-02 AK2: with a choice on either side should show it on the other', async ({
@@ -336,7 +362,7 @@ if (needsServer) {
 
     await expect(entry(page, 'Soup of the day')).toBeVisible();
     await expect(entry(page, 'Soup of the day')).toBeFocused();
-    await expect(page.getByRole('alert')).toContainText('the board is open as a list');
+    await expect(page.getByRole('alert')).toContainText('the board opens as a list');
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {

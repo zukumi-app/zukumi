@@ -106,7 +106,7 @@ it('with the welcome should tell the right, the time of the server and who is th
 
   const aylinHere = await personOn(there, (await here.next('welcome')).connection);
   expect(aylinHere).toMatchObject({ account: accountOf('aylin'), name: 'Aylin Torun' });
-  expect(welcome).toMatchObject({ protocol: PROTOCOL_VERSION, right: 'view' });
+  expect(welcome).toMatchObject({ protocol: PROTOCOL_VERSION, right: 'view', knowsSeen: true });
   expect(Math.abs(Date.parse(welcome.serverTime) - Date.now())).toBeLessThan(5_000);
 });
 

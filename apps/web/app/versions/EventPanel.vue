@@ -1,15 +1,20 @@
 <script setup lang="ts">
-import type { Id } from '@zukumi/model';
+import type { DocumentView, Id, Right } from '@zukumi/model';
 import LoadProblem from '~/look/LoadProblem.vue';
 import SidePanel from '~/look/SidePanel.vue';
 import { usePersonName } from '~/people/use-person-name';
 import * as routes from './routes';
 import { useEventText } from './use-event-text';
+import { useEvents } from './use-events';
 import { useMoment } from './use-moment';
-import { usePages } from './use-pages';
 
 /** What has happened to the board as a whole, never who has worked how much. */
-const { board } = defineProps<{ board: Id }>();
+const { board, right, viewNow } = defineProps<{
+  board: Id;
+  right: Right;
+  /** The board as it is now. */
+  viewNow: () => DocumentView | null;
+}>();
 const emit = defineEmits<{ close: [] }>();
 
 const text = useText();
@@ -17,9 +22,10 @@ const problemText = useProblemText();
 const personName = usePersonName();
 const momentOf = useMoment();
 const eventText = useEventText();
-const { items, hasMore, problem, reload, loadMore } = usePages(
+const { items, hasMore, problem, reload, loadMore } = useEvents(
   (cursor) => routes.loadEvents(board, cursor),
-  ({ id }) => id,
+  () => viewNow(),
+  () => right,
 );
 
 void reload();

@@ -3,7 +3,6 @@ export { createEngine } from './board/create-engine.ts';
 export type { View } from './camera/view.ts';
 export type {
   Badge,
-  CameraControl,
   Command,
   Engine,
   EngineLabels,
@@ -25,13 +24,14 @@ export type {
   WritingSession,
 } from './contract.ts';
 export type { TableGrid } from './kinds/table.ts';
-export type { Figure } from './kinds/kind-view.ts';
+export type { Figure, Portrait, TextPart, TextReading } from './kinds/kind-view.ts';
 export { loadLaterParts, needsLaterParts } from './later/index.ts';
 export { loadMinimap } from './minimap/load.ts';
 export {
   hasRightToLeft,
   loadHyphenate,
-  type Hyphenate,
-  type PictureSlot,
+  type StyledParagraph,
+  type StyledRun,
   type TextLine,
+  type WrittenPlace,
 } from './text/index.ts';

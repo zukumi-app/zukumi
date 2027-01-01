@@ -1,6 +1,8 @@
 import {
+  assigneesOf,
+  clipboardCopies,
   outerRect,
-  standaloneCopies,
+  tableWithOnly,
   withContent,
   type BoardObject,
   type DocumentView,
@@ -10,6 +12,13 @@ import {
 } from '@zukumi/model';
 import type * as copies from '../clipboard/copies';
 import { clipHtml, clipText, isLargeClip, readClip, type Clip } from '../clipboard/board-clip';
+import {
+  peopleIn,
+  withCopiedPeople,
+  withoutFigures,
+  type CopiedPeople,
+} from '../clipboard/copied-people';
+import type { InCharge } from '../clipboard/kept-assignees';
 import { readLargeClip } from '../clipboard/read-large-clip';
 import { besideOthers, nextOffset, type LastCopy } from '../clipboard/repeat-offset';
 import { highestOrder } from '../connection/adoption';
@@ -18,12 +27,22 @@ import { untilLoaded } from '../loading/retry';
 import type { ActionSurroundings } from './action-surroundings';
 import { unionOf } from './move';
 
+interface PastedWith {
+  readonly inCharge?: InCharge;
+  /** The round of the moment of pasting, if that keeps the name. */
+  readonly unnamedBy?: Id | undefined;
+}
+
 /** Copies objects, on the board itself or by way of the clipboard. */
 export class ObjectClipboard {
   readonly #surroundings: ActionSurroundings;
   /** Loaded only when it is needed, because it brings the text format along. */
   readonly #loadCopies: () => Promise<typeof copies>;
   #lastCopy: LastCopy | null = null;
+  /** Who took care of what has been cut last. The clipboard names nobody, as other programs read it. */
+  #inCharge: InCharge = new Map();
+  /** Pasting needs them each time, unlike the people in charge. */
+  #copiedPeople: CopiedPeople = new Map();
 
   constructor(surroundings: ActionSurroundings) {
     this.#surroundings = surroundings;
@@ -32,7 +51,9 @@ export class ObjectClipboard {
 
   async duplicate(objects: readonly BoardObject[], by: Point): Promise<void> {
     const view = this.#view();
-    if (view !== undefined) await this.#prepare(this.#insert(withHeld(objects, view), () => by));
+    if (view === undefined) return;
+    const held = withHeld(objects, view);
+    await this.#prepare(this.#insert([...held, ...linesAmong(held, view)], () => by));
   }
 
   /** Copies made one after the other keep the distance of the first one. */
@@ -50,6 +71,7 @@ export class ObjectClipboard {
     );
     try {
       await navigator.clipboard.write([new ClipboardItem(Object.fromEntries(blobs))]);
+      this.#inCharge = new Map();
       return true;
     } catch {
       clipboardRefused();
@@ -75,8 +97,17 @@ export class ObjectClipboard {
     const objects = this.#clipped();
     clipboardData.setData('text/plain', clipText(objects));
     clipboardData.setData('text/html', clipHtml({ board, objects }));
+    this.#inCharge = new Map();
     event.preventDefault();
     return true;
+  }
+
+  /** To be called when what the clipboard has just taken is about to be deleted. */
+  keepInCharge(): void {
+    const view = this.#view();
+    if (view === undefined) return;
+    const cut = withHeld(this.#surroundings.selected.value, view);
+    this.#inCharge = new Map(cut.map((object) => [object.id, assigneesOf(object)]));
   }
 
   paste(event: ClipboardEvent): void {
@@ -131,12 +162,26 @@ export class ObjectClipboard {
   /** The place is taken before the wait, because the pointer may move on meanwhile. */
   async #pasteClip(clip: Clip, at = this.#surroundings.placeToPaste()): Promise<void> {
     const { board, bringPictures } = this.#surroundings;
-    const isOwn = clip.board === board;
-    await this.#pasteObjects(isOwn ? clip.objects : await bringPictures(clip), at);
+    if (clip.board !== board) {
+      // The pictures may take until after the round.
+      const unnamedBy = this.#surroundings.desk()?.unnamedBy;
+      const objects = await bringPictures({ ...clip, objects: withoutFigures(clip.objects) });
+      await this.#pasteObjects(objects, at, { unnamedBy });
+      return;
+    }
+    // Only once, because everything after that is one more copy.
+    const inCharge = this.#inCharge;
+    this.#inCharge = new Map();
+    const objects = withCopiedPeople(clip.objects, this.#view(), this.#copiedPeople);
+    await this.#pasteObjects(objects, at, { inCharge });
   }
 
   /** The middle comes to lie under the pointer, or in the middle of the view. */
-  async #pasteObjects(objects: readonly BoardObject[], at: Point | undefined): Promise<void> {
+  async #pasteObjects(
+    objects: readonly BoardObject[],
+    at: Point | undefined,
+    pastedWith?: PastedWith,
+  ): Promise<void> {
     const byId = new Map(objects.map((object) => [object.id, object]));
     const rectOf = (object: BoardObject): Rect => outerRect(object, (id) => byId.get(id));
     const area = unionOf(objects.map(rectOf));
@@ -145,8 +190,10 @@ export class ObjectClipboard {
     const first = open ?? objects[0];
     if (first === undefined || area === null || at === undefined) return;
     const by = { x: at.x - area.x - area.width / 2, y: at.y - area.y - area.height / 2 };
-    await this.#insert(objects, (view) =>
-      besideOthers(rectOf(first), by, this.#taken(view, open !== undefined)),
+    await this.#insert(
+      objects,
+      (view) => besideOthers(rectOf(first), by, this.#taken(view, open !== undefined)),
+      pastedWith,
     );
   }
 
@@ -161,26 +208,48 @@ export class ObjectClipboard {
   async #insert(
     objects: readonly BoardObject[],
     offset: (view: DocumentView) => Point,
+    { inCharge = new Map(), unnamedBy }: PastedWith = {},
   ): Promise<void> {
-    const { copiesInTurns } = await this.#loadCopies();
+    const { copiesInTurns, withInCharge } = await this.#loadCopies();
     const { desk, mayEdit } = this.#surroundings;
     const board = desk();
     const view = board?.session?.view;
     if (board === null || view === undefined || !mayEdit.value) return;
-    const { operations, texts, select, pair } = await copiesInTurns(objects, {
+    const { operations, texts, select, pair, copyOf } = await copiesInTurns(objects, {
       view,
       by: offset(view),
       above: highestOrder(view),
       newId: () => crypto.randomUUID(),
+      heightOf: (object) => board.engine.sizeOf(object).height,
     });
     // Many copies take a while, and the person may have left the board or lost the right meanwhile.
     if (desk() !== board || !this.#surroundings.mayEdit.value) return;
-    board.perform(operations, select, texts);
+    const complete = withInCharge(operations, copyOf, this.#stillInCharge(inCharge));
+    board.perform(complete, select, texts, unnamedBy);
     this.#lastCopy = pair;
   }
 
-  /** In reading order, with everything the selected frames hold. */
+  /**
+   * Only of what is really gone from the board. Others must not learn from the people in charge what a
+   * hidden note is about.
+   */
+  #stillInCharge(inCharge: InCharge): InCharge {
+    const view = this.#view();
+    if (view === undefined || this.#surroundings.hidesNotes()) return new Map();
+    return new Map([...inCharge].filter(([id]) => view.get(id) === undefined));
+  }
+
+  /** Of a table only the chosen row or column, because cutting removes no more than that. */
   #clipped(): BoardObject[] {
+    const line = this.#surroundings.engineState.value?.chosenLine ?? null;
+    if (line === null) return this.#wholeObjects(linesAmong);
+    return this.#wholeObjects(() => []).map((object) =>
+      object.kind === 'table' ? tableWithOnly(object, line) : object,
+    );
+  }
+
+  /** In reading order, with everything the selected frames hold. What comes along follows at the end. */
+  #wholeObjects(alongWith: typeof linesAmong): BoardObject[] {
     const view = this.#view();
     if (view === undefined) return [];
     const objects = withHeld(this.#surroundings.selected.value, view).toSorted((a, b) => {
@@ -188,8 +257,9 @@ export class ObjectClipboard {
       if (first === null || second === null) return 0;
       return first.y === second.y ? first.x - second.x : first.y - second.y;
     });
-    return standaloneCopies(
-      objects,
+    this.#copiedPeople = peopleIn(objects);
+    return clipboardCopies(
+      [...objects, ...alongWith(objects, view)],
       (id) => view.get(id),
       (id) => this.#boundsOf(id)?.height,
     );
@@ -237,4 +307,16 @@ function withHeld(objects: readonly BoardObject[], view: DocumentView): BoardObj
     view,
   );
   return Array.from(ids).flatMap((id) => view.get(id) ?? []);
+}
+
+/** The connectors between the objects that are not among them. */
+function linesAmong(objects: readonly BoardObject[], view: DocumentView): BoardObject[] {
+  const ids = new Set(objects.map(({ id }) => id));
+  return Array.from(view.ids()).flatMap((id) => {
+    const object = ids.has(id) ? undefined : view.get(id);
+    if (object?.kind !== 'connector') return [];
+    const { start, end } = object.props;
+    const isBetween = [start, end].every((each) => each.object !== null && ids.has(each.object));
+    return isBetween ? [object] : [];
+  });
 }

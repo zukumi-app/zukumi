@@ -24,9 +24,9 @@ import type { Alignment } from './arrange/align.ts';
 import type { GridOptions } from './arrange/grid.ts';
 import type { View } from './camera/view.ts';
 import type { Apart } from './scene/open-scene.ts';
-import type { Figure } from './kinds/kind-view.ts';
+import type { Figure, TextReading } from './kinds/kind-view.ts';
 import type { TableGrid } from './kinds/table.ts';
-import type { Hyphenate, TextLine } from './text/index.ts';
+import type { Hyphenate, TextLine, WrittenPlace } from './text/index.ts';
 
 /** Kinds that come into being with a tool. Stacks and figures come from other objects and people. */
 export type ToolKind = Exclude<CreatableKind, 'stack' | 'person_figure'>;
@@ -46,9 +46,9 @@ export interface EngineLabels {
   /** Name and short instruction of the canvas for screen readers. */
   readonly canvas: string;
   describe: (object: BoardObject) => string;
-  /** Name of a person in charge as it stands at the foot of an object. Null while nobody knows it. */
+  /** Short name of an author beside somebody in charge. Null while nobody is to be named. */
   personName?: (account: Id) => string | null;
-  /** The whole name, shown when the pointer rests on the short one. */
+  /** The whole name of the person in charge, for whoever points at their circle. */
   fullName?: (account: Id) => string | null;
   /** What a drag on a pad does, shown when the pointer rests on it. */
   takeNote?: () => string;
@@ -57,10 +57,10 @@ export interface EngineLabels {
 }
 
 /**
- * The pointers of all other people: where they are, not at all, or all alike at one point, so that
- * nobody can tell who works where.
+ * The pointers of all other people: where they are, only while they draw with the laser, not at all,
+ * or all alike at one point, so that nobody can tell who works where.
  */
-export type OthersPointers = 'moving' | 'hidden' | Point;
+export type OthersPointers = 'moving' | 'laser' | 'hidden' | Point;
 
 export interface EngineSettings {
   readonly theme: Theme;
@@ -97,8 +97,13 @@ export interface EngineSettings {
    * reach of the keyboard, and has no signs. Everything can be seen if not given.
    */
   readonly slide?: Id | null;
-  /** What the board shows of people who have a figure. Whoever is missing is pale and has no name. */
+  /** What the board shows of people. Whoever is missing looks like everybody else who is. */
   readonly figures?: ReadonlyMap<Id, Figure>;
+  /**
+   * What the signs of texts mean that are not plain. Whoever is missing here shows its characters. Until
+   * this is given, such texts are empty, because soon nobody would see the characters any more.
+   */
+  readonly readings?: ReadonlyMap<Id, TextReading>;
   readonly readOnly: boolean;
   /** Whether the person may change protected objects. For everybody else they are like locked ones. */
   readonly mayProtect?: boolean;
@@ -207,6 +212,8 @@ export type Intent =
       readonly onlyIf?: Id[];
       /** What some texts say afterwards. Only the page knows the format in which they are saved. */
       readonly texts?: readonly OwnText[];
+      /** How many connectors are deleted only because of what they were at. */
+      readonly connectorsAlong?: number;
     }
   | {
       readonly type: 'write';
@@ -214,8 +221,11 @@ export type Intent =
       readonly field: string;
       /** The object, or its place for this text, is not in the document yet. */
       readonly draft: boolean;
-      /** A point in CSS pixels within the host, where the person pressed. */
-      readonly caret: 'end' | Point;
+      /**
+       * A point in CSS pixels within the host, where the person pressed. If the characters stand
+       * elsewhere while somebody writes, it is the place among them.
+       */
+      readonly caret: 'end' | Point | WrittenPlace;
     }
   | { readonly type: 'stop_writing' }
   | { readonly type: 'menu'; readonly at: Point; readonly objects: Id[] }
@@ -240,14 +250,18 @@ export type Intent =
     }
   /** An object was clicked, or opened with the keyboard, while the page asks for objects. */
   | { readonly type: 'pick'; readonly object: Id }
-  /** The person pulls that name off the object. The page follows the pointer from now on. */
+  /** The person pulls one of those names off the object. The page follows the pointer from now on. */
   | {
       readonly type: 'take_assignee';
       readonly object: Id;
+      /** Whose name it is. */
+      readonly person: Id;
       readonly pointer: number;
       /** CSS pixels within the host. */
       readonly at: Point;
     }
+  /** The figure of a person was dropped on an object they shall take care of. */
+  | { readonly type: 'give'; readonly person: Id; readonly object: Id }
   /** A connector ends where nothing is. The person chooses what to put there, or leaves it free. */
   | {
       readonly type: 'offer_target';
@@ -341,6 +355,9 @@ export interface TextFrame {
   readonly width: number;
   readonly height: number;
   readonly offsetTop: number;
+  /** Whether the letters are those of a program. */
+  readonly isCode: boolean;
+  /** Of characters without a size of their own. Each line says how high it is. */
   readonly fontSize: number;
   readonly lineHeight: number;
   readonly color: string;
@@ -430,6 +447,11 @@ export interface Engine {
    * are drawn at half opacity and can neither be hit nor listed. An empty list ends it.
    */
   setPreview: (objects: readonly BoardObject[]) => void;
+  /**
+   * Shows objects as if they were changed already, for as long as somebody tries out how that looks.
+   * Nothing is saved. An empty list ends it.
+   */
+  tryOut: (operations: readonly Operation[]) => void;
   update: (settings: Partial<EngineSettings>) => void;
   setPeople: (people: readonly PresentPerson[]) => void;
   setPins: (pins: readonly Pin[]) => void;
@@ -478,6 +500,8 @@ export interface Engine {
   freePlaceForFrames: (size: { width: number; height: number }) => Point;
   /** How large an object would be with its texts, also one that is not on the board yet. */
   sizeOf: (object: BoardObject) => { readonly width: number; readonly height: number };
+  /** Font size at scale 1 that its text has found room in, null as long as nobody can know. */
+  fontSizeOf: (object: BoardObject) => number | null;
   /** Free places for a block of equal objects, row by row. */
   gridPlaces: (
     size: { width: number; height: number },
@@ -492,8 +516,11 @@ export interface Engine {
   tableGrid: (id: Id) => TableGrid | null;
   /** Where the first card of a kanban board begins, from its upper edge in board units. */
   cardsTop: (kanban: Id) => number | null;
-  /** The middle of a connector in board units, as large as its label. Null for everything else. */
-  middleOf: (connector: Id) => Rect | null;
+  /**
+   * What a connector covers, in board units: its middle, as large as its label, and all of it with
+   * its texts. Null for everything else.
+   */
+  lineAreas: (connector: Id) => { readonly middle: Rect; readonly outline: Rect } | null;
   /** Whether no other object lies within a distance from a point beside one, in CSS pixels. */
   isFreeBeside: (object: Id, at: Point, reach: number) => boolean;
   /** Draws the whole board on a canvas of the page, which also moves the view. Returns how to stop. */

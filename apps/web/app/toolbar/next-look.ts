@@ -1,10 +1,20 @@
+import type { InkColor, PaperColor } from '@zukumi/model';
+import { computed, type ComputedRef } from 'vue';
 import { fillToken, inkToken, strokeToken } from '../selection/colors';
+import { colorWord } from '../selection/color-word';
+import { cssColor } from '../selection/free-color';
+import {
+  contour,
+  contrastToBar,
+  standsOut,
+  useScheme,
+  type Scheme,
+} from '../selection/standing-out';
 import type { ToolDefaults } from './templates';
 
 type Translate = (
   key:
-    | `color.${ToolDefaults['text']['color']}`
-    | `color.${ToolDefaults['shape']['fill']}`
+    | `color.${InkColor | PaperColor | 'none'}`
     | `note.${ToolDefaults['note']['format']}`
     | `variant.${ToolDefaults['shape']['variant']}`,
 ) => string;
@@ -16,25 +26,44 @@ interface LastChoices {
   readonly shape: Pick<ToolDefaults['shape'], 'variant' | 'fill' | 'stroke'>;
 }
 
-const colorOf = (token: string) => `var(--zk-color-${token})`;
+/**
+ * Pale paper is known by its dark upper edge and its shadow, so only what is nearly as white as the
+ * toolbar needs more. A dark toolbar swallows both.
+ */
+const leastForPaper = { light: 1.25, dark: 3 } as const;
 
-/** Colours of the icons on the tools, so that they look like the next object. */
-export function nextLook({ note, text, shape }: LastChoices): {
-  note: { backgroundColor: string };
-  text: { stroke: string };
-  shape: { fill: string; stroke: string };
-} {
+/** Colours of the icons on the tools, so that they look like the next object and can always be seen. */
+export function nextLook(
+  { note, text, shape }: LastChoices,
+  scheme: Scheme,
+): Record<'note' | 'text' | 'shape', Readonly<Record<string, string>>> {
+  const [paper, ink] = [`note-${note.color}`, inkToken(text.color)];
   const [fill, stroke] = [fillToken(shape.fill), strokeToken(shape.stroke)];
   // A shape without fill and line would leave the button empty.
-  const noLine = fill === null ? 'currentcolor' : 'none';
+  const isEmpty = fill === null && stroke === null;
+  const noLine = isEmpty ? 'currentcolor' : 'none';
+  const isSeen =
+    isEmpty || [fill, stroke].some((token) => token !== null && standsOut(token, scheme));
   return {
-    note: { backgroundColor: colorOf(`note-${note.color}`) },
-    text: { stroke: colorOf(inkToken(text.color)) },
+    note: {
+      backgroundColor: cssColor(paper),
+      ...(contrastToBar(paper, scheme) >= leastForPaper[scheme]
+        ? {}
+        : { outline: '1px solid currentcolor' }),
+    },
+    text: { stroke: cssColor(ink), ...(standsOut(ink, scheme) ? {} : contour) },
     shape: {
-      fill: fill === null ? 'none' : colorOf(fill),
-      stroke: stroke === null ? noLine : colorOf(stroke),
+      fill: fill === null ? 'none' : cssColor(fill),
+      stroke: stroke === null ? noLine : cssColor(stroke),
+      ...(isSeen ? {} : contour),
     },
   };
+}
+
+/** The same for as long as the toolbar shows, also when the colours of the page change. */
+export function useNextLook(choices: () => LastChoices): ComputedRef<ReturnType<typeof nextLook>> {
+  const scheme = useScheme();
+  return computed(() => nextLook(choices(), scheme.value));
 }
 
 /** The same in words, because a colour alone says nothing to a screen reader. */
@@ -43,8 +72,8 @@ export function nextWords(
   translate: Translate,
 ): { note: string; text: string; shape: string } {
   return {
-    note: [translate(`color.${note.color}`), translate(`note.${note.format}`)].join(', '),
-    text: translate(`color.${text.color}`),
-    shape: [translate(`variant.${shape.variant}`), translate(`color.${shape.fill}`)].join(', '),
+    note: [colorWord(note.color, translate), translate(`note.${note.format}`)].join(', '),
+    text: colorWord(text.color, translate),
+    shape: [translate(`variant.${shape.variant}`), colorWord(shape.fill, translate)].join(', '),
   };
 }

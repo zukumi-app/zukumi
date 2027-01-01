@@ -76,9 +76,9 @@ it('WRK-12 AK2: with open cards should list them by day, and without the ones th
   ];
 
   expect(sheetOf(objects).steps).toEqual([
-    { id: 'c', text: 'Liste schreiben', assignee: null, due: '2027-01-12' },
-    { id: 'b', text: 'Teile bestellen', assignee: 'p', due: '2027-01-19' },
-    { id: 'a', text: 'Raum anfragen', assignee: null, due: null },
+    { id: 'c', text: 'Liste schreiben', assignees: [], due: '2027-01-12' },
+    { id: 'b', text: 'Teile bestellen', assignees: ['p'], due: '2027-01-19' },
+    { id: 'a', text: 'Raum anfragen', assignees: [], due: null },
   ]);
 });
 

@@ -15,8 +15,6 @@ export interface BoardListingPart {
 
 /** What somebody does in the board as a list, and in the list of frames. */
 export function useBoardListing(core: BoardCore): BoardListingPart {
-  const { props } = core;
-
   function actInOutline(action: BoardAction): void {
     core.act.act(action);
     core.isActingInOutline = true;
@@ -34,7 +32,7 @@ export function useBoardListing(core: BoardCore): BoardListingPart {
   /** What can be seen on the board now, which during a presentation is only the slide. */
   const visibleOrder = computed<readonly Id[]>(() => {
     toValue(core.state.revision);
-    toValue(() => props.slide);
+    toValue(core.slide.shownSlide);
     return core.desk?.engine.readingOrder() ?? [];
   });
 

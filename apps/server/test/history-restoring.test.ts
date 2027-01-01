@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import type { Id, Operation } from '@zukumi/model';
+import { emptyTextField, kinds, type Id, type Operation } from '@zukumi/model';
 import { restoredVersionSchema, type RoundSettings } from '@zukumi/model/service';
+import { textUpdateFrom } from '@zukumi/model/text';
 import { expect, it, vi } from 'vitest';
 import { Documents } from '../src/document/documents.ts';
 import { insertRound } from '../src/rounds/round-store.ts';
 import { Browser } from './support/browser.ts';
-import { newNote, newText, textOf, transaction } from './support/changes.ts';
+import { newNote, newText, richText, textOf, transaction } from './support/changes.ts';
 import { idIn } from './support/client.ts';
 import {
   advance,
@@ -118,6 +119,35 @@ it('ZFL-09 AK2: with a protected object that stays as it is should let people wh
   expect(status).toBe(200);
   const { objects } = await server.app.get(Documents).open(board);
   expect(objects.find((object) => object.id === moved)?.props.x).toBe(0);
+});
+
+it('SVE-03 AK2: with a row removed and returned after restoring should not bring back later texts', async () => {
+  const board = await sharedBoard();
+  const [table, row, column] = [randomUUID(), randomUUID(), randomUUID()];
+  const height = { rank: 'V00000', height: 48 };
+  const entries = {
+    [`columns/${column}`]: { rank: 'V00000', width: 160 },
+    [`rows/${row}`]: height,
+  };
+  const place = { x: 10, y: 300, order: 'V00001' };
+  const props = { ...kinds.table.defaults(), ...place, ...entries };
+  await work(board, { op: 'create', object: table, kind: 'table', props });
+  const { id } = await keep(board);
+  const empty = emptyTextField(table);
+  await work(board, {
+    ...{ op: 'text', object: table, field: `cell/${row}/${column}` },
+    ...{ generation: empty.generation, update: textUpdateFrom(richText('Later'), empty) },
+  });
+  await work(board, setProps(table, { [`rows/${row}`]: null }));
+  await restore(aylin, board, id);
+
+  await work(board, setProps(table, { [`rows/${row}`]: null }));
+  await work(board, setProps(table, { [`rows/${row}`]: height }));
+
+  const { objects } = await server.app.get(Documents).open(board);
+  const found = objects.find((object) => object.id === table);
+  expect(found?.props).toMatchObject({ [`rows/${row}`]: height });
+  expect(found?.texts).toEqual({});
 });
 
 it('SVE-03 AK2: with a version opened as a new board should leave the old one alone', async () => {

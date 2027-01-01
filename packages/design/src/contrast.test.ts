@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tokens } from './index.ts';
+import { contrast, tokens } from './index.ts';
 
 const schemes = ['light', 'dark'] as const;
 const surfaces = ['ground', 'surface', 'raised', 'sunken', 'canvas', 'hover'] as const;
@@ -36,16 +36,6 @@ function linearShare(channel: number): number {
 function linear(hex: string): Rgb {
   const [red, green, blue] = channels(hex);
   return [linearShare(red), linearShare(green), linearShare(blue)];
-}
-
-/** Contrast ratio as defined by WCAG 2.2. */
-function contrast(first: string, second: string): number {
-  const luminance = (hex: string) => {
-    const [red, green, blue] = linear(hex);
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-  };
-  const [dark = 0, light = 0] = [luminance(first), luminance(second)].sort((a, b) => a - b);
-  return (light + 0.05) / (dark + 0.05);
 }
 
 /** Colour difference in CIELAB, CIE76 with the D65 white point. */

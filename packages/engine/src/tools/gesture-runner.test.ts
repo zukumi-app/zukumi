@@ -5,6 +5,43 @@ import { createBoard, TestPointer } from './test-support.ts';
 
 const finger = (pointer: number) => ({ device: 'touch', pointer }) as const;
 
+it('with a cancelled palm should keep the pen gesture', () => {
+  const pointer = new TestPointer(createBoard(), hand, { device: 'pen' });
+  pointer.down({ x: 100, y: 100 }).down({ x: 200, y: 100 }, finger(2));
+
+  pointer.lose(2).move({ x: 120, y: 100 });
+
+  expect(pointer.last('pan')?.by).toEqual({ x: 20, y: 0 });
+});
+
+it('with two palms beside a pen should keep following the pen', () => {
+  const pointer = new TestPointer(createBoard(), hand, { device: 'pen' });
+  pointer.down({ x: 100, y: 100 });
+
+  pointer.down({ x: 200, y: 100 }, finger(2)).down({ x: 300, y: 100 }, finger(3));
+  pointer.move({ x: 120, y: 100 });
+
+  expect(pointer.last('pan')?.by).toEqual({ x: 20, y: 0 });
+  expect(pointer.last('zoom')).toBeUndefined();
+});
+
+it('with a third finger cancelled should keep zooming with the first two', () => {
+  const pointer = new TestPointer(createBoard(), hand);
+  pointer.down({ x: 100, y: 100 }, finger(1)).down({ x: 200, y: 100 }, finger(2));
+
+  pointer.down({ x: 300, y: 100 }, finger(3)).lose(3).move({ x: 300, y: 100 }, finger(2));
+
+  expect(pointer.last('zoom')?.factor).toBe(2);
+});
+
+it('with the leading pen cancelled should end its gesture', () => {
+  const pointer = new TestPointer(createBoard(), hand, { device: 'pen' });
+
+  pointer.down({ x: 100, y: 100 }).lose(1);
+
+  expect(pointer.runner.isActive).toBe(false);
+});
+
 describe('one gesture at a time', () => {
   it('ZFL-05 AK1: with another button pressed during a drag should go on with the drag', () => {
     const pointer = new TestPointer(createBoard(), select)

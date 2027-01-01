@@ -1,9 +1,10 @@
-import type { Intent } from '@zukumi/engine';
-import { type Id, type Point, isAssignable } from '@zukumi/model';
+import type { Figure, Intent } from '@zukumi/engine';
+import { assigneesOf, isAssignable, type Id, type Point } from '@zukumi/model';
 import { shortTextOr } from '~/announce/describe-change';
 import type { LaterCode } from '~/loading/later-code';
 import { isFixed } from '~/selection/fixed';
-import { areSameFigures, shownFigures, type Shown } from '~/people/shown-figures';
+import { portraitOf } from '~/people/person-pictures';
+import { areSameFigures, figureInFile, shownFigures, type Shown } from '~/people/shown-figures';
 import { assignedCounts } from '~/people/assigning';
 import { useLaterFigures } from '~/people/later-figures';
 import type { AssignableObject, Figures } from '~/people/use-figures';
@@ -14,6 +15,8 @@ export interface BoardFiguresPart {
   /** Does what the person has chosen, if need be as soon as the code for it is there. */
   readonly whenPlacing: LaterCode<Figures>['whenThere'];
   readonly figures: ComputedRef<Shown>;
+  /** For everything that leaves the house. */
+  readonly figureInExport: (person: Id) => Figure | null;
   readonly prepareFigures: () => Promise<void>;
 }
 
@@ -21,7 +24,7 @@ export interface BoardFiguresPart {
 export function useBoardFigures(core: BoardCore): BoardFiguresPart {
   const { props } = core;
 
-  /** Who stands on the board, pale while they are away. */
+  /** Everybody the board shows, nobody while nobody may be named. */
   const figures = computed<Shown>((before = new Map()) => {
     toValue(core.naming.peopleRevision);
     const view = core.objects.boardView.value;
@@ -31,10 +34,7 @@ export function useBoardFigures(core: BoardCore): BoardFiguresPart {
       view,
       core.arranging.presentPeople.value,
       (account) => core.naming.people.find(account),
-      {
-        name: core.tellers.personName,
-        away: core.tellers.text('board.describe.away'),
-      },
+      { nameOf: core.tellers.personName, portraitOf },
     );
     return areSameFigures(before, shown) ? before : shown;
   });
@@ -55,7 +55,9 @@ export function useBoardFigures(core: BoardCore): BoardFiguresPart {
     isFixed: (object) => isFixed(object, core.habits.mayProtect.value),
   });
 
-  return { placing, whenPlacing, figures, prepareFigures };
+  const figureInExport = (person: Id): Figure | null => figureInFile(figures.value.get(person));
+
+  return { placing, whenPlacing, figures, figureInExport, prepareFigures };
 }
 
 export interface BoardAssigningPart {
@@ -73,11 +75,11 @@ export function useBoardAssigning(core: BoardCore): BoardAssigningPart {
     if (assigningState.value === 'unnamed') return null;
     const [only, second] = core.movable.movable.value;
     if (second !== undefined || only === undefined || !isAssignable(only)) return null;
-    const { assignee } = only.props;
+    const assignees = assigneesOf(only);
     // Then there is only somebody to take off.
-    if (assigningState.value === 'off' && assignee === null) return null;
+    if (assigningState.value === 'off' && assignees.length === 0) return null;
     const name = shortTextOr(only, core.tellers.text(`kind.${only.kind}`));
-    return { id: only.id, name, assignee };
+    return { id: only.id, name, assignees };
   });
 
   /** How much each person takes care of, null while nobody can be put in charge. */
@@ -111,7 +113,8 @@ export interface BoardHoldingPart {
   readonly letGo: () => void;
   readonly takeOff: (intent: Extract<Intent, { type: 'take_assignee' }>) => void;
   readonly hold: (person: Id) => void;
-  readonly assign: (person: Id | null, objects: readonly Id[]) => void;
+  readonly assign: Figures['assign'];
+  readonly release: Figures['release'];
 }
 
 /** Gives notes to people, one after the other. */
@@ -123,11 +126,17 @@ export function useBoardHolding(core: BoardCore): BoardHoldingPart {
     });
   }
 
-  function assign(person: Id | null, objects: readonly Id[]): void {
+  const assign: Figures['assign'] = (person, objects) => {
     core.figures.whenPlacing((placing) => {
       placing.assign(person, objects);
     });
-  }
+  };
+
+  const release: Figures['release'] = (person, objects) => {
+    core.figures.whenPlacing((placing) => {
+      placing.release(person, objects);
+    });
+  };
 
   function letGo(): void {
     core.figures.placing.value?.letGo();
@@ -142,15 +151,20 @@ export function useBoardHolding(core: BoardCore): BoardHoldingPart {
   }
 
   /** The person pulls the name off, and the figure follows the pointer from now on. */
-  function takeOff({ object, pointer, at }: Extract<Intent, { type: 'take_assignee' }>): void {
+  function takeOff({
+    object,
+    person,
+    pointer,
+    at,
+  }: Extract<Intent, { type: 'take_assignee' }>): void {
     const box = core.elements.host.value?.getBoundingClientRect();
     if (box === undefined) return;
-    core.figures.placing.value?.dragOff(object, {
+    core.figures.placing.value?.dragOff(person, object, {
       pointerId: pointer,
       clientX: box.x + at.x,
       clientY: box.y + at.y,
     });
   }
 
-  return { askWhoTakesCare, letGo, takeOff, hold, assign };
+  return { askWhoTakesCare, letGo, takeOff, hold, assign, release };
 }

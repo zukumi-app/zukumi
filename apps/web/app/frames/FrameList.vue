@@ -70,15 +70,16 @@ function menuFor(index: number): DropdownMenuItem[] {
 }
 
 /** The frame in the hand, and the gap it would go to. */
-const dragged = shallowRef<{ readonly from: number; readonly gap: number } | null>(null);
-const dragOut = new DragOut<number>((from, event) => {
+const dragged = shallowRef<{ readonly frame: Id; readonly gap: number } | null>(null);
+const placeOf = (frame: Id): number => entries.value.findIndex(({ id }) => id === frame);
+const dragOut = new DragOut<Id>((frame, event) => {
   list.value?.setPointerCapture(event.pointerId);
-  dragged.value = { from, gap: from };
+  dragged.value = { frame, gap: placeOf(frame) };
 });
 
-function listenersFor(index: number): object {
+function listenersFor(frame: Id): object {
   if (isReadOnly) return {};
-  const { onPointerdown, ...others } = dragOut.listenersFor(index);
+  const { onPointerdown, ...others } = dragOut.listenersFor(frame);
   return {
     ...others,
     onPointerdown: (event: PointerEvent) => {
@@ -96,8 +97,10 @@ function follow({ clientY }: PointerEvent): void {
 
 function drop(): void {
   if (dragged.value === null) return;
-  const { from, gap } = dragged.value;
+  const { frame, gap } = dragged.value;
   dragged.value = null;
+  // Others may have changed the list since the frame was taken.
+  const from = placeOf(frame);
   // The gaps behind the frame move up once it is taken out.
   move(from, gap > from ? gap - 1 : gap);
 }
@@ -134,7 +137,7 @@ function show(frame: Id): void {
         :key="id"
         class="entry flex items-center gap-2 py-1"
         :class="{
-          'opacity-50': dragged?.from === index,
+          'opacity-50': dragged?.frame === id,
           before: dragged?.gap === index,
           after: dragged?.gap === entries.length && index === entries.length - 1,
         }"
@@ -143,7 +146,7 @@ function show(frame: Id): void {
           type="button"
           class="flex min-w-0 flex-1 touch-pan-y items-center gap-3 rounded-sm p-1 text-start select-none hover:bg-hover aria-current:bg-active aria-current:text-on-active"
           :aria-current="selected.includes(id) || undefined"
-          v-bind="listenersFor(index)"
+          v-bind="listenersFor(id)"
           @click="show(id)"
         >
           <span class="w-5 shrink-0 text-end text-small tabular-nums">{{ index + 1 }}</span>

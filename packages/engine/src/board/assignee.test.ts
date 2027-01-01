@@ -1,5 +1,5 @@
 import type { BoardObject } from '@zukumi/model';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { testMeasure, testObject } from '../test-support.ts';
 import { setUp } from './test-support.ts';
 
@@ -29,13 +29,12 @@ function press({ send }: Board, x: number, y: number, event: Partial<PointerEven
   send('pointerup', x, y, event);
 }
 
-/** Where the name of the person stands on the screen. */
+/** Where the circle of the person stands on the screen. */
 function nameOn({ scene }: Board): readonly [number, number] {
   const entry = scene.get('n');
-  const firstLetter = { paragraph: 0, start: 0, end: 1 };
-  const [place] = entry === undefined ? [] : scene.placesOf(entry, 'assignee', firstLetter);
-  if (place === undefined) throw new Error('The object names nobody');
-  return [700 + place.x + 2, 100 + place.y + place.height / 2];
+  const [circle] = entry === undefined ? [] : scene.assigneesOn(entry);
+  if (circle === undefined) throw new Error('The object names nobody');
+  return [500 + circle.center.x, 300 + circle.center.y];
 }
 
 it('WRK-09 AK7: with a click on the name should ask who shall take care of it, and nothing else', () => {
@@ -151,7 +150,7 @@ it('WRK-09 AK8: with the name pulled away should hand over the pointer and leave
   board.send('pointerup', 600, 400);
 
   expect(board.intents).toEqual([
-    { type: 'take_assignee', object: 'n', pointer: 1, at: { x: 600, y: 400 } },
+    { type: 'take_assignee', object: 'n', person: 'p', pointer: 1, at: { x: 600, y: 400 } },
   ]);
   expect(board.hand.held).toBeNull();
 });
@@ -172,7 +171,7 @@ it('WRK-09 AK8: with a finger on a selected note should pull the name away', () 
   const board = open(note());
   board.selection.set(['n'], 'pointer');
 
-  board.send('pointerdown', 850, 288, { pointerType: 'touch' });
+  board.send('pointerdown', ...NAME, { pointerType: 'touch' });
   board.send('pointermove', 600, 400, { pointerType: 'touch' });
 
   expect(board.intents).toMatchObject([{ type: 'take_assignee', object: 'n' }]);
@@ -223,6 +222,56 @@ it('WRK-09 AK7: with the person changed by others during the click should ask no
   board.send('pointerup', ...NAME);
 
   expect(board.intents).toEqual([]);
+});
+
+describe('whose person in charge is named', () => {
+  it('NOT-08 AK4: with the pointer on the circle should name its person, and nobody beside it', () => {
+    const board = open(note());
+
+    board.send('pointermove', ...NAME);
+    const over = board.interaction.named;
+    board.send('pointermove', 720, 288);
+
+    expect([over, board.interaction.named]).toEqual([{ object: 'n', people: ['p'] }, null]);
+  });
+
+  it('NOT-08 AK4: with the focus on a note should name its person', () => {
+    const board = open(note());
+
+    board.selection.set(['n'], 'keyboard');
+
+    expect(board.interaction.named).toEqual({ object: 'n', people: null });
+  });
+
+  it('NOT-08 AK4: with a finger on the note should name its person', () => {
+    const board = open(note());
+
+    press(board, 720, 288, { pointerType: 'touch' });
+
+    expect(board.interaction.named).toEqual({ object: 'n', people: null });
+  });
+
+  it.each([{ locked: true }, {}])(
+    'NOT-08 AK4: with nothing to change should still name them',
+    (props) => {
+      const board = open(note(props));
+      board.settings.readOnly = true;
+
+      board.send('pointermove', ...NAME);
+
+      expect(board.interaction.named).toMatchObject({ object: 'n' });
+      expect(board.cursor()).toBe('default');
+    },
+  );
+
+  it('NOT-08 AK4: with the circle pulled away should name nobody', () => {
+    const board = open(note());
+
+    board.send('pointerdown', ...NAME);
+    board.send('pointermove', 600, 400);
+
+    expect(board.interaction.named).toBeNull();
+  });
 });
 
 it('WRK-09 AK7: with the pointer over the name should show that it can be pressed', () => {

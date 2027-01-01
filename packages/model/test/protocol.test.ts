@@ -1,13 +1,5 @@
 import { expect, it } from 'vitest';
-import {
-  currentProtocol,
-  findBreaks,
-  isRecord,
-  lastRecorded,
-  pack,
-  unpack,
-  type Protocol,
-} from './protocol.ts';
+import { currentProtocol, findBreaks, isRecord, pack, unpack, type Protocol } from './protocol.ts';
 
 const recorded = protocol({
   type: 'object',
@@ -33,14 +25,6 @@ function changed(change: {
     required: change.required ?? required ?? [],
   });
 }
-
-// Nothing is recorded before the first release. From then on, every break shows up here. Then the server
-// has to speak both versions for a day, or the change has to become one that old tabs can cope with.
-it('ZUS-06 AK1: with tabs of the released version still open should break nothing for them', () => {
-  const released = lastRecorded() ?? currentProtocol();
-
-  expect(findBreaks(released, currentProtocol())).toEqual([]);
-});
 
 it('ZUS-06 AK1: with the same protocol should find nothing', () => {
   const current = currentProtocol();

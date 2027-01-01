@@ -1,7 +1,9 @@
+import type { FreeColor } from '@zukumi/model';
 import { expect, it } from 'vitest';
-import { contentOfHtml, type PastedNode } from './pasted-html';
+import { contentOfHtml, ownLine, type PastedNode } from './pasted-html';
 
 type Child = PastedNode | string;
+const colorOf = (digits: string): FreeColor => `#${digits}`;
 
 function text(value: string): PastedNode {
   return { nodeName: '#text', nodeValue: value, childNodes: [] };
@@ -24,7 +26,7 @@ function linesOf(...children: Child[]): string[] {
     const list = attrs === undefined ? '' : `${'>'.repeat(attrs.level)}${sign[attrs.list]} `;
     const parts = content.map(({ text: characters, marks = [] }) => {
       const names = marks.map((mark) =>
-        'attrs' in mark ? Object.values(mark.attrs)[0] : mark.type,
+        'attrs' in mark ? Object.values<string | number>(mark.attrs)[0] : mark.type,
       );
       return names.length === 0 ? characters : `(${characters}|${names.join(',')})`;
     });
@@ -162,6 +164,12 @@ it('OBJ-01 AK6: with links should keep safe addresses and only the words of all 
   expect(lines.slice(2)).toEqual(['(a|underline)', '(a|underline)', '(a|underline)']);
 });
 
+it('OBJ-01 AK7: with a line that claims to come from a board should not trust its address', () => {
+  const claiming = el('p', { [ownLine]: '' }, el('a', { href: 'javascript:alert(1)' }, 'a'));
+
+  expect(linesOf(claiming)).toEqual(['a']);
+});
+
 it('OBJ-01 AK7: with scripts, styles and comments should not even show their text', () => {
   const comment: PastedNode = { nodeName: '#comment', nodeValue: 'a', childNodes: [] };
 
@@ -201,6 +209,30 @@ it('with text of this application should keep its lists and colours', () => {
   );
 
   expect(lines).toEqual(['>>[x] (a|brick)b', '>>>>- c']);
+});
+
+it('with characters of an own size or a free colour should keep both', () => {
+  const free = colorOf('3366cc');
+  const pasted = contentOfHtml(
+    el(
+      'p',
+      {},
+      el('span', { 'data-share': '1.5' }, el('span', { 'data-ink': free }, 'a')),
+      el('span', { 'data-share': 'huge' }, 'b'),
+    ),
+  );
+
+  expect(pasted.content[0]?.content).toEqual([
+    {
+      type: 'text',
+      text: 'a',
+      marks: [
+        { type: 'color', attrs: { color: free } },
+        { type: 'size', attrs: { share: 1.5 } },
+      ],
+    },
+    { type: 'text', text: 'b' },
+  ]);
 });
 
 it('with nothing to read should be an empty line', () => {

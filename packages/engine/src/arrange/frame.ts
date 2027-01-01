@@ -1,5 +1,5 @@
 import { orderBetween, type Id, type Rect } from '@zukumi/model';
-import { grow } from '../geometry.ts';
+import { encloses, grow } from '../geometry.ts';
 import type { Layered } from './layers.ts';
 import { boundsOf } from './units.ts';
 
@@ -57,13 +57,4 @@ function orderBelow(held: ReadonlySet<Id>, siblings: readonly Layered[]): string
   const lowest = siblings.findIndex(({ id }) => held.has(id));
   const index = lowest === -1 ? siblings.length : lowest;
   return orderBetween(siblings[index - 1]?.order ?? null, siblings[index]?.order ?? null);
-}
-
-function encloses(outer: Rect, inner: Rect): boolean {
-  return (
-    inner.x >= outer.x &&
-    inner.y >= outer.y &&
-    inner.x + inner.width <= outer.x + outer.width &&
-    inner.y + inner.height <= outer.y + outer.height
-  );
 }

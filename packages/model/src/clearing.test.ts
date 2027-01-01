@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import type { Id } from './base.ts';
-import { clearContents, tiedToFixed, type Clearing } from './clearing.ts';
+import { clearContents, onlyConfirmed, type Clearing } from './clearing.ts';
 import { withProps } from './object-changes.ts';
 import type { BoardObject } from './objects.ts';
 import { acceptedBy } from './test-support/applying.ts';
-import { alice, noteObject, objectOf, richText, testId } from './test-support/factories.ts';
+import { alice, bob, noteObject, objectOf, richText, testId } from './test-support/factories.ts';
 import { contentUpdate, newTextField } from './text/index.ts';
 import { plainText } from './rich-text.ts';
 
@@ -22,10 +22,8 @@ function written(object: BoardObject, field = 'text'): BoardObject {
 }
 
 function clear(objects: readonly BoardObject[], reacted: readonly Id[] = []): Clearing {
-  const byId = new Map(objects.map((object) => [object.id, object]));
-  const tied = tiedToFixed({ size: byId.size, get: (id) => byId.get(id), ids: () => byId.keys() });
   const hasReactions = (id: Id): boolean => reacted.includes(id);
-  return clearContents(objects, { tied, hasReactions, contentUpdate });
+  return clearContents(objects, { hasReactions, contentUpdate });
 }
 
 const textIn = (object: BoardObject | undefined, field: string): string =>
@@ -53,21 +51,26 @@ it('WRK-14 AK1: with a note should take its text and labels and leave how it loo
 
 it('WRK-14 AK1: with a note somebody takes care of should take who that is together with its labels', () => {
   const look = { x: 40, y: 50, color: 'mint', scale: 1.4 } as const;
-  const props = { ...look, assignee: alice, [`labels/${label}`]: 'Idea' };
+  const people = { assignee: alice, [`assignees/${bob}`]: { rank: 'V00000' } };
+  const props = { ...look, ...people, [`labels/${label}`]: 'Idea' };
   const object = written(noteObject(note, props));
 
   const cleared = after(object);
 
   expect(object.props).toMatchObject({ assignee: alice });
-  expect(cleared?.props).toMatchObject({ ...look, assignee: null, [`labels/${label}`]: null });
+  const nobody = { assignee: null, [`assignees/${bob}`]: null };
+  expect(cleared?.props).toMatchObject({ ...look, ...nobody, [`labels/${label}`]: null });
   expect(textIn(cleared, 'text')).toBe('');
 });
 
-it('WRK-14 AK1, OBJ-14 AK12: with a shape should take who is responsible and leave how it looks', () => {
+it('WRK-14 AK1, OBJ-14 AK12: with a shape should take who is responsible and leave its text and look', () => {
   const look = { variant: 'diamond', fill: 'mint', width: 300 } as const;
-  const object = objectOf('shape', card, { ...look, assignee: alice });
+  const object = written(objectOf('shape', card, { ...look, assignee: alice }));
 
-  expect(after(object)?.props).toMatchObject({ ...look, assignee: null });
+  const cleared = after(object);
+
+  expect(cleared?.props).toMatchObject({ ...look, assignee: null });
+  expect(textIn(cleared, 'text')).toBe('Kasse');
 });
 
 it('WRK-14 AK1: with a card should take who is responsible and leave the day', () => {
@@ -114,34 +117,19 @@ it('WRK-14 AK1: with titles of a frame, lanes and a kanban board should leave al
   expect([...cleared, ...kept, ...operations]).toEqual([]);
 });
 
-it('WRK-14 AK1: with a free text should take all of it away instead of leaving something nobody sees', () => {
-  const { cleared, emptied, operations } = clear([written(objectOf('text', note))]);
-
-  expect([cleared, emptied, operations]).toEqual([[note], [note], []]);
-});
-
 it.each([
-  ['a locked connector', { locked: true }, { cleared: [], kept: [note], emptied: [] }],
-  ['a protected connector', { protected: true }, { cleared: [], kept: [note], emptied: [] }],
-  ['any other connector', {}, { cleared: [note], kept: [], emptied: [note] }],
+  ['a free text', objectOf('text', note)],
+  ['a text in Markdown', objectOf('text', note, { readAs: 'markdown' })],
+  ['a shape', objectOf('shape', note)],
+  ['a topic of a mind map', objectOf('mindmap_node', note)],
 ])(
-  'WRK-14 AK3: with a free text at the end of %s should decide by it',
-  (_case, props, expected) => {
-    const end = { object: note, anchor: null, x: 0, y: 0 };
-    const connector = objectOf('connector', card, { end, ...props });
+  'WRK-14 AK1: with %s should leave its text, because the next group works with it',
+  (_case, object) => {
+    const { cleared, kept, operations } = clear([written(object)]);
 
-    const { cleared, kept, emptied } = clear([written(objectOf('text', note)), connector]);
-
-    expect({ cleared, kept, emptied }).toEqual(expected);
+    expect([...cleared, ...kept, ...operations]).toEqual([]);
   },
 );
-
-it('WRK-14 AK3: with a note at the end of a locked connector should still empty it', () => {
-  const start = { object: note, anchor: null, x: 0, y: 0 };
-  const connector = objectOf('connector', card, { start, locked: true });
-
-  expect(clear([written(noteObject(note)), connector]).cleared).toEqual([note]);
-});
 
 it('WRK-14 AK2: with only some objects containing something should count those', () => {
   const objects = [written(noteObject(note)), objectOf('card', card), noteObject(table)];
@@ -151,6 +139,20 @@ it('WRK-14 AK2: with only some objects containing something should count those',
   expect(cleared).toEqual([note, table]);
   expect(reactions).toEqual([table]);
   expect(contents).toMatchObject([{ object: note, field: 'text', before: richText('Kasse') }]);
+});
+
+it('WRK-14 AK2: with somebody else in charge and a label changed since the confirmation should leave both', () => {
+  const before = objectOf('card', card, {
+    assignee: alice,
+    ...{ [`assignees/${alice}`]: { rank: 'V00000' } },
+    ...{ [`labels/${label}`]: 'Idea', [`labels/${row}`]: 'Food' },
+  });
+  const now = withProps(before, { assignee: bob, [`labels/${label}`]: 'Question' });
+
+  const { operations } = onlyConfirmed(clear([now]), clear([before]));
+
+  const props = { [`labels/${row}`]: null, [`assignees/${alice}`]: null };
+  expect(operations).toEqual([{ op: 'set', object: card, props }]);
 });
 
 it.each([{ locked: true }, { protected: true }])(
@@ -171,13 +173,11 @@ it('WRK-14 AK3: with a locked object that has no contents should not count it', 
   expect(kept).toEqual([]);
 });
 
-it('OBJ-04 AK22, WRK-14 AK1: with several texts on a connector should take all of them', () => {
+it('OBJ-04 AK22, WRK-14 AK1: with several texts on a connector should leave all of them', () => {
   const entry = `captions/${label}` as const;
   const object = withProps(objectOf('connector', card), { [entry]: { at: 0.2, offset: 0 } });
 
-  const cleared = after(written(written(object), `caption/${label}`));
+  const { cleared, kept, operations } = clear([written(written(object), `caption/${label}`)]);
 
-  expect(textIn(cleared, 'text')).toBe('');
-  expect(Object.keys(cleared?.texts ?? {})).toEqual(['text']);
-  expect(cleared?.props).toMatchObject({ [entry]: null });
+  expect([...cleared, ...kept, ...operations]).toEqual([]);
 });

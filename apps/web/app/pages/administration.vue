@@ -15,6 +15,7 @@ const text = useText();
 const pages = [
   { to: '/administration', title: 'administration.pages.accounts' },
   { to: '/administration/settings', title: 'administration.pages.settings' },
+  { to: '/administration/plugins', title: 'administration.pages.plugins' },
   { to: '/administration/audit', title: 'administration.pages.audit' },
 ] as const;
 

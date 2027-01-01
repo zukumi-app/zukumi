@@ -5,13 +5,15 @@ import { ofKind } from '../selection/properties';
 import { changeObjects } from '../selection/changing-properties';
 import { rememberChoice } from '../toolbar/remember-choice';
 import { templatesFrom } from '../toolbar/templates';
-import { connectorBar, swappedTips } from './connector-bar';
+import { connectorBar, habitsOf, swappedTips } from './connector-bar';
 import { lineIcon } from './line-icon';
 
 const look = {
   startTip: 'dot',
   endTip: 'triangle',
   route: 'curved',
+  avoidsObjects: false,
+  jumpsLines: true,
   strokeWidth: 4,
   strokeStyle: 'dashed',
   color: 'brick',
@@ -42,6 +44,8 @@ it('OBJ-04 AK17: with mixed values should keep only the common choices selected'
     startTip: undefined,
     endTip: 'triangle',
     route: undefined,
+    avoidsObjects: undefined,
+    jumpsLines: true,
     strokeWidth: 4,
     strokeStyle: undefined,
     color: undefined,
@@ -49,6 +53,23 @@ it('OBJ-04 AK17: with mixed values should keep only the common choices selected'
     labelTarget: undefined,
   });
 });
+
+it.each([
+  ['a right-angled line', { route: 'elbow' }, []],
+  ['one that runs through objects', { route: 'elbow', avoidsObjects: false }, ['avoidsObjects']],
+  ['a straight line, which never runs around objects', { avoidsObjects: false }, []],
+  ['a straight line that jumps over none', { jumpsLines: false }, ['jumpsLines']],
+  ['a curved line, which never jumps', { route: 'curved', jumpsLines: false }, []],
+] as const)(
+  'PER-03 AK3: with %s should count only habits with an effect as in use',
+  (_case, props, expected) => {
+    const line = boardObject('connector', { route: 'straight', ...props });
+
+    const habits = habitsOf(connectorBar(ofKind([line], 'connector')));
+
+    expect(habits.filter(({ isInUse }) => isInUse).map(({ name }) => name)).toEqual(expected);
+  },
+);
 
 it('OBJ-04 AK17: with only the widths mixed should show a neutral line button', () => {
   const second = boardObject('connector', { ...look, strokeWidth: 1 });

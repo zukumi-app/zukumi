@@ -20,6 +20,7 @@ const columnsWithoutAccount = [
   'account_picture.sha256',
   'guest.id',
   'guest.sealed',
+  'outgoing_mail.notification_id',
   'preference.sealed',
   'provider_grant.sealed_token',
   'provider_grant.session_hash',
@@ -145,6 +146,14 @@ async function fillTalk(): Promise<void> {
   await sql`
     insert into notification (id, person_id, kind, board_id, thread_id, created_at)
     values (gen_random_uuid(), ${person}, 'reply', ${sharedBoard}, ${thread}, now())
+  `.execute(owner);
+  await sql`
+    insert into outgoing_mail (id, notification_id, created_at, next_attempt_at)
+    select gen_random_uuid(), id, now(), now() from notification where person_id = ${person}
+  `.execute(owner);
+  await sql`
+    insert into sent_mail (mail_id, person_id, board_id, sent_at)
+    values (gen_random_uuid(), ${person}, ${sharedBoard}, now())
   `.execute(owner);
 }
 

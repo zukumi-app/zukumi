@@ -23,6 +23,8 @@ export function usePrinting(
   source: Readonly<ShallowRef<Pick<BoardExport, 'sheetsOf' | 'drawSheets'> | null>>,
   drawings: Readonly<ShallowRef<readonly Drawing[] | null>>,
   start: { readonly paper: Paper; readonly isSpread: boolean },
+  /** Whether what the source shows may still be taken along. */
+  mayTake: () => boolean,
 ): Printing {
   const paper = shallowRef<Paper>(start.paper);
   const isSpread = shallowRef(start.isSpread);
@@ -51,7 +53,7 @@ export function usePrinting(
         const content = pictures[index];
         return content === undefined ? [] : [{ sheet, content }];
       });
-      await printSheets(printed);
+      await printSheets(printed, () => source.value === opened && mayTake());
       return true;
     } catch (error) {
       reportError(error);

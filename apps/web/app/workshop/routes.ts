@@ -44,16 +44,22 @@ export function saveAgenda(
   return send(board, '/agenda', { method: 'PUT', body: { steps }, headers });
 }
 
+/** Without a goal the step behind goes on, `null` ends the agenda. */
+export interface StepChange {
+  readonly from: Id | null;
+  readonly to?: Id | null;
+}
+
 /**
  * Names the step the person sees, so that two clicks never skip one, and the middle of their view, in
  * case the step hides where people work.
  */
 export function startNextStep(
   board: Id,
-  from: Id | null,
+  change: StepChange,
   center: Point | null,
 ): Promise<WorkshopState> {
-  const body = { from, ...(center !== null && { center }) };
+  const body = { ...change, ...(center !== null && { center }) };
   return send(board, '/agenda/next', { method: 'POST', body });
 }
 

@@ -55,6 +55,8 @@ const boardQuerySchema = z.object({
   text: searchTextSchema.optional(),
   show: boardFilterSchema.optional(),
   sort: boardOrderSchema.optional(),
+  /** Leaves out who is on the boards. */
+  people: z.literal('none').optional(),
   cursor: cursorSchema,
 });
 type BoardQuery = z.infer<typeof boardQuerySchema>;
@@ -80,11 +82,12 @@ export class BoardsController {
   list(
     @CurrentSession() { person }: Session,
     @Query(new SchemaPipe(boardQuerySchema))
-    { team, project, text, show, sort, cursor }: BoardQuery,
+    { team, project, text, show, sort, people, cursor }: BoardQuery,
   ): Promise<Page<BoardSummary>> {
     const contains =
       text === undefined ? undefined : { folded: foldText(text).folded, isNameOnly: true };
-    return this.boards.list(person.id, { team, project, show, sort, contains }, cursor);
+    const wanted = { team, project, show, sort, people, contains };
+    return this.boards.list(person.id, wanted, cursor);
   }
 
   /** Guests work on boards of others and own none. */
@@ -163,15 +166,22 @@ export class BoardsController {
     return this.places.preview(board, session, place);
   }
 
+  /** Without content if the person has no access any more where the board is now. */
   @Put(':board/place')
   async move(
     @CurrentSession() session: Session,
     @Param('board', idPipe) board: Id,
     @Body(new SchemaPipe(placeChangeSchema)) place: PlaceChange,
     @Res({ passthrough: true }) reply: FastifyReply,
-  ): Promise<BoardDetails> {
+  ): Promise<BoardDetails | undefined> {
     await this.places.move(board, session, place);
-    return withVersionTag(reply, await this.boards.details(board, session.person.id));
+    try {
+      return withVersionTag(reply, await this.boards.details(board, session.person.id));
+    } catch (error) {
+      if (!(error instanceof ProblemException) || error.code !== 'not_found') throw error;
+      reply.status(204);
+      return undefined;
+    }
   }
 
   @Put(':board/favorite')

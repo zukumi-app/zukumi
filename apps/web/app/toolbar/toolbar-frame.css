@@ -19,3 +19,57 @@
   background-repeat: no-repeat;
   max-block-size: calc(100dvh - var(--zk-component-header-height) - 24px);
 }
+
+/* However many tools there are, the way to all others stays in sight and never covers the focus. */
+.bar {
+  scroll-padding-inline-end: calc(max(var(--least), var(--tool-width)) + var(--bar-gap) * 2);
+}
+
+.bar.upright {
+  scroll-padding-block-end: calc(max(var(--least), var(--tool-height)) + var(--bar-gap) * 2);
+}
+
+.more {
+  position: sticky;
+  inset-inline-end: 0;
+}
+
+.upright .more {
+  inset-block-end: 0;
+}
+
+/* Covers the tools behind it, also at its round corners and in the padding up to the edge of the bar. */
+.more::before,
+.more::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: '';
+}
+
+.more::before {
+  background: var(--zk-color-raised);
+  inset: calc(-1 * var(--bar-padding));
+  inset-inline-start: 0;
+}
+
+.upright .more::before {
+  inset-block-start: 0;
+  inset-inline-start: calc(-1 * var(--bar-padding));
+}
+
+/* The colour of its state lies above the cover. */
+.more::after {
+  border-radius: inherit;
+  background: inherit;
+}
+
+@media (forced-colors: active) {
+  .tool .paper {
+    outline: 1px solid buttontext !important;
+  }
+}
+
+.large .tool-name {
+  font-size: var(--zk-typography-small-font-size);
+}

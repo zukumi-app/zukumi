@@ -1,8 +1,9 @@
-import { watch } from 'vue';
+import { shallowRef, watch } from 'vue';
 import type { Id } from '@zukumi/model';
 import { findBoard } from '../api/routes';
 import { showNotice } from '../notice/notices';
 import { currentMe } from '../session/session';
+import { isCutOff } from './cut-off';
 
 /** By then the page is there, and an open board has sent what was waiting for it. */
 const pauseMs = 10_000;
@@ -40,12 +41,22 @@ export function useExpiry(): void {
     () => currentMe.value?.person.id,
     (person, _before, onCleanup) => {
       if (person === undefined) return;
+      const hasRested = shallowRef(false);
       const timer = setTimeout(() => {
-        // Without storage or connection the next start tries again.
-        expire(person).catch(() => undefined);
+        hasRested.value = true;
       }, pauseMs);
+      // Some browsers do not ask for a file again that was missing once.
+      const stop = watch(
+        () => hasRested.value && !isCutOff.value,
+        () => {
+          stop();
+          // Without storage the next start tries again.
+          expire(person).catch(() => undefined);
+        },
+      );
       onCleanup(() => {
         clearTimeout(timer);
+        stop();
       });
     },
     { immediate: true },

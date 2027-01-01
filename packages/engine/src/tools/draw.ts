@@ -2,7 +2,6 @@ import { encodeStroke, type Point } from '@zukumi/model';
 import type { ObjectTemplate } from '../contract.ts';
 import { closestTo, placesInSteps } from '../geometry.ts';
 import { StrokeDrawing, type StrokePoint } from '../strokes/drawing.ts';
-import { pan } from './navigate.ts';
 import {
   type Begin,
   continueWith,
@@ -22,7 +21,6 @@ const STEPS = 8;
 /** The line follows the pen. Shift draws a straight one in steps of 45 degrees. */
 export function drawStroke(template: StrokeTemplate): Begin {
   return (press, context) => {
-    if (press.device === 'touch' && context.penInUse) return continueWith(pan(press));
     return beginLine(template, press, context);
   };
 }

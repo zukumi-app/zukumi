@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { idSchema, seqSchema, type Id, type Seq } from './base.ts';
+import type { SettledTransaction } from './client/outcome.ts';
 import type { OwnText } from './client/queue.ts';
 import { stillOwn, type PlannedOperations } from './history-own.ts';
 import type {
@@ -19,8 +20,15 @@ import {
 } from './operations.ts';
 import type { BoardObject } from './objects.ts';
 import type { RichText } from './rich-text.ts';
+import {
+  repeatingFrom,
+  returningTo,
+  unsavedSchema,
+  withResult,
+  type PendingStep,
+} from './values-before.ts';
 import { isSameValue } from './values.ts';
-import { addSavedWrites } from './writes.ts';
+import { addSavedWrites, deletion, raise, writeKey } from './writes.ts';
 
 export { reverseOperations } from './history-reverse.ts';
 export type { Aside, HistoryAction, HistoryStep, TextChange, WritingPhase };
@@ -30,6 +38,7 @@ const storedStepSchema = z.object({
   redo: z.array(historyOperationSchema),
   selectBefore: z.array(idSchema),
   selectAfter: z.array(idSchema),
+  unsaved: unsavedSchema.exactOptional(),
 });
 const storedHistorySchema = z.object({
   undo: z.array(storedStepSchema),
@@ -39,11 +48,16 @@ const storedHistorySchema = z.object({
 });
 type StoredHistory = z.infer<typeof storedHistorySchema>;
 
+/** What was on the board before a transaction, as far as it is known. */
+type Before = Partial<Pick<SettledTransaction, 'textsBefore' | 'valuesBefore' | 'isLate'>>;
+
 /** Undo and redo of the own changes on one board. A different epoch needs a new history. */
 export interface History {
   record: (step: HistoryStep) => void;
+  /** Names the transactions that bring the step recorded last to the server. */
+  sentAs: (transactions: readonly Id[]) => void;
   /** Takes every settled transaction, also those of undo and redo. */
-  settle: (transaction: SentTransaction, result: TransactionResult) => void;
+  settle: (transaction: SentTransaction, result: TransactionResult, before?: Before) => void;
   /** `null` if there is nothing left that is still an own change. */
   undo: (view: HistoryView) => HistoryAction | null;
   redo: (view: HistoryView) => HistoryAction | null;
@@ -107,9 +121,24 @@ class BoardHistory implements History {
     if (this.#undo.length > limits.historySteps) this.#undo.shift();
   }
 
-  settle({ operations }: SentTransaction, result: TransactionResult): void {
+  sentAs(transactions: readonly Id[]): void {
+    const step = this.#undo.at(-1);
+    if (step === undefined || transactions.length === 0) return;
+    const { transactions: earlier = [], compared = [] } = step.unsaved ?? {};
+    step.unsaved = { transactions: [...earlier, ...transactions], compared };
+  }
+
+  settle(
+    transaction: SentTransaction,
+    result: TransactionResult,
+    { textsBefore, valuesBefore = new Map(), isLate = false }: Before = {},
+  ): void {
+    const { operations } = transaction;
+    for (const step of [...this.#undo, ...this.#redo]) {
+      correct(step, { transaction, result, valuesBefore, isLate });
+    }
     if (result.status === 'rejected') return;
-    addSavedWrites(this.#own, operations, result);
+    addSavedWrites(this.#own, operations, result, textsBefore);
     const untouched = new Set(
       result.overruled
         .filter(({ props, field }) => props === undefined && field === undefined)
@@ -117,7 +146,10 @@ class BoardHistory implements History {
     );
     for (const { op, object } of operations) {
       if (untouched.has(object)) continue;
-      if (op === 'delete') this.#ownDeletions.add(object);
+      if (op === 'delete') {
+        this.#ownDeletions.add(object);
+        raise(this.#own, writeKey(object, deletion), result.seq);
+      }
       if (op === 'restore') this.#ownDeletions.delete(object);
     }
   }
@@ -196,12 +228,36 @@ class BoardHistory implements History {
           texts,
           select,
           keptObjects: kept,
+          ...pendingPart(step, plan.isRepeating),
           ...(aside !== undefined && { aside }),
         };
       }
     }
     return null;
   }
+}
+
+function pendingPart({ unsaved }: HistoryStep, isRepeating: boolean): { step?: PendingStep } {
+  if (unsaved === undefined || unsaved.transactions.length === 0) return {};
+  return { step: { ...unsaved, isRepeating } };
+}
+
+/** Somebody else can have changed the board after the person saw it and before the step arrived. */
+function correct(
+  step: HistoryStep,
+  { transaction, result, valuesBefore, isLate = false }: Omit<SettledTransaction, 'textsBefore'>,
+): void {
+  const { unsaved, text } = step;
+  if (unsaved?.transactions.includes(transaction.id) !== true) return;
+  const isSaved = result.status === 'accepted';
+  if (isSaved) {
+    step.redo = repeatingFrom(step, { before: valuesBefore, isLate }, unsaved);
+    step.undo = returningTo(step.undo, valuesBefore, unsaved);
+  }
+  const left = withResult(unsaved, transaction, isSaved);
+  // What the person still types belongs to the same step and builds on this.
+  if (left.transactions.length > 0 || text !== undefined) step.unsaved = left;
+  else delete step.unsaved;
 }
 
 function plannedTexts(
@@ -273,8 +329,10 @@ function storedSteps({
   selectBefore,
   selectAfter,
   contents,
+  unsaved,
   aside,
 }: HistoryStep): StoredHistory['undo'] {
   const isWhole = undo.length > 0 && contents === undefined && aside === undefined;
-  return isWhole ? [{ undo, redo, selectBefore, selectAfter }] : [];
+  const isWaiting = unsaved !== undefined && unsaved.transactions.length > 0;
+  return isWhole ? [{ undo, redo, selectBefore, selectAfter, ...(isWaiting && { unsaved }) }] : [];
 }

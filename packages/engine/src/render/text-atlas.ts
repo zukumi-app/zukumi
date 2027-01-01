@@ -1,7 +1,13 @@
-import type { InkColor, Point, Rect } from '@zukumi/model';
+import type { AnyInk, Point, Rect } from '@zukumi/model';
 import { grow, intersects } from '../geometry.ts';
 import type { LaidOutText } from '../kinds/draw-item.ts';
-import { drawText, onPixelGrid, type TextMeasure } from '../text/index.ts';
+import {
+  drawText,
+  largestSizeIn,
+  linesHeight,
+  onPixelGrid,
+  type TextMeasure,
+} from '../text/index.ts';
 import type { FlatCanvas, Pencil } from './pencil.ts';
 import { Shelves } from './shelves.ts';
 
@@ -20,7 +26,7 @@ export interface TextRequest {
   readonly text: LaidOutText;
   readonly color: string;
   /** Value of a colour that only some of the characters have. */
-  readonly inkOf: (color: InkColor) => string;
+  readonly inkOf: (color: AnyInk) => string;
   /** Top left corner of the text box on the board. */
   readonly x: number;
   readonly y: number;
@@ -415,10 +421,11 @@ function visibleTiles(request: TextRequest, view: PixelView): PixelTile[] {
 }
 
 function extentOf(
-  { lines, fontSize, lineHeight, offsetTop }: LaidOutText['layout'],
+  layout: LaidOutText['layout'],
   boxWidth: number,
 ): { left: number; top: number; right: number; bottom: number } {
-  const margin = OVERHANG * fontSize;
+  const { lines, offsetTop } = layout;
+  const margin = OVERHANG * largestSizeIn(layout);
   let left = Infinity;
   let right = -Infinity;
   for (const line of lines) {
@@ -432,7 +439,7 @@ function extentOf(
     left: left - margin,
     right: right + margin,
     top: offsetTop - margin,
-    bottom: offsetTop + lines.length * lineHeight + margin,
+    bottom: offsetTop + linesHeight(layout) + margin,
   };
 }
 

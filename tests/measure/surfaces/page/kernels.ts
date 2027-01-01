@@ -43,7 +43,9 @@ export function openKernel(kind: Kind): Promise<Kernel> {
 
 function openWebGl(): Kernel {
   const canvas = document.createElement('canvas');
-  const surface = createSurface(canvas, PAGES);
+  const surface = createSurface(canvas, PAGES, () => {
+    throw new Error('The graphics card refused the shaders without a reason.');
+  });
   const gl = canvas.getContext('webgl2');
   if (surface === null || gl === null) throw new Error('There is no WebGL 2.');
   const read = (width: number, height: number): Uint8Array => {

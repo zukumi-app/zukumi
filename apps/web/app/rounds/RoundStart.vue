@@ -108,11 +108,9 @@ async function begin(): Promise<void> {
       <div role="status" class="flex flex-col gap-2 text-small">
         <p v-if="names !== 'shown'">{{ text('rounds.promise.hidden') }}</p>
         <p>{{ text(`rounds.promise.${names}`) }}</p>
-        <template v-if="names === 'anonymous'">
-          <p>{{ text('rounds.others.anonymous') }}</p>
-          <p>{{ text('rounds.promise.pointers') }}</p>
-          <p class="text-ink-soft">{{ text('rounds.promise.limit') }}</p>
-        </template>
+        <p v-if="names === 'anonymous'">{{ text('rounds.others.anonymous') }}</p>
+        <p v-if="names !== 'shown'">{{ text('rounds.promise.pointers') }}</p>
+        <p v-if="names === 'anonymous'" class="text-ink-soft">{{ text('rounds.promise.limit') }}</p>
         <p v-for="warning in warnings" :key="warning" class="warning">
           {{ text(`rounds.warning.${warning}`) }}
         </p>

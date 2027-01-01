@@ -24,7 +24,9 @@ export interface AppOptions
       | 'settingsKey'
       | 'mediaDirectory'
     >,
-    Partial<Pick<ModuleOptions, 'clock' | 'migrations' | 'stopAt' | 'oidc' | 'pictureSocket'>> {
+    Partial<
+      Pick<ModuleOptions, 'clock' | 'migrations' | 'stopAt' | 'oidc' | 'mail' | 'pictureSocket'>
+    > {
   /** Directory of the built web app, with a trailing slash. */
   readonly webRoot: URL;
   /** Files of other versions of the web app, whose tabs are still open. */

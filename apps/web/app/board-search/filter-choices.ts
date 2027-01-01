@@ -1,8 +1,10 @@
 import {
   inkColors,
+  isFreeColor,
   objectKinds,
   paperColors,
-  type InkColor,
+  type AnyInk,
+  type AnyPaper,
   type PaperColor,
   type SearchColor,
   type SearchFilter,
@@ -14,9 +16,11 @@ const colorOrder: readonly SearchColor[] = [...paperColors, ...inkColors];
 
 /** The same order on every board, whatever lies there first. */
 export function inOrder({ kinds, colors, labels }: SearchFilter): SearchFilter {
+  // Free colours come last, because they have no place of their own.
+  const known = colorOrder.filter((color) => colors.includes(color));
   return {
     kinds: objectKinds.filter((kind) => kinds.includes(kind)),
-    colors: colorOrder.filter((color) => colors.includes(color)),
+    colors: [...known, ...colors.filter(isFreeColor).toSorted()],
     labels: labels.toSorted(compareNames),
   };
 }
@@ -29,6 +33,6 @@ export function colorToken(color: SearchColor): string {
   return isPaper(color) ? `note-${color}` : inkToken(color);
 }
 
-function isPaper(color: PaperColor | InkColor): color is PaperColor {
+function isPaper(color: AnyPaper | AnyInk): color is PaperColor {
   return (paperColors as readonly string[]).includes(color);
 }

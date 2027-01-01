@@ -1,12 +1,15 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   askedName,
   bodyOf,
+  caretOf,
   changeText,
   draftOf,
   emptyDraft,
   insertMention,
-  matchesName,
+  isAtName,
+  nameMatcher,
+  restAfter,
   type CommentDraft,
 } from './comment-draft';
 
@@ -28,10 +31,49 @@ it.each([
   expect(askedName({ text, mentions: [] }, text.length)).toEqual(asked);
 });
 
+it.each([
+  ['behind the last letter', 10, true],
+  ['between the letters', 8, true],
+  ['right behind "@"', 7, true],
+  ['before "@"', 6, false],
+  ['at the beginning', 0, false],
+  ['further on', 11, false],
+])(
+  'ZUS-08 AK1: with the caret %s should know whether the name is meant',
+  (_case, caret, isThere) => {
+    expect(isAtName({ start: 6, query: 'mir' }, caret)).toBe(isThere);
+  },
+);
+
+it.each([
+  ['nothing marked', 9, 9, true],
+  ['what follows the name marked', 9, 14, false],
+  ['a letter of the name marked', 8, 9, false],
+])(
+  'ZUS-08 AK1: with %s should know whether somebody is typing a name',
+  (_case, selectionStart, selectionEnd, isTyping) => {
+    const draft: CommentDraft = { text: 'Hello @mi there', mentions: [] };
+
+    const caret = caretOf({ selectionStart, selectionEnd });
+
+    expect(isAtName({ start: 6, query: 'mi' }, caret)).toBe(isTyping);
+    expect(askedName(draft, caret) !== null).toBe(isTyping);
+  },
+);
+
 it('ZUS-08 AK1: with a name already chosen should not ask for it again', () => {
   const draft = greeting();
 
   expect(askedName(draft, draft.text.length)).toBeNull();
+});
+
+it('ZUS-08 AK1: with a name in what was added should still know whom it means', () => {
+  const sent: CommentDraft = { text: 'Hello', mentions: [] };
+
+  const rest = restAfter(sent, greeting());
+
+  expect(bodyOf(rest)).toContainEqual({ type: 'mention', person: 'mira' });
+  expect(rest.text).toBe('@Mira ');
 });
 
 it('ZUS-08 AK1: with a person chosen should save the person and not the name', () => {
@@ -106,5 +148,32 @@ it.each([
   ['Zoë Muster', 'zoe', true],
   ['Mira Beispiel', 'ira', false],
 ])('ZUS-08 AK1: with %s and "%s" should match: %s', (name, query, isMatch) => {
-  expect(matchesName(name, query)).toBe(isMatch);
+  expect(nameMatcher(query)(name)).toBe(isMatch);
+});
+
+it('ZUS-08 AK1: with several names to compare should prepare the query only once', () => {
+  const normalize = vi.spyOn(String.prototype, 'normalize');
+
+  const matching = ['Zoë', 'Mira', 'Paul'].filter(nameMatcher('zo'));
+  const prepared = normalize.mock.contexts.filter((text) => text === 'zo');
+  normalize.mockRestore();
+
+  expect(matching).toEqual(['Zoë']);
+  expect(prepared).toHaveLength(1);
+});
+
+it('ZUS-08 AK1: with a text longer than any name should find nobody without preparing it', () => {
+  const normalize = vi.spyOn(String.prototype, 'normalize');
+
+  const isMatch = nameMatcher('x'.repeat(501))('x'.repeat(501));
+  const calls = normalize.mock.calls.length;
+  normalize.mockRestore();
+
+  expect([isMatch, calls]).toEqual([false, 0]);
+});
+
+it('ZUS-08 AK1: with the longest name and its accents written separately should still match', () => {
+  const name = 'ệ'.repeat(100);
+
+  expect(nameMatcher(name.normalize('NFD'))(name)).toBe(true);
 });

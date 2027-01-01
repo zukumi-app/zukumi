@@ -47,7 +47,7 @@ it('WRK-09 AK6: with somebody chosen before the code is there should put them in
   await later.start();
 
   expect(perform).toHaveBeenCalledExactlyOnceWith(
-    [{ op: 'set', object: note.id, props: { assignee: 'mira' } }],
+    [{ op: 'set', object: note.id, props: { 'assignees/mira': { rank: 'V00000' } } }],
     [note.id],
     [],
   );

@@ -78,13 +78,46 @@ it('ZUG-07 AK4: with a team left should no longer show it', () => {
 });
 
 it.each([
-  ['owner', 'member', { mayWork: true, mayManage: true, mayDecide: true, seesInside: true }],
-  ['admin', 'member', { mayWork: true, mayManage: true, mayDecide: false, seesInside: true }],
-  ['member', 'member', { mayWork: true, mayManage: false, mayDecide: false, seesInside: true }],
-  ['guest', 'member', { mayWork: false, mayManage: false, mayDecide: false, seesInside: true }],
-  ['guest', 'guest', { mayWork: false, mayManage: false, mayDecide: false, seesInside: false }],
-  ['member', 'admin', { mayWork: true, mayManage: true, mayDecide: true, seesInside: true }],
-  [null, 'owner', { mayWork: true, mayManage: true, mayDecide: true, seesInside: true }],
+  [
+    'owner',
+    'member',
+    { mayWork: true, mayAddBoards: true, mayManage: true, mayDecide: true, seesInside: true },
+  ],
+  [
+    'admin',
+    'member',
+    { mayWork: true, mayAddBoards: true, mayManage: true, mayDecide: false, seesInside: true },
+  ],
+  [
+    'member',
+    'member',
+    { mayWork: true, mayAddBoards: true, mayManage: false, mayDecide: false, seesInside: true },
+  ],
+  [
+    'guest',
+    'member',
+    { mayWork: false, mayAddBoards: false, mayManage: false, mayDecide: false, seesInside: true },
+  ],
+  [
+    'guest',
+    'guest',
+    { mayWork: false, mayAddBoards: false, mayManage: false, mayDecide: false, seesInside: false },
+  ],
+  [
+    'member',
+    'admin',
+    { mayWork: true, mayAddBoards: true, mayManage: true, mayDecide: true, seesInside: true },
+  ],
+  [
+    'guest',
+    'admin',
+    { mayWork: true, mayAddBoards: false, mayManage: true, mayDecide: true, seesInside: true },
+  ],
+  [
+    null,
+    'owner',
+    { mayWork: true, mayAddBoards: false, mayManage: true, mayDecide: true, seesInside: true },
+  ],
 ] as const)(
   'ZUG-07: with the role %s in the team and %s in the organisation should know what is allowed',
   (role, ownRole, expected) => {

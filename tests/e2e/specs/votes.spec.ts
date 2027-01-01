@@ -36,6 +36,21 @@ if (needsServer) {
     await expect(voteBar(host).getByRole('button', { name: 'Ranking' })).toBeVisible();
   });
 
+  test('BAR-04 AK2: with the own votes finished by keyboard should keep the focus on the button', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const { mira, board, host } = await openTogether(signIn, baseURL);
+    await startVote(mira, baseURL, board);
+    await voteBar(host).getByRole('button', { name: "I'm done" }).focus();
+
+    await host.keyboard.press('Enter');
+
+    const back = voteBar(host).getByRole('button', { name: 'Keep voting' });
+    await expect(back).toBeEnabled();
+    await expect(back).toBeFocused();
+  });
+
   test('WRK-07 AK1: with only a question typed in should start with three votes for everyone', async ({
     signIn,
     baseURL,

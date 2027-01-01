@@ -8,6 +8,7 @@ import {
   type Id,
   type Language,
 } from './base.ts';
+import { isAssigneeProperty } from './kinds/assignees.ts';
 import { isObjectKind, kindDefinition } from './kinds/index.ts';
 import { limits } from './limits.ts';
 import { acceptsField } from './object-changes.ts';
@@ -96,7 +97,9 @@ function fileObjectOf(object: BoardObject): FileObject {
 /** Everything about people is among the properties of the server, except whose a card or pad is. */
 function withoutServerProps(kind: BoardObject['kind'], props: object): Record<string, unknown> {
   const reserved: readonly string[] = kindDefinition(kind).serverProps;
-  const own = Object.entries(props).filter(([name]) => !reserved.includes(name));
+  const own = Object.entries(props).filter(
+    ([name]) => !reserved.includes(name) && !isAssigneeProperty(name),
+  );
   return {
     ...Object.fromEntries(own),
     ...('assignee' in props && { assignee: null }),
@@ -165,7 +168,7 @@ function readObjects(entries: readonly unknown[], images: ReadonlyMap<Id, FileIm
       continue;
     }
     const { id, kind } = read.data;
-    if (!isObjectKind(kind)) {
+    if (!isObjectKind(kind) || leftOutKinds.has(kind)) {
       unknown.push(kind);
       continue;
     }

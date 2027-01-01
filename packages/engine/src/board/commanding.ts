@@ -1,12 +1,12 @@
-import { captionsOf, deleteOperations, type Id, type ObjectOf, type Point } from '@zukumi/model';
+import { captionsOf, type Id, type ObjectOf, type Point } from '@zukumi/model';
 import type { Command, Tool } from '../contract.ts';
 import { later } from '../later/index.ts';
 import type { Acting } from './acting.ts';
 import { moveOperations } from './commands.ts';
-import { withPlacesOutside } from './dropping.ts';
+import { deletionOf } from './deleting.ts';
 import type { EditCommand } from './editing.ts';
 import { openLevels } from './grouping.ts';
-import type { Joining } from './joining.ts';
+import type { LateJoining } from './late-joining.ts';
 import type { Placing } from './placing.ts';
 import type { Plans } from './plans.ts';
 import type { Pointing } from './pointing.ts';
@@ -25,7 +25,7 @@ interface Doers {
   readonly plans: Plans;
   readonly pointing: Pointing;
   readonly placing: Placing;
-  readonly joining: Joining;
+  readonly joining: LateJoining;
   /** Ends a gesture without a trace. */
   readonly abort: () => void;
   readonly setTool: (tool: Tool) => void;
@@ -49,6 +49,7 @@ export class Commanding {
       ...this.#choosing(),
       ...this.#holding(),
       ...this.#connecting(),
+      ...this.#goingOn(),
       ...this.#lines(),
       ...this.#changing(),
       ...this.#editing(),
@@ -115,13 +116,7 @@ export class Commanding {
 
   #connecting(): Pick<
     Handlers,
-    | 'choose_end'
-    | 'choose_caption'
-    | 'add_caption'
-    | 'reverse'
-    | 'loosen_ends'
-    | 'follow'
-    | 'insert_step'
+    'choose_end' | 'choose_caption' | 'add_caption' | 'reverse' | 'loosen_ends'
   > {
     const acting = this.#acting;
     const { placing, joining } = this.#doers;
@@ -139,17 +134,36 @@ export class Commanding {
         placing.addCaption(connector, ({ freeShare }) => freeShare(connector));
       },
       reverse: () => {
-        this.#reverse();
+        const { freeSelected } = acting;
+        joining.use((ready) => {
+          ready.reverse(freeSelected);
+        });
       },
       loosen_ends: () => {
-        this.#loosenEnds();
+        const { freeSelected, chosenEnd } = acting;
+        joining.use((ready) => {
+          ready.loosenAll(freeSelected, chosenEnd);
+        });
       },
+    };
+  }
+
+  /** What comes next to an object, or into a connector. */
+  #goingOn(): Pick<Handlers, 'follow' | 'insert_step'> {
+    const acting = this.#acting;
+    const { joining } = this.#doers;
+    return {
       follow: ({ side }) => {
         const { onlySelected } = acting;
-        if (onlySelected !== null) joining.follow(onlySelected, side);
+        if (onlySelected === null) return;
+        joining.use((ready) => {
+          ready.follow(onlySelected, side);
+        });
       },
       insert_step: () => {
-        joining.insertStep();
+        joining.use((ready) => {
+          ready.insertStep();
+        });
       },
     };
   }
@@ -164,9 +178,11 @@ export class Commanding {
         acting.chosenPart = isMeant ? { object: onlySelected, line } : null;
       },
       fit_line: () => {
-        const { chosenLine, onlySelected } = acting;
-        if (chosenLine === null || onlySelected === null) return;
-        this.#doers.joining.fitLine(onlySelected, `size/${chosenLine}`);
+        const { chosenLine, resizable } = acting;
+        if (chosenLine === null || resizable === null) return;
+        this.#doers.joining.use((ready) => {
+          ready.fitLine(resizable.object.id, `size/${chosenLine}`);
+        });
       },
     };
   }
@@ -238,7 +254,7 @@ export class Commanding {
     const { focus } = selection;
     if (focus === null || isReadOnly) return;
     if (plans.gesture === 'connect') {
-      if (joining.finishAt(focus)) abort();
+      joining.finishAt(focus, abort);
       return;
     }
     if (picks) {
@@ -276,41 +292,12 @@ export class Commanding {
     this.#acting.chosenPart = { object: connector.id, caption: next.field };
   }
 
-  #reverse(): void {
-    const acting = this.#acting;
-    if (acting.isReadOnly) return;
-    const free = acting.freeSelected;
-    acting.withLaterWork(({ reverseOperations }) => {
-      acting.commitSome(reverseOperations(free));
-    });
-  }
-
-  #loosenEnds(): void {
-    const acting = this.#acting;
-    const { chosenEnd } = acting;
-    if (acting.isReadOnly) return;
-    const free = acting.freeSelected;
-    acting.withLaterWork(({ loosenOperations }) => {
-      acting.commitSome(loosenOperations(free, chosenEnd === null ? undefined : [chosenEnd]));
-    });
-  }
-
   #delete(): void {
     const acting = this.#acting;
-    const { document, settings } = acting.board;
     if (this.#deletePart()) return;
-    const saved = acting
-      .movable(acting.selection.ids)
-      .filter((id) => document.get(id) !== undefined);
-    if (settings.readOnly || saved.length === 0) return;
-    // Topics go with everything that belongs to them, or it would be scattered over the board.
-    const gone = new Set(saved.flatMap((id) => [id, ...acting.scene.topicsBelow(id)]));
-    const operations = deleteOperations(gone, document, (id) => acting.heightOf(id));
-    acting.emit({
-      type: 'commit',
-      operations: withPlacesOutside(operations, acting.sceneFor(saved), gone),
-      select: [],
-    });
+    const deletion = deletionOf(acting, this.#doers.placing);
+    if (deletion === null) return;
+    acting.emit(deletion);
     acting.selection.set([], 'keyboard');
   }
 
@@ -328,8 +315,14 @@ export class Commanding {
       });
       return true;
     }
-    const { chosenCaption } = acting;
+    const { chosenCaption, chosenPoint } = acting;
     const connector = this.#chosenConnector;
+    if (connector !== null && chosenPoint !== null) {
+      this.#doers.joining.use((ready) => {
+        ready.removePoint(connector.id, chosenPoint);
+      });
+      return true;
+    }
     if (chosenCaption === null || connector === null) return false;
     acting.chosenPart = null;
     acting.withLaterWork(({ captionRemoval }) => {
@@ -359,7 +352,7 @@ export class Commanding {
   /** Returns whether a part of the selected object was meant instead of all of it. */
   #nudgePart(by: Point): boolean {
     const acting = this.#acting;
-    const { chosenEnd, chosenCaption, resizable } = acting;
+    const { chosenEnd, chosenPoint, chosenCaption, resizable } = acting;
     if (resizable === null) return false;
     if (acting.chosenLine !== null) {
       acting.withLaterWork(({ nudgeChosenLine }) => {
@@ -367,8 +360,11 @@ export class Commanding {
       });
       return true;
     }
-    if (chosenEnd !== null) {
-      this.#doers.joining.nudgeEnd(resizable, chosenEnd, by);
+    if (chosenEnd !== null || chosenPoint !== null) {
+      this.#doers.joining.use((ready) => {
+        if (chosenEnd !== null) ready.nudgeEnd(resizable, chosenEnd, by);
+        else if (chosenPoint !== null) ready.nudgePoint(resizable.object.id, chosenPoint, by);
+      });
       return true;
     }
     if (chosenCaption === null) return false;

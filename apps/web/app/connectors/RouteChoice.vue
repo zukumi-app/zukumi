@@ -11,6 +11,7 @@ const props = withDefaults(
     label?: string | undefined;
     chosen?: ConnectorProps['route'] | undefined;
     routes?: readonly ConnectorProps['route'][];
+    isUntitled?: boolean;
   }>(),
   { label: undefined, chosen: undefined, routes: () => connectorRoutes },
 );
@@ -28,6 +29,7 @@ const items = computed(() =>
     :label="label ?? text('connector.route')"
     :items="items"
     :chosen="chosen"
+    :is-untitled="isUntitled"
     @choose="(route, event) => emit('choose', route, event)"
   >
     <AppIcon :name="routeIcons[value]" />

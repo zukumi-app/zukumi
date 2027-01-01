@@ -4,6 +4,7 @@ import type {
   AuditReference,
   AuditValue,
   EndedRight,
+  LaterSettingName,
   LinkRight,
   RecordedAction,
 } from '@zukumi/model/service';
@@ -25,8 +26,15 @@ export interface RecordedLink extends LinkEnds {
   readonly right: LinkRight;
 }
 
+/** A setting that older tabs do not know. */
+export interface RecordedSetting {
+  readonly laterSetting: LaterSettingName;
+  readonly value: boolean;
+}
+
 /** Codes, ids, times and numbers only, so that names and contents cannot get in. */
-export type RecordedValue = AuditValue | AuditReference | EndedRights | RecordedLink;
+export type RecordedValue =
+  AuditValue | AuditReference | EndedRights | RecordedLink | RecordedSetting;
 
 export interface AuditEvent {
   readonly actor: Id | null;

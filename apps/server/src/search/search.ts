@@ -6,6 +6,8 @@ import {
   type SearchResults,
 } from '@zukumi/model/service';
 import { sql } from 'kysely';
+import { BoardAccess } from '../access/board-access.ts';
+import { isNotBlocked } from '../access/not-blocked.ts';
 import type { Database } from '../database/database.ts';
 import { inNameOrder } from '../database/name-order.ts';
 import type { Session } from '../identity/sessions.ts';
@@ -17,15 +19,29 @@ import { Inject } from '../inject.ts';
 
 const hitsPerBoard = 5;
 
+interface WantedHits {
+  readonly person: Id;
+  readonly boards: readonly Id[];
+  readonly text: string;
+  readonly folded: string;
+  readonly isNameOnly: boolean;
+}
+
 /** Finds text on all boards the person may read, and teams and projects of the person. */
 @Injectable()
 export class Search {
   private readonly database: Database;
   private readonly boards: Boards;
+  private readonly access: BoardAccess;
 
-  constructor(@Inject(DATABASE) database: Database, @Inject(Boards) boards: Boards) {
+  constructor(
+    @Inject(DATABASE) database: Database,
+    @Inject(Boards) boards: Boards,
+    @Inject(BoardAccess) access: BoardAccess,
+  ) {
     this.database = database;
     this.boards = boards;
+    this.access = access;
   }
 
   /** Boards come in the order of the overview, so that the most familiar ones are first. */
@@ -36,15 +52,16 @@ export class Search {
     const isNameOnly = folded.length < shortestContentSearch;
     const { items, next } = await this.boards.list(
       session.person.id,
-      { contains: { folded, isNameOnly } },
+      { contains: { folded, isNameOnly }, people: 'none' },
       cursor,
     );
-    const hits = await this.hitsOn(
-      items.map(({ id }) => id),
+    const hits = await this.hitsOn({
+      person: session.person.id,
+      boards: items.map(({ id }) => id),
       text,
       folded,
       isNameOnly,
-    );
+    });
     const boards = items.map((board) => {
       const all = hits.get(board.id) ?? [];
       return { board, hits: all.slice(0, hitsPerBoard), hasMoreHits: all.length > hitsPerBoard };
@@ -56,16 +73,23 @@ export class Search {
 
   /**
    * The name first, and only some of the others, because the board itself can show all of them. One more
-   * than wanted tells that there are more.
+   * than wanted tells that there are more. Only what the person may read at this very moment.
    */
-  private async hitsOn(
-    boards: readonly Id[],
-    text: string,
-    folded: string,
-    isNameOnly: boolean,
-  ): Promise<Map<Id, SearchResultHit[]>> {
+  private async hitsOn({
+    person,
+    boards,
+    text,
+    folded,
+    isNameOnly,
+  }: WantedHits): Promise<Map<Id, SearchResultHit[]>> {
     const hits = new Map<Id, SearchResultHit[]>();
     if (boards.length === 0) return hits;
+    const readable = this.database
+      .selectFrom('board')
+      .select('board.id')
+      .where('board.id', 'in', boards)
+      .where((board) => this.access.isReadable(board, person))
+      .where(isNotBlocked(person));
     const rows = await this.database
       .selectFrom(
         findableTexts(this.database)
@@ -79,7 +103,7 @@ export class Search {
               order by board_text.source <> 'name', board_text.source_id
             )`.as('position'),
           ])
-          .where('board_text.board_id', 'in', boards)
+          .where('board_text.board_id', 'in', readable)
           .where('board_text.folded', 'like', likePattern(folded))
           .$if(isNameOnly, (texts) => texts.where('board_text.source', '=', 'name'))
           .as('hit'),
@@ -120,6 +144,7 @@ export class Search {
         'member.role',
       ])
       .where('member.account_id', '=', person.id)
+      .where(isNotBlocked(person.id))
       .where('team.organization_id', '=', organization)
       .orderBy(inNameOrder('team.name'))
       .orderBy('team.id')
@@ -146,6 +171,7 @@ export class Search {
       .innerJoin('team_member as member', 'member.team_id', 'team.id')
       .select(['project.id', 'project.name', 'team.id as teamId', 'team.name as teamName'])
       .where('member.account_id', '=', person)
+      .where(isNotBlocked(person))
       .orderBy(inNameOrder('project.name'))
       .orderBy('project.id')
       .execute();

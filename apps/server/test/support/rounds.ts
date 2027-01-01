@@ -4,6 +4,7 @@ import {
   workshopStateSchema,
   type HiddenNoteDraft,
   type HiddenResult,
+  type NoteOrigin,
   type RoundInfo,
   type RoundSettings,
 } from '@zukumi/model/service';
@@ -50,12 +51,16 @@ export function hiddenNote(round: Id, overrides: Partial<HiddenNoteDraft> = {}):
 export async function save(
   connection: LiveConnection,
   note: HiddenNoteDraft,
+  origin?: NoteOrigin,
 ): Promise<HiddenResult> {
-  connection.send({ type: 'hidden_note', note });
+  // The same version may have been answered before.
+  const earlier = new Set(connection.of('hidden_results'));
+  connection.send({ type: 'hidden_note', note, ...(origin === undefined ? {} : { origin }) });
   const isAnswer = ({ id, version }: HiddenResult): boolean =>
     id === note.id && version === note.version;
-  const { results } = await connection.next('hidden_results', (message) =>
-    message.results.some(isAnswer),
+  const { results } = await connection.next(
+    'hidden_results',
+    (message) => !earlier.has(message) && message.results.some(isAnswer),
   );
   const result = results.find(isAnswer);
   if (result === undefined) throw new Error('The answer is about another note');

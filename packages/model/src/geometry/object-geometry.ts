@@ -5,18 +5,14 @@ import { toCoordinate } from '../kinds/definition.ts';
 import { kindDefinition } from '../kinds/index.ts';
 import { changedObject, objectSize, type BoardObject, type ObjectOf } from '../objects.ts';
 import { plainText } from '../rich-text.ts';
-import { connectionPoints, sides, type Side } from './shape-paths.ts';
-import { outerRectOf, placeOf, type TurnedRect } from './transform.ts';
+import { contactsOf, turnOf, type Contact, type Lookup } from './contacts.ts';
+import { linePointsAt, linePointsFreed, type FreedEnds } from './line-points.ts';
+import { outerRectOf, type TurnedRect } from './transform.ts';
 
-export type Lookup = (id: Id) => BoardObject | undefined;
+export type { Contact, Lookup } from './contacts.ts';
+
 /** Height of content the caller has measured. Without it an estimate has to do. */
 export type MeasuredHeight = (id: Id) => number | undefined;
-
-/** Where a connector touches an object, or simply ends. */
-export interface Contact extends Point {
-  /** Side of the object as it lies on the board, `null` without an object. */
-  readonly side: Side | null;
-}
 
 const { lineHeight } = tokens.typography.board;
 const unmeasured: MeasuredHeight = () => undefined;
@@ -53,18 +49,51 @@ export function outerRect(
 
 /** Where both ends lie now. Ends without a chosen place take the sides closest to each other. */
 export function connectorEnds(
-  { props: { start, end } }: ObjectOf<'connector'>,
+  connector: ObjectOf<'connector'>,
   get: Lookup,
   height: MeasuredHeight = unmeasured,
 ): { start: Contact; end: Contact } {
-  const starts = contactsOf(start, get, height);
-  const ends = contactsOf(end, get, height);
+  return connectorEndsAt(connector, get, (target) => boxOf(target, height));
+}
+
+/** The same for objects that lie elsewhere or are larger than what they consist of says. */
+export function connectorEndsAt(
+  connector: ObjectOf<'connector'>,
+  get: Lookup,
+  rectOf: (target: BoardObject) => Rect,
+): { start: Contact; end: Contact } {
+  const { start, end } = connector.props;
+  const starts = contactsOf(start, get, rectOf);
+  const ends = contactsOf(end, get, rectOf);
+  const points = linePointsAt(connector, get, rectOf);
+  const [next, before] = [points[0], points.at(-1)];
+  if (next !== undefined && before !== undefined) {
+    return { start: closestTo(next, starts), end: closestTo(before, ends) };
+  }
   const pairs = starts.flatMap((from) => ends.map((to) => ({ start: from, end: to })));
   const isLoop = start.object !== null && start.object === end.object;
   const useful = isLoop ? pairs.filter((pair) => pair.start.side !== pair.end.side) : pairs;
   const [first, ...others] = useful.length > 0 ? useful : pairs;
   if (first === undefined) throw new Error('Every end has at least one place');
   return others.reduce((best, pair) => (lengthOf(pair) < lengthOf(best) ? pair : best), first);
+}
+
+function closestTo(point: Point, contacts: readonly Contact[]): Contact {
+  const [first, ...others] = contacts;
+  if (first === undefined) throw new Error('Every end has at least one place');
+  const wayOf = (start: Point): number => lengthOf({ start, end: point });
+  return others.reduce((best, each) => (wayOf(each) < wayOf(best) ? each : best), first);
+}
+
+/** What to save so that the points of a connector stay while its ends let go of their objects. */
+export function pointsWithoutObjects(
+  connector: ObjectOf<'connector'>,
+  freed: FreedEnds,
+  get: Lookup,
+  height: MeasuredHeight = unmeasured,
+): Pick<ObjectOf<'connector'>['props'], 'points'> | null {
+  const points = linePointsFreed(connector, freed, get, (target) => boxOf(target, height));
+  return points === null ? null : { points };
 }
 
 /** What gives an object its place: connectors have their ends, all others a corner. */
@@ -104,58 +133,16 @@ export function movedBy(object: BoardObject, by: Point): PlaceProps {
   };
 }
 
-function contactsOf(
-  { object: id, anchor, x, y }: ConnectorEnd,
-  get: Lookup,
-  height: MeasuredHeight,
-): Contact[] {
-  const target = id === null ? undefined : get(id);
-  if (target === undefined || target.kind === 'connector') return [{ x, y, side: null }];
-  const box = boxOf(target, height);
-  // Some kinds are higher than they were made, because of what is written in them.
-  const rect = { ...box, height: height(target.id) ?? box.height, ...turnOf(target) };
-  if (anchor !== null) return [contactAt(rect, anchor, nearestSide(anchor))];
-  const middles = middlesOf(target, rect);
-  return sides.map((side) => contactAt(rect, middles[side], side));
-}
-
-function contactAt(rect: TurnedRect, share: Point, side: Side): Contact {
-  const quarters = Math.round(rect.rotation / 90);
-  const turned = sides[(sides.indexOf(side) + quarters) % sides.length] ?? side;
-  return { ...placeOf(rect, share), side: turned };
-}
-
-/** Middle of each side on the outline, as shares of width and height. */
-function middlesOf(target: BoardObject, { width, height }: Rect): Readonly<Record<Side, Point>> {
-  // Anything else is a box. Measuring it would fail for one without any size, like an empty table.
-  if (target.kind !== 'shape') return middlesOfBox;
-  const points = connectionPoints(target.props.variant, width, height);
-  const share = ({ x, y }: Point): Point => ({ x: x / width, y: y / height });
-  return {
-    top: share(points.top),
-    right: share(points.right),
-    bottom: share(points.bottom),
-    left: share(points.left),
-  };
-}
-
-const middlesOfBox: Readonly<Record<Side, Point>> = {
-  top: { x: 0.5, y: 0 },
-  right: { x: 1, y: 0.5 },
-  bottom: { x: 0.5, y: 1 },
-  left: { x: 0, y: 0.5 },
-};
-
-function nearestSide({ x, y }: Point): Side {
-  const distances = { top: y, right: 1 - x, bottom: 1 - y, left: x };
-  return sides.reduce((best, side) => (distances[side] < distances[best] ? side : best));
-}
-
 function boxOf(object: BoardObject, height: MeasuredHeight): Rect {
   const { x, y } = object.props;
-  const size = objectSize(object);
-  if (size.height !== 'content') return { x, y, width: size.width, height: size.height };
-  return { x, y, width: size.width, height: height(object.id) ?? estimatedHeight(object) };
+  const { width, height: made } = objectSize(object);
+  // What holds others is as high as it was made, while a measured height may be from before a change.
+  if (made !== 'content' && kindDefinition(object.kind).abilities.holds === 'any') {
+    return { x, y, width, height: made };
+  }
+  // Some kinds are higher than they were made, because of what is written in them.
+  const otherwise = made === 'content' ? estimatedHeight(object) : made;
+  return { x, y, width, height: height(object.id) ?? otherwise };
 }
 
 /** As if no line had to be broken. */
@@ -165,14 +152,8 @@ function estimatedHeight({ props, texts }: BoardObject): number {
   return 'fontSize' in props ? lines * Math.round(props.fontSize * lineHeight) : 0;
 }
 
-function turnOf({ kind, props }: BoardObject): Pick<TurnedRect, 'rotation' | 'turnsAround'> {
-  return {
-    rotation: 'rotation' in props ? props.rotation : 0,
-    turnsAround: kindDefinition(kind).abilities.turnsAround ?? 'center',
-  };
-}
-
-function rectBetween(a: Point, b: Point): Rect {
+/** The rectangle between two opposite corners, in any order. */
+export function rectBetween(a: Point, b: Point): Rect {
   return {
     x: Math.min(a.x, b.x),
     y: Math.min(a.y, b.y),

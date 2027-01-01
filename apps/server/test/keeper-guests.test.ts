@@ -94,6 +94,33 @@ it('VWC-05 AK1: with a link that ended less than 30 days ago should keep it and 
 });
 
 it.each([
+  [33.01, 0],
+  [32.99, 1],
+])(
+  'ZUG-06 AK5: with a link that nobody has used within three days should leave %d days later %d of it',
+  async (days, left) => {
+    const [now, end] = [new Date(), daysFromNow(365)];
+    const id = randomUUID();
+    await sql`
+      insert into share_link
+        (id, board_id, token_hash, access_right, created_by, created_at, expires_at, unused_until)
+      values (
+        ${id}, ${board}, sha256('unused'), 'edit', ${accountOf('aylin')}, ${now}, ${end},
+        ${daysFromNow(3)}
+      )
+    `.execute(server.database);
+
+    const result = await runRetentionIfDue(keeper, daysFromNow(days));
+
+    const kept = await server.database.selectFrom('share_link').select('id').execute();
+    expect(result?.failures).toEqual([]);
+    expect(kept.filter((link) => link.id === id)).toHaveLength(left);
+    // The link that somebody has used stays.
+    expect(kept).toHaveLength(left + 1);
+  },
+);
+
+it.each([
   [30.01, 0],
   [29.99, 1],
 ])(

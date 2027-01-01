@@ -7,11 +7,12 @@ import {
   type BoardSummary,
 } from '@zukumi/model/service';
 import { sql } from 'kysely';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, onTestFinished, vi } from 'vitest';
+import { PresentPeople } from '../src/bus/present-people.ts';
 import { Documents } from '../src/document/documents.ts';
 import { repeat } from './support/batches.ts';
 import { newNote, transaction } from './support/changes.ts';
-import type { Client } from './support/client.ts';
+import { idIn, type Client } from './support/client.ts';
 import { acceptLink, createLink, joinedGuest } from './support/guests.ts';
 import { accountOf, startServer, type TestServer } from './support/server.ts';
 
@@ -280,6 +281,35 @@ it('with a visit should note nothing but the month at the board', async () => {
   expect(month).toMatch(/^\d{4}-\d{2}-01$/);
 });
 
+it('VWC-05 AK1: with only the administration looking at the board should not count it as used', async () => {
+  const board = await aylin.createBoard();
+  const month = '2024-10-01';
+  const team = idIn(
+    await aylin.request('POST', '/api/teams', {
+      body: { name: 'Club', color: 'ocean', sign: 'leaf' },
+    }),
+  );
+  await sql`
+    update board set last_used_month = ${month}, owner_id = null, team_id = ${team},
+      member_default = 'edit'
+    where id = ${board}
+  `.execute(server.database);
+  await server.database
+    .insertInto('admin_visit')
+    .values({
+      ...{ board_id: board, account_id: accountOf('jonas'), reason: 'security' },
+      until: new Date(server.now() + 3_600_000),
+    })
+    .execute();
+
+  const { status } = await jonas.request('GET', `/api/boards/${board}/document`);
+
+  const { rows } = await sql`
+    select last_used_month::text as month from board where id = ${board}
+  `.execute(server.database);
+  expect([status, rows]).toEqual([200, [{ month }]]);
+});
+
 it('VWC-05 AK1: with a notice that nobody uses the board should name the day it goes', async () => {
   const [unused, opened] = [await aylin.createBoard('Unused'), await aylin.createBoard('Opened')];
   await sql`
@@ -436,4 +466,17 @@ it('ZUG-10 AK2: with no access should not mark a favourite', async () => {
   const { status } = await jonas.request('PUT', `/api/boards/${board}/favorite`);
 
   expect(status).toBe(404);
+});
+
+it('BRD-10 AK7: with a list that shows nobody should not look for people on its boards', async () => {
+  await aylin.createBoard();
+  const looking = vi.spyOn(server.app.get(PresentPeople), 'on');
+  onTestFinished(() => {
+    looking.mockRestore();
+  });
+
+  const { items } = await aylin.get('/api/boards?people=none', boardPageSchema);
+
+  expect(items.length).toBeGreaterThan(0);
+  expect(looking).toHaveBeenCalledExactlyOnceWith([]);
 });

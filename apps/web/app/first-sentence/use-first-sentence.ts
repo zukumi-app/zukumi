@@ -3,6 +3,8 @@ import { createBoard } from '~/api/routes';
 import { isFree } from '~/keyboard/free-focus';
 import { carry } from './carried';
 import { newSentence, unfinishedSentence } from './kept-sentence';
+import { refusesPaste } from '~/writing/refused-paste';
+import { useFullNotice } from '~/writing/use-full-notice';
 import { SentenceField } from './sentence-field';
 
 export interface FirstSentence {
@@ -39,6 +41,11 @@ export function useFirstSentence(person: Id, boards: readonly Id[], place: Place
   const { signal } = listening;
   element.addEventListener('input', written, { signal });
   element.addEventListener('compositionend', written, { signal });
+  const full = useFullNotice();
+  // Also on the way to the board, where the field goes on without this page.
+  element.addEventListener('paste', (event) => {
+    refusesPaste(element, event, full);
+  });
   globalThis.addEventListener(
     'online',
     () => {

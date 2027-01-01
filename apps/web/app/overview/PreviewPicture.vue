@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { cssColor } from '~/selection/free-color';
 import type { Picture } from './picture';
 
 /** Objects as small and calm as they are recognisable. */
 const { picture } = defineProps<{ picture: Picture }>();
 
 function colorOf(token: string): string {
-  return token === 'none' ? 'none' : `var(--zk-color-${token})`;
+  return token === 'none' ? 'none' : cssColor(token);
 }
 </script>
 

@@ -1,8 +1,8 @@
 import type { EngineState } from '@zukumi/engine';
 import type { BoardObject } from '@zukumi/model';
 import type { OwnVotes, VoteInfo } from '@zukumi/model/service';
-import { beforeEach, expect, it, vi } from 'vitest';
-import { computed, shallowRef } from 'vue';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { computed, shallowRef, watch } from 'vue';
 import { announcement } from '../announce/announcer';
 import { ApiError } from '../api/request';
 import { boardObject, calm } from '../board/test-support';
@@ -69,7 +69,7 @@ beforeEach(() => {
   own.value = votes([]);
   isWriting = false;
   isResultShown = false;
-  give.mockResolvedValue(null);
+  give.mockResolvedValue(votes([]));
   select('inside');
   return () => {
     dismissNotices();
@@ -220,7 +220,7 @@ it.each([
   async (_case, change, words) => {
     give.mockImplementation(() => {
       own.value = votes([], 2);
-      return Promise.resolve(null);
+      return Promise.resolve(own.value);
     });
 
     await open().give(change);
@@ -229,6 +229,58 @@ it.each([
     expect(announcement.value).toContain(words);
   },
 );
+
+/** What the live region says from now on, in this order. */
+function listen(): string[] {
+  const said: string[] = [];
+  const stop = watch(
+    announcement,
+    (words) => {
+      said.push(words.replace('\u{200B}', ''));
+    },
+    { flush: 'sync' },
+  );
+  onTestFinished(stop);
+  return said;
+}
+
+it('WRK-07 AK8: with a second press refused before the first is counted should say the reason last', async () => {
+  const first = Promise.withResolvers<OwnVotes>();
+  give.mockReturnValueOnce(first.promise).mockResolvedValueOnce('object_full');
+  const said = listen();
+  const ballot = open();
+  const both = [ballot.give(1), ballot.give(1)];
+  await vi.advanceTimersByTimeAsync(0);
+  const before = [...said];
+
+  first.resolve(votes([{ object: 'inside', votes: 1 }], 2));
+  await Promise.all(both);
+
+  expect(before).toEqual([]);
+  expect(said).toEqual(['vote.said.given 2 3', 'vote.refused.object_full']);
+});
+
+it('WRK-07 AK8: with two quick votes should say for each how many were left', async () => {
+  own.value = votes([{ object: 'inside', votes: 2 }], 1);
+  give.mockResolvedValueOnce(votes([], 2)).mockResolvedValueOnce(votes([], 1));
+  const said = listen();
+  const ballot = open();
+
+  await Promise.all([ballot.give(1), ballot.give(1)]);
+
+  expect(said).toEqual(['vote.said.given 2 3', 'vote.said.given 1 3']);
+});
+
+it('WRK-07 AK8: with the first of two presses lost should still say what came of the second', async () => {
+  give.mockRejectedValueOnce(new ApiError('offline')).mockResolvedValueOnce(votes([], 2));
+  const said = listen();
+  const ballot = open();
+
+  await Promise.all([ballot.give(1), ballot.give(1)]);
+
+  expect(notices.value.map((notice) => notice.text)).toEqual(['the usual words']);
+  expect(said).toEqual(['vote.said.given 2 3']);
+});
 
 it('WRK-07 AK2: with no vote left should tell screen readers instead of counting, and leave no notice', async () => {
   give.mockResolvedValue('none_left');
@@ -267,7 +319,7 @@ function endMeanwhile(next: VoteInfo | null): void {
   give.mockImplementation(() => {
     vote.value = next;
     own.value = next?.result === null ? votes([]) : null;
-    return Promise.resolve(null);
+    return Promise.resolve(votes([], 2));
   });
 }
 
@@ -308,7 +360,7 @@ it('WRK-07 AK9: with somebody who may no longer vote by then should say no numbe
   const before = announcement.value;
   give.mockImplementation(() => {
     own.value = null;
-    return Promise.resolve(null);
+    return Promise.resolve(votes([], 2));
   });
 
   await open().give(1);

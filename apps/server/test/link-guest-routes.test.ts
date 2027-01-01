@@ -58,6 +58,85 @@ async function registeredRoutes(): Promise<string[]> {
   return [...routes].toSorted();
 }
 
+/** What guests without an account must not reach. Kept apart from the table of the server on purpose. */
+const closedToGuests = [
+  'POST /auth/logout-all',
+  'GET /api/accounts',
+  'GET /api/accounts/:account/picture/:picture',
+  'GET /api/boards',
+  'POST /api/boards',
+  'GET /api/boards/:board/access',
+  'PUT /api/boards/:board/access/:account',
+  'DELETE /api/boards/:board/access/:account',
+  'DELETE /api/boards/:board/versions/:version',
+  'POST /api/boards/:board/deleted/erase',
+  'GET /api/trash',
+  'GET /api/boards/:board/dates',
+  'GET /api/boards/:board/events',
+  'GET /api/boards/:board/objects/:object/info',
+  'PUT /api/boards/:board/favorite',
+  'DELETE /api/boards/:board/favorite',
+  'POST /api/boards/:board/copies',
+  'POST /api/boards/:board/trash',
+  'DELETE /api/boards/:board/trash',
+  'POST /api/boards/:board/erase',
+  'GET /api/boards/:board/links',
+  'POST /api/boards/:board/links',
+  'PUT /api/boards/:board/links/:link',
+  'DELETE /api/boards/:board/links/:link',
+  'POST /api/boards/:board/links/:link/replace',
+  'GET /api/me/data',
+  'GET /api/organization',
+  'PATCH /api/organization',
+  'GET /api/organization/accounts',
+  'PATCH /api/organization/accounts/:account',
+  'PUT /api/organization/accounts/:account/block',
+  'DELETE /api/organization/accounts/:account/block',
+  'POST /api/organization/accounts/:account/deletion',
+  'DELETE /api/organization/accounts/:account/deletion',
+  'GET /api/organization/accounts/:account/belongings',
+  'DELETE /api/organization/accounts/:account/links',
+  'POST /api/organization/accounts/:account/handover',
+  'POST /api/organization/domains-check',
+  'GET /api/organization/accounts/:account/data',
+  'GET /api/organization/audit',
+  'GET /api/organization/usage',
+  'GET /api/search',
+  'GET /api/teams',
+  'POST /api/teams',
+  'GET /api/teams/:team',
+  'PATCH /api/teams/:team',
+  'DELETE /api/teams/:team',
+  'PUT /api/teams/:team/logo',
+  'DELETE /api/teams/:team/logo',
+  'GET /api/teams/:team/members',
+  'PUT /api/teams/:team/members/:account',
+  'DELETE /api/teams/:team/members/:account',
+  'GET /api/teams/:team/members/:account/leaving',
+  'GET /api/teams/:team/projects',
+  'POST /api/teams/:team/projects',
+  'PATCH /api/projects/:project',
+  'DELETE /api/projects/:project',
+  'GET /api/projects/:project/access',
+  'PUT /api/projects/:project/access/:account',
+  'DELETE /api/projects/:project/access/:account',
+  'PATCH /api/boards/:board/access',
+  'POST /api/boards/:board/reason',
+  'POST /api/boards/:board/invitations',
+  'POST /api/boards/place/preview',
+  'POST /api/boards/:board/place/preview',
+  'PUT /api/boards/:board/place',
+  'GET /api/boards/:board/access-requests',
+  'POST /api/access-requests',
+  'POST /api/access-requests/:request/answer',
+  'GET /api/boards/:board/usage',
+  'PUT /api/boards/:board/workshop/facilitators',
+  'GET /api/own-templates',
+  'POST /api/own-templates',
+  'DELETE /api/own-templates/:template',
+  'POST /api/boards/:board/own-templates/:template',
+];
+
 function routesFor(audience: string): string[] {
   return Object.keys(linkGuestRoutes).filter((route) => linkGuestRoutes[route] === audience);
 }
@@ -90,7 +169,11 @@ it('ZUG-06 AK2: with every route of the server should have decided whether guest
   expect(Object.keys(linkGuestRoutes).toSorted()).toEqual(routes);
 });
 
-it.each(routesFor('closed'))(
+it('ZUG-06 AK2: with a route opened or closed to guests should have the change decided here, too', () => {
+  expect(routesFor('closed').toSorted()).toEqual(closedToGuests.toSorted());
+});
+
+it.each(closedToGuests)(
   'ZUG-06 AK2, ZUG-13 AK3: with a guest without an account should refuse %s',
   async (route) => {
     const answer = await ask(guest, route);

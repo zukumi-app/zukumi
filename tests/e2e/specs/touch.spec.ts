@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { tooSmall } from '../board-page.ts';
 import { test } from '../fixtures.ts';
 import { accessList, board, persons, type MockApi } from '../mock-api.ts';
+import { openMySpace } from '../support/my-space.ts';
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
@@ -82,4 +83,16 @@ test('BAR-07 AK1: with a touch screen should offer a large button on a notice', 
 
   await expect(quietPage.getByText('You are signed out on all devices.')).toBeVisible();
   expect(await tooSmall(quietPage, 44)).toEqual([]);
+});
+
+test('PER-03: with a touch screen should tell to hold a tool to arrange the toolbar', async ({
+  quietPage,
+  api,
+}) => {
+  await openOverview(quietPage, api);
+  await openMySpace(quietPage);
+
+  await quietPage.getByRole('radio', { name: 'Advanced' }).click();
+
+  await expect(quietPage.getByText(/right in the toolbar: touch and hold a tool/)).toBeVisible();
 });

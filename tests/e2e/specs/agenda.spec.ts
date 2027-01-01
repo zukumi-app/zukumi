@@ -51,6 +51,97 @@ if (needsServer) {
     ).toBeVisible();
   });
 
+  test('WRK-02: with the running step opened should lead to any other one with the keyboard', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
+    const board = await createBoard(mira, baseURL, 'Any step', aylin);
+    const host = await openBoardPage(mira, board);
+    const other = await openBoardPage(aylin, board);
+    await prepare(host);
+    await host.getByRole('button', { name: 'Workshop', exact: true }).click();
+    await host.getByRole('button', { name: 'Start agenda' }).click();
+    await host.keyboard.press('Escape');
+    await host.setViewportSize({ width: 375, height: 812 });
+    const steps = strip(host).getByRole('button', { name: /^Step \d of 2$/ });
+    const items = host.getByRole('menuitem');
+    // Firefox takes the focus for one of the mouse until a key has moved it.
+    await steps.focus();
+    await host.keyboard.press('Tab');
+    await host.keyboard.press('Shift+Tab');
+    await expect(steps).toBeFocused();
+    await host.keyboard.press('Enter');
+    await expect(items).toHaveCount(2);
+    await expect(items.first()).toHaveAttribute('aria-current', 'step');
+    await expect(items.first()).toBeFocused();
+    await expectAccessible(host, true);
+    expect(await overflow(host)).toBe(0);
+    await host.keyboard.press('Escape');
+    await expect(steps).toBeFocused();
+    await host.keyboard.press('Enter');
+    await expect(items.first()).toBeFocused();
+
+    await host.keyboard.press('ArrowDown');
+    await host.keyboard.press('Enter');
+
+    await expect(strip(other).getByText('Step 2 of 2')).toBeVisible();
+    await expect(steps).toHaveText('Step 2 of 2');
+    await expect(steps).toBeFocused();
+    await steps.click();
+    await items.first().click();
+    await expect(strip(other).getByText('Step 1 of 2')).toBeVisible();
+  });
+
+  test('WRK-02: with the agenda ended early should ask about the timer and begin again at the first step', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Ended early'));
+    await prepare(page);
+    await page.getByRole('button', { name: 'Workshop', exact: true }).click();
+    await page.getByRole('button', { name: 'Start agenda' }).click();
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 375, height: 812 });
+    const question = page.getByRole('dialog', { name: 'End the agenda?' });
+    const end = strip(page).getByRole('button', { name: 'End agenda' });
+    await end.click();
+    await expect(question).toContainText('The timer will be removed.');
+    await expectAccessible(page);
+    expect(await overflow(page)).toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(question).toHaveCount(0);
+    await expect(strip(page).getByText('Step 1 of 2')).toBeVisible();
+    await end.click();
+
+    await question.getByRole('button', { name: 'End agenda' }).click();
+
+    await expect(strip(page)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Workshop', exact: true }).click();
+    await page.getByRole('button', { name: 'Start agenda' }).click();
+    await expect(strip(page).getByText('Step 1 of 2')).toBeVisible();
+  });
+
+  test('WRK-02: with the agenda ended from the menu of the workshop should ask there as well', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Ended in the menu'));
+    await prepare(page);
+    await page.getByRole('button', { name: 'Workshop', exact: true }).click();
+    await page.getByRole('button', { name: 'Start agenda' }).click();
+    const question = page.getByRole('dialog', { name: 'End the agenda?' });
+    // The strip has the same button, but the menu lies in front.
+    await page.getByRole('button', { name: 'End agenda' }).last().click();
+
+    await question.getByRole('button', { name: 'End agenda' }).click();
+
+    await expect(question).toHaveCount(0);
+    await expect(strip(page)).toHaveCount(0);
+  });
+
   test('WRK-02 AK3: with a hidden step and one that presents should save both and start the first', async ({
     signIn,
     baseURL,
@@ -120,7 +211,7 @@ if (needsServer) {
     await editor(other).getByRole('button', { name: 'Save agenda' }).click();
     await expect(editor(other)).toHaveCount(0);
     await editor(host).getByRole('button', { name: 'Save agenda' }).click();
-    await expect(host.getByText('Your agenda is still here.')).toBeVisible();
+    await expect(host.getByText('Save again to use your agenda.')).toBeVisible();
     await expect(editor(host).getByRole('textbox', { name: 'Instructions' })).toHaveValue('Mine');
 
     await editor(host).getByRole('button', { name: 'Save agenda' }).click();

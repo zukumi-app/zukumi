@@ -90,6 +90,7 @@ it('VWC-05 AK1: with ended sessions at the start should delete them and log numb
       admin_visits: 0,
       creation_keys: 0,
       recovery_records: 0,
+      sent_mails: 0,
       sign_in_attempts: 0,
       unused_pictures: 0,
     });
@@ -173,6 +174,35 @@ it('VWC-05 AK1: with a picture unused for 30 days should delete it and log the n
     expect(logger.log).toHaveBeenCalledWith('picture files deleted', { count: 1 });
   }, longestWait);
   expect(await countRows(owner, 'media')).toBe(0);
+  expect(existsSync(file)).toBe(false);
+  expect(logger.error).not.toHaveBeenCalled();
+});
+
+it('BRD-04 AK1: with pictures nothing owns should delete them in the daily run', async () => {
+  const [directory, long] = [join(place.directory, randomUUID()), new Date(0)];
+  await mkdir(directory);
+  await writeFile(join(directory, 'ab'.repeat(32)), 'picture');
+  await utimes(directory, long, long);
+
+  start();
+
+  await vi.waitFor(() => {
+    expect(logger.log).toHaveBeenCalledWith('pictures without an owner deleted', { count: 1 });
+  }, longestWait);
+  expect(existsSync(directory)).toBe(false);
+  expect(logger.error).not.toHaveBeenCalled();
+});
+
+it('with a picture left half written long ago should delete it in the daily run', async () => {
+  const [file, long] = [join(place.directory, `${randomUUID()}.part`), new Date(0)];
+  await writeFile(file, 'half');
+  await utimes(file, long, long);
+
+  start();
+
+  await vi.waitFor(() => {
+    expect(logger.log).toHaveBeenCalledWith('unfinished picture files deleted', { count: 1 });
+  }, longestWait);
   expect(existsSync(file)).toBe(false);
   expect(logger.error).not.toHaveBeenCalled();
 });

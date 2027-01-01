@@ -10,7 +10,7 @@ import {
   type Operation,
 } from '@zukumi/model';
 import { highestOrder } from '../../connection/adoption';
-import { rankBehind, rankMoved, type Entry } from '../ranks';
+import { compareEntries, rankBehind, rankMoved, type Entry } from '../ranks';
 
 type Topic = ObjectOf<'mindmap_node'>;
 export type Side = Topic['props']['side'];
@@ -20,7 +20,7 @@ export function topicsOf(branch: Id, view: DocumentView, side?: Side): Entry[] {
   return topicsIn(view)
     .filter(({ props }) => props.branch === branch && (side === undefined || props.side === side))
     .map(({ id, props }) => ({ id, value: { rank: props.rank } }))
-    .toSorted((a, b) => compareRanked(a, b));
+    .toSorted(compareEntries);
 }
 
 /** A new topic below the others of the given one. A collapsed one opens, or nobody would see it. */
@@ -121,19 +121,4 @@ function topicsIn(view: DocumentView): Topic[] {
     if (object?.kind === 'mindmap_node') topics.push(object);
   }
   return topics;
-}
-
-function compareRanked(a: Ranked, b: Ranked): number {
-  const byRank = compare(a.value.rank, b.value.rank);
-  return byRank === 0 ? compare(a.id, b.id) : byRank;
-}
-
-interface Ranked {
-  id: string;
-  value: { rank: string };
-}
-
-function compare(a: string, b: string): number {
-  if (a === b) return 0;
-  return a < b ? -1 : 1;
 }

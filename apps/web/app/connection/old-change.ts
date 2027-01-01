@@ -9,7 +9,7 @@ import type {
   TextChange,
   TextField,
 } from '@zukumi/model';
-import { emptyTextField, textOf } from '@zukumi/model';
+import { emptyTextField, textOf, tidiedCaption, tidiedText } from '@zukumi/model';
 import { newNote } from './adoption';
 
 export interface AdoptionOptions {
@@ -62,12 +62,20 @@ class Adoption {
     const { operations } = this.change;
     const operation = 'props' in former ? withCurrentIds(former, this.#options.renamed) : former;
     const object = this.#current(operation.object);
+    const emptied = tidiedText(operation);
     if (operation.op === 'create') {
       this.#created.add(object);
       operations.push({ ...operation, object });
     } else if (operation.op === 'restore') {
       if (!this.#exists(object)) operations.push({ op: 'restore', object });
-    } else if (this.#exists(object)) operations.push(unconditional(operation, object));
+    } else if (emptied !== null) this.#tidyAnew(object, emptied);
+    else if (this.#exists(object)) operations.push(unconditional(operation, object));
+  }
+
+  /** Others may have written there meanwhile. */
+  #tidyAnew(object: Id, field: string): void {
+    const line = this.#options.view.get(object);
+    if (line?.kind === 'connector') this.change.operations.push(...tidiedCaption(line, field));
   }
 
   addText(former: OwnText): void {
@@ -139,6 +147,7 @@ function unconditional(operation: ConditionalOperation, object: Id): SentOperati
         op: 'delete',
         object,
         ...(operation.onlyIfBlank === true && { onlyIfBlank: true }),
+        ...(operation.unlessDiscussed === true && { unlessDiscussed: true }),
       };
     case 'convert':
       return { op: 'convert', object, kind: operation.kind };

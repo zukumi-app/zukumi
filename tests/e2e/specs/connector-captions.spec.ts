@@ -1,109 +1,18 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { inBoardMenu, objectOn, openWithUsualTools, writingField } from '../board-page.ts';
 import {
-  inBoardMenu,
-  objectOn,
-  openWithUsualTools,
-  showUnitsAsPixels,
-  writeNotes,
-  writingField,
-} from '../board-page.ts';
+  LEVEL,
+  connector,
+  connectEllipses,
+  writeAt,
+  openTextAt,
+  routeOn,
+  writtenOn,
+  textsOn,
+} from '../support/captions.ts';
+import { bar } from '../support/connectors.ts';
 import { expectAccessible } from '../fixtures.ts';
 import { createBoard, test } from '../real-server.ts';
-import { objectsIn, type SavedObject } from '../answers.ts';
-import { hasAll } from '../../../scripts/json.ts';
-
-/** Above the first note, so that nothing is in the way of the line. */
-const LEVEL = 150;
-
-const bar = (page: Page): Locator => page.getByRole('toolbar', { name: 'Selected objects' });
-const connector = (page: Page, texts: string): Locator => objectOn(page, `Connector: ${texts}`);
-
-async function placeEllipse(page: Page, x: number, text: string): Promise<void> {
-  await page.keyboard.press('o');
-  await page.mouse.move(x - 90, LEVEL - 60);
-  await page.mouse.down();
-  await page.mouse.move(x + 90, LEVEL + 60, { steps: 4 });
-  await page.mouse.up();
-  await expect(writingField(page)).toBeFocused();
-  await page.keyboard.type(text);
-  await page.keyboard.press('Escape');
-  await expect(objectOn(page, `Ellipse: ${text}`)).toBeVisible();
-}
-
-/** Two ellipses on one level, 180 wide, with a selected connector from 290 to 750 between them. */
-async function connectEllipses(page: Page): Promise<void> {
-  await writeNotes(page, 'One');
-  await showUnitsAsPixels(page);
-  await placeEllipse(page, 200, 'First');
-  await placeEllipse(page, 840, 'Second');
-  await page.keyboard.press('l');
-  await page.mouse.move(200, LEVEL);
-  await page.mouse.down();
-  await page.mouse.move(840, LEVEL, { steps: 8 });
-  await page.mouse.up();
-  await expect(objectOn(page, /^Connector/)).toHaveCount(1);
-}
-
-/** Writes on the connector with a double click, and finishes with Escape. */
-async function writeAt(page: Page, x: number, text: string): Promise<void> {
-  await page.mouse.dblclick(x, LEVEL);
-  await expect(writingField(page)).toBeFocused();
-  await page.keyboard.type(text);
-  await page.keyboard.press('Escape');
-}
-
-/** The same for whoever sees the board from somewhere else. */
-async function openTextAt(page: Page, share: number): Promise<void> {
-  const line = objectOn(page, /^Connector/);
-  await expect(line).toBeVisible();
-  const box = await line.boundingBox();
-  if (box === null) throw new Error('The connector is not visible');
-  await page.mouse.dblclick(box.x + share * box.width, box.y + box.height / 2);
-  await expect(writingField(page)).toBeFocused();
-}
-
-interface Texts {
-  readonly direction: string;
-  readonly fontSize: number;
-  /** Share of the way and distance from the line, along the way. */
-  readonly places: readonly (readonly [at: number, offset: number])[];
-}
-
-interface Place {
-  readonly at: number;
-  readonly offset: number;
-}
-
-/** The only connector as the server has saved it. */
-async function savedConnector(page: Page, board: string): Promise<SavedObject | undefined> {
-  const response = await page.request.get(`/api/boards/${board}/document`);
-  const objects = await objectsIn(response);
-  return objects.find(({ kind }) => kind === 'connector');
-}
-
-async function routeOn(page: Page, board: string): Promise<unknown> {
-  return (await savedConnector(page, board))?.props['route'];
-}
-
-/** The lines of the only added text, with everything that changes their look. */
-async function writtenOn(page: Page, board: string): Promise<readonly unknown[] | undefined> {
-  const texts = Object.entries((await savedConnector(page, board))?.texts ?? {});
-  return texts.find(([field]) => field.startsWith('caption/'))?.[1].content.content;
-}
-
-/** Where everything stands that is written on the only connector, and how. */
-async function textsOn(page: Page, board: string): Promise<Texts> {
-  const props = (await savedConnector(page, board))?.props ?? {};
-  const places = Object.entries(props)
-    .filter(([name, value]) => name.startsWith('captions/') && value !== null)
-    .flatMap(([, value]) =>
-      hasAll<Place>(value, ['at', 'offset'])
-        ? [[Math.round(value.at * 100) / 100, Math.round(value.offset)] as const]
-        : [],
-    )
-    .sort(([a], [b]) => a - b);
-  return { direction: String(props['textDirection']), fontSize: Number(props['fontSize']), places };
-}
 
 test('OBJ-04 AK18: with double clicks on the line should write a text at each place', async ({
   signIn,
@@ -217,6 +126,8 @@ test('OBJ-04 AK19: with Ctrl or ⌘ held close to the line should stay beside it
 
   const placesOn = async () => (await textsOn(page, board)).places;
   await expect.poll(placesOn).toEqual([[0.3, 6]]);
+  // The bar belongs to the text until the line is chosen again.
+  await page.mouse.click(600, LEVEL);
   await bar(page).getByRole('button', { name: 'Line', exact: true }).click();
   const path = page.getByRole('dialog').getByRole('button', { name: 'Curved' });
   await path.click();
@@ -285,10 +196,12 @@ test('OBJ-04 AK21: with the direction and size chosen should change all texts of
 }) => {
   const mira = await signIn('mira');
   const board = await createBoard(mira, baseURL, 'Look');
-  const page = await openWithUsualTools(mira, board);
+  const page = await openWithUsualTools(mira, board, 'advanced');
   await connectEllipses(page);
   await expect(bar(page).getByRole('button', { name: 'Text on the line' })).toHaveCount(0);
   await writeAt(page, 382, 'Yes');
+  // The first Escape lets go of the text and leaves the line selected.
+  await page.keyboard.press('Escape');
 
   await bar(page).getByRole('button', { name: 'Text on the line' }).click();
   const choice = (name: string) =>
@@ -301,6 +214,51 @@ test('OBJ-04 AK21: with the direction and size chosen should change all texts of
   await expect.poll(() => textsOn(page, board)).toMatchObject({ direction: 'along', fontSize: 32 });
 });
 
+test('OBJ-04 AK21: with a text across a curved line should go over to its other side', async ({
+  signIn,
+  baseURL,
+}) => {
+  const mira = await signIn('mira');
+  const board = await createBoard(mira, baseURL, 'Across');
+  const page = await openWithUsualTools(mira, board, 'advanced');
+  await connectEllipses(page);
+  const choose = async (button: string, name: string) => {
+    await bar(page).getByRole('button', { name: button, exact: true }).click();
+    const choice = page.getByRole('dialog').getByRole('button', { name, exact: true });
+    await choice.click();
+    await expect(choice).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+  const dragDown = async (from: number, to: number) => {
+    await page.mouse.move(520, LEVEL + from);
+    await page.mouse.down();
+    await page.mouse.move(520, LEVEL + to, { steps: 8 });
+    await page.mouse.up();
+  };
+  await choose('Line', 'Curved');
+  // The lowest point of the curve, with the text on it.
+  await dragDown(0, 80);
+  await objectOn(page, /^Connector/).focus();
+  await page.keyboard.press('Enter');
+  await expect(writingField(page)).toBeFocused();
+  await page.keyboard.type('Yes');
+  await page.keyboard.press('Escape');
+  // The first Escape lets go of the text and leaves the line selected.
+  await page.keyboard.press('Escape');
+  await choose('Text on the line', 'Across the line');
+  const place = async () => (await textsOn(page, board)).places[0];
+  await expect.poll(place).toEqual([0.5, 0]);
+
+  await dragDown(80, 20);
+  await expect.poll(place).toEqual([0.5, -24]);
+  await dragDown(23, 150);
+
+  await expect.poll(place).toEqual([0.5, 24]);
+  expect(await textsOn(page, board)).toMatchObject({ direction: 'across' });
+  expect(await routeOn(page, board)).toBe('curved');
+});
+
 test('OBJ-04 AK21: with a text on a narrow page should fit all of the bar', async ({
   signIn,
   baseURL,
@@ -309,6 +267,8 @@ test('OBJ-04 AK21: with a text on a narrow page should fit all of the bar', asyn
   const page = await openWithUsualTools(mira, await createBoard(mira, baseURL, 'Narrow'));
   await connectEllipses(page);
   await writeAt(page, 382, 'Yes');
+  // The first Escape lets go of the text and leaves the line selected.
+  await page.keyboard.press('Escape');
 
   await page.setViewportSize({ width: 390, height: 844 });
 
@@ -334,7 +294,7 @@ test('OBJ-04 AK21: with bold, a colour and a list should write them like in any 
 
   await tools.getByRole('button', { name: 'Bold' }).click();
   await tools.getByRole('button', { name: 'Text colour' }).click();
-  await tools.getByRole('button', { name: 'Blue', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Blue', exact: true }).click();
   await tools.getByRole('button', { name: 'List', exact: true }).click();
   await tools.getByRole('button', { name: 'Bulleted list' }).click();
 

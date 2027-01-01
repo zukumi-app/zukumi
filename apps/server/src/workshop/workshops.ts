@@ -27,7 +27,9 @@ import {
 } from '../rounds/round-store.ts';
 import { Rounds, type StartRound } from '../rounds/rounds.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
-import { changeVoteTime, latestVoteOf, startVote, Votes } from '../votes/votes.ts';
+import { changeVoteTime, latestVoteOf, Votes } from '../votes/votes.ts';
+import { hiddenIds } from '../withheld/withheld-store.ts';
+import { startActivity, stepsAround, type Step } from './agenda-steps.ts';
 import { Moderation } from './moderation.ts';
 import {
   columnsOf,
@@ -36,6 +38,7 @@ import {
   moderatorOf,
   nextChange,
   presentationOf,
+  presentedBy,
   timerFor,
   timerOf,
   turnsOf,
@@ -53,23 +56,15 @@ import {
   workshopOf,
   type StoredWorkshop,
 } from './workshop-store.ts';
+import { withContentsKept, withoutHiddenFrames } from './withheld-steps.ts';
 import { needsOf } from '../needs.ts';
-
-/** Behind the last step. */
-const noStep = {
-  id: null,
-  brief: '',
-  frame: null,
-  durationMs: null,
-  tools: null,
-  activity: { type: 'open' },
-} as const satisfies Omit<AgendaStep, 'id'> & { id: null };
-
-type Step = AgendaStep | typeof noStep;
 
 /** The state at one moment, and from when on it is another one without any change. */
 export interface WorkshopLook {
+  /** For whoever may moderate. */
   readonly state: WorkshopState;
+  /** For everybody else. The same one unless the agenda leads to something hidden. */
+  readonly openState: WorkshopState;
   readonly changesAt: number | null;
 }
 
@@ -120,23 +115,27 @@ export class Workshops {
     this.rounds = rounds;
   }
 
-  async stateOf(board: Id): Promise<WorkshopState> {
-    const { state } = await this.lookAt(board);
-    return state;
+  stateFor(board: Id, { person }: Session): Promise<WorkshopState> {
+    return this.access.answer(board, person.id, 'view', async () => {
+      const { state, openState } = await this.lookAt(board);
+      if (state === openState) return state;
+      return (await this.moderation.mayStillModerate(board, person.id)) ? state : openState;
+    });
   }
 
-  /** The same for everyone on the board. */
   async lookAt(board: Id): Promise<WorkshopLook> {
-    const known = await this.read(board);
+    // What the database tells is no newer than this. Judged by a later time, something could seem to be
+    // over although what follows it has been saved meanwhile.
+    const now = this.clock.now();
+    const known = await this.read(board, now);
     const { version, mode, workshop, moderator, steps, named, people, round, vote } = known;
     const [voteInfo] = await this.votes.describe(board, vote === null ? [] : [vote]);
-    const now = this.clock.now();
     const refsOf = (ids: readonly Id[]): PersonRef[] =>
       ids.flatMap((id) => people.get(id)?.ref ?? []);
     const { brief, tools, turns, current_step: current, open_until: openUntil } = workshop;
     const state = {
       version,
-      serverTime: now.toISOString(),
+      serverTime: this.clock.now().toISOString(),
       moderator: moderatorOf(moderator, refsOf),
       facilitators: { mode, named },
       isOpenForEditing: openUntil !== null && openUntil > now,
@@ -150,7 +149,13 @@ export class Workshops {
       presentation: presentationOf(workshop.presentation, refsOf),
       turns: turns === null ? null : turnsOf(turns, refsOf),
     };
-    return { state, changesAt: nextChange(state, workshop, now.getTime()) };
+    const openSteps = withoutHiddenFrames(steps, known.hidden);
+    return {
+      state,
+      openState:
+        openSteps === steps ? state : { ...state, agenda: { current, steps: [...openSteps] } },
+      changesAt: nextChange(state, workshop, now.getTime()),
+    };
   }
 
   /** Asks the moderator for the control. Without the bus nobody would learn about it. */
@@ -174,7 +179,15 @@ export class Workshops {
         if (!can(right, 'manage_access')) throw new ProblemException('forbidden');
         await countAccessChange(transaction, board);
       }
-      await changeWorkshop(transaction, board, columnsOfPatch(patch, session.person.id, now));
+      await changeWorkshop(
+        transaction,
+        board,
+        columnsOfPatch(
+          patch,
+          { presenter: session.person.id, running: workshop.presentation },
+          now,
+        ),
+      );
     });
     if (isOpenForEditing !== undefined) this.bus.tellBoard(board, { type: 'access' });
   }
@@ -214,28 +227,30 @@ export class Workshops {
   ): Promise<void> {
     await this.moderation.prepare(board, session, async ({ transaction, version, workshop }) => {
       if (version !== knownVersion) throw new ProblemException('version_mismatch');
-      await replaceSteps(transaction, board, steps);
+      const saved = await stepsOf(transaction, board);
+      const hidden = await hiddenIds(transaction, board);
+      await replaceSteps(transaction, board, withContentsKept(steps, saved, hidden));
       if (steps.some(({ id }) => id === workshop.current_step)) return;
       await changeWorkshop(transaction, board, { current_step: null });
     });
   }
 
-  /** Starts the step behind the given one. Behind the last one, the agenda is over. */
-  async startNextStep(board: Id, session: Session, { from, center }: NextStep): Promise<void> {
+  /** Starts the step behind the given one or the chosen one. Behind the last one, the agenda is over. */
+  async startNextStep(board: Id, session: Session, { from, to, center }: NextStep): Promise<void> {
     await this.moderation.requireModerating(board, session);
-    const { next: expected } = stepsAround(await stepsOf(this.database, board), from);
+    const { next: expected } = stepsAround(await stepsOf(this.database, board), from, to);
     const shown = await this.frameToPresent(board, expected);
     const begin = await this.prepareRound(board, expected, center);
     await this.moderation.control(board, session, async ({ transaction, now, workshop }) => {
       const steps = await stepsOf(transaction, board);
-      const { done, next } = stepsAround(steps, from);
+      const { done, next } = stepsAround(steps, from, to);
       const isAsExpected = JSON.stringify(next) === JSON.stringify(expected);
-      if (workshop.current_step !== from || steps.length === 0 || !isAsExpected) {
+      if (workshop.current_step !== from || !isAsExpected) {
         throw new ProblemException('step_changed');
       }
       // Only the moderator decides when the notes appear, so going on never does it in passing.
-      await refuseDuringRound(transaction, board, now);
-      if (done?.activity.type === 'vote') {
+      if (to !== null) await refuseDuringRound(transaction, board, now);
+      if (done?.activity.type === 'vote' || to === null) {
         await changeVoteTime(transaction, board, 'end', now);
       }
       await changeWorkshop(transaction, board, {
@@ -243,7 +258,7 @@ export class Workshops {
         brief: next.brief === '' ? null : next.brief,
         tools: jsonOf(next.tools),
         presentation: jsonOf(
-          shown === null ? null : { frame: shown, presenter: session.person.id },
+          shown === null ? null : presentedBy(session.person.id, shown, workshop.presentation),
         ),
         ...withoutTimer,
       });
@@ -332,7 +347,7 @@ export class Workshops {
   }
 
   /** From one moment, so that the version fits the content. */
-  private async read(board: Id) {
+  private async read(board: Id, now: Date) {
     return this.database
       .transaction()
       .setIsolationLevel('repeatable read')
@@ -346,15 +361,16 @@ export class Workshops {
           ...settings,
           workshop,
           moderator: await this.moderation.moderatorOf(board, workshop, transaction),
-          round: await infoOf(transaction, board, this.clock.now()),
-          incognito: await incognitoMode(transaction, board, this.clock.now()),
+          round: await infoOf(transaction, board, now),
+          incognito: await incognitoMode(transaction, board, now),
           vote: await latestVoteOf(transaction, board),
           steps: await stepsOf(transaction, board),
+          hidden: await hiddenIds(transaction, board),
           named: await facilitatorsOf(transaction, board),
           people: await knownPeople(
             transaction,
             shown.filter((id) => typeof id === 'string'),
-            this.clock.now(),
+            now,
           ),
         };
       });
@@ -386,40 +402,6 @@ async function refuseWhileOthersPresent(
   const { presenter } = presentation;
   if (!(await knownPeople(transaction, [presenter], now)).has(presenter)) return;
   throw new ProblemException('somebody_presents');
-}
-
-/** The step with the given id and the one behind it. */
-function stepsAround(
-  steps: readonly AgendaStep[],
-  id: Id | null,
-): { done: AgendaStep | undefined; next: Step } {
-  const index = steps.findIndex((step) => step.id === id);
-  return { done: steps[index], next: steps[index + 1] ?? noStep };
-}
-
-/** A round has already begun on its own. */
-async function startActivity(
-  transaction: Database,
-  board: Id,
-  { activity, frame, durationMs }: Step,
-  start: { readonly by: Id; readonly at: Date },
-): Promise<void> {
-  switch (activity.type) {
-    case 'vote':
-      await startVote(
-        transaction,
-        board,
-        { ...activity.settings, frame, durationMs, endsAt: null },
-        start,
-      );
-      break;
-    case 'hidden':
-      break;
-    case 'open':
-    case 'show':
-      if (durationMs === null) return;
-      await changeWorkshop(transaction, board, columnsOf(timerFor(durationMs, start.at)));
-  }
 }
 
 /** Everybody connected checks the own right again. */

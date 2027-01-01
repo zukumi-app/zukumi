@@ -7,10 +7,21 @@ interface Mention {
   readonly person: Id;
 }
 
+/** Names the comment the server may have saved already, although its answer got lost. */
+export interface Attempt {
+  /** What was sent, and where to. Anything else is another comment. */
+  readonly content: string;
+  readonly thread: Id;
+  readonly comment: Id;
+}
+
 /** What stands in the field, and which parts of it name a person. */
 export interface CommentDraft {
   readonly text: string;
   readonly mentions: readonly Mention[];
+  readonly attempt?: Attempt;
+  /** The words of the comment when the person began to change them. */
+  readonly from?: CommentBody;
 }
 
 export const emptyDraft: CommentDraft = { text: '', mentions: [] };
@@ -41,13 +52,38 @@ export function changeText(
   };
 }
 
+/** What was added behind a text that has been sent meanwhile, or everything if that text was changed. */
+export function restAfter(sent: CommentDraft, { text, mentions }: CommentDraft): CommentDraft {
+  if (!text.startsWith(sent.text)) return { text, mentions };
+  const rest = text.slice(sent.text.length).trimStart();
+  const by = text.length - rest.length;
+  return {
+    text: rest,
+    mentions: mentions
+      .filter(({ start }) => start >= by)
+      .map((mention) => ({ ...mention, start: mention.start - by, end: mention.end - by })),
+  };
+}
+
+/** Where somebody is typing. `null` while text is marked, because the next key is meant for that. */
+export function caretOf({
+  selectionStart,
+  selectionEnd,
+}: Pick<HTMLTextAreaElement, 'selectionStart' | 'selectionEnd'>): number | null {
+  return selectionStart === selectionEnd ? selectionStart : null;
+}
+
 /** The beginning of a name right before the caret, after an "@" that starts a word. */
 export interface AskedName {
   readonly start: number;
   readonly query: string;
 }
 
-export function askedName({ text, mentions }: CommentDraft, caret: number): AskedName | null {
+export function askedName(
+  { text, mentions }: CommentDraft,
+  caret: number | null,
+): AskedName | null {
+  if (caret === null) return null;
   const found = /(?:^|[\s(])@([^@\n]{0,40})$/u.exec(text.slice(0, caret));
   const query = found?.[1];
   if (query === undefined) return null;
@@ -55,10 +91,25 @@ export function askedName({ text, mentions }: CommentDraft, caret: number): Aske
   return mentions.some((mention) => mention.start === start) ? null : { start, query };
 }
 
-/** Whether one of the names begins like this, without regard to case and accents. */
-export function matchesName(name: string, query: string): boolean {
-  const [whole, wanted] = [plain(name), plain(query)];
-  return whole.startsWith(wanted) || whole.split(' ').some((word) => word.startsWith(wanted));
+/** Whether the caret is still where the name is being typed. */
+export function isAtName({ start, query }: AskedName, caret: number | null): boolean {
+  return caret !== null && caret > start && caret <= start + 1 + query.length;
+}
+
+/** In UTF-16 units. More than any name has, even with its accents written separately. */
+const longestQuery = 500;
+
+/**
+ * Tells whether one of the names of somebody begins like this, without regard to case and accents.
+ * Prepares the query only once, however many names follow.
+ */
+export function nameMatcher(query: string): (name: string) => boolean {
+  if (query.length > longestQuery) return () => false;
+  const wanted = plain(query);
+  return (name) => {
+    const whole = plain(name);
+    return whole.startsWith(wanted) || whole.split(' ').some((word) => word.startsWith(wanted));
+  };
 }
 
 function plain(text: string): string {

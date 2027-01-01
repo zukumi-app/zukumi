@@ -165,8 +165,16 @@ function onKeydown(event: KeyboardEvent): void {
   event.stopPropagation();
 }
 
+/** The board goes on below, but nothing on it takes the focus meanwhile. */
+let covered: readonly Element[] = [];
 onMounted(() => {
   surface.value?.focus();
+  const siblings = [...(surface.value?.parentElement?.children ?? [])];
+  covered = siblings.filter((each) => each !== surface.value && !each.hasAttribute('inert'));
+  for (const each of covered) each.toggleAttribute('inert', true);
+});
+onBeforeUnmount(() => {
+  for (const each of covered) each.removeAttribute('inert');
 });
 </script>
 
@@ -238,14 +246,17 @@ onMounted(() => {
 .box {
   /* Covers what does not go into the file. */
   box-shadow: 0 0 0 100vmax var(--zk-color-scrim);
+  container-type: size;
   cursor: move;
   outline: 2px solid var(--zk-color-selection);
 }
 
 .grip {
-  block-size: 24px;
-  inline-size: 24px;
-  margin: -12px;
+  --size: 24px;
+
+  block-size: var(--size);
+  inline-size: var(--size);
+  margin: calc(var(--size) / -2);
   inset: 50% auto auto 50%;
 }
 
@@ -255,7 +266,7 @@ onMounted(() => {
   border-radius: var(--zk-rounded-note);
   background: var(--zk-color-raised);
   content: '';
-  inset: 6px;
+  inset: calc(var(--size) / 2 - 6px);
 }
 
 .left {
@@ -286,5 +297,40 @@ onMounted(() => {
 .right.top,
 .left.bottom {
   cursor: nesw-resize;
+}
+
+/* The handles in the middle go when they would cover those at the corners. */
+@container (width < 48px) {
+  .top:not(.left, .right),
+  .bottom:not(.left, .right) {
+    display: none;
+  }
+}
+
+@container (height < 48px) {
+  .left:not(.top, .bottom),
+  .right:not(.top, .bottom) {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .grip {
+    --size: 44px;
+  }
+
+  @container (width < 88px) {
+    .top:not(.left, .right),
+    .bottom:not(.left, .right) {
+      display: none;
+    }
+  }
+
+  @container (height < 88px) {
+    .left:not(.top, .bottom),
+    .right:not(.top, .bottom) {
+      display: none;
+    }
+  }
 }
 </style>

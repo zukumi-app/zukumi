@@ -7,6 +7,7 @@ import { ownPreferences } from '../preferences.ts';
 import { createBoard } from '../real-server.ts';
 import type { Look } from './picture.ts';
 import { messageIn } from '../answers.ts';
+import { chooseColor } from '../support/colors.ts';
 
 const portrait = fileURLToPath(
   new URL('../../../apps/server/content/people/mira.png', import.meta.url),
@@ -26,7 +27,7 @@ export const boardViews = {
     // Lines that lie between two pixels at this zoom would come out one higher or lower each time.
     await writeNotes(page, 'Bring a ladder', 'Who has the keys?');
     await clickObject(page, 'Note, Straw: Bring a ladder');
-    await page.getByRole('button', { name: 'Mint' }).click();
+    await chooseColor(page.getByRole('toolbar', { name: 'Selected objects' }), 'Mint');
     // Otherwise the name of the colour appears after a moment.
     await page.mouse.move(100, 500);
   },
@@ -71,7 +72,7 @@ export async function openBoardView(
   await ownPreferences(page, preferences, picture);
   await readEverything(page);
   await showBoard(page, board);
-  // Until the picture has arrived, a figure stands in for it, in both places.
+  // Until the picture has arrived, the initials stand in for it, in both places.
   await expect(page.getByRole('banner').locator('image')).toHaveCount(2);
   await page.setViewportSize({ width, height });
   await page.emulateMedia({ colorScheme });

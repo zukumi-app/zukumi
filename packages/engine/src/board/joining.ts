@@ -4,17 +4,19 @@ import {
   placeOfCaption,
   type ConnectorEnd,
   type Id,
+  type ObjectOf,
   type Point,
   type Side,
-  withPlace,
 } from '@zukumi/model';
 import { centerOf, rounded } from '../geometry.ts';
 import { later } from '../later/index.ts';
 import type { ConnectorEndGrip, ConnectorStart, Effect, LineGrip } from '../tools/tool.ts';
 import type { Acting } from './acting.ts';
 import { createObject, topOrder } from './commands.ts';
+import { loosenOperations, reverseOperations } from './connector-ends.ts';
 import { isLined } from './lined.ts';
 import { connectorBetween, type ConnectorTemplate, endAt, endBelow, endFrom } from './linking.ts';
+import { keptPoints, pointLed, wayThrough } from './line-points.ts';
 import type { Placing } from './placing.ts';
 import type { Change } from './previews.ts';
 import { cursorFor } from './pointing.ts';
@@ -24,9 +26,12 @@ const ORIGIN: Point = { x: 0, y: 0 };
 
 type EffectOf<Type extends Effect['type']> = Extract<Effect, { type: Type }>;
 
-function bentBy(bend: number): Change {
-  return (before) => (before.kind === 'connector' ? changedObject(before, { bend }) : before);
+function changedBy(changes: Partial<ObjectOf<'connector'>['props']>): Change {
+  return (before) => (before.kind === 'connector' ? changedObject(before, changes) : before);
 }
+
+/** How close to its course without a point somebody has to come to take the point away. CSS pixels. */
+const NEEDLESS_REACH = 6;
 
 /** Leads connectors from one object to another, and changes the lines within an object. */
 export class Joining {
@@ -100,7 +105,8 @@ export class Joining {
     const connection = this.#connection;
     const id = acting.previews.withdraw()?.object;
     this.#connection = null;
-    if (connection === null || id === undefined) return;
+    // The right may have gone while the code for it was on its way.
+    if (connection === null || id === undefined || acting.isReadOnly) return;
     const { template, from } = connection;
     const { operation } = createObject(template, id, ORIGIN, topOrder(acting.open));
     acting.putToolAway();
@@ -124,37 +130,67 @@ export class Joining {
     this.#acting.chosenPart = { object: id, end };
     const [first, last] = end === 'start' ? [next, props.end] : [props.start, next];
     const linked = connectorBetween({ kind: 'connector', props }, first, last, open);
-    const led = linked.props[end];
-    const place = { ...led, x: rounded(led.x), y: rounded(led.y) };
-    previews.change(id, (before) =>
-      withPlace(before, end === 'start' ? { start: place } : { end: place }),
-    );
+    const contact = linked.props[end];
+    const place = { ...contact, x: rounded(contact.x), y: rounded(contact.y) };
+    const ends = end === 'start' ? { start: place } : { end: place };
+    // As they were before, because the preview has moved them already.
+    const before = this.#acting.board.document.get(id);
+    const kept = before?.kind === 'connector' ? keptPoints(before, ends, scene) : {};
+    previews.change(id, changedBy({ ...ends, ...kept }));
     scene.route(Infinity);
   }
 
-  bend({ object: id, from, to }: EffectOf<'bend'>): void {
+  leadLine({ object: id, grip, from, to }: EffectOf<'lead_line'>): void {
     const { board, scene, previews } = this.#acting;
-    // As it was before, because the preview is bent already.
+    // As it was before, because the preview runs elsewhere already.
     const connector = board.document.get(id);
     if (connector?.kind !== 'connector') return;
-    const middle = scene.bendPointOf(connector);
-    if (middle === null) return;
-    const target = { x: middle.x + to.x - from.x, y: middle.y + to.y - from.y };
-    previews.change(id, bentBy(rounded(scene.bendTowards(connector, target))));
+    const by = { x: to.x - from.x, y: to.y - from.y };
+    const next = pointLed(connector, { grip, by, reach: NEEDLESS_REACH / this.#zoom }, scene);
+    if (next === null) return;
+    this.#acting.chosenPart = next.point === null ? null : { object: id, point: next.point };
+    previews.change(id, changedBy(next.way));
     scene.route(Infinity);
   }
 
-  unbend(id: Id): void {
-    this.#acting.previews.change(id, bentBy(0));
-    this.#acting.saveReshaped();
+  removePoint(id: Id, point: number): void {
+    this.#changePoints(id, (places) => places.toSpliced(point, 1));
+    this.#acting.chosenPart = null;
+  }
+
+  nudgePoint(id: Id, point: number, by: Point): void {
+    this.#changePoints(id, (places) =>
+      places.map(({ x, y }, index) => (index === point ? { x: x + by.x, y: y + by.y } : { x, y })),
+    );
+  }
+
+  #changePoints(id: Id, change: (places: readonly Point[]) => readonly Point[]): void {
+    const acting = this.#acting;
+    const { scene } = acting;
+    const connector = scene.get(id)?.object;
+    const line = connector === undefined ? null : scene.lineGripsOf(connector);
+    if (acting.isReadOnly || connector?.kind !== 'connector' || line === null) return;
+    const props = wayThrough(connector, change(line.points), scene);
+    acting.commit([{ op: 'set', object: id, props }], [id]);
   }
 
   loosen(id: Id, end: ConnectorEndGrip): void {
     const entry = this.#acting.scene.get(id);
     if (entry === undefined) return;
-    this.#acting.withLaterWork(({ loosenOperations }) => {
-      this.#acting.commitSome(loosenOperations([entry], [end]));
-    });
+    this.loosenAll([entry], end);
+  }
+
+  /** Without a chosen end, both of them. */
+  loosenAll(connectors: readonly SceneObject[], end: ConnectorEndGrip | null): void {
+    const acting = this.#acting;
+    if (acting.isReadOnly) return;
+    const names = end === null ? undefined : [end];
+    acting.commitSome(loosenOperations(connectors, acting.scene, names));
+  }
+
+  reverse(connectors: readonly SceneObject[]): void {
+    const acting = this.#acting;
+    if (!acting.isReadOnly) acting.commitSome(reverseOperations(connectors));
   }
 
   moveCaption({ object: id, field, from, to, isExact }: EffectOf<'move_caption'>): void {
@@ -184,7 +220,7 @@ export class Joining {
     this.#acting.lineBelow = { object: id, grip };
     const by = { x: to.x - from.x, y: to.y - from.y };
     const { lineDragged, withMoved } = later().lineGrips;
-    const change = lineDragged(object, grip, by, scene.sizesOf(entry));
+    const change = lineDragged(object, grip, by, scene.surroundingsOf(entry));
     const heightOf = (each: Id): number | undefined => this.#acting.heightOf(each);
     const changes = withMoved(object, change, openDocument, heightOf);
     const isPossible = [...changes.keys()].every((each) => {
@@ -256,7 +292,9 @@ export class Joining {
     this.#acting.withLaterWork(({ endMovedBy }) => {
       const next = endMovedBy(connector, end, by, this.#acting.open);
       if (next === null) return;
-      this.#acting.commit([{ op: 'set', object: id, props: { [end]: next } }], [id]);
+      const props = { [end]: next };
+      const kept = keptPoints(connector.object, props, this.#acting.scene);
+      this.#acting.commit([{ op: 'set', object: id, props: { ...props, ...kept } }], [id]);
     });
   }
 }

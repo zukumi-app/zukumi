@@ -59,6 +59,33 @@ export function replaceRanges(
   return { update, after: readRichText(doc) };
 }
 
+/**
+ * Gives all characters a look and leaves them where they are, so that what others type meanwhile
+ * stays. `null` takes something away.
+ */
+export function withLook(
+  field: TextField,
+  look: Readonly<Record<string, unknown>>,
+): { update: Base64; after: RichText } {
+  const doc = openTextDoc(field);
+  const update = recorded(doc, () => {
+    doc.transact(() => {
+      for (const { text } of segmentsOf(textFragment(doc))) {
+        let at = 0;
+        // A line break carries the look of its line, never one of characters.
+        for (const line of readRuns(text)
+          .map(({ insert }) => insert)
+          .join('')
+          .split('\n')) {
+          if (line !== '') text.format(at, line.length, { ...look });
+          at += line.length + 1;
+        }
+      }
+    });
+  });
+  return { update, after: readRichText(doc) };
+}
+
 /** Update that leads to the given content and leaves alone what is the same at both ends. */
 export function contentUpdate(field: TextField, content: RichText): Base64 {
   const doc = openTextDoc(field);

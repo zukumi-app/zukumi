@@ -8,15 +8,20 @@ export const changeableCommands = commands.filter(({ isFixed }) => isFixed !== t
 
 /** Gives a command its keys. Another command that had them loses them. */
 export function withKeys(own: OwnKeys, name: CommandName, chord: OwnChord): OwnKeys {
+  const { keys } = commandOf[name];
+  const [usual] = keys;
+  const isUsual = usual !== undefined && isSameChord(usual, chord);
+  // With the usual keys, the further ones of the command work again as well.
+  const gained: readonly KeyChord[] = isUsual ? keys : [chord];
   const losing = changeableCommands.filter(
     (other) =>
-      other.name !== name && keysFor(other.name, own).some((key) => isSameChord(key, chord)),
+      other.name !== name &&
+      keysFor(other.name, own).some((key) => gained.some((one) => isSameChord(key, one))),
   );
-  const [usual] = commandOf[name].keys;
   return {
     ...Object.fromEntries(Object.entries(own).filter(([other]) => other !== name)),
     ...Object.fromEntries(losing.map((other) => [other.name, null])),
-    ...(usual !== undefined && isSameChord(usual, chord) ? {} : { [name]: chord }),
+    ...(isUsual ? {} : { [name]: chord }),
   };
 }
 
@@ -91,7 +96,7 @@ function digitChord(
 
 function plainChord({ key, shiftKey, altKey }: KeyInput, mod: boolean): OwnChord | 'unusable' {
   const isCommon =
-    /^[!-~]$/.test(key) || /^(F\d+|Tab|Enter|Escape|Arrow\w+|Delete|Backspace)$/.test(key);
+    /^[\x21-\x7E]$/.test(key) || /^(F\d+|Tab|Enter|Escape|Arrow\w+|Delete|Backspace)$/.test(key);
   if (altKey || !(isCommon || key === ' ')) return 'unusable';
   const isSign = /^[^a-z\d]$/i.test(key);
   return {

@@ -8,24 +8,29 @@ import {
   type SentTransaction,
   type TransactionResult,
 } from '../operations.ts';
+import { withBasis } from '../merging-entries.ts';
 import type { CatchUpMessage, EntriesMessage, ResultsMessage } from '../protocol.ts';
 import type { Unreadable } from '../readable.ts';
 import { plainText } from '../rich-text.ts';
+import { unseenValues, withoutRefused, type PendingStep } from '../values-before.ts';
 import { addSavedWrites } from '../writes.ts';
-import { bytesPerBatch, takeBatch, type Waiting } from './batch.ts';
+import { bytesPerBatch, noteBefore, takeBatch, type Waiting } from './batch.ts';
 import { visibleObject, waitingChanges } from './layers.ts';
 import { MissingObjects } from './missing-objects.ts';
 import { mergeOverruled, type KeptText, type Outcome } from './outcome.ts';
 import {
   hasCondition,
   isContainedIn,
+  isSameText,
   isTextOf,
   longestToSend,
+  tidiedBy,
   withOwnWrites,
   type OwnText,
   type QueuedTransaction,
 } from './queue.ts';
 import { deletionsWithoutEffect, looksSame, newReport, touch, type Report } from './report.ts';
+import { correctionsAfter } from './waiting-undo.ts';
 
 /** What the person sees: the confirmed document with the own waiting changes on top. */
 export interface DocumentView {
@@ -46,6 +51,7 @@ export interface BoardClient extends DocumentView {
     transaction: SentTransaction,
     texts: OwnText[],
     online: boolean,
+    step?: PendingStep,
   ) => { queued: QueuedTransaction; outcome: Outcome };
   /** Throws if messages are missing or out of order. Connecting again repairs that. */
   receive: (message: Received) => Outcome;
@@ -122,14 +128,16 @@ class LayeredBoard implements BoardClient {
     transaction: SentTransaction,
     texts: OwnText[],
     online: boolean,
+    step?: PendingStep,
   ): { queued: QueuedTransaction; outcome: Outcome } {
     const queued: QueuedTransaction = {
-      transaction,
+      transaction: withBasis(transaction, (id) => this.get(id)),
       base: this.stand,
       createdAt: this.#clock.now(),
       texts,
       conditional: !online || hasCondition(transaction),
       own: {},
+      ...(step !== undefined && { step }),
     };
     const report = newReport();
     this.#wait(queued, report);
@@ -205,6 +213,9 @@ class LayeredBoard implements BoardClient {
       const own = this.#waiting.get(entry.transaction);
       for (const id of ids) (own === undefined ? report.changed : report.touched).add(id);
       if (entry.shownAt !== undefined) this.#hold(ids, entry.shownAt, report);
+      if (own !== undefined) {
+        noteBefore(own, (id) => this.#confirmed.get(id));
+      }
       applyEntryTo(
         {
           get: (id) => this.#confirmed.get(id),
@@ -284,7 +295,21 @@ class LayeredBoard implements BoardClient {
     // An earlier result of the same message may have removed it.
     if (item === undefined) return;
     const { transaction, texts } = item.queued;
+    const before = item.valuesBefore ?? unseenValues(withOwnWrites(item.queued, saved), result);
+    item.valuesBefore = withoutRefused(before, transaction, result);
     this.#remove(item, result, report);
+    const isSaved = result.status === 'accepted';
+    for (const each of correctionsAfter(item, this.#laterThan(item), isSaved)) {
+      this.#replace(each.item, each.queued, report);
+      const { operations } = each;
+      if (operations === undefined) continue;
+      this.#shorten(
+        each.item,
+        { texts: each.queued.texts, operations },
+        { reason: 'invalid' },
+        report,
+      );
+    }
     for (const id of deletionsWithoutEffect(transaction, result)) {
       this.#giveUpRestoration(item, id, report);
     }
@@ -293,23 +318,21 @@ class LayeredBoard implements BoardClient {
       for (const text of texts) this.#giveUpText(item, text, result.reason, report);
       return;
     }
-    const tidied = new Set(
-      transaction.operations.flatMap((operation) =>
-        operation.op === 'delete' && operation.onlyIfBlank === true ? [operation.object] : [],
-      ),
-    );
-    // Nobody has asked for such a deletion, so nobody misses it.
+    const tidied = tidiedBy(transaction);
+    // Nobody has asked for such a removal, so nobody misses it.
     report.overruled.push(...result.overruled.filter(({ object }) => !tidied.has(object)));
     for (const { object, field, cause } of result.overruled) {
       if (field !== undefined) this.#giveUpText(item, { object, field }, cause, report);
     }
-    addSavedWrites(saved, transaction.operations, result);
+    addSavedWrites(saved, transaction.operations, result, item.textsBefore);
   }
 
   #remove(item: Waiting, result: TransactionResult, report: Report): void {
-    const { transaction } = item.queued;
+    const { transaction, conditional } = item.queued;
+    const { textsBefore, valuesBefore = new Map() } = item;
+    const late = conditional ? { isLate: true } : {};
     this.#waiting.delete(transaction.id);
-    report.settled.push({ transaction, result });
+    report.settled.push({ transaction, result, textsBefore, valuesBefore, ...late });
     touch(report, transaction);
   }
 
@@ -322,7 +345,7 @@ class LayeredBoard implements BoardClient {
   /**
    * Keeps what the person has written in a field and sends nothing more for it: later updates build
    * on one the server does not have. Usually the newest text contains the others. After somebody has
-   * replaced the text as a whole it does not.
+   * replaced the text as a whole it does not. One of another generation builds on nothing refused.
    */
   #giveUpText(
     refused: Waiting,
@@ -330,7 +353,9 @@ class LayeredBoard implements BoardClient {
     cause: KeptText['cause'],
     report: Report,
   ): void {
-    const later = this.#laterThan(refused);
+    const later = this.#laterThan(refused).filter(({ queued }) =>
+      isSameText(refused.queued, queued, { object, field }),
+    );
     // Whoever writes in the field has to begin anew, even if the board looks the same.
     report.changed.add(object);
     const own = [refused, ...later]

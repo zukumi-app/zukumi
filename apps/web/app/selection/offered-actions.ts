@@ -2,7 +2,7 @@ import { isAssignable, isVeiled, type Assignable, type BoardObject, type Id } fr
 import { offeredArranging } from '../arrange/offered';
 import { canBeCleared } from '../clearing/offered';
 import { offeredForConnectors } from '../connectors/offered-lines';
-import { isInCharge } from '../people/changing-assignee';
+import { areFree, isInCharge } from '../people/changing-assignee';
 import type { HidingAction } from '../withheld/offered-hiding';
 import { offeredConversions } from './convert';
 import { canUnlock } from './unlocking';
@@ -93,7 +93,7 @@ function forAssigning(situation: ActionSituation): readonly ObjectAction[] {
   const { own, isAssigning } = situation;
   const objects = assignableOf(situation);
   if (own === null || objects.length === 0) return [];
-  if (!isAssigning) return isInCharge(null, objects) ? [] : ['unassign'];
+  if (!isAssigning) return areFree(objects) ? [] : ['unassign'];
   return ['assign', isInCharge(own, objects) ? 'release_me' : 'assign_me'];
 }
 

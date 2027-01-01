@@ -7,6 +7,7 @@ import {
   settledCenterOf,
   showBoard,
   showUnitsAsPixels,
+  untilCaughtUp,
   writeNotes,
 } from '../board-page.ts';
 import { ownPreferences } from '../preferences.ts';
@@ -82,7 +83,8 @@ if (needsServer) {
     const aylin = await signIn('aylin');
     const board = await createBoard(mira, baseURL, 'Keys', aylin);
     await writeNotes(await openBoardPage(mira, board), 'One');
-    const page = await openBoardPage(aylin, board);
+    const page = await aylin.newPage();
+    await Promise.all([untilCaughtUp(page), showBoard(page, board)]);
     await mira.request.delete(`/api/boards/${board}/access/${await idOf(aylin)}`, {
       headers: { origin: baseURL ?? '' },
     });

@@ -97,7 +97,7 @@ it('NOT-06 AK1: with "list" chosen should open the panel and close the menu', ()
   expect(menu.value).toBeNull();
 });
 
-it.each(['connector', 'frame', 'laser', 'room'] as const)(
+it.each(['comment', 'connector', 'frame', 'hand', 'laser', 'note', 'room'] as const)(
   'with "%s" chosen should let the person go on on the canvas',
   (block) => {
     open().insert(block);
@@ -213,6 +213,74 @@ it('BAR-04 AK3: with the panel closed should return the focus to the board', () 
   expect(focus).toHaveBeenCalledOnce();
 });
 
+it.each([
+  ['nothing', '', null],
+  ['only empty lines', ' \n', null],
+  ['a line', 'Bread', ''],
+])(
+  'NOT-06 AK3: with %s typed and the panel left should close it only when empty',
+  (_case, typed, expected) => {
+    const { insert, rememberList, leaveList, list } = open();
+    insert('list');
+    rememberList(typed);
+
+    leaveList();
+
+    expect(list.value).toBe(expected);
+  },
+);
+
+it('NOT-06 AK3: with the panel closed should offer what was typed the next time', () => {
+  const { insert, rememberList, closeList, list } = open();
+  insert('list');
+  rememberList('Bread');
+  closeList();
+
+  insert('list');
+
+  expect(list.value).toBe('Bread');
+});
+
+it('NOT-06 AK2: with the list confirmed should begin empty the next time', async () => {
+  const { insert, rememberList, confirmList, list } = open();
+  insert('list');
+  rememberList('Bread');
+  await confirmList();
+
+  insert('list');
+
+  expect(list.value).toBe('');
+});
+
+it.each([
+  ['other lines', 'Eggs\n', 'Eggs\nBread\nMilk'],
+  ['the same lines', 'Eggs\nBread\nMilk', 'Eggs\nBread\nMilk'],
+  ['lines that only begin alike', 'Bread\nMilkshake', 'Bread\nMilkshake\nBread\nMilk'],
+])(
+  'NOT-06 AK3: with %s typed before and the panel closed should keep them with lines pasted',
+  async (_case, typed, expected) => {
+    const { insert, rememberList, closeList, paste, list } = open();
+    insert('list');
+    rememberList(typed);
+    closeList();
+
+    paste('Bread\nMilk', { x: 0, y: 0 });
+    await vi.dynamicImportSettled();
+
+    expect(list.value).toBe(expected);
+  },
+);
+
+it('NOT-06 AK3: with pasted lines and the panel left at once should keep it open', async () => {
+  const { paste, leaveList, list } = open();
+  paste('Bread\nMilk', { x: 0, y: 0 });
+  await vi.dynamicImportSettled();
+
+  leaveList();
+
+  expect(list.value).toBe('Bread\nMilk');
+});
+
 it('NOT-06 AK2: with the list confirmed should create the notes and close the panel', async () => {
   const { insert, previewList, confirmList, list } = open();
   insert('list');
@@ -261,7 +329,7 @@ it('OBJ-10 AK1: with a kanban board inserted should keep what is typed until its
   });
 
   expect(arrived).toHaveBeenCalledOnce();
-  expect(keepTyped).toHaveBeenCalledWith(write.mock.lastCall?.[0].id);
+  expect(keepTyped).toHaveBeenCalledExactlyOnceWith(write.mock.lastCall?.[0].id);
 });
 
 it('OBJ-11, ZFL-11 AK3: with a mind map inserted should leave room for the topics to come', async () => {

@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,6 +41,7 @@ beforeEach(() => {
   copyFileSync(new URL('../deploy/zukumi', import.meta.url), join(root, 'deploy', 'zukumi'));
   addTool('id', 'echo 0');
   addTool('getent', 'exit 0');
+  addTool('flock', 'exit 0');
   addTool('docker', `echo "$*" >>'${root}/calls'; [ "$2" != version ] || echo 2.40.0`);
   addTool(
     'install',
@@ -105,6 +107,43 @@ it.each([
   expect(status).toBe(1);
   expect(output).toContain(reason);
   expect(existsSync(join(root, 'deploy', 'settings.env'))).toBe(false);
+});
+
+it('with a public key left alone by an earlier attempt should warn that backups may be unreadable', () => {
+  mkdirSync(join(root, 'deploy', 'secrets'));
+  writeFileSync(join(root, 'deploy', 'secrets', 'backup-public-key.pem'), 'half of a key');
+  writeFileSync(join(root, 'deploy', 'secrets', 'backup-private-key.pem'), '');
+
+  const { status, output } = install();
+
+  expect(status).toBe(0);
+  expect(output).toContain('no private key next to it');
+  // The backups go on with the key they have read at their start.
+  expect(output).toMatch(/sudo deploy\/zukumi stop[\s\S]*delete[\s\S]*install again/);
+});
+
+it('with backups that run already should let them begin again with the key that is there now', () => {
+  install();
+
+  expect(calls()).toMatch(/ stop backup\n(?:.*\n)*.* up --detach/);
+});
+
+it('with a new pair of keys should not warn about it', () => {
+  expect(install().output).not.toContain('no private key next to it');
+});
+
+it('with a directory for secrets there already should close it to everybody else', () => {
+  mkdirSync(join(root, 'deploy', 'secrets'), { mode: 0o755 });
+  const makeDirectory = readFileSync(join(root, 'tools', 'install'), 'utf8')
+    .split('\n')
+    .slice(1);
+  addTool('install', [`echo "install $*" >>'${root}/calls'`, ...makeDirectory].join('\n'));
+
+  const { status } = install();
+
+  expect(status).toBe(0);
+  expect(statSync(join(root, 'deploy', 'secrets')).mode & 0o777).toBe(0o700);
+  expect(calls()).toMatch(/^install -d -m 0700 -o 65532 -g 65532 deploy\/secrets$/m);
 });
 
 it('with an installation there already should leave it alone', () => {

@@ -9,6 +9,7 @@ import { countNotes, isTable, mostNotes, noteRows, type NoteRows } from './note-
 /** Turns lines into notes, or a table into a table. The board shows it while the person types. */
 const { initial } = defineProps<{ initial: string }>();
 const emit = defineEmits<{
+  typed: [text: string];
   preview: [rows: NoteRows, target: ListTarget];
   insert: [];
   close: [];
@@ -20,6 +21,9 @@ const previewPause = 100;
 const text = useText();
 useFocusFirst(useTemplateRef<HTMLElement>('panel'));
 const content = shallowRef(initial);
+watch(content, (typed) => {
+  emit('typed', typed);
+});
 const rows = computed(() => noteRows(content.value));
 const count = computed(() => countNotes(rows.value));
 

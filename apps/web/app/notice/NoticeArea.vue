@@ -9,7 +9,8 @@ import {
   resumeNotices,
   type ShownNotice,
 } from './notices';
-import { placeNotices, type Size } from './place-notices';
+import type { Size } from '~/selection/bar-place';
+import { placeNotices } from './place-notices';
 import { noticeRoom } from './use-notice-room';
 
 const text = useText();

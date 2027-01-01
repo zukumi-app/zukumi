@@ -23,6 +23,6 @@ export function useNewBoardBeside(): (place: Place) => Promise<void> {
       return;
     }
     const team = knownTeams.value.find(({ id }) => id === place.team.id);
-    await create(team !== undefined && standingOf(team).mayWork ? choiceOf(place) : undefined);
+    await create(team !== undefined && standingOf(team).mayAddBoards ? choiceOf(place) : undefined);
   };
 }

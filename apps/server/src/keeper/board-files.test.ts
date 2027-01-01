@@ -88,3 +88,21 @@ it('with other directories should name only boards', async () => {
 
   expect(await files.boards()).toEqual([board]);
 });
+
+it('with files an interruption has left half written should delete those older than a day', async () => {
+  const [old, fresh] = [minutesAgo(24 * 60 + 1), minutesAgo(24 * 60 - 1)];
+  const [oldUpload, freshUpload] = [`${randomUUID()}.part`, `${randomUUID()}.part`];
+  const other = 'cd'.repeat(32);
+  await store(`${name}.part`, 'half', old);
+  await store(`${other}.part`, 'half', fresh);
+  await store(name, 'picture', old);
+  await store('notes.part', 'x', old);
+  await store(join('..', oldUpload), 'half', old);
+  await store(join('..', freshUpload), 'half', fresh);
+
+  const erased = await files.eraseUnfinished(now);
+
+  expect(erased).toBe(2);
+  expect((await left()).toSorted()).toEqual([name, `${other}.part`, 'notes.part'].toSorted());
+  expect((await readdir(directory)).toSorted()).toEqual([board, freshUpload].toSorted());
+});

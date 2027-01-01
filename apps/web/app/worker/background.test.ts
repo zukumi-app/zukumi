@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { inBackground } from './background';
-import type { Handlers } from './protocol';
+import type { Answer, Handlers } from './protocol';
 import { fakeWorker } from './test-support';
 
 interface TestJobs {
@@ -105,6 +105,26 @@ it('with a worker that breaks down should say so instead of waiting', async () =
   worker.onmessageerror?.(new MessageEvent('messageerror'));
 
   await expect(waiting).rejects.toThrow('cannot be read');
+});
+
+it.each<[string, boolean, Answer<TestJobs['double']>]>([
+  ['gives more at once than agreed', true, { type: 'items', items: Array(251).fill(1) }],
+  ['gives a list that nobody expects', false, { type: 'items', items: [1] }],
+  ['does not say how far it is', true, { type: 'progress', share: Number.NaN }],
+])('with a worker that %s should say so and end it', async (_, givesItems, answer) => {
+  const worker = fakeWorker(handlers);
+  const run = inBackground<TestJobs>({ start: () => worker, here: nowhere, givesItems });
+  const onProgress = vi.fn<(share: number) => void>();
+  const waiting = run('wait', { content: null, items: [] }, { onProgress });
+  await vi.waitFor(() => {
+    expect(worker.onmessageerror).not.toBeNull();
+  });
+
+  worker.onmessage?.(new MessageEvent('message', { data: answer }));
+
+  await expect(waiting).rejects.toThrow('cannot be read');
+  expect(worker.isEnded).toBe(true);
+  expect(onProgress).not.toHaveBeenCalled();
 });
 
 it('with a browser that cannot do it in a worker should do the same on the page', async () => {

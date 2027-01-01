@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, it } from 'vitest';
-import { findUnlicensedCode } from './check-delivered-code.ts';
+import { findHostilePlugin, findUnlicensedCode, hostileMark } from './check-delivered-code.ts';
 
 it('with the code of the installed package should report the file', () => {
   const web = createRequire(new URL('../apps/web/package.json', import.meta.url));
@@ -17,6 +17,11 @@ it('with only its own styles left should report the file', () => {
   expect(findUnlicensedCode('_nuxt/a.css', '[data-vaul-drawer]{touch-action:none}')).toHaveLength(
     1,
   );
+});
+
+it('with the hostile plugin of the tests should report the file', () => {
+  expect(findHostilePlugin('_nuxt/a.js', `indexedDB.open("${hostileMark}")`)).toHaveLength(1);
+  expect(findHostilePlugin('_nuxt/a.js', 'indexedDB.open("zukumi")')).toEqual([]);
 });
 
 it('with other code should report nothing', () => {

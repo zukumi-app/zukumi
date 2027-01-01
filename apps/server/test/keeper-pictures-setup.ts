@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { kinds, type Id, type NewObject } from '@zukumi/model';
+import { sql } from 'kysely';
 import { afterEach, beforeEach, expect } from 'vitest';
 import { connect, type Database } from '../src/database/database.ts';
 import { Documents } from '../src/document/documents.ts';
 import { BoardFiles } from '../src/keeper/board-files.ts';
+import type { Erased } from '../src/keeper/for-each.ts';
 import {
   eraseLeftFiles,
   eraseUnusedPictures,
@@ -81,9 +83,18 @@ export async function fileOf(picture: Id): Promise<string> {
   return join(server.mediaDirectory, owner, sha256.toString('hex'));
 }
 
+/** As if it were later. The pictures get older instead, because the database has a clock of its own. */
+export async function eraseUnusedAt(then: Date): Promise<Erased> {
+  const now = new Date();
+  await sql`
+    update media set unused_since = unused_since - (${then}::timestamptz - ${now}::timestamptz)
+  `.execute(server.database);
+  return eraseUnusedPictures(keeper, now);
+}
+
 /** Deletes what is due, as the daily run does after it has taken note. */
 export async function erase(now: Date): Promise<number> {
-  const unused = await eraseUnusedPictures(keeper, now);
+  const unused = await eraseUnusedAt(now);
   const left = await eraseLeftFiles(keeper, files, now);
   expect([...unused.failures, ...left.failures]).toEqual([]);
   return unused.count;

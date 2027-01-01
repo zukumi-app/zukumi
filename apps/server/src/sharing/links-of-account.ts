@@ -2,6 +2,7 @@ import type { Id } from '@zukumi/model';
 import type { AuditLog } from '../audit/audit-log.ts';
 import type { Database, DatabaseTransaction } from '../database/database.ts';
 import { recordEvent } from '../events/record-event.ts';
+import { endOf } from './link-state.ts';
 
 export async function countLinksOnOtherBoards(
   database: Database,
@@ -67,5 +68,5 @@ function linksOnOtherBoards(database: Database, account: Id, now: Date) {
     .where('link.created_by', '=', account)
     .where('board.owner_id', 'is distinct from', account)
     .where('link.revoked_at', 'is', null)
-    .where('link.expires_at', '>', now);
+    .where(endOf('link'), '>', now);
 }

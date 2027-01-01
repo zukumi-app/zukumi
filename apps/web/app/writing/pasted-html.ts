@@ -1,9 +1,9 @@
 import {
-  inkColors,
   linkSchema,
   listLevels,
+  shareForSize,
   textDirections,
-  type InkColor,
+  type AnyInk,
   type Mark,
   type Paragraph,
   type ParagraphAttrs,
@@ -11,6 +11,10 @@ import {
   type RichText,
 } from '@zukumi/model';
 import { marksOf } from '@zukumi/model/text';
+import { inkFrom } from './editor-schema';
+
+/** On every line copied from a text on a board. Other programs may use the same editor. */
+export const ownLine = 'data-zukumi-text';
 
 /** As much of an element or a text as is read. */
 export interface PastedNode {
@@ -25,7 +29,9 @@ interface Look {
   readonly italic: boolean;
   readonly underline: boolean;
   readonly strike: boolean;
-  readonly color: InkColor | null;
+  readonly color: AnyInk | null;
+  /** Of the size of the text around it. */
+  readonly share: number | null;
   readonly link: string | null;
 }
 
@@ -49,7 +55,10 @@ const blocks = new Set(
   ).split(' '),
 );
 const plain: Surroundings = {
-  look: { bold: false, italic: false, underline: false, strike: false, color: null, link: null },
+  look: {
+    ...{ bold: false, italic: false, underline: false, strike: false },
+    ...{ color: null, share: null, link: null },
+  },
   list: null,
   direction: null,
   depth: 0,
@@ -205,13 +214,16 @@ function stylesOf(node: PastedNode): Styles {
 }
 
 function lookIn(node: PastedNode, styles: Styles, around: Look): Look {
-  const color = inkOf(node.getAttribute?.('data-ink'));
+  // Only written by this application itself.
+  const color = inkFrom(node.getAttribute?.('data-ink'));
+  const share = shareFrom(node.getAttribute?.('data-share'));
   const link = node.nodeName === 'A' ? linkSchema.safeParse(node.getAttribute?.('href')) : null;
   return {
     ...around,
     ...looks[node.nodeName],
     ...styledLook(styles),
-    ...(color !== undefined && { color }),
+    ...(color !== null && { color }),
+    ...(share !== null && { share }),
     ...(link?.success === true && { link: link.data }),
   };
 }
@@ -230,7 +242,7 @@ function styledLook(styles: Styles): Partial<Look> {
   };
 }
 
-function marksIn({ bold, italic, underline, strike, color, link }: Look): Mark[] {
+function marksIn({ bold, italic, underline, strike, color, share, link }: Look): Mark[] {
   return marksOf({
     ...(bold && { bold }),
     ...(italic && { italic }),
@@ -238,13 +250,14 @@ function marksIn({ bold, italic, underline, strike, color, link }: Look): Mark[]
     ...(underline && link === null && { underline }),
     ...(strike && { strike }),
     ...(color !== null && { color }),
+    ...(share !== null && { size: share }),
     ...(link !== null && { link }),
   });
 }
 
-/** Only written by this application itself. */
-function inkOf(name: string | null | undefined): InkColor | undefined {
-  return inkColors.find((color) => color === name);
+function shareFrom(written: string | null | undefined): number | null {
+  const share = Number(written);
+  return Number.isFinite(share) && share > 0 ? shareForSize(share, 1) : null;
 }
 
 function isList({ nodeName }: PastedNode): boolean {

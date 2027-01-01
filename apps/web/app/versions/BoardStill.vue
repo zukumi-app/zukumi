@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Engine } from '@zukumi/engine';
 import type { BoardObject, DocumentView, Id, Language } from '@zukumi/model';
-import { engineLabels } from '~/board/labels';
+import { engineLabels, nothingMore } from '~/board/labels';
 import { isMac } from '~/keyboard/platform';
 import { PictureSource } from '~/media/picture-source';
 import { currentMe } from '~/session/session';
@@ -17,6 +17,7 @@ const { board, objects, language } = defineProps<{
 const emit = defineEmits<{ failed: [error: unknown] }>();
 
 const text = useText();
+const dayOf = useDayName();
 const colorMode = useColorMode();
 const host = useTemplateRef<HTMLElement>('host');
 const pictures = new PictureSource(board, () => undefined);
@@ -49,7 +50,7 @@ async function start(element: HTMLElement): Promise<void> {
     boardLanguage: language,
     hyphenate,
     templates: templatesFrom(preferences.toolDefaults),
-    labels: engineLabels(text),
+    labels: engineLabels(text, { ...nothingMore, dayOf }),
     newId: () => crypto.randomUUID(),
     // There is nothing to change here.
     onIntent: () => undefined,

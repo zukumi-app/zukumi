@@ -90,23 +90,23 @@ export function useOpenedThread(ports: OpenedThreadPorts): OpenedThread {
 
 /** Deleted by somebody, or its object is gone. What the person was writing there must not be lost. */
 export function useRescue(
-  threads: Comments['threads'],
+  { threads, isComplete }: Pick<Comments, 'threads' | 'isComplete'>,
   drafts: Drafts,
   opened: OpenedThread['opened'],
   placeFor: CommentedBoard['placeFor'],
 ): void {
   const text = useText();
+  const beginAt = (place: ThreadAnchor | undefined): Opened | null =>
+    place === undefined ? null : { type: 'new', anchor: placeFor(place) };
   watch(
     threads,
     (now, before) => {
-      if (now === null) return;
+      if (now === null || !isComplete.value) return;
       const isRescued = drafts.rescue(now);
       if (isRescued) showNotice({ text: text('comments.rescued') });
       const { value } = opened;
       if (value?.type !== 'thread' || now.has(value.thread)) return;
-      const place = before?.get(value.thread)?.anchor;
-      opened.value =
-        isRescued && place !== undefined ? { type: 'new', anchor: placeFor(place) } : null;
+      opened.value = isRescued ? beginAt(before?.get(value.thread)?.anchor) : null;
     },
     { flush: 'sync' },
   );
@@ -115,12 +115,13 @@ export function useRescue(
 /** A link to a comment opens its thread as soon as the comments are there. */
 export function useCommentLink(
   threads: OpenedThreadPorts['threads'],
+  isComplete: Comments['isComplete'],
   open: OpenedThread['open'],
 ): void {
   const text = useText();
   const route = useRoute();
   watch(
-    () => [route.hash, threads.value !== null] as const,
+    () => [route.hash, isComplete.value] as const,
     ([hash, isReady]) => {
       const linked = linkedComment(hash);
       if (linked === null || !isReady) return;

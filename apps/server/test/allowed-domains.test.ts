@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Id, Right } from '@zukumi/model';
 import {
   accessListSchema,
+  belongingsSchema,
   invitationSchema,
   meSchema,
   organizationSchema,
@@ -231,6 +232,39 @@ it('VWC-02 AK1: with a guest of a team should not make them a member, but let th
   const members = await aylin.get(`/api/teams/${team}/members`, teamMembersSchema);
   expect(members.members.find(({ person }) => person.id === emil)?.role).toBe('guest');
 });
+
+it.each([
+  [
+    'a guest of the team',
+    'guest',
+    [],
+    { status: 403, body: { code: 'domain_not_allowed' } },
+    'guest',
+  ],
+  ['a member from before', 'member', [emil], { status: 204 }, 'owner'],
+])(
+  'VWC-02 AK1, VWC-03 AK2: with %s should offer and hand over a team without an owner accordingly',
+  async (...[, role, offered, expected, after]) => {
+    const team = await createTeam();
+    await putMember(team, role);
+    await allowOnly('example.org');
+    const account = `/api/organization/accounts/${accountOf('aylin')}`;
+    await mira.request('PUT', `${account}/block`);
+    const { teams } = await mira.get(`${account}/belongings`, belongingsSchema);
+
+    const answer = await mira.request('POST', `${account}/handover`, { body: { team, to: emil } });
+
+    const member = await server.database
+      .selectFrom('team_member')
+      .select('role')
+      .where('team_id', '=', team)
+      .where('account_id', '=', emil)
+      .executeTakeFirstOrThrow();
+    expect(teams.map(({ people }) => people.map(({ id }) => id))).toEqual([offered]);
+    expect(answer).toMatchObject(expected);
+    expect(member.role).toBe(after);
+  },
+);
 
 it('VWC-02 AK1: with a member from before should let others change the role', async () => {
   const team = await createTeam();

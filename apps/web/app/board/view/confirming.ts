@@ -1,4 +1,4 @@
-import { can, type Operation, type RejectReason } from '@zukumi/model';
+import { can, type Id, type Operation, type Rect, type RejectReason } from '@zukumi/model';
 import { announce, ChangeBundle } from '~/announce/announcer';
 import { describeChange } from '~/announce/describe-change';
 import { showNotice } from '~/notice/notices';
@@ -9,7 +9,7 @@ import type { AddedChange } from '~/board/view/types';
 import type { BoardCore } from './core';
 
 export interface BoardConfirmingPart {
-  readonly confirmChange: (operations: readonly Operation[]) => void;
+  readonly confirmChange: (operations: readonly Operation[], connectorsAlong?: number) => void;
   readonly bundle: ChangeBundle;
 }
 
@@ -21,15 +21,19 @@ export function useBoardConfirming(core: BoardCore): BoardConfirmingPart {
       announce(text('done.others', { count }));
   });
 
-  function confirmChange(operations: readonly Operation[]): void {
+  function confirmChange(operations: readonly Operation[], connectorsAlong?: number): void {
     const view = core.desk?.session?.view;
     if (core.desk === null || view === undefined) return;
-    const change = describeChange(operations, view, (id) => core.desk?.engine.bounds(id) ?? null);
+    const boundsOf = (id: Id): Rect | null => core.desk?.engine.bounds(id) ?? null;
+    const change = describeChange(operations, view, boundsOf, connectorsAlong);
     if (change.type === 'added') announceAdded(change);
     else if (change.type === 'several_added') {
       announce(text('done.severalAdded', { count: change.count }));
     } else if (change.type === 'deleted') {
       core.undoing.undoOffer.show(text('done.deleted', { count: change.count }));
+    } else if (change.type === 'deleted_with_connectors') {
+      const { count, lines } = change;
+      core.undoing.undoOffer.show(text('done.deletedWithConnectors', { count, lines }));
     } else announce(text(`done.${change.type}`, { count: change.count }));
   }
 

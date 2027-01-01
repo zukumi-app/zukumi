@@ -20,6 +20,7 @@ import {
   type Gesture,
   type Grip,
   isLineGrip,
+  isLinePointGrip,
   type PointerInput,
   type Reshapable,
   type Step,
@@ -36,7 +37,7 @@ export function reshape(
   context: ToolContext,
 ): Step {
   if (object === null) return scale(press, grip, context);
-  if (grip === 'start' || grip === 'end' || grip === 'middle') {
+  if (grip === 'start' || grip === 'end' || isLinePointGrip(grip)) {
     return continueWith(reconnect(press, { object, grip }, context));
   }
   if (isLineGrip(grip)) return later().rearrange(press, { object, grip }, context);
@@ -55,7 +56,7 @@ function resizing(
   press: PointerInput,
   start: Point,
   { object, handle }: { readonly object: Id; readonly handle: Handle },
-  { box, heights, ...reshaping }: Reshapable,
+  { box, heights, widths, cornerHeights, ...reshaping }: Reshapable,
 ): Gesture {
   const limits = isCorner(handle) ? reshaping.cornerLimits : reshaping.limits;
   const at = placeOfHandle(box, handle);
@@ -64,14 +65,18 @@ function resizing(
   return following(press, 'scale', showing(object), (input, context) => {
     const pointer = context.toBoard(input.at);
     const to = { x: pointer.x - grabbed.x, y: pointer.y - grabbed.y };
+    if (widths.length > 0 && !isCorner(handle)) {
+      return { box: withWidthNear(widths, box, handle, to), guides: [] };
+    }
+    if (cornerHeights.length > 0 && isCorner(handle)) {
+      return { box: withHeightNear(cornerHeights, box, handle, to), guides: [] };
+    }
     const keepsRatio = limits.keepsRatio || input.shift;
     const resized = resizedTo(box, handle, to, { ...limits, keepsRatio });
     if (input.exact) return { box: resized, guides: [] };
     const near = nearest(heights, resized.height);
     if (near !== null && Math.abs(near - resized.height) * context.zoom <= SNAP) {
-      const size = { width: (near / box.height) * box.width, height: near };
-      const snapped = resizedTo(box, handle, to, { keepsRatio, least: size, most: size });
-      return { box: snapped, guides: [] };
+      return { box: withHeight(near, box, handle, to), guides: [] };
     }
     // The edges of a turned object do not run along those of others.
     if (box.rotation !== 0) return { box: resized, guides: [] };
@@ -83,6 +88,37 @@ function resizing(
     const target = { x: corner.x + by.x, y: corner.y + by.y };
     return { box: resizedTo(box, handle, target, { ...limits, keepsRatio }), guides };
   });
+}
+
+/** Jumps to the closest of the heights in proportion, whatever keys are held. */
+function withHeightNear(
+  heights: readonly number[],
+  box: TurnedRect,
+  handle: Handle,
+  to: Point,
+): TurnedRect {
+  const { height: wanted } = resizedTo(box, handle, to, { keepsRatio: true, ...unlimited });
+  return withHeight(nearest(heights, wanted) ?? box.height, box, handle, to);
+}
+
+/** Exactly this height, with the width in proportion. The opposite corner stays. */
+function withHeight(height: number, box: TurnedRect, handle: Handle, to: Point): TurnedRect {
+  const size = { width: (height / box.height) * box.width, height };
+  return resizedTo(box, handle, to, { keepsRatio: true, least: size, most: size });
+}
+
+const unlimited = { least: { width: 0, height: 0 }, most: { width: Infinity, height: Infinity } };
+
+/** Jumps to the closest of the widths, whatever keys are held. */
+function withWidthNear(
+  widths: readonly number[],
+  box: TurnedRect,
+  handle: Handle,
+  to: Point,
+): TurnedRect {
+  const { width: wanted, height } = resizedTo(box, handle, to, { keepsRatio: false, ...unlimited });
+  const size = { width: nearest(widths, wanted) ?? box.width, height };
+  return resizedTo(box, handle, to, { keepsRatio: false, least: size, most: size });
 }
 
 /** Turns around the middle by as much as the pointer has gone around it. */

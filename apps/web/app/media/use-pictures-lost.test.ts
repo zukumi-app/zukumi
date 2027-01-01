@@ -1,3 +1,4 @@
+import type { StoredImage } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { boardObject } from '../board/test-support';
@@ -253,4 +254,106 @@ it('with the board left before the storage is open should close it again', async
   (await beginning).close();
 
   expect(close).toHaveBeenCalledOnce();
+});
+
+it('WRK-04 AK15: with a picture added during a round without names should name the round however late it arrives', async () => {
+  const uploaded = Promise.withResolvers<StoredImage>();
+  vi.mocked(uploadPicture).mockReturnValue(uploaded.promise);
+  now.unnamedBy = 'round';
+  const pictures = await open();
+  const adding = pictures.add([file], null);
+
+  now.unnamedBy = undefined;
+  await adding;
+  uploaded.resolve({ id: newId(), width: 400, height: 200 });
+  await done(pictures);
+
+  expect(perform.mock.lastCall?.[3]).toBe('round');
+});
+
+it('WRK-04 AK15: with a picture replaced during a round without names should name the round however late it arrives', async () => {
+  const image = asImage(boardObject('image', frame));
+  objects.set(image.id, image);
+  now.unnamedBy = 'round';
+  const pictures = await open();
+  pictures.replace(image);
+  vi.mocked(chooseFiles).mock.lastCall?.[1]([file]);
+
+  now.unnamedBy = undefined;
+  await vi.waitFor(() => {
+    expect(perform).toHaveBeenCalledOnce();
+  });
+
+  expect(perform.mock.lastCall?.[3]).toBe('round');
+});
+
+it('WRK-04 AK15: with a picture sent again for a change without a name should name its round', async () => {
+  isWaitingFor.mockReturnValue(true);
+  const pictures = await open();
+  await pictures.add([file], null);
+  await done(pictures);
+  const media = vi.mocked(uploadPicture).mock.lastCall?.[1] ?? '';
+  isWaitingFor.mockReturnValue(false);
+
+  await pictures.sendAgain({ media, object: 'object', box: frame, unnamedBy: 'round' });
+  await done(pictures);
+
+  expect(perform.mock.lastCall?.[3]).toBe('round');
+});
+
+it('OBJ-07 AK2: with a picture replaced already on an earlier visit should leave alone what was done to it since', async () => {
+  const image = asImage(boardObject('image', { ...frame, alternative: 'A wall' }));
+  vi.mocked(uploadPicture).mockImplementation((_board, id) => {
+    objects.set(image.id, { ...image, props: { ...image.props, media: id } });
+    return Promise.resolve({ id, width: 400, height: 200 });
+  });
+  objects.set(image.id, image);
+  const pictures = await open();
+  pictures.replace(image);
+
+  vi.mocked(chooseFiles).mock.lastCall?.[1]([file]);
+  await vi.waitFor(() => {
+    expect(uploadPicture).toHaveBeenCalledOnce();
+  });
+  await done(pictures);
+
+  expect(perform).not.toHaveBeenCalled();
+});
+
+it('OBJ-07: with a cropped picture sent again should not show what was cropped away', async () => {
+  isWaitingFor.mockReturnValue(true);
+  const pictures = await open();
+  await pictures.add([file], null);
+  await done(pictures);
+  const media = vi.mocked(uploadPicture).mock.lastCall?.[1] ?? '';
+  isWaitingFor.mockReturnValue(false);
+  const kept = { crop: { x: 0, y: 0, width: 0.5, height: 1 }, alternative: 'A wall', rotation: 90 };
+  const { props } = asImage(boardObject('image', { ...frame, ...kept, parent: 'gone' }));
+
+  await pictures.sendAgain({ media, object: 'object', box: frame, props });
+  await done(pictures);
+
+  const [again] = perform.mock.lastCall?.[0] ?? [];
+  expect(again).toMatchObject({
+    op: 'create',
+    props: { ...kept, order: props.order, parent: null },
+  });
+});
+
+it('ZUS-04 AK3: with a picture given up while it is sent once more should not put it on the board', async () => {
+  const uploaded = Promise.withResolvers<StoredImage>();
+  vi.mocked(uploadPicture).mockReturnValue(uploaded.promise);
+  const remove = vi.fn(() => Promise.resolve());
+  vi.mocked(openBrowserPictures).mockResolvedValue({ ...noPictureStorage, remove });
+  const pictures = await open();
+  await pictures.add([file], null);
+  const media = vi.mocked(uploadPicture).mock.lastCall?.[1] ?? '';
+
+  pictures.forget([media]);
+  uploaded.resolve({ id: media, width: 400, height: 200 });
+  await done(pictures);
+  await nextTick();
+
+  expect(perform).not.toHaveBeenCalled();
+  expect(remove).toHaveBeenCalledExactlyOnceWith(media);
 });

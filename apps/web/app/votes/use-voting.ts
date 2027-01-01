@@ -21,8 +21,11 @@ export interface Voting {
   readonly progress: Readonly<Ref<VoteProgress | null>>;
   start: (settings: VoteStart) => Promise<void>;
   close: () => Promise<void>;
-  /** Shown at once. Answers why nothing has changed, otherwise `null`. */
-  give: (object: Id, change: 1 | -1) => Promise<Refusal | null>;
+  /**
+   * Shown at once. Answers with the own votes as the server has counted them, or why nothing has
+   * changed. `null` for somebody who does not take part.
+   */
+  give: (object: Id, change: 1 | -1) => Promise<OwnVotes | Refusal | null>;
   report: (isDone: boolean) => Promise<void>;
   /** The person has voted in another tab, or while this one had no connection. */
   reload: () => Promise<void>;
@@ -65,8 +68,7 @@ export function useVoting(
       if (typeof changed === 'string') return changed;
       const choice = { votes: votesFor(changed, object), before: votesFor(own.value, object) };
       own.value = changed;
-      await send(() => routes.giveVotes(board, rules.id, object, choice));
-      return null;
+      return send(() => routes.giveVotes(board, rules.id, object, choice));
     },
     report: async (isDone) => {
       const id = current.value;
@@ -114,7 +116,7 @@ interface OwnBallot {
   readonly own: ShallowRef<OwnVotes | null>;
   reload: () => Promise<void>;
   /** Shows the answer unless something newer is on its way. */
-  send: (request: () => Promise<OwnVotes>) => Promise<void>;
+  send: (request: () => Promise<OwnVotes>) => Promise<OwnVotes>;
 }
 
 /** The own votes as the person sees them, and the requests that change them. */
@@ -161,6 +163,7 @@ function useOwnVotes(
         const answer = await inOrder(request);
         waiting -= 1;
         if (current.value === id) take(answer);
+        return answer;
       } catch (error) {
         waiting -= 1;
         // Without an answer nothing may stay on the board that the server does not count.

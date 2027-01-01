@@ -15,6 +15,7 @@ import { overflow } from '../fixtures.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 import { isWholeInSight, openEnlargedWithVote, pointOnBoard, zooms } from '../support/narrow.ts';
+import { chooseColor } from '../support/colors.ts';
 
 if (needsServer) {
   for (const { zoom, width, height } of zooms) {
@@ -68,7 +69,7 @@ if (needsServer) {
       await writeNotes(page, 'One');
 
       const bar = page.getByRole('toolbar', { name: 'Selected objects' });
-      await bar.getByRole('button', { name: 'Mint', exact: true }).click();
+      await chooseColor(bar, 'Mint');
       await expect(objectOn(page, 'Note, Mint: One')).toHaveCount(1);
       await page.getByRole('button', { name: 'Insert more' }).click();
       await page.getByRole('button', { name: 'Card', exact: true }).click();
@@ -153,11 +154,9 @@ if (needsServer) {
     signIn,
     baseURL,
   }) => {
-    const mira = await signIn('mira');
-    const aylin = await signIn('aylin');
+    const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
     const board = await createBoard(mira, baseURL, 'Enlarged', aylin);
-    await openBoardPage(aylin, board);
-    const page = await openBoardPage(mira, board);
+    const [page] = await Promise.all([openBoardPage(mira, board), openBoardPage(aylin, board)]);
     await page.setViewportSize({ width: 320, height: 256 });
 
     await page.getByRole('button', { name: 'More', exact: true }).click();
@@ -243,11 +242,15 @@ if (needsServer) {
     signIn,
     baseURL,
   }) => {
-    const mira = await signIn('mira');
-    const others = [await signIn('jonas'), await signIn('aylin'), await signIn('lotte')];
-    const board = await createBoard(mira, baseURL, 'Winter party in the yard', ...others);
-    const page = await openBoardPage(mira, board);
-    for (const other of others) await openBoardPage(other, board);
+    const [mira, jonas, aylin, lotte] = await Promise.all([
+      signIn('mira'),
+      signIn('jonas'),
+      signIn('aylin'),
+      signIn('lotte'),
+    ]);
+    const board = await createBoard(mira, baseURL, 'Winter party in the yard', jonas, aylin, lotte);
+    const [page] = await Promise.all([openBoardPage(mira, board), openBoardPage(jonas, board)]);
+    await Promise.all([openBoardPage(aylin, board), openBoardPage(lotte, board)]);
     await page.setViewportSize({ width: 820, height: 844 });
     await expect(page.getByRole('button', { name: '4 people here, show all' })).toBeVisible();
 
@@ -293,8 +296,7 @@ if (needsServer) {
     baseURL,
     browser,
   }) => {
-    const mira = await signIn('mira');
-    const aylin = await signIn('aylin');
+    const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
     const board = await createBoard(mira, baseURL, 'Enlarged', aylin);
     const phone = await browser.newContext({
       baseURL: baseURL ?? '',
@@ -304,9 +306,12 @@ if (needsServer) {
       storageState: await mira.storageState(),
       viewport: { width: 390, height: 844 },
     });
-    const page = await openBoardPage(phone, board);
+    const [page, other] = await Promise.all([
+      openBoardPage(phone, board),
+      openBoardPage(aylin, board),
+    ]);
 
-    await loseNote(page, await openBoardPage(aylin, board), 'Important');
+    await loseNote(page, other, 'Important');
 
     await expect(page.getByRole('button', { name: 'Something was not saved' })).toBeVisible();
     expect(await tooSmall(page, 44)).toEqual([]);

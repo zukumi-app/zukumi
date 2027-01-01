@@ -21,6 +21,7 @@ const metrics = [
   'zukumi_provider_checks_total{result="misconfigured"} 4',
   'zukumi_bus_up 0',
   'zukumi_oldest_deletion_seconds 90',
+  'zukumi_oldest_mail_seconds 60',
 ].join('\n');
 // The disk of the machine that runs the tests must not decide about them.
 vi.mock('node:fs/promises', async (importOriginal) => ({
@@ -53,6 +54,7 @@ beforeEach(async () => {
     STATUS_DIRECTORY: directory,
     DATA_DIRECTORY: directory,
     BACKUP_DIRECTORY: directory,
+    UPDATE_DIRECTORY: directory,
     ALARM_URL_FILE: join(directory, 'alarm-url'),
     HEARTBEAT_URL_FILE: join(directory, 'heartbeat-url'),
   };
@@ -72,6 +74,7 @@ it('with the measurements of a server should read those that matter', () => {
     admission: { answered: 8, failed: 4 },
     isBusUp: false,
     oldestDeletionMs: 90_000,
+    oldestMailMs: 60_000,
   });
 });
 
@@ -160,6 +163,16 @@ it('with a backup that has failed should send an alarm, again if it was refused'
     text: 'Zukumi on board.example.org\nALARM The last backup has failed (backup_failed)',
   });
   expect(JSON.stringify(logger.error.mock.calls)).not.toContain('secret');
+});
+
+it('with an update that has not ended should say so', async () => {
+  await writeFile(join(directory, 'state'), '');
+  const { watch } = await watchWithAlarms(200);
+
+  await watch.look();
+
+  const { findings } = await readOverview(directory);
+  expect(findings.map(({ code }) => code)).toContain('update_unfinished');
 });
 
 it('with the signal to end should stop', async () => {

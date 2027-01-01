@@ -1,5 +1,6 @@
 import { plainText, type Id } from '@zukumi/model';
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { BoardSession } from '../connection/board-session';
 import { newId, pass } from '../connection/test-support';
 import type { StoredHiddenNote } from './hidden-storage';
 import { lockedByRound } from './test-support';
@@ -201,6 +202,46 @@ it('ZUS-05 AK2: with a revealed note somebody else has changed should keep the l
     { object: note, cause: 'changed', content: richText('second') },
   ]);
 });
+
+it.each([
+  {
+    change: 'a text',
+    act: (session: BoardSession, note: Id) => {
+      write(session, note, 'written offline');
+    },
+    kept: ['written offline'],
+  },
+  {
+    change: 'a deletion',
+    act: (session: BoardSession, note: Id) => {
+      session.perform({ operations: [{ op: 'delete', object: note }] });
+    },
+    kept: [],
+  },
+])(
+  'WRK-06 AK2: with $change made offline and more saved from another device before the reveal should leave that on the board',
+  async ({ act, kept }) => {
+    const tab = await openMira();
+    begin();
+    const note = createNote(tab.session);
+    write(tab.session, note, 'start');
+    await pass();
+
+    await comeLate(tab, () => {
+      act(tab.session, note);
+      const known = rounds.saved.get(note);
+      if (known === undefined) throw new Error('The first text was not saved');
+      const content = richText('written elsewhere');
+      rounds.saved.set(note, { ...known, version: known.version + 5, content });
+    });
+    await vi.dynamicImportSettled();
+    await pass();
+
+    expect(textOf(tab.session, note)).toBe('written elsewhere');
+    const texts = tab.session.state.keptTexts.map(({ content }) => plainText(content));
+    expect(texts).toEqual(kept);
+  },
+);
 
 it('WRK-05 AK3: with the own note being written and moved at an anonymous reveal should tell neither', async () => {
   const [first, second] = [await openMira(), await openJonas()];

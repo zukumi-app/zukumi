@@ -5,9 +5,10 @@ import { isBeingErased } from '../document/document-store.ts';
 import { eraseObjects } from './erase-objects.ts';
 
 /**
- * Erases objects that were deleted longer ago than the organization keeps them, one board after the
- * other. A board that is not ready for it does not keep the others from it, but shows up as a failure.
- * Versions keep what they contain, because they have periods of their own.
+ * Erases all objects that were deleted longer ago than the organization keeps them, one board after the
+ * other and in portions of the given size. A board that is not ready for it does not keep the others
+ * from it, but shows up as a failure. Versions keep what they contain, because they have periods of
+ * their own.
  */
 export async function eraseOldObjects(
   database: Database,
@@ -21,15 +22,29 @@ export async function eraseOldObjects(
   let erased = 0;
   const failures: unknown[] = [];
   for (const { board_id: board } of boards) {
-    if (erased >= atMost) break;
     try {
-      erased += await eraseOn(database, board, now, atMost - erased);
+      erased += await eraseAllOn(database, board, now, atMost);
     } catch (failure) {
       failures.push(failure);
     }
   }
   if (failures.length > 0) throw failures[0];
   return erased;
+}
+
+async function eraseAllOn(
+  database: Database,
+  board: Id,
+  now: Date,
+  atMost: number,
+): Promise<number> {
+  let total = 0;
+  let erased: number;
+  do {
+    erased = await eraseOn(database, board, now, atMost);
+    total += erased;
+  } while (erased >= atMost);
+  return total;
 }
 
 function eraseOn(database: Database, board: Id, now: Date, atMost: number): Promise<number> {

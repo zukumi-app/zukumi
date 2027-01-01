@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { boardDocumentSchema, keysOf, kinds } from '@zukumi/model';
 import { ownVotesSchema } from '@zukumi/model/service';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { newNote } from './support/changes.ts';
 import { createLink, joinedGuest } from './support/guests.ts';
@@ -27,6 +28,14 @@ import {
   setUp,
   tearDown,
 } from './support/votes.ts';
+
+async function waitingForLock(): Promise<number> {
+  const { rows } = await sql`
+    select from pg_stat_activity
+    where datname = current_database() and wait_event_type = 'Lock'
+  `.execute(server.database);
+  return rows.length;
+}
 
 beforeAll(setUp);
 
@@ -143,6 +152,29 @@ it('WRK-07 AK1: with votes given in many tabs at once should never exceed the nu
   expect(answers.filter(({ status }) => status === 409)).toHaveLength(5);
   expect(choices).toHaveLength(3);
   expect(left).toBe(0);
+});
+
+it('WRK-07 AK2: with a new note voted for in another tab meanwhile should keep both votes', async () => {
+  const { board, notes } = await boardWithNotes(1);
+  const [note = ''] = notes;
+  const newer = randomUUID();
+  const vote = await openVote(board, { perPerson: 2 });
+
+  const answer = await server.database.transaction().execute(async (transaction) => {
+    const key = `${vote}/${accountOf('mira')}`;
+    await sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`.execute(transaction);
+    const waiting = give(mira, { board, vote }, note);
+    await expect.poll(waitingForLock).toBe(1);
+    await change(board, newNote(newer));
+    await transaction
+      .insertInto('vote_choice')
+      .values({ vote_id: vote, person_id: accountOf('mira'), object_id: newer, votes: 1 })
+      .execute();
+    return { waiting };
+  });
+
+  expect((await answer.waiting).body).toMatchObject({ left: 0 });
+  expect((await ownVotes(mira, board, vote)).choices).toHaveLength(2);
 });
 
 it('WRK-07 AK3: with an open vote should show nobody the votes of others', async () => {

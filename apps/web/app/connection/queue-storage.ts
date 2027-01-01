@@ -2,6 +2,8 @@ import type { Id, KeptText, QueuedTransaction } from '@zukumi/model';
 
 export interface StoredText extends KeptText {
   readonly id: Id;
+  /** It was to appear without a name. Not a cause, because older tabs would have no words for it. */
+  readonly wasUnnamed?: true;
 }
 
 export interface QueueChange {

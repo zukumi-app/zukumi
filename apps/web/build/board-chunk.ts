@@ -22,24 +22,17 @@ function reach(
 }
 
 /**
- * What a page needs at once, sorted by who else needs it. Each part only imports itself and those
- * after it, because whatever a module imports is needed wherever the module is. So no two files wait
- * for each other.
+ * The files of a page. The first one only imports itself, because whatever a module imports is needed
+ * wherever the module is. So the two never wait for each other.
  */
 interface Parts {
-  /** Nobody else. */
+  /** What this page needs at once and nobody else ever does. */
   readonly own: ReadonlySet<string>;
-  /** Others as well, but not the other page at once. */
-  readonly shared: ReadonlySet<string>;
-  /** The other page at once, as far as the bundler does not find it unused there. */
-  readonly common: ReadonlySet<string>;
+  /** What every page starts with, and what this one shares with others. */
+  readonly first: ReadonlySet<string>;
 }
 
-export function partsOf(
-  roots: readonly string[],
-  known: LookUp,
-  isOtherPage: (id: string) => boolean,
-): Parts {
+export function partsOf(roots: readonly string[], known: LookUp): Parts {
   const now = (id: string) => known(id)?.importedIds ?? [];
   const nowAndLater = (id: string) => [...now(id), ...(known(id)?.dynamicallyImportedIds ?? [])];
   const above = (id: string) => {
@@ -48,46 +41,58 @@ export function partsOf(
   };
   const starts = [...reach(roots, above)].filter((id) => above(id).length === 0);
   const elsewhere = reach(starts, nowAndLater, new Set(roots));
-  const atOnce = reach([...starts, ...[...elsewhere].filter(isOtherPage)], now);
-  const needed = reach(roots, now);
-  const without = (others: ReadonlySet<string>) =>
-    new Set([...needed].filter((id) => !others.has(id)));
-  const own = without(elsewhere);
-  const shared = without(new Set([...atOnce, ...own]));
-  return { own, shared, common: without(new Set([...own, ...shared])) };
+  const needed = [...reach(roots, now)];
+  return {
+    own: new Set(needed.filter((id) => !elsewhere.has(id))),
+    first: new Set([...needed.filter((id) => elsewhere.has(id)), ...reach(starts, now)]),
+  };
 }
 
+const pathOf = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
+const engine = pathOf('../../../packages/engine/src/index.ts');
 const roots = [
-  '../app/pages/boards/[id].vue',
-  '../app/board/BoardView.vue',
-  '../../../packages/engine/src/index.ts',
-].map((path) => fileURLToPath(new URL(path.replace('[id]', '%5Bid%5D'), import.meta.url)));
+  pathOf('../app/pages/boards/%5Bid%5D.vue'),
+  pathOf('../app/board/BoardView.vue'),
+  engine,
+];
 
-/** The other page with a limit of its own. */
-const isOverview = (id: string): boolean => id.endsWith('/app/pages/index.vue');
+/** With all a module imports, so that a file of these never waits for one of the others. */
+export function neededBy(root: string, known: LookUp): ReadonlySet<string> {
+  return reach([root], (id) => known(id)?.importedIds ?? []);
+}
 
 /** Belongs to parts that load later, although the package names it in one list with the rest. */
 const later =
-  /[\\/]packages[\\/]model[\\/]src[\\/](?:access|administration|board-events|board-file|board-requests|caption-removal|clearing|client[\\/]hidden-(?:notes|overlay)|comment-writing|content-rows|copied-references|copies|csv|groups|kinds[\\/]writable|known-names|lane-content|make-room|name-order|own-template|search|search-results|sharing|sorting|style|template|trash|versions|vote-choices|withheld|workspace-management)\.ts$/;
+  /[\\/]packages[\\/]model[\\/]src[\\/](?:access|administration|board-events|board-file|board-requests|caption-removal|clearing|client[\\/](?:hidden-(?:notes|overlay)|origins|sent-texts)|columns|content-rows|copied-references|copies|csv|geometry[\\/]room|groups|kinds[\\/]writable|known-names|lane-content|make-room|name-order|object-map|object-version|own-template|search|search-results|sharing|sorting|style|table-cells|template|template-offer|trash|versions|vote-choices|withheld|workspace-management)\.ts$/;
+
+/** Belongs to the board alone, although other pages import the list it is in as well. */
+const ofBoard =
+  /[\\/]packages[\\/]model[\\/]src[\\/](?:apply-entry|assignable|captions|client[\\/](?:batch|index|layers|missing-objects|outcome|report|waiting-undo)|convert|creating|given-text|history|history-own|history-reverse|layers|one-line|pads|protocol|reaction|references|report|rules[\\/]round|settle-references|stacks|time-changes|veil|vote|workshop|workshop-control)\.ts$/;
 
 /** Texts a board needs after its first picture. Together they are smaller than one by one. */
 const texts = /\/locales\/([\w-]+)\/(?:boardParts|comments|notes|objects|rounds|workshop)\.json/;
 
 /**
- * Names the file for a module of the board, and leaves all others to the bundler. In one file they
- * are smaller than in dozens, and the browser asks only once.
+ * Names the file for what the board or every page needs, and leaves all others to the bundler. In a few
+ * files they are smaller than in dozens, and what every page needs is smallest in the one they all begin
+ * with. The engine has a file of its own, because together with the page it is too large.
  */
 export function boardChunk(): (
   id: string,
   context: { getModuleInfo: (id: string) => KnownModule | null },
 ) => string | null {
   let parts: Parts | null = null;
+  let ofEngine: ReadonlySet<string> = new Set();
   return (id, context) => {
-    parts ??= partsOf(roots, (other) => context.getModuleInfo(other), isOverview);
+    if (parts === null) {
+      const known: LookUp = (other) => context.getModuleInfo(other);
+      parts = partsOf(roots, known);
+      ofEngine = neededBy(engine, known);
+    }
     if (later.test(id)) return null;
-    if (parts.own.has(id)) return 'board-page';
-    if (parts.shared.has(id)) return 'board-shared';
-    if (parts.common.has(id)) return 'pages';
+    if (parts.own.has(id) || ofBoard.test(id))
+      return ofEngine.has(id) ? 'board-engine' : 'board-page';
+    if (parts.first.has(id)) return 'entry';
     const language = texts.exec(id)?.[1];
     return language === undefined ? null : `board-texts-${language}`;
   };

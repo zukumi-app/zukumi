@@ -15,6 +15,7 @@ type FieldCommands = Pick<
   | 'moveOn'
   | 'next'
   | 'save'
+  | 'beginStep'
   | 'close'
 >;
 
@@ -86,6 +87,9 @@ export function fieldCommands(context: WritingContext): FieldCommands {
     save: () => {
       context.writing?.save();
       keepEarly();
+    },
+    beginStep: () => {
+      context.writing?.beginStep();
     },
     close: () => {
       keepEarly();

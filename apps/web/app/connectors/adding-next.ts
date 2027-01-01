@@ -18,6 +18,7 @@ export function addNext(
     by: wayToEnd(next, connector),
     above: connector.props.order,
     newId: () => crypto.randomUUID(),
+    heightOf: (object) => board.engine.sizeOf(object).height,
   });
   const [object] = select;
   if (object === undefined) return;

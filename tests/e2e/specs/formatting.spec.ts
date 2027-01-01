@@ -180,7 +180,7 @@ if (needsServer) {
     await page.keyboard.type('here');
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('ControlOrMeta+k');
-    const address = tools(page).getByRole('textbox', { name: 'Web or email address' });
+    const address = tools(page).getByRole('textbox', { name: 'Web or e-mail address' });
     await expect(address).toBeFocused();
 
     await page.keyboard.type('javascript:alert(1)');
@@ -281,7 +281,7 @@ if (needsServer) {
     await page.keyboard.type('one');
 
     await page.keyboard.press('F6');
-    await expect(tools(page).getByRole('button', { name: 'Bold' })).toBeFocused();
+    await expect(tools(page).getByRole('button').first()).toBeFocused();
     await page.keyboard.press('Escape');
 
     await expect(writingField(page)).toBeFocused();

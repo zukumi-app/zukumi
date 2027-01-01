@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { plainText, type Id, type Operation } from '@zukumi/model';
+import { kinds, plainText, without, type Id, type Operation } from '@zukumi/model';
 import {
   boardVersionSchema,
   versionContentsSchema,
@@ -27,7 +27,16 @@ export async function sharedBoard(right = 'edit'): Promise<Id> {
 
 /** Changes the board like a browser and waits until it is saved. */
 export async function work(board: Id, ...operations: Operation[]): Promise<void> {
-  const { copy, leave } = await server.app.get(Documents).follow(board, () => undefined);
+  await workOn(server, board, ...operations);
+}
+
+/** The same on one of the instances. */
+export async function workOn(
+  { app }: TestServer,
+  board: Id,
+  ...operations: Operation[]
+): Promise<void> {
+  const { copy, leave } = await app.get(Documents).follow(board, () => undefined);
   const results = await copy.submit(accountOf('aylin'), [transaction(...operations)]);
   leave();
   if (results.some(({ status }) => status !== 'accepted')) throw new Error('Not accepted');
@@ -87,7 +96,7 @@ export function newFrame(object: Id): Operation {
     op: 'create',
     object,
     kind: 'frame',
-    props: { ...place, width: 100, height: 100, density: 'regular', fill: 'none' },
+    props: { ...without(kinds.frame.defaults(), 'isVeiled'), ...place, width: 100, height: 100 },
   };
 }
 

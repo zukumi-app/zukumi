@@ -47,9 +47,9 @@ export class ReactionsController {
   async clear(
     @CurrentSession() { person }: Session,
     @Param('board', idPipe) board: Id,
-    @Body(new SchemaPipe(reactionsClearSchema)) { objects }: ReactionsClear,
+    @Body(new SchemaPipe(reactionsClearSchema)) { objects, repeated }: ReactionsClear,
   ): Promise<ClearedReactions> {
-    return { id: await this.reactions.clear(board, person.id, objects) };
+    return { id: await this.reactions.clear(board, person.id, objects, repeated) };
   }
 
   @Delete('clear/:step')

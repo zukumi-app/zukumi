@@ -57,6 +57,22 @@ export function writeContent(
   for (const change of looksBetween(runsOf(readRichText(doc)), runs)) setLook(fragment, change);
 }
 
+/**
+ * Joins the lines of a title. Every break is replaced on its own, so that the words between them stay
+ * the same ones for everybody. Returns whether there was more than one line.
+ */
+export function joinLines(fragment: Y.XmlFragment): boolean {
+  const lines = textOf(fragment).split('\n');
+  const first = lines.findIndex((line) => line !== '');
+  let at = textOf(fragment).length;
+  for (const [index, line] of [...lines.entries()].slice(1).reverse()) {
+    at -= line.length + 1;
+    remove(fragment, at, 1);
+    if (line !== '' && first < index) insert(fragment, at, { characters: ' ', look: {} });
+  }
+  return lines.length > 1;
+}
+
 /** `null` if the text differs anywhere else as well, or if the change would split an emoji. */
 function changeWithin(before: string, after: string, replaced: Replaced): TextChange | null {
   const { at, removed } = replaced;

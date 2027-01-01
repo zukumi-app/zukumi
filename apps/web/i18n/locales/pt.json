@@ -13,7 +13,7 @@
       "saving": "Salvando …",
       "reload": "Recarregar página",
       "missing": "Não foi possível carregar parte desta página.",
-      "stillMissing": "Ainda falta uma parte desta página. Recarregue para vê-la por completo.",
+      "stillMissing": "Ainda falta uma parte desta página. Recarregue-a.",
       "nothing": "Nenhum resultado"
     },
     "language": {
@@ -41,11 +41,11 @@
       "timed_out": "A resposta está demorando demais. Tente novamente daqui a pouco.",
       "board_closed": "O quadro foi fechado antes que todas as suas alterações fossem salvas, por isso nada foi feito com ele. Abra o quadro e comece de novo.",
       "unavailable": "O Zukumi não está disponível no momento. Tente novamente em alguns minutos.",
-      "rate_limited": "Muitas solicitações em pouco tempo. Aguarde um minuto e tente novamente.",
+      "rate_limited": "Muitas solicitações. Tente novamente em um minuto.",
       "not_found": "Este quadro não existe ou você não tem acesso.",
       "forbidden": "Você não tem permissão para fazer isso.",
       "signed_out": "Sua sessão neste navegador terminou ou outra pessoa entrou. Copie os textos que ainda não enviou e recarregue a página.",
-      "version_mismatch": "Alguém alterou o quadro nesse meio-tempo. Confira a versão atual e tente novamente.",
+      "version_mismatch": "Alguém alterou o quadro. Confira e tente novamente.",
       "other": "Algo deu errado. Tente novamente. Se continuar acontecendo, informe o problema com este número: {id}",
       "otherWithoutId": "Algo deu errado. Tente novamente.",
       "domain_not_allowed": "O domínio de e-mail desta pessoa não é permitido na sua organização."
@@ -80,6 +80,9 @@
       "soon": "Seu acesso como visitante termina às {time}.",
       "named": "{name} (visitante)",
       "unnamed": "Visitante"
+    },
+    "writing": {
+      "full": "Isto não cabe. Um texto pode ter até {most} caracteres."
     }
   },
   "overview": {
@@ -91,9 +94,6 @@
         "night": "Boa noite, {name}"
       },
       "continue": "Continuar",
-      "recent": "Abertos recentemente",
-      "all": "Todos os quadros",
-      "more": "Mais quadros",
       "newBoard": "Novo quadro",
       "creating": "Criando quadro",
       "opened": "Aberto {time}",
@@ -139,16 +139,13 @@
       "moving": "Movendo “{board}” …",
       "moved": "“{board}” foi movido.",
       "fromTemplate": "Começar com um modelo",
-      "allFavorites": "Todos os favoritos",
       "showMore": "Mostrar mais quadros",
       "count": "{count} quadro | {count} de quadros | {count} quadros",
       "countOfMore": "Mais de {count} quadros",
-      "filter": "Filtrar quadros por nome",
       "found": "Quadros com “{text}”",
       "nothingFound": "Nenhum quadro aqui tem “{text}” no nome.",
       "searchContents": "Buscar no conteúdo de todos os quadros",
       "showAll": "Mostrar todos os quadros",
-      "arrange": "Filtrar, ordenar e selecionar",
       "toBoards": "Ir para os quadros",
       "projectsOf": "Projetos de {team}",
       "layout": "Visualização",
@@ -172,7 +169,9 @@
       "trashedSome": "{count} de {all} quadros estão na lixeira. Os outros continuam selecionados.",
       "trashedUntil": "{count} de {all} quadros estão na lixeira. {reason} Os outros continuam selecionados.",
       "notRestored": "{count} quadro não pôde ser restaurado. Ele está na lixeira. | {count} de quadros não puderam ser restaurados. Eles estão na lixeira. | {count} quadros não puderam ser restaurados. Eles estão na lixeira.",
-      "restoring": "Restaurando {count} quadro | Restaurando {count} de quadros | Restaurando {count} quadros"
+      "restoring": "Restaurando {count} quadro | Restaurando {count} de quadros | Restaurando {count} quadros",
+      "search": "Buscar quadros",
+      "showAs": "Mostrar como"
     },
     "board": {
       "untitled": "Quadro sem título"
@@ -187,6 +186,9 @@
     "settingsHint": {
       "text": "Você pode aumentar os textos e botões e reforçar o contraste.",
       "open": "Acessibilidade"
+    },
+    "pointerHint": {
+      "text": "As outras pessoas veem seu ponteiro novamente. A organização definiu isso."
     }
   },
   "account": {
@@ -199,9 +201,9 @@
       "signOutEverywhere": "Sair de todos os dispositivos",
       "signingOut": "Saindo …",
       "signedOutEverywhere": "Sua conta foi desconectada de todos os dispositivos.",
-      "unsaved": "{count} alteração ainda não foi salva. Se você sair agora, ela será perdida. | {count} de alterações ainda não foram salvas. Se você sair agora, elas serão perdidas. | {count} alterações ainda não foram salvas. Se você sair agora, elas serão perdidas.",
-      "unsavedUnknown": "Seu navegador não informa se ainda há alterações neste dispositivo esperando para ser salvas. Se você sair agora, elas podem ser perdidas.",
-      "notForgotten": "Não foi possível remover alguns dos seus dados deste navegador. Para removê-los, exclua os dados do site nas configurações do navegador.",
+      "unsaved": "{count} alteração ainda não foi salva. Se você sair, ela será perdida. | {count} de alterações ainda não foram salvas. Se você sair, elas serão perdidas. | {count} alterações ainda não foram salvas. Se você sair, elas serão perdidas.",
+      "unsavedUnknown": "Seu navegador não informa se há alterações não salvas neste dispositivo. Se você sair, elas podem ser perdidas.",
+      "notForgotten": "Alguns dos seus dados ainda estão neste navegador. Para removê-los, exclua os dados do site nas configurações do navegador.",
       "stay": "Não sair",
       "discard": "Descartar e sair",
       "mySpace": "Minhas configurações …",
@@ -221,8 +223,8 @@
       "leave": "Sair do quadro",
       "leaving": "Saindo do quadro …",
       "leaveHint": "Para voltar, você precisa do link. As outras pessoas verão você como uma nova pessoa.",
-      "unsaved": "{count} alteração ainda não foi salva e será perdida. | {count} de alterações ainda não foram salvas e serão perdidas. | {count} alterações ainda não foram salvas e serão perdidas.",
-      "unsavedUnknown": "Seu navegador não informa se ainda há alterações neste dispositivo esperando para ser salvas. Elas podem ser perdidas."
+      "unsaved": "{count} alteração não salva será perdida. | {count} de alterações não salvas serão perdidas. | {count} alterações não salvas serão perdidas.",
+      "unsavedUnknown": "Seu navegador não informa se há alterações não salvas neste dispositivo. Elas podem ser perdidas."
     }
   },
   "administration": {
@@ -231,7 +233,14 @@
       "pages": {
         "accounts": "Contas",
         "settings": "Configurações",
+        "plugins": "Plugins",
         "audit": "Registro de auditoria"
+      },
+      "plugins": {
+        "hint": "O que o Zukumi já traz, mas nem toda organização precisa. Cada chave vale na hora e para todas as pessoas.",
+        "recorded": "Plugin {name}",
+        "loading": "Carregando plugins",
+        "failed": "Não foi possível carregar os plugins."
       },
       "problem": {
         "belongings_changed": "Os quadros pessoais usados por outras pessoas mudaram. Confira os quadros e confirme de novo.",
@@ -248,7 +257,7 @@
         "loading": "Carregando contas",
         "failed": "Não foi possível carregar as contas",
         "noEmail": "Sem endereço de e-mail",
-        "blockedForLong": "{count} conta está bloqueada há mais de 12 meses. Decida se ela ainda é necessária. | {count} de contas estão bloqueadas há mais de 12 meses. Decida se elas ainda são necessárias. | {count} contas estão bloqueadas há mais de 12 meses. Decida se elas ainda são necessárias."
+        "blockedForLong": "{count} conta está bloqueada há mais de 12 meses. Ela ainda é necessária? | {count} de contas estão bloqueadas há mais de 12 meses. Elas ainda são necessárias? | {count} contas estão bloqueadas há mais de 12 meses. Elas ainda são necessárias?"
       },
       "state": {
         "active": "Ativa",
@@ -267,7 +276,7 @@
         "unblockHint": "A pessoa pode entrar novamente com o mesmo acesso de antes.",
         "unblock": "Desbloquear conta",
         "data": "Dados pessoais",
-        "dataHint": "O arquivo contém o que está armazenado sobre esta pessoa. Ele omite o que só a pessoa pode ver, como nomes de quadros pessoais, e lista o que falta. O download fica no registro de auditoria.",
+        "dataHint": "Contém o que está armazenado sobre esta pessoa, exceto o que só ela pode ver, como nomes de quadros pessoais. O arquivo lista o que falta. O download fica no registro de auditoria.",
         "download": "Baixar dados"
       },
       "boards": {
@@ -299,7 +308,7 @@
         "confirm": "Excluir conta agora",
         "until": "Você pode cancelar a exclusão até {time}. Mesmo que você a cancele, a conta continuará bloqueada.",
         "cancel": "Cancelar exclusão",
-        "teams": "{count} equipe não tem outra pessoa como titular. Transfira-a antes, senão não será possível excluir a conta. | {count} de equipes não têm outra pessoa como titular. Transfira-as antes, senão não será possível excluir a conta. | {count} equipes não têm outra pessoa como titular. Transfira-as antes, senão não será possível excluir a conta."
+        "teams": "{count} equipe não tem outra pessoa como titular. Transfira-a antes de excluir a conta. | {count} de equipes não têm outra pessoa como titular. Transfira-as antes de excluir a conta. | {count} equipes não têm outra pessoa como titular. Transfira-as antes de excluir a conta."
       },
       "settings": {
         "loading": "Carregando configurações",
@@ -328,6 +337,10 @@
         "allowedDomains": {
           "label": "Domínios permitidos",
           "hint": "Para convites, equipes, links e visitantes que se tornam membros, só são permitidos endereços destes domínios, ou qualquer endereço se a lista estiver vazia. No primeiro login, a regra é outra: se nenhum grupo no serviço de login da sua organização decidir, o endereço precisa pertencer a um destes domínios e, com a lista vazia, ninguém pode entrar pela primeira vez. Os acessos existentes e os visitantes sem conta não são afetados. Um domínio por linha."
+        },
+        "allowsHidingPointer": {
+          "label": "As pessoas podem ocultar seu ponteiro",
+          "hint": "Se você desativar esta opção, as outras pessoas veem nos quadros o ponteiro de todos, inclusive o dos visitantes e o de quem ocultou o seu. A escolha de cada pessoa volta a valer assim que você permitir."
         },
         "allowsGuests": {
           "label": "Visitantes sem conta",
@@ -497,22 +510,26 @@
       "graphicsMissing": "Este navegador não consegue mostrar a área do quadro, por isso o quadro foi aberto como lista. Atualize o navegador ou use Chrome, Edge, Firefox ou Safari.",
       "describe": {
         "note": "Nota, {color}: {text}",
+        "card": "Cartão, {color}: {text}",
         "text": "Texto: {text}",
         "shape": "{variant}: {text}",
         "empty": "vazio",
         "connector": "Conector: {text}",
         "frame": "Moldura: {text}",
         "other": "{kind}: {text}",
-        "labelled": "Nota, {color}: {text}. Etiquetas: {labels}",
+        "labelled": "{object}. Etiquetas: {labels}",
         "by": "{object}. Autoria: {name}",
         "locked": "{object}. Bloqueio ativado",
         "protected": "{object}. Proteção ativada",
         "veiled": "{object}. Conteúdo oculto",
         "stack": "Pilha de {count} nota, no topo: {text} | Pilha de {count} de notas, no topo: {text} | Pilha de {count} notas, no topo: {text}",
-        "figure": "Figura de {name}",
-        "unnamedFigure": "Figura sem nome",
-        "away": "não está aqui",
-        "assigned": "{object}, sob responsabilidade de {name}"
+        "figure": "Pessoa: {name}",
+        "unnamedFigure": "Pessoa sem nome",
+        "away": "{name}, não está aqui",
+        "assigned": "{object}, sob responsabilidade de {name}",
+        "checked": "{object}. Feito: {done} de {all}",
+        "done": "{object}. Feito",
+        "due": "{object}. Prazo: {date}"
       },
       "invitation": "Quadro vazio. Comece a escrever ou pressione Tab para ver mais opções.",
       "language": "Idioma do quadro",
@@ -534,6 +551,7 @@
     },
     "color": {
       "straw": "Palha",
+      "usual": "Discreta",
       "salmon": "Salmão",
       "mint": "Menta",
       "sky": "Céu",
@@ -568,7 +586,7 @@
       "link_card": "Cartão de link",
       "lanes": "Raias",
       "stack": "Pilha",
-      "person_figure": "Figura",
+      "person_figure": "Pessoa",
       "hidden_sheet": "Nota oculta",
       "pad": "Bloco de notas"
     },
@@ -590,7 +608,7 @@
       "cylinder": "Cilindro"
     },
     "ended": {
-      "unsentHint": "Você tem um comentário não enviado. Envie-o ou copie-o antes de recarregar."
+      "unsentHint": "Você começou um texto que ainda não foi salvo. Salve-o ou copie-o antes de atualizar."
     },
     "saving": {
       "saved": "Salvo",
@@ -611,7 +629,8 @@
         "limit_reached": "O texto é longo demais ou o quadro está cheio. Seu texto está guardado.",
         "protected": "Este objeto está protegido. Seu texto está guardado.",
         "locked_by_round": "Esta área não pode ser alterada até a revelação. Seu texto está guardado.",
-        "too_late": "Não é mais possível adicionar esta nota, porque a revelação foi há mais de 24 horas. Seu texto está guardado. Se você o inserir, a nova nota mostrará seu nome.",
+        "too_late": "A revelação foi há mais de 24 horas. Seu texto está guardado. Se você o inserir, a nova nota mostrará seu nome.",
+        "unnamed": "Não é mais possível adicionar isto sem seu nome. Seu texto está guardado. Se você o inserir, a nova nota mostrará seu nome.",
         "technical": "O servidor não conseguiu processar este texto por causa de um erro técnico. Seu texto está guardado."
       },
       "insert": "Inserir como nova nota",
@@ -621,7 +640,7 @@
       "show": "Mostrar no quadro",
       "understood": "Entendi",
       "undecidedTitle": "Alterações antigas",
-      "undecidedHint": "Estas alterações são antigas demais para ser salvas automaticamente. Decida o que fazer com elas.",
+      "undecidedHint": "Estas alterações não podem ser salvas automaticamente. Decida o que fazer com elas.",
       "adopt": "Aplicar",
       "when": "De {date}",
       "storage": "Este navegador não consegue guardar alterações para depois. Não feche a página antes que tudo esteja salvo.",
@@ -647,7 +666,7 @@
         "right": "Direita",
         "top": "Em cima"
       },
-      "all": "Todas as ferramentas",
+      "all": "Todas",
       "pad": "Bloco de notas"
     },
     "note": {
@@ -666,11 +685,12 @@
     "selection": {
       "lock": "Bloquear",
       "unlock": "Desbloquear",
-      "clipboardRefused": "O navegador não permite acesso à área de transferência aqui. Use os atalhos do teclado para copiar e colar.",
+      "clipboardRefused": "O navegador bloqueia a área de transferência aqui. Use os atalhos do teclado.",
       "protect": "Proteger",
       "unprotect": "Remover proteção",
       "holdsProtected": "Isto fica aqui porque contém algo protegido. Só pessoas com acesso total podem mover ou excluir.",
-      "holdsHidden": "Isto fica aqui porque contém uma moldura com conteúdo oculto. Mostre o conteúdo primeiro."
+      "holdsHidden": "Isto fica aqui porque contém uma moldura com conteúdo oculto. Mostre o conteúdo primeiro.",
+      "unlockFirst": "Isto está bloqueado. Desbloqueie para excluir."
     },
     "zoom": {
       "label": "Visualização",
@@ -695,6 +715,7 @@
       "undoNothing": "Nada para desfazer.",
       "redoNothing": "Nada para refazer.",
       "deleted": "{count} objeto excluído. | {count} de objetos excluídos. | {count} objetos excluídos.",
+      "deletedWithConnectors": "{count} objeto excluído. Conectores excluídos junto: {lines}. | {count} de objetos excluídos. Conectores excluídos junto: {lines}. | {count} objetos excluídos. Conectores excluídos junto: {lines}.",
       "added": "Novo no quadro: {kind}.",
       "addedNextTo": "Novo no quadro: {kind}, ao lado de “{text}”.",
       "changed": "{count} objeto alterado. | {count} de objetos alterados. | {count} objetos alterados.",
@@ -751,7 +772,9 @@
       "zoom_out": "Diminuir zoom",
       "connector": "Conector",
       "frame": "Moldura",
-      "outline": "Abrir como lista"
+      "outline": "Abrir como lista",
+      "room": "Abrir espaço",
+      "laser": "Ponteiro laser"
     },
     "levelHint": {
       "text": "Um nível mais alto mostra estes comandos diretamente.",
@@ -787,7 +810,8 @@
     "insert": {
       "more": "Inserir mais",
       "template": "Escolher um modelo",
-      "list": "Inserir uma lista",
+      "list": "Notas de uma lista",
+      "adjust": "Personalizar barra",
       "templateDone": "“{name}” agora está no quadro.",
       "templateWithAgenda": "“{name}” agora está no quadro. A pauta está no menu “Workshop”."
     },
@@ -797,10 +821,10 @@
         "unreadable": "Não é possível abrir esta imagem. O arquivo pode estar danificado.",
         "too_large": "Esta imagem é grande demais. Reduza-a e tente novamente."
       },
-      "storage": "Este navegador não consegue guardar imagens para depois. Não feche a página antes que todas as imagens sejam enviadas.",
+      "storage": "Este navegador não consegue guardar imagens. Deixe a página aberta até que todas sejam enviadas.",
       "noWords": "sem texto alternativo",
       "missing": "{count} imagem não pôde ser copiada. | {count} de imagens não puderam ser copiadas. | {count} imagens não puderam ser copiadas.",
-      "gone": "Uma imagem não está mais armazenada, por isso falta no quadro. Adicione-a novamente."
+      "gone": "Uma imagem não está mais armazenada. Adicione-a novamente."
     },
     "kanban": {
       "todo": "A fazer",
@@ -808,19 +832,27 @@
       "finished": "Feito"
     },
     "rounds": {
-      "openStays": "O Incógnito começou. Sua última nota continua visível para todas as pessoas, e você segue em uma nota oculta.",
+      "openStays": "O Incógnito começou. Sua última nota continua visível para todas as pessoas. Agora você está escrevendo em uma nota oculta.",
       "overtaken": "O Incógnito já tinha começado. {count} nota sua está oculta agora. | O Incógnito já tinha começado. {count} de notas suas estão ocultas agora. | O Incógnito já tinha começado. {count} notas suas estão ocultas agora.",
       "ended": "O Incógnito terminou.",
       "placesHidden": "Ponteiros e nomes ficam ocultos para todas as pessoas até o Incógnito terminar.",
       "shown": "{count} nota está visível agora. | {count} de notas estão visíveis agora. | {count} notas estão visíveis agora.",
       "show": "Mostrar"
+    },
+    "room": {
+      "hint": "Arraste na direção em que você quer abrir espaço. Um clique abre espaço para uma nota."
+    },
+    "notes": {
+      "pad": {
+        "take": "Pegar uma nota"
+      }
     }
   },
   "boardParts": {
     "board": {
       "rename": "Renomear o quadro",
       "renamed": "O quadro agora se chama “{name}”.",
-      "languageHint": "O idioma define a verificação ortográfica e a hifenização. As quebras de linha podem mudar, mas o texto continua o mesmo.",
+      "languageHint": "O idioma define a verificação ortográfica e a hifenização. As quebras de linha podem mudar, mas o texto continua o mesmo. Em árabe, a primeira coluna das tabelas e dos quadros Kanban fica à direita. O que está por cima delas permanece no lugar.",
       "menu": {
         "versions": "Versões",
         "deleted": "Objetos excluídos",
@@ -859,6 +891,7 @@
       "signedOutHint": "Suas alterações ficam guardadas aqui e serão salvas quando você entrar novamente.",
       "versionTitle": "Há uma nova versão do Zukumi.",
       "versionHint": "Suas alterações ficam guardadas aqui.",
+      "lostHint": "Este navegador não conseguiu guardar suas últimas alterações. Elas serão perdidas ao atualizar. Feche esta mensagem e copie aquilo de que você ainda precisa.",
       "load": "Atualizar agora",
       "tabsTitle": "Este quadro está aberto em lugares demais.",
       "tabsHint": "Feche-o em outra aba ou em outro dispositivo e tente novamente.",
@@ -875,6 +908,7 @@
       "stroke": "Caneta",
       "image": "Imagem",
       "table": "Tabela",
+      "document": "Documento",
       "card": "Cartão",
       "kanban": "Quadro Kanban",
       "mindmap_node": "Mapa mental",
@@ -883,22 +917,82 @@
       "lanes": "Raias",
       "template": "Modelo"
     },
+    "ownChoice": {
+      "color": "Cor personalizada",
+      "hex": "Código da cor",
+      "wrongColor": "Digite seis caracteres de 0–9 e A–F, por exemplo #3366CC.",
+      "size": "Tamanho personalizado",
+      "wrongSize": "Digite um número de {least} a {most}.",
+      "standard": "Padrão",
+      "usual": "{value}, padrão",
+      "resetSize": "Redefinir para o tamanho padrão",
+      "resetColor": "Redefinir para a cor padrão",
+      "colors": "Cores personalizadas",
+      "remove": "Remover a cor {color}",
+      "screen": "Capturar uma cor da tela",
+      "saturation": "Saturação",
+      "brightness": "Brilho",
+      "hue": "Matiz",
+      "smaller": "Menor",
+      "larger": "Maior",
+      "moreTones": "Mais tons",
+      "lighter": "{color}, claro",
+      "darker": "{color}, escuro"
+    },
     "text": {
       "size": "Tamanho do texto",
       "color": "Cor do texto",
-      "small": "Pequeno",
-      "medium": "Médio",
-      "large": "Grande",
-      "largest": "Muito grande",
-      "sizeNow": "Tamanho do texto: {size}"
+      "look": "Estilo do texto",
+      "sizeNow": "Tamanho do texto: {size}",
+      "form": "Mostrar como",
+      "formNow": "Mostrar como: {form}",
+      "plain": "Texto",
+      "markdown": "Markdown",
+      "code": "Código",
+      "formHints": {
+        "text": "Exatamente como está escrito",
+        "markdown": "Títulos, listas e tabelas",
+        "code": "Colorido, letras de igual largura"
+      },
+      "language": "Linguagem de programação",
+      "languageNow": "Linguagem de programação: {language}",
+      "automatic": "Automático",
+      "write": "Escrever",
+      "view": "Ver",
+      "signs": {
+        "heading": "Título",
+        "item": "Tópico",
+        "bold": "negrito"
+      }
     },
     "shape": {
       "fill": "Preenchimento",
+      "cornersAndEdge": "Cantos e borda",
+      "corners": "Cantos",
+      "edge": "Borda",
+      "square": "Retos",
+      "slight": "Pouco arredondados",
+      "round": "Arredondados",
+      "rounder": "Muito arredondados",
+      "wavy": "Ondulada",
+      "zigzag": "Ziguezague",
+      "noEdge": "Nenhuma",
+      "sides": {
+        "label": "Vale para",
+        "all": "Todos os lados",
+        "top": "Em cima",
+        "right": "Direita",
+        "bottom": "Embaixo",
+        "left": "Esquerda"
+      },
+      "torn": "Rasgada",
       "stroke": "Contorno",
       "strokeWidth": "Espessura da linha",
       "strokeStyle": "Estilo da linha",
       "solid": "Contínua",
       "dashed": "Tracejada",
+      "dash_dotted": "Traço e ponto",
+      "double": "Dupla",
       "dotted": "Pontilhada",
       "opacity": "Opacidade",
       "align": "Alinhamento do texto",
@@ -961,6 +1055,7 @@
       "topics": "Ir para o próximo tópico de um mapa mental",
       "space": "Selecionar o objeto em foco; manter pressionado para mover a visualização",
       "room": "Abrir espaço: manter pressionado e arrastar",
+      "otherWay": "Abrir espaço na outra direção: manter pressionado ao arrastar",
       "straight": "Linha reta em passos de 45°: manter pressionado ao desenhar",
       "exact": "Sem alinhamento automático: manter pressionado ao arrastar",
       "singleOff": "Os atalhos de uma só letra estão desativados nas suas configurações.",
@@ -992,6 +1087,8 @@
       "straight": "Reta",
       "curved": "Curva",
       "elbow": "Em ângulo reto",
+      "avoidsObjects": "Contornar objetos",
+      "jumpsLines": "Saltar sobre outras linhas",
       "line": "Linha",
       "width": "{value} px",
       "color": "Cor",
@@ -1001,6 +1098,8 @@
         "direction": "Direção",
         "level": "Na horizontal",
         "along": "Ao longo da linha",
+        "across": "Perpendicular à linha",
+        "follow": "Igual à linha",
         "chosen": "Texto “{text}” selecionado. As setas do teclado o movem."
       },
       "mixed": "Valores diferentes",
@@ -1037,6 +1136,7 @@
       "nothing": "Não há registros sobre este objeto."
     },
     "assign": {
+      "byName": "Atribuir a {name}",
       "label": "Responsável",
       "me": "Atribuir a mim",
       "releaseMe": "Remover minha atribuição",
@@ -1054,7 +1154,10 @@
       "keep": "Mantenha Shift pressionado para atribuir várias notas à mesma pessoa.",
       "hold": "Clique nas notas, nos cartões e nas formas que quer atribuir a {name}.",
       "holdSelf": "Clique nas notas, nos cartões e nas formas que quer atribuir a você.",
-      "noMatch": "Nenhuma pessoa encontrada"
+      "noMatch": "Nenhuma pessoa encontrada",
+      "inCharge": "Atribuído",
+      "partly": "Só em alguns objetos",
+      "full": "No máximo {count} pessoas por objeto"
     },
     "commands": {
       "info": "Detalhes",
@@ -1125,8 +1228,6 @@
       "loosen_ends": "Prender pontas automaticamente",
       "choose_start": "Mover início com as setas",
       "choose_end": "Mover fim com as setas",
-      "room": "Abrir espaço",
-      "laser": "Ponteiro laser",
       "make_room": "Abrir espaço, medida exata …",
       "protect": "Proteger ou liberar",
       "templates": "Inserir um modelo",
@@ -1227,7 +1328,7 @@
     },
     "clearing": {
       "title": "Limpar o conteúdo de {count} objeto? | Limpar o conteúdo de {count} de objetos? | Limpar o conteúdo de {count} objetos?",
-      "hint": "Textos, etiquetas, reações e atribuições desaparecem para todas as pessoas, e os textos livres somem por completo. Os títulos de molduras, raias e colunas permanecem, assim como as linhas de cabeçalho, o tipo, a cor, o tamanho e a posição. Você pode desfazer.",
+      "hint": "Os textos em notas, cartões e tabelas desaparecem para todas as pessoas, assim como etiquetas, reações e responsáveis. Os textos livres e o que está escrito em formas, mapas mentais e conectores permanecem, assim como títulos e linhas de cabeçalho: o próximo grupo os verá. Você pode desfazer.",
       "kept": "{count} objeto bloqueado ou protegido fica como está. | {count} de objetos bloqueados ou protegidos ficam como estão. | {count} objetos bloqueados ou protegidos ficam como estão.",
       "confirm": "Limpar conteúdo",
       "done": "O conteúdo de {count} objeto foi limpo. | O conteúdo de {count} de objetos foi limpo. | O conteúdo de {count} objetos foi limpo.",
@@ -1243,7 +1344,7 @@
       "confirm": "Excluir {count} nota | Excluir {count} de notas | Excluir {count} notas"
     },
     "room": {
-      "hint": "Arraste na direção em que você quer abrir espaço. Um clique abre espaço para uma nota.",
+      "shift": "Mantenha a tecla Shift pressionada para mudar a direção.",
       "nothing": {
         "x": "À direita da linha não há nada que possa ser movido.",
         "y": "Abaixo da linha não há nada que possa ser movido."
@@ -1253,10 +1354,6 @@
       "direction": "Direção",
       "distance": "Distância",
       "held": "{count} objeto fica onde está. Ele está bloqueado, protegido ou não pode ser alterado até a revelação. | {count} de objetos ficam onde estão. Eles estão bloqueados, protegidos ou não podem ser alterados até a revelação. | {count} objetos ficam onde estão. Eles estão bloqueados, protegidos ou não podem ser alterados até a revelação."
-    },
-    "laser": {
-      "unseen": "As outras pessoas não veem seu ponteiro, por isso o ponteiro laser ficaria invisível para elas.",
-      "showPointer": "Mostrar meu ponteiro"
     }
   },
   "boards": {
@@ -1387,7 +1484,9 @@
         "mine": "Ninguém mencionou você em um comentário aberto.",
         "resolved": "Ainda não há comentários resolvidos."
       },
-      "rescued": "Alguém excluiu o comentário. Seu texto está guardado e aparece no campo para um novo comentário.",
+      "rescued": "Alguém excluiu o comentário. Seu texto está no campo para um novo.",
+      "changedElsewhere": "Enquanto isso, você alterou este comentário em outra aba. Seu texto ainda está no campo. Se você o salvar, ele substituirá a outra versão.",
+      "notKept": "Este navegador não consegue guardar o comentário que você começou. Envie-o antes de recarregar ou fechar a página.",
       "excluded": "O acesso desta pessoa ao quadro foi vetado. Você pode mudar isso em “Compartilhar”.",
       "tooManyInvited": "Foram muitos convites em pouco tempo. Tente novamente em uma hora.",
       "loading": "Carregando comentários",
@@ -1433,7 +1532,7 @@
       "small": "Impresso em A4, o menor texto tem apenas {points} pontos de altura e é difícil de ler.",
       "smallFrames": "Exporte as molduras em vez do quadro inteiro.",
       "smallNoFrames": "Coloque molduras em volta das partes do quadro e exporte essas molduras.",
-      "missing": "{count} imagem não pôde ser carregada e ficará em branco. | {count} de imagens não puderam ser carregadas e ficarão em branco. | {count} imagens não puderam ser carregadas e ficarão em branco.",
+      "missing": "{count} imagem não pôde ser carregada. | {count} de imagens não puderam ser carregadas. | {count} imagens não puderam ser carregadas.",
       "unreadable": "{count} objeto não pode ser mostrado e está faltando aqui. | {count} de objetos não podem ser mostrados e estão faltando aqui. | {count} objetos não podem ser mostrados e estão faltando aqui.",
       "download": "Baixar",
       "working": "Criando o arquivo",
@@ -1456,7 +1555,7 @@
         "edit": "Só quem pode editar",
         "hint": "Isto apenas oculta a exportação. Quem pode ver o quadro ainda pode fazer uma captura de tela."
       },
-      "aboutTable": "A tabela contém os textos com moldura, cor, etiquetas, votos e a pessoa a quem estão atribuídos.",
+      "aboutTable": "Contém os textos com moldura, cor, etiquetas, votos e responsáveis.",
       "aboutOneTable": "O arquivo contém as linhas e colunas da tabela selecionada.",
       "writers": "O arquivo não informa quem escreveu as notas.",
       "columns": {
@@ -1493,7 +1592,7 @@
         "small": "Na impressão, o menor texto tem apenas {points} pontos de altura e é difícil de ler. Divida o conteúdo em várias páginas ou imprima molduras separadas.",
         "start": "Imprimir",
         "working": "Preparando as páginas",
-        "failed": "Não foi possível abrir a janela de impressão. Exporte o quadro como PDF e imprima o arquivo.",
+        "failed": "Não foi possível abrir a janela de impressão. Exporte um PDF e imprima-o.",
         "writers": "A impressão não informa quem escreveu as notas."
       }
     },
@@ -1503,13 +1602,14 @@
         "notes": "{count} nota | {count} de notas | {count} notas",
         "voters": "{count} pessoa votou | {count} de pessoas votaram | {count} pessoas votaram",
         "chosen": "O que mais importa para nós",
-        "moreChosen": "Há mais {count} nota nos três primeiros lugares. | Há mais {count} de notas nos três primeiros lugares. | Há mais {count} notas nos três primeiros lugares.",
+        "moreChosen": "Há mais {count} nos três primeiros lugares. | Há mais {count} nos três primeiros lugares. | Há mais {count} nos três primeiros lugares.",
         "steps": "Próximos passos",
-        "moreSteps": "Há mais {count} cartão no quadro. | Há mais {count} de cartões no quadro. | Há mais {count} cartões no quadro.",
+        "moreSteps": "Há mais {count} no quadro. | Há mais {count} no quadro. | Há mais {count} no quadro.",
         "nobody": "ainda sem responsável",
         "due": "prazo: {due}",
         "noDay": "sem prazo",
         "frames": "O que reunimos",
+        "moreFrames": "Há mais {count} moldura no quadro. | Há mais {count} de molduras no quadro. | Há mais {count} molduras no quadro.",
         "where": "{count} nota está na moldura “{frame}”. | {count} de notas estão na moldura “{frame}”. | {count} notas estão na moldura “{frame}”.",
         "place": "Colocar no quadro",
         "placed": "A folha agora está no quadro."
@@ -1537,8 +1637,8 @@
       "assign": "Atribuir “{object}” a esta pessoa",
       "release": "Remover atribuição de “{object}”",
       "hold": "Atribuir várias notas",
-      "hint": "Você também pode arrastar uma figura para o quadro: sobre uma nota, um cartão ou uma forma, para atribuir à pessoa; em outro lugar, para colocar a figura ali.",
-      "hintPlain": "Você também pode arrastar uma figura para o quadro, até o lugar onde ela deve ficar.",
+      "hint": "Você também pode arrastar uma pessoa para o quadro: sobre uma nota, um cartão ou uma forma, para atribuir esse objeto a ela; em outro lugar, para colocar a pessoa ali.",
+      "hintPlain": "Você também pode arrastar uma pessoa para o quadro, até o lugar onde ela deve ficar.",
       "plan": {
         "open": "Grupos e molduras",
         "title": "Posicionar pessoas",
@@ -1653,7 +1753,8 @@
       "copyName": "{board}, {date}",
       "copyPaused": "Até a revelação, não é possível criar um novo quadro a partir dela.",
       "back": "Voltar ao quadro",
-      "restored": "A versão está no quadro agora, para todas as pessoas. O que havia antes foi salvo como uma versão.",
+      "restored": "Versão restaurada para todas as pessoas. O estado anterior foi salvo como uma versão.",
+      "withoutPictures": "Versão restaurada para todas as pessoas, sem as imagens ocultas. Mostre-as para todas as pessoas e restaure-a novamente.",
       "same": "O quadro já está assim.",
       "refused": "Você não pode restaurar esta versão. Se ela altera objetos protegidos, é preciso ter acesso total.",
       "gone": "Esta versão não existe mais.",
@@ -1819,7 +1920,7 @@
         "hint": "Até {most} caracteres",
         "remove": "Remover a etiqueta “{label}”",
         "suggestions": "Etiquetas neste quadro",
-        "tooMany": "Uma nota pode ter até {most} etiquetas."
+        "tooMany": "É possível ter até {most} etiquetas."
       },
       "reaction": {
         "button": "Reagir",
@@ -1839,12 +1940,7 @@
         "sort": "Ordenar notas"
       },
       "pad": {
-        "take": "Pegar uma nota",
         "hint": "Arraste notas do bloco quando ele não estiver mais selecionado ou escolha “Pegar uma nota”.",
-        "limit": "Notas por pessoa",
-        "unlimited": "Sem limite",
-        "each": "{count} nota para cada pessoa | {count} de notas para cada pessoa | {count} notas para cada pessoa",
-        "left": "Você pode pegar mais {count} nota. | Você pode pegar mais {count} de notas. | Você pode pegar mais {count} notas.",
         "share": "Um bloco para cada pessoa aqui",
         "shareHint": "Só a pessoa indicada no bloco pode pegar notas dele. Enquanto o Incógnito está ativo, esses blocos ficam fechados."
       }
@@ -1904,6 +2000,8 @@
   "objects": {
     "insert": {
       "search": "Buscar",
+      "inBar": "na barra",
+      "barChanged": "Barra de ferramentas alterada",
       "nothing": "Nenhum resultado para “{search}”.",
       "lines": "Uma linha por nota",
       "linesHint": "Digite as linhas ou cole uma lista ou tabela. Cada célula de uma tabela vira uma nota.",
@@ -1923,6 +2021,7 @@
         "frame": "seção, área, contêiner, quadro, frame",
         "image": "foto, figura, gráfico, captura de tela, print, arquivo, enviar",
         "table": "grade, linhas, colunas, planilha, Excel",
+        "document": "Markdown, código, programa, títulos, ata, relatório, texto longo",
         "card": "tarefa, a fazer, ticket, card",
         "kanban": "tarefas, quadro de tarefas, scrum, a fazer",
         "lanes": "faixas, fluxograma, multifuncional, processo, fluxo de trabalho, responsabilidades, swimlanes",
@@ -1937,7 +2036,9 @@
         "stroke": "desenhar, à mão livre, esboço, rabisco",
         "pad": "notas adesivas, post-its, bloquinho",
         "room": "espaço, lacuna, distância, empurrar, afastar",
-        "laser": "apontar, destacar, feixe, apresentar"
+        "laser": "apontar, destacar, feixe, apresentar",
+        "hand": "mover, deslocar, rolar",
+        "comment": "observação, resposta, feedback, alfinete"
       }
     },
     "link": {
@@ -2010,15 +2111,18 @@
         "sizeAndPlace": "Largura e posição"
       },
       "fit": "Ajustar ao texto",
-      "whole": "Voltar à tabela inteira"
+      "whole": "Voltar à tabela inteira",
+      "evenSizes": "Mesmo tamanho de texto em todas as células"
     },
     "card": {
       "done": "Feito",
-      "details": "Prazo e etiquetas",
+      "details": "Prazo",
       "due": "Prazo",
-      "labels": "Etiquetas",
-      "addLabel": "Adicionar",
-      "removeLabel": "Remover etiqueta {name}"
+      "today": "Hoje",
+      "tomorrow": "Amanhã",
+      "nextWeek": "Próxima semana",
+      "noDue": "Sem data",
+      "dueOutside": "Escolha uma data entre {first} e {last}."
     },
     "kanban": {
       "columns": "Colunas",
@@ -2093,7 +2197,8 @@
         "actions": "O Zukumi armazena, com nome e hora, quem renomeia, compartilha ou move um quadro, o coloca na lixeira ou o tira de lá. O mesmo vale para versões e para o início do Incógnito e de votações.",
         "log": "Um registro guarda quem altera permissões, links de compartilhamento, equipes ou o local de um quadro, quem exclui algo definitivamente e o que a administração faz. Ele também contém os logins da administração e as tentativas de login que falharam. Só a administração da organização pode lê-lo.",
         "objects": "Em um quadro, a configuração “Registrar quem cria e altera objetos” pode estar ativada. Nesse caso, o Zukumi armazena quem criou cada objeto e quem o alterou por último, com data e hora. Em novos quadros, ela está desativada.",
-        "changes": "O Zukumi guarda cada alteração do conteúdo, com a hora, por sete dias. Quem a fez só fica guardado no caso de novas notas."
+        "changes": "O Zukumi guarda cada alteração do conteúdo, com a hora, por sete dias. Quem a fez só fica guardado no caso de novas notas.",
+        "mail": "Se o Zukumi envia e-mails sobre convites, o servidor de e-mail recebe seu endereço, o nome da pessoa que convida você e o endereço do quadro. O Zukumi guarda por até 48 horas quem recebeu um e-mail sobre qual quadro."
       },
       "seenTitle": "Quem pode ver",
       "seen": {
@@ -2145,7 +2250,7 @@
         "shown": "Até a revelação, o Zukumi mostra só para você o que você escreve. Os nomes aparecem quando o Incógnito termina.",
         "withheld": "Os nomes não são mostrados e são excluídos na revelação.",
         "anonymous": "Os nomes não são armazenados e nunca aparecerão.",
-        "pointers": "Após a revelação, os ponteiros voltam a ficar visíveis. Eles podem mostrar quem está escrevendo o quê.",
+        "pointers": "Quando o Incógnito termina, os ponteiros voltam a ficar visíveis. Eles podem mostrar quem está escrevendo o quê.",
         "limit": "O Zukumi não armazena nomes com suas notas. Quem opera o servidor pode ler o texto e, com esforço técnico, descobrir quem o envia."
       },
       "warning": {
@@ -2163,6 +2268,7 @@
       "announced": "O Incógnito começa em {count}",
       "countdown": "Revelação em {count}",
       "revealing": "Revelando …",
+      "overdue": "A revelação está demorando mais do que o normal. As notas continuam ocultas. Avise quem opera o servidor.",
       "progress": "Quem terminou: {done} de {total}",
       "notes": "{count} nota | {count} de notas | {count} notas",
       "inFrame": "{name}: {count} nota | {name}: {count} de notas | {name}: {count} notas",
@@ -2179,7 +2285,7 @@
         "countdown": "Revelação em cinco segundos. Você pode terminar sua frase.",
         "over": "Todas as notas estão visíveis agora."
       },
-      "emptyStays": "Todas as pessoas podem ler esta nota, por isso ela fica vazia por enquanto. Você está escrevendo em uma nota oculta ao lado.",
+      "emptyStays": "Todas as pessoas podem ler esta nota. Você está escrevendo em uma nota oculta ao lado.",
       "openObjects": "Só as notas ficam ocultas. Todas as pessoas veem na hora formas, textos e tudo o mais que você adicionar.",
       "late": {
         "title": "Notas após a revelação",
@@ -2218,7 +2324,7 @@
     "mySpace": {
       "picture": {
         "label": "Mostrar minha foto",
-        "hint": "As outras pessoas veem a foto da sua conta no serviço de login. Se você desativar esta opção, elas veem sua figura."
+        "hint": "As outras pessoas veem a foto da sua conta no serviço de login. Se você desativar esta opção, elas veem suas iniciais."
       },
       "title": "Minhas configurações",
       "forYou": "Tudo aqui vale só para você, em todos os seus dispositivos.",
@@ -2226,9 +2332,9 @@
       "found": "{count} configuração encontrada | {count} de configurações encontradas | {count} configurações encontradas",
       "fromLevel": "A partir do nível {level}",
       "about": {
-        "simple": "As ferramentas mais importantes, com os nomes",
-        "advanced": "Mais ferramentas e todos os comandos diretamente nos menus",
-        "expert": "Todas as ferramentas e todas as configurações"
+        "simple": "Todas as ferramentas com os nomes e as opções habituais",
+        "advanced": "Mais opções nas barras e todos os comandos diretamente nos menus",
+        "expert": "Todas as opções e todas as configurações"
       },
       "section": {
         "general": "Geral",
@@ -2257,7 +2363,7 @@
     "settings": {
       "level": {
         "label": "Nível",
-        "hint": "Quanto o Zukumi mostra. O que você pode fazer é igual em todos os níveis.",
+        "hint": "Quanto o Zukumi mostra. A partir de “Avançado”, você também pode escolher qualquer cor e tamanho de texto.",
         "keywords": "iniciante, profissional, ferramentas, menus",
         "options": {
           "simple": "Simples",
@@ -2272,7 +2378,7 @@
       },
       "colorScheme": {
         "label": "Esquema de cores",
-        "hint": "Notas e formas mantêm a cor. No esquema escuro, as notas ficam mais suaves.",
+        "hint": "O Zukumi fica claro até você escolher outra opção. “Igual ao dispositivo” muda junto com o seu dispositivo. Notas e formas mantêm a cor. No esquema escuro, as notas ficam mais suaves.",
         "keywords": "escuro, claro, noite, tema, aparência",
         "options": {
           "system": "Igual ao dispositivo",
@@ -2327,7 +2433,7 @@
       },
       "toolbarSide": {
         "label": "Local da barra de ferramentas",
-        "hint": "Em um quadro, você também pode arrastar a barra de ferramentas pela alça. Em janelas estreitas, ela fica embaixo.",
+        "hint": "Você também pode arrastar a barra de ferramentas pela alça. Em janelas estreitas, ela fica embaixo.",
         "keywords": "fixar, mover, borda, posição",
         "options": {
           "bottom": "Embaixo",
@@ -2358,7 +2464,7 @@
       },
       "tools": {
         "label": "Ferramentas na barra",
-        "hint": "Escolha as ferramentas e a ordem delas. Você encontra todas as outras buscando comandos.",
+        "hint": "Escolha as ferramentas e a ordem delas. Você encontra todas as outras no botão de mais.",
         "keywords": "ordem, organizar, selecionar, personalizar"
       },
       "toolsets": {
@@ -2391,12 +2497,12 @@
       },
       "showOwnPointer": {
         "label": "Mostrar meu ponteiro para as outras pessoas",
-        "hint": "As outras pessoas veem para onde você aponta, junto com seu nome.",
+        "hint": "As outras pessoas veem para onde você aponta, junto com seu nome. Se estiver desativado, elas ainda veem o ponteiro laser enquanto você desenha com ele.",
         "keywords": "mouse, cursor, privacidade"
       },
       "showOtherPointers": {
         "label": "Mostrar os ponteiros dos outros",
-        "hint": "Você vê para onde as outras pessoas apontam, junto com os nomes delas.",
+        "hint": "Você vê para onde as outras pessoas apontam, junto com os nomes delas. Se estiver desativado, você ainda vê quem desenha com o ponteiro laser, exceto enquanto apresenta.",
         "keywords": "mouse, cursor, distração"
       },
       "snapping": {
@@ -2436,7 +2542,7 @@
       },
       "nudgeStep": {
         "label": "Passo das setas do teclado",
-        "hint": "Quanto a seleção se move a cada toque na tecla, de 1 a 20. Com Shift, a distância é dez vezes maior.",
+        "hint": "Distância por toque na tecla, de 1 a 20. Com Shift, dez vezes maior.",
         "keywords": "teclado, mover, distância, precisão"
       },
       "shortcuts": {
@@ -2491,6 +2597,8 @@
     "toolChoice": {
       "earlier": "Mover {tool} para a frente",
       "later": "Mover {tool} para trás",
+      "arrange": "Você também pode organizá-las direto na barra: mantenha {key} pressionada e arraste.",
+      "arrangeByTouch": "Você também pode organizá-las direto na barra: toque e segure uma ferramenta e depois arraste.",
       "name": "Salvar as ferramentas atuais como",
       "save": "Salvar",
       "remove": "Excluir “{name}”",
@@ -2513,8 +2621,7 @@
         "full": "Acesso total"
       },
       "add": "Adicionar uma pessoa",
-      "choose": "Escolha uma pessoa",
-      "search": "Buscar por nome",
+      "choose": "Nome ou e-mail",
       "noMatch": "Nenhuma pessoa encontrada",
       "everyone": "Todas as pessoas já têm acesso.",
       "preview": {
@@ -2524,7 +2631,7 @@
         "full": "{name} verá tudo neste quadro, poderá alterá-lo e dar acesso a outras pessoas."
       },
       "inviting": "Convidando {name} …",
-      "give": "Dar acesso",
+      "give": "Adicionar",
       "remove": "Remover {name}",
       "removed": "{name} não tem mais acesso.",
       "loading": "Carregando pessoas",
@@ -2551,6 +2658,7 @@
       },
       "changed": "{name}: {right}.",
       "entryRemoved": "{name} não tem mais acesso individual.",
+      "leftByLink": "Um link ainda dá acesso: {right}.",
       "requests": "Pedidos de acesso",
       "requested": "{name} pede acesso.",
       "allow": "Permitir",
@@ -2558,16 +2666,15 @@
       "stillBanned": "O acesso de {name} a este quadro está vetado. Para dar acesso, altere o item na lista.",
       "readOnly": "Você está neste quadro pela administração. Você pode ver quem tem acesso, mas não alterar isso.",
       "email": {
-        "label": "Convidar por endereço de e-mail",
-        "hint": "O Zukumi não envia e-mail. Pessoas com conta recebem acesso imediatamente e veem isso nas notificações.",
-        "right": "Acesso para este endereço",
-        "invite": "Convidar",
-        "inviting": "Verificando o endereço …",
-        "invalid": "Digite um endereço de e-mail completo.",
+        "hint": "Pessoas com conta recebem acesso imediatamente e veem isso nas notificações.",
+        "hintWithMail": "Pessoas com conta recebem acesso imediatamente e uma notificação, geralmente também por e-mail.",
+        "right": "Acesso para a nova pessoa",
+        "invalid": "Escolha uma pessoa da lista ou digite um endereço de e-mail completo.",
         "unknown": "Ninguém na sua organização tem uma conta com este endereço. Crie um link abaixo e envie-o você mesmo à pessoa."
       },
+      "refused": "{name}: {reason}",
       "tooMany": "Foram muitos convites em pouco tempo. Tente novamente em uma hora.",
-      "tellYourself": "O Zukumi não envia e-mail. Para avisar logo a pessoa, envie você mesmo o endereço do quadro.",
+      "tellYourself": "Você também pode enviar à pessoa o endereço do quadro.",
       "copyAddress": "Copiar endereço do quadro",
       "addressCopied": "Endereço do quadro copiado.",
       "addressShown": "Copie o endereço você mesmo: {address}",
@@ -2641,7 +2748,7 @@
   "signIn": {
     "signIn": {
       "title": "Quem você quer ser?",
-      "intro": "Todas as pessoas aqui são fictícias. Com um clique você entra, sem senha.",
+      "intro": "Todas as pessoas aqui são fictícias. Com um clique você entra.",
       "persons": "Pessoas fictícias",
       "signingIn": "Entrando …",
       "privacy": "Entre outras coisas, o Zukumi armazena seu nome, suas configurações, seus quadros com tudo o que há neles e quais quadros você abriu.",
@@ -2656,7 +2763,7 @@
         "expired": "O login demorou demais ou já tinha sido concluído. Comece de novo.",
         "failed": "O serviço de login da sua organização não conseguiu confirmar quem você é. Tente novamente.",
         "not_admitted": "Você não pode usar o Zukumi com esta conta. Peça acesso à administração da sua organização.",
-        "rate_limited": "Muitas tentativas. Aguarde um minuto e tente novamente.",
+        "rate_limited": "Muitas tentativas. Tente novamente em um minuto.",
         "unavailable": "O serviço de login da sua organização não responde. Tente novamente mais tarde."
       },
       "persona": {
@@ -2684,7 +2791,7 @@
     },
     "ended": {
       "signedInTitle": "Você entrou novamente.",
-      "signedInHint": "Você pode fechar esta janela e continuar trabalhando."
+      "signedInHint": "Você pode fechar esta janela."
     }
   },
   "stickers": {
@@ -2897,7 +3004,7 @@
         "removeLogo": "Remover logotipo",
         "waitsForLogo": "A equipe será salva assim que o logotipo estiver pronto.",
         "logoHint": "O Zukumi corta a imagem em formato quadrado. Use só logotipos que sua equipe tem permissão para usar.",
-        "logoFirst": "Enquanto a equipe tiver um logotipo, a cor e o símbolo só aparecem se não for possível carregá-lo.",
+        "logoFirst": "A cor e o símbolo só aparecem se não for possível carregar o logotipo.",
         "letters": "Iniciais",
         "refusedLogo": {
           "too_large": "Esta imagem é grande demais. Reduza-a e tente novamente.",
@@ -3030,7 +3137,8 @@
         "removeAsk": "Remover {name} da equipe? O acesso por meio da equipe termina imediatamente.",
         "leave": "Sair da equipe",
         "leaveAsk": "Sair da equipe {team}? Seu acesso por meio da equipe termina imediatamente.",
-        "loses": "Este acesso também termina: {names}"
+        "loses": "Este acesso também termina: {names}",
+        "keeps": "O acesso por link continua: {names}"
       },
       "project": {
         "list": "Projetos",
@@ -3043,6 +3151,7 @@
         "full": "Esta equipe já tem {count} projetos, e não é possível ter mais. Titulares e admins da equipe podem excluir projetos de que ninguém mais precisa.",
         "access": "Acesso a este projeto",
         "accessHint": "Vale para todos os quadros do projeto, a menos que um quadro defina outra coisa para a pessoa.",
+        "changed": "Alguém alterou o acesso a este projeto nesse meio-tempo. Confira o que vale agora e tente novamente.",
         "usual": "Igual ao da equipe",
         "delete": "Excluir projeto",
         "deleteAsk": "Excluir este projeto? Os quadros dele ficam na equipe. O acesso dado para o projeto termina."
@@ -3056,6 +3165,7 @@
         "same": "Ninguém ganha nem perde acesso.",
         "gain": "{count} pessoa ganha acesso: {names} | {count} de pessoas ganham acesso: {names} | {count} pessoas ganham acesso: {names}",
         "lose": "{count} pessoa perde acesso: {names} | {count} de pessoas perdem acesso: {names} | {count} pessoas perdem acesso: {names}",
+        "shift": "“{before}” passa a ser “{after}” para {count} pessoa: {names} | “{before}” passa a ser “{after}” para {count} de pessoas: {names} | “{before}” passa a ser “{after}” para {count} pessoas: {names}",
         "more": "mais {count}",
         "now": "Mover quadro",
         "noProjects": "Esta equipe ainda não tem projetos. Só titulares e admins da equipe podem levar o quadro para outro lugar.",
@@ -3279,9 +3389,9 @@
         "given": "Voto dado, restam {left} de {total}.",
         "taken": "Voto retirado, restam {left} de {total}.",
         "givenAtEnd": "A votação terminou. Seu último voto foi contado.",
-        "takenAtEnd": "A votação terminou. O voto que você retirou não foi contado.",
+        "takenAtEnd": "A votação terminou. O voto que você retirou não conta.",
         "givenTooLate": "A votação terminou. Seu último voto não foi contado.",
-        "takenTooLate": "A votação terminou. O voto que você queria retirar ainda foi contado."
+        "takenTooLate": "A votação terminou. Você retirou o voto tarde demais, por isso ele conta."
       },
       "refused": {
         "none_left": "Você não tem mais votos.",
@@ -3321,7 +3431,13 @@
       "begin": "Iniciar pauta",
       "next": "Próxima etapa",
       "end": "Encerrar pauta",
-      "changed": "Outra pessoa alterou o workshop nesse meio-tempo. Sua pauta continua aqui. Salve-a novamente para usá-la.",
+      "ending": {
+        "title": "Encerrar a pauta?",
+        "timer": "O timer será removido.",
+        "vote": "A votação aberta será encerrada.",
+        "hidden": "O Incógnito continua ativo. As notas ficam ocultas até a revelação."
+      },
+      "changed": "Outra pessoa alterou o workshop. Salve novamente para usar sua pauta.",
       "notSaved": "Sua pauta ainda não foi salva.",
       "goOn": "Continuar editando"
     },
@@ -3381,96 +3497,126 @@
   "help": {
     "title": "Ajuda",
     "guidesTitle": "Guias rápidos",
-    "guides": [
-      {
+    "guides": {
+      "0": {
         "title": "Escrever notas",
-        "steps": [
-          "Escolha “Nota”, clique em um lugar livre e escreva.",
-          "Tab adiciona a próxima nota ao lado, Esc termina a escrita."
-        ]
+        "steps": {
+          "0": "Escolha “Nota”, clique em um lugar livre e escreva.",
+          "1": "Tab adiciona a próxima nota ao lado, Esc termina a escrita.",
+          "2": "Para alargar uma nota, selecione-a e arraste o lado esquerdo ou direito."
+        }
       },
-      {
+      "1": {
         "title": "Orientar-se no quadro",
-        "steps": [
-          "Mover a visualização: roda do mouse, dois dedos no trackpad ou um dedo em uma tela sensível ao toque.",
-          "Zoom: mantenha também Ctrl ou ⌘ pressionado. Em uma tela sensível ao toque, afaste dois dedos.",
-          "“Mostrar tudo” mostra o quadro inteiro."
-        ]
+        "steps": {
+          "0": "Mover a visualização: roda do mouse, dois dedos no trackpad ou um dedo em uma tela sensível ao toque.",
+          "1": "Zoom: mantenha também Ctrl ou ⌘ pressionado. Em uma tela sensível ao toque, afaste dois dedos.",
+          "2": "“Mostrar tudo” mostra o quadro inteiro.",
+          "3": "Depois de desenhar com a caneta, os dedos só movem o quadro e mudam o zoom. Para desenhar com o dedo, escolha a ferramenta de novo."
+        }
       },
-      {
+      "2": {
         "title": "Mover objetos",
-        "steps": [
-          "Clique em um objeto e arraste-o. Em uma tela sensível ao toque, toque nele primeiro.",
-          "Sem arrastar: selecione o objeto e escolha “Mais” e “Mover para …” na barra ao lado dele."
-        ]
+        "steps": {
+          "0": "Clique em um objeto e arraste-o. Em uma tela sensível ao toque, toque nele primeiro.",
+          "1": "Sem arrastar: selecione o objeto e escolha “Mais” e “Mover para …” na barra ao lado dele."
+        }
       },
-      {
+      "3": {
         "title": "Mostrar ou ocultar nomes",
-        "steps": [
-          "No alto, abra “Mais”, “Quadro” e “Configurações do quadro …” e escolha em “Nomes nas notas”.",
-          "Isso vale para todas as pessoas no quadro e exige acesso total.",
-          "Com “Nunca”, ninguém vê os nomes, mas eles continuam armazenados."
-        ]
+        "steps": {
+          "0": "No alto, abra “Mais”, “Quadro” e “Configurações do quadro …” e escolha em “Nomes nas notas”.",
+          "1": "Isso vale para todas as pessoas no quadro e exige acesso total.",
+          "2": "Com “Nunca”, ninguém vê os nomes, mas eles continuam armazenados."
+        }
       },
-      {
+      "4": {
         "title": "Escrever em particular com o Incógnito",
-        "steps": [
-          "Escolha “Workshop” e “Iniciar Incógnito”.",
-          "Até a revelação, o Zukumi mostra suas novas notas só para você. As outras pessoas veem folhas em branco ou só o número.",
-          "Com “Revelar” ou no fim de um limite de tempo, todas as pessoas veem as notas no mesmo momento.",
-          "Ponteiros e nomes ficam ocultos até o Incógnito terminar, alguns segundos após a revelação."
-        ]
+        "steps": {
+          "0": "Escolha “Workshop” e “Iniciar Incógnito”.",
+          "1": "Até a revelação, o Zukumi mostra suas novas notas só para você. As outras pessoas veem folhas em branco ou só o número.",
+          "2": "Com “Revelar” ou no fim de um limite de tempo, todas as pessoas veem as notas no mesmo momento.",
+          "3": "Ponteiros e nomes ficam ocultos até o Incógnito terminar, alguns segundos após a revelação."
+        }
       },
-      {
+      "5": {
         "title": "Escrever sem nomes",
-        "steps": [
-          "Escolha “Workshop”, “Iniciar Incógnito” e “Nunca armazenar nomes”. Isso não pode ser mudado depois do início.",
-          "Nesse caso, o Zukumi não armazena nomes com as notas, e todas elas têm a mesma aparência.",
-          "Em grupos pequenos, o estilo de escrita pode revelar a pessoa.",
-          "Quem opera o servidor pode ler os textos e, com esforço técnico, descobrir quem os envia."
-        ]
+        "steps": {
+          "0": "Escolha “Workshop”, “Iniciar Incógnito” e “Nunca armazenar nomes”. Isso não pode ser mudado depois do início.",
+          "1": "Nesse caso, o Zukumi não armazena nomes com as notas, e todas elas têm a mesma aparência.",
+          "2": "Quando o Incógnito termina, os ponteiros voltam a ficar visíveis. Eles podem mostrar quem está escrevendo o quê.",
+          "3": "Em grupos pequenos, o estilo de escrita pode revelar a pessoa.",
+          "4": "Quem opera o servidor pode ler os textos e, com esforço técnico, descobrir quem os envia."
+        }
       },
-      {
+      "6": {
         "title": "Buscar e substituir",
-        "steps": [
-          "Pressione Ctrl+F ou ⌘+F, ou escolha “Buscar neste quadro” no alto.",
-          "Enter vai para o próximo resultado. “Filtros” limitam os resultados por tipo, cor ou etiqueta.",
-          "“Substituir” altera resultados individuais ou todos. “Desfazer” só ajuda até você recarregar a página."
-        ]
+        "steps": {
+          "0": "Pressione Ctrl+F ou ⌘+F, ou escolha “Buscar neste quadro” no alto.",
+          "1": "Enter vai para o próximo resultado. “Filtros” limitam os resultados por tipo, cor ou etiqueta.",
+          "2": "“Substituir” altera resultados individuais ou todos. “Desfazer” só ajuda até você recarregar a página."
+        }
       },
-      {
+      "7": {
         "title": "Convidar outras pessoas",
-        "steps": [
-          "Escolha “Compartilhar” e “Copiar link” e envie o link.",
-          "Quem o abre só precisa digitar um nome. Se visitantes não forem permitidos, é preciso ter uma conta.",
-          "Em “Compartilhar”, você também remove visitantes, revoga o link ou adiciona pessoas com conta. Elas encontram o quadro na visão geral delas."
-        ]
+        "steps": {
+          "0": "Escolha “Compartilhar” e “Copiar link” e envie o link.",
+          "1": "Quem o abre só precisa digitar um nome. Se visitantes não forem permitidos, é preciso ter uma conta.",
+          "2": "Em “Compartilhar”, você também remove visitantes, revoga o link ou adiciona pessoas com conta. Elas encontram o quadro na visão geral delas."
+        }
       },
-      {
+      "8": {
         "title": "Apresentar",
-        "steps": [
-          "Desenhe uma moldura para cada slide. A lista de molduras define a ordem.",
-          "Escolha “Workshop” e “Iniciar apresentação”. As outras pessoas veem um aviso e podem ficar onde estão.",
-          "Passar os slides: setas do teclado, barra de espaço ou botões; em tela cheia, também deslizando o dedo.",
-          "Tudo o que está fora da moldura fica apenas coberto. Quem pode abrir o quadro pode encontrá-lo lá."
-        ]
+        "steps": {
+          "0": "Desenhe uma moldura para cada slide. A lista de molduras define a ordem.",
+          "1": "Escolha “Workshop” e “Iniciar apresentação”. As outras pessoas veem um aviso e podem ficar onde estão.",
+          "2": "Passar os slides: setas do teclado, barra de espaço ou botões; em tela cheia, também deslizando o dedo.",
+          "3": "Tudo o que está fora da moldura fica apenas coberto. Quem pode abrir o quadro pode encontrá-lo lá."
+        }
       },
-      {
+      "9": {
         "title": "Comentar",
-        "steps": [
-          "Escolha “Comentar” e clique em um objeto ou em um lugar livre.",
-          "Quem é mencionado com @ recebe uma notificação.",
-          "“Marcar como resolvido” remove o alfinete do quadro. O comentário fica na lista, em “Resolvidos”."
-        ]
+        "steps": {
+          "0": "Escolha “Comentar” e clique em um objeto ou em um lugar livre.",
+          "1": "Quem é mencionado com @ recebe uma notificação.",
+          "2": "“Marcar como resolvido” remove o alfinete do quadro. O comentário fica na lista, em “Resolvidos”."
+        }
       },
-      {
+      "10": {
         "title": "Trabalhar sem conexão",
-        "steps": [
-          "Continue escrevendo. As alterações ficam neste dispositivo até o servidor salvá-las.",
-          "A linha no alto mostra se tudo está salvo."
-        ]
+        "steps": {
+          "0": "Continue escrevendo. As alterações ficam neste dispositivo até o servidor salvá-las.",
+          "1": "A linha no alto mostra se tudo está salvo."
+        }
+      },
+      "11": {
+        "title": "Atribuir objetos",
+        "steps": {
+          "0": "Selecione uma nota, um cartão ou uma forma e escolha “Atribuir a …” na barra ao lado. Ou arraste uma pessoa até o objeto, da lista de pessoas ou do quadro.",
+          "1": "Clique em todas as pessoas que cuidam disso, no máximo 10. Um segundo clique retira a pessoa.",
+          "2": "Em um cartão, defina a data em “Prazo”.",
+          "3": "Se a opção não aparecer, “Atribuição” está desativado nas configurações do quadro."
+        }
+      },
+      "12": {
+        "title": "Conectar objetos",
+        "steps": {
+          "0": "Selecione um objeto e arraste um dos pontos da borda até outro objeto.",
+          "1": "Se você soltar dentro do objeto, o conector escolhe o lado sozinho. Se soltar na borda, ele fica preso a esse ponto.",
+          "2": "No nível “Avançado” ou “Especialista”, escolha em “Linha”, na barra de um conector, se ele contorna objetos e se salta sobre outras linhas.",
+          "3": "Se você excluir um objeto, os conectores dele também desaparecem. Um conector preso a um ponto permanece se ainda houver um objeto na outra ponta.",
+          "4": "Para levar um conector por outro caminho, selecione-o e arraste um dos pontos pequenos da linha. Para remover o ponto, arraste-o de volta para a linha ou pressione Delete."
+        }
+      },
+      "13": {
+        "title": "Escolher cores e tamanhos de texto personalizados",
+        "steps": {
+          "0": "Abra as configurações e escolha “Avançado” ou “Especialista” em “Nível”.",
+          "1": "Selecione um objeto e abra a cor ou o tamanho do texto na barra ao lado. Para uma cor personalizada, escolha o sinal de mais; para o tamanho, digite um número.",
+          "2": "Para palavras isoladas, selecione-as enquanto escreve e faça o mesmo na barra."
+        }
       }
-    ],
+    },
     "report": {
       "title": "Informar um problema",
       "intro": "O relatório contém só o que você vê aqui. Ele não menciona você nem seu quadro.",

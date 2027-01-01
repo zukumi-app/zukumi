@@ -1,17 +1,19 @@
 import { tokens } from '@zukumi/design';
 import { z } from 'zod';
 import { idSchema } from '../base.ts';
-import { inkColors, paperColors } from '../colors.ts';
+import { anyInkSchema, anyPaperSchema } from '../colors.ts';
 import { shapeVariants } from '../geometry/shape-paths.ts';
+import { assigneeEntries, type AssignedProps } from './assignees.ts';
+import { fontSizeSchema, usualFontSize } from '../font-size.ts';
 import {
   baseDefaults,
   baseShape,
   completing,
-  fontSizeSchema,
   lengthSchema,
   plainKind,
   turnableShape,
-  usualFontSize,
+  withEntries,
+  withStoredEntries,
   type KindDefinition,
 } from './definition.ts';
 import { alignSchema, verticalAlignSchema } from './text-look.ts';
@@ -22,7 +24,16 @@ export const shapeSize = tokens.boardObjects.shape;
 /** Widths the interface offers. */
 export const shapeStrokeWidths = [1, 2, 4] as const;
 export const strokeWidthSchema = z.number().min(1).max(20);
-export const strokeStyleSchema = z.enum(['solid', 'dashed', 'dotted']);
+/** From the usual one to the rarest, as the interface offers them. */
+export const strokeStyles = [
+  'solid',
+  'dashed',
+  'dotted',
+  'dash_dotted',
+  'zigzag',
+  'double',
+] as const;
+export const strokeStyleSchema = z.enum(strokeStyles);
 
 const schema = z.strictObject({
   ...baseShape,
@@ -30,8 +41,8 @@ const schema = z.strictObject({
   variant: z.enum(shapeVariants),
   width: lengthSchema,
   height: lengthSchema,
-  fill: z.enum([...paperColors, 'none']),
-  stroke: z.enum([...inkColors, 'none']),
+  fill: z.union([anyPaperSchema, z.literal('none')]),
+  stroke: z.union([anyInkSchema, z.literal('none')]),
   strokeWidth: strokeWidthSchema,
   strokeStyle: strokeStyleSchema,
   opacity: z.number().min(0).max(1),
@@ -39,7 +50,7 @@ const schema = z.strictObject({
   verticalAlign: verticalAlignSchema,
   fontSize: fontSizeSchema,
   /** On paper and on the board the same name stands for different tones. */
-  textColor: z.enum(inkColors),
+  textColor: anyInkSchema,
   /** Who takes care of it. */
   assignee: idSchema.nullable(),
 });
@@ -53,7 +64,10 @@ const added = {
   assignee: null,
 } as const;
 
-export type ShapeProps = z.infer<typeof schema>;
+export type ShapeProps = z.infer<typeof schema> & AssignedProps;
+
+const complete: z.ZodType<ShapeProps> = withEntries(schema, assigneeEntries);
+const stored: z.ZodType<ShapeProps> = withStoredEntries(schema, assigneeEntries);
 
 /** Choices the shape tool remembers. */
 export const shapeToolSchema = schema.pick({
@@ -70,12 +84,13 @@ export const shapeToolSchema = schema.pick({
 });
 
 export const shape: KindDefinition<ShapeProps> = {
-  schema,
-  createSchema: completing(schema, added),
-  changeSchema: schema.exactPartial(),
-  storedSchema: completing(schema.loose(), added),
+  schema: complete,
+  createSchema: completing(complete, added),
+  changeSchema: withEntries(schema.exactPartial(), assigneeEntries),
+  storedSchema: completing(stored, added),
   added,
   ...plainKind,
+  collections: assigneeEntries,
   abilities: { turnsAround: 'center', resizes: 'free', connectable: true, holds: [] },
   defaults: () => ({
     ...added,

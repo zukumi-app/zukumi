@@ -121,6 +121,7 @@ export function usePagePresenting(core: PageCore): PagePresentingPart {
     powers: core.workshop.powers,
     gathering: core.workshop.gathering,
     board: core.view.boardView,
+    isLive: () => core.opened.session.value?.connection.type === 'live',
   });
   const { slide, frame: presentedFrame, presenter } = presentation;
   const { isOn: isFull } = fullScreen;

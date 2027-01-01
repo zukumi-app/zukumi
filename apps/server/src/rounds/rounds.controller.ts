@@ -51,7 +51,7 @@ export class RoundsController {
     @Body(new SchemaPipe(roundSettingsSchema)) settings: RoundSettings,
   ): Promise<WorkshopState> {
     await this.rounds.start(board, session, settings);
-    return this.workshops.stateOf(board);
+    return this.workshops.stateFor(board, session);
   }
 
   @Post(':round/reveal')
@@ -62,7 +62,7 @@ export class RoundsController {
     @Param('round', idPipe) round: Id,
   ): Promise<WorkshopState> {
     await this.rounds.end(board, session, round);
-    return this.workshops.stateOf(board);
+    return this.workshops.stateFor(board, session);
   }
 
   @Post(':round/continue')
@@ -73,7 +73,7 @@ export class RoundsController {
     @Param('round', idPipe) round: Id,
   ): Promise<WorkshopState> {
     await this.rounds.continue(board, session, round);
-    return this.workshops.stateOf(board);
+    return this.workshops.stateFor(board, session);
   }
 
   @Post(':round/late')

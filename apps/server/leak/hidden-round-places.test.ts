@@ -173,6 +173,7 @@ describe('with somebody working on the own note without a name after the mode ha
           await readInTurns(scene);
           await writer.change({ op: 'delete', object: own });
           await writer.change({ op: 'restore', object: own });
+          await scene.updateSearch();
           writer.act(workplaces[1], own, more);
           await readInTurns(scene);
           return shapesOf(scene.heard);

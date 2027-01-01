@@ -5,9 +5,10 @@ import { createBoardClient, type BoardClient } from '../client/index.ts';
 import type { KeptText, Outcome, SettledTransaction } from '../client/outcome.ts';
 import type { OwnText, QueuedTransaction } from '../client/queue.ts';
 import { createHistory, reverseOperations, type History } from '../history.ts';
-import type { Operation, Transaction } from '../operations.ts';
+import type { Operation, Overruled, Transaction } from '../operations.ts';
 import { PROTOCOL_VERSION, type ServerMessage } from '../protocol.ts';
 import type { BoardSimulation, SimulatedConnection, SimulatedPerson } from '../testing.ts';
+import type { PendingStep } from '../values-before.ts';
 import { openTextDoc, readRichText, textFragment } from '../text/index.ts';
 
 const field = 'text';
@@ -26,6 +27,8 @@ export class Tab {
   connection: SimulatedConnection | null = null;
   readonly settled: SettledTransaction[] = [];
   readonly keptTexts: KeptText[] = [];
+  /** What the person is told about changes that were too late. */
+  readonly overruled: Overruled[] = [];
   readonly submitted = new Map<Id, Transaction>();
   /** What the person saw when making a change that waited for a connection. */
   readonly basesWithoutConnection = new Map<Id, Seq>();
@@ -75,14 +78,18 @@ export class Tab {
   perform(operations: Operation[], onlyIf?: Id[]): void {
     const reverse = reverseOperations(operations, this.client);
     this.history.record({ ...reverse, selectBefore: [], selectAfter: [] });
-    this.submit(operations, [], onlyIf);
+    this.history.sentAs([this.submit(operations, [], { onlyIf })]);
   }
 
-  submit(operations: Operation[], texts: OwnText[] = [], onlyIf?: Id[]): Id {
+  submit(
+    operations: Operation[],
+    texts: OwnText[] = [],
+    { onlyIf, step }: { onlyIf?: Id[] | undefined; step?: PendingStep | undefined } = {},
+  ): Id {
     const id = this.#options.newId();
     const transaction: Transaction = { id, operations, ...(onlyIf !== undefined && { onlyIf }) };
     this.submitted.set(transaction.id, transaction);
-    const { queued, outcome } = this.client.submit(transaction, texts, this.#isLive);
+    const { queued, outcome } = this.client.submit(transaction, texts, this.#isLive, step);
     this.#stored.set(transaction.id, queued);
     if (!this.#isLive) this.#noteBases();
     this.#take(outcome);
@@ -171,9 +178,10 @@ export class Tab {
   }
 
   #take(outcome: Outcome): void {
+    this.overruled.push(...outcome.overruled);
     for (const settled of outcome.settled) {
       this.#stored.delete(settled.transaction.id);
-      this.history.settle(settled.transaction, settled.result);
+      this.history.settle(settled.transaction, settled.result, settled);
       this.settled.push(settled);
     }
     for (const queued of outcome.requeued) this.#stored.set(queued.transaction.id, queued);
@@ -186,7 +194,7 @@ export class Tab {
   #revert(action: ReturnType<History['undo']>, transactions: Map<Id, Seq>): void {
     if (action?.type !== 'operations' || action.operations.length === 0) return;
     const { seq } = this.client.stand;
-    transactions.set(this.submit(action.operations), seq);
+    transactions.set(this.submit(action.operations, [], { step: action.step }), seq);
   }
 
   #openEditor(object: Id): Y.Doc | null {

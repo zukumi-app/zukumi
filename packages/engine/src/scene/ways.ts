@@ -1,6 +1,9 @@
 import {
-  connectorEnds,
+  connectorEndsAt,
+  linePointsAt,
   movedBy,
+  objectRect,
+  rectBetween,
   type BoardObject,
   type Contact,
   type Id,
@@ -8,10 +11,15 @@ import {
   type Rect,
 } from '@zukumi/model';
 import { RouteKeeper } from '../connectors/route-keeper.ts';
-import { bendPoint, bendTowards } from '../connectors/route.ts';
+import { distanceToRoute, gripsOnLine, isSearched, routeConnector } from '../connectors/route.ts';
+import { distanceToSegment } from '../connectors/route-geometry.ts';
+import type { LineGrips } from '../connectors/route-points.ts';
 import type { RouteInput } from '../connectors/route-input.ts';
-import { grow, intersects, moved, rectBetween } from '../geometry.ts';
+import { lengthOfTip } from '../connectors/tips.ts';
+import { grow, intersects, moved } from '../geometry.ts';
 import type { Way } from '../kinds/kind-view.ts';
+import { areLaterPartsHere, later } from '../later/index.ts';
+import type { LineCrossings } from './line-crossings.ts';
 import { Obstacles } from './obstacles.ts';
 import {
   type SceneObject,
@@ -19,6 +27,8 @@ import {
   targetsOf,
   isObstacle,
   obstacleRect,
+  rectWithName,
+  shownRect,
 } from './scene-object.ts';
 import type { SceneHost } from './scene-host.ts';
 
@@ -32,6 +42,7 @@ const NOWHERE: Point = { x: 0, y: 0 };
 export class SceneWays {
   readonly #connectors = new Set<Id>();
   readonly #routes = new RouteKeeper();
+  #crossings: LineCrossings | null = null;
   /** Null once one of them has changed its place. */
   #obstacles: Obstacles | null = null;
   readonly #host: SceneHost;
@@ -41,6 +52,12 @@ export class SceneWays {
   constructor(host: SceneHost, placed: (id: Id) => BoardObject | undefined) {
     this.#host = host;
     this.#placed = placed;
+  }
+
+  /** Null until the code for it is there. Until then no connector jumps over another one. */
+  get crossings(): LineCrossings | null {
+    if (areLaterPartsHere()) this.#crossings ??= new (later().LineCrossings)(this.#host);
+    return this.#crossings;
   }
 
   get isWaiting(): boolean {
@@ -55,6 +72,7 @@ export class SceneWays {
   clear(): void {
     this.#obstacles = null;
     this.#connectors.clear();
+    this.#crossings?.clear();
   }
 
   forgetObstacles(): void {
@@ -63,6 +81,7 @@ export class SceneWays {
 
   /** Keeps apart which objects are connectors. */
   note(id: Id, isConnector: boolean): void {
+    if (isConnector || this.#connectors.has(id)) this.#crossings?.noteChange(id);
     if (isConnector) this.#connectors.add(id);
     else if (this.#connectors.delete(id)) this.#routes.forget(id);
   }
@@ -91,15 +110,22 @@ export class SceneWays {
     });
   }
 
-  /** Where a connector is taken to bend it, null if it always runs straight. */
-  bendPointOf(object: BoardObject): Point | null {
-    if (object.kind !== 'connector' || object.props.route === 'straight') return null;
-    return bendPoint(this.routeInput(object));
+  /** Where a connector is taken to lead it elsewhere, null for all other objects. */
+  lineGripsOf(object: BoardObject): LineGrips | null {
+    if (object.kind !== 'connector') return null;
+    const input = this.routeInput(object);
+    // Whoever led it elsewhere now would lose how it runs already.
+    if (object.props.route === 'elbow' && !isSearched(input)) return null;
+    return gripsOnLine(input);
   }
 
-  /** How far a connector has to be bent so that its middle comes to a point. */
-  bendTowards(connector: Connector, point: Point): number {
-    return bendTowards(this.routeInput(connector), point);
+  /** Whether the line runs so close to a place without a point there that it needs none. */
+  isNeedless(connector: Connector, index: number, place: Point, reach: number): boolean {
+    const input = this.routeInput(connector);
+    if (input.route === 'elbow') return distanceToRoute(routeConnector(input), place) <= reach;
+    const { start, end, points = [] } = input;
+    const [before = start, after = end] = [points[index - 1], points[index]];
+    return distanceToSegment(place, before, after) <= reach;
   }
 
   /** All connectors that run differently when the objects move: those among them and at them. */
@@ -127,12 +153,12 @@ export class SceneWays {
     });
   }
 
-  /** Only connectors with right angles run around other objects. */
+  /** The others run the same whatever lies beside them. */
   #connectorsNear(rects: readonly Rect[], known: ReadonlySet<Id>): Id[] {
     return [...this.#connectors].filter((id) => {
       if (known.has(id)) return false;
       const entry = this.#host.get(id);
-      if (entry?.object.kind !== 'connector' || entry.object.props.route !== 'elbow') return false;
+      if (entry?.object.kind !== 'connector' || !runsAround(entry.object)) return false;
       const area = grow(entry.rect, OBSTACLE_REACH);
       return rects.some((rect) => intersects(area, rect));
     });
@@ -144,35 +170,48 @@ export class SceneWays {
   }
 
   /** Both ends at the middle of their sides, or where a person has put them. */
-  #endsOf(connector: Connector, shiftOf: (id: Id) => Point): Record<EndName, Contact> {
-    return connectorEnds(
-      shifted(connector, shiftOf(connector.id)),
-      (id) => {
-        const object = this.#host.get(id)?.object ?? this.#placed(id);
-        return object === undefined ? undefined : shifted(object, shiftOf(id));
-      },
-      (id) => this.#host.get(id)?.box.height,
-    );
+  #placesOf(
+    connector: Connector,
+    shiftOf: (id: Id) => Point,
+  ): Record<EndName, Contact> & { readonly points: readonly Point[] } {
+    const get = (id: Id): BoardObject | undefined => {
+      const object = this.#host.get(id)?.object ?? this.#placed(id);
+      return object === undefined ? undefined : shifted(object, shiftOf(id));
+    };
+    const rectOf = (target: BoardObject): Rect => {
+      const entry = this.#host.get(target.id);
+      return entry === undefined ? objectRect(target, get) : shownRect(entry, target.props);
+    };
+    const own = shifted(connector, shiftOf(connector.id));
+    return {
+      ...connectorEndsAt(own, get, rectOf),
+      points: linePointsAt(own, get, rectOf),
+    };
   }
 
   routeInput(connector: Connector, shift?: (id: Id) => Point): RouteInput {
     const shiftOf = shift ?? ((): Point => NOWHERE);
-    const { route, bend } = connector.props;
-    const ends = this.#endsOf(connector, shiftOf);
-    const rectAt = (end: EndName): Rect | null => {
-      const target = connector.props[end].object;
+    const { route, bend, strokeWidth } = connector.props;
+    const { start, end, points } = this.#placesOf(connector, shiftOf);
+    const rectAt = (name: EndName): Rect | null => {
+      const target = connector.props[name].object;
       const entry = target === null ? undefined : this.#host.get(target);
-      return target === null || entry === undefined ? null : moved(entry.rect, shiftOf(target));
+      return target === null || entry === undefined
+        ? null
+        : moved(rectWithName(entry), shiftOf(target));
     };
-    const { start, end } = ends;
+    const contacts = {
+      ...{ start, startSide: start.side, end, endSide: end.side, route, bend, points },
+      startTip: lengthOfTip(connector.props.startTip, strokeWidth),
+      endTip: lengthOfTip(connector.props.endTip, strokeWidth),
+    };
+    if (route === 'elbow' && !runsAround(connector)) {
+      return { ...contacts, obstacles: [], isDirect: true };
+    }
     const area = grow(rectBetween(start, end), OBSTACLE_REACH);
     const targets = new Set(targetsOf(connector));
     const obstacles = route === 'elbow' ? this.#obstaclesIn(area, targets, shift) : [];
-    return {
-      ...{ start, startSide: start.side, startRect: rectAt('start') },
-      ...{ end, endSide: end.side, endRect: rectAt('end') },
-      ...{ obstacles, route, bend },
-    };
+    return { ...contacts, startRect: rectAt('start'), endRect: rectAt('end'), obstacles };
   }
 
   /** What moves right now may come from anywhere, so then all of them are looked at. */
@@ -196,6 +235,11 @@ export class SceneWays {
       return intersects(shown, area) ? shown : [];
     });
   }
+}
+
+/** Whoever has set points has chosen the way. */
+function runsAround({ props: { route, avoidsObjects, points } }: Connector): boolean {
+  return route === 'elbow' && avoidsObjects && points.length === 0;
 }
 
 function shifted<T extends BoardObject>(object: T, by: Point): T {

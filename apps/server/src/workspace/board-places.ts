@@ -20,6 +20,8 @@ import { ProblemException } from '../http/problem.ts';
 import { knownPeople, type KnownPerson } from '../identity/people.ts';
 import type { Session } from '../identity/sessions.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
+import { accessChanges, type Readers } from './access-changes.ts';
+import { guestsWithFullEntry } from './guest-entries.ts';
 import { giveFullAccess, holdTeamOf, placeColumnsFor, type PlaceColumns } from './place-columns.ts';
 import { Inject } from '../inject.ts';
 
@@ -37,6 +39,8 @@ interface Plan {
   readonly columns: PlaceColumns;
   /** The entry of the person who moves the board. */
   readonly ownRight: { readonly before: Right | null; readonly after: Right | null };
+  /** Guests of the team it leaves, whose full access was never more than the right to edit. */
+  readonly limited: readonly Id[];
 }
 
 interface Moved {
@@ -48,6 +52,7 @@ interface Moved {
   readonly places: { readonly before: AuditReference; readonly after: AuditReference };
   /** What an entry gives the person who moves the board. */
   readonly ownRight: { readonly before: Right | null; readonly after: Right | null };
+  readonly limited: readonly Id[];
 }
 
 const refusals: ReadonlySet<ProblemCode> = new Set(['forbidden', 'not_found']);
@@ -55,7 +60,7 @@ const refusals: ReadonlySet<ProblemCode> = new Set(['forbidden', 'not_found']);
 /** In a list of boards, the numbers say the rest. */
 const namedPerBoard = 10;
 
-const nobody: ReadonlySet<Id> = new Set();
+const nobody: Readers = new Map();
 
 /** Moves boards between people, teams and projects. */
 @Injectable()
@@ -81,7 +86,7 @@ export class BoardPlaces {
     const holdTeam = (transaction: Database) => holdTeamOf(transaction, choice);
     const write = async (transaction: DatabaseTransaction) => {
       const moved = await this.write(transaction, board, person.id, choice);
-      const { places, ownRight } = moved;
+      const { places, ownRight, limited } = moved;
       // Without a team there is nobody who has access by default.
       const [before, after] = [moved.before ?? 'none', moved.after ?? 'none'];
       const event = { actor: person.id, target: { type: 'board', id: board } } as const;
@@ -106,6 +111,14 @@ export class BoardPlaces {
           action: 'board.access_changed',
           before: { person: person.id, value: ownRight.before },
           after: { person: person.id, value: ownRight.after },
+        });
+      }
+      for (const account of limited) {
+        await this.audit.record(transaction, {
+          ...event,
+          action: 'board.access_changed',
+          before: { person: account, value: 'full' },
+          after: { person: account, value: 'edit' },
         });
       }
       const origin = { by: person.id, at: this.clock.now() };
@@ -151,29 +164,31 @@ export class BoardPlaces {
     if (boards.length === 0) return new Map();
     const plans = await this.plan(this.database, boards, person, choice);
     const ids = plans.map(({ board }) => board);
-    const moves = plans.map(({ board, columns, ownRight }) => ({
+    const moves = plans.map(({ board, columns, ownRight, limited }) => ({
       ...columns,
       id: board,
       person,
       entry: ownRight.after,
+      limited,
     }));
     const [before, after] = await Promise.all([
       this.access.readersOf(ids),
       this.access.readersOf(ids, moves),
     ]);
     const changes = plans.map(({ board, columns: { member_default: memberDefault } }) => {
-      const [old, current] = [before.get(board) ?? nobody, after.get(board) ?? nobody];
-      return {
-        board,
-        memberDefault,
-        gain: [...current].filter((id) => !old.has(id)),
-        lose: [...old].filter((id) => !current.has(id)),
-      };
+      const found = accessChanges(before.get(board) ?? nobody, after.get(board) ?? nobody);
+      return { board, memberDefault, ...found };
     });
-    const affected = new Set(changes.flatMap(({ gain, lose }) => [...gain, ...lose]));
+    const affected = new Set(
+      changes.flatMap(({ gain, lose, shifts }) => [
+        ...gain,
+        ...lose,
+        ...shifts.flatMap(({ people }) => people),
+      ]),
+    );
     const known = await knownPeople(this.database, [...affected], this.clock.now());
     return new Map(
-      changes.map(({ board, memberDefault, gain, lose }) => [
+      changes.map(({ board, memberDefault, gain, lose, shifts }) => [
         board,
         {
           memberDefault,
@@ -181,6 +196,11 @@ export class BoardPlaces {
           lose: firstByName(known, lose, named),
           gainCount: gain.length,
           loseCount: lose.length,
+          shifts: shifts.map(({ people, ...rights }) => ({
+            ...rights,
+            people: firstByName(known, people, named),
+            count: people.length,
+          })),
         },
       ]),
     );
@@ -215,6 +235,7 @@ export class BoardPlaces {
     if (moving.length === 0) return [];
     const target = await placeColumnsFor(database, person, choice);
     const entries = await entriesFor(database, boards, person);
+    const guests = await guestsWithFullEntry(database, leaving);
     return moving.map(({ board, ...before }) => {
       const entry = entries.get(board) ?? null;
       // Whoever brings a board along keeps full access to it. An owner needs no entry.
@@ -224,6 +245,7 @@ export class BoardPlaces {
         before,
         columns: { ...target, member_default: defaultFor(choice, before, target) },
         ownRight: { before: entry, after: target.owner_id === null ? entryAfter : null },
+        limited: guests.get(board) ?? [],
       };
     });
   }
@@ -237,12 +259,26 @@ export class BoardPlaces {
   ): Promise<Moved> {
     const [plan] = await this.plan(transaction, [board], person, choice);
     if (plan === undefined) throw new ProblemException('forbidden');
-    const { before, columns, ownRight } = plan;
+    const { before, columns, ownRight, limited } = plan;
+    const hasNewOwners = before.owner !== columns.owner_id || before.team !== columns.team_id;
     await transaction
       .updateTable('board')
-      .set((builder) => ({ ...columns, version: builder('version', '+', 1) }))
+      .set((builder) => ({
+        ...columns,
+        // New owners have not been told yet that nobody uses the board.
+        ...(hasNewOwners && { unused_notice_at: null }),
+        version: builder('version', '+', 1),
+      }))
       .where('id', '=', board)
       .execute();
+    if (limited.length > 0) {
+      await transaction
+        .updateTable('board_access')
+        .set({ access_right: 'edit' })
+        .where('board_id', '=', board)
+        .where('account_id', 'in', limited)
+        .execute();
+    }
     if (ownRight.after === 'full') await giveFullAccess(transaction, board, person);
     if (ownRight.after === null) {
       await transaction
@@ -261,6 +297,7 @@ export class BoardPlaces {
         after: placeOf(columns.owner_id, columns.team_id, columns.project_id),
       },
       ownRight,
+      limited,
     };
   }
 

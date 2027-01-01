@@ -2,7 +2,7 @@ import type { Language } from '@zukumi/model';
 import { readonly, shallowReactive, shallowRef, type Ref } from 'vue';
 import type { PluralRule, PluralRules } from '../../i18n/plural-forms';
 import { sourceLanguage } from '../../i18n/languages';
-import { textsByKey, type TextsByKey } from '../../i18n/text-tree';
+import { textsByKey } from '../../i18n/text-tree';
 import type { Table } from './loaded-areas';
 
 export type TextValues = Readonly<Record<string, string | number>>;
@@ -30,7 +30,7 @@ export function fillText(text: string, values: TextValues, rule: PluralRule): st
 /** All texts the page has so far, and the language it shows. */
 export class Messages {
   readonly #ports: MessagePorts;
-  readonly #tables = shallowReactive(new Map<string, TextsByKey>());
+  readonly #tables = shallowReactive(new Map<string, Map<string, string>>());
   readonly #started = new Map<string, Promise<void>>();
   #wanted: Language | null = null;
   readonly #locale: Ref<Language>;
@@ -61,8 +61,11 @@ export class Messages {
     this.#tables.get(language)?.has(key) === true;
 
   readonly add = (language: string, table: Table): void => {
-    const known = this.#tables.get(language) ?? [];
-    this.#tables.set(language, new Map([...known, ...textsByKey(table)]));
+    const texts = textsByKey(table);
+    const known = this.#tables.get(language);
+    // Whatever shows one of the others need not look again.
+    if (known === undefined) this.#tables.set(language, shallowReactive(new Map(texts)));
+    else for (const [key, text] of texts) known.set(key, text);
   };
 
   /** Brings the first texts of a language. A failed attempt may be repeated. */

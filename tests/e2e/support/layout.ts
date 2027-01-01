@@ -49,8 +49,8 @@ export async function turnAround(page: Page): Promise<void> {
 /** Fills an empty board with notes from a list. */
 export async function insertIdeas(page: Page, count: number): Promise<void> {
   await leaveFirstNote(page);
-  await page.getByRole('button', { name: 'Insert a list' }).click();
-  const panel = page.getByRole('dialog', { name: 'Insert a list' });
+  await page.getByRole('button', { name: 'Notes from a list' }).click();
+  const panel = page.getByRole('dialog', { name: 'Notes from a list' });
   await panel
     .getByRole('textbox')
     .fill(Array.from({ length: count }, (_, index) => `Idea ${String(index)}`).join('\n'));

@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
-import { expectAccessible, overflow, selectOption, test } from '../fixtures.ts';
+import { expectAccessible, overflow, test } from '../fixtures.ts';
 import { board, detailsOf, personalPlace, persons, problem, type MockApi } from '../mock-api.ts';
+import { chooseView } from '../support/many-boards.ts';
 
 const trashed = {
   id: board(1)['id'],
@@ -12,14 +13,20 @@ const trashed = {
 };
 
 test('BRD-04: with the star should keep a board as a favourite', async ({ quietPage, api }) => {
-  api.boards(board(1), board(2)).on('PUT /api/boards/*/favorite', () => ({ status: 204 }));
+  api.boards(board(1), board(2)).on('PUT /api/boards/*/favorite', () => {
+    api.boards(board(1), board(2, { isFavorite: true }));
+    return { status: 204 };
+  });
   await quietPage.goto('/');
 
   await quietPage.getByRole('button', { name: 'Add Board 2 to favourites' }).click();
 
+  await quietPage.getByRole('button', { name: 'Favourites', exact: true }).click();
   const favorites = quietPage.getByRole('region', { name: 'Favourites' });
   await expect(favorites.getByRole('link', { name: 'Board 2' })).toBeVisible();
-  await expect(favorites.getByRole('button', { pressed: true })).toBeVisible();
+  await expect(
+    favorites.getByRole('button', { name: 'Add Board 2 to favourites', pressed: true }),
+  ).toBeVisible();
 });
 
 test('BRD-04 AK1: with "Duplicate" should ask for the name and leave votes out', async ({
@@ -82,7 +89,7 @@ test('BRD-04: with a copy that fails should keep the chosen name for another att
   await quietPage.getByRole('menuitem', { name: 'Duplicate' }).click();
   await quietPage.getByRole('dialog').getByRole('textbox').fill('Spring plan');
   await quietPage.getByRole('button', { name: 'Create copy' }).click();
-  await expect(quietPage.getByText('not available right now')).toBeVisible();
+  await expect(quietPage.getByText('Zukumi is not available')).toBeVisible();
   api.on('POST /api/boards/*/copies', () => ({
     status: 201,
     body: detailsOf(board(3, { name: 'Spring plan' })),
@@ -196,7 +203,8 @@ test('BRD-01: with a filter chosen should still have it after a reload', async (
   api.boards(...own, board(20, { place: personalPlace(persons.jonas), name: 'From Jonas' }));
   await quietPage.goto('/');
 
-  await selectOption(quietPage, 'Show', 'Shared with me');
+  await chooseView(quietPage, 'Shared with me');
+  await expect(quietPage).toHaveURL(/show=shared/);
   await quietPage.reload();
 
   const shared = quietPage.getByRole('region', { name: 'Shared with me' });
@@ -238,7 +246,7 @@ test('BRD-05 AK3: with a board thrown away again since should delete nothing and
   await quietPage.getByRole('button', { name: 'Delete board for good' }).click();
 
   await expect(quietPage.getByRole('heading', { name: 'Tool wall, continued' })).toBeVisible();
-  await expect(quietPage.getByText('has changed the board in the meantime')).toBeVisible();
+  await expect(quietPage.getByText('Someone has changed the board')).toBeVisible();
   await expect(quietPage.getByRole('button', { name: 'Delete board for good' })).toHaveCount(0);
 });
 
@@ -253,7 +261,7 @@ test('BRD-05 AK1: with a refused restore should keep the board in the trash', as
 
   await quietPage.getByRole('button', { name: 'Restore' }).click();
 
-  await expect(quietPage.getByText('not available right now')).toBeVisible();
+  await expect(quietPage.getByText('Zukumi is not available')).toBeVisible();
   await expect(quietPage.getByRole('heading', { name: 'Tool wall' })).toBeVisible();
 });
 

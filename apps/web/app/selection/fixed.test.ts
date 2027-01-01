@@ -1,7 +1,7 @@
 import { planRoom } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import { boardObject, viewOf } from '../board/test-support';
-import { holdOf, isFixed } from './fixed';
+import { holdOf, isFixed, isTextFixed } from './fixed';
 import { canUnlock } from './unlocking';
 
 const object = (props: { locked?: boolean; protected?: boolean }) => boardObject('note', props);
@@ -14,6 +14,20 @@ it.each([
 ])('ZFL-09 AK2: with %j and the right to protect %s should be fixed: %s', (props, may, fixed) => {
   expect(isFixed(object(props), may)).toBe(fixed);
 });
+
+it.each([
+  ['table', { locked: true }, false, false],
+  ['table', { protected: true }, false, true],
+  ['table', { protected: true }, true, false],
+  ['table', { locked: true, protected: true }, false, true],
+  ['note', { locked: true }, true, true],
+  ['kanban', { locked: true }, true, true],
+] as const)(
+  'OBJ-10: with a %s, %j and the right to protect %s should keep its texts: %s',
+  (kind, props, may, fixed) => {
+    expect(isTextFixed(boardObject(kind, props), may)).toBe(fixed);
+  },
+);
 
 it('ZFL-09 AK2: with an object both locked and protected should need full access to unlock it', () => {
   const both = object({ locked: true, protected: true });

@@ -73,6 +73,7 @@ const canSort = shallowRef(false);
 /** Typed but not sent yet. A click beside the menu must not take it away. */
 const brief = shallowRef<string | null>(null);
 const question = shallowRef('');
+const hasUnsent = computed(() => brief.value !== null || question.value.trim() !== '');
 const content = useTemplateRef<HTMLElement>('content');
 watch(isOpen, (opens) => {
   if (!opens) {
@@ -151,7 +152,8 @@ defineExpose({
     v-model:open="isOpen"
     :content="{ align: 'start', alignOffset: 48 }"
   >
-    <WorkshopButton :reports="reports" />
+    <!-- The button carries the mark, because the fields are gone while the menu is closed. -->
+    <WorkshopButton :reports="reports" :data-unsent="hasUnsent ? '' : undefined" />
     <template #content>
       <div
         ref="content"
@@ -239,11 +241,7 @@ defineExpose({
             <section class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="text-label">{{ text('agenda.title') }}</h2>
               <div class="flex flex-wrap items-center gap-2">
-                <NextStepButton
-                  v-if="powers.mayControl"
-                  :workshop="workshop"
-                  :agenda="state.agenda"
-                />
+                <NextStepButton v-if="powers.mayControl" :workshop="workshop" :state="state" />
                 <UButton
                   color="neutral"
                   variant="outline"

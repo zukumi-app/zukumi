@@ -2,7 +2,7 @@ import { limits, withContent, type Id } from '@zukumi/model';
 import type { Effect } from '../tools/tool.ts';
 import type { Acting } from './acting.ts';
 import type { Erasing } from './erasing.ts';
-import type { Joining } from './joining.ts';
+import type { LateJoining } from './late-joining.ts';
 import type { Placing } from './placing.ts';
 import type { Plans } from './plans.ts';
 
@@ -13,7 +13,7 @@ type Handlers = { readonly [Type in Effect['type']]: (effect: EffectByType[Type]
 interface Doers {
   readonly plans: Plans;
   readonly placing: Placing;
-  readonly joining: Joining;
+  readonly joining: LateJoining;
 }
 
 /** Carries out what gestures want to happen. */
@@ -28,8 +28,10 @@ export class Effects {
       ...this.#viewing(),
       ...this.#passingOn(),
       ...this.#holding(doers),
+      ...this.#giving(),
       ...this.#reshaping(doers),
       ...this.#connecting(doers),
+      ...this.#leading(doers),
       ...this.#choosingParts(doers),
       ...this.#drawing(doers),
       ...this.#makingRoom(doers),
@@ -42,7 +44,9 @@ export class Effects {
       if ('guides' in effect) acting.guides = effect.guides;
       this.#carryOut(effect.type, effect);
     }
-    if (!acting.gestures.isActive) acting.guides = [];
+    if (acting.gestures.isActive) return;
+    acting.guides = [];
+    acting.aimedAt = null;
   }
 
   #carryOut<Type extends Effect['type']>(type: Type, effect: EffectByType[Type]): void {
@@ -132,6 +136,21 @@ export class Effects {
     };
   }
 
+  #giving(): Pick<Handlers, 'aim' | 'give'> {
+    const acting = this.#acting;
+    return {
+      aim: ({ object }) => {
+        acting.aimedAt = object;
+      },
+      give: ({ figure, object }) => {
+        // Somebody else may have deleted it meanwhile.
+        const given = acting.scene.get(figure)?.object;
+        if (given?.kind !== 'person_figure') return;
+        acting.emit({ type: 'give', person: given.props.person, object });
+      },
+    };
+  }
+
   #withWhatTheyHold(objects: readonly Id[]): Set<Id> {
     return withContent(this.#acting.movable(objects), this.#acting.board.document);
   }
@@ -158,10 +177,14 @@ export class Effects {
         });
       },
       rearrange: (effect) => {
-        joining.rearrange(effect);
+        joining.use((ready) => {
+          ready.rearrange(effect);
+        });
       },
       fit_line: ({ object, grip }) => {
-        joining.fitLine(object, grip);
+        joining.use((ready) => {
+          ready.fitLine(object, grip);
+        });
       },
       finish_reshape: () => {
         acting.withLaterWork(() => {
@@ -178,52 +201,72 @@ export class Effects {
 
   #connecting({
     joining,
-  }: Doers): Pick<
-    Handlers,
-    | 'connect'
-    | 'finish_connect'
-    | 'cancel_connect'
-    | 'follow'
-    | 'reconnect'
-    | 'bend'
-    | 'unbend'
-    | 'loosen'
-  > {
+  }: Doers): Pick<Handlers, 'connect' | 'finish_connect' | 'cancel_connect' | 'follow'> {
     return {
       connect: (effect) => {
-        joining.connect(effect.from, effect.to, effect);
+        joining.use((ready) => {
+          ready.connect(effect.from, effect.to, effect);
+        });
       },
       finish_connect: ({ at }) => {
-        joining.finish(at);
+        joining.use((ready) => {
+          ready.finish(at);
+        });
       },
       cancel_connect: () => {
-        joining.cancel();
+        joining.use((ready) => {
+          ready.cancel();
+        });
       },
       follow: ({ object, side }) => {
-        joining.follow(object, side);
+        joining.use((ready) => {
+          ready.follow(object, side);
+        });
       },
+    };
+  }
+
+  /** Changes of a connector that is there. */
+  #leading({
+    joining,
+  }: Doers): Pick<Handlers, 'reconnect' | 'lead_line' | 'remove_point' | 'loosen'> {
+    return {
       reconnect: (effect) => {
-        joining.reconnect(effect);
+        joining.use((ready) => {
+          ready.reconnect(effect);
+        });
       },
-      bend: (effect) => {
-        joining.bend(effect);
+      lead_line: (effect) => {
+        joining.use((ready) => {
+          ready.leadLine(effect);
+        });
       },
-      unbend: ({ object }) => {
-        joining.unbend(object);
+      remove_point: ({ object, point }) => {
+        joining.use((ready) => {
+          ready.removePoint(object, point);
+        });
       },
       loosen: ({ object, end }) => {
-        joining.loosen(object, end);
+        joining.use((ready) => {
+          ready.loosen(object, end);
+        });
       },
     };
   }
 
   #choosingParts({
     joining,
-  }: Doers): Pick<Handlers, 'choose_end' | 'choose_caption' | 'move_caption' | 'choose_line'> {
+  }: Doers): Pick<
+    Handlers,
+    'choose_end' | 'choose_point' | 'choose_caption' | 'move_caption' | 'choose_line'
+  > {
     const acting = this.#acting;
     return {
       choose_end: ({ object, end }) => {
         acting.chosenPart = { object, end };
+      },
+      choose_point: ({ object, point }) => {
+        acting.chosenPart = { object, point };
       },
       choose_caption: ({ object, field }) => {
         acting.chosenPart = { object, caption: field };
@@ -232,7 +275,9 @@ export class Effects {
         acting.chosenPart = { object, line };
       },
       move_caption: (effect) => {
-        joining.moveCaption(effect);
+        joining.use((ready) => {
+          ready.moveCaption(effect);
+        });
       },
     };
   }

@@ -11,8 +11,9 @@ import {
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 import DialogFrame from '~/look/DialogFrame.vue';
-import { currentMe } from '~/session/session';
-import { firstSearch } from './my-space';
+import { currentMe, refreshSession } from '~/session/session';
+import { firstPlace } from './my-space';
+import { nameKeyOf } from './place-name';
 import SettingField from './SettingField.vue';
 import {
   findSettings,
@@ -20,6 +21,8 @@ import {
   initialValues,
   isInitial,
   isShownOn,
+  offeredSettings,
+  settingsAt,
   settingsIn,
   valuesOf,
 } from './setting-list';
@@ -35,7 +38,16 @@ const problemText = useProblemText();
 const formats = useFormats();
 const store = usePreferences();
 
-const search = shallowRef(firstSearch.value);
+/** Where the person was led to, until they look for something themselves. */
+const place = shallowRef(firstPlace.value);
+const words = shallowRef('');
+const search = computed({
+  get: () => (place.value === null ? words.value : text(nameKeyOf(place.value))),
+  set: (value) => {
+    place.value = null;
+    words.value = value;
+  },
+});
 /** Everything the person has changed since this opened. */
 const steps = shallowRef<readonly Step[]>([]);
 const showsHidden = shallowRef(false);
@@ -50,13 +62,17 @@ const levelItems = computed(() =>
     description: text(`mySpace.about.${value}`),
   })),
 );
-const found = computed(() =>
-  findSettings(search.value, (key) => [
-    text(`settings.${key}.label`),
-    text(`settings.${key}.hint`),
-    text(`settings.${key}.keywords`),
-  ]),
+const offered = computed(() => offeredSettings(currentMe.value));
+const matching = computed(() =>
+  place.value === null
+    ? findSettings(words.value, (key) => [
+        text(`settings.${key}.label`),
+        text(`settings.${key}.hint`),
+        text(`settings.${key}.keywords`),
+      ])
+    : settingsAt(place.value),
 );
+const found = computed(() => matching.value.filter((key) => offered.value.includes(key)));
 const isSearching = computed(() => search.value.trim() !== '');
 /** Also on a lower level while it is on, so that nobody has to look for it. */
 const showsWebGpu = computed(() => level.value === 'expert' || usesWebGpu.value);
@@ -65,7 +81,9 @@ const shown = computed(() =>
   sections
     .map((section) => ({
       section,
-      keys: settingsIn(section).filter((key) => key !== 'level' && isShownOn(key, level.value)),
+      keys: settingsIn(section).filter(
+        (key) => key !== 'level' && offered.value.includes(key) && isShownOn(key, level.value),
+      ),
     }))
     .filter(({ keys }) => keys.length > 0),
 );
@@ -109,7 +127,7 @@ function reset(keys: readonly SettingKey[]): void {
 }
 
 function resetAll(): void {
-  reset(settingKeys);
+  reset(offered.value);
   chooseWebGpu(false);
 }
 
@@ -118,6 +136,9 @@ function undo(keys: readonly SettingKey[]): void {
   steps.value = undone.steps;
   void save(undone.restored);
 }
+
+// The organization may allow something else by now.
+void refreshSession();
 </script>
 
 <template>
@@ -189,9 +210,10 @@ function undo(keys: readonly SettingKey[]): void {
               <h2 :id="`my-space-${section}`" class="flex-1 text-title">
                 {{ nameOf(section) }}
               </h2>
-              <!-- Shown only while there is something to take back. They keep their room. -->
+              <!-- Shown only while there is something to take back, or the focus is on them. They keep
+                   their room. -->
               <BarButton
-                class="disabled:invisible"
+                class="not-focus:aria-disabled:invisible"
                 :label="text('mySpace.undoIn', { section: nameOf(section) })"
                 :disabled="!canUndo(steps, keys)"
                 @click="undo(keys)"
@@ -199,7 +221,7 @@ function undo(keys: readonly SettingKey[]): void {
                 <AppIcon name="undo" />
               </BarButton>
               <BarButton
-                class="disabled:invisible"
+                class="not-focus:aria-disabled:invisible"
                 :label="text('mySpace.resetIn', { section: nameOf(section) })"
                 :disabled="areInitial(keys)"
                 @click="reset(keys)"
@@ -254,7 +276,7 @@ function undo(keys: readonly SettingKey[]): void {
             color="neutral"
             variant="ghost"
             :label="text('mySpace.resetAll')"
-            :disabled="areInitial(settingKeys) && !usesWebGpu"
+            :disabled="areInitial(offered) && !usesWebGpu"
             @click="resetAll"
           />
         </template>

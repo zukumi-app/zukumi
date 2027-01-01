@@ -40,7 +40,11 @@ export const commentCreateSchema = z.strictObject({ id: idSchema, body: commentB
 
 export type CommentCreate = z.infer<typeof commentCreateSchema>;
 
-export const commentPatchSchema = z.strictObject({ body: commentBodySchema });
+export const commentPatchSchema = z.strictObject({
+  body: commentBodySchema,
+  /** What the comment said when the person began to change it. */
+  from: commentBodySchema.exactOptional(),
+});
 
 export type CommentPatch = z.infer<typeof commentPatchSchema>;
 

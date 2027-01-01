@@ -86,8 +86,8 @@ export function useOpenedInvitation(ports: InvitationPorts): OpenedInvitation {
       await (own === newest ? enter(ports, joined, shown) : load());
     } catch (error) {
       if (own !== newest) return;
-      // The link has ended while the page was open.
-      if (['not_found', 'link_ended'].includes(failureCode(error))) await load();
+      // The link has ended, or somebody has signed in, while the page was open.
+      if (['not_found', 'link_ended', 'forbidden'].includes(failureCode(error))) await load();
       else problem.value = error;
     } finally {
       isBusy.value = false;

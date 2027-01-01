@@ -9,6 +9,12 @@ import { isEdgeKey } from './written-keys';
 
 type NextKey = Extract<WritingKey, 'next_right' | 'next_below'>;
 
+/** Where columns run from the right, the arrows lead to the other neighbour. */
+const mirrored: ReadonlyMap<WritingKey, WritingKey> = new Map([
+  ['left', 'right'],
+  ['right', 'left'],
+]);
+
 /** What changes the open field. */
 interface OpenField {
   readonly current: () => CurrentWriting | null;
@@ -50,20 +56,27 @@ export class WritingRoutes {
     return isTab(key) && current?.start.isInvitation === true && isEmpty(current.document);
   }
 
+  /** The key as if the first column stood on the left. */
+  #alongColumns(object: Id, key: WritingKey): WritingKey {
+    if (this.#options.engine.tableGrid(object)?.direction !== 'rtl') return key;
+    return mirrored.get(key) ?? key;
+  }
+
   /** Opens the next field of the same object. False if there is none that way. */
   #goesOn(key: WritingKey): boolean {
     const { session } = this.#options;
     const { object: id, field } = this.#desk.current()?.document.place ?? { object: '', field: '' };
     const object = session.view.get(id);
     if (object === undefined) return false;
-    const next = nextField(object, field, key, () => crypto.randomUUID());
+    const onwards = this.#alongColumns(id, key);
+    const next = nextField(object, field, onwards, () => crypto.randomUUID());
     if (next === null) return false;
     const host = this.#desk.current()?.start.host;
     this.#desk.end();
     session.perform({ operations: next.operations, selectBefore: [id], selectAfter: [id] });
     const target = session.view.get(id);
     if (target === undefined) return true;
-    const caret = key === 'right' || key === 'down' ? 'start' : 'end';
+    const caret = onwards === 'right' || onwards === 'down' ? 'start' : 'end';
     this.#desk.begin({
       object: target,
       field: next.field,

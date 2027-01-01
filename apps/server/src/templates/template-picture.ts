@@ -1,6 +1,7 @@
 import {
   columnsOf,
   connectorEnds,
+  fromTheLeft,
   kanbanColumnsOf,
   lanesOf,
   laneTitleRoom,
@@ -9,6 +10,7 @@ import {
   rowsOf,
   shapePath,
   type BoardObject,
+  type Direction,
   type Id,
   type Point,
   type Rect,
@@ -33,12 +35,16 @@ const card = { top: 72, height: 108, step: 124 };
 const topicSize = { width: 130, height: 14 };
 
 /** Draws a frame with everything in it as a few paths, small enough to send many of them. */
-export function pictureOf(objects: readonly BoardObject[], cover: Id): Picture {
+export function pictureOf(
+  objects: readonly BoardObject[],
+  cover: Id,
+  direction: Direction,
+): Picture {
   const byId = new Map(objects.map((object) => [object.id, object]));
   const frame = byId.get(cover);
   if (frame === undefined) throw new Error('There is no such frame');
   const { x, y, width, height } = objectRect(frame, (id) => byId.get(id));
-  const drawing = new Drawing(byId, { x, y });
+  const drawing = new Drawing(byId, { x, y }, direction);
   const content = objects.filter((object) => isIn(object, cover, byId));
   for (const object of content) drawing.add(object);
   drawing.addTopics(content.filter((object) => object.kind === 'mindmap_node'));
@@ -56,10 +62,12 @@ class Drawing {
   readonly layers: Picture['layers'] = [];
   private readonly byId: ReadonlyMap<Id, BoardObject>;
   private readonly corner: Point;
+  private readonly direction: Direction;
 
-  constructor(byId: ReadonlyMap<Id, BoardObject>, corner: Point) {
+  constructor(byId: ReadonlyMap<Id, BoardObject>, corner: Point, direction: Direction) {
     this.byId = byId;
     this.corner = corner;
+    this.direction = direction;
   }
 
   add(object: BoardObject): void {
@@ -120,7 +128,7 @@ class Drawing {
 
   private addTable(object: KindOf<'table'>): void {
     const rect = this.rectOf(object);
-    const columns = columnsOf(object.props);
+    const columns = fromTheLeft(columnsOf(object.props), this.direction);
     let lines = this.box(rect);
     this.put('surface', lines);
     let { y } = rect;
@@ -146,7 +154,7 @@ class Drawing {
 
   private addKanban(object: KindOf<'kanban'>): void {
     const rect = this.rectOf(object);
-    const columns = kanbanColumnsOf(object.props);
+    const columns = fromTheLeft(kanbanColumnsOf(object.props), this.direction);
     const step = rect.width / columns.length;
     columns.forEach(({ id }, index) => {
       const column = { ...rect, x: rect.x + index * step + 8, width: step - 16 };

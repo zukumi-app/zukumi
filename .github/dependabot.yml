@@ -6,6 +6,13 @@ updates:
     # The same age that pnpm demands of every package.
     cooldown: { default-days: 7 }
     commit-message: { prefix: build }
+    ignore:
+      # Until the Fastify adapter of Nest accepts version 11.
+      - dependency-name: '@fastify/static'
+        update-types: ['version-update:semver-major']
+      # Until typescript-eslint and Volar accept version 7.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
     groups:
       # Tools that only look at the code. Nothing that is part of the build belongs here.
       check-tools:

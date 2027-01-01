@@ -19,19 +19,23 @@ export function firstLines(text: LaidOutText, count: number, moreWidth: number):
   if (last === undefined) return [];
   const shown = { text: { ...text, layout: { ...layout, lines } }, start: 0, down: 0 };
   if (lines.length === layout.lines.length) return [shown];
-  const sign = plainParagraph('…');
-  const range = { paragraph: 0, start: 0, end: 1, next: 1, hyphen: false };
-  const parts = singlePart(sign, moreWidth);
-  const dots = { ...last, ...range, pictures: [], parts, marker: null };
-  const more: LaidOutText = {
-    ...text,
-    paragraphs: [sign.text],
-    boxWidth: moreWidth,
-    layout: { ...layout, lines: [{ ...dots, direction: 'ltr', inset: 0, width: moreWidth }] },
-  };
+  const more = signLike({ ...text, layout: { ...layout, lines: [last] } }, '…', moreWidth);
   const end = last.inset + last.width;
   const start = last.direction === 'rtl' ? boxWidth - end - moreWidth : end;
-  return [shown, { text: more, start, down: (lines.length - 1) * layout.lineHeight }];
+  return [shown, { text: more, start, down: last.top }];
+}
+
+/** A few plain characters of about this width, as large as the given text. */
+export function signLike(text: LaidOutText, characters: string, width: number): LaidOutText {
+  const { layout } = text;
+  const sign = plainParagraph(characters);
+  const { length: end } = characters;
+  const range = { paragraph: 0, start: 0, end, next: end, hyphen: false };
+  const own = { ...range, top: 0, pictures: [], parts: singlePart(sign, width), marker: null };
+  const lines = layout.lines
+    .slice(0, 1)
+    .map((line) => ({ ...line, ...own, direction: 'ltr' as const, inset: 0, width }));
+  return { ...text, paragraphs: [sign.text], boxWidth: width, layout: { ...layout, lines } };
 }
 
 /** The first line of a text without its place in the text box. */

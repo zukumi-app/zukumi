@@ -17,6 +17,7 @@ const inPhase = (phase: RoundMoment['phase']): RoundMoment => ({
   round: openRound(),
   phase,
   count: null,
+  isOverdue: false,
 });
 
 async function leave(phase: RoundMoment['phase']) {

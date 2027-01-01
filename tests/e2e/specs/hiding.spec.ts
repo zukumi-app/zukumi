@@ -12,13 +12,22 @@ import {
   writingField,
 } from '../board-page.ts';
 import { expectAccessible } from '../fixtures.ts';
+import { hold } from '../first-sentence.ts';
+import { colorOn } from '../pixels.ts';
 import { createBoard, idOf, test, type DemoKey } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { insertNotes } from '../support/export.ts';
 
 const question = (page: Page): Locator => page.getByRole('dialog', { name: /^Hide/ });
 const sign = (page: Page): Locator => page.getByRole('button', { name: /^Hidden from others: / });
 const closedFrame = (page: Page): Locator => objectOn(page, 'Frame: Later. Contents hidden');
 const note = (page: Page): Locator => objectOn(page, /^Note, .*: Surprise/);
+
+/** How colourful the frame is below the words of its note. What is hidden is only drawn, without an element. */
+async function noteColour(page: Page): Promise<number> {
+  const color = await colorOn(closedFrame(page), 0.5, 0.75);
+  return Math.max(...color) - Math.min(...color);
+}
 
 if (needsServer) {
   /** Mira has prepared a note in a frame. Aylin has the board open and may edit it. */
@@ -90,6 +99,93 @@ if (needsServer) {
     const content = await readFile(await (await saved).path(), 'utf8');
     expect(content).toContain('Later');
     expect(content).not.toContain('Surprise');
+  });
+
+  test('WRK-13 AK2, SVE-05 AK2: with the dialog closed before the file is there should not save what is hidden meanwhile', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const { host, other } = await prepared(signIn, baseURL);
+    await insertNotes(other, 'Ladder', 'Paint');
+    const letPeopleCome = await hold(other, '**/people');
+    await (await inBoardMenu(other, 'Export …', { within: 'Export and files' })).click();
+    const exporting = other.getByRole('dialog', { name: 'Export board' });
+    // With a frame on the board, its frames are what a document would take.
+    await exporting.getByRole('radio', { name: 'Whole board' }).click();
+    await exporting.getByRole('radio', { name: 'Table (CSV)' }).click();
+    const saved = other.waitForEvent('download');
+    await exporting.getByRole('button', { name: 'Download' }).click();
+    await expect(exporting).toHaveCount(0);
+    await expect(other.getByText('Creating the file')).toBeVisible();
+
+    await hideFrame(host);
+    await expect(note(other)).toHaveCount(0);
+    letPeopleCome();
+
+    const content = await readFile(await (await saved).path(), 'utf8');
+    expect(content).toContain('Ladder');
+    expect(content).not.toContain('Surprise');
+  });
+
+  test('WRK-13 AK2, SVE-07 AK2: with a board file under way should leave out what is hidden meanwhile', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const { host, other } = await prepared(signIn, baseURL);
+    const worker = /\/files\.worker[^/]*\.js/;
+    const letWorkerCome = await hold(other, worker);
+    const item = 'Save or insert a board file …';
+    await (await inBoardMenu(other, item, { within: 'Export and files' })).click();
+    const files = other.getByRole('dialog', { name: 'Board as a file' });
+    const saved = other.waitForEvent('download');
+    const asked = other.waitForRequest(worker);
+    await files.getByRole('button', { name: 'Save file' }).click();
+    await asked;
+
+    await hideFrame(host);
+    await expect(note(other)).toHaveCount(0);
+    letWorkerCome();
+
+    const content = await readFile(await (await saved).path(), 'utf8');
+    expect(content).toContain('Later');
+    expect(content).not.toContain('Surprise');
+  });
+
+  test('WRK-13 AK2, WRK-11 AK1: with the page loaded again should show nothing hidden before it knows whether somebody presents', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const { host } = await prepared(signIn, baseURL);
+    await hideFrame(host);
+    const { promise: isWanted, resolve: letWorkshopCome } = Promise.withResolvers<undefined>();
+    await host.routeWebSocket('**/live', (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage(async (message) => {
+        if (message.toString().startsWith('{"type":"workshop"')) await isWanted;
+        socket.send(message);
+      });
+    });
+    const answered = host.waitForResponse(/\/withheld$/);
+
+    await host.reload();
+    await (await answered).finished();
+    await host.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          });
+        }),
+    );
+
+    await expect(objectOn(host, /^Frame: Later/)).toBeVisible();
+    await expect(sign(host)).toHaveCount(0);
+    expect(await noteColour(host)).toBeLessThan(20);
+    letWorkshopCome(undefined);
+    await expect(sign(host)).toBeVisible();
+    await expect.poll(() => noteColour(host)).toBeGreaterThan(40);
   });
 
   test('WRK-13 AK2, SVE-03 AK2: with a version open and no right to facilitate should lose what is hidden meanwhile, and close with the access', async ({

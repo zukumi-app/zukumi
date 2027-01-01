@@ -41,10 +41,10 @@ Fonts, icons and scripts come from your own server.
 **Do not use Zukumi with real people or real data yet. No human expert has checked the security.**
 
 - The sign-in has only been tried with Keycloak on a single machine, and nobody has tried the installation on a new server. On your own machine you still pick a fictional person.
-- Zukumi sends no e-mails, not even for invitations.
+- Zukumi only sends e-mails about invitations, and only if you set up a mail server.
 - Nobody has tried it by hand in Safari, with a screen reader or on a tablet.
 
-If you write in the same hidden note on two devices, text can get lost. The [known issues](docs/known-issues.md) say how to avoid that and list the rest, the [roadmap](docs/roadmap.md) says what comes next.
+The [known issues](docs/known-issues.md) list what does not work yet, the [roadmap](docs/roadmap.md) says what comes next.
 
 ## Made with AI
 

@@ -1,5 +1,6 @@
 import {
   changeNoteFormat,
+  changeReading,
   keysOf,
   noteScaleSteps,
   objectSize,
@@ -9,6 +10,7 @@ import {
   type Operation,
   widthWithLetters,
 } from '@zukumi/model';
+import { textIn } from '../outline/words';
 import { type ChangeByKind, ofKind, type SizeStep } from './properties';
 
 /** The common kind of a selection, `null` for an empty or mixed one. */
@@ -35,13 +37,16 @@ export function changeObjects<K extends keyof ChangeByKind>(
   });
 }
 
-/** What has to follow: the centre of a note stays where it is, and a text keeps its lines. */
+/** What has to follow: the centre of a note stays where it is, and so do the letters of a text. */
 function followingProps(
   object: BoardObject,
   change: ChangeByKind[keyof ChangeByKind],
 ): Record<string, unknown> {
   if (object.kind === 'text' && 'fontSize' in change) {
     return { width: widthWithLetters(object.props, change.fontSize) };
+  }
+  if (object.kind === 'text' && 'readAs' in change) {
+    return changeReading(object.props, change.readAs, textIn(object, 'text'));
   }
   return object.kind === 'note' ? followingNote(object, change) : {};
 }

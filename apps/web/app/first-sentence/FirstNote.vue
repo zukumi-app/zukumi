@@ -85,14 +85,16 @@ watch(isBegun, (is) => {
   font-family: var(--zk-typography-board-font-family);
   font-weight: var(--zk-typography-board-font-weight);
   inset-block-start: var(--inset);
-  inset-inline: var(--inset);
+  left: var(--inset);
   outline: none;
   overflow: hidden;
   padding-inline: 0;
   resize: none;
   text-align: center;
   text-rendering: geometricprecision;
-  width: calc(100% - 2 * var(--inset));
+  transform: scale(calc(1 / var(--enlarged)));
+  transform-origin: 0 0;
+  width: calc((100% - 2 * var(--inset)) * var(--enlarged));
 }
 
 .first-sentence > textarea::placeholder {

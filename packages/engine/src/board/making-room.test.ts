@@ -69,6 +69,29 @@ it('ZFL-14: with Escape should show everything where it was', () => {
   expect(saved(board)).toEqual([]);
 });
 
+it('ZFL-14: with Shift pressed while dragging should leave nothing of the first direction', () => {
+  const board = setUp(frame, beside, testObject('c', 'note', { x: 0, y: 400 }));
+  board.interaction.setTool('room', false);
+
+  board.send('pointerdown', 750, 510);
+  board.send('pointermove', 790, 515);
+  board.send('pointermove', 830, 550);
+  board.send('pointermove', 830, 550, { shiftKey: true });
+
+  expect(shown(board, 'f')).toMatchObject({ width: 700, height: 340 });
+  expect(board.interaction.carriedBy).toEqual({ x: 0, y: 40 });
+
+  board.send('pointerup', 830, 550, { shiftKey: true });
+
+  expect(board.intents.filter(({ type }) => type === 'commit')).toHaveLength(1);
+  expect(saved(board)).toEqual(
+    expect.arrayContaining([
+      { op: 'set', object: 'c', props: { x: 0, y: 440 } },
+      { op: 'set', object: 'f', props: { height: 340 } },
+    ]),
+  );
+});
+
 it('ZFL-14 AK2: with a gap closed further than possible should stop where it touches', () => {
   const board = setUp(beside);
   board.interaction.setTool('room', false);

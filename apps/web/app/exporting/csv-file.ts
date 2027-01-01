@@ -5,7 +5,10 @@ import {
   type ContentFacts,
   type ContentRow,
   type Id,
+  type InkColor,
+  type PaperColor,
 } from '@zukumi/model';
+import { colorWord } from '../selection/color-word';
 
 const columns = [
   'kind',
@@ -20,13 +23,12 @@ const columns = [
   'done',
 ] as const;
 type Column = (typeof columns)[number];
-type Color = NonNullable<ContentRow['color']>;
 type Translate = (
   key:
     | `exporting.columns.${Column}`
     | `exporting.done.${'yes' | 'no'}`
     | `kind.${BoardObject['kind']}`
-    | `color.${Color}`,
+    | `color.${InkColor | PaperColor}`,
 ) => string;
 
 type Cells = Readonly<Record<Column, (row: ContentRow) => string>>;
@@ -38,10 +40,14 @@ function cellsWith(text: Translate, nameOf: (person: Id) => string): Cells {
     text: ({ text: words }) => words,
     description: ({ description }) => description,
     frame: ({ frame }) => frame,
-    color: ({ color }) => (color === null ? '' : text(`color.${color}`)),
+    color: ({ color }) => (color === null ? '' : colorWord(color, text)),
     labels: ({ labels }) => labels.join(', '),
     votes: ({ votes }) => (votes === null ? '' : String(votes)),
-    assignee: ({ assignee }) => (assignee === null ? '' : nameOf(assignee)),
+    assignee: ({ assignees }) =>
+      assignees
+        .map(nameOf)
+        .filter((name) => name !== '')
+        .join(', '),
     due: ({ due }) => due ?? '',
     done: ({ done }) => (done === null ? '' : text(`exporting.done.${done ? 'yes' : 'no'}`)),
   };

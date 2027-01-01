@@ -1,4 +1,5 @@
 import {
+  changedObject,
   kinds,
   keysOf,
   orderBetween,
@@ -19,6 +20,8 @@ import {
 } from '@zukumi/model';
 import { GAP } from '../arrange/follow.ts';
 import { templateLike } from '../assembled.ts';
+import { nearestShare } from '../connectors/caption-moves.ts';
+import { courseOf } from '../connectors/way.ts';
 import type { ObjectTemplate } from '../contract.ts';
 import { centerOf, rounded, type Size } from '../geometry.ts';
 import type { SceneView } from '../scene/open-scene.ts';
@@ -26,6 +29,7 @@ import type { SceneObject } from '../scene/scene-object.ts';
 import { captionsSplit, type Cut } from './captions.ts';
 import { createObject, startSizeOf, topOrder } from './commands.ts';
 import { lookOf } from './following.ts';
+import { placesOnLine, wayThrough } from './line-points.ts';
 import { canSplit, isStep } from './splitting.ts';
 
 type Connector = ObjectOf<'connector'>;
@@ -67,7 +71,13 @@ export function splitOperations(
   const id = newId();
   const { before, behind, texts } = captionsSplit(entry.object, cut, id);
   const look = withoutCaptions(entry.object);
-  const rest = { start: at, end: moved.end ?? props.end, bend: 0, groups: props.groups };
+  const ends = { start: moved.start ?? props.start, end: moved.end ?? props.end };
+  const [pointsBefore, pointsBehind] = pointsSplit(entry.object, entry.way, cut, scene);
+  const half = changedObject(entry.object, { start: at, end: ends.end });
+  const rest = {
+    ...{ start: at, end: ends.end, groups: props.groups },
+    ...wayThrough(half, pointsBehind, scene),
+  };
   const { operation } = createObject(
     { ...look, props: { ...look.props, ...rest, ...behind } },
     id,
@@ -77,9 +87,29 @@ export function splitOperations(
   const first: Operation = {
     op: 'set',
     object: connector,
-    props: { ...moved, end: at, bend: 0, ...before },
+    props: {
+      ...{ ...moved, end: at, ...before },
+      ...wayThrough(changedObject(entry.object, { ...ends, end: at }), pointsBefore, scene),
+    },
   };
   return { operations: [first, operation], texts };
+}
+
+/** The points of a line on both sides of what lies on it now. */
+function pointsSplit(
+  connector: Connector,
+  way: SceneObject['way'],
+  { from, to }: Cut,
+  scene: SceneView,
+): [before: Point[], behind: Point[]] {
+  const places = placesOnLine(connector, scene);
+  if (places.length === 0) return [[], []];
+  const course = courseOf(way);
+  const shares = places.map((place) => ({ place, at: nearestShare(course, place) }));
+  return [
+    shares.flatMap(({ place, at }) => (at < from ? place : [])),
+    shares.flatMap(({ place, at }) => (at > to ? place : [])),
+  ];
 }
 
 function isCaption(name: string): name is `captions/${string}` {
