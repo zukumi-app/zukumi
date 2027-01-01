@@ -53,6 +53,27 @@ if (needsServer) {
     await expect(pins(page)).toHaveCount(1);
   });
 
+  test('ZUS-07 AK4: with the comments failed to load should offer another attempt in the list', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Tool wall');
+    await putComment(mira, baseURL, board, [words('Is Saturday fine?')]);
+    const page = await mira.newPage();
+    const address = `**/api/boards/${board}/comments`;
+    await page.route(address, (route) => route.abort());
+    await showBoard(page, board);
+    await listButton(page).click();
+    const again = list(page).getByRole('button', { name: 'Try again' });
+    await expect(again).toBeVisible();
+    await page.unroute(address);
+
+    await again.click();
+
+    await expect(list(page).getByRole('button', { name: /Is Saturday fine/ })).toBeVisible();
+  });
+
   test('ZUS-07 AK7: with the comments shown again should bring all pins back and keep them after a reload', async ({
     signIn,
     baseURL,
@@ -120,6 +141,41 @@ if (needsServer) {
     await expect(list(page)).toHaveCount(0);
     expect(await overflow(page)).toBe(0);
     expect(await tooSmall(page, 24)).toEqual([]);
+    await phone.close();
+  });
+
+  test('ZUS-07 AK1: with the keyboard open on a phone should keep the button for sending above it', async ({
+    browser,
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Tool wall');
+    await putComment(mira, baseURL, board, [words('Is Saturday fine?')]);
+    const phone = await browser.newContext({
+      ...(baseURL !== undefined && { baseURL }),
+      hasTouch: true,
+      storageState: await mira.storageState(),
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await openBoardPage(phone, board);
+    await pins(page).tap();
+    await card(page).getByRole('textbox', { name: 'Write a reply' }).fill('Saturday works');
+    const send = card(page).getByRole('button', { name: 'Send' });
+    await expect(send).toBeEnabled();
+
+    // As if a keyboard took the lower part of the screen. No browser under test shows a real one.
+    await page.evaluate(() => {
+      const viewport = globalThis.visualViewport;
+      if (viewport === null) throw new Error('This browser has no visual viewport');
+      Object.defineProperty(viewport, 'height', { configurable: true, value: 450 });
+      viewport.dispatchEvent(new Event('resize'));
+    });
+
+    await expect
+      .poll(() => send.evaluate((button) => button.getBoundingClientRect().bottom))
+      .toBeLessThanOrEqual(450);
+    expect((await card(page).boundingBox())?.y).toBeGreaterThanOrEqual(0);
     await phone.close();
   });
 

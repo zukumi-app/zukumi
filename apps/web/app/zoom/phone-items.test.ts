@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { phoneItems, type ViewAction } from './phone-items';
+import { phoneItems } from './phone-items';
+import type { ViewAction } from './view-actions';
 
 function itemsWith(act: (action: ViewAction) => void, hasMap = false) {
   return phoneItems({

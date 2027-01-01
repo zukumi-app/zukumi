@@ -1,0 +1,9 @@
+# Lets the servers sign in to a mail server. Only there with MAIL_URL, so that nobody else needs the file.
+services:
+  server:
+    environment: { MAIL_PASSWORD_FILE: /run/secrets/mail-password }
+    secrets: [mail-password]
+    labels: { zukumi.mail-password-since: '${since_mail_password:-}' }
+
+secrets:
+  mail-password: { file: ./deploy/secrets/mail-password }

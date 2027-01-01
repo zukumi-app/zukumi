@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { z } from 'zod';
 import { applicationRole } from './database/application-role.ts';
 import { isLoopback } from './http/origin.ts';
 import { usualClaims, type ClaimNames } from './identity/claim-names.ts';
+import { isMailAddress } from './mail/message.ts';
+import type { MailServer } from './mail/smtp-client.ts';
 
 const databaseSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
@@ -74,6 +77,14 @@ const serverSchema = setupSchema.extend({
   OIDC_PICTURE_CLAIM: z.string().min(1).optional(),
   /** Hosts such an address may lead to, separated by commas. Without a value the one of the provider. */
   OIDC_PICTURE_HOSTS: z.string().transform(hostsOf).pipe(z.array(hostSchema).min(1)).optional(),
+  /** Mail server with the name to sign in, without the password. Without it, nothing is sent. */
+  MAIL_URL: z
+    .url({ protocol: /^smtps?$/ })
+    .transform((url) => new URL(url))
+    .optional(),
+  MAIL_PASSWORD_FILE: z.string().min(1).optional(),
+  /** Address of the sender. */
+  MAIL_FROM: z.string().refine(isMailAddress).optional(),
   TEST_TIME_OFFSET_MS: z.coerce.number().int().optional(),
   TEST_STOP_AT: z.string().min(1).optional(),
 });
@@ -97,6 +108,8 @@ const oidcDetails = [
 
 const pictureDetails = ['OIDC_PICTURE_URL', 'OIDC_PICTURE_CLAIM', 'OIDC_PICTURE_HOSTS'] as const;
 const claimDetails = ['OIDC_PICTURE_CLAIM', 'OIDC_PICTURE_HOSTS'] as const;
+
+const mailKeys = ['MAIL_URL', 'MAIL_PASSWORD_FILE', 'MAIL_FROM'] as const;
 
 const testKeys = ['TEST_TIME_OFFSET_MS', 'TEST_STOP_AT'] as const;
 
@@ -130,6 +143,11 @@ export interface OidcConfiguration {
   readonly picture: PictureConfiguration | null;
 }
 
+export interface MailConfiguration {
+  readonly server: MailServer;
+  readonly from: string;
+}
+
 export interface Configuration {
   readonly host: string;
   readonly port: number;
@@ -143,6 +161,8 @@ export interface Configuration {
   readonly publicOrigin: URL;
   /** Missing if people pick a demo person. */
   readonly oidc?: OidcConfiguration;
+  /** Missing if the server sends no mail. */
+  readonly mail?: MailConfiguration;
   /** Most requests of one person to one instance. */
   readonly requestsPerMinute: number;
   /** Encrypts settings that can hint at somebody's health. */
@@ -190,6 +210,7 @@ export function readConfiguration(environment: Environment): Configuration {
   const oidc = oidcOf(values);
   if (oidc === null) refuseOpenDemoSignIn(ZUKUMI_ENV, PUBLIC_ORIGIN);
   else refuseOpenTrial(ZUKUMI_ENV, PUBLIC_ORIGIN);
+  const mail = mailOf(values);
   const given = testKeys.filter((key) => values[key] !== undefined);
   if (given.length > 0 && ZUKUMI_ENV !== 'test') {
     throw new ConfigurationError(given, 'Only allowed in tests');
@@ -204,6 +225,7 @@ export function readConfiguration(environment: Environment): Configuration {
     ...webFilesOf(values),
     publicOrigin: PUBLIC_ORIGIN,
     ...(oidc !== null && { oidc }),
+    ...(mail !== null && { mail }),
     requestsPerMinute: requestsPerMinute[ZUKUMI_ENV],
     settingsKey: settingsKeyOf(values),
     timeOffsetMs: values.TEST_TIME_OFFSET_MS ?? 0,
@@ -257,6 +279,53 @@ function oidcOf(values: z.output<typeof serverSchema>): OidcConfiguration | null
   const claims = claimNamesOf(values);
   const picture = pictureOf(values, issuer);
   return { issuer, clientId, clientSecret, admittedGroup, adminGroup, claims, scopes, picture };
+}
+
+/** `null` without a mail server. Half of the settings would be a mistake, so the start fails then. */
+function mailOf(values: z.output<typeof serverSchema>): MailConfiguration | null {
+  const { MAIL_URL: url, MAIL_PASSWORD_FILE: passwordFile, MAIL_FROM: from } = values;
+  if (url === undefined || passwordFile === undefined || from === undefined) {
+    const missing = mailKeys.filter((key) => values[key] === undefined);
+    if (missing.length === mailKeys.length) return null;
+    throw new ConfigurationError(missing, 'Needed for sending mail');
+  }
+  const password = readSecret(passwordFile, 'MAIL_PASSWORD_FILE');
+  if (password === '') throw new ConfigurationError(['MAIL_PASSWORD_FILE']);
+  return { server: { ...mailServerOf(url), password }, from };
+}
+
+function mailServerOf(url: URL): Omit<MailServer, 'password'> {
+  if (url.password !== '') {
+    throw new ConfigurationError(['MAIL_URL'], 'The password belongs in MAIL_PASSWORD_FILE');
+  }
+  const isSecureAtOnce = url.protocol === 'smtps:';
+  const port = isSecureAtOnce ? 465 : 587;
+  if (url.port !== '' && Number(url.port) !== port) {
+    throw new ConfigurationError(['MAIL_URL'], 'Only smtps on 465 and smtp on 587 are allowed');
+  }
+  const user = decoded(url.username);
+  const host = url.hostname.replace(/^\[(.*)\]$/, '$1');
+  if (user === '' || !isMailHost(host) || hasMoreThanHost(url)) {
+    throw new ConfigurationError(['MAIL_URL']);
+  }
+  return { host, port, isSecureAtOnce, user };
+}
+
+function isMailHost(host: string): boolean {
+  return isIP(host) !== 0 || hostSchema.safeParse(host).success;
+}
+
+function hasMoreThanHost({ pathname, search, hash }: URL): boolean {
+  return !['', '/'].includes(pathname) || search !== '' || hash !== '';
+}
+
+/** Empty if it cannot be read. */
+function decoded(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return '';
+  }
 }
 
 /** The usual claim about verification speaks of the usual address only, never of another one. */

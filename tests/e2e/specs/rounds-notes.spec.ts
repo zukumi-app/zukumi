@@ -323,7 +323,7 @@ if (needsServer) {
     await second.getByRole('button', { name: 'Add for everyone' }).click();
 
     const kept = second.getByRole('article').filter({ hasText: secret });
-    await expect(kept).toContainText('This note can no longer be added');
+    await expect(kept).toContainText('The reveal was more than 24 hours ago');
     await expect(objectOn(second, new RegExp(secret))).toHaveCount(0);
     await expectAccessible(second);
     await kept.getByRole('button', { name: 'Insert as a new note' }).click();

@@ -6,6 +6,11 @@ export interface Size {
   readonly height: number;
 }
 
+export interface Circle {
+  readonly center: Point;
+  readonly radius: number;
+}
+
 /** Fine enough for every zoom, and short in the document. */
 export function rounded(value: number): number {
   return Math.round(value * 1000) / 1000;
@@ -125,16 +130,6 @@ export function boundsOf(path: readonly PathCommand[]): Rect | null {
       })),
     ),
   );
-}
-
-/** The rectangle between two opposite corners, in any order. */
-export function rectBetween(a: Point, b: Point): Rect {
-  return {
-    x: Math.min(a.x, b.x),
-    y: Math.min(a.y, b.y),
-    width: Math.abs(a.x - b.x),
-    height: Math.abs(a.y - b.y),
-  };
 }
 
 export function clamp(value: number, least: number, most: number): number {

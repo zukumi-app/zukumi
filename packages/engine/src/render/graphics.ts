@@ -162,6 +162,7 @@ export class Graphics {
     watchCanvas(canvas, {
       onLost: () => {
         if (canvas !== this.#canvas) return;
+        clearTimeout(this.#timer);
         this.#forget();
         this.status = 'restoring';
         this.#timer = setTimeout(() => {
@@ -180,7 +181,21 @@ export class Graphics {
   #startOn(canvas: BoardCanvas): void {
     clearTimeout(this.#timer);
     this.#forget();
-    this.#use(this.hasText ? createSurface(canvas, this.#pages) : null);
+    const onUnexplained = (): void => {
+      this.#giveUpUnlessLost();
+    };
+    this.#use(this.hasText ? createSurface(canvas, this.#pages, onUnexplained) : null);
+  }
+
+  /** News of a loss ends the wait. Without it the canvas would stay empty, and nobody would know. */
+  #giveUpUnlessLost(): void {
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => {
+      reportError(new Error('The graphics card refused the shaders without a reason.'));
+      this.#surface?.destroy();
+      this.#forget();
+      this.#use(null);
+    }, LONGEST_WAIT_FOR_CONTEXT);
   }
 
   #use(surface: Surface | null): void {

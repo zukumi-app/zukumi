@@ -8,11 +8,11 @@ import { describeError } from '../log.ts';
 import { currentRound } from '../rounds/round-store.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { Pauses } from './pauses.ts';
-import { claimAutomaticVersion, insertClaimedVersion } from './version-store.ts';
+import { claimAutomaticVersion, insertClaimedVersion, restUntilVersion } from './version-store.ts';
 import { Inject } from '../inject.ts';
 
-/** How soon to look again when a round is on or another instance has been faster. */
-const retryMs = 60_000;
+/** How soon to look again when a round is on. */
+const duringRoundMs = 60_000;
 
 /**
  * Keeps what a board was before somebody goes on working on it. The first change after a pause saves
@@ -46,12 +46,23 @@ export class AutomaticVersions implements EntryObserver, OnModuleInit {
   async saved({ board, before }: SavedEntries, transaction: Database): Promise<AfterSaving | null> {
     const now = this.clock.now();
     if (this.pauses.has(board, now)) return null;
-    const isQuiet = (await currentRound(transaction, board, now)) === null;
-    const claim = isQuiet ? await claimAutomaticVersion(transaction, board, now) : null;
+    if ((await currentRound(transaction, board, now)) !== null) {
+      return () => {
+        this.pauses.start(board, now, duringRoundMs);
+      };
+    }
+    const claim = await claimAutomaticVersion(transaction, board, now);
+    if (claim === null) {
+      // Another instance has been faster.
+      const rest = await restUntilVersion(transaction, board, now);
+      return () => {
+        this.pauses.start(board, now, rest);
+      };
+    }
     return () => {
-      this.pauses.start(board, now, claim === null ? retryMs : limits.automaticVersionMs);
+      this.pauses.start(board, now, limits.automaticVersionMs);
       // A new board has nothing to keep yet.
-      if (claim === null || before.objects.size === 0) return;
+      if (before.objects.size === 0) return;
       void this.keep(board, before, { now, ...claim });
     };
   }

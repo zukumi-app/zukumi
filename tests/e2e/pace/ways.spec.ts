@@ -116,6 +116,7 @@ test('Q-05: with a full cache every way through the application should stay quic
   browserName,
   launchOptions,
   signIn,
+  watched,
 }) => {
   const id = crypto.randomUUID().slice(0, 6);
   const since = new Date().toISOString();
@@ -127,7 +128,7 @@ test('Q-05: with a full cache every way through the application should stay quic
   const profile = join(folder, `profile-${browserName}`);
   const open = async (): Promise<BrowserContext> => {
     await untilFree(profile);
-    return playwright[browserName].launchPersistentContext(profile, {
+    const context = await playwright[browserName].launchPersistentContext(profile, {
       ...launchOptions,
       baseURL: address,
       locale: 'en-GB',
@@ -138,6 +139,8 @@ test('Q-05: with a full cache every way through the application should stay quic
         'browser.cache.disk.enable': true,
       },
     });
+    watched.watch(context);
+    return context;
   };
   await fillCache(profile, open);
   await checkCache(profile, browserName);

@@ -1,6 +1,7 @@
 import {
   captionField,
   captionFieldsOf,
+  captionLookOf,
   captionProperty,
   captionsOf,
   emptyTextField,
@@ -15,8 +16,8 @@ import {
   type OwnText,
   type Point,
 } from '@zukumi/model';
-import { BESIDE_GAP, captionMoved, nearestShare } from '../connectors/caption-moves.ts';
-import { captionBox, headingAt } from '../connectors/captions.ts';
+import { BESIDE_GAP, captionMoved, nearestShare, placedFrom } from '../connectors/caption-moves.ts';
+import { captionBox, headingAt, nearLine } from '../connectors/captions.ts';
 import { courseOf } from '../connectors/way.ts';
 import { centerOf, clamp, rounded, type Size } from '../geometry.ts';
 import type { PlacedCaption } from '../kinds/connector.ts';
@@ -94,11 +95,11 @@ export function captionDragged(
   const from = object.kind === 'connector' ? placeOfCaption(object.props, field) : null;
   if (object.kind !== 'connector' || property === null || from === null) return {};
   const course = courseOf(way);
-  const look = { size: box, direction: object.props.textDirection };
+  const look = { size: box, direction: captionLookOf(object.props, field).textDirection };
   const { x, y } = centerOf(captionBox(course, start, look));
   const to = { x: x + by.x, y: y + by.y };
-  const { at, offset } = captionMoved(course, look, { from, to, snap: isExact ? 0 : SNAP / zoom });
-  const place = { at, offset: rounded(offset) };
+  const next = captionMoved(course, look, { from, to, snap: isExact ? 0 : SNAP / zoom });
+  const place = { ...next, offset: rounded(next.offset) };
   return property === 'textPlace' ? { textPlace: place } : { [property]: place };
 }
 
@@ -108,25 +109,26 @@ export function captionDragged(
  */
 export function captionNudged({ object, way }: SceneObject, field: string, by: Point): Operation[] {
   const property = captionProperty(field);
-  const place = object.kind === 'connector' ? placeOfCaption(object.props, field) : null;
-  if (property === null || place === null) return [];
+  if (object.kind !== 'connector' || property === null) return [];
+  const place = placeOfCaption(object.props, field);
+  if (place === null) return [];
   const course = courseOf(way);
   const heading = headingAt(course, place.at * course.length);
   const isLevel = Math.abs(heading.x) >= Math.abs(heading.y);
   const sign = Math.sign(isLevel ? heading.x : heading.y);
   const [along, across] = isLevel ? [by.x * sign, by.y * sign] : [by.y * sign, -by.x * sign];
-  const next = {
-    at: course.length === 0 ? place.at : shareOf(place.at + along / course.length),
-    offset: across === 0 ? place.offset : steppedAcross(place.offset, across),
-  };
-  if (next.at === place.at && next.offset === place.offset) return [];
+  const at = course.length === 0 ? place.at : shareOf(place.at + along / course.length);
+  const offset = across === 0 ? place.offset : steppedAcross(place.offset, across);
+  if (at === place.at && offset === place.offset) return [];
+  const { textDirection } = captionLookOf(object.props, field);
+  const next = placedFrom(place, { at, offset }, textDirection);
   return [{ op: 'set', object: object.id, props: { [property]: next } }];
 }
 
 /** The first step leads off the line, and the last one back onto it. */
 function steppedAcross(offset: number, by: number): number {
   if (offset === 0) return Math.sign(by) * BESIDE_GAP;
-  const next = rounded(offset + by);
+  const next = nearLine(rounded(nearLine(offset) + by));
   return Math.sign(next) !== Math.sign(offset) || Math.abs(next) < BESIDE_GAP ? 0 : next;
 }
 
@@ -176,16 +178,17 @@ export function captionsSplit(connector: Connector, cut: Cut, behind: Id): Split
   const before: Record<string, CaptionPlace | null> = {};
   const moved: Record<string, CaptionPlace> = {};
   const texts: OwnText[] = [];
-  for (const { field, at, offset } of captionsOf(connector)) {
+  for (const { field, ...place } of captionsOf(connector)) {
     const property = captionProperty(field);
     const content = connector.texts[field]?.content;
     if (property === null || content === undefined) continue;
+    const { at } = place;
     if (at <= cut.at) {
-      before[property] = { at: at < cut.from ? shareOf(at / cut.from) : 0.5, offset };
+      before[property] = { ...place, at: at < cut.from ? shareOf(at / cut.from) : 0.5 };
       continue;
     }
     const share = at > cut.to ? shareOf((at - cut.to) / (1 - cut.to)) : 0.5;
-    moved[property] = { at: share, offset };
+    moved[property] = { ...place, at: share };
     Object.assign(before, withoutCaption(connector.props, field));
     texts.push({ object: behind, field, content }, ...captionRemoval(connector, field).texts);
   }

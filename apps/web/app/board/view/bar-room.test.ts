@@ -29,7 +29,13 @@ const table = boardObject('table');
 function room(objects: readonly BoardObject[], changes: Partial<Surroundings> = {}) {
   const selection = objects.map(({ id }) => id);
   return useBoardBarRoom({
-    desk: { engine: { bounds: () => box, badgeReach: () => 0, middleOf: () => box } },
+    desk: {
+      engine: {
+        bounds: () => box,
+        badgeReach: () => 0,
+        lineAreas: () => ({ middle: box, outline: box }),
+      },
+    },
     state: { engineState: { value: { selection, view } } },
     elements: { canvasSize: { value: canvasSize } },
     objects: { selected: { value: objects } },
@@ -99,7 +105,7 @@ it('with plates at the selection should leave room for the largest, as large as 
       engine: {
         bounds: () => box,
         badgeReach: (id) => reaches.get(id) ?? 0,
-        middleOf: () => null,
+        lineAreas: () => null,
       },
     },
     pads: { badges: { value: [...reaches.keys()].map((object) => ({ object })) } },
@@ -114,9 +120,19 @@ const line = boardObject('connector', {
   end: { ...loose, x: 200, y: 100 },
 });
 
-function lineRoom(objects: readonly BoardObject[], bounds: Rect): LineRoomValue {
+function lineRoom(
+  objects: readonly BoardObject[],
+  bounds: Rect,
+  outline: Rect = bounds,
+): LineRoomValue {
   return room(objects, {
-    desk: { engine: { bounds: () => bounds, badgeReach: () => 0, middleOf: () => box } },
+    desk: {
+      engine: {
+        bounds: () => bounds,
+        badgeReach: () => 0,
+        lineAreas: () => ({ middle: box, outline }),
+      },
+    },
   }).selectedLine.value;
 }
 
@@ -125,9 +141,20 @@ type LineRoomValue = BoardBarRoomPart['selectedLine']['value'];
 it('with one line should name its middle and both ends on the canvas', () => {
   expect(lineRoom([line], box)).toEqual({
     middle: boxOnCanvas,
+    outline: boxOnCanvas,
     ends: [boxOnCanvas, { x: 500, y: 350, width: 0, height: 0 }],
     isUpright: false,
   });
+});
+
+it('OBJ-04 AK5: with a text higher than its level line should keep the bar clear of the text', () => {
+  const flat = { ...box, y: 45, height: 0 };
+  const text = { ...box, y: -55, height: 200 };
+
+  const found = lineRoom([line], flat, text);
+
+  expect(found?.outline).toEqual({ x: 405, y: 272.5, width: 50, height: 100 });
+  expect(found?.isUpright).toBe(false);
 });
 
 it('with a line from top to bottom should say so', () => {

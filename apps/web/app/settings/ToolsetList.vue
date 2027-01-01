@@ -14,9 +14,7 @@ const emit = defineEmits<{ change: [patch: PreferencesPatch] }>();
 const text = useText();
 const name = shallowRef('');
 
-const current = computed<string[]>(() =>
-  toolsFor(preferences.level, preferences.tools).map((tool) => tool.name),
-);
+const current = computed<string[]>(() => toolsFor(preferences.tools).map((tool) => tool.name));
 /** Without a set of the given name. */
 const without = (unwanted: string) =>
   preferences.toolsets

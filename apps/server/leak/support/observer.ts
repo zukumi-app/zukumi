@@ -14,6 +14,8 @@ interface Request {
 const ignoredHeaders = new Set(['date', 'x-request-id', 'set-cookie', 'keep-alive', 'connection']);
 
 const patienceMs = 10_000;
+/** For a whole answer. Whoever waits longer has to learn which request it was. */
+const answerMs = 15_000;
 /** Only what an observer has to know to wait for the right message. */
 const messageSchema = z.object({ type: z.string() });
 const workshopSchema = z.object({
@@ -36,6 +38,8 @@ export class Observer {
   private readonly talks = new Map<WebSocket, number>();
   /** The round each connection has last heard a report about. */
   private readonly rounds = new Map<WebSocket, Id>();
+  /** Connections that have got the list of own hidden notes. */
+  private readonly listed = new Set<WebSocket>();
 
   readonly name: string;
   readonly client: Client;
@@ -48,10 +52,26 @@ export class Observer {
   }
 
   /** The channel is the route as the server knows it, the path is the one that is asked for. */
-  async ask(channel: string, path: string, { body, headers }: Request = {}): Promise<unknown> {
+  async ask(channel: string, path: string, request: Request = {}): Promise<unknown> {
+    const signal = AbortSignal.timeout(answerMs);
+    try {
+      return await this.hearAnswer(channel, path, request, signal);
+    } catch (error) {
+      if (!signal.aborted) throw error;
+      throw new Error(`${this.name} got no whole answer in time from ${channel}`, { cause: error });
+    }
+  }
+
+  private async hearAnswer(
+    channel: string,
+    path: string,
+    { body, headers }: Request,
+    signal: AbortSignal,
+  ): Promise<unknown> {
     const [method = 'GET'] = channel.split(' ');
     const response = await fetch(new URL(path, this.client.url), {
       method,
+      signal,
       headers: {
         origin: new URL(this.client.url).origin,
         cookie: this.client.cookie,
@@ -122,6 +142,7 @@ export class Observer {
       const versions = threadsSchema.parse(message).threads.map(({ version }) => version);
       this.talks.set(socket, Math.max(this.talks.get(socket) ?? 0, ...versions));
     }
+    if (type === 'own_hidden_notes') this.listed.add(socket);
     if (type === 'round_progress') {
       const { round = null } = progressSchema.parse(message);
       if (round !== null) this.rounds.set(socket, round);
@@ -174,6 +195,11 @@ export class Observer {
   /** Whether every connection that stays has heard a report about this round. */
   knowsRound(round: Id): boolean {
     return this.sockets.slice(0, this.lasting).every((socket) => this.rounds.get(socket) === round);
+  }
+
+  /** Whether every connection opened since then has got the list of own hidden notes. */
+  knowsOwnNotes(): boolean {
+    return this.sockets.slice(this.lasting).every((socket) => this.listed.has(socket));
   }
 
   /** The server accepts a limited number of connections. */

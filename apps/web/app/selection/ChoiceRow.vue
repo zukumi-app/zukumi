@@ -9,6 +9,8 @@ withDefaults(
     chosen?: Value | undefined;
     /** For bars of a single line. Only screen readers get the name then. */
     isUntitled?: boolean;
+    /** Says beside the title what is chosen, for pictures that need a name. */
+    isNamed?: boolean;
   }>(),
   { chosen: undefined },
 );
@@ -18,7 +20,12 @@ defineSlots<{ default?: (props: { value: Value }) => unknown }>();
 
 <template>
   <div class="flex flex-col gap-1" :class="{ 'shrink-0': isUntitled }">
-    <p v-if="!isUntitled" class="text-tiny text-ink-soft" aria-hidden="true">{{ label }}</p>
+    <p v-if="!isUntitled" class="text-tiny text-ink-soft" aria-hidden="true">
+      {{ label }}
+      <span v-if="isNamed" class="ps-1 text-ink">{{
+        items.find(({ value }) => value === chosen)?.label
+      }}</span>
+    </p>
     <div role="group" :aria-label="label" class="flex flex-wrap gap-1">
       <BarButton
         v-for="item in items"

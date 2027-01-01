@@ -93,3 +93,26 @@ it('SVE-01 AK3: with a text changed by somebody else meanwhile should leave this
   expect(operations.map(({ object }) => object)).toEqual(['second']);
   expect(replaced).toBe(1);
 });
+
+it('SVE-01 AK3: with a text changed before its turn should not cut into the new one', async () => {
+  put('first', 'Kasse auf');
+  put('note', 'Kasse zu');
+  put('card', '', 'Kasse weg');
+  let now = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const slowly: ReplaceRanges = (field: TextField, places, replacement) => {
+    now += 20;
+    return replaceRanges(field, places, replacement);
+  };
+
+  const replacing = replaceHits([hit('first'), hit('note'), hit('card', 'title')], 'Theke', {
+    view,
+    replaceRanges: slowly,
+  });
+  put('note', 'Plan: Kasse zu');
+  put('card', '', 'Plan: Kasse weg');
+  const { operations, replaced } = await replacing;
+
+  expect(operations.map(({ object }) => object)).toEqual(['first']);
+  expect(replaced).toBe(1);
+});

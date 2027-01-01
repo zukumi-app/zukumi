@@ -1,9 +1,12 @@
-import { notificationPageSchema } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { z } from 'zod';
 import { accountOf } from '../test/support/server.ts';
-import { Scene } from './support/scene.ts';
+import { boardName, Scene } from './support/scene.ts';
 import { tracesOf } from './support/traces.ts';
+
+/** Keeps every field, because dropping one could drop the leak. */
+const pageSchema = z.looseObject({ items: z.array(z.looseObject({ kind: z.string() })) });
 
 /** Sees that something is wrong and says so. */
 const reporter = 'emil';
@@ -42,11 +45,22 @@ it('ZUS-11 AK4: with a report should notify the owner without naming anybody or 
 
   const { status, body } = await scene.owner.request('GET', '/api/me/notifications');
 
-  const { items } = notificationPageSchema.parse(body);
-  const [notice] = items.filter(({ kind }) => kind === 'reported');
-  const heard = [{ at: 0, channel: 'notification', text: JSON.stringify(notice) }];
+  const page = pageSchema.parse(body);
+  const notices = page.items.filter(({ kind }) => kind === 'reported');
+  const text = JSON.stringify({ ...page, items: notices });
+  const heard = [{ at: 0, channel: 'notification', text }];
   expect(status).toBe(200);
-  expect(notice).toMatchObject({ target: {}, by: null });
+  expect(notices).toEqual([
+    {
+      id: expect.any(String) as unknown,
+      kind: 'reported',
+      at: expect.any(String) as unknown,
+      isRead: false,
+      board: { id: scene.board, name: boardName },
+      target: {},
+      by: null,
+    },
+  ]);
   expect(
     [accountOf(reporter), scene.openNote, 'Bring your own chair'].flatMap((each) =>
       tracesOf(each, heard),

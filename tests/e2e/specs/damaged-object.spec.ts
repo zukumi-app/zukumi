@@ -30,7 +30,7 @@ if (needsServer) {
     await showBoard(page, board);
 
     await expect(objectOn(page, /^Note/)).toHaveCount(1);
-    await expect(statusLine(page, '1 object cannot be shown. It is still stored.')).toBeVisible();
+    await expect(statusLine(page, '1 object cannot be shown, but is still stored.')).toBeVisible();
     await expect(objectOn(before, /^Note/)).toHaveCount(2);
   });
 }

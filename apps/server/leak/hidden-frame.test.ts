@@ -1,55 +1,37 @@
 import { randomUUID } from 'node:crypto';
 import {
+  boardDocumentSchema,
   kinds,
-  orderBetween,
+  transactionResultSchema,
   transactionSchema,
-  without,
   type Id,
   type Operation,
-  type Stand,
-  type SentOperation,
+  type TransactionResult,
 } from '@zukumi/model';
+import { workshopStateSchema } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { newNote, newText, transaction } from '../test/support/changes.ts';
-import { LiveConnection } from '../test/support/live.ts';
-import { accountOf } from '../test/support/server.ts';
-import { endEverything, readEverything } from './support/everything.ts';
+import {
+  ask,
+  heardAfterHiding,
+  heardEverywhere,
+  hide,
+  instances,
+  leave,
+  open,
+  others,
+  owner,
+  patience,
+  prepareFrame,
+  save,
+  scene,
+  secret,
+  settledMs,
+} from './support/hidden-frames.ts';
 import type { Observer } from './support/observer.ts';
-import { Scene } from './support/scene.ts';
 import { shapesOf } from './support/shapes.ts';
 import { tracesOf, type Heard } from './support/traces.ts';
-
-const secret = 'Quorvex blimsaat trundelpfiff';
-/** Owns the board and hides the frame, so nothing is secret for this person. */
-const entitled = 'mira';
-const patience = { timeout: 10_000, interval: 20 };
-const settledMs = 300;
-const instances = 2;
-let scene: Scene;
-let owner: LiveConnection;
-
-/** Without names, everybody reads along. */
-async function open(only?: Parameters<typeof Scene.create>[0]): Promise<void> {
-  scene = await Scene.create(only);
-  owner = await LiveConnection.join(scene.owner, scene.board);
-  // Otherwise the news of the owner could arrive in the middle of what a test compares.
-  await heardEverywhere(
-    ({ channel, text }) => channel === 'presence' && text.includes(accountOf(entitled)),
-  );
-}
-
-/** Waits until everybody has got a message of this kind from each of the two instances. */
-async function heardEverywhere(isWanted: (heard: Heard) => boolean): Promise<void> {
-  await vi.waitUntil(
-    () => others().every(({ heard }) => heard.filter(isWanted).length >= instances),
-    patience,
-  );
-}
-
-async function leave(): Promise<void> {
-  owner.socket.terminate();
-  await scene.close();
-}
 
 beforeEach(async () => {
   await open();
@@ -57,113 +39,17 @@ beforeEach(async () => {
 
 afterEach(leave);
 
-interface PreparedFrame {
-  readonly frame: Id;
-  readonly notes: readonly Id[];
-  /** Right before the frame was hidden. */
-  readonly stand: Stand;
-}
-
-function newFrame(object: Id, order: string): Operation {
-  const defaults = without(kinds.frame.defaults(), 'isVeiled');
-  const place = { x: 0, y: 2_000, width: 2_000, height: 1_000, order };
-  return { op: 'create', object, kind: 'frame', props: { ...defaults, ...place } };
-}
-
-async function save(...operations: SentOperation[]): Promise<void> {
-  const change = { id: randomUUID(), operations };
-  owner.send({ type: 'transactions', transactions: [change] });
-  const { results } = await owner.next('results', (message) =>
-    message.results.some((result) => result.transaction === change.id),
-  );
-  if (results[0]?.status !== 'accepted') throw new Error('The change was not saved');
-}
-
-async function ask(path: string): Promise<number> {
-  const { status } = await scene.owner.request('POST', `/api/boards/${scene.board}/${path}`);
-  return status;
-}
-
-/**
- * Keys of their own, as browsers send them. Otherwise the server would have to move others. What is
- * created later on top still shows by its key how many came before it, which is a known limit.
- */
-function layersBetween(lowest: string, above: string, count: number): string[] {
-  const layers: string[] = [];
-  for (let below = lowest; layers.length < count;) {
-    below = orderBetween(below, above);
-    layers.push(below);
-  }
-  return layers;
-}
-
-/** A frame with notes and a connector from outside. */
-async function prepareFrame(numberOfNotes: number): Promise<PreparedFrame> {
-  const frame = randomUUID();
-  const notes = Array.from({ length: numberOfNotes }, () => randomUUID());
-  const [frameOrder, connectorOrder] = [scene.nextOrder(), scene.nextOrder()];
-  const layers = layersBetween(frameOrder, connectorOrder, numberOfNotes);
-  await save(
-    newFrame(frame, frameOrder),
-    ...notes.flatMap((note, index) => [
-      newNote(note, { x: 100 + index, y: 2_100, parent: frame, order: layers[index] ?? '' }),
-      newText(note, secret),
-    ]),
-    {
-      op: 'create',
-      object: randomUUID(),
-      kind: 'connector',
-      props: {
-        ...kinds.connector.defaults(),
-        x: 0,
-        y: 0,
-        order: connectorOrder,
-        start: { object: scene.openNote, anchor: null, x: 0, y: 0 },
-        end: { object: notes[0] ?? null, anchor: null, x: 0, y: 0 },
-      },
-    },
-  );
-  return { frame, notes, stand: await scene.stand() };
-}
-
-function others(): Observer[] {
-  return scene.observers.filter(({ name }) => name !== entitled);
-}
-
-/**
- * Hides the frame and waits until everybody has seen the contents disappear. Whoever had the board
- * open has read them before, so only what the returned function gives counts.
- */
-async function hide({ frame, notes: [note = ''] }: PreparedFrame): Promise<() => Heard[]> {
-  if ((await ask(`frames/${frame}/hide`)) !== 204) throw new Error('The frame was not hidden');
-  const hasGone = ({ channel, text }: Heard): boolean =>
-    channel === 'entries' && text.includes(`{"op":"delete","object":"${note}"}`);
-  await heardEverywhere(hasGone);
-  const known = new Map(others().map(({ name, heard }) => [name, heard.length]));
-  const between = (): Heard[] => scene.heard.filter(({ channel }) => /^(bus|log)/.test(channel));
-  const knownBetween = between().length;
-  return () => [
-    ...others().flatMap(({ name, heard }) =>
-      heard
-        .slice(known.get(name))
-        .map((each) => ({ ...each, channel: `${name}: ${each.channel}` })),
-    ),
-    ...between().slice(knownBetween),
-  ];
-}
-
-/** Everybody asks for everything, also as a new browser and as one that has just been away. */
-async function heardAfterHiding(prepared: PreparedFrame): Promise<Heard[]> {
-  const heard = await hide(prepared);
-  for (const stand of [prepared.stand, { ...prepared.stand, seq: 0 }]) {
-    await Promise.all(others().map((observer) => observer.connect(stand)));
-    for (const observer of others()) observer.closeOthers();
-  }
-  await readEverything(scene, others());
-  await endEverything(scene, others());
-  // Comes over the connections, so it may arrive after the answer to signing out.
-  await heardEverywhere(({ channel }) => channel === 'bye');
-  return heard();
+/** Only a vote has a question as well. */
+async function prepareStep(frame: Id, brief: string, question: string): Promise<void> {
+  const path = `/api/boards/${scene.board}/workshop`;
+  const { version } = await scene.owner.get(path, workshopStateSchema);
+  const settings = { question, perPerson: 3, perObject: 1, guestsMayVote: false };
+  const step = { id: randomUUID(), brief, frame, durationMs: null, tools: null };
+  const { status } = await scene.owner.request('PUT', `${path}/agenda`, {
+    body: { steps: [{ ...step, activity: { type: 'vote', settings } }] },
+    headers: { 'if-match': `"${String(version)}"` },
+  });
+  if (status !== 200) throw new Error('The agenda was not saved');
 }
 
 it('WRK-13 AK2: with a frame hidden should give nobody its contents on any way', async () => {
@@ -173,6 +59,21 @@ it('WRK-13 AK2: with a frame hidden should give nobody its contents on any way',
 
   expect(heard.length).toBeGreaterThan(0);
   expect([secret, ...prepared.notes].flatMap((each) => tracesOf(each, heard))).toEqual([]);
+});
+
+it('WRK-13 AK2: with a step of the agenda in a hidden frame should tell nobody who may not moderate what it is about', async () => {
+  await leave();
+  // Whoever may moderate goes on to the step and so tells everybody about it.
+  await open(['lotte', 'emil', 'guest']);
+  const prepared = await prepareFrame(1);
+  const [brief, question] = ['Zwirbelkranz im Moos', 'Knusperflock oder Dingsel?'];
+  await prepareStep(prepared.frame, brief, question);
+  await heardEverywhere(({ channel, text }) => channel === 'workshop' && text.includes(brief));
+
+  const heard = await heardAfterHiding(prepared);
+
+  expect(heard.some(({ channel }) => channel.endsWith('workshop'))).toBe(true);
+  expect([brief, question].flatMap((each) => tracesOf(each, heard))).toEqual([]);
 });
 
 it('WRK-13 AK2: with a frame hidden should answer the same to few and to many objects', async () => {
@@ -264,6 +165,33 @@ it('WRK-13 AK2: with a note deleted before should not tell about it either', asy
   expect(tracesOf('Zwirbelkranz im Moos', heard)).toEqual([]);
 });
 
+/** Changes the board on a connection of its own and gives the answer to exactly this change. */
+async function answerTo(observer: Observer, operation: Operation): Promise<TransactionResult> {
+  const change = transaction(operation);
+  const socket = await observer.connect(await scene.stand());
+  socket.send(JSON.stringify({ type: 'transactions', transactions: [change] }));
+  const findAnswer = (): Heard | undefined =>
+    observer.heard.find(({ channel, text }) => channel === 'results' && text.includes(change.id));
+  const { text } = await vi.waitUntil(findAnswer, patience);
+  const { results } = z
+    .object({ results: z.array(transactionResultSchema).length(1) })
+    .parse(JSON.parse(text));
+  const [result] = results;
+  if (result === undefined) throw new Error('The answer has no result');
+  return result;
+}
+
+/** Whoever has got a later change has got everything from before it as well. Gives its object. */
+async function hearLaterChange(connections: number): Promise<Id> {
+  const later = randomUUID();
+  await save(newNote(later, { x: 9_000, y: 0, order: scene.nextOrder() }));
+  await heardEverywhere(
+    ({ channel, text }) => channel === 'entries' && text.includes(later),
+    connections,
+  );
+  return later;
+}
+
 it('WRK-13 AK2: with a removed row of a hidden table brought back should tell nobody its text', async () => {
   const prepared = await prepareFrame(1);
   const [table, row, column] = [randomUUID(), randomUUID(), randomUUID()];
@@ -286,17 +214,32 @@ it('WRK-13 AK2: with a removed row of a hidden table brought back should tell no
   await save({ op: 'set', object: table, props: { [`rows/${row}`]: null } });
   const heard = await hide({ ...prepared, stand: await scene.stand() });
 
-  const bringBack = transaction({ op: 'set', object: table, props: { [`rows/${row}`]: height } });
-  await Promise.all(
-    others().map(async (observer) => {
-      const socket = await observer.connect(await scene.stand());
-      socket.send(JSON.stringify({ type: 'transactions', transactions: [bringBack] }));
-    }),
+  const bringBack: Operation = { op: 'set', object: table, props: { [`rows/${row}`]: height } };
+  const answers = await Promise.all(
+    others().map(async (each) => [each.name, await answerTo(each, bringBack)] as const),
   );
-  await new Promise((resolve) => {
-    setTimeout(resolve, settledMs);
-  });
+  const later = await hearLaterChange(instances + 1);
+  const documents = await Promise.all(
+    others().map((each) =>
+      each.ask('GET /api/boards/:board/document', `/api/boards/${scene.board}/document`),
+    ),
+  );
 
+  const nothingThere = {
+    status: 'accepted',
+    overruled: [{ object: table, props: [`rows/${row}`], cause: 'deleted' }],
+  };
+  expect(Object.fromEntries(answers)).toMatchObject({
+    jonas: nothingThere,
+    lotte: nothingThere,
+    guest: nothingThere,
+    emil: { status: 'rejected', reason: 'forbidden' },
+  });
+  for (const document of documents) {
+    const ids = boardDocumentSchema.parse(document).objects.map(({ id }) => id);
+    expect(ids).toContain(later);
+    expect(ids).not.toContain(table);
+  }
   expect(tracesOf('Zwirbelkranz im Moos', heard())).toEqual([]);
 });
 

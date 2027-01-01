@@ -11,6 +11,7 @@ import { expect, it } from 'vitest';
 import { boardObject, savedWith } from '../../board/test-support';
 import {
   insertLane,
+  type LanesBoard,
   lanesTemplate,
   moveLane,
   removeLane,
@@ -38,7 +39,11 @@ function viewOf(...objects: BoardObject[]): DocumentView {
   const byId = new Map(objects.map((object) => [object.id, object]));
   return { size: byId.size, get: (key) => byId.get(key), ids: () => byId.keys() };
 }
-const view = viewOf(holder, above, below);
+
+function boardWith(...objects: BoardObject[]): LanesBoard {
+  return { view: viewOf(...objects), heightOf: () => undefined };
+}
+const board = boardWith(holder, above, below);
 
 /** The board after the operations. */
 function after(operations: readonly Operation[]) {
@@ -57,20 +62,20 @@ function after(operations: readonly Operation[]) {
 }
 
 it('OBJ-13 AK1: with a new lane should place it behind the chosen one', () => {
-  const { order } = after(insertLane(lanes, first, id(4), view));
+  const { order } = after(insertLane(lanes, first, id(4), board));
 
   expect(order).toEqual([first, id(4), second, third]);
 });
 
 it('OBJ-13 AK2: with a new lane before others should move what lies in them', () => {
-  const { propsOf } = after(insertLane(lanes, first, id(4), view));
+  const { propsOf } = after(insertLane(lanes, first, id(4), board));
 
   expect(propsOf(above)?.y).toBe(20);
   expect(propsOf(below)?.y).toBe(420);
 });
 
 it('OBJ-13 AK2: with two lanes exchanged should exchange what lies in them', () => {
-  const { order, propsOf } = after(moveLane(lanes, first, 1, view));
+  const { order, propsOf } = after(moveLane(lanes, first, 1, board));
 
   expect(order).toEqual([second, first, third]);
   expect(propsOf(above)?.y).toBe(220);
@@ -78,18 +83,18 @@ it('OBJ-13 AK2: with two lanes exchanged should exchange what lies in them', () 
 });
 
 it('OBJ-13 AK1: with the first lane moved up should change nothing', () => {
-  expect(moveLane(lanes, first, -1, view)).toEqual([]);
+  expect(moveLane(lanes, first, -1, board)).toEqual([]);
 });
 
 it('OBJ-13 AK1: with a wider lane should move only the ones behind it', () => {
-  const { propsOf } = after(resizeLane(lanes, first, 260, view));
+  const { propsOf } = after(resizeLane(lanes, first, 260, board));
 
   expect(propsOf(above)?.y).toBe(20);
   expect(propsOf(below)?.y).toBe(280);
 });
 
 it('OBJ-13 AK1: with a size too small to see should keep the least one', () => {
-  const [change] = resizeLane(lanes, third, 1, view);
+  const [change] = resizeLane(lanes, third, 1, board);
 
   expect(change).toMatchObject({ props: { [`lanes/${third}`]: { size: leastLaneSize } } });
 });
@@ -97,7 +102,7 @@ it('OBJ-13 AK1: with a size too small to see should keep the least one', () => {
 it('OBJ-13 AK1: with rows turned into columns should keep every object in its lane, as far along as before', () => {
   const inSecond = boardObject('note', { x: 300, y: 200, parent: lanes.id }, { id: id(25) });
 
-  const operations = turnLanes(lanes, viewOf(holder, inSecond));
+  const operations = turnLanes(lanes, boardWith(holder, inSecond));
 
   expect(operations).toEqual([
     { op: 'set', object: lanes.id, props: { direction: 'columns', length: 980 } },
@@ -111,7 +116,7 @@ it('OBJ-13 AK1: with columns turned into rows should have everything where rows 
   const turned = { ...lanes, props: upright };
   const inSecond = boardObject('note', { x: 200, y: 180, parent: lanes.id }, { id: id(25) });
 
-  const operations = turnLanes(turned, viewOf(turned, inSecond));
+  const operations = turnLanes(turned, boardWith(turned, inSecond));
 
   expect(operations).toEqual([
     { op: 'set', object: lanes.id, props: { direction: 'rows', length: 960 } },
@@ -120,7 +125,7 @@ it('OBJ-13 AK1: with columns turned into rows should have everything where rows 
 });
 
 it('OBJ-13 AK3: with a lane removed should leave its objects where they are', () => {
-  const { order, propsOf } = after(removeLane(lanes, first, view));
+  const { order, propsOf } = after(removeLane(lanes, first, board));
 
   expect(order).toEqual([second, third]);
   expect(propsOf(above)?.y).toBe(20);
@@ -129,7 +134,7 @@ it('OBJ-13 AK3: with a lane removed should leave its objects where they are', ()
 it('OBJ-13 AK3: with an object outside after removing a lane should set it free', () => {
   const last = noteIn(2, 23);
 
-  const operations = removeLane(lanes, third, viewOf(holder, last));
+  const operations = removeLane(lanes, third, boardWith(holder, last));
 
   expect(operations).toContainEqual({ op: 'set', object: last.id, props: { parent: null } });
 });
@@ -137,25 +142,25 @@ it('OBJ-13 AK3: with an object outside after removing a lane should set it free'
 it('OBJ-13 AK3: with a single lane should keep it', () => {
   const single = boardObject('lanes', lanesTemplate([first]).props, { id: id(10) });
 
-  const operations = removeLane(single, first, viewOf(single));
+  const operations = removeLane(single, first, boardWith(single));
 
   expect(operations).toEqual([]);
 });
 
 it('OBJ-13 AK2: with another lane chosen should keep the place within the lane', () => {
-  const { propsOf } = after(toLane(above.id, lanes, third, view));
+  const { propsOf } = after(toLane(above.id, lanes, third, board));
 
   expect(propsOf(above)).toMatchObject({ x: 20, y: 420, parent: lanes.id });
 });
 
 it('OBJ-13 AK2: with its own lane chosen should change nothing', () => {
-  expect(toLane(above.id, lanes, first, view)).toEqual([]);
+  expect(toLane(above.id, lanes, first, board)).toEqual([]);
 });
 
 it('OBJ-13 AK1: with shorter lanes should set free what no longer fits', () => {
   const far = boardObject('note', { x: 700, y: 20, parent: lanes.id }, { id: id(24) });
 
-  const operations = resizeLanes(lanes, 400, viewOf(holder, above, far));
+  const operations = resizeLanes(lanes, 400, boardWith(holder, above, far));
 
   expect(operations).toEqual([
     { op: 'set', object: lanes.id, props: { length: 400 } },
@@ -164,7 +169,63 @@ it('OBJ-13 AK1: with shorter lanes should set free what no longer fits', () => {
 });
 
 it('OBJ-13 AK1: with a length too short for the titles should keep the least one', () => {
-  const [change] = resizeLanes(lanes, 10, viewOf(holder));
+  const [change] = resizeLanes(lanes, 10, boardWith(holder));
 
   expect(change).toMatchObject({ props: { length: leastLaneLength } });
+});
+
+/** A single line that breaks into many, so that the canvas shows it far higher than it seems. */
+const long = boardObject(
+  'text',
+  { x: 300, y: 40, width: 200, fontSize: 20, parent: lanes.id },
+  { id: id(26), text: 'Many words' },
+);
+const measured = (height: number): LanesBoard => ({
+  view: viewOf(holder, long),
+  heightOf: (object) => (object === long.id ? height : undefined),
+});
+
+it('OBJ-13 AK2: with a text whose middle is in the next lane should move it along with that one', () => {
+  const operations = resizeLane(lanes, first, 260, measured(400));
+
+  expect(operations).toContainEqual({
+    op: 'set',
+    object: long.id,
+    props: { x: 300, y: 100 },
+  });
+});
+
+it('OBJ-13 AK3: with a text reaching out of the remaining lanes should set it free', () => {
+  const operations = removeLane(lanes, third, measured(500));
+
+  expect(operations).toContainEqual({ op: 'set', object: long.id, props: { parent: null } });
+});
+
+it('OBJ-13 AK2: with a long text moved to its own lane should change nothing', () => {
+  expect(toLane(long.id, lanes, second, measured(400))).toEqual([]);
+});
+
+it('OBJ-13 AK1: with lanes turned should keep a long text as far along as its shown middle', () => {
+  const operations = turnLanes(lanes, measured(400));
+
+  // Its middle is 400 along and 240 across, and columns have 120 less room for titles.
+  expect(operations).toContainEqual({
+    op: 'set',
+    object: long.id,
+    props: { x: 140, y: 80 },
+  });
+});
+
+it('OBJ-13 AK1: with longer columns should hold what fits now, whatever the canvas shows', () => {
+  const upright = { ...lanes.props, direction: 'columns', length: 400 } as const;
+  const short = { ...lanes, props: upright };
+  const outside = boardObject('note', { x: 20, y: 500, parent: null }, { id: id(27) });
+  const view = viewOf(short, outside);
+
+  const operations = resizeLanes(short, 900, {
+    view,
+    heightOf: (object) => (object === short.id ? 400 : undefined),
+  });
+
+  expect(operations).toContainEqual({ op: 'set', object: outside.id, props: { parent: short.id } });
 });

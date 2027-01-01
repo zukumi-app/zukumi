@@ -33,6 +33,7 @@ services:
       ZUKUMI_ENV: production
       PUBLIC_ORIGIN: https://${ZUKUMI_DOMAIN:?Run deploy/zukumi install first}
     secrets: [oidc-client-secret]
+    labels: { zukumi.oidc-client-secret-since: '${since_oidc_client_secret:-}' }
     # Asks the provider for the sign-in, which is outside.
     networks: [internal, published]
 
@@ -71,17 +72,21 @@ services:
     memswap_limit: 512m
     entrypoint: [/bin/sh, -uc]
     # A request stays until it is answered, so an interruption only delays the answer. Whoever is signed
-    # in stays out of backups, together with the secrets of the sign-in service.
+    # in stays out of backups, together with the secrets of the sign-in service. So does waiting mail,
+    # which would go out again after a recovery.
     command:
       - |
         cd /backup-exchange || exit 1
-        rm -f database.part
+        # What a recovery has unpacked is not encrypted. Goes, however that has ended.
+        rm -f database.part settings-key settings-key.part
+        [ -e dump.done ] || rm -f database
         while :; do
           if [ -e dump.request ]; then
             if PGPASSWORD="$$(cat /backup-credentials/password)" pg_dump --host=postgres \
               --username=zukumi_backup --dbname=zukumi --format=custom --file=database.part \
               --exclude-table-data=session --exclude-table-data=provider_grant \
-              --exclude-table-data=sign_in_attempt; then
+              --exclude-table-data=sign_in_attempt --exclude-table-data=outgoing_mail \
+              --exclude-table-data=sent_mail; then
               mv database.part database && rm -f dump.request && touch dump.done
             else
               rm -f database.part dump.request
@@ -118,7 +123,10 @@ services:
       - backup-exchange:/backup-exchange
       - status:/status
       - ${ZUKUMI_BACKUPS:?Run deploy/zukumi install first}:/backups
+      # Only to see whether an update has not ended.
+      - ./deploy/unfinished-update:/backups/.update:ro
     secrets: [backup-public-key]
+    labels: { zukumi.backup-public-key-since: '${since_backup_public_key_pem:-}' }
     command: [apps/server/dist/backup.js]
     stop_grace_period: 30s
     depends_on:
@@ -136,13 +144,18 @@ services:
       STATUS_DIRECTORY: /status
       DATA_DIRECTORY: /status
       BACKUP_DIRECTORY: /backups
+      UPDATE_DIRECTORY: /unfinished-update
       ALARM_URL_FILE: /run/secrets/alarm-url
       HEARTBEAT_URL_FILE: /run/secrets/heartbeat-url
     volumes:
       - status:/status
       # Only to see how much space is left.
       - ${ZUKUMI_BACKUPS}/.space:/backups:ro
+      - ./deploy/unfinished-update:/unfinished-update:ro
     secrets: [alarm-url, heartbeat-url]
+    labels:
+      zukumi.alarm-url-since: '${since_alarm_url:-}'
+      zukumi.heartbeat-url-since: '${since_heartbeat_url:-}'
     command: [apps/server/dist/watch.js]
     # Alarms have to get out.
     networks: [internal, published]

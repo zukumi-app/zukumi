@@ -23,8 +23,7 @@ export function useSettingsHint(): void {
         action: {
           label: text('settingsHint.open'),
           run: () => {
-            // The language can have changed since the hint appeared.
-            openMySpace(text('settingsHint.open'));
+            openMySpace('accessibility');
           },
         },
         stays: true,

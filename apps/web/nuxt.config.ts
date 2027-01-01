@@ -7,6 +7,8 @@ import { licenseNotices } from './build/license-notices';
 import { neededAhead } from './build/needed-ahead';
 import { cutTexts, freshTexts } from './build/text-files';
 import { withoutFetch } from './build/without-fetch';
+import { withoutHydration } from './build/without-hydration';
+import { withoutOldOptions } from './build/without-old-options';
 
 const dataDirectory = fileURLToPath(new URL('./.data', import.meta.url));
 const textDirectory = fileURLToPath(new URL('./i18n/locales', import.meta.url));
@@ -88,8 +90,8 @@ export default defineNuxtConfig({
   ui: { fonts: false },
   icon: { provider: 'none', fallbackToApi: false, mode: 'svg' },
 
-  // Stores the scheme only after a person has chosen one.
-  colorMode: { storageKey: 'zukumi-scheme', persistOnLoad: false },
+  // Light until a person chooses, whatever the device prefers. Only a choice is stored.
+  colorMode: { preference: 'light', storageKey: 'zukumi-scheme', persistOnLoad: false },
 
   vite: {
     // Keeps unused code of zod away from browsers. The server has a build of its own.
@@ -97,6 +99,8 @@ export default defineNuxtConfig({
       leanZod(),
       leanShaders(),
       withoutFetch(),
+      withoutHydration(),
+      withoutOldOptions(),
       ahead.plugin,
       freshTexts(textDirectory, tableDirectory),
       notices,
@@ -105,15 +109,14 @@ export default defineNuxtConfig({
       build: {
         modulePreload: { resolveDependencies: ahead.resolveDependencies },
         rolldownOptions: {
+          // How long a build takes depends on the machine and says nothing about the code.
+          checks: { bundlerTimings: false },
           treeshake: { moduleSideEffects: [{ test: frameworkLink, sideEffects: false }] },
           output: {
             codeSplitting: {
               includeDependenciesRecursively: false,
               groups: [
-                // As Nuxt does it without groups of its own, except for its link. Pages use the one of the
-                // router, only a few controls of the library that load later need the other.
-                { name: 'entry', tags: ['$initial'], test: (id) => !frameworkLink.test(id) },
-                { name: boardChunk(), debugName: 'board' },
+                { name: boardChunk(), debugName: 'board', test: (id) => !controlLibrary.test(id) },
                 // The library for controls falls into dozens of files that wait for each other. Together
                 // they come with the first part that needs one.
                 { name: 'controls', test: controlLibrary },
@@ -144,6 +147,10 @@ export default defineNuxtConfig({
           replacement: `${look}/control-direction.ts`,
         },
         { find: /^\.\.\/locale\/en(?:\.js)?$/, replacement: `${look}/no-control-texts.ts` },
+        {
+          find: /^.*[\\/]@unhead[\\/]vue[\\/]dist[\\/]legacy\.mjs$/,
+          replacement: `${look}/no-head-extras.ts`,
+        },
       ],
     },
   },

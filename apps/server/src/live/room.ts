@@ -57,6 +57,7 @@ export class Room {
   /** When the next right here ends by itself. No version tells about that. */
   private nextExpiry: Date | null = null;
   private version: number | null = null;
+  private settingsVersion: number | null = null;
 
   private readonly board: Id;
   private readonly context: RoomContext;
@@ -107,8 +108,11 @@ export class Room {
     );
   }
 
-  add(connection: Connection): void {
+  /** Takes the numbers read before, because a change after the welcome has to stand out against them. */
+  add(connection: Connection, { version, settingsVersion }: BoardNumbers): void {
     this.connections.add(connection);
+    this.version ??= version;
+    this.settingsVersion ??= settingsVersion;
     // The right may have changed since it was read.
     this.accessVersion = null;
   }
@@ -144,11 +148,18 @@ export class Room {
       right: connection.right,
       serverTime: this.context.clock.now().toISOString(),
       people: this.presence.everyone(),
+      knowsSeen: true,
     });
     const copy = await this.load();
     await this.nameless.learn(copy.known);
     // Browsers tell once where they are, and a room that is still quiet would forget it.
     for (const extension of this.extensions) await extension.ready?.();
+    // Loading can take a while, and the right may have gone meanwhile.
+    const right = await this.context.access.rightFor(this.board, connection.account);
+    if (!can(right, 'view')) {
+      await this.endAccess([connection]);
+      return;
+    }
     // Nothing may wait in here, otherwise entries could get lost.
     const isLive = await copy.read((contents) => {
       const answer = contents.catchUp(stand);
@@ -184,9 +195,12 @@ export class Room {
 
   /** Has to be called regularly with the numbers from the database, because hints can get lost. */
   async compare(numbers: BoardNumbers): Promise<void> {
-    const { seq, accessVersion, version } = numbers;
-    if (this.version !== null && version > this.version) this.broadcastChange();
+    const { seq, accessVersion, version, settingsVersion } = numbers;
+    const isBoardNew = this.version !== null && version > this.version;
+    const areSettingsNew = this.settingsVersion !== null && settingsVersion > this.settingsVersion;
+    if (isBoardNew || areSettingsNew) this.broadcastChange();
     this.version = version;
+    this.settingsVersion = settingsVersion;
     if (accessVersion !== this.accessVersion || this.hasExpired()) {
       await this.checkRights(accessVersion);
     }

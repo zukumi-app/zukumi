@@ -1,6 +1,16 @@
 import { clientMessageSchema, serverMessageSchema } from '@zukumi/model';
 import type { Id, ServerMessage, TransactionRule } from '@zukumi/model';
-import type { HiddenNote, HiddenNoteDraft, HiddenResult, RoundInfo } from '@zukumi/model/service';
+import {
+  continues,
+  hadVersion,
+  withWriter,
+  type HiddenNote,
+  type HiddenNoteDraft,
+  type HiddenResult,
+  type NoteOrigin,
+  type NoteWriter,
+  type RoundInfo,
+} from '@zukumi/model/service';
 import type { OpenSocket, SocketEvents } from '../connection/live-connection';
 import { workshopState } from '../workshop/test-support';
 
@@ -35,7 +45,11 @@ const latency = 20;
 export class RoundServer {
   round: RoundInfo | null = null;
   readonly saved = new Map<Id, HiddenNote>();
+  /** By note. */
+  readonly writers = new Map<Id, readonly NoteWriter[]>();
   readonly received: HiddenNoteDraft[] = [];
+  /** Answers get lost as long as the connection is about to end. */
+  losesAnswers = false;
   greetsNotesFirst = false;
   /** Milliseconds a greeting is on its way. */
   greetingTakes = 0;
@@ -64,7 +78,7 @@ export class RoundServer {
         close: socket.close,
         send: (text) => {
           const message = clientMessageSchema.parse(JSON.parse(text));
-          if (message.type === 'hidden_note') this.#save(message.note, events);
+          if (message.type === 'hidden_note') this.#save(message.note, message.origin, events);
           else socket.send(text);
         },
       };
@@ -99,15 +113,34 @@ export class RoundServer {
     say(events, { type: 'workshop', state: workshopState({ round: this.round }) });
   }
 
-  #save(note: HiddenNoteDraft, events: SocketEvents): void {
-    this.received.push(note);
-    const isOver = this.round?.id !== note.round || this.round.shownAt !== null;
+  #versionOf(id: Id): Parameters<typeof continues>[0] {
+    return { version: this.saved.get(id)?.version ?? 0, writers: this.writers.get(id) ?? [] };
+  }
+
+  #judge(note: HiddenNoteDraft, origin: NoteOrigin | undefined): HiddenResult {
     const { id, version } = note;
-    const isOutdated = (this.saved.get(id)?.version ?? 0) >= version;
-    const kept = isOutdated ? 'outdated' : 'saved';
-    const status = isOver ? 'round_over' : kept;
-    const result: HiddenResult = { id, version, status, place: null, ...this.answer(note) };
-    if (result.status === 'saved') this.saved.set(id, { ...note, frame: null });
+    const answer = { id, version, place: null };
+    if (this.round?.id !== note.round || this.round.shownAt !== null) {
+      return { ...answer, status: 'round_over' };
+    }
+    const before = this.#versionOf(id);
+    // Whatever is new continues nothing, and the number decides for older browsers.
+    const from = origin ?? { writer: id, base: before.version };
+    if (before.version < version && continues(before, from)) return { ...answer, status: 'saved' };
+    const hadIt = hadVersion(before, from, version);
+    return { ...answer, status: 'outdated', ...(hadIt && { wasSaved: true }) };
+  }
+
+  #save(note: HiddenNoteDraft, origin: NoteOrigin | undefined, events: SocketEvents): void {
+    this.received.push(note);
+    const { id, version } = note;
+    const result = { ...this.#judge(note, origin), ...this.answer(note) };
+    if (result.status === 'saved') {
+      this.saved.set(id, { ...note, frame: null });
+      if (origin !== undefined)
+        this.writers.set(id, withWriter(this.writers.get(id) ?? [], origin, version));
+    }
+    if (this.losesAnswers) return;
     setTimeout(() => {
       say(events, { type: 'hidden_results', results: [result] });
       if (result.status !== 'outdated' || this.round === null) return;

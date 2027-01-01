@@ -83,6 +83,8 @@ interface Changing {
   own: Id | null;
   isAssigning: boolean;
   keepsInfo: boolean;
+  /** The round that keeps the name from what is made now. */
+  unnamedBy: Id | undefined;
 }
 
 export const now: Changing = {
@@ -95,6 +97,7 @@ export const now: Changing = {
   own: null,
   isAssigning: true,
   keepsInfo: false,
+  unnamedBy: undefined,
 };
 
 export function preparePage(): void {
@@ -106,6 +109,7 @@ export function preparePage(): void {
   now.own = 'mira';
   now.isAssigning = true;
   now.keepsInfo = false;
+  now.unnamedBy = undefined;
   now.isBoardThere = true;
   vi.resetAllMocks();
   page = Object.assign(new EventTarget(), { body: {}, activeElement: null });
@@ -155,7 +159,12 @@ export function open(all: BoardObject[], selectedCount = all.length): void {
     ids: () => objects.keys(),
   };
   prepare.mockImplementation((work) => work);
-  const desk = { engine, session: { view }, perform, prepare };
+  const desk = {
+    ...{ engine, session: { view }, perform, prepare },
+    get unnamedBy(): Id | undefined {
+      return now.unnamedBy;
+    },
+  };
   selected.value = all.slice(0, selectedCount);
   shown.value = engine.state;
   const canEdit = shallowRef(true);

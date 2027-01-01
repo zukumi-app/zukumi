@@ -23,6 +23,7 @@ export const personalDataSections: readonly PersonalDataSection[] = [
           'id',
           'display_name as name',
           'email',
+          'email_confirmed_at as emailConfirmedAt',
           'issuer',
           'subject',
           'color',

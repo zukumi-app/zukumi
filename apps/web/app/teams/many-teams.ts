@@ -8,6 +8,7 @@ export const manyTeams = 6;
 /** They say nothing about the person, and signing out removes them. */
 const manyKey = 'zukumi-many-teams';
 const anyKey = 'zukumi-any-team';
+const heightKey = 'zukumi-teams-height';
 
 const decided = shallowRef<boolean | null>(null);
 /**
@@ -32,6 +33,15 @@ export function recallManyTeams(storage: Pick<Storage, 'getItem'>): void {
 /** Whether the person had a team last time, so that the page can keep the room for them. */
 export function recallAnyTeam(storage: Pick<Storage, 'getItem'>): boolean {
   return storage.getItem(anyKey) !== null;
+}
+
+/** Height of the row of teams last time in pixels. In a narrow window it takes several lines. */
+export function recallRowHeight(storage: Pick<Storage, 'getItem'>): number {
+  return Number(storage.getItem(heightKey) ?? 0);
+}
+
+export function keepRowHeight(height: number, storage: Pick<Storage, 'setItem'>): void {
+  remember(storage, heightKey, String(height));
 }
 
 export function countTeams(count: number, storage: Pick<Storage, 'setItem' | 'removeItem'>): void {

@@ -20,15 +20,20 @@ export interface Inserting {
   insert: (block: BuildingBlock) => void;
   insertSticker: (sticker: StickerName) => void;
   insertLink: (url: string) => void;
+  /** Keeps what is in the panel for the next time. */
+  rememberList: (text: string) => void;
   previewList: (rows: NoteRows, target: ListTarget) => void;
   confirmList: () => Promise<void>;
   closeList: () => void;
+  /** Closes the panel only while nothing is in it. */
+  leaveList: () => void;
   /** Text from another program. */
   paste: (text: string, at: Point) => void;
 }
 
 const contentKinds: ReadonlySet<BuildingBlock> = new Set<ContentKind>([
   'card',
+  'document',
   'kanban',
   'lanes',
   'mindmap_node',
@@ -57,7 +62,7 @@ export function useInserting(surroundings: InsertingSurroundings): Inserting {
       board()?.engine.focus();
     },
     list: () => {
-      list.value = '';
+      lists.open();
     },
     image: surroundings.choosePictures,
     template: surroundings.chooseTemplate,
@@ -82,12 +87,26 @@ export function useInserting(surroundings: InsertingSurroundings): Inserting {
       menu.value = null;
       void adder.add(linkContent(url)).then(() => board()?.engine.focus());
     },
+    ...listActions(lists),
+    paste: (text, at) => void adder.prepare(lists.paste(text, at)),
+  };
+}
+
+function listActions(
+  lists: Lists,
+): Pick<Inserting, 'rememberList' | 'previewList' | 'confirmList' | 'closeList' | 'leaveList'> {
+  return {
+    rememberList: (text) => {
+      lists.remember(text);
+    },
     previewList: (rows, target) => void lists.preview(rows, target),
     confirmList: () => lists.confirm(),
     closeList: () => {
       lists.close();
     },
-    paste: (text, at) => void adder.prepare(lists.paste(text, at)),
+    leaveList: () => {
+      lists.leave();
+    },
   };
 }
 
@@ -98,8 +117,10 @@ function toolBeginnings(
     chooseTool(tool);
   };
   return {
+    comment: choosing('comment'),
     connector: choosing('connector'),
     frame: choosing('frame'),
+    hand: choosing('hand'),
     laser: choosing('laser'),
     note: choosing('note'),
     shape: choosing('shape'),

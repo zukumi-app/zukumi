@@ -5,6 +5,7 @@ import type { SessionState } from '~/connection/session-contract';
 import { isLinkGuest } from '~/joining/link-guest';
 import AppIcon from '~/look/AppIcon.vue';
 import AppSign from '~/look/AppSign.vue';
+import HomeLink from '~/look/HomeLink.vue';
 import { vTip } from '~/look/tip';
 import PeopleStack from '~/people/PeopleStack.vue';
 import PersonMenu from '~/people/PersonMenu.vue';
@@ -99,17 +100,10 @@ const hasTrouble = computed(
 </script>
 
 <template>
-  <header class="shrink-0 bg-ground px-3 md:px-4" data-area="header">
-    <div ref="row" class="flex h-(--zk-component-header-height) items-center gap-3 max-sm:gap-1">
+  <header class="shrink-0 bg-ground px-(--header-inset)" data-area="header">
+    <div ref="row" class="flex h-(--zk-component-header-height) items-center gap-(--header-gap)">
       <AppSign v-if="isLinkGuest" />
-      <RouterLink
-        v-else
-        to="/"
-        :aria-label="text('common.toOverview')"
-        class="grid place-items-center rounded-sm pointer-coarse:size-11"
-      >
-        <AppSign />
-      </RouterLink>
+      <HomeLink v-else :aria-label="text('common.toOverview')"><AppSign /></HomeLink>
       <div class="flex min-w-0 flex-1 items-center gap-4" data-part="name">
         <div class="min-w-0">
           <BoardTitle
@@ -150,13 +144,13 @@ const hasTrouble = computed(
         <slot name="comments" />
         <button
           v-tip="{
-            text: text(arePointersShown ? 'board.pointers.hide' : 'board.pointers.show'),
+            text: text('board.pointers.show'),
             keys: keysOf('pointers'),
           }"
           type="button"
-          class="grid size-10 shrink-0 place-items-center rounded-sm hover:bg-hover aria-pressed:bg-active aria-pressed:text-on-active max-lg:hidden pointer-coarse:size-11"
-          :aria-label="text('board.pointers.hide')"
-          :aria-pressed="!arePointersShown"
+          class="grid size-10 shrink-0 place-items-center rounded-sm hover:bg-hover max-lg:hidden pointer-coarse:size-11"
+          :aria-label="text('board.pointers.show')"
+          :aria-pressed="arePointersShown"
           @click="togglePointers"
         >
           <AppIcon :name="arePointersShown ? 'pointers' : 'pointersOff'" />

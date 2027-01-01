@@ -17,6 +17,7 @@ import {
   eventsOf,
   hour,
   jonas,
+  meOf,
   mira,
   pathOf,
   prepareTests,
@@ -148,6 +149,66 @@ it.each([
   const { body } = await mira.request('GET', `/api/organization${query}`);
 
   expect(currentOrganizationSchema.parse(body).longestLinkDays).toBe(expected);
+});
+
+it.each([
+  ['a tab that knows the choice about pointers', '?linkDays=365&pointers=1', { allows: false }],
+  ['a tab of 0.2.0, which refuses what it does not know,', '?linkDays=365', { allows: undefined }],
+])('with %s should name that choice only if it is known', async (_case, query, expected) => {
+  await changeSettings(mira, { allowsHidingPointer: false });
+
+  const { body } = await mira.request('GET', `/api/organization${query}`);
+
+  const { allowsHidingPointer } = z
+    .object({ allowsHidingPointer: z.boolean().optional() })
+    .parse(body);
+  expect({ allows: allowsHidingPointer }).toEqual(expected);
+});
+
+it('VWC-01 AK1: with hidden pointers no longer allowed should record it apart from what older tabs know', async () => {
+  await changeSettings(mira, { allowsHidingPointer: false });
+
+  const events = await eventsOf('organization.changed');
+
+  expect(events).toMatchObject([
+    {
+      actor: { id: accountOf('mira') },
+      before: null,
+      after: null,
+      laterSetting: { setting: 'allowsHidingPointer', before: true, after: false },
+    },
+  ]);
+});
+
+it('ZUS-02 AK5: with hidden pointers no longer allowed should tell everybody, guests too, and keep their choice', async () => {
+  const board = await aylin.createBoard();
+  const { token } = await createLink(aylin, board, 'view');
+  const guest = await joinedGuest(server.url, token);
+  await aylin.request('PATCH', '/api/me/preferences', { body: { showOwnPointer: false } });
+  const [before] = await meOf(aylin);
+
+  await changeSettings(mira, { allowsHidingPointer: false });
+
+  const during = await meOf(aylin, guest);
+  await changeSettings(mira, { allowsHidingPointer: true }, 1);
+  const [after] = await meOf(aylin);
+  expect(before).toMatchObject({ mayHidePointer: true });
+  expect(during.map(({ mayHidePointer }) => mayHidePointer)).toEqual([false, false]);
+  expect(during[0]?.preferences.showOwnPointer).toBe(false);
+  expect(after).toMatchObject({ mayHidePointer: true, preferences: { showOwnPointer: false } });
+});
+
+it('with a setting changed should tell open boards within five seconds', async () => {
+  const board = await aylin.createBoard();
+  const connection = await LiveConnection.join(aylin, board);
+  const changedAt = performance.now();
+
+  await changeSettings(mira, { allowsHidingPointer: false });
+
+  const { area } = await connection.next('changed');
+  connection.socket.terminate();
+  expect(area).toBe('board');
+  expect(performance.now() - changedAt).toBeLessThan(5_000);
 });
 
 it('with settings somebody else has changed meanwhile should refuse the change', async () => {

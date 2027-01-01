@@ -64,16 +64,31 @@ export interface BoardSearchPanelPart {
   readonly toggleSearch: () => void;
 }
 
+interface SearchPanelSurroundings {
+  readonly models: Pick<BoardCore['models'], 'isSearchOpen'>;
+  readonly writing: { readonly writing: Pick<BoardCore['writing']['writing'], 'end'> };
+  readonly inserting: {
+    readonly inserting: Pick<BoardCore['inserting']['inserting'], 'list' | 'closeList'>;
+  };
+  readonly arranging: {
+    readonly arranging: Pick<BoardCore['arranging']['arranging'], 'mode' | 'close'>;
+  };
+  readonly offers: Pick<BoardCore['offers'], 'leaveOffers'>;
+  readonly search: Pick<BoardCore['search'], 'boardSearch'>;
+}
+
 /** Opens and closes the search. */
-export function useBoardSearchPanel(core: BoardCore): BoardSearchPanelPart {
+export function useBoardSearchPanel(core: SearchPanelSurroundings): BoardSearchPanelPart {
   const { isSearchOpen } = core.models;
 
   function openSearch(): void {
     core.writing.writing.end();
     core.inserting.inserting.closeList();
     core.arranging.arranging.close();
+    core.offers.leaveOffers();
     isSearchOpen.value = true;
-    core.search.boardSearch.value?.focus();
+    // Hidden behind the offers it cannot take the focus before it is shown again.
+    void nextTick(() => core.search.boardSearch.value?.focus());
   }
 
   function closeSearch(): void {

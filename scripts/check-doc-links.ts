@@ -41,7 +41,7 @@ function anchorsOf(markdown: string): Set<string> {
 
 function withoutCode(markdown: string): string {
   return markdown
-    .replaceAll(/^```[\s\S]*?^```/gm, '')
+    .replaceAll(/^```[\s\S]+?^```/gm, '')
     .replaceAll(/`[^`\n]*`/g, (code) => code.replaceAll(/[[\]]/g, ''));
 }
 

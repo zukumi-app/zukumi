@@ -1,4 +1,5 @@
 import { idSchema, type Id } from '@zukumi/model';
+import { commentBodySchema } from '@zukumi/model/service';
 import { z } from 'zod';
 import type { CommentDraft } from './comment-draft';
 
@@ -7,7 +8,10 @@ export type KeptDrafts = ReadonlyMap<string, CommentDraft>;
 /** Where begun comments of one person on one board survive a reload of the page. */
 export interface DraftStorage {
   read: () => KeptDrafts;
-  write: (drafts: KeptDrafts) => void;
+  /** Whether anything is stored, even an empty list. Signing out leaves nothing. */
+  isThere: () => boolean;
+  /** Answers whether they will survive it. */
+  write: (drafts: KeptDrafts) => boolean;
 }
 
 const draftsSchema = z.array(
@@ -16,6 +20,10 @@ const draftsSchema = z.array(
     z.object({
       text: z.string(),
       mentions: z.array(z.object({ start: z.int(), end: z.int(), person: idSchema })),
+      attempt: z
+        .object({ content: z.string(), thread: idSchema, comment: idSchema })
+        .exactOptional(),
+      from: commentBodySchema.exactOptional(),
     }),
   ]),
 );
@@ -33,12 +41,22 @@ export function draftsInTab(person: Id, board: Id): DraftStorage {
         return new Map();
       }
     },
+    isThere: () => {
+      try {
+        return sessionStorage.getItem(key) !== null;
+      } catch {
+        // Without storage there is nothing.
+        return false;
+      }
+    },
     write: (drafts) => {
       try {
-        if (drafts.size === 0) sessionStorage.removeItem(key);
-        else sessionStorage.setItem(key, JSON.stringify([...drafts]));
+        // An empty list stays, because a missing one means that the person has signed out.
+        sessionStorage.setItem(key, JSON.stringify([...drafts]));
+        return true;
       } catch {
         // The page itself still has the text, only a reload would lose it.
+        return false;
       }
     },
   };

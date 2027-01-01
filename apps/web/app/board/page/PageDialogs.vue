@@ -25,7 +25,7 @@ const {
   workshopState,
 } = core.workshop;
 const { reportedComment } = core.talk;
-const { isFileOpen, isSavingTemplate, boardDialog } = core.dialogs;
+const { isFileOpen, mayTakeFile, isSavingTemplate, boardDialog } = core.dialogs;
 const { everybody } = core.people;
 const { closeAgenda } = core.agenda;
 const { change } = core.saving;
@@ -42,7 +42,9 @@ const BoardSettings = rarePart(
 const SaveTemplateDialog = rarePart(
   withTexts(['templates'], () => import('~/templates/SaveTemplateDialog.vue')),
 );
-const ShareDialog = rarePart(withTexts(['sharing'], () => import('~/access/ShareDialog.vue')));
+const ShareDialog = rarePart(
+  withTexts(['sharing', 'notifications'], () => import('~/access/ShareDialog.vue')),
+);
 const loadFileDialog = withTexts(['history'], () => import('~/board-file/BoardFileDialog.vue'));
 const BoardFileDialog = rarePart(async () => {
   const [dialog] = await Promise.all([loadFileDialog(), loadEngineParts()]);
@@ -111,6 +113,7 @@ function showRanked(object: Id): void {
     :objects="() => boardView?.allObjects() ?? []"
     :unreadable="session?.unreadable ?? 0"
     :may-edit="can(right, 'edit_objects')"
+    :may-save="() => mayTakeFile"
     :insert="boardView.insertFromFile"
     @close="isFileOpen = false"
   />

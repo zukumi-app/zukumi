@@ -13,7 +13,7 @@ import {
 } from '../apps/web/i18n/inheritance.ts';
 import { textsByKey, type TextsByKey } from '../apps/web/i18n/text-tree.ts';
 import { compareText } from './compare-text.ts';
-import { findDeviationFaults, findUntranslated } from './language-findings.ts';
+import { findDeviationFaults, findStraySpellings, findUntranslated } from './language-findings.ts';
 import { listOf, isText, parseJson, recordOf } from './json.ts';
 import { report } from './report.ts';
 import { findMisfits } from './text-uses.ts';
@@ -236,6 +236,7 @@ if (import.meta.main) {
   report('Translations', [
     ...Object.values(tables).flatMap(findUnclearNames),
     ...findRepeatedKeys(tables),
+    ...findStraySpellings(textsByKey(ownTextsOf(sourceLanguage))),
     ...knownCodes.flatMap((code) => findLanguageFaults(code, same)),
     ...findUnloadedTexts(sources, tables),
     ...findMisfits(

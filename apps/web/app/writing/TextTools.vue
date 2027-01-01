@@ -1,25 +1,45 @@
 <script setup lang="ts">
-import { inkColors, type InkColor } from '@zukumi/model';
-import { directionFor } from '~~/i18n/languages';
+import { directionFor, inkColors, usualFontSize, type AnyInk } from '@zukumi/model';
 import { useLaterParts } from '~/loading/use-later-parts';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
-import ColorSwatches from '~/look/ColorSwatches.vue';
+import ColorChoice from '~/selection/ColorChoice.vue';
 import { inkToken, paperInkToken } from '~/selection/colors';
-import ColorMark from '~/selection/ColorMark.vue';
-import { addressFrom, openAddress } from './address';
-import { switches, type List, type TextCommand, type TextLook } from './text-commands';
-import type { BarWish } from './text-field';
+import { colorInBar } from './color-in-bar';
+import LinkForm from './LinkForm.vue';
+import TextSizeChoice from '~/selection/TextSizeChoice.vue';
+import type { LargestListed } from '~/selection/text-sizes';
+import { sizeInBar } from './size-in-bar';
+import { useOffered } from '~/settings/use-offered';
+import { offeredSwitches } from './offered-switches';
+import type { List } from './text-commands';
+import type { BarCommand, ShownFormat } from './writing-contract';
 import { textIcons } from './text-icons';
 import TextIcon from './TextIcon.vue';
 import { lookKeys, type LookKeyName } from './written-keys';
 
 /** Everything that changes how text looks. The choices of a button open beside the buttons. */
-const { look, isOnPaper } = defineProps<{ look: TextLook; isOnPaper: boolean }>();
-const emit = defineEmits<{ run: [command: TextCommand]; back: [] }>();
+const {
+  format,
+  isOnPaper,
+  side = 'top',
+} = defineProps<{
+  format: ShownFormat;
+  isOnPaper: boolean;
+  /** Where the panels for size and colour have room. */
+  side?: 'top' | 'bottom';
+}>();
+const emit = defineEmits<{ run: [command: BarCommand]; back: [] }>();
 const text = useText();
 const { locale } = useI18n();
 const { capOf } = useKeyNames();
+const look = computed(() => format.look);
+const tools = computed(() => format.tools);
+const size = computed(() => sizeInBar(format));
+const color = computed(() => colorInBar(format));
+
+const offered = useOffered();
+const shownSwitches = computed(() => offeredSwitches(offered, look.value.switches));
 
 const lists = ['bullet', 'number', 'check'] as const satisfies readonly List[];
 const { rarePart } = useLaterParts();
@@ -27,37 +47,43 @@ const { rarePart } = useLaterParts();
 const DirectionButton = rarePart(() => import('./DirectionButton.vue'));
 const DirectionChoices = rarePart(() => import('./DirectionChoices.vue'));
 const offersDirection = computed(
-  () => look.asksForDirection || directionFor(locale.value) === 'rtl',
+  () => look.value.asksForDirection || directionFor(locale.value) === 'rtl',
 );
-const open = shallowRef<'color' | 'link' | 'list' | 'direction' | null>(null);
-const root = useTemplateRef<HTMLElement>('root');
-const address = shallowRef('');
-const isWrong = shallowRef(false);
+const open = shallowRef<'link' | 'list' | 'direction' | null>(null);
+const linkForm = useTemplateRef<{ begin: () => void }>('linkForm');
 
 const keysFor = (name: LookKeyName) => lookKeys[name].map(capOf);
-const tokenOf = (color: InkColor) => (isOnPaper ? paperInkToken(color) : inkToken(color));
+const tokenOf = (ink: AnyInk) => (isOnPaper ? paperInkToken(ink) : inkToken(ink));
 
-function toggle(panel: 'color' | 'list' | 'direction'): void {
+function toggle(panel: 'list' | 'direction'): void {
   open.value = open.value === panel ? null : panel;
 }
 
-function run(command: TextCommand): void {
+function run(command: BarCommand): void {
   open.value = null;
   emit('run', command);
 }
 
-async function openLink(): Promise<void> {
-  open.value = 'link';
-  address.value = look.link ?? '';
-  isWrong.value = false;
-  await nextTick();
-  root.value?.querySelector('input')?.select();
+/** Changes the words while a panel is open. Whoever is in it stays there, for the next step. */
+function runFromPanel(command: BarCommand): void {
+  const held = document.activeElement;
+  emit('run', command);
+  if (held instanceof HTMLElement) held.focus();
 }
 
-function link(): void {
-  const href = addressFrom(address.value);
-  isWrong.value = href === null;
-  if (href !== null) run({ type: 'link', href });
+function stepSizes(by: 1 | -1, largest: LargestListed): void {
+  runFromPanel({ type: 'step', by, textSize: format.textSize, largest });
+}
+
+async function openLink(): Promise<void> {
+  open.value = 'link';
+  await nextTick();
+  linkForm.value?.begin();
+}
+
+/** Only one thing is open at a time, whether it stands in a row or in a panel. */
+function giveWay({ target }: MouseEvent): void {
+  if (target instanceof Element && target.closest('[aria-haspopup]') !== null) open.value = null;
 }
 
 function leave(): void {
@@ -65,35 +91,54 @@ function leave(): void {
   emit('back');
 }
 
-function ask(wish: BarWish): void {
-  if (wish === 'link') void openLink();
-  else root.value?.querySelector('button')?.focus();
-}
-
-defineExpose({ ask });
+defineExpose({ askLink: openLink });
 </script>
 
 <template>
-  <div ref="root" class="flex flex-col gap-1.5" @keydown.esc.stop.prevent="leave">
-    <div class="flex items-center gap-1">
-      <BarButton
-        v-for="name in switches"
-        :key="name"
-        :label="text(`formatting.${name}`)"
-        :keys="keysFor(name)"
-        :pressed="look.switches.includes(name)"
-        @click="run({ type: name })"
-      >
-        <TextIcon :path="textIcons[name]" />
-      </BarButton>
-      <BarButton
+  <!-- What opens lies on the side away from the words. -->
+  <div
+    class="flex gap-1.5"
+    :class="side === 'top' ? 'flex-col-reverse' : 'flex-col'"
+    @keydown.esc.stop.prevent="leave"
+  >
+    <div class="flex items-center gap-1" @click.capture="giveWay">
+      <template v-if="tools.includes('switches')">
+        <TextSizeChoice
+          v-if="size"
+          :side="side"
+          :chosen="size.own"
+          :real="size.shown"
+          :usual="size.canFollow ? null : usualFontSize"
+          :most="size.most"
+          :largest="size.largest"
+          @choose="runFromPanel(size.commandFor($event))"
+          @follow="runFromPanel(size.commandFor(null))"
+          @step="stepSizes($event, size.largest)"
+        />
+        <BarButton
+          v-for="name in shownSwitches"
+          :key="name"
+          :label="text(`formatting.${name}`)"
+          :keys="keysFor(name)"
+          :pressed="look.switches.includes(name)"
+          @click="run({ type: name })"
+        >
+          <TextIcon :path="textIcons[name]" />
+        </BarButton>
+      </template>
+      <ColorChoice
+        v-if="tools.includes('color')"
+        mark="text"
+        :side="side"
+        :colors="inkColors"
         :label="text('text.color')"
-        :aria-expanded="open === 'color'"
-        @click="toggle('color')"
-      >
-        <ColorMark :token="look.color === undefined ? undefined : tokenOf(look.color ?? 'ink')" />
-      </BarButton>
+        :token-of="tokenOf"
+        :chosen="color.shown"
+        usual="ink"
+        @choose="runFromPanel(color.commandFor($event))"
+      />
       <BarButton
+        v-if="tools.includes('link')"
         :label="text('formatting.link')"
         :keys="keysFor('link')"
         :pressed="look.link !== null"
@@ -103,6 +148,7 @@ defineExpose({ ask });
         <AppIcon name="link" />
       </BarButton>
       <BarButton
+        v-if="tools.includes('list')"
         :label="text('formatting.list')"
         :pressed="look.list !== undefined && look.list !== null"
         :aria-expanded="open === 'list'"
@@ -118,17 +164,7 @@ defineExpose({ ask });
       />
     </div>
 
-    <div v-if="open === 'color'" class="flex items-center gap-1">
-      <ColorSwatches
-        :colors="inkColors"
-        :label="text('text.color')"
-        :token-of="tokenOf"
-        :chosen="look.color === null ? 'ink' : look.color"
-        @choose="run({ type: 'color', color: $event === 'ink' ? null : $event })"
-      />
-    </div>
-
-    <div v-else-if="open === 'list'" class="flex items-center gap-1">
+    <div v-if="open === 'list'" class="flex items-center gap-1">
       <BarButton
         v-for="list in lists"
         :key="list"
@@ -163,40 +199,6 @@ defineExpose({ ask });
       @choose="run({ type: 'direction', direction: $event })"
     />
 
-    <form v-else-if="open === 'link'" class="flex flex-col gap-1.5" @submit.prevent="link">
-      <div class="flex items-center gap-1.5">
-        <!-- The only thing here that takes the focus from the text. -->
-        <div class="min-w-0 flex-1" @pointerdown.stop @mousedown.stop>
-          <UInput
-            v-model="address"
-            class="w-full"
-            :aria-label="text('formatting.address')"
-            :placeholder="text('formatting.address')"
-            :aria-invalid="isWrong"
-            aria-describedby="link-problem"
-            autocomplete="off"
-            inputmode="url"
-          />
-        </div>
-        <UButton type="submit" size="md" :label="text('formatting.saveLink')" />
-        <BarButton
-          v-if="look.link !== null"
-          :label="text('formatting.openLink')"
-          @click="openAddress(look.link)"
-        >
-          <AppIcon name="outside" />
-        </BarButton>
-        <BarButton
-          v-if="look.link !== null"
-          :label="text('formatting.removeLink')"
-          @click="run({ type: 'link', href: null })"
-        >
-          <AppIcon name="close" />
-        </BarButton>
-      </div>
-      <p v-if="isWrong" id="link-problem" role="alert" class="text-small text-danger">
-        {{ text('formatting.wrongAddress') }}
-      </p>
-    </form>
+    <LinkForm v-else-if="open === 'link'" ref="linkForm" :link="look.link" @run="run" />
   </div>
 </template>

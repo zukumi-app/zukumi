@@ -1,6 +1,6 @@
 import { shapeSize, type TurnedRect } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
-import { cornerLimitsOf, reshapingOf } from '../kinds/reshaping.ts';
+import { cornerHeightsOf, cornerLimitsOf, reshapingOf } from '../kinds/reshaping.ts';
 import { testObject } from '../test-support.ts';
 import { select } from './select.ts';
 import { createBoard, TestPointer } from './test-support.ts';
@@ -18,7 +18,10 @@ function gripping(
   { zoom = 1, ...others }: Partial<ToolContext> = {},
 ): TestPointer {
   const object = testObject('a', kind);
-  const reshaping = { box, ...reshapingOf(object), cornerLimits: cornerLimitsOf(object, box) };
+  const reshaping = {
+    ...{ box, ...reshapingOf(object) },
+    ...{ cornerLimits: cornerLimitsOf(object, box), cornerHeights: cornerHeightsOf(object, box) },
+  };
   const board = createBoard({
     selection: ['a'],
     context: {
@@ -75,6 +78,45 @@ it.each([
   pointer.down(corner).move(to);
 
   expect(pointer.last('reshape')?.box.height).toBeCloseTo(height, 9);
+});
+
+it.each([
+  { handle: 'right', from: 300, to: 360, left: 100, width: 200 },
+  { handle: 'right', from: 300, to: 380, left: 100, width: 340 },
+  { handle: 'right', from: 300, to: 900, left: 100, width: 340 },
+  { handle: 'right', from: 300, to: -500, left: 100, width: 200 },
+  { handle: 'left', from: 100, to: 40, left: 100, width: 200 },
+  { handle: 'left', from: 100, to: 20, left: -40, width: 340 },
+] as const)(
+  'NOT-03 AK4: with the $handle side dragged from $from to $to should be $width wide and keep the other side',
+  ({ handle, from, to, left, width }) => {
+    const pointer = gripping('note', handle, noteBox);
+
+    pointer.down({ x: from, y: 200 }).move({ x: to, y: 230 });
+
+    expect(pointer.last('reshape')?.box).toEqual({ ...noteBox, x: left, width });
+  },
+);
+
+it('NOT-03 AK4: with a turned note should keep the middle of the other side in place', () => {
+  const turned = { ...noteBox, rotation: 90 };
+  const pointer = gripping('note', 'right', turned);
+
+  pointer.down({ x: 200, y: 300 }).move({ x: 200, y: 400 });
+
+  // Its right side points down, so the note reaches from 100 to 440 there.
+  const { x, y, width, height } = pointer.last('reshape')?.box ?? turned;
+  expect([width, height]).toEqual([340, 200]);
+  expect([x + width / 2, y + height / 2].map(Math.round)).toEqual([200, 270]);
+});
+
+it('NOT-03 AK4: with every key held should only know the two formats all the same', () => {
+  const keys = { shift: true, exact: true, alt: true, adds: true };
+  const pointer = gripping('note', 'right', noteBox);
+
+  pointer.down({ x: 300, y: 200 }, keys).move({ x: 380, y: 200 }, keys);
+
+  expect(pointer.last('reshape')?.box).toEqual({ ...noteBox, width: 340 });
 });
 
 it('with a corner grabbed next to its point should not change the size at once', () => {

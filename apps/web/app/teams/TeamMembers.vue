@@ -28,6 +28,8 @@ const problemText = useTeamProblem();
 const { problem, tell } = useProblem(problemText);
 
 const members = shallowRef<readonly Member[] | null>(null);
+/** Of the organisation. They can be nothing else in a team. */
+const guests = shallowRef<ReadonlySet<PersonRef['id']>>(new Set());
 const persons = shallowRef<readonly PersonRef[]>([]);
 const chosen = shallowRef<string | undefined>();
 const going = shallowRef<PersonRef | null>(null);
@@ -37,11 +39,11 @@ const list = useTemplateRef<HTMLElement>('list');
 const me = computed(() => currentMe.value?.person.id);
 const standingOf = useStanding();
 const standing = computed(() => standingOf(team));
-const roleItems = computed(() =>
+const roleItemsFor = ({ person }: Member) =>
   (['owner', 'admin', 'member', 'guest'] as const)
     .filter((role) => role !== 'owner' || standing.value.mayDecide)
-    .map((value) => ({ value, label: text(`role.${value}`) })),
-);
+    .filter((role) => role === 'guest' || !guests.value.has(person.id))
+    .map((value) => ({ value, label: text(`role.${value}`) }));
 const candidates = computed(() => {
   const known = (members.value ?? []).map(({ person }) => person.id);
   return withoutAccess(persons.value, known, locale.value).map((person) => ({
@@ -55,7 +57,9 @@ const mayChange = ({ role }: Member) =>
 async function load(): Promise<void> {
   problem.value = null;
   try {
-    members.value = await loadMembers(team.id);
+    const loaded = await loadMembers(team.id);
+    guests.value = new Set(loaded.guests);
+    members.value = loaded.members;
     if (standing.value.mayManage) persons.value = await loadPersons();
   } catch (error) {
     tell(error);
@@ -85,7 +89,7 @@ function give(person: PersonRef['id'], role: TeamRole): Promise<boolean> {
 async function add(): Promise<void> {
   const person = persons.value.find(({ id }) => id === chosen.value);
   if (person === undefined) return;
-  if (!(await give(person.id, 'member'))) return;
+  if (!(await give(person.id, guests.value.has(person.id) ? 'guest' : 'member'))) return;
   // Meanwhile the next person may have been chosen.
   if (chosen.value !== person.id) return;
   chosen.value = undefined;
@@ -141,6 +145,7 @@ void load();
         >
           <PersonFigure
             :id="member.person.id"
+            :name="member.person.name"
             :color="member.person.color"
             :picture="member.person.picture"
             class="h-10"
@@ -155,7 +160,7 @@ void load();
             v-if="mayChange(member)"
             :model-value="roles.waiting(member.person.id) ?? member.role"
             :disabled="going?.id === member.person.id"
-            :items="roleItems"
+            :items="roleItemsFor(member)"
             :aria-label="text('teams.members.role', { name: personName(member.person) })"
             class="min-w-36 shrink-0"
             @update:model-value="give(member.person.id, $event)"

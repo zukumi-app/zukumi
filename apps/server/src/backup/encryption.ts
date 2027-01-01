@@ -80,7 +80,7 @@ export async function encryptFile(
   return { bytes, sha256: hash.digest('hex') };
 }
 
-/** The target appears only when the whole file has proved to be sound. */
+/** The target appears, or is replaced, only when the whole file has proved to be sound. */
 export async function decryptFile(
   source: string,
   target: string,
@@ -99,14 +99,17 @@ export async function decryptFile(
   }
 }
 
-/** Reads the whole file without keeping anything of it. */
-export async function checkFile(source: string, key: KeyObject, name: string): Promise<void> {
+/** Reads the whole file without keeping anything of it. Returns the checksum of what was encrypted. */
+export async function checkFile(source: string, key: KeyObject, name: string): Promise<string> {
+  const hash = createHash('sha256');
   const nowhere = new Writable({
-    write: (_chunk, _encoding, done) => {
+    write: (chunk: Buffer, _encoding, done) => {
+      hash.update(chunk);
       done();
     },
   });
   await decryptTo(source, nowhere, key, name);
+  return hash.digest('hex');
 }
 
 async function decryptTo(

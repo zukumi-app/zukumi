@@ -3,6 +3,7 @@ import { kinds, type BoardObject, type Id, type Operation } from '@zukumi/model'
 import {
   boardVersionSchema,
   deletedPageSchema,
+  restoredVersionSchema,
   versionContentsSchema,
   type BoardVersion,
 } from '@zukumi/model/service';
@@ -325,6 +326,26 @@ it('WRK-13 AK2: with such a version brought back should show no empty picture, b
   expect(during).toEqual([note]);
   expect(idsOf(await objectsOn(board)).toSorted()).toEqual([image, note].toSorted());
   expect(seen.status).toBe(200);
+});
+
+it('WRK-13 AK2: with such a version brought back should only tell people who may see what is hidden', async () => {
+  const { board, duplicate, version } = await prepareHiddenPicture();
+  const emil = await server.signIn('emil');
+  await aylin.share(board, accountOf('emil'), 'edit');
+  const restoredBy = async (client: Client) =>
+    (await client.request('POST', `/api/boards/${board}/versions/${version}/restore`)).body;
+
+  const during = [await restoredBy(aylin), await restoredBy(jonas), await restoredBy(emil)];
+  await ask(board, duplicate, 'show', 'objects');
+  server.advanceTime(showingDelayMs);
+  const after = await restoredBy(aylin);
+
+  expect(during.map((body) => restoredVersionSchema.parse(body).lacksPictures)).toEqual([
+    true,
+    true,
+    undefined,
+  ]);
+  expect(after).not.toHaveProperty('lacksPictures');
 });
 
 it.each([

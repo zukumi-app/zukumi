@@ -15,6 +15,7 @@ import type {
 import { sql, type RawBuilder, type SqlBool, type Updateable } from 'kysely';
 import { BoardAccess } from '../access/board-access.ts';
 import type { CurrentRight } from '../access/current-right.ts';
+import { isNotBlocked } from '../access/not-blocked.ts';
 import { othersWithAccess } from '../access/others-with-access.ts';
 import { AuditLog } from '../audit/audit-log.ts';
 import { Bus } from '../bus/bus.ts';
@@ -28,6 +29,7 @@ import { ProblemException } from '../http/problem.ts';
 import type { Session } from '../identity/sessions.ts';
 import { boardsWith, setName, type WantedText } from '../search/board-texts.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
+import { noteUse } from './board-use.ts';
 import { createdBoard, insertBoard } from './new-board.ts';
 import { known, placesOf } from './places.ts';
 import { needsOf } from '../needs.ts';
@@ -45,6 +47,8 @@ export interface WantedBoards {
   readonly show?: BoardFilter | undefined;
   /** By last visit if nothing is said. */
   readonly sort?: BoardOrder | undefined;
+  /** Without who is on the boards. */
+  readonly people?: 'none' | undefined;
   /** Boards that contain a text, without case and accents. */
   readonly contains?: WantedText | undefined;
 }
@@ -142,12 +146,13 @@ export class Boards {
   ): Promise<Page<BoardSummary>> {
     const rows = await this.rowsFor(account, wanted, cursor);
     const ids = rows.map(({ id }) => id);
-    const [present, rights, places] = await Promise.all([
-      this.presentPeople.on(ids),
-      this.access.rightsOn(ids, account),
+    const [present, places] = await Promise.all([
+      this.presentPeople.on(wanted.people === 'none' ? [] : ids),
       placesOf(this.database, ids, account),
     ]);
-    return toPage(
+    // Afterwards, so that nothing about a board is newer than the right to see it.
+    const rights = await this.access.rightsOn(ids, account);
+    const { items, next } = toPage(
       rows,
       limits.itemsPerPage,
       ({ id, name, exportRight, favorite, visitedAt, discardAt, isUntouched, sharedWith }) => ({
@@ -166,6 +171,7 @@ export class Boards {
       }),
       ({ id, name, visitedAt }) => (wanted.sort === 'name' ? { id, name } : { id, visitedAt }),
     );
+    return { items: items.filter(({ right }) => right !== 'none'), next };
   }
 
   private async rowsFor(
@@ -217,7 +223,8 @@ export class Boards {
         sql<boolean>`board.seq = 0`.as('isUntouched'),
         othersWithAccess(account, this.clock.now()).as('sharedWith'),
       ])
-      .where((builder) => this.access.isReadable(builder, account));
+      .where((builder) => this.access.isReadable(builder, account))
+      .where(isNotBlocked(account));
   }
 
   async create(session: Session, key: Id, board: BoardCreate): Promise<BoardDetails> {
@@ -423,13 +430,6 @@ export class Boards {
       }
       return true;
     });
-    if (!isKept) return;
-    const month = sql<string>`date_trunc('month', ${now}::timestamptz at time zone 'UTC')::date`;
-    await this.database
-      .updateTable('board')
-      .set({ last_used_month: month })
-      .where('id', '=', board)
-      .where('last_used_month', 'is distinct from', month)
-      .execute();
+    if (isKept) await noteUse(this.database, board, now);
   }
 }

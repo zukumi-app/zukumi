@@ -312,3 +312,47 @@ test('OBJ-07 AK2: with numbers for the sides should crop the picture without dra
     .poll(async () => (await picture(page).boundingBox())?.width ?? 0)
     .toBeCloseTo((before?.width ?? 0) / 2, -1);
 });
+
+test('OBJ-07 AK2, BAR-07 AK1: with a touch screen should offer large handles to crop, and only the corners in a small rest', async ({
+  signIn,
+  baseURL,
+  browser,
+}) => {
+  const mira = await signIn('mira');
+  const board = await createBoard(mira, baseURL, 'Crop by finger');
+  const desktop = await openBoardPage(mira, board);
+  await writeNotes(desktop, 'One');
+  await desktop.keyboard.press('Escape');
+  await bringFile(desktop, 'paste');
+  await expect(picture(desktop)).toBeVisible();
+  const tablet = await browser.newContext({
+    baseURL: baseURL ?? '',
+    hasTouch: true,
+    locale: 'en-GB',
+    storageState: await mira.storageState(),
+    viewport: { width: 1280, height: 800 },
+  });
+  const page = await openBoardPage(tablet, board);
+  const { x, y } = await settledCenterOf(picture(page));
+  await page.mouse.dblclick(x, y);
+  const dialog = page.getByRole('dialog', { name: 'Crop image' });
+  const canvas = dialog.locator('canvas');
+  await expect.poll(async () => (await canvas.boundingBox())?.height).toBe(200);
+  const grips = dialog.locator('.grip').filter({ visible: true });
+  await expect(grips).toHaveCount(8);
+  const box = await canvas.boundingBox();
+  const right = (box?.x ?? 0) + (box?.width ?? 0);
+  const middle = (box?.y ?? 0) + (box?.height ?? 0) / 2;
+
+  await page.mouse.move(right - 18, middle);
+  await page.mouse.down();
+  await page.mouse.move(right - 60, middle, { steps: 2 });
+  await page.mouse.up();
+
+  await expect(dialog.getByRole('spinbutton', { name: 'Right' })).toHaveValue('20');
+  await dialog.getByRole('spinbutton', { name: 'Left' }).fill('60');
+  await expect(grips).toHaveCount(6);
+  await dialog.getByRole('spinbutton', { name: 'Top' }).fill('70');
+  await expect(grips).toHaveCount(4);
+  await tablet.close();
+});

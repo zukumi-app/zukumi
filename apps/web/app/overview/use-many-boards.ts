@@ -36,10 +36,12 @@ async function carryOut(
     picked.report(null);
   });
   if (!isSamePerson()) return null;
-  const finished = new Set(boards.filter((board) => !outcome.left.includes(board)));
-  const left = picked.boards.value.filter((board) => !finished.has(board));
+  const finished = new Set(
+    boards.filter((board) => !outcome.left.includes(board)).map(({ id }) => id),
+  );
+  const left = picked.boards.value.map(({ id }) => id).filter((id) => !finished.has(id));
   if (left.length === 0) picked.stop();
-  else picked.keep(left.map(({ id }) => id));
+  else picked.keep(left);
   await nextTick();
   // Somebody who has gone on elsewhere keeps the focus there.
   if (document.activeElement === document.body) onGone();

@@ -128,7 +128,13 @@ it('with a shape without fill should use the colour of its line', () => {
   expect(shape).toContain('line-brick');
 });
 
-const plum: Figure = { label: 'Person A', remark: '', color: 'plum', isHere: true };
+const plum: Figure = {
+  label: 'Person A',
+  initials: 'PB',
+  picture: null,
+  color: 'plum',
+  isHere: true,
+};
 /** The colour of each figure on the map, for the people given. */
 function figures(theme: Theme, figureOf: (person: string) => Figure | null): string[] {
   const scene = new Scene((error) => {

@@ -40,6 +40,20 @@ it('WRK-11 AK1: with a slide should fill what the bars leave free', () => {
   expect(bottom).toBeCloseTo(16);
 });
 
+it('WRK-11 AK1: with a very large slide on a phone should still show all of it', () => {
+  const camera = createCamera();
+  camera.size = { width: 390, height: 844 };
+  const slide = { x: 0, y: 0, width: 100_000, height: 60_000 };
+
+  camera.fill(slide);
+
+  const { x, y, width, height } = camera.visible;
+  expect(x).toBeLessThan(0);
+  expect(y).toBeLessThan(0);
+  expect(x + width).toBeGreaterThan(slide.width);
+  expect(y + height).toBeGreaterThan(slide.height);
+});
+
 it('NOT-06 AK1: with something hidden that fits should move there without zooming', () => {
   const camera = createCamera();
 

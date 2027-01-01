@@ -7,7 +7,7 @@ import {
   type Operation,
 } from '@zukumi/model';
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { textsIn, transactionParts } from './transaction-parts';
 
 const remove = (index: number): Operation => ({ op: 'delete', object: String(index) });
@@ -50,6 +50,19 @@ it('with many short texts should respect their number per transaction', () => {
   const operations = Array.from({ length: 201 }, (_, index) => write(index, 8));
 
   expect(transactionParts(operations)).toHaveLength(2);
+});
+
+it('with a change in several parts should measure each operation only once', () => {
+  const operations = Array.from({ length: limits.operationsPerTransaction + 1 }, (_, i) =>
+    remove(i),
+  );
+  const writing = vi.spyOn(JSON, 'stringify');
+
+  transactionParts(operations);
+
+  const times = writing.mock.calls.length;
+  writing.mockRestore();
+  expect(times).toBe(operations.length);
 });
 
 it('OBJ-06 AK4: with lines replaced by their pieces should never part a line from its pieces', () => {

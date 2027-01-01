@@ -52,7 +52,7 @@ export function parseCommit({ object, content }: Found): PublishedCommit {
 }
 
 const armoured =
-  /^(?:gpgsig(?:-sha256)? | )?-----BEGIN (PGP SIGNATURE|PGP MESSAGE|SSH SIGNATURE|SIGNED MESSAGE)-----$([\s\S]*?)^ ?-----END \1-----$/gm;
+  /^(?:gpgsig(?:-sha256)? | )?-----BEGIN (PGP SIGNATURE|PGP MESSAGE|SSH SIGNATURE|SIGNED MESSAGE)-----$([\s\S]+?)^ ?-----END \1-----$/gm;
 
 /** Commits have them among the lines about them, tags at the end of their message. */
 function signaturesIn(text: string): Signature[] {

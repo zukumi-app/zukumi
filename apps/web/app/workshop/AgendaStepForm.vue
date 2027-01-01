@@ -2,7 +2,7 @@
 import { limits } from '@zukumi/model';
 import type { AgendaStep, RoundSettings } from '@zukumi/model/service';
 import type { VoteArea } from '~/votes/vote-area';
-import { activities, withActivity, withNames, withPlace } from './agenda';
+import { activities, placeOf, withActivity, withNames, withPlace } from './agenda';
 import { timerSuggestions } from './duration';
 import ToolChoice from './ToolChoice.vue';
 
@@ -22,8 +22,9 @@ const names = computed(() =>
     label: text(`rounds.names.${value}`),
   })),
 );
+const isShowing = computed(() => step.activity.type === 'show');
 const areas = computed(() => [
-  { value: wholeBoard, label: text('vote.board') },
+  ...(isShowing.value ? [] : [{ value: wholeBoard, label: text('vote.board') }]),
   ...frames.map(({ id, name }) => ({ value: id, label: name })),
 ]);
 /** A time from elsewhere, such as a template, stays on offer. */
@@ -78,7 +79,7 @@ function ask(question: string): void {
       </UFormField>
       <UFormField v-if="frames.length > 0" :label="text('vote.area')" class="col-span-2">
         <USelect
-          :model-value="step.frame ?? wholeBoard"
+          :model-value="placeOf(step, frames) ?? wholeBoard"
           :items="areas"
           class="w-full"
           @update:model-value="
@@ -86,6 +87,7 @@ function ask(question: string): void {
           "
         />
       </UFormField>
+      <p v-else-if="isShowing" class="col-span-2">{{ text('presentation.noFrames') }}</p>
     </div>
     <ToolChoice
       v-if="step.activity.type === 'open'"

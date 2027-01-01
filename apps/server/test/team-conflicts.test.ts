@@ -7,6 +7,7 @@ import { meetAtLock, queueBehindLock } from './support/locks.ts';
 import { accountOf } from './support/server.ts';
 import {
   server,
+  mira,
   aylin,
   emil,
   ask,
@@ -18,6 +19,7 @@ import {
   rightOf,
   move,
   holding,
+  blockAylin,
   creatingAndRemoving,
   prepare,
   reset,
@@ -39,6 +41,37 @@ it('with a board moved while a member is removed should not block either side', 
 
   expect(results.map(({ status }) => status)).toEqual([...boards.map(() => 200), 204]);
 });
+
+it.each([
+  ['blocked', 'aylin', () => blockAylin()],
+  [
+    'no longer an administrator of the organization',
+    'jonas',
+    () =>
+      ask(mira, 'PATCH', `/api/organization/accounts/${accountOf('jonas')}`, { role: 'member' }),
+  ],
+] as const)(
+  'ZUG-07 AK4: with somebody %s while they wait to add a member should add nobody',
+  async (_case, person, change) => {
+    const team = await createTeam(aylin);
+    const actor = await server.signIn(person);
+
+    const [added] = await meetAtLock<unknown>(
+      server.database,
+      holding('team', team),
+      () => putMember(actor, team, 'emil'),
+      change,
+    );
+
+    const members = await server.database
+      .selectFrom('team_member')
+      .select('account_id')
+      .where('team_id', '=', team)
+      .execute();
+    expect(added).toMatchObject({ status: 404 });
+    expect(members).toEqual([{ account_id: accountOf('aylin') }]);
+  },
+);
 
 it('ZUG-07 AK4: with somebody removed while a board they bring to the team is being created should take their access to it as well', async () => {
   const team = await createTeam(aylin);

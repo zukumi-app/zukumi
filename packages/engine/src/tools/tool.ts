@@ -39,8 +39,9 @@ export type ToolInput =
   | { readonly type: 'abort' };
 
 export type ConnectorEndGrip = 'start' | 'end';
-/** The middle bends a connector. */
-export type ConnectorGrip = ConnectorEndGrip | 'middle';
+/** A point a connector leads through, or a gap that takes a new one. Both are counted from the start. */
+export type LinePointGrip = `${'point' | 'gap'}-${string}`;
+export type ConnectorGrip = ConnectorEndGrip | LinePointGrip;
 
 /** What an object consists of, by the name of the collection in its properties. */
 export type LineKind = 'lanes' | 'rows' | 'columns';
@@ -65,6 +66,12 @@ export interface FoundCheck {
   readonly checked: boolean;
 }
 
+/** Those a circle on an object stands for: one person, or all for whom there is no room. */
+export interface FoundAssignees {
+  readonly object: Id;
+  readonly people: readonly Id[];
+}
+
 /** A text on a connector that can be moved along it. */
 export interface FoundCaption {
   readonly object: Id;
@@ -82,6 +89,8 @@ export interface Reshapable extends Reshaping {
   readonly box: TurnedRect;
   /** What counts instead when a corner is dragged. */
   readonly cornerLimits: ResizeLimits;
+  /** The only heights a corner can be dragged to, if there are any. The proportions stay then. */
+  readonly cornerHeights: readonly number[];
 }
 
 /** Several selected objects that can be made larger or smaller together. */
@@ -136,8 +145,12 @@ export interface ToolContext {
   checkAt: (point: Point) => FoundCheck | null;
   /** Null as well if the connector cannot be changed. */
   captionAt: (point: Point) => FoundCaption | null;
-  /** The object whose person in charge is named at a point. Null as well if it cannot be changed. */
-  assigneeAt: (point: Point) => Id | null;
+  /** Who is named by the circle at a point. Null as well if the object cannot be changed. */
+  assigneeAt: (point: Point) => FoundAssignees | null;
+  /** Whether it is the figure of a person who can be put in charge by dropping it on something. */
+  isGivable: (object: Id) => boolean;
+  /** What a figure would be dropped on. Null as well if nobody can be put in charge of it. */
+  takerAt: (point: Point) => Id | null;
   readonly scalable: Scalable | null;
   /** Where connectors begin, beside an object. */
   connectionPointAt: (
@@ -197,13 +210,18 @@ export type Effect =
   | ({ readonly type: 'check' } & FoundCheck)
   /** Asks who shall take care of an object, at a point of the canvas. */
   | { readonly type: 'choose_assignee'; readonly object: Id; readonly at: Point }
-  /** Hands the person in charge of an object over to the page, which follows the pointer from now on. */
+  /** Hands one person in charge of an object over to the page, which follows the pointer from now on. */
   | {
       readonly type: 'take_assignee';
       readonly object: Id;
+      readonly person: Id;
       readonly pointer: number;
       readonly at: Point;
     }
+  /** Marks what a figure would be dropped on. */
+  | { readonly type: 'aim'; readonly object: Id | null }
+  /** Puts the person of a figure in charge of an object. */
+  | { readonly type: 'give'; readonly figure: Id; readonly object: Id }
   /** The keyboard moves this end from now on. */
   | { readonly type: 'choose_end'; readonly object: Id; readonly end: ConnectorEndGrip }
   /** The keyboard moves this text on a connector from now on. */
@@ -217,8 +235,16 @@ export type Effect =
     } & FoundCaption)
   /** Lets an end find its place at the object by itself again. */
   | { readonly type: 'loosen'; readonly object: Id; readonly end: ConnectorEndGrip }
-  /** Bends a connector by as much as the pointer has moved from one point on the board to another. */
-  | { readonly type: 'bend'; readonly object: Id; readonly from: Point; readonly to: Point }
+  /** Leads a connector elsewhere, by as much as the pointer has moved between two points. */
+  | {
+      readonly type: 'lead_line';
+      readonly object: Id;
+      readonly grip: LinePointGrip;
+      readonly from: Point;
+      readonly to: Point;
+    }
+  /** The keyboard means this point of a connector from now on. */
+  | { readonly type: 'choose_point'; readonly object: Id; readonly point: number }
   /** Takes a lane, a row or a column by its grip, from one point on the board to another. */
   | {
       readonly type: 'rearrange';
@@ -231,8 +257,7 @@ export type Effect =
   | { readonly type: 'fit_line'; readonly object: Id; readonly grip: LineGrip }
   /** The next key means only this row or column. */
   | { readonly type: 'choose_line'; readonly object: Id; readonly line: LineName }
-  /** Lets a connector find its way by itself again. */
-  | { readonly type: 'unbend'; readonly object: Id }
+  | { readonly type: 'remove_point'; readonly object: Id; readonly point: number }
   /** Brings all selected objects from one rectangle around them to another. */
   | {
       readonly type: 'scale';
@@ -298,6 +323,8 @@ export interface Gesture {
   readonly pansAtEdge?: boolean;
   /** Resting for a while means something. */
   readonly waits?: boolean;
+  /** Most likely nothing is meant by it, so a second finger does not count either. */
+  readonly rests?: boolean;
   next: (input: ToolInput, context: ToolContext) => Step;
 }
 
@@ -340,6 +367,18 @@ export function isLongPress(
 
 export function isLineGrip(grip: Grip): grip is LineGrip {
   return grip === 'length' || grip.includes('/');
+}
+
+export function isLinePointGrip(grip: Grip): grip is LinePointGrip {
+  return /^(?:point|gap)-/.test(grip);
+}
+
+export function linePointOf(grip: LinePointGrip): {
+  readonly index: number;
+  readonly isNew: boolean;
+} {
+  const [kind, index] = grip.split('-');
+  return { index: Number(index), isNew: kind === 'gap' };
 }
 
 const NO_SNAP: Snap = { by: { x: 0, y: 0 }, guides: [] };

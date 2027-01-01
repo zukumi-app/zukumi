@@ -1,7 +1,7 @@
 import { expect, type BrowserContext } from '@playwright/test';
 import { drawFrame, giveCardToJonas, objectOn, openBoardPage, writeNotes } from '../board-page.ts';
 import { expectAccessible } from '../fixtures.ts';
-import { createAssigningBoard, createBoard, idOf, test } from '../real-server.ts';
+import { createBoard, idOf, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 import { objectsIn, textIn } from '../answers.ts';
 import { begin } from '../support/rounds.ts';
@@ -14,8 +14,15 @@ async function voteForNote(
 ): Promise<void> {
   const headers = { origin: baseURL ?? '' };
   const root = `/api/boards/${board}`;
-  const objects = await objectsIn(await context.request.get(`${root}/document`));
-  const note = objects.find(({ kind }) => kind === 'note')?.id ?? '';
+  let note = '';
+  // It is on the screen before the server has it.
+  await expect
+    .poll(async () => {
+      const objects = await objectsIn(await context.request.get(`${root}/document`));
+      note = objects.find(({ kind }) => kind === 'note')?.id ?? '';
+      return note;
+    })
+    .not.toBe('');
   const started = await context.request.post(`${root}/votes`, {
     data: {
       ...{ question: 'What comes first?', perPerson: 3, perObject: 1, guestsMayVote: false },
@@ -39,7 +46,7 @@ if (needsServer) {
     baseURL,
   }) => {
     const [mira, jonas] = [await signIn('mira'), await signIn('jonas')];
-    const board = await createAssigningBoard(mira, baseURL, 'Summary', jonas);
+    const board = await createBoard(mira, baseURL, 'Summary', jonas);
     const page = await openBoardPage(mira, board);
     await writeNotes(page, 'Paint');
     await drawFrame(page, { x: 200, y: 420, title: 'Ideas' });
@@ -73,7 +80,7 @@ if (needsServer) {
     baseURL,
   }) => {
     const [mira, jonas] = [await signIn('mira'), await signIn('jonas')];
-    const board = await createAssigningBoard(mira, baseURL, 'Sheet', jonas);
+    const board = await createBoard(mira, baseURL, 'Sheet', jonas);
     const page = await openBoardPage(mira, board);
     await writeNotes(page, 'Paint');
     const other = await openBoardPage(jonas, board);
@@ -96,7 +103,7 @@ if (needsServer) {
     baseURL,
   }) => {
     const [mira, jonas] = [await signIn('mira'), await signIn('jonas')];
-    const board = await createAssigningBoard(mira, baseURL, 'Names', jonas);
+    const board = await createBoard(mira, baseURL, 'Names', jonas);
     const page = await openBoardPage(mira, board);
     await writeNotes(page, 'Paint');
     const other = await openBoardPage(jonas, board);

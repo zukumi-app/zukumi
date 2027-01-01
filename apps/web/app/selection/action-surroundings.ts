@@ -8,8 +8,8 @@ import type { HidingAction } from '../withheld/offered-hiding';
 import type { Holder } from '../keyboard/areas';
 
 /** The part of the board that is needed here. */
-export interface ActionDesk extends Pick<Desk, 'perform' | 'prepare'> {
-  readonly engine: Pick<Engine, 'bounds' | 'focus' | 'run' | 'select'>;
+export interface ActionDesk extends Pick<Desk, 'perform' | 'prepare' | 'unnamedBy'> {
+  readonly engine: Pick<Engine, 'bounds' | 'focus' | 'run' | 'select' | 'sizeOf'>;
   readonly session: { readonly view: DocumentView } | null;
 }
 

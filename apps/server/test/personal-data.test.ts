@@ -141,6 +141,7 @@ it('VWC-04 AK4: with a file for the administration should leave private data out
       'assignments',
       'comments',
       'notifications',
+      'mails',
     ],
     availableAt: '/api/me/data',
   });

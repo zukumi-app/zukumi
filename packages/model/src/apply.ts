@@ -20,6 +20,7 @@ import {
   type SentTransaction,
 } from './operations.ts';
 import { RemovedTexts } from './removed-texts.ts';
+import { RepeatedWork } from './repeated-work.ts';
 import type { TextField } from './rich-text.ts';
 import { can } from './rights.ts';
 import { protectionRule } from './rules/protection.ts';
@@ -64,6 +65,7 @@ export function applyTransaction(
     operations: [],
     overruled: [],
     merger: context.text.begin(),
+    repeated: new RepeatedWork(),
     arrived: new Set(),
     references: new Map(),
     removedTexts: new RemovedTexts(context.removedTexts),
@@ -158,13 +160,13 @@ function fillDraft(
   context: ServerContext,
 ): Refusal | null {
   const sizeBefore = draft.objects.size;
-  const kept = keptObjects(draft, transaction);
+  const kept = keptObjects(draft, transaction, context);
   for (const operation of transaction.operations) {
     if (operation.op === 'delete' && kept.has(operation.object)) {
       draft.overruled.push(wholeOf(operation, 'changed'));
       continue;
     }
-    const failed = applyOperation(draft, operation, context);
+    const failed = applyCounted(draft, operation, context);
     if (failed !== null) return failed;
   }
   const refusal = settleReferences(draft) ?? finishTexts(draft, [...draft.texts.values()]);
@@ -174,6 +176,20 @@ function fillDraft(
   // A board that is full or was given a lower limit can still be changed and emptied.
   if (size > sizeBefore && size > context.objectLimit) return { reason: 'limit_reached' };
   return checkRules(draft, context);
+}
+
+/** Stops as soon as the transaction has gone through the same objects too often. */
+function applyCounted(
+  draft: Draft,
+  operation: SentOperation,
+  context: ServerContext,
+): Refusal | null {
+  const { object: id } = operation;
+  const object = draft.objects.get(id) ?? draft.deleted.get(id) ?? context.deleted.get(id);
+  if (object !== undefined) draft.repeated.change(object);
+  const refusal = applyOperation(draft, operation, context);
+  if (refusal !== null) return refusal;
+  return draft.repeated.isExceeded ? { reason: 'limit_reached', object: id } : null;
 }
 
 function applyOperation(

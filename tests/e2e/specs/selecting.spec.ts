@@ -13,6 +13,7 @@ import { expectAccessible, overflow } from '../fixtures.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 import { phoneView } from '../support/narrow.ts';
+import { openColors } from '../support/colors.ts';
 
 const hint = 'Choose the objects one after the other.';
 
@@ -68,7 +69,7 @@ if (needsServer) {
     await clickObject(page, 'Note, Straw: One');
 
     await expect(selectionBar(page).getByRole('button', { name: 'React' })).toBeVisible();
-    const ofNote = (await seen.jsonValue()).filter((labels) => labels.includes('Mist'));
+    const ofNote = (await seen.jsonValue()).filter((labels) => labels.includes('Colour'));
     expect(ofNote.length).toBeGreaterThan(0);
     for (const labels of ofNote) {
       expect(labels).toEqual(expect.arrayContaining(['Labels', 'React']));
@@ -174,9 +175,53 @@ if (needsServer) {
 
     await expect(selectionBar(page).getByRole('button', { name: 'Group' })).toBeInViewport();
     // A tap in the middle has to reach the colour, not a button on top of it.
-    await selectionBar(page).getByRole('button', { name: 'Straw' }).tap({ trial: true });
+    await selectionBar(page)
+      .getByRole('button', { name: 'Colour', exact: true })
+      .tap({ trial: true });
     expect(await overflow(page)).toBe(0);
     await phone.close();
+  });
+
+  test('BAR-07 AK1: with a touch screen should give the whole of a colour to that colour', async ({
+    signIn,
+    baseURL,
+    browser,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Colours');
+    await writeNotes(await openBoardPage(mira, board), 'One');
+    const tablet = await browser.newContext({
+      baseURL: baseURL ?? '',
+      hasTouch: true,
+      locale: 'en-GB',
+      storageState: await mira.storageState(),
+      viewport: { width: 1280, height: 800 },
+    });
+    const page = await openBoardPage(tablet, board);
+    await clickObject(page, 'Note, Straw: One');
+    const panel = await openColors(selectionBar(page));
+    const straw = panel.getByRole('button', { name: 'Straw' });
+    const colours = panel.getByRole('group', { name: 'Colour' }).getByRole('button');
+
+    const touched = await colours.evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { left, right, top, height } = button.getBoundingClientRect();
+        return [left + 1, right - 1].map((x) =>
+          document
+            .elementFromPoint(x, top + height / 2)
+            ?.closest('button')
+            ?.getAttribute('aria-label'),
+        );
+      }),
+    );
+
+    const names = await colours.evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute('aria-label')),
+    );
+    expect(names.length).toBeGreaterThan(1);
+    expect(touched).toEqual(names.map((name) => [name, name]));
+    expect((await straw.boundingBox())?.width).toBe(44);
+    await tablet.close();
   });
 
   test('ZFL-08 AK8: with one note selected should offer no grouping', async ({

@@ -23,7 +23,7 @@ export interface AccessListState extends Pick<Choices<unknown>, 'isWaiting' | 's
   readonly reload: () => Promise<void>;
   /**
    * Shows a change at once and sends it, after earlier ones for the same subject. Fails with the error of
-   * the request. Then only this change is taken back.
+   * the request. Then only this change is taken back, and the list is loaded again without waiting for it.
    */
   readonly change: (
     subject: string,
@@ -70,6 +70,11 @@ export function useAccessList(board: Id, afterChange?: () => void): AccessListSt
       try {
         await turns.take(subject, request);
         if (saved.value !== null) take(apply(saved.value));
+      } catch (error) {
+        // The server may know more than the page: the change can have arrived, or somebody else was faster.
+        // Why it failed counts more than why the list did not load.
+        if (isShown) void load().catch(() => undefined);
+        throw error;
       } finally {
         waiting.value = waiting.value.filter((each) => each !== own);
       }

@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
   board,
   detailsOf,
@@ -73,22 +73,30 @@ export async function isAbove(first: Locator, second: Locator): Promise<boolean>
 
 export const idsIn = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
 
-/** The button that arranges a long list on a phone. */
-export const phoneChoice = (page: Page): Locator =>
-  listIn(page).getByRole('button', { name: 'Filter, sort and select' });
+/** The button for everything that arranges the boards. */
+export const viewButton = (page: Page): Locator =>
+  page.getByRole('main').getByRole('button', { name: 'View', exact: true });
 
-/** On a phone the choice stands in a menu. */
-async function startPicking(page: Page): Promise<void> {
-  const button = listIn(page).getByRole('button', { name: 'Select', exact: true });
-  await expect(button.or(phoneChoice(page))).toBeVisible();
-  if (await button.isVisible()) return button.click();
-  await phoneChoice(page).click();
-  return page.getByRole('menuitem', { name: 'Select', exact: true }).click();
+export const viewMenu = (page: Page): Locator => page.getByRole('menu', { name: 'View' });
+
+/** One of the choices in the open menu. */
+export const viewOption = (page: Page, name: string): Locator =>
+  viewMenu(page).getByRole('menuitemcheckbox', { name, exact: true });
+
+export async function chooseView(page: Page, name: string): Promise<void> {
+  await viewButton(page).click();
+  await viewOption(page, name).click();
+}
+
+export async function startPicking(page: Page): Promise<void> {
+  await viewButton(page).click();
+  await page.getByRole('menuitem', { name: 'Select', exact: true }).click();
 }
 
 export async function pickTwo(page: Page): Promise<void> {
   await startPicking(page);
-  await listIn(page).getByRole('checkbox', { name: 'Cash plan 1' }).click();
+  // The one opened last stands above the list.
+  await page.getByRole('checkbox', { name: 'Cash plan 1' }).click();
   await listIn(page).getByRole('checkbox', { name: 'Cash plan 2' }).click();
 }
 

@@ -7,6 +7,7 @@ import {
   problemSchema,
 } from '@zukumi/model/service';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { BoardAccess } from '../src/access/board-access.ts';
 import { Documents } from '../src/document/documents.ts';
 import { transaction } from './support/changes.ts';
 import type { Client } from './support/client.ts';
@@ -306,4 +307,16 @@ it('with nobody to withdraw the access from should say so', async () => {
   );
 
   expect(status).toBe(404);
+});
+
+it('ZUG-10 AK3: with tens of thousands of people asked about should tell the right of each', async () => {
+  const board = await boardFor('comment');
+  const strangers = Array.from({ length: 33_000 }, () => randomUUID());
+
+  const rights = await server.app
+    .get(BoardAccess)
+    .rightsOf(board, [...strangers, accountOf('jonas')]);
+
+  expect(rights.size).toBe(33_001);
+  expect(rights.get(accountOf('jonas'))?.right).toBe('comment');
 });

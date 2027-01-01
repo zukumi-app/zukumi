@@ -17,13 +17,17 @@ export const topicLook = { ...plain, fontSize: 28, width: inner } as const;
 export function placedSheetsOn(view: DocumentView): ReadonlySet<Id> {
   const frames = [...view.ids()].flatMap((id) => {
     const object = view.get(id);
-    return object !== undefined && isTopic(object) ? [object.props.parent] : [];
+    const frame = view.get(object?.props.parent ?? '');
+    return object !== undefined && frame?.kind === 'frame' && isTopic(object, frame.props.x)
+      ? [frame.id]
+      : [];
   });
-  return new Set(frames.filter((frame) => frame !== null));
+  return new Set(frames);
 }
 
-function isTopic(object: BoardObject): boolean {
-  if (object.kind !== 'shape' || object.props.x !== margin) return false;
+function isTopic(object: BoardObject, left: number): boolean {
+  // Places are rounded, so a little less or more is still the same.
+  if (object.kind !== 'shape' || Math.abs(object.props.x - left - margin) > 1) return false;
   const { fill, stroke, align, verticalAlign, fontSize, width } = object.props;
   return (
     fill === topicLook.fill &&

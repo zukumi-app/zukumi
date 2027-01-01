@@ -1,7 +1,6 @@
 import {
   clearContents,
-  deleteOperations,
-  tiedToFixed,
+  onlyConfirmed,
   withContent,
   type BoardObject,
   type Clearing,
@@ -16,8 +15,6 @@ export interface ClearingSurroundings {
   readonly board: Id;
   session: () => Pick<BoardSession, 'view' | 'perform' | 'textTools'> | null;
   hasReactions: (note: Id) => boolean;
-  /** Before it is turned. Only the canvas knows how high a text is, `undefined` if it does not. */
-  heightOf: (object: Id) => number | undefined;
   /** Reactions could not follow undo or redo. */
   failed: (error: unknown) => void;
 }
@@ -45,27 +42,23 @@ export class ClearSelection {
     const { board, failed } = this.#around;
     const tools = await this.#around.session()?.textTools();
     if (tools === undefined) return { cleared: 0, kept: 0 };
+    const confirmed = this.#plan(tools);
     await saveVersion(board, null);
-    const reactions = new NoteReactionsStep(board, this.#plan(tools).reactions, failed);
+    const reactions = new NoteReactionsStep(board, confirmed.reactions, failed);
     try {
       await reactions.clear();
     } catch (error) {
       reactions.undo();
       throw error;
     }
-    // Others may have gone on working meanwhile.
-    const plan = this.#plan(tools);
-    const emptied = new Set(plan.emptied);
-    const session = this.#around.session();
-    session?.perform({
-      operations: [
-        ...plan.operations,
-        ...deleteOperations(emptied, session.view, (id) => this.#around.heightOf(id)),
-      ],
+    // What others have written meanwhile is not secured and stays.
+    const plan = onlyConfirmed(this.#plan(tools), confirmed);
+    this.#around.session()?.perform({
+      operations: plan.operations,
       texts: plan.contents.map(({ object, field, after }) => ({ object, field, content: after })),
       contents: plan.contents,
       selectBefore: this.#chosen,
-      selectAfter: this.#chosen.filter((id) => !emptied.has(id)),
+      selectAfter: this.#chosen,
       ...(!reactions.isEmpty && { aside: reactions }),
     });
     return countsOf(plan, reactions.notes);
@@ -77,9 +70,8 @@ export class ClearSelection {
       view === undefined
         ? []
         : [...withContent(this.#chosen, view)].flatMap((id) => view.get(id) ?? []);
-    const tied = view === undefined ? new Set<Id>() : tiedToFixed(view);
     const { hasReactions } = this.#around;
-    return clearContents(objects, { tied, hasReactions, contentUpdate });
+    return clearContents(objects, { hasReactions, contentUpdate });
   }
 }
 

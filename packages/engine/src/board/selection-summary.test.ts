@@ -1,3 +1,4 @@
+import type { BoardObject } from '@zukumi/model';
 import { describe, expect, it, vi } from 'vitest';
 import { Scene } from '../scene/scene.ts';
 import { TestDocument, testObject } from '../test-support.ts';
@@ -13,9 +14,9 @@ const notes = range(40).map((index) =>
 const ids = notes.map(({ id }) => id);
 const NOWHERE = { x: 0, y: 0 };
 
-function summaryOf(selected: string[]) {
+function summaryOf(selected: string[], objects: readonly BoardObject[] = notes) {
   const scene = new Scene(() => undefined);
-  scene.load(new TestDocument(...notes));
+  scene.load(new TestDocument(...objects));
   const selection = new Selection(scene);
   selection.set(selected, 'program');
   return { scene, selection, hand: new Hand(), summary: new SelectionSummary(scene, selection) };
@@ -46,6 +47,34 @@ describe('moving the pointer with everything selected', () => {
     }
 
     expect(get).not.toHaveBeenCalled();
+  });
+});
+
+describe('scaling frames with other objects', () => {
+  it('OBJ-05: with a text in a frame should stop where its letters would get too small', () => {
+    const { summary } = summaryOf(
+      ['frame', 'shape'],
+      [
+        testObject('frame', 'frame', { width: 1000, height: 600 }),
+        testObject('t', 'text', { parent: 'frame', fontSize: 16 }),
+        testObject('shape', 'shape', { x: 1200, width: 400, height: 400 }),
+      ],
+    );
+
+    expect(summary.scalable?.least).toBe(0.5);
+  });
+
+  it('with only kinds of a fixed size selected should not scale what they hold', () => {
+    const { summary } = summaryOf(
+      ['k1', 'k2'],
+      [
+        testObject('k1', 'kanban'),
+        testObject('k2', 'kanban', { x: 2000 }),
+        testObject('n', 'note', { parent: 'k1' }),
+      ],
+    );
+
+    expect(summary.scalable).toBeNull();
   });
 });
 

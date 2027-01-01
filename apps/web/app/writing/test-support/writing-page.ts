@@ -19,6 +19,7 @@ import type { AskAgain } from '../../loading/retry';
 import type { BegunText } from '../begun-texts';
 import type { StartedText, StartFieldOptions } from '../start-field';
 import { useWriting } from '../use-writing';
+import type { WrittenSession } from '../writing-contract';
 import { WritingDesk, type WritingStart } from '../writing-desk';
 import { templatesFrom } from '../../toolbar/templates';
 
@@ -167,6 +168,7 @@ function openWriting(): ReturnType<typeof useWriting> {
       interrupted: vi.fn<() => void>(),
       asked: vi.fn<() => void>(),
       checked: vi.fn<() => void>(),
+      full: vi.fn<() => void>(),
       added: vi.fn<() => void>(),
       askAgain,
     }),
@@ -228,6 +230,7 @@ export function prepare(): Promise<void> {
     ...session,
     ...{ applyText: unused, forgetText: unused, markUnsent: unused, perform: unused },
     ...{ showPresence: unused, state: { keptTexts: [] } },
+    ...{ undo: () => null, redo: () => null, textTools: vi.fn<WrittenSession['textTools']>() },
     view,
     keepText,
     whenSafe: () => now.whenSafe(),

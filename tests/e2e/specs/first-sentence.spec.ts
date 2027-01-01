@@ -1,6 +1,12 @@
 import { expect, type Page } from '@playwright/test';
 import { findInOverview, objectOn, openBoardPage } from '../board-page.ts';
-import { fullField, holdCodeBack, holdFieldBack, plainField } from '../first-field.ts';
+import {
+  fullField,
+  holdCodeBack,
+  holdFieldBack,
+  pasteTooMuch,
+  plainField,
+} from '../first-field.ts';
 import { boardIn, firstNote, hideBoards, hold } from '../first-sentence.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
@@ -85,6 +91,49 @@ if (needsServer) {
     expect(await placeOf(page)).toEqual(before);
     release();
     await expect(plainField(page)).toBeFocused();
+  });
+
+  test('BRD-03 AK1: with the font arriving last should keep the note and the words in sight', async ({
+    signIn,
+  }) => {
+    const page = await (await signIn('mira')).newPage();
+    await hideBoards(page);
+    const release = await hold(page, /figtree-latin-ext.*\.woff2/);
+    await page.goto('/');
+    await expect(firstNote(page)).toBeFocused();
+    await page.keyboard.type('Summer party');
+    const field = page.locator('.first-sentence > textarea');
+    await expect(field).toHaveAccessibleName(/^Note/);
+    const sentence = 'Summer party on the roof, who brings what?';
+
+    await page.keyboard.type(sentence.slice('Summer party'.length), { delay: 60 });
+
+    await expect(field).toHaveValue(sentence);
+    await expect(field).toBeFocused();
+    await expect(page.locator('.first-sentence > .paper')).toBeVisible();
+    release();
+    await expect(fullField(page)).toHaveText(sentence);
+    await expect(fullField(page)).toBeFocused();
+    await expect.poll(() => savedText(page, boardIn(page))).toBe(sentence);
+  });
+
+  test('Q-08: with more pasted on the overview than a text can hold should say so and take nothing of it', async ({
+    signIn,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await mira.newPage();
+    await hideBoards(page);
+    const release = await hold(page, /\/api\/boards$/);
+    await page.goto('/');
+    await expect(firstNote(page)).toBeFocused();
+    await page.keyboard.type('Plan');
+
+    await pasteTooMuch(firstNote(page));
+
+    await expect(page.getByText('A text can have up to 10,000 characters.')).toHaveCount(1);
+    await expect(page).not.toHaveURL(/\/boards\//);
+    release();
+    await expect(fullField(page)).toHaveText('Plan');
   });
 
   test('BRD-02: with a first line should name the board after it, for everybody', async ({
@@ -179,6 +228,8 @@ if (needsServer) {
       history.go(-2);
     });
     await expect(page).toHaveURL(new RegExp(other));
+    // The address changes before the page does, and both boards have the same tools.
+    await expect(page.getByRole('banner').getByText('Another board')).toBeVisible();
     await expect(page.getByRole('toolbar', { name: 'Tools' })).toBeVisible();
     code.release();
 
@@ -190,6 +241,7 @@ if (needsServer) {
     await expect.poll(() => savedText(page, other)).toBe('For everybody');
     await expect(objectOn(page, /^Note/)).toHaveCount(1);
     await page.goto(`/boards/${own}`);
+    await expect.poll(() => savedText(page, own)).toBe('Only for me');
     await expect(fullField(page)).toHaveText('Only for me');
   });
 

@@ -3,6 +3,7 @@ import type { ObjectDraft } from './object-map.ts';
 import type { BoardObject } from './objects.ts';
 import type { EntryOperation, Overruled, RejectedResult } from './operations.ts';
 import type { RemovedTexts } from './removed-texts.ts';
+import type { RepeatedWork } from './repeated-work.ts';
 import type { TextField } from './rich-text.ts';
 import {
   noteOwnChange,
@@ -48,6 +49,7 @@ export interface Draft {
   readonly operations: EntryOperation[];
   readonly overruled: Overruled[];
   readonly merger: ReturnType<TextMerger['begin']>;
+  readonly repeated: RepeatedWork;
   /** Created and restored objects. */
   readonly arrived: Set<Id>;
   /** References the transaction sets. They wait for its end, when all of its objects are there. */
@@ -65,6 +67,9 @@ export interface Draft {
 
 export function save(draft: Draft, operation: EntryOperation): void {
   draft.operations.push(operation);
+  if (operation.op === 'create' || operation.op === 'replace') {
+    draft.repeated.save(operation.object);
+  }
   noteOwnWrites(
     { get: draft.own.get, set: draft.added.set.bind(draft.added) },
     operation,

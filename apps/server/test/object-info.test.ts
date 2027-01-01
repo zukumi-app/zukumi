@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { limits } from '@zukumi/model';
 import { meSchema } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
@@ -16,6 +17,7 @@ import {
   setTo,
   changeAs,
   change,
+  changeLate,
   move,
   newCard,
   pathTo,
@@ -174,6 +176,43 @@ it('OBJ-15 AK3: with things from Incognito changed by whoever made them should n
   for (const object of [note, converted, card]) {
     expect(await infoOf(object)).toEqual(nothing);
   }
+  expect(JSON.stringify(await storedRows())).not.toContain(accountOf('jonas'));
+});
+
+it('OBJ-15 AK3: with a card that arrives late from a round without names should never name whoever made it and changes it later', async () => {
+  const card = randomUUID();
+  const look = { format: 'normal', scale: 1, color: 'straw' } as const;
+  const round = await shownRound({ names: 'anonymous', others: 'count', look });
+  endIncognito();
+  await changeLate('jonas', round, newCard(card));
+
+  await change('jonas', move(card));
+
+  expect(await storedRows()).toEqual([sealed(card)]);
+  expect(await infoOf(card)).toEqual(nothing);
+});
+
+it('OBJ-15 AK3: with a card that arrives when it is too late for the notes of its round should not name anybody either', async () => {
+  const card = randomUUID();
+  const look = { format: 'normal', scale: 1, color: 'straw' } as const;
+  const round = await shownRound({ names: 'anonymous', others: 'count', look });
+  server.advanceTime(limits.lateFromRoundMs);
+
+  await changeLate('jonas', round, newCard(card));
+  await change('jonas', move(card));
+
+  expect(await storedRows()).toEqual([sealed(card)]);
+});
+
+it('OBJ-15 AK3: with a card changed when it is too late for the notes of the round should not name anybody', async () => {
+  const card = randomUUID();
+  await change('aylin', newCard(card));
+  const look = { format: 'normal', scale: 1, color: 'straw' } as const;
+  const round = await shownRound({ names: 'anonymous', others: 'count', look });
+  server.advanceTime(limits.lateFromRoundMs);
+
+  await changeLate('jonas', round, move(card));
+
   expect(JSON.stringify(await storedRows())).not.toContain(accountOf('jonas'));
 });
 

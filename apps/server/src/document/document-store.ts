@@ -190,16 +190,16 @@ export async function formerIds(
   return new Set(rows.map(({ id }) => id));
 }
 
-/** For bringing them back. What was tied to something hidden is missing, and what would stay empty. */
+/** For bringing them back, with the number of the deletion. What was tied to something hidden is missing, and what would stay empty. */
 export async function deletedObjects(
   database: Database,
   board: Id,
   ids: readonly Id[],
-): Promise<Map<Id, BoardObject>> {
+): Promise<Map<Id, { object: BoardObject; seq: Seq }>> {
   if (ids.length === 0) return new Map();
   const rows = await database
     .selectFrom('deleted_object')
-    .select(['object_id', 'object'])
+    .select(['object_id', 'object', 'seq'])
     .where('board_id', '=', board)
     .where('object_id', '=', anyOf(ids))
     .where((builder) => builder.not(isBeingErased(builder)))
@@ -213,8 +213,8 @@ export async function deletedObjects(
     )),
   ]);
   return new Map(
-    rows.flatMap(({ object_id: id, object }) =>
-      hidden.has(id) ? [] : [[id, completeObject(object)] as const],
+    rows.flatMap(({ object_id: id, object, seq }) =>
+      hidden.has(id) ? [] : [[id, { object: completeObject(object), seq }] as const],
     ),
   );
 }
@@ -358,6 +358,20 @@ async function keepRemovedTexts(
     on conflict (board_id, object_id, field)
       do update set text = excluded.text, removed_at = excluded.removed_at
   `.execute(transaction);
+}
+
+/** For objects that are as they once were. What an entry had lost in the meantime no longer belongs to it. */
+export async function forgetRemovedTexts(
+  transaction: Database,
+  board: Id,
+  objects: readonly Id[],
+): Promise<void> {
+  if (objects.length === 0) return;
+  await transaction
+    .deleteFrom('removed_text')
+    .where('board_id', '=', board)
+    .where('object_id', '=', anyOf(objects))
+    .execute();
 }
 
 /** Never replaces a newer snapshot of another instance. The search finds what is in it. */

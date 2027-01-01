@@ -1,9 +1,19 @@
-import type { Id, Rect } from '@zukumi/model';
+import type { Id, ObjectOf, Rect } from '@zukumi/model';
 import type { Size } from './prepare-picture';
 
-export type PictureTarget =
-  | { readonly type: 'new'; readonly object: Id; readonly box: Rect }
-  | { readonly type: 'replace'; readonly object: Id };
+export type PictureTarget = (
+  | {
+      readonly type: 'new';
+      readonly object: Id;
+      readonly box: Rect;
+      /** What it looked like when the server refused it, for example cropped. */
+      readonly props?: ObjectOf<'image'>['props'];
+    }
+  | { readonly type: 'replace'; readonly object: Id }
+) & {
+  /** The round it was made in, if that keeps the name. The picture may arrive long after its end. */
+  readonly unnamedBy?: Id;
+};
 
 /** A picture on its way to the server. It appears for the others once the server has it. */
 export interface WaitingPicture {

@@ -69,7 +69,7 @@ export function columnTitleField(column: Id): string {
   return `title/${column}`;
 }
 
-/** From left to right. */
+/** From the first to the last. The language of the board decides where the first one stands. */
 export function kanbanColumnsOf(props: KanbanProps): { id: Id; value: KanbanColumn }[] {
   return entriesOf(props, 'columns');
 }

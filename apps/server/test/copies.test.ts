@@ -11,7 +11,7 @@ import {
 } from '@zukumi/model';
 import { boardDetailsSchema, voteInfoSchema, type AgendaStep } from '@zukumi/model/service';
 import { sql } from 'kysely';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { BoardAccess } from '../src/access/board-access.ts';
 import type { Clock } from '../src/clock.ts';
@@ -19,8 +19,9 @@ import { Copies } from '../src/copies/copies.ts';
 import { Documents } from '../src/document/documents.ts';
 import type { Session } from '../src/identity/sessions.ts';
 import { BoardFiles } from '../src/keeper/board-files.ts';
+import type { MediaStore } from '../src/media/media-store.ts';
 import { Media } from '../src/media/media.ts';
-import { CLOCK } from '../src/tokens.ts';
+import { CLOCK, MEDIA_STORE } from '../src/tokens.ts';
 import { insertPart } from '../src/withheld/withheld-store.ts';
 import { replaceSteps, stepsOf } from '../src/workshop/workshop-store.ts';
 import { Boards } from '../src/workspace/boards.ts';
@@ -226,6 +227,26 @@ it('BRD-04 AK1: with a copy that fails after its pictures were copied should lea
   expect(before).toContain(board);
   expect(early).toHaveLength(before.length + 1);
   expect(late.toSorted()).toEqual(before.toSorted());
+});
+
+it('BRD-04 AK1: with pictures that take over an hour to copy should make no copy and leave none of them', async () => {
+  const { board } = await boardWithImage();
+  const before = await placesAfter(61);
+  const store = server.app.get<MediaStore>(MEDIA_STORE);
+  const copyFile = store.copy.bind(store);
+  const copying = vi.spyOn(store, 'copy').mockImplementationOnce(async (from, to) => {
+    const isThere = await copyFile(from, to);
+    server.advanceTime(61 * 60_000);
+    await placesAfter(61);
+    return isThere;
+  });
+
+  const { status } = await copy(aylin, board);
+
+  copying.mockRestore();
+  server.advanceTime(-61 * 60_000);
+  expect(status).toBe(503);
+  expect((await placesAfter(62)).toSorted()).toEqual(before.toSorted());
 });
 
 it('B8: with three requests with one key at once should copy the pictures only once', async () => {

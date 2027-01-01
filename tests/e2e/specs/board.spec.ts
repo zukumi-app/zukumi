@@ -2,11 +2,12 @@ import { expect } from '@playwright/test';
 import {
   centerOf,
   clickObject,
+  expectAt,
   objectOn,
   openBoardPage,
-  expectAt,
   showBoard,
   statusLine,
+  untilCaughtUp,
   writeNotes,
   writingField,
 } from '../board-page.ts';
@@ -14,6 +15,7 @@ import { ownPreferences } from '../preferences.ts';
 import { expectAccessible, overflow, selectOption } from '../fixtures.ts';
 import { createBoard, giveRight, idOf, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { chooseColor } from '../support/colors.ts';
 
 if (needsServer) {
   test('BRD-02 AK1: with a new name entered in the header should rename the board', async ({
@@ -124,10 +126,7 @@ if (needsServer) {
     await writeNotes(page, 'Paint');
     const other = await openBoardPage(aylin, board);
 
-    await page
-      .getByRole('toolbar', { name: 'Selected objects' })
-      .getByRole('button', { name: 'Mint' })
-      .click();
+    await chooseColor(page.getByRole('toolbar', { name: 'Selected objects' }), 'Mint');
 
     await expect(objectOn(other, 'Note, Mint: Paint')).toBeVisible();
   });
@@ -156,6 +155,8 @@ if (needsServer) {
     await writeNotes(page, 'One');
     await page.getByRole('button', { name: 'Select', exact: true }).focus();
 
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('button', { name: 'Hand', exact: true })).toBeFocused();
     await page.keyboard.press('ArrowRight');
 
     await expect(page.getByRole('button', { name: 'Note', exact: true })).toBeFocused();
@@ -263,7 +264,8 @@ if (needsServer) {
     const mira = await signIn('mira');
     const aylin = await signIn('aylin');
     const board = await createBoard(mira, baseURL, 'Ending', aylin);
-    const page = await openBoardPage(aylin, board);
+    const page = await aylin.newPage();
+    await Promise.all([untilCaughtUp(page), showBoard(page, board)]);
 
     await mira.request.delete(`/api/boards/${board}/access/${await idOf(aylin)}`, {
       headers: { origin: baseURL ?? '' },

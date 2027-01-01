@@ -20,7 +20,7 @@ interface Shown {
   readonly places: ReadonlyMap<Id, Rect>;
   readonly target: Id | null;
   readonly dock: Point | null;
-  readonly chosenEnd: Interaction['chosenEnd'];
+  readonly chosenGrip: Interaction['chosenGrip'];
   readonly chosenCaption: Interaction['chosenCaption'];
   readonly chosenLine: Interaction['chosenLine'];
   readonly lineBelow: Interaction['lineBelow'];
@@ -85,15 +85,15 @@ export class BoardMarks {
     const { ids, shownFocus: focus } = selection;
     const { places } = previews.announced;
     const isIdle = interaction.gesture === 'none' && !ids.some((id) => places.has(id));
-    const { docking, chosenEnd, chosenCaption, chosenLine, lineBelow, splitting } = interaction;
+    const { docking, chosenGrip, chosenCaption, chosenLine, lineBelow, splitting } = interaction;
     const offered = docking?.at === null ? docking.object : null;
     return {
       ids,
       focus,
       places,
-      target: this.target ?? offered,
+      target: this.target ?? interaction.aimedAt ?? offered,
       dock: docking?.at ?? null,
-      chosenEnd,
+      chosenGrip,
       chosenCaption,
       chosenLine,
       lineBelow,
@@ -116,7 +116,7 @@ export class BoardMarks {
     return [
       ...[scene.revision, hand.revision, foreign.revision, people, palette],
       ...[shown.ids, shown.focus, this.#hits?.revision, target, split?.object.id],
-      ...[dock?.x, dock?.y, shown.chosenEnd, shown.chosenCaption, shown.places, resizable],
+      ...[dock?.x, dock?.y, shown.chosenGrip, shown.chosenCaption, shown.places, resizable],
       ...[shown.chosenLine, JSON.stringify(shown.lineBelow), tableBelow],
       scalable === null ? null : Object.values(scalable).join(' '),
       dependsOnZoom ? shown.zoom : null,
@@ -138,11 +138,11 @@ export class BoardMarks {
       focus: entryOf(focus),
       target: entryOf(target),
       resizable: entryOf(resizable?.object.id ?? null),
-      middle: resizable === null ? null : scene.bendPointOf(resizable.object),
+      line: resizable === null ? null : scene.lineGripsOf(resizable.object),
       people,
       theme: palette.theme,
       entryOf,
-      sizesOf: (entry) => scene.sizesOf(entry),
+      surroundingsOf: (entry) => scene.surroundingsOf(entry),
     });
     const glow = split === undefined ? [] : [glowOf(scene.groupOf(split))];
     const lines = marksOfLines(scene, shown, entryOf(ids[0] ?? null), entryOf);
@@ -163,12 +163,12 @@ function marksOfLines(
 ): readonly Mark[] {
   if ([chosenLine, lineBelow, tableBelow].every((part) => part === null)) return [];
   if (!areLaterPartsHere()) return [];
-  const { lineMarks, orderGripMarks } = later().lineGrips;
+  const { lineMarks, orderGripMarks } = later().lineMarks;
   const { object = null, grip = null } = lineBelow ?? {};
   const table = entryOf(tableBelow);
   return [
     ...lineMarks(scene, selected, chosenLine, { entry: entryOf(object), grip }),
-    ...(table === null ? [] : orderGripMarks(table, zoom, scene.sizesOf(table))),
+    ...(table === null ? [] : orderGripMarks(table, zoom, scene.surroundingsOf(table))),
   ];
 }
 

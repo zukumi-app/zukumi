@@ -189,14 +189,9 @@ it('OBJ-09: with everything filled in should show all of it', () => {
   const words = wordsIn(itemsOf(full, 'Person A'));
 
   expect(words).toEqual(
-    expect.arrayContaining([
-      'Werkstatt',
-      'Regal bauen',
-      'Bretter liegen im Keller',
-      '24.12.2026',
-      'Person A',
-    ]),
+    expect.arrayContaining(['Werkstatt', 'Regal bauen', 'Bretter liegen im Keller', '24.12.2026']),
   );
+  expect(itemsOf(full, 'Person A').length).toBeGreaterThan(itemsOf(full).length + 1);
 });
 
 it('OBJ-09: with only a title should have its usual height', () => {
@@ -210,7 +205,7 @@ it('OBJ-09: with a long description should grow with it', () => {
 });
 
 it('OBJ-09: with many labels should begin a new line for them', () => {
-  const labels = Object.fromEntries(
+  const labels: Record<`labels/${string}`, string> = Object.fromEntries(
     ['Werkstatt', 'Einkauf', 'Garten', 'Dringend'].map((label) => [`labels/${label}`, label]),
   );
 
@@ -301,4 +296,19 @@ describe('link card', () => {
     const title = items.find((item) => item.type === 'text');
     expect(title?.type === 'text' && title.text.layout.lines.length).toBeGreaterThan(4);
   });
+});
+
+it('OBJ-08: with a large letter in a narrow column should keep it within its cell', () => {
+  const props = { ...table().props, fontSize: 60, density: 'compact' } as const;
+  const narrow = { rank: 'V00000', width: 48 };
+  const field = cellField(idOf(1), idOf(3));
+  const object = withTexts(testObject('a', 'table', { ...props, [`columns/${idOf(3)}`]: narrow }), {
+    [field]: '🎉',
+  });
+
+  const letter = itemsOf(object).find((item) => item.type === 'text');
+
+  expect(letter?.x).toBe(8);
+  expect(letter?.text.layout.width).toBeGreaterThan(0);
+  expect(letter?.text.layout.width).toBeLessThanOrEqual(32);
 });

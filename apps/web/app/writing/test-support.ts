@@ -6,8 +6,10 @@ import * as Y from 'yjs';
 import { boardObject, FakeEngine } from '../board/test-support';
 import type { BoardSession } from '../connection/board-session';
 import { newId, noteProps, openTab, pass, TestServer } from '../connection/test-support';
+import { isTextFixed } from '../selection/fixed';
 import { typing } from './shared-text';
-import type { TextField } from './text-field';
+import type { TextField, TextFormat } from './text-field';
+import { textTools } from './text-tools';
 import type { FieldHost, OpenField } from './writing-contract';
 import { WritingDesk, type WritingStart } from './writing-desk';
 
@@ -29,6 +31,7 @@ export const stepped = vi.fn<() => void>();
 export const typedIn = vi.fn<() => void>();
 export const inserted = vi.fn<() => void>();
 export const written = vi.fn<() => void>();
+export const begunWith = vi.fn<() => void>();
 export const interrupted = vi.fn<() => void>();
 export const changed = vi.fn<() => void>();
 export const endWriting = vi.fn<() => void>();
@@ -38,12 +41,14 @@ export const commanded = vi.fn<() => void>();
 export const formatted = vi.fn<() => void>();
 export const asked = vi.fn<() => void>();
 export const checked = vi.fn<() => void>();
+export const full = vi.fn<() => void>();
 
 /** What the canvas tells the field, with some other values. */
 export function frameOf(change: Partial<TextFrame> = {}): TextFrame {
   return {
     ...{ matrix: [1, 0, 0, 1, 0, 0], width: 100, height: 100, offsetTop: 0, measuredWidth: 100 },
     ...{
+      isCode: false,
       fontSize: 20,
       lineHeight: 26,
       color: 'black',
@@ -88,6 +93,7 @@ const openField: OpenField = (options): TextField => {
     place: placed,
     press: stepped,
     type: typedIn,
+    beginWith: begunWith,
     refocus: vi.fn<() => void>(),
     write: written,
     insert: inserted,
@@ -98,6 +104,22 @@ const openField: OpenField = (options): TextField => {
   };
 };
 
+/** What the field tells about a bold text. */
+export const format: TextFormat = {
+  look: {
+    switches: ['bold'],
+    color: null,
+    share: null,
+    link: null,
+    list: null,
+    direction: null,
+    asksForDirection: false,
+  },
+  tools: textTools,
+  textSize: 20,
+  marked: null,
+};
+
 /** Somewhere else on the page. */
 export const hostOf = (
   more: Partial<Pick<FieldHost, 'next' | 'left'>> = {},
@@ -105,6 +127,7 @@ export const hostOf = (
   openField: vi.fn(openField),
   next: vi.fn<() => void>(more.next),
   left: vi.fn<() => void>(more.left),
+  linkAsked: vi.fn<(current: string | null) => void>(),
 });
 
 /** A desk on an empty board that is connected. Belongs before each test, returns how to clean up. */
@@ -122,7 +145,7 @@ export async function prepareDesk(): Promise<() => void> {
   desk = new WritingDesk({
     engine,
     session,
-    isFixed: ({ props }) => props.locked,
+    isFixed: (object) => isTextFixed(object, false),
     staysEmpty: () => surroundings.isHidingNotes,
     openField,
     labelFor: () => 'Note',
@@ -131,6 +154,7 @@ export async function prepareDesk(): Promise<() => void> {
     formatted,
     asked,
     checked,
+    full,
     added,
   });
   tab.events.changed.mockImplementation((ids) => {
@@ -193,8 +217,8 @@ export function open(
   desk.begin({ object, field: 'text', isDraft: false, caret: 'end', ...more });
 }
 
-export const savedText = (id: Id): string => {
-  const content = server.board.state.objects.get(id)?.texts['text']?.content;
+export const savedText = (id: Id, name = 'text'): string => {
+  const content = server.board.state.objects.get(id)?.texts[name]?.content;
   return content === undefined ? '' : plainText(content);
 };
 export const draftNote = (): BoardObject => boardObject('note', { author: null }, { id: newId() });

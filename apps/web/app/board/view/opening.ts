@@ -7,7 +7,7 @@ import { isMac } from '~/keyboard/platform';
 import { useAskAgain } from '~/loading/use-ask-again';
 import { untilLoaded } from '~/loading/retry';
 import { showNotice } from '~/notice/notices';
-import { currentMe, refreshSessionEnd } from '~/session/session';
+import { currentMe, refreshSession } from '~/session/session';
 import { templatesFrom, type ToolDefaults } from '~/toolbar/templates';
 import { Desk, type DeskOptions } from '../desk';
 import { linkedObject, openingOf } from '../opening';
@@ -31,7 +31,7 @@ export function useBoardConnection(core: BoardCore): BoardConnectionPart {
 
   function reconnect(): void {
     // After signing in again, the new session has an end of its own.
-    if (core.phase.ended.value === 'signed_out') void refreshSessionEnd();
+    if (core.phase.ended.value === 'signed_out') void refreshSession();
     core.desk?.session?.reconnect();
   }
 
@@ -108,7 +108,7 @@ export function useBoardLook(core: BoardCore): BoardLookPart {
       isFixed: core.search.wouldBeRefused,
       closedPads: core.pads.closed.value,
       apart: core.objects.apart,
-      slide: props.slide,
+      slide: core.slide.shownSlide.value,
       // What somebody draws before the board is there would have nowhere to go.
       readOnly: true,
       boardLanguage: props.board.language,
@@ -116,6 +116,7 @@ export function useBoardLook(core: BoardCore): BoardLookPart {
       templates: templatesFrom(core.connection.requiredDefaults()),
       labels: core.labels.labels.value,
       newId: () => crypto.randomUUID(),
+      ...core.readings.atStart,
     };
   }
 
@@ -203,6 +204,7 @@ export function useBoardStart(core: BoardCore): BoardStartPart {
     if (core.elements.host.value !== element) return;
     core.desk.engine.update({ readOnly: !core.phase.mayEdit.value });
     core.authorship.authors.notice(core.desk.session?.view.ids() ?? []);
+    core.readings.begin();
     core.links.forgetLink();
     void core.contents.pictures.begin(core.desk);
     core.desk.engine.setPins(props.pins);

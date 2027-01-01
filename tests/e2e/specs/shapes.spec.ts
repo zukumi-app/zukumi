@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import {
   centerOf,
   objectOn,
@@ -94,6 +94,30 @@ test('OBJ-14 AK1: with the tool for shapes should show all shapes, those used la
   ).toHaveAttribute('aria-pressed', 'true');
 });
 
+for (const [way, chosenBy] of [
+  ['the search', (page: Page) => page.getByRole('searchbox', { name: 'Search' })],
+  ['the entry', (page: Page) => page.getByRole('button', { name: 'Shape', exact: true })],
+] as const) {
+  test(`OBJ-14 AK10: with Enter on ${way} under the plus should go on in the shapes`, async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await mira.newPage();
+    await ownPreferences(page, { tools: ['select', 'note'] });
+    await showBoard(page, await createBoard(mira, baseURL, 'Shapes by key'));
+    await writeNotes(page, 'One');
+    await page.getByRole('button', { name: 'Insert more' }).click();
+    await page.getByRole('searchbox', { name: 'Search' }).fill('shape');
+    await expect(page.getByRole('button', { name: 'Shape', exact: true })).toBeVisible();
+
+    await chosenBy(page).press('Enter');
+
+    const picker = page.getByRole('group', { name: 'Choose a shape' });
+    await expect(picker.locator('[aria-pressed=true]').first()).toBeFocused();
+  });
+}
+
 test('OBJ-14 AK1, AK10: with a connector chosen by key should ask for the objects', async ({
   signIn,
   baseURL,
@@ -118,7 +142,7 @@ test('OBJ-14 AK7: with look and form changed on a shape should give them to the 
 }) => {
   const mira = await signIn('mira');
   const page = await mira.newPage();
-  await ownPreferences(page);
+  await ownPreferences(page, { level: 'advanced' });
   const board = await createBoard(mira, baseURL, 'Same again');
   await showBoard(page, board);
   await writeNotes(page, 'One');
@@ -283,6 +307,29 @@ test('OBJ-05: with the frame tool should draw a frame and write its title', asyn
   await page.keyboard.press('Escape');
 
   await expect(objectOn(page, 'Frame: Ideas')).toBeVisible();
+});
+
+test('BAR-01 AK1, BAR-04 AK2: with a panel of the bar opened by keyboard should begin at what is chosen and follow the arrow keys', async ({
+  signIn,
+  baseURL,
+}) => {
+  const mira = await signIn('mira');
+  const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Arrows'));
+  await writeNotes(page, 'One');
+  await placeEllipse(page, 300, 250, 'Two');
+  const fill = bar(page).getByRole('button', { name: 'Fill', exact: true });
+  const mint = page.getByRole('dialog').getByRole('button', { name: 'Mint', exact: true });
+  await fill.click();
+  await mint.click();
+  await page.keyboard.press('Escape');
+  await expect(fill).toHaveAccessibleDescription('Mint');
+
+  await fill.press('Enter');
+  await expect(mint).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(mint).not.toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(mint).toBeFocused();
 });
 
 test('OBJ-03 AK1: with a shape and a note selected should colour both', async ({

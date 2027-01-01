@@ -18,8 +18,7 @@ export {
   attributesOfMarks,
   attributesOfParagraph,
   marksOf,
-  paragraphAttrsOf,
   type TextAttributes,
 } from './format.ts';
 export { yjsTextMerger } from './merger.ts';
-export { contentUpdate, replaceRanges, type FoundRange } from './replace.ts';
+export { contentUpdate, replaceRanges, withLook, type FoundRange } from './replace.ts';

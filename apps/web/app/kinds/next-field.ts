@@ -92,7 +92,7 @@ export function nextInNewLine(
   added: Id,
 ): NextField | null {
   const [first] = linesOf(table, line === 'rows' ? 'columns' : 'rows');
-  if (first === undefined) return null;
+  if (first === undefined || table.props.locked) return null;
   const operation = insertLine(table, line, after, added);
   if (operation === null) return null;
   const field = line === 'rows' ? cellField(added, first) : cellField(first, added);

@@ -14,7 +14,7 @@ const text = useText();
 
 function adjust(): void {
   emit('close');
-  openMySpace(text('shortcuts.title'));
+  openMySpace('shortcuts');
 }
 </script>
 

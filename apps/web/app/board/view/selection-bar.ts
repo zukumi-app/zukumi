@@ -10,13 +10,16 @@ export interface BoardBarPart {
 
 /** Where the bar for the selection may appear. */
 export function useBoardBar(core: BoardCore): BoardBarPart {
-  /** The part of the canvas on which objects can be seen. */
-  const shownArea = computed<Rect>(() => {
+  /** The part of the canvas on which objects can be seen, `null` if a slide that is gone hides all of it. */
+  const shownArea = computed<Rect | null>(() => {
     const { value: state } = core.state.engineState;
-    return core.slide.slideArea.value === null || state === null
-      ? { ...core.elements.canvasSize.value, x: 0, y: 0 }
-      : rectOnCanvas(core.slide.slideArea.value, state.view, core.elements.canvasSize.value);
+    const { value: canvas } = core.elements.canvasSize;
+    const { shownSlide, slideArea } = core.slide;
+    if (shownSlide.value === null || state === null) return { ...canvas, x: 0, y: 0 };
+    return slideArea.value === null ? null : rectOnCanvas(slideArea.value, state.view, canvas);
   });
+  const isShown = (bounds: Rect): boolean =>
+    shownArea.value !== null && isWithin(bounds, shownArea.value);
 
   /** A preview shows the selected objects elsewhere. */
   const isPreviewed = computed(
@@ -39,8 +42,8 @@ export function useBoardBar(core: BoardCore): BoardBarPart {
     const bounds = state.selectionBounds;
     if (isPreviewed.value || bounds === null) return null;
     // Whoever selects with the keyboard may act on what lies elsewhere, but not on what a slide hides.
-    const mayLieElsewhere = state.selectedBy !== 'pointer' && core.slide.slideArea.value === null;
-    return mayLieElsewhere || isWithin(bounds, shownArea.value) ? bounds : null;
+    const mayLieElsewhere = state.selectedBy !== 'pointer' && core.slide.shownSlide.value === null;
+    return mayLieElsewhere || isShown(bounds) ? bounds : null;
   });
 
   /** Hidden during a gesture and while a tool waits, it would only be in the way. */
@@ -58,7 +61,7 @@ export function useBoardBar(core: BoardCore): BoardBarPart {
     const { canFormGrid = false, selectionBounds = null } = core.state.engineState.value ?? {};
     const isCalm = ['none', 'grid'].includes(core.movable.gesture());
     if (!canFormGrid || !isCalm || isPreviewed.value || selectionBounds === null) return null;
-    return isWithin(selectionBounds, shownArea.value) ? selectionBounds : null;
+    return isShown(selectionBounds) ? selectionBounds : null;
   });
 
   return { barBounds, gripBounds };

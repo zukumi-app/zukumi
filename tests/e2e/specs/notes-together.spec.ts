@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import {
   chooseWithin,
+  clickObject,
   drawFrame,
   fixChance,
   objectOn,
@@ -14,6 +15,7 @@ import {
 import { expectAccessible, overflow } from '../fixtures.ts';
 import { createBoard, giveRight, idOf, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { chooseColor } from '../support/colors.ts';
 
 const bar = (page: Page) => page.getByRole('toolbar', { name: 'Selected objects' });
 const panel = (page: Page, name: string) => page.getByRole('dialog', { name });
@@ -58,6 +60,38 @@ if (needsServer) {
     await expectAccessible(page, true);
   });
 
+  test('OBJ-09: with several cards selected should label all of them, as notes do', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Card labels'));
+    await writeNotes(page, 'Salad');
+    for (const title of ['Buy seeds', 'Paint']) {
+      await page.getByRole('button', { name: 'Insert more' }).click();
+      await page.getByRole('button', { name: 'Card', exact: true }).click();
+      await expect(page.getByRole('textbox', { name: /^Card/ })).toBeFocused();
+      await page.keyboard.type(title);
+      await page.keyboard.press('Escape');
+    }
+    await clickObject(page, /^Card, White: Buy seeds/);
+    await page.keyboard.down('Shift');
+    await clickObject(page, /^Card, White: Paint/);
+    await page.keyboard.up('Shift');
+
+    await bar(page).getByRole('button', { name: 'Labels' }).click();
+    await page.getByLabel('New label').fill('Garden');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Remove the label “Garden”' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+
+    await clickObject(page, /^Card, White: Buy seeds/);
+    await bar(page).getByRole('button', { name: 'Labels' }).click();
+    await expect(page.getByRole('button', { name: 'Remove the label “Garden”' })).toBeVisible();
+    await expectAccessible(page, true);
+  });
+
   test('NOT-08 AK2: with a reaction should show everybody the number, and the names on request', async ({
     signIn,
     baseURL,
@@ -86,7 +120,7 @@ if (needsServer) {
     const mira = await signIn('mira');
     const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Sorting'));
     await writeNotes(page, 'Salad', 'Bread', 'Lights');
-    await bar(page).getByRole('button', { name: 'Mint' }).click();
+    await chooseColor(bar(page), 'Mint');
     await page.keyboard.press('Escape');
     await selectAll(page);
 

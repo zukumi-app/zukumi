@@ -29,6 +29,20 @@ beforeEach(async () => {
   };
 });
 
+/** Replaces the text of a note. */
+function rewrite(object: Id, text: string): void {
+  const field = session.view.get(object)?.texts['text'] ?? emptyTextField(object);
+  const content = {
+    type: 'doc' as const,
+    content: [{ type: 'paragraph' as const, content: [{ type: 'text' as const, text }] }],
+  };
+  const update = textUpdateFrom(content, field);
+  session.perform({
+    operations: [{ op: 'text', object, field: 'text', generation: field.generation, update }],
+    texts: [{ object, field: 'text', content }],
+  });
+}
+
 /** Creates an object with a text. */
 function create(object: Id, text: string, ...operations: Operation[]): void {
   const field = emptyTextField(object);
@@ -64,7 +78,6 @@ const clearing = (chosen: readonly Id[], reacted: readonly Id[] = []): ClearSele
     board: 'board',
     session: () => session,
     hasReactions: (id) => reacted.includes(id),
-    heightOf: () => 40,
     failed,
   });
 
@@ -108,50 +121,15 @@ it('WRK-14 AK1: with a frame chosen should empty what it holds and keep its titl
   expect(contentsOf(frame)).toEqual(['Ideas', 0]);
 });
 
-it('WRK-14 AK1, AK2: with a free text chosen should take it away and bring it back in one step', async () => {
+it('WRK-14 AK1: with a free text chosen as well should leave it and still clear the rest', async () => {
   const [object, note] = [newId(), write('Milk')];
   const { x, y, order } = noteProps();
   const props = { ...kinds.text.defaults(), x, y, order };
   create(object, 'Bread', { op: 'create', object, kind: 'text', props });
-  await pass();
-  await clearing([object, note]).run();
-  await pass();
-  const after = session.view.get(object);
-
-  session.undo();
-  await pass();
-
-  expect(after).toBeUndefined();
-  expect([contentsOf(object), contentsOf(note)]).toEqual([
-    ['Bread', 0],
-    ['Milk', 1],
-  ]);
-});
-
-it('WRK-14 AK3: with a locked connector at a free text should leave both and still clear the rest', async () => {
-  const [object, line, note] = [newId(), newId(), write('Milk')];
-  const { x, y, order } = noteProps();
-  const props = { ...kinds.text.defaults(), x, y, order };
-  create(object, 'Bread', { op: 'create', object, kind: 'text', props });
-  const end = { object, anchor: null, x: 0, y: 0 };
-  const connector = {
-    ...kinds.connector.defaults(),
-    x: 0,
-    y: 0,
-    order,
-    end,
-    locked: true,
-  } as const;
-  session.perform({
-    operations: [{ op: 'create', object: line, kind: 'connector', props: connector }],
-  });
-  await pass();
-  const before = session.view.get(line)?.props;
 
   const counts = await clearing([object, note]).run();
 
-  expect(counts).toEqual({ cleared: 1, kept: 1 });
-  expect(session.view.get(line)?.props).toEqual(before);
+  expect(counts).toEqual({ cleared: 1, kept: 0 });
   expect([contentsOf(object), contentsOf(note)]).toEqual([
     ['Bread', 0],
     ['', 0],
@@ -170,6 +148,30 @@ it('SVE-03 AK1: with contents about to be cleared should secure the board as it 
 
   expect(secured).toEqual([['board', null, ['Bread', 1], 0]]);
   expect(contentsOf(note)).toEqual(['', 0]);
+});
+
+it('WRK-14 AK2: with others writing after the confirmation should leave what they wrote', async () => {
+  const frame = newId();
+  const { x, y, order } = noteProps();
+  const props = { ...kinds.frame.defaults(), x, y, order };
+  create(frame, 'Ideas', { op: 'create', object: frame, kind: 'frame', props });
+  const old = write('Bread', { parent: frame });
+  const continued = write('Milk', { parent: frame });
+  const late: Id[] = [];
+  server.clearReactions.mockImplementation(() => {
+    rewrite(continued, 'Milk and honey');
+    late.push(write('Butter', { parent: frame }));
+    return Promise.resolve('cleared');
+  });
+
+  const counts = await clearing([frame]).run();
+
+  expect([old, continued, ...late].map(contentsOf)).toEqual([
+    ['', 0],
+    ['Milk and honey', 0],
+    ['Butter', 1],
+  ]);
+  expect(counts).toEqual({ cleared: 2, kept: 0 });
 });
 
 it('WRK-14 AK2: with the board not secured should clear nothing', async () => {
@@ -225,6 +227,7 @@ it('WRK-14 AK2: with the step repeated should clear the reactions again after th
   await pass(100);
 
   expect(order).toEqual(['restored', 'cleared']);
+  expect(server.clearReactions).toHaveBeenLastCalledWith('board', [note], 'cleared');
   expect(contentsOf(note)).toEqual(['', 0]);
 });
 

@@ -10,4 +10,5 @@ export const routeIcons: Readonly<Record<ConnectorProps['route'], IconName>> = {
 export const captionIcons: Readonly<Record<ConnectorProps['textDirection'], IconName>> = {
   level: 'captionLevel',
   along: 'captionAlong',
+  across: 'captionAcross',
 };

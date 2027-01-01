@@ -1,13 +1,17 @@
 import { type BoardObject, type Id, isAssignable, type Assignable } from '@zukumi/model';
 import type { PersonRef } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
-import { boardObject, viewOf } from '../board/test-support';
+import { boardObject, inCharge, viewOf } from '../board/test-support';
 import { assignedCounts } from './assigning';
 import {
+  eachOnce,
   isInCharge,
   isMixed,
+  isRefused,
   moveAssignee,
   peopleToChoose,
+  release,
+  shareOf,
   suggestedPeople,
 } from './changing-assignee';
 
@@ -100,9 +104,9 @@ it.each([
 it('WRK-09 AK8: with a name dropped on another object should hand it over', () => {
   const [from, onto] = [given('mira'), given('tom', 'card')];
 
-  expect(moveAssignee(from, onto)).toEqual([
+  expect(moveAssignee('mira', from, onto)).toEqual([
     { op: 'set', object: from.id, props: { assignee: null } },
-    { op: 'set', object: onto.id, props: { assignee: 'mira' } },
+    { op: 'set', object: onto.id, props: { 'assignees/mira': { rank: 'V00000' } } },
   ]);
 });
 
@@ -118,4 +122,58 @@ it('OBJ-09 AK6: with people in charge of equally many notes should keep them in 
   });
 
   expect(suggested.map(({ id }) => id)).toEqual(['tom', 'aylin', 'mira']);
+});
+
+it('OBJ-09 AK6: with somebody from two loaded lists should show them only once', () => {
+  const shown = eachOnce([mira, tom, aylin, { ...tom }]);
+
+  expect(shown).toEqual([mira, tom, aylin]);
+});
+
+const [ada, ben] = [crypto.randomUUID(), crypto.randomUUID()];
+const both = (props: object = {}) =>
+  assignable(
+    boardObject('note', {
+      ...inCharge(ada, ben),
+      ...props,
+    }),
+  );
+
+it('OBJ-09 AK3: with somebody in charge of only some objects should say so', () => {
+  const objects = [both(), given(ada)];
+
+  expect([ada, ben, 'tom'].map((id) => shareOf(id, objects))).toEqual(['all', 'some', 'none']);
+});
+
+it('OBJ-09 AK3: with the same people added in another order should not call them mixed', () => {
+  const reversed = both({ [`assignees/${ada}`]: { rank: 'V00002' } });
+
+  expect(isMixed([both(), reversed])).toBe(false);
+});
+
+it('OBJ-09 AK3: with one person taken off several objects should leave all others there', () => {
+  const [first, second] = [both(), both({ assignee: 'tom' })];
+
+  expect(release(ada, [first, second])).toEqual(
+    [first, second].map(({ id }) => ({
+      ...{ op: 'set', object: id },
+      props: { [`assignees/${ada}`]: null },
+    })),
+  );
+});
+
+it('OBJ-09 AK3: with ten people on one of two objects should still add somebody to the other', () => {
+  const ten = Array.from({ length: 10 }, () => crypto.randomUUID());
+  const full = assignable(boardObject('note', inCharge(...ten)));
+
+  expect([isRefused(ada, [full]), isRefused(ada, [full, given(null)])]).toEqual([true, false]);
+});
+
+it('OBJ-09 AK6, WRK-09 AK9: with several people on a note should count it for each of them', () => {
+  expect(assignedCounts(viewOf(both(), given(ada)))).toEqual(
+    new Map([
+      [ada, 2],
+      [ben, 1],
+    ]),
+  );
 });

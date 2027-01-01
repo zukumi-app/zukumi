@@ -1,4 +1,5 @@
 import {
+  areTextsLocked,
   holdersOfUnchangeable,
   isVeiled,
   type BoardObject,
@@ -31,6 +32,10 @@ export class Protection {
 
   isFixed(object: BoardObject): boolean {
     return object.props.locked || this.isProtected(object);
+  }
+
+  isTextFixed(object: BoardObject): boolean {
+    return areTextsLocked(object) || this.isProtected(object);
   }
 
   isAnchored(object: BoardObject, view: DocumentView): boolean {

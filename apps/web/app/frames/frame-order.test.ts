@@ -102,6 +102,13 @@ it('OBJ-05 AK2: with no free rank between two frames should still land between t
   expect(orderAfter(next, moveFrame(next, 2, 1))).toEqual(['a1', 'c1', 'b1']);
 });
 
+it('OBJ-05 AK2: with the room between two ranks used up should still land between them', () => {
+  const [low, high] = [`V00000${'0'.repeat(57)}1`, `V00000${'0'.repeat(57)}2`];
+  const next = [frame('a', low), frame('b', high), frame('c', 'V00002')];
+
+  expect(orderAfter(next, moveFrame(next, 2, 1))).toEqual(['a', 'c', 'b']);
+});
+
 it('OBJ-05 AK2: with more in a frame than wanted should stop looking', () => {
   const inner = boardObject('frame', { parent: 'a' }, { id: 'inner' });
   const notes = Array.from({ length: 1_000 }, () => boardObject('note', { parent: 'inner' }));

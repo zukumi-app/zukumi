@@ -31,13 +31,7 @@ export {
   smallestPrintedText,
 } from './paper.ts';
 export { type PdfOptions, toPdf } from './pdf/to-pdf.ts';
-export {
-  type PictureScale,
-  pictureScales,
-  pictureSize,
-  usefulScales,
-  wholePixels,
-} from './picture-size.ts';
+export { type PictureScale, pictureSize, usefulScales, wholePixels } from './picture-size.ts';
 export { isHardToRead, smallestTextInPoints } from './readability.ts';
 export { type PicturePart, type SvgOptions, toSvg } from './svg.ts';
 export { measureWith, type TextFacts, textFactsOf } from './text-facts.ts';
@@ -58,7 +52,11 @@ export async function createTextTools(
   hyphenate: Hyphenate | null,
 ): Promise<TextTools & { readonly measure: BrowserMeasure }> {
   const { ownerDocument: document } = host;
-  await Promise.all([loadBoardFont(document), loadBoardFont(document, 'italic')]);
+  await Promise.all([
+    loadBoardFont(document),
+    loadBoardFont(document, 'italic'),
+    loadBoardFont(document, 'mono'),
+  ]);
   const pixelRatio = document.defaultView?.devicePixelRatio ?? 1;
   return {
     measure: createBrowserMeasure(host, pixelRatio, language),

@@ -1,7 +1,8 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import type * as inkModule from '../../measure/text/page/ink.ts';
-import { objectOn, openBoardPage, writingField } from '../board-page.ts';
+import { objectOn, openBoardPage, showBoard, writingField } from '../board-page.ts';
 import { bundleModule } from '../bundle.ts';
+import { ownPreferences } from '../preferences.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 
@@ -96,6 +97,25 @@ function compare(
   );
 }
 
+/** Leaves the field and compares where the canvas draws the same lines. */
+async function expectNothingMoves(page: Page, comparison: Page): Promise<void> {
+  const lines = await linesOf(page);
+  const ratio = await page.evaluate(() => window.devicePixelRatio);
+  const written = await pictureOf(page);
+
+  await writingField(page).press('Escape');
+
+  await expect(objectOn(page, /^Note, Straw/)).toBeVisible();
+  expect(lines.length).toBeGreaterThan(1);
+  // The canvas draws the text sharply a moment after the field has gone.
+  await expect(async () => {
+    const drawn = await pictureOf(page);
+    const { shift, ink } = await compare(comparison, { written, drawn, lines, ratio });
+    expect(shift).toBeLessThanOrEqual(largestShift);
+    expect(ink).toBeLessThanOrEqual(largestInkDeviation);
+  }).toPass({ timeout: 5_000 });
+}
+
 if (needsServer) {
   for (const { name, text, steps } of [
     { name: 'a long word', text: 'Bring the Haftpflichtversicherungsbescheinigung', steps: 0 },
@@ -118,21 +138,38 @@ if (needsServer) {
       for (let step = 0; step < steps; step += 1) {
         await page.getByRole('button', { name: 'Zoom in' }).click();
       }
-      const lines = await linesOf(page);
-      const ratio = await page.evaluate(() => window.devicePixelRatio);
-      const written = await pictureOf(page);
 
-      await writingField(page).press('Escape');
+      await expectNothingMoves(page, comparison);
+    });
+  }
 
-      await expect(objectOn(page, /^Note, Straw/)).toBeVisible();
-      expect(lines.length).toBeGreaterThan(1);
-      // The canvas draws the text sharply a moment after the field has gone.
-      await expect(async () => {
-        const drawn = await pictureOf(page);
-        const { shift, ink } = await compare(comparison, { written, drawn, lines, ratio });
-        expect(shift).toBeLessThanOrEqual(largestShift);
-        expect(ink).toBeLessThanOrEqual(largestInkDeviation);
-      }).toPass({ timeout: 5_000 });
+  for (const { name, size } of [
+    { name: 'larger', size: '96' },
+    { name: 'smaller', size: '14' },
+  ]) {
+    test(`with some ${name} words should not move any text when writing ends`, async ({
+      signIn,
+      baseURL,
+    }) => {
+      const mira = await signIn('mira');
+      const page = await mira.newPage();
+      await ownPreferences(page, { level: 'advanced' });
+      await showBoard(page, await createBoard(mira, baseURL, 'Text'));
+      const comparison = await openComparison(mira);
+      await page.bringToFront();
+      await expect(writingField(page)).toBeFocused();
+      await page.keyboard.insertText('Lend ladders at the weekend');
+      await page.keyboard.press('ControlOrMeta+Shift+ArrowLeft');
+      const button = page.getByRole('button', { name: /^Text size/ });
+      const before = (await button.getAttribute('aria-label')) ?? '';
+      await button.click();
+      await page.getByRole('textbox', { name: 'Own size' }).fill(size);
+      await page.keyboard.press('Enter');
+      // The note fits its text anew, so the words get another size than the one typed.
+      await expect(button).not.toHaveAccessibleName(before);
+      await page.keyboard.press('ArrowRight');
+
+      await expectNothingMoves(page, comparison);
     });
   }
 }

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { BoardObject } from '../objects.ts';
-import type { EntryOperation, Overruled } from '../operations.ts';
+import type { EntryOperation, Overruled, SentOperation } from '../operations.ts';
 import { emptyTextField } from '../rich-text.ts';
 import {
   accepted,
@@ -108,6 +108,23 @@ it('ZUS-05 AK2: with the field replaced before the own text is refused should na
 
   expect(outcome.keptTexts).toMatchObject([ownText('My idea')]);
   expect(outcome.changed).toEqual(new Set([note]));
+});
+
+it('ZUS-05 AK2: with later text in what has taken the place of the refused one should still send it', () => {
+  const client = clientWith();
+  const later: SentOperation = {
+    ...{ op: 'text', object: note, field: 'text', update: 'dHdv' },
+    generation: other,
+  };
+  client.submit(transaction(first, text('one')), [ownText('My idea')], true);
+  client.submit(transaction(second, later), [ownText('My answer')], true);
+
+  const outcome = receiveResults(client, rejected(first));
+
+  expect(outcome.keptTexts).toMatchObject([ownText('My idea')]);
+  expect(client.pending).toMatchObject([
+    { transaction: { id: second, operations: [later] }, texts: [ownText('My answer')] },
+  ]);
 });
 
 it('ZUS-05 AK2: with different text from two closed tabs should keep both after a refusal', () => {

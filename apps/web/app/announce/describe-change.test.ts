@@ -65,6 +65,16 @@ it('BAR-05 AK1: with several deleted objects should count them', () => {
   expect(describeChange(operations, view, boundsOf)).toEqual({ type: 'deleted', count: 2 });
 });
 
+it('BAR-05 AK1, OBJ-04 AK7: with connectors deleted along should count them apart', () => {
+  const deletions = ['a', 'b', 'c'].map((object): Operation => ({ op: 'delete', object }));
+  const freed: Operation = { op: 'set', object: 'near', props: {} };
+
+  expect(describeChange([freed, ...deletions], view, boundsOf, 2)).toEqual({
+    type: 'deleted_with_connectors',
+    ...{ count: 1, lines: 2 },
+  });
+});
+
 it('BAR-05 AK1: with several properties of one object should count it once', () => {
   const operations: Operation[] = [
     { op: 'set', object: 'near', props: { x: 1 } },
@@ -79,6 +89,18 @@ it('with a long text should shorten it', () => {
 
   expect(text.length).toBeLessThanOrEqual(41);
   expect(text.endsWith('…')).toBe(true);
+});
+
+it.each([
+  ['a picture', '😀'],
+  ['a picture of several signs', '👩‍👩‍👧'],
+  ['a letter with an accent of its own', `e${String.fromCodePoint(0x301)}`],
+])('with %s where a text is shortened should leave it out as a whole', (_case, character) => {
+  const start = 'a'.repeat(39);
+
+  expect(shortText(boardObject('note', {}, { text: `${start}${character} and more` }))).toBe(
+    `${start}…`,
+  );
 });
 
 it.each([
@@ -140,6 +162,27 @@ it.each([
     expect(shortText(object)).toBe('House');
   },
 );
+
+it('with a text whose signs have a meaning should quote its words', () => {
+  const lines = [
+    'Summer party',
+    '===',
+    '> **Cake** ~~and~~ `tea`',
+    '***',
+    '| Who | What |',
+    '| --- | :-: |',
+  ];
+
+  const text = boardObject('text', { readAs: 'markdown' }, { text: lines.join('\n') });
+
+  expect(shortText(text)).toBe('Summer party Cake and tea Who What');
+});
+
+it('with a program should quote it with all of its signs', () => {
+  const text = boardObject('text', { readAs: 'code' }, { text: 'a || b ** 2' });
+
+  expect(shortText(text)).toBe('a || b ** 2');
+});
 
 it('OBJ-13 AK1, BAR-01 AK1: with swimlanes that have a title should name them by that', () => {
   const lanes = boardObject(

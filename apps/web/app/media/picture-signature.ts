@@ -29,7 +29,7 @@ function containerType(head: Uint8Array): PictureType | null {
 }
 
 function isVector(text: string): boolean {
-  return /^\uFEFF?\s*<(\?xml|!--|!doctype svg|svg)/i.test(text) && /<svg[\s>]/i.test(text);
+  return /^\s*<(\?xml|!--|!doctype svg|svg)/i.test(text) && /<svg[\s>]/i.test(text);
 }
 
 function latin(bytes: Uint8Array, start: number, end: number): string {

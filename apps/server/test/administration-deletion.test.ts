@@ -1,10 +1,12 @@
+import type { Id } from '@zukumi/model';
 import { accountPageSchema, belongingsSchema, boardEventPageSchema } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { demoId } from '../src/identity/demo-persons.ts';
 import { confirmedOrder, orderDeletion } from './support/account-deletion.ts';
-import { createLink } from './support/guests.ts';
+import { createLink, joinedGuest } from './support/guests.ts';
+import { queueBehindLock } from './support/locks.ts';
 import { accountOf } from './support/server.ts';
 import {
   aylin,
@@ -20,6 +22,11 @@ import {
 } from './administration-setup.ts';
 
 prepareTests();
+
+const shareWithEmil = (board: Id) =>
+  aylin.request('PUT', `/api/boards/${board}/access/${accountOf('emil')}`, {
+    body: { right: 'edit' },
+  });
 
 // Deletion
 
@@ -113,6 +120,20 @@ it('VWC-04 AK4: with boards others use should delete them only if exactly their 
   expect((await orderDeletion(mira, accountOf('aylin'))).status).toBe(200);
 });
 
+it('VWC-04 AK4: with a link nobody has used in time should no longer count its board as used by others', async () => {
+  const [unused, used] = [await aylin.createBoard(), await aylin.createBoard()];
+  await createLink(aylin, unused);
+  const { token } = await createLink(aylin, used);
+  await joinedGuest(server.url, token);
+  const before = await confirmedOrder(mira, accountOf('aylin'));
+
+  server.advanceTime(73 * hour);
+  const later = await server.signIn('mira');
+
+  expect(before).toEqual({ boardsUsedByOthers: 2 });
+  expect(await confirmedOrder(later, accountOf('aylin'))).toEqual({ boardsUsedByOthers: 1 });
+});
+
 it('VWC-04 AK4: with a board shared after the confirmation should ask again', async () => {
   const board = await aylin.createBoard();
   const body = await confirmedOrder(mira, accountOf('aylin'));
@@ -121,6 +142,32 @@ it('VWC-04 AK4: with a board shared after the confirmation should ask again', as
   const answer = await mira.request('POST', pathOf('aylin', '/deletion'), { body });
 
   expect(answer).toMatchObject({ status: 409, body: { code: 'belongings_changed' } });
+});
+
+it('VWC-04 AK4: with a board being shared during the confirmation should ask again', async () => {
+  const board = await aylin.createBoard();
+  const body = await confirmedOrder(mira, accountOf('aylin'));
+
+  const [shared, ordered] = await queueBehindLock(server.database, board, [
+    () => shareWithEmil(board),
+    () => mira.request('POST', pathOf('aylin', '/deletion'), { body }),
+  ]);
+
+  expect(shared?.status).toBe(204);
+  expect(ordered).toMatchObject({ status: 409, body: { code: 'belongings_changed' } });
+  expect(await rowOf('aylin')).toMatchObject({ state: 'active', deletionAt: null });
+});
+
+it('VWC-04 AK4: with the deletion ordered first should refuse to share a board', async () => {
+  const board = await aylin.createBoard();
+  const body = await confirmedOrder(mira, accountOf('aylin'));
+
+  const [ordered, shared] = await queueBehindLock(server.database, board, [
+    () => mira.request('POST', pathOf('aylin', '/deletion'), { body }),
+    () => shareWithEmil(board),
+  ]);
+
+  expect([ordered?.status, shared?.status]).toEqual([200, 404]);
 });
 
 // Handing over

@@ -226,7 +226,7 @@ async function pasteTable(page: Page, rows: readonly (readonly string[])[]): Pro
     },
     rows.map((row) => row.join('\t')).join('\n'),
   );
-  const panel = page.getByRole('dialog', { name: 'Insert a list' });
+  const panel = page.getByRole('dialog', { name: 'Notes from a list' });
   await expect(panel.getByRole('radio', { name: 'Table' })).toBeChecked();
   await panel.getByRole('button', { name: 'Insert', exact: true }).click();
   await expect(table(page)).toBeVisible();
@@ -360,6 +360,29 @@ test('OBJ-08 AK4: with a person who may only read should offer no plus', async (
 
   await expect(reader.locator('[role="group"][aria-current="true"]')).toHaveCount(1);
   await expect(addRow(reader)).toHaveCount(0);
+});
+
+test('BAR-04 AK2: with the last row reached by keyboard should keep the focus in the bar', async ({
+  signIn,
+  baseURL,
+}) => {
+  const { page } = await open(signIn, baseURL, 'Table', 'Name');
+  await bar(page).getByRole('button', { name: 'Choose a row' }).click();
+  const next = bar(page).getByRole('button', { name: 'Row below', exact: true });
+  await expect(bar(page).getByRole('status')).toContainText(/^\s*Row 1 of 3/);
+  await next.focus();
+  await page.keyboard.press('Enter');
+  await expect(bar(page).getByRole('status')).toContainText(/^\s*Row 2 of 3/);
+
+  await page.keyboard.press('Enter');
+
+  await expect(bar(page).getByRole('status')).toContainText(/^\s*Row 3 of 3/);
+  await expect(next).toBeDisabled();
+  await expect(next).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(bar(page).getByRole('status')).toContainText(/^\s*Row 3 of 3/);
+  await page.keyboard.press('ArrowLeft');
+  await expect(bar(page).getByRole('button', { name: 'Row above', exact: true })).toBeFocused();
 });
 
 test('ZFL-12 AK1: with a button of the bar just clicked should still copy and paste the table', async ({

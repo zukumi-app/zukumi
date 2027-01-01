@@ -146,3 +146,16 @@ it('with the dialog closed before the answer should not ask for the list again',
 
   expect(loadAccess).not.toHaveBeenCalled();
 });
+
+it('with the dialog closed before a refusal should not ask for the list again', async () => {
+  const answer = Promise.withResolvers<undefined>();
+  const scope = effectScope();
+  const closed = scope.run(() => useAccessList('board')) ?? state;
+  const changing = closed.change('mira', give(mira, 'edit'), () => answer.promise);
+  scope.stop();
+
+  answer.reject(new Error('refused'));
+
+  await expect(changing).rejects.toThrow('refused');
+  expect(loadAccess).not.toHaveBeenCalled();
+});

@@ -1,3 +1,4 @@
+import type { Id } from '@zukumi/model';
 import { boardEventPageSchema, readingMs } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { vi } from 'vitest';
@@ -147,13 +148,14 @@ const isPlainRead = (name: string): boolean =>
 const plainReads = exercisesWhere(isPlainRead);
 const everythingElse = exercisesWhere((name) => !isPlainRead(name));
 
-function talkVersion({ database, board }: Scene): Promise<number> {
-  return database
-    .selectFrom('board')
-    .select('talk_version')
-    .where('id', '=', board)
-    .executeTakeFirstOrThrow()
-    .then((row) => row.talk_version);
+/** Of the comment changed last. Hiding an object counts as a change, too, but sends no comments. */
+async function talkVersion({ database, board }: Scene): Promise<number> {
+  const { version } = await database
+    .selectFrom('comment_thread')
+    .select(({ fn }) => fn.max('version').as('version'))
+    .where('board_id', '=', board)
+    .executeTakeFirstOrThrow();
+  return version;
 }
 
 /** The server tells two quick changes in one message, so the first one would only sometimes arrive. */
@@ -161,6 +163,26 @@ async function untilTalkIsKnown(scene: Scene, before: number): Promise<void> {
   const version = await talkVersion(scene);
   if (version === before) return;
   await vi.waitUntil(() => scene.observers.every((each) => each.knowsTalk(version)), 10_000);
+}
+
+/**
+ * Keeps a round that is only announced from beginning. Otherwise it would depend on the speed of the
+ * machine what is still allowed while people ask for everything.
+ */
+async function holdNextRound(scene: Scene): Promise<void> {
+  const { rows: held } = await sql`
+    update round set starts_at = now() + interval '1 hour'
+    where starts_at > now() and starts_at < now() + interval '30 minutes' returning id
+  `.execute(scene.database);
+  if (held.length > 0) {
+    await scene.countWorkshopChange();
+    // Until then, the instances would go quiet at the time they have been told first.
+    await scene.untilWorkshopIsKnown();
+  }
+  const { rows: begun } = await sql`
+    select from round where id <> ${scene.round} and shown_at is null and starts_at <= now()
+  `.execute(scene.database);
+  if (begun.length > 0) throw new Error('The next round has begun before it was held');
 }
 
 /** One person after the other, so that the same happens every time. Only plain reads run together. */
@@ -172,7 +194,7 @@ export async function readInTurns(scene: Scene): Promise<void> {
     for (const exercise of everythingElse) {
       const talked = await talkVersion(scene);
       await exercise(observer, scene);
-      await scene.holdNextRound();
+      await holdNextRound(scene);
       await untilTalkIsKnown(scene, talked);
     }
     await Promise.all([...plainReads].map((exercise) => exercise(observer, scene)));
@@ -235,6 +257,8 @@ export async function hearOneStep(
       if (typeof exercise === 'function') await exercise(observer, scene);
     }
   }
+  // An answer that comes in between puts the list off, and an earlier end would cut it off by chance.
+  await vi.waitUntil(() => scene.observers.every((each) => each.knowsOwnNotes()), 10_000);
   await untilBundlesAreSent();
   for (const observer of scene.observers) observer.closeOthers();
   return scene.heardSince(from);
@@ -250,24 +274,25 @@ export async function endEverything(scene: Scene): Promise<void> {
   }
 }
 
-/** Writes, changes, moves, deletes and writes again. */
+/** Writes, changes, moves, deletes and writes again. Answers with the notes. */
 export async function writeHidden(
   scene: Scene,
   round: HiddenRound,
   text: string,
   watch: (step: () => Promise<void>) => Promise<void>,
-): Promise<void> {
+): Promise<readonly Id[]> {
   const writer = await scene.startRound(round);
-  const note = writer.newNote(place);
+  const [note, last] = [writer.newNote(place), writer.newNote(place)];
   for (const step of [
     () => note.write(text),
     () => note.write(`${text}\n${text}`),
     () => note.move(elsewhere),
     () => note.delete(),
-    () => writer.newNote(place).write(text),
+    () => last.write(text),
   ]) {
     await watch(step);
   }
+  return [note.id, last.id];
 }
 
 /** Two at a time, so that a case also ends in time on a busy machine. */

@@ -73,3 +73,19 @@ export function isFieldInUse({
 export function hasUnsentText(page: { querySelector: (selector: string) => unknown }): boolean {
   return page.querySelector('[data-unsent]') !== null;
 }
+
+interface OwnWork {
+  readonly waitingObjects: number;
+  /** Pictures the server does not have. They only become an object once it has them. */
+  readonly waitingPictures: number;
+  readonly keptTexts: readonly unknown[];
+  readonly undecided: readonly unknown[];
+  readonly lateNotes: readonly unknown[];
+}
+
+/** Whether some work of the person is only here. Without a storage it goes with the page. */
+export function hasOwnWork(work: OwnWork): boolean {
+  const { waitingObjects, waitingPictures, keptTexts, undecided, lateNotes } = work;
+  const kept = keptTexts.length + undecided.length + lateNotes.length;
+  return waitingObjects + waitingPictures + kept > 0;
+}

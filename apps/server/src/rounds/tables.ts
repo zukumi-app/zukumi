@@ -1,5 +1,5 @@
 import type { Id, Point, Rect, RichText } from '@zukumi/model';
-import type { HiddenNoteDraft, RoundInfo } from '@zukumi/model/service';
+import type { HiddenNoteDraft, NoteWriter, RoundInfo } from '@zukumi/model/service';
 import type { ColumnType, Generated } from 'kysely';
 
 type Json<T> = ColumnType<T, string, string>;
@@ -42,6 +42,8 @@ export interface RoundTables {
     look: Json<HiddenNoteDraft['look']>;
     /** Empty if the note was deleted, so that an older version cannot bring it back. */
     content: NullableJson<RichText>;
+    /** The latest version of each tab that has written it. Nobody gets to see them. */
+    writers: ColumnType<readonly NoteWriter[], string | undefined, string>;
   };
   round_done: { round_id: Id; person_id: Id };
 }

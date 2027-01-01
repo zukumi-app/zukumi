@@ -1,6 +1,7 @@
 import type { Rect } from '@zukumi/model';
 import { expect, it, vi } from 'vitest';
 import type { Pin } from '../contract.ts';
+import { intersects } from '../geometry.ts';
 import { Pins } from './pins.ts';
 import { signOf, TestElement } from './test-support.ts';
 
@@ -30,7 +31,7 @@ function setUp(pins: readonly Pin[], isForFingers = false) {
     shown.place(
       () => rect,
       ({ x, y }) => ({ x: x + offset, y }),
-      size,
+      { size, zoom: 1 },
     );
   };
   return { shown, press, place, elements: () => layerOf(host) };
@@ -74,7 +75,7 @@ it('WRK-11 AK1: with a place beside the slide should be away, also for the keybo
   shown.place(
     () => null,
     (point) => point,
-    size,
+    { size, zoom: 1 },
     () => false,
   );
 
@@ -90,6 +91,21 @@ it('with several at the same object should stand side by side', () => {
     'translate(300.0px, 172.0px)',
     'translate(336.0px, 172.0px)',
   ]);
+});
+
+it('WRK-11 AK1: with several near the edge of a slide should show only those that lie on it', () => {
+  const { shown, elements } = setUp([pinAt('note'), pinAt('note', { id: 'second' })]);
+  const zoom = 2;
+  const slide = { x: 0, y: 0, width: 310, height: 600 };
+
+  shown.place(
+    () => note,
+    ({ x, y }) => ({ x: x * zoom, y: y * zoom }),
+    { size, zoom },
+    (place) => intersects(place, slide),
+  );
+
+  expect(placesOf(elements())).toEqual(['translate(600.0px, 372.0px)', 'hidden']);
 });
 
 it('with an object that is not on the board should be hidden', () => {

@@ -1,4 +1,5 @@
 import {
+  assigneesOf,
   contentRows,
   type BoardObject,
   type DocumentView,
@@ -21,7 +22,7 @@ export interface Summary {
   readonly cards: readonly {
     readonly id: Id;
     readonly title: string;
-    readonly assignee: Id | null;
+    readonly assignees: readonly Id[];
     readonly due: string | null;
     readonly done: boolean;
   }[];
@@ -67,7 +68,7 @@ export function summaryOf(view: DocumentView, votes: ReadonlyMap<Id, number>): S
     cards: objects.filter(isCard).map((card) => ({
       id: card.id,
       title: shortText(card),
-      assignee: card.props.assignee,
+      assignees: assigneesOf(card),
       due: card.props.due,
       done: card.props.done,
     })),

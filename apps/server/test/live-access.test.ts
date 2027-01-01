@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { can, PROTOCOL_VERSION } from '@zukumi/model';
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { Documents } from '../src/document/documents.ts';
 import { newNote, transaction } from './support/changes.ts';
 import { Client } from './support/client.ts';
@@ -123,13 +123,41 @@ it('ZUS-06 AK1: with a tab open for a day should go on from where it was once th
 it('with the board renamed should ask to load its details again', async () => {
   const board = await sharedBoard();
   const connection = await join(jonas, board);
-  await aylin.request('PATCH', `/api/boards/${board}`, {
+  const { status } = await aylin.request('PATCH', `/api/boards/${board}`, {
     headers: { 'if-match': '"1"' },
     body: { name: 'New name' },
   });
 
   const { area } = await connection.next('changed');
 
+  expect(status).toBe(200);
+  expect(area).toBe('board');
+});
+
+it('with the board changed right after the welcome and the hint lost should still tell', async () => {
+  const board = await sharedBoard();
+  const { stand } = await (await join(aylin, board)).next('catch_up');
+  const connection = await open(jonas, board);
+  const documents = second.app.get(Documents);
+  const numbersOf = documents.numbersOf.bind(documents);
+  const change = Promise.withResolvers<undefined>();
+  // Whatever the server reads from here on already contains the change.
+  const reading = vi.spyOn(documents, 'numbersOf').mockImplementation(async (boards) => {
+    await change.promise;
+    return numbersOf(boards);
+  });
+  connection.send({ type: 'hello', protocol: PROTOCOL_VERSION, stand });
+  await connection.next('welcome');
+  await first.database
+    .updateTable('board')
+    .set({ name: 'New name', version: 2 })
+    .where('id', '=', board)
+    .execute();
+  change.resolve(undefined);
+
+  const { area } = await connection.next('changed');
+
+  reading.mockRestore();
   expect(area).toBe('board');
 });
 

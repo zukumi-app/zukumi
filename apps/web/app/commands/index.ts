@@ -78,18 +78,18 @@ const pens = {
 /** The only list of commands. Keys, menus, tooltips and the overview of shortcuts follow from it. */
 const definitions = {
   select: tool('select', 'v', { icon: 'select' }),
-  hand: tool('hand', 'h', { icon: 'hand', ...advanced }),
+  hand: tool('hand', 'h', { icon: 'hand' }),
   note: tool('note', 'n', { icon: 'noteNormal', needs: 'edit' }),
   text: tool('text', 't', { icon: 'text', needs: 'edit' }),
   shape: tool('shape', 's', { icon: 'rectangle', needs: 'edit' }),
   connector: tool('connector', 'l', { icon: 'connect', needs: 'edit' }),
-  frame: tool('frame', 'f', { icon: 'frame', needs: 'edit', ...advanced }),
+  frame: tool('frame', 'f', { icon: 'frame', needs: 'edit' }),
   ...pens,
   rectangle: shape('rectangle', 'r'),
   ellipse: shape('ellipse', 'o'),
-  room: tool('room', null, { icon: 'room', needs: 'edit', ...advanced }),
+  room: tool('room', null, { icon: 'room', needs: 'edit' }),
   laser: {
-    ...tool('laser', null, { icon: 'laser', needs: 'pointing', level: 'expert' }),
+    ...tool('laser', null, { icon: 'laser', needs: 'pointing' }),
     keys: [{ key: 'l', shift: true }],
   },
   comment: tool('comment', 'c', { icon: 'comment', needs: 'comment', menu: 'connect' }),
@@ -239,7 +239,7 @@ const definitions = {
 
   focus_next: command('navigation', 'focus_next', [{ key: 'Tab' }], forKeys),
   focus_previous: command('navigation', 'focus_previous', [{ key: 'Tab', shift: true }], forKeys),
-  next_area: command('navigation', 'next_area', [{ key: 'F6' }], { ...forKeys, scope: 'page' }),
+  next_area: command('navigation', 'next_area', [{ key: 'F6' }], { ...forKeys, scope: 'fields' }),
   menu: command('navigation', 'menu', [{ key: 'F10', shift: true }], {
     ...forKeys,
     also: [{ key: 'ContextMenu' }, { key: 'Enter', control: true, on: 'mac' }],

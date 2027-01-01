@@ -1,5 +1,6 @@
 import {
   emojiOf,
+  isReadText,
   type BoardObject,
   type DocumentView,
   type Id,
@@ -14,6 +15,7 @@ export type ChangeSummary =
   | { readonly type: 'added'; readonly kind: ObjectKind; readonly neighbour: string | null }
   | { readonly type: 'several_added'; readonly count: number }
   | { readonly type: 'deleted'; readonly count: number }
+  | { readonly type: 'deleted_with_connectors'; readonly count: number; readonly lines: number }
   | { readonly type: 'changed'; readonly count: number }
   | { readonly type: Switched; readonly count: number };
 
@@ -21,14 +23,21 @@ export type ChangeSummary =
 type Switched = 'locked' | 'unlocked' | 'protected' | 'unprotected';
 
 const longestQuote = 40;
+/** Signs that only give words a look. */
+const looks = /^ *(?:#+|>) |^[ |:=*_-]+$|\*\*|~~|[|`]/gm;
 
 /** Sums up a gesture for a short confirmation. Expects the board after the change. */
 export function describeChange(
   operations: readonly Operation[],
   view: DocumentView,
   boundsOf: (id: Id) => Rect | null,
+  connectorsAlong = 0,
 ): ChangeSummary {
   const deleted = operations.filter(({ op }) => op === 'delete');
+  if (connectorsAlong > 0) {
+    const count = deleted.length - connectorsAlong;
+    return { type: 'deleted_with_connectors', count, lines: connectorsAlong };
+  }
   // New objects take the place of old ones, as the pieces of a line do.
   if (deleted.length > 0 && deleted.length < operations.length) {
     return { type: 'changed', count: deleted.length };
@@ -66,7 +75,13 @@ function switchedByOne(operation: Operation): Switched | null {
 /** First words of an object, for names and quotes. */
 export function shortText(object: BoardObject): string {
   const text = wholeText(object).replaceAll(/\s+/g, ' ').trim();
-  return text.length <= longestQuote ? text : `${text.slice(0, longestQuote).trimEnd()}…`;
+  return text.length <= longestQuote ? text : `${beginningOf(text).trimEnd()}…`;
+}
+
+/** Never ends within a character, which can consist of several signs. */
+function beginningOf(text: string): string {
+  const next = new Intl.Segmenter().segment(text).containing(longestQuote);
+  return text.slice(0, next?.index ?? longestQuote);
 }
 
 /** The same, or other words for an object that says nothing. */
@@ -84,6 +99,9 @@ function wholeText(object: BoardObject): string {
     return title === '' ? targetOf(url) : title;
   }
   const texts = fieldsOf(object).map((field) => textIn(object, field));
+  if (isReadText(object) && object.props.readAs === 'markdown') {
+    return texts.join().replaceAll(looks, ' ');
+  }
   // No text of a connector stands for the others.
   return object.kind === 'connector' ? texts.join(', ') : (texts.find((text) => text !== '') ?? '');
 }

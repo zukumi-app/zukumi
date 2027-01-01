@@ -5,7 +5,9 @@ import { UndoOffer } from '~/notice/undo-offer';
 import { currentMe } from '~/session/session';
 import { rememberChoice, type ToolChoice } from '~/toolbar/remember-choice';
 import type { ToolDefaults } from '~/toolbar/templates';
+import type { Desk } from '../desk';
 import type { BoardCore } from './core';
+import type { Now } from './types';
 
 export interface BoardUndoingPart {
   readonly undoOffer: UndoOffer;
@@ -14,15 +16,25 @@ export interface BoardUndoingPart {
   readonly redo: () => void;
 }
 
-/** Changes the board, back and forth. */
-export function useBoardUndoing(core: BoardCore): BoardUndoingPart {
+interface UndoingSurroundings {
+  readonly desk: Pick<Desk, 'undo' | 'redo' | 'perform'> | null;
+  readonly phase: { readonly mayEdit: Now<boolean> };
+  readonly tellers: {
+    readonly text: (name: 'common.undo' | 'done.undoNothing' | 'done.redoNothing') => string;
+  };
+}
+
+/** Changes the board, back and forth. Whoever may not change it now takes nothing back either. */
+export function useBoardUndoing(core: UndoingSurroundings): BoardUndoingPart {
   const undoOffer = new UndoOffer(() => core.tellers.text('common.undo'), undo);
 
   function undo(): void {
+    if (!core.phase.mayEdit.value) return;
     if (core.desk?.undo() === false) showNotice({ text: core.tellers.text('done.undoNothing') });
   }
 
   function redo(): void {
+    if (!core.phase.mayEdit.value) return;
     if (core.desk?.redo() === false) showNotice({ text: core.tellers.text('done.redoNothing') });
   }
 

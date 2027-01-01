@@ -4,7 +4,7 @@ import { textUpdateFrom } from '@zukumi/model/text';
 import { expect, it } from 'vitest';
 import { Doc, encodeStateAsUpdate } from 'yjs';
 import { numbersOf, shapesOf } from './support/shapes.ts';
-import { tracesOf, withoutOwnId } from './support/traces.ts';
+import { tracesOf, withoutOwnId, withoutOwnTime } from './support/traces.ts';
 import { richText } from '../test/support/changes.ts';
 
 const secret = 'Quorvex blimsaat trundelpfiff';
@@ -26,6 +26,68 @@ it('with seven characters of the secret should find nothing', () => {
   expect(tracesOf(secret, [{ at: 0, channel: 'entries', text: '{"title":"quorvex"}' }])).toEqual(
     [],
   );
+});
+
+const hiddenId = '3f9c2a17-d605-4bb8-9e41-7c08b5d2e6fa';
+const encodedWith = (encoding: 'base64' | 'base64url', text: string): string =>
+  Buffer.from(`??${text}`).toString(encoding);
+
+it.each([
+  ['the same middle', '81e07b5c-4a05-4bb8-b3f6-0d9127ce4a58'],
+  ['seven random characters at the same place', '81e07b5c-d605-4bb8-b3f6-0d9127ce4a58'],
+  ['the same seven characters at the start', '3f9c2a10-4a71-4c2e-b3f6-0d9127ce4a58'],
+  ['the same seven characters at the end', '81e07b5c-4a71-4c2e-b3f6-0d9128d2e6fa'],
+])('with another id that has %s should find nothing', (_case, other) => {
+  const heard = [other, encodedWith('base64', other), encodedWith('base64url', other)].map(
+    (text) => ({ at: 0, channel: 'entries', text }),
+  );
+
+  expect(tracesOf(hiddenId, heard)).toEqual([]);
+});
+
+it.each([
+  ['the whole', hiddenId],
+  ['the whole in capitals', hiddenId.toUpperCase()],
+  ['the first half', '3f9c2a17-d605-4b'],
+  ['the last half', 'b8-9e41-7c08b5d2e6fa'],
+  ['eight random characters at the start', '3f9c2a17'],
+  ['eight random characters at the end', 'b5d2e6fa'],
+  ['eight random characters across a dash', '9c2a17-d6'],
+  ['eight random characters in the middle', 'd605-4bb8-9e'],
+])('with %s of an id should find the trace, also encoded', (_case, part) => {
+  for (const text of [
+    `{"object":"${part}"}`,
+    encodedWith('base64', part),
+    encodedWith('base64url', part),
+  ]) {
+    expect(tracesOf(hiddenId, [{ at: 0, channel: 'entries', text }])).toHaveLength(1);
+  }
+});
+
+it('with emojis in a text should also find its end', () => {
+  const heard = [{ at: 0, channel: 'entries', text: 'delpfiff' }];
+
+  expect(tracesOf('🎈🎈🎈 trundelpfiff', heard)).toHaveLength(1);
+});
+
+it('with a trace should say where it is first and nothing else of the message', () => {
+  const [plain, data] = [
+    `{"title":"Salad ${secret}"}`,
+    `{"data":"${encodedWith('base64', secret)}"}`,
+  ];
+  const heard = [
+    ['entries', '{}'],
+    ['entries', plain],
+    ['entries', plain],
+    ['log', `{"requestId":"${note}","title":"${secret}"}`],
+    ['document', data],
+  ].map(([channel = '', text = '']) => ({ at: 0, channel, text }));
+
+  expect(tracesOf(secret, heard)).toEqual([
+    'entries contains "quorvex " at character 17 of message 2',
+    'log contains "quorvex " at character 62 of message 4',
+    'document contains "quorvex " in the data encoded at character 10 of message 5',
+  ]);
 });
 
 it.each([
@@ -52,6 +114,27 @@ it.each([
   const text = withoutOwnId(JSON.stringify({ code: 'forbidden', requestId: note }), own);
 
   expect(tracesOf(note, [{ at: 0, channel: 'POST /', text }])).toHaveLength(times);
+});
+
+const place = (time: number): string => `ZADD places:${note} ${String(time)} ${note}`;
+const ended = (time: number): string => `ZREMRANGEBYSCORE places:${note} -inf ${String(time)}`;
+
+it.each([
+  ['the end of a place', place(1_010)],
+  ['the end of a place from the second before', place(1_009)],
+  ['the time until which places have ended', ended(1_000)],
+])('with %s should take out the time', (_case, command) => {
+  expect(withoutOwnTime(command, 1_000.9)).toBe(command.replace(/ 10\d\d/, ' <time>'));
+});
+
+it.each([
+  ['a place that ends a second later', place(1_011)],
+  ['a place that ends two seconds earlier', place(1_008)],
+  ['places that have ended at another time', ended(1_010)],
+  ['the time in another command', `ZCOUNT places:${note} -inf 1000`],
+  ['the time under another key', `ZADD present:${note} 1010 ${note}`],
+])('with %s should leave the command as it is', (_case, command) => {
+  expect(withoutOwnTime(command, 1_000.9)).toBe(command);
 });
 
 function shapeOf(text: string, channel = 'entries'): string[] {
@@ -186,6 +269,21 @@ it('with a pointer in a report on the bus should see the same as in a bundle', (
   expect(shapeOf(text('changed'), 'bus presence')).toContain(
     'bus presence: <any report>.presence.pointer.x 1',
   );
+});
+
+it('with places on the bus should count whoever asks for one, but not the reports that keep them', () => {
+  const kept = [
+    `eval script 1 places:${note} 10`,
+    `ZADD places:${note} <time> ${note}`,
+    `EXPIRE places:${note} 10`,
+  ];
+  const asked = `ZSCORE places:${note} ${note}`;
+  const heard = [...kept, asked, `EXPIRE present:${note} 10`].map((text) => ({
+    ...{ at: 0, text },
+    channel: `bus ${text.slice(0, text.indexOf(' ')).toLowerCase()}`,
+  }));
+
+  expect(numbersOf(heard)).toEqual(['bus expire: 1 times', 'bus zscore: 1 times']);
 });
 
 it('with the same message twice should count it twice, but not a regular report', () => {

@@ -37,10 +37,18 @@ const sentences = /[\\/]zod[\\/]v4[\\/]locales[\\/]en\.js$/;
 /** Nobody reads the sentences of the library. The app has texts of its own in every language. */
 const noSentences = "export default () => ({ localeError: () => 'Invalid value' });";
 
+const cycles = /[\\/]zod[\\/]v4[\\/]core[\\/]memoizer\.js$/;
+/** Schemas work without one. It only matters to a schema that contains itself, and there is none. */
+const noCycles = `export const memoizer = () => undefined;
+export const isBackEdge = () => false;
+export const isRecursiveSchema = () => {
+  throw new Error('The browser build of this app cannot compile schemas');
+};`;
+
 /**
- * Leaves out of the browser build what zod brings along for others: describing schemas as JSON Schema
- * and its English sentences about invalid values. The app asks for neither, but every schema refers to
- * them, so the bundler cannot tell. Judgements, codes, paths and limits do not change. Look at this again with
+ * Leaves out of the browser build what zod brings along for others: describing schemas as JSON Schema,
+ * its English sentences about invalid values, and following values that contain themselves. The app
+ * asks for none of it, but every schema refers to it, so the bundler cannot tell. Judgements, codes, paths and limits do not change. Look at this again with
  * every update of zod: a name that is gone stops the build.
  */
 export function leanZod(): BrowserPlugin & {
@@ -52,6 +60,7 @@ export function leanZod(): BrowserPlugin & {
     applyToEnvironment: ({ name }) => name === 'client',
     load: (id) => {
       if (sentences.test(id)) return noSentences;
+      if (cycles.test(id)) return noCycles;
       return parts.test(id) ? placeholderFor(readFileSync(id, 'utf8')) : null;
     },
   };

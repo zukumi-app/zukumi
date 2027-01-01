@@ -6,6 +6,7 @@ import StripBar from '~/look/StripBar.vue';
 import type { Moment } from './current-time';
 import { spokenDuration } from './duration';
 import NextStepButton from './NextStepButton.vue';
+import StepChoice from './StepChoice.vue';
 import StripTime from './StripTime.vue';
 import { createTimeUpSound } from './time-up-sound';
 import TimeControls from './TimeControls.vue';
@@ -118,7 +119,13 @@ onBeforeUnmount(() => {
     >
       <div class="what flex min-w-0 items-center gap-x-4">
         <p v-if="phase" class="shrink-0 text-label">{{ phase }}</p>
-        <p v-if="strip.step" class="shrink-0 text-small tabular-nums">
+        <StepChoice
+          v-if="strip.step && mayControl && state"
+          :workshop="workshop"
+          :agenda="state.agenda"
+          :label="text('workshop.step', strip.step)"
+        />
+        <p v-else-if="strip.step" class="shrink-0 text-small tabular-nums">
           {{ text('workshop.step', strip.step) }}
         </p>
         <div
@@ -167,7 +174,7 @@ onBeforeUnmount(() => {
         class="flex flex-wrap items-center justify-center"
         :class="{ 'on-demand': hasOnlyControls }"
       >
-        <NextStepButton v-if="strip.step && state" :workshop="workshop" :agenda="state.agenda" />
+        <NextStepButton v-if="strip.step && state" :workshop="workshop" :state="state" />
         <TimeControls
           v-if="strip.time"
           :id="controls"

@@ -1,5 +1,5 @@
 import type { Intent, WritingSession } from '@zukumi/engine';
-import { plainText, textOf, type BoardObject } from '@zukumi/model';
+import { isOneLine, plainText, textOf, type BoardObject } from '@zukumi/model';
 import type { CarriedField } from '../first-sentence/carried';
 import {
   listenForObject,
@@ -37,8 +37,10 @@ export interface EarlyWritingPorts {
   labelFor: (object: BoardObject) => string;
   /** The object the person is writing in, `null` for none. */
   changed: (object: BoardObject | null) => void;
-  /** An input method has finished. */
+  /** What kept a text from being taken is over. */
   composed: () => void;
+  /** Something pasted has no room in the text. */
+  full: () => void;
 }
 
 /** Writing on a board whose full field is still loading. Nothing typed there is lost. */
@@ -71,8 +73,8 @@ export class EarlyWriting {
       .filter(({ text }) => text !== '');
   }
 
-  /** Whether an input method is in the middle of a character, also in a text already left. */
-  get isComposing(): boolean {
+  /** Whether a text cannot be taken yet, also one already left. */
+  get isHeld(): boolean {
     const all = [...this.#left, ...(this.#current === null ? [] : [this.#current])];
     return all.some(({ field }) => field.take() === null);
   }
@@ -92,7 +94,7 @@ export class EarlyWriting {
     carried: CarriedField | null = null,
   ): void {
     this.leave();
-    const { engine, parent, labelFor, composed } = this.#ports;
+    const { engine, parent, labelFor, composed, full } = this.#ports;
     const { object, field: name } = intent;
     const text = textOf(object, name);
     if (text === undefined) return;
@@ -110,8 +112,7 @@ export class EarlyWriting {
         // From an empty invitation, Tab leads to everything else on the page.
         const isTab = key === 'next_right' || key === 'previous';
         if (isTab && (host !== null || (isInvitation && !hasText(field.take())))) return null;
-        const isEnter = event.key === 'Enter' && !event.shiftKey;
-        return key ?? (isEnter && object.kind === 'mindmap_node' ? 'enter' : null);
+        return key ?? enterKey(event, object, name);
       },
       // Arrows lead from cell to cell.
       goesOn: () => object.kind === 'table',
@@ -126,6 +127,7 @@ export class EarlyWriting {
         }
       },
       composed,
+      full,
     });
     this.#current = { intent, isInvitation, host, writing, field };
     field.focus();
@@ -181,8 +183,8 @@ export class EarlyWriting {
 
   /**
    * Hands everything over in its order. The plain fields only go once the full one has the focus, so
-   * that no key falls between and the keyboard of a tablet stays. Has to wait while an input method
-   * composes. An empty invitation only stays if the person goes on with it.
+   * that no key falls between and the keyboard of a tablet stays. Has to wait while a text is held.
+   * An empty invitation only stays if the person goes on with it.
    */
   handOver(open: (text: EarlyText) => void, goesOn: boolean): void {
     const current = this.#current;
@@ -219,4 +221,15 @@ export class EarlyWriting {
 
 function hasText(typed: StartedText | null): boolean {
   return typed?.text !== '' || typed.held.length > 0;
+}
+
+/** Enter leads on from a topic and out of a title. Everywhere else it begins a line. */
+function enterKey(
+  { key, shiftKey }: KeyboardEvent,
+  { kind }: BoardObject,
+  field: string,
+): 'enter' | 'leave' | null {
+  if (key !== 'Enter' || shiftKey) return null;
+  if (isOneLine(kind, field)) return 'leave';
+  return kind === 'mindmap_node' ? 'enter' : null;
 }

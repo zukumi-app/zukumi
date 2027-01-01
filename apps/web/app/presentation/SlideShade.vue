@@ -3,10 +3,15 @@ import type { Rect } from '@zukumi/model';
 import type { BoardView } from '@zukumi/model/service';
 import { rectOnCanvas, type CanvasSize } from '~/rounds/visible-rect';
 
-/** Covers everything around the slide, also for the pointer. */
-const { rect, view, canvas } = defineProps<{ rect: Rect; view: BoardView; canvas: CanvasSize }>();
+/** Covers everything around the slide, also for the pointer, and everything once the slide is gone. */
+const { rect, view, canvas } = defineProps<{
+  rect: Rect | null;
+  view: BoardView;
+  canvas: CanvasSize;
+}>();
 
 const hole = computed(() => {
+  if (rect === null) return 'none';
   const { x, y, width, height } = rectOnCanvas(rect, view, canvas);
   const inPixels = (edge: number): string => `${String(edge)}px`;
   const [left, right] = [inPixels(x), inPixels(x + width)];

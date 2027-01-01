@@ -1,8 +1,9 @@
 import { exampleText } from '@zukumi/model/testing';
 import { limits, plainText, type Id } from '@zukumi/model';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, shallowRef, type EffectScope } from 'vue';
 import { ApiError } from '../api/request';
+import { loadEngineParts } from '../board/engine-parts';
 import { FakeEngine } from '../board/test-support';
 import type { BoardSession } from '../connection/board-session';
 import { newId, noteProps, openTab, pass, TestServer } from '../connection/test-support';
@@ -20,6 +21,10 @@ const locked = new Set<Id>();
 const done = vi.fn<() => void>();
 const secure = vi.fn<() => Promise<void>>();
 
+// On a busy machine loading takes longer than a test may, and it is not what they are about.
+beforeAll(async () => {
+  await Promise.all([import('./search-tools'), import('./replacement'), loadEngineParts()]);
+});
 beforeEach(async () => {
   vi.useFakeTimers();
   done.mockReset();

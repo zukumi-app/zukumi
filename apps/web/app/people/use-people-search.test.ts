@@ -44,3 +44,16 @@ it.each([
   expect(namesIn([...found.value.here, ...found.value.away])).toEqual(expected);
   expect(count.value).toBe(expected.length);
 });
+
+it('OBJ-09 AK6: with people here and away should prepare the question only once', () => {
+  const normalize = vi.spyOn(String.prototype, 'normalize');
+  const { query, count } = search();
+
+  query.value = 'ahr';
+  const found = count.value;
+  const prepared = normalize.mock.contexts.filter((text) => text === 'ahr');
+  normalize.mockRestore();
+
+  expect(found).toBe(2);
+  expect(prepared).toHaveLength(1);
+});

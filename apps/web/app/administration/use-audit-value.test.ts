@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { useAuditValue } from './use-audit-value';
 
 beforeEach(() => {
+  vi.stubGlobal('useI18n', () => ({ locale: { value: 'de' } }));
   vi.stubGlobal('useFormats', () => ({ value: 'de-DE' }));
   vi.stubGlobal(
     'useText',
@@ -46,6 +47,22 @@ it('VWC-01: with a setting changed should name both the setting and its value', 
 
   expect(shown).toBe(
     'administration.audit.setting | administration.settings.defaultLanguage.label | Deutsch',
+  );
+});
+
+it('VWC-01: with a setting that is recorded apart should name it as the others', () => {
+  const shown = useAuditValue()({ setting: 'allowsHidingPointer', value: false });
+
+  expect(shown).toBe(
+    'administration.audit.setting | administration.settings.allowsHidingPointer.label | administration.audit.off',
+  );
+});
+
+it('VWC-01: with a plugin switched on should call it by its name', () => {
+  const shown = useAuditValue()({ setting: 'plugins.markdown', value: true });
+
+  expect(shown).toBe(
+    'administration.audit.setting | administration.plugins.recorded | Markdown | administration.audit.on',
   );
 });
 

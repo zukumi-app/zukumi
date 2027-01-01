@@ -1,6 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import type { Id, Right } from '@zukumi/model';
-import type { AccessList, AccessReason, AuditAction } from '@zukumi/model/service';
+import type {
+  AccessList,
+  AccessReason,
+  AuditAction,
+  EntrySeen,
+  MemberDefaultSeen,
+} from '@zukumi/model/service';
 import { sql, type RawBuilder } from 'kysely';
 import { AuditLog } from '../audit/audit-log.ts';
 import type { Clock } from '../clock.ts';
@@ -9,10 +15,12 @@ import { inNameOrder } from '../database/name-order.ts';
 import { recordEvent } from '../events/record-event.ts';
 import { ProblemException } from '../http/problem.ts';
 import { accountRef, shownPicture } from '../identity/people.ts';
+import { withdrawMails } from '../mail/mail-queue.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { isAllowed, requireAllowedDomain } from './allowed-domains.ts';
 import { BoardAccess } from './board-access.ts';
 import { noAccess } from './current-right.ts';
+import { requireSeenEntry } from './seen-entry.ts';
 import { Inject } from '../inject.ts';
 
 /** How long the administration may see a board after giving a reason. */
@@ -24,6 +32,7 @@ interface EntryChange {
   readonly account: Id;
   /** `null` removes the entry. */
   readonly right: Right | null;
+  readonly seen?: EntrySeen;
 }
 
 interface RecordedChange extends Pick<Parameters<AuditLog['record']>[1], 'before' | 'after'> {
@@ -80,7 +89,7 @@ export class AccessEntries {
       memberDefault,
       memberCount: members.filter(({ account }) => !ids.includes(account)).length,
       entries: people.map(({ entry, canReturn, ...account }) => {
-        const { right, source, withoutEntry } = rights.get(account.id) ?? noAccess;
+        const { right, source, withoutEntry, byLink } = rights.get(account.id) ?? noAccess;
         return {
           person: accountRef(account),
           right,
@@ -88,22 +97,24 @@ export class AccessEntries {
           entry,
           canReturn,
           staysWithoutEntry: withoutEntry !== 'none',
+          linkRight: byLink,
         };
       }),
     };
   }
 
-  /** `null` removes the entry. */
-  async set(board: Id, actor: Id, account: Id, right: Right | null): Promise<void> {
+  /** Refused if the account has another entry by now than the person saw. */
+  async set(change: EntryChange): Promise<void> {
+    const { board, actor } = change;
     await this.access.changeAccess(board, actor, 'manage_access', (transaction) =>
-      this.write(transaction, { board, actor, account, right }),
+      this.write(transaction, change),
     );
   }
 
   /** For changes that are part of something else. Needs `changeAccess` around it. */
   async write(
     transaction: DatabaseTransaction,
-    { board, actor, account, right }: EntryChange,
+    { board, actor, account, right, seen = {} }: EntryChange,
   ): Promise<void> {
     const entry = await transaction
       .selectFrom('board_access')
@@ -112,6 +123,7 @@ export class AccessEntries {
       .where('account_id', '=', account)
       .executeTakeFirst();
     const before = entry?.right ?? null;
+    requireSeenEntry(seen, before, right);
     if (right === null) {
       await removeEntry(transaction, { board, account, before });
     } else {
@@ -144,14 +156,27 @@ export class AccessEntries {
     return (await this.access.rightOf(board, account, database)).lasting !== 'none';
   }
 
-  /** What every member of the team may do without an entry. */
-  async setMemberDefault(board: Id, actor: Id, right: Right): Promise<void> {
+  /**
+   * What every member of the team may do without an entry. Refused if the board has another team or
+   * default by now than the person saw.
+   */
+  async setMemberDefault(
+    board: Id,
+    actor: Id,
+    right: Right,
+    seen: MemberDefaultSeen,
+  ): Promise<void> {
     await this.access.changeAccess(board, actor, 'manage_access', async (transaction) => {
-      const { before } = await transaction
+      const { before, team } = await transaction
         .selectFrom('board')
-        .select('member_default as before')
+        .select(['member_default as before', 'team_id as team'])
         .where('id', '=', board)
         .executeTakeFirstOrThrow();
+      const isOtherTeam = seen.team !== undefined && seen.team !== team;
+      // The same request can arrive twice.
+      const isOtherDefault =
+        seen.before !== undefined && before !== seen.before && before !== right;
+      if (isOtherTeam || isOtherDefault) throw new ProblemException('version_mismatch');
       if (before === null) throw new ProblemException('invalid_request');
       await transaction
         .updateTable('board')
@@ -269,6 +294,7 @@ async function removeEntry(
     .where('board_id', '=', board)
     .where('account_id', '=', account)
     .execute();
+  await withdrawMails(transaction, account, board);
 }
 
 /** Owners and administrators have full access anyway, so an entry would only pretend something. */

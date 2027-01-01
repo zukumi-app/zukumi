@@ -135,7 +135,16 @@ beforeAll(async () => {
   const named = [accountOf('jonas'), accountOf('mira')];
   await ask(aylin, 'PUT', facilitators, { mode: 'editors', named });
 
+  const decide = (isAllowed: boolean) =>
+    before.database.updateTable('organization').set({ allows_hiding_pointer: isAllowed }).execute();
+  await decide(false);
+  const switchOn = (plugins: string[]) =>
+    before.database.updateTable('organization').set({ plugins }).execute();
+  await switchOn(['markdown']);
+
   await back(async () => {
+    await decide(true);
+    await switchOn([]);
     for (const [kind, place] of places) await giveEntries(aylin, place, kind);
     await ask(aylin, 'PUT', facilitators, { mode: 'named', named: [accountOf('mira')] });
     await ask(aylin, 'PATCH', `/api/boards/${workshop}/workshop`, { isOpenForEditing: false });
@@ -192,6 +201,24 @@ it('with the moderation limited after the backup should keep it with the same pe
 
   expect(moderation).toBe('named');
   expect(people).toEqual([{ person_id: accountOf('mira') }]);
+});
+
+it('with hidden pointers allowed after the backup should keep them hidden', async () => {
+  const { allows_hiding_pointer: isAllowed } = await recovered
+    .selectFrom('organization')
+    .select('allows_hiding_pointer')
+    .executeTakeFirstOrThrow();
+
+  expect(isAllowed).toBe(true);
+});
+
+it('with a plugin switched off after the backup should keep it off', async () => {
+  const { plugins } = await recovered
+    .selectFrom('organization')
+    .select('plugins')
+    .executeTakeFirstOrThrow();
+
+  expect(plugins).toEqual([]);
 });
 
 it('with two changes at once should note last what applies in the end', async () => {

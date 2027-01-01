@@ -10,6 +10,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./service": "./src/service.ts",
+    "./tables": "./src/tables.ts",
     "./text": "./src/text/index.ts",
     "./testing": "./src/testing.ts"
   },

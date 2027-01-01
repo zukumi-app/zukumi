@@ -6,6 +6,7 @@ import {
   type Id,
   type ObjectKind,
   type PropsByKind,
+  type Ranked,
   type TextField,
   applyEntry,
 } from '@zukumi/model';
@@ -19,6 +20,13 @@ export function boardObject<K extends ObjectKind>(
   { id = crypto.randomUUID(), text = '' }: { id?: Id; text?: string } = {},
 ): AnyObjectOf<K> {
   return exampleObject(kind, id, props, { text: exampleText(id, text) });
+}
+
+/** Properties of an object that these people take care of, in this order. */
+export function inCharge(...people: readonly Id[]): Record<`assignees/${string}`, Ranked> {
+  return Object.fromEntries(
+    people.map((id, index) => [`assignees/${id}`, { rank: `V0000${String(index)}` }]),
+  );
 }
 
 /** The same object with these texts, by field. */
@@ -79,6 +87,7 @@ export class FakeEngine {
   readonly invalidate = vi.fn<Engine['invalidate']>();
   readonly setDraft = vi.fn<Engine['setDraft']>();
   readonly setPreview = vi.fn<Engine['setPreview']>();
+  readonly tryOut = vi.fn<Engine['tryOut']>();
   readonly update = vi.fn<Engine['update']>();
   readonly setPeople = vi.fn<Engine['setPeople']>();
   readonly setPins = vi.fn<Engine['setPins']>();
@@ -103,13 +112,14 @@ export class FakeEngine {
   readonly freePlace = vi.fn<Engine['freePlace']>(() => ({ x: 0, y: 0 }));
   readonly freePlaceForFrames = vi.fn<Engine['freePlaceForFrames']>(() => ({ x: 0, y: 0 }));
   readonly sizeOf = vi.fn<Engine['sizeOf']>(() => ({ width: 200, height: 200 }));
+  readonly fontSizeOf = vi.fn<Engine['fontSizeOf']>(() => null);
   readonly gridPlaces = vi.fn<Engine['gridPlaces']>(() => []);
   readonly attachMinimap = vi.fn<Engine['attachMinimap']>(() => () => undefined);
   readonly bounds = vi.fn<Engine['bounds']>(() => null);
   readonly badgeReach = vi.fn<Engine['badgeReach']>(() => 0);
   readonly tableGrid = vi.fn<Engine['tableGrid']>(() => null);
   readonly cardsTop = vi.fn<Engine['cardsTop']>(() => null);
-  readonly middleOf = vi.fn<Engine['middleOf']>(() => null);
+  readonly lineAreas = vi.fn<Engine['lineAreas']>(() => null);
   readonly isFreeBeside = vi.fn<Engine['isFreeBeside']>(() => true);
   readonly beginWriting = vi.fn<Engine['beginWriting']>();
   readonly focus = vi.fn<Engine['focus']>();

@@ -3,7 +3,7 @@ import type { DeskListener } from './desk';
 
 type Told = Exclude<Intent, { type: 'commit' | 'presence' }>;
 type AboutPlaces = 'comment' | 'menu' | 'nothing_beyond' | 'offer_target';
-type AboutObjects = 'choose_assignee' | 'take_assignee' | 'pick' | 'duplicate' | 'pin';
+type AboutObjects = 'choose_assignee' | 'take_assignee' | 'give' | 'pick' | 'duplicate' | 'pin';
 
 /** Hands on what the canvas leaves to the page. */
 export function tellListener(listener: DeskListener, intent: Told): void {
@@ -53,6 +53,9 @@ function tellAboutObjects(
       break;
     case 'take_assignee':
       listener.takeAssignee(intent);
+      break;
+    case 'give':
+      listener.give(intent.person, intent.object);
       break;
     case 'pick':
       listener.pick(intent.object);

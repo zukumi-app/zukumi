@@ -13,7 +13,7 @@ import { createBoard, test } from '../real-server.ts';
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 
-const listPanel = (page: Page): Locator => page.getByRole('dialog', { name: 'Insert a list' });
+const listPanel = (page: Page): Locator => page.getByRole('dialog', { name: 'Notes from a list' });
 const templates = (page: Page): Locator => page.getByRole('dialog', { name: 'Templates' });
 const templateCard = (page: Page, name: string): Locator =>
   templates(page).getByRole('listitem').getByRole('button', { name });
@@ -57,7 +57,7 @@ test('NOT-06 AK1, AK3: with lines typed should preview the notes and create them
   const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'List'));
   await writeNotes(page, 'One');
   await page.getByRole('button', { name: 'Insert more' }).click();
-  await page.getByRole('button', { name: 'Insert a list' }).click();
+  await page.getByRole('button', { name: 'Notes from a list' }).click();
   await expect(lines(page)).toBeFocused();
 
   await page.keyboard.type('- Bread\n\n- Milk');
@@ -124,7 +124,7 @@ test('BRD-03 AK1, AK2: with an empty board should offer a list until the first o
 }) => {
   const mira = await signIn('mira');
   const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Empty'));
-  const offer = page.getByRole('button', { name: 'Insert a list' });
+  const offer = page.getByRole('button', { name: 'Notes from a list' });
   await expect(offer).toBeVisible();
 
   await expect(writingField(page)).toBeFocused();
@@ -148,7 +148,9 @@ test('ZFL-11 AK1: with another usual word should find the block and show only it
   await page.getByRole('searchbox', { name: 'Search' }).fill('post-it');
 
   // Enter takes the first one.
-  await expect(found).toHaveText(['Note', 'Note pad']);
+  await expect(found.getByRole('button')).toHaveCount(2);
+  await expect(found.first().getByRole('button', { name: 'Note in the toolbar' })).toBeVisible();
+  await expect(found.last()).toHaveText('Note pad');
 });
 
 test('ZFL-11 AK1: with the list open should show tools only and lead to all templates with one entry', async ({
@@ -264,7 +266,7 @@ test('NOT-06: with 390 pixels should show the whole panel within reach', async (
   const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Narrow'));
   await page.setViewportSize({ width: 390, height: 844 });
 
-  await page.getByRole('button', { name: 'Insert a list' }).click();
+  await page.getByRole('button', { name: 'Notes from a list' }).click();
 
   expect(await outOfReach(listPanel(page))).toEqual([]);
   expect(await overflow(page)).toBe(0);
@@ -291,7 +293,7 @@ for (const [name, object] of [
   ['Table', /^Table:/],
   ['Kanban board', /^Kanban board:/],
   ['Mind map', /^Mind map topic:/],
-  ['Card', /^Card:/],
+  ['Card', /^Card, White:/],
 ] as const) {
   test(`ZFL-11 AK3: with an empty board should put it in the middle: ${name}`, async ({
     signIn,
@@ -340,4 +342,26 @@ test('ZFL-11 AK3: with a note in the middle should stand beside it, clear of win
   expect(kanban.y - canvas.y).toBeGreaterThanOrEqual(room);
   expect(canvas.x + canvas.width - kanban.x - kanban.width).toBeGreaterThanOrEqual(room);
   expect(tools.y - kanban.y - kanban.height).toBeGreaterThanOrEqual(room);
+});
+
+test('PER-03 AK4: with the toolbar to adjust, in German, should lead to its settings until the search changes', async ({
+  signIn,
+  baseURL,
+}) => {
+  const mira = await signIn('mira', 'de-DE');
+  const page = await mira.newPage();
+  await page.goto(`/boards/${await createBoard(mira, baseURL, 'Leiste')}`);
+
+  await page.getByRole('button', { name: 'Mehr einfügen' }).click();
+  await page.getByRole('button', { name: 'Werkzeugleiste anpassen' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Meine Einstellungen' });
+  const search = dialog.getByRole('searchbox', { name: 'Einstellungen suchen' });
+  await expect(search).toHaveValue('Werkzeugleiste');
+  await expect(dialog.getByText('7 Einstellungen gefunden')).toBeVisible();
+  await expect(dialog.getByText('Namen der Werkzeuge', { exact: true })).toBeVisible();
+
+  await search.fill('');
+
+  await expect(dialog.getByRole('heading', { name: 'Allgemein' })).toBeVisible();
 });

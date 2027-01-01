@@ -29,7 +29,12 @@ export function createListBench(host: HTMLElement): ListBench {
       const doc = docFrom(plainContent(text));
       const caret = 1 + (text.split('\n')[0]?.length ?? 0);
       const selection = TextSelection.create(doc, caret);
-      const plugins = [listRules(() => undefined)];
+      const plugins = [
+        listRules(
+          () => true,
+          () => undefined,
+        ),
+      ];
       editor = new EditorView(host, {
         state: EditorState.create({ doc, plugins, selection }),
         attributes: { class: 'field' },

@@ -10,6 +10,7 @@ import type { EventTables } from '../events/tables.ts';
 import type { HistoryTables } from '../history/tables.ts';
 import type { IdentityTables } from '../identity/tables.ts';
 import type { KeeperTables } from '../keeper/tables.ts';
+import type { MailTables } from '../mail/tables.ts';
 import type { MediaTables } from '../media/tables.ts';
 import type { ObjectInfoTables } from '../object-info/tables.ts';
 import type { NotificationTables } from '../notifications/tables.ts';
@@ -43,6 +44,7 @@ export type Tables = IdentityTables &
   VoteTables &
   TalkTables &
   NotificationTables &
+  MailTables &
   ObjectInfoTables &
   ReactionTables &
   WithheldTables &

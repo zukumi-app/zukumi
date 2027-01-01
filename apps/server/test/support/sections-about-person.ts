@@ -29,6 +29,7 @@ export const sectionsAboutPerson: Readonly<Record<string, Section>> = {
     expected: () => ({
       ...{ id: person, name: 'Aylin Torun', email: `${person}@example.org`, issuer: 'demo' },
       ...{ subject: person, color: 'ocean', role: 'member' },
+      emailConfirmedAt: null,
       ...{ createdAt: at, blockedAt: null, deletionAt: null },
     }),
   },

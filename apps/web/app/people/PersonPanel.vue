@@ -146,6 +146,7 @@ if (!isLinkGuest.value) {
     <div class="flex items-center gap-3">
       <PersonFigure
         :id="currentMe.person.id"
+        :name="currentMe.person.name"
         :color="currentMe.person.color"
         :picture="currentMe.person.picture"
         class="h-14"
@@ -290,7 +291,7 @@ if (!isLinkGuest.value) {
             :aria-disabled="isLeaving"
             @click="become(person)"
           >
-            <PersonFigure :id="person.id" :color="person.color" class="h-8" />
+            <PersonFigure :id="person.id" :name="person.name" :color="person.color" class="h-8" />
             <span class="truncate"
               ><bdi>{{ person.name }}</bdi></span
             >

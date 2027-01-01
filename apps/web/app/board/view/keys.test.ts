@@ -105,6 +105,7 @@ function pressing(changes: Partial<Presses> = {}) {
     pressRoom: vi.fn<Presses['keys']['roomKey']['press']>(),
     actOnKey: vi.fn<Presses['keyActions']['actOnKey']>(),
     regainFocus: vi.fn<Presses['writing']['writing']['regainFocus']>(() => false),
+    closeOffers: vi.fn<Presses['offers']['closeOffers']>(() => false),
   };
   const core: Presses = {
     hasDraggedWithSpace: false,
@@ -122,6 +123,7 @@ function pressing(changes: Partial<Presses> = {}) {
     wishes: { mute: { swallows: () => false } },
     writing: { writing: { isReady: () => true, regainFocus: heard.regainFocus } },
     connecting: { ballot: { press: () => false } },
+    offers: { closeOffers: heard.closeOffers },
     ...changes,
   };
   return { ...heard, core, ...useBoardKeyPresses(core) };
@@ -210,6 +212,23 @@ it('with a key for a vote should not use it for anything else', () => {
   expect(event.defaultPrevented).toBe(true);
   expect(actOnKey).not.toHaveBeenCalled();
 });
+
+it.each([
+  [true, 0],
+  [false, 1],
+])(
+  'with Escape and something open at the toolbar: %s should carry out the command %i times',
+  (isOpen, times) => {
+    const { onKeydown, actOnKey, closeOffers } = pressing();
+    closeOffers.mockReturnValue(isOpen);
+    const event = key('Escape');
+
+    onKeydown(event);
+
+    expect(event.defaultPrevented).toBe(isOpen);
+    expect(actOnKey).toHaveBeenCalledTimes(times);
+  },
+);
 
 it('with the key for room should hold it as well', () => {
   const { onKeydown, pressRoom } = pressing();

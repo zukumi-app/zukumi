@@ -46,7 +46,8 @@ export interface DeskListener extends Pick<
   engineChanged: (state: EngineState) => void;
   sessionChanged: (state: SessionState) => void;
   /** The person has changed something with a gesture or a command. */
-  committed: (operations: readonly Operation[]) => void;
+  /** With the number of connectors that are deleted along with what they were at. */
+  committed: (operations: readonly Operation[], connectorsAlong?: number) => void;
   /** Own objects that undo leaves alone, because someone else has worked on them. */
   kept: (objects: readonly Id[]) => void;
   /** The board looks different, by whomever. */
@@ -72,6 +73,8 @@ export interface DeskListener extends Pick<
   /** The person has pressed the name of whoever takes care of an object, or pulls it off. */
   chooseAssignee: (intent: Extract<Intent, { type: 'choose_assignee' }>) => void;
   takeAssignee: (intent: Extract<Intent, { type: 'take_assignee' }>) => void;
+  /** A figure was dropped on something its person shall take care of. */
+  give: (person: Id, object: Id) => void;
   /** The page has asked for objects, and the person means this one. */
   pick: (object: Id) => void;
   /** Copies were laid down, this far from the objects. */
@@ -139,6 +142,11 @@ export class Desk {
         this.#engineChanged(state);
       },
     });
+  }
+
+  /** The round that keeps the name from what is made now. */
+  get unnamedBy(): Id | undefined {
+    return this.#incognito?.unnamedBy;
   }
 
   get session(): BoardSession | null {
@@ -243,26 +251,29 @@ export class Desk {
 
   /**
    * Changes the board with a command of the page. Without anything to select, the selection stays as
-   * the person has made it. Then the next character still belongs to the chosen object.
+   * the person has made it. Then the next character still belongs to the chosen object. A change that
+   * had to wait names the round it was made in.
    */
   perform(
     operations: readonly Operation[],
     select?: readonly Id[],
     texts: readonly OwnText[] = [],
+    unnamedBy?: Id,
   ): void {
-    this.#carryOut(operations, select, { texts, onlyIf: [], contents: [] });
+    this.#carryOut(operations, select, { texts, onlyIf: [], contents: [], unnamedBy });
   }
 
   #carryOut(
     operations: readonly Operation[],
     select: readonly Id[] | undefined,
-    around: Required<Pick<Gesture, 'texts' | 'onlyIf' | 'contents'>>,
+    around: Required<Pick<Gesture, 'texts' | 'onlyIf' | 'contents'>> & Pick<Gesture, 'unnamedBy'>,
+    connectorsAlong?: number,
   ): void {
     if (operations.length === 0) return;
     const session = this.#session;
     if (session === null) {
       this.#early.push(() => {
-        this.#carryOut(operations, select, around);
+        this.#carryOut(operations, select, around, connectorsAlong);
       });
       return;
     }
@@ -277,7 +288,7 @@ export class Desk {
       ...around,
     });
     if (select !== undefined) this.engine.select(select);
-    this.#options.listener.committed(operations);
+    this.#options.listener.committed(operations, connectorsAlong);
   }
 
   /** For a change that takes a moment before it can be made. */
@@ -313,10 +324,11 @@ export class Desk {
     this.#session?.setIncognito(mode);
   }
 
-  #commit({ operations, select, onlyIf, texts = [] }: CommitIntent): void {
+  #commit({ operations, select, onlyIf, texts = [], connectorsAlong }: CommitIntent): void {
     const session = this.#session;
     if (session === null || texts.length === 0) {
-      this.#carryOut(operations, select, { texts: [], onlyIf: onlyIf ?? [], contents: [] });
+      const around = { texts: [], onlyIf: onlyIf ?? [], contents: [] };
+      this.#carryOut(operations, select, around, connectorsAlong);
       return;
     }
     // Once somebody can write, the tools are there, and the change still shows with the next picture.
@@ -345,10 +357,11 @@ export class Desk {
   }
 
   #showOwn({ pointer, isPointing, moving }: Extract<Intent, { type: 'presence' }>): void {
-    const { showOwn } = this.#pointers;
+    // Whoever draws with the laser wants to be seen, and only as long as they draw.
+    const isShown = this.#pointers.showOwn || isPointing;
     this.#session?.showPresence({
-      pointer: showOwn ? pointer : null,
-      ...(showOwn && isPointing && { laser: true }),
+      pointer: isShown ? pointer : null,
+      ...(isPointing && { laser: true }),
       moving,
     });
   }

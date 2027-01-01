@@ -1,5 +1,6 @@
 import { type DynamicModule, Global, Module, type OnApplicationShutdown } from '@nestjs/common';
 import type { Clock } from './clock.ts';
+import type { MailConfiguration } from './config.ts';
 import { createPool, connect, type Database } from './database/database.ts';
 import type { Migrations } from './database/migrations.ts';
 import { Readiness } from './health/readiness.ts';
@@ -11,6 +12,7 @@ import {
   BUS_URL,
   CLOCK,
   DATABASE,
+  MAIL,
   MIGRATIONS,
   OIDC,
   PUBLIC_ORIGIN,
@@ -34,6 +36,8 @@ export interface CoreOptions {
   readonly stopAt?: string | null;
   /** The provider everybody signs in with. Without one, people pick a demo person. */
   readonly oidc?: OidcSettings | null;
+  /** The server that takes mail. Without one, nothing is sent. */
+  readonly mail?: MailConfiguration | null;
 }
 
 /** What every module needs. Closes the database when all others are done. */
@@ -60,6 +64,7 @@ export class CoreModule implements OnApplicationShutdown {
       valueFor(BUS_URL, options.busUrl),
       valueFor(PUBLIC_ORIGIN, options.publicOrigin),
       valueFor(OIDC, options.oidc ?? null),
+      valueFor(MAIL, options.mail ?? null),
       valueFor(REQUESTS_PER_MINUTE, options.requestsPerMinute),
       valueFor(SETTINGS_KEY, options.settingsKey),
       { provide: Metrics, useValue: metrics },

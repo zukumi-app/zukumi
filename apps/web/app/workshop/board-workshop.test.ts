@@ -336,9 +336,13 @@ describe('with the board on the screen', () => {
   it('WRK-04 AK12: with the next step should send where the person is looking', async () => {
     vi.mocked(routes.startNextStep).mockResolvedValue(workshopState());
 
-    await opened.result.workshop.startNextStep(null);
+    await opened.result.workshop.startNextStep({ from: null });
 
-    expect(routes.startNextStep).toHaveBeenCalledExactlyOnceWith(board, null, here.center);
+    expect(routes.startNextStep).toHaveBeenCalledExactlyOnceWith(
+      board,
+      { from: null },
+      here.center,
+    );
   });
 });
 

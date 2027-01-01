@@ -11,6 +11,7 @@ import {
   teamSchema,
   teamsSchema,
   type BoardDetails,
+  type EntrySeen,
   type PlaceChange,
   type PlacePreview,
   type PlacePreviews,
@@ -22,7 +23,7 @@ import {
   type TeamMembers,
   type TeamPatch,
 } from '@zukumi/model/service';
-import { command, request } from '../api/request';
+import { checked, command, request, send } from '../api/request';
 
 export async function loadTeams(): Promise<Team[]> {
   return (await request(teamsSchema, '/api/teams')).teams;
@@ -59,8 +60,8 @@ export function deleteTeam(team: Id): Promise<void> {
   return command(`/api/teams/${team}`, { method: 'DELETE' });
 }
 
-export async function loadMembers(team: Id): Promise<TeamMembers['members']> {
-  return (await request(teamMembersSchema, `/api/teams/${team}/members`)).members;
+export function loadMembers(team: Id): Promise<TeamMembers> {
+  return request(teamMembersSchema, `/api/teams/${team}/members`);
 }
 
 export function setMember(team: Id, person: Id, role: TeamRole): Promise<void> {
@@ -98,8 +99,14 @@ export async function loadProjectAccess(project: Id): Promise<ProjectAccess['ent
 }
 
 /** `null` takes the entry away, so that the usual access of the team applies again. */
-export function setProjectAccess(project: Id, person: Id, right: Right | null): Promise<void> {
-  const path = `/api/projects/${project}/access/${person}`;
+export function setProjectAccess(
+  project: Id,
+  person: Id,
+  right: Right | null,
+  seen: Required<EntrySeen>,
+): Promise<void> {
+  const search = new URLSearchParams(seen).toString();
+  const path = `/api/projects/${project}/access/${person}?${search}`;
   return right === null
     ? command(path, { method: 'DELETE', outlivesPage: true })
     : command(path, { method: 'PUT', body: { right }, outlivesPage: true });
@@ -122,6 +129,8 @@ export async function previewPlaces(
   return (await request(placePreviewsSchema, path, { method: 'POST', body })).previews;
 }
 
-export function moveBoard(board: Id, body: PlaceChange): Promise<BoardDetails> {
-  return request(boardDetailsSchema, `/api/boards/${board}/place`, { method: 'PUT', body });
+/** Answers without details if the person has no access any more where the board is now. */
+export async function moveBoard(board: Id, body: PlaceChange): Promise<BoardDetails | undefined> {
+  const response = await send(`/api/boards/${board}/place`, { method: 'PUT', body });
+  return response.status === 204 ? undefined : checked(boardDetailsSchema, response);
 }

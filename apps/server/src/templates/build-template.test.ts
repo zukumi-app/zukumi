@@ -1,4 +1,5 @@
-import { kinds, languages, objectRect, type Id } from '@zukumi/model';
+import { exampleObject, exampleText } from '@zukumi/model/testing';
+import { clearContents, kinds, languages, objectRect, tableOf, type Id } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { readContent } from '../content.ts';
@@ -62,13 +63,43 @@ it.each(templateKeys)('BRD-06 AK4: with "%s" should name nobody', (key) => {
   expect(new Set(people)).toEqual(new Set([null]));
 });
 
-it.each(templateKeys)('BRD-06 AK5: with "%s" should hold frames and instructions fast', (key) => {
+it.each(templateKeys)('BRD-06 AK5: with "%s" should hold nothing fast', (key) => {
   const { objects } = buildTemplate(key, 'en');
 
-  const fixed = objects.filter(({ kind }) => kind === 'frame' || kind === 'text');
-  expect(fixed.length).toBeGreaterThan(0);
-  expect(fixed.every(({ props }) => props.locked && props.protected)).toBe(true);
+  expect(objects.filter(({ props }) => props.locked || props.protected)).toEqual([]);
 });
+
+it.each(['story_map', 'roadmap'] as const)(
+  'WRK-14 AK1: with "%s" should let the next group begin with empty notes',
+  (key) => {
+    const { objects } = buildTemplate(key, 'en');
+    const notes = objects.filter(({ kind }) => kind === 'note').map(({ id }) => id);
+
+    const { cleared } = clearContents(objects, {
+      hasReactions: () => false,
+      contentUpdate: () => '',
+    });
+
+    expect(notes.length).toBeGreaterThan(0);
+    expect(cleared).toEqual(notes);
+  },
+);
+
+it.each(templateKeys)(
+  'WRK-14 AK1: with "%s" and its contents cleared should leave what the next group works with',
+  (key) => {
+    const { objects } = buildTemplate(key, 'en');
+    const filledIn = objects.filter(({ kind }) => ['note', 'card', 'table'].includes(kind));
+
+    const { cleared, kept } = clearContents(objects, {
+      hasReactions: () => false,
+      contentUpdate: () => '',
+    });
+
+    expect(filledIn.map(({ id }) => id)).toEqual(expect.arrayContaining(cleared));
+    expect(kept).toEqual([]);
+  },
+);
 
 it.each(templateKeys)('BRD-06 AK2: with "%s" should keep everything inside of its frame', (key) => {
   const { objects } = buildTemplate(key, 'en');
@@ -125,9 +156,29 @@ it('BRD-06 AK1: with the retrospectives should have two that write hidden, vote 
 it.each(templateKeys)('BRD-06 AK1: with "%s" should draw a small picture of it', (key) => {
   const { objects, cover } = buildTemplate(key, 'en');
 
-  const { width, height, layers } = pictureOf(objects, cover);
+  const { width, height, layers } = pictureOf(objects, cover, 'ltr');
 
   expect(Math.min(width, height)).toBeGreaterThan(0);
   expect(layers.length).toBeGreaterThan(1);
   expect(layers.map(({ path }) => path).join('')).not.toMatch(/NaN|undefined|Infinity/);
+});
+
+it('BRD-06 AK1: with a table in Arabic should draw its first column on the right', () => {
+  let count = 0;
+  const nextNumber = (): number => {
+    count += 1;
+    return count;
+  };
+  const lines = tableOf(1, 2, () => `00000000-0000-4000-8000-00000000000${String(nextNumber())}`);
+  const cell = 'cell/00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000002';
+  const objects = [
+    exampleObject('frame', 'f', { width: 440, height: 64 }),
+    exampleObject('table', 't', { parent: 'f', ...lines }, { [cell]: exampleText('t', 'First') }),
+  ];
+
+  const startOf = (direction: 'ltr' | 'rtl'): string | undefined =>
+    pictureOf(objects, 'f', direction).layers.find(({ color }) => color === 'ink-soft')?.path;
+
+  expect(startOf('ltr')).toMatch(/^M14 /);
+  expect(startOf('rtl')).toMatch(/^M234 /);
 });

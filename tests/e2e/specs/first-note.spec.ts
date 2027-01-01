@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { holdCodeBack } from '../first-field.ts';
 import { firstNote, hold } from '../first-sentence.ts';
 import { speak } from '../language.ts';
 import { expectAccessible, test } from '../fixtures.ts';
@@ -36,6 +37,8 @@ test('Q-08: with a reload after a failure should still have the text', async ({
   await expect(firstNote(quietPage)).toBeFocused();
   await quietPage.keyboard.type('Bring ladders');
   await expect(quietPage.getByRole('alert')).toBeVisible();
+  // Firefox reports every file whose loading ends with the page.
+  await quietPage.waitForLoadState('networkidle');
 
   await quietPage.reload();
 
@@ -79,10 +82,11 @@ test('BRD-03 AK1: with larger text and a question in two lines should leave the 
 
   const field = quietPage.getByRole('textbox', { name: 'Was beschäftigt Sie?' });
   await expect(field).toBeFocused();
-  const caret = await field.evaluate(
-    (element) =>
-      element.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(element).paddingTop),
-  );
+  const caret = await field.evaluate((element: HTMLTextAreaElement) => {
+    const { top, width } = element.getBoundingClientRect();
+    const scale = width / element.offsetWidth;
+    return top + Number.parseFloat(getComputedStyle(element).paddingTop) * scale;
+  });
   const question = await quietPage
     .getByText('Was beschäftigt Sie?', { exact: true })
     .evaluate((paper) => {
@@ -91,6 +95,22 @@ test('BRD-03 AK1: with larger text and a question in two lines should leave the 
       return words.getBoundingClientRect().bottom;
     });
   expect(question).toBeLessThanOrEqual(caret);
+});
+
+test('BRD-03 AK1: should write in a font that phones do not enlarge, at the size of the board', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards();
+  await quietPage.goto('/');
+
+  const { font, shown } = await firstNote(quietPage).evaluate((field: HTMLTextAreaElement) => {
+    const size = Number.parseFloat(getComputedStyle(field).fontSize);
+    return { font: size, shown: (size * field.getBoundingClientRect().width) / field.offsetWidth };
+  });
+
+  expect(font).toBeGreaterThanOrEqual(16);
+  expect(shown).toBeCloseTo(15.6, 1);
 });
 
 test('with the Tab key should reach what is around the note in the order of the page', async ({
@@ -141,6 +161,25 @@ test('Q-08: with somebody typing before the list is there should write all of it
   release();
 
   await expect(firstNote(quietPage)).toHaveValue('Bring ladders');
+});
+
+test('Q-08: with the tooltips arriving last should not keep anybody from writing', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards();
+  api.on('POST /api/boards', () => problem(503, 'unavailable'));
+  const tooltips = await holdCodeBack(quietPage.context(), 'tip floating');
+  await quietPage.goto('/');
+  await tooltips.isWanted;
+
+  await expect(firstNote(quietPage)).toBeFocused();
+  await quietPage.keyboard.type('Bring ');
+  tooltips.release();
+  await quietPage.keyboard.type('ladders');
+
+  await expect(firstNote(quietPage)).toHaveValue('Bring ladders');
+  await quietPage.context().unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('BRD-02: with boards should not take the focus or offer the note', async ({

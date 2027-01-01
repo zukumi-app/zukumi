@@ -8,10 +8,11 @@ import type { BoardFiles } from './board-files.ts';
 import { OrderRefused } from './deletion-order.ts';
 import { eraseDueAccounts } from './erase-account.ts';
 import { executeNextOrder } from './execute-orders.ts';
+import { eraseOwnerlessFiles } from './ownerless-files.ts';
 import { runRetentionIfDue } from './retention-run.ts';
 import { eraseLeftFiles, eraseUnusedPictures } from './unused-pictures.ts';
 
-const pauseMs = 1000;
+const pauseMs = 2000;
 /** Otherwise an account that cannot be deleted would fill the log. */
 const pauseAfterFailedAccountMs = 60_000;
 
@@ -52,6 +53,25 @@ async function deleteByPeriod(keeping: Keeping): Promise<void> {
   }
   logger.log('retention completed', result.counts);
   await deletePictures(keeping, now, 'daily');
+  await deleteOwnerless(keeping, now);
+  await deleteUnfinished(keeping, now);
+}
+
+async function deleteUnfinished({ files, logger }: Keeping, now: Date): Promise<void> {
+  try {
+    const count = await files.eraseUnfinished(now);
+    if (count > 0) logger.log('unfinished picture files deleted', { count });
+  } catch (error) {
+    logger.error('picture deletion failed', describeError(error));
+  }
+}
+
+async function deleteOwnerless({ database, files, logger }: Keeping, now: Date): Promise<void> {
+  const { count, failures } = await eraseOwnerlessFiles(database, files, now);
+  if (count > 0) logger.log('pictures without an owner deleted', { count });
+  for (const failure of failures) {
+    logger.error('picture deletion failed', describeError(failure));
+  }
 }
 
 /** After an order only on the boards with something to delete, once a day everywhere. */
@@ -87,8 +107,9 @@ async function deleteByOrder(keeping: Keeping, signal: AbortSignal): Promise<voi
   while (!signal.aborted) {
     const order = await executeNextOrder(database, files, clock.now());
     if (order === null) return;
-    const { id, kind, failure } = order;
-    if (failure === null) {
+    const { id, kind, failure, isWithdrawn } = order;
+    if (isWithdrawn) logger.log('order withdrawn', { order: id, kind });
+    else if (failure === null) {
       logger.log('order executed', { order: id, kind });
       if (kind === 'objects')
         await deletePictures(keeping, await safeNow(database, clock), 'ordered');

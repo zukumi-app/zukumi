@@ -201,6 +201,11 @@ typography:
     underlineWidth: 0.0625em
     underlineOffset: 0.125em
     listIndent: 1.25em
+  code:
+    fontFamily: Source Code Pro
+    fontSize: 0.85em
+    fontWeight: 400
+    letterWidth: 0.6em
 rounded:
   note: 3px
   frame: 6px
@@ -391,7 +396,7 @@ In the dark scheme, higher surfaces are lighter. Notes are muted but keep their 
 
 ## Type
 
-One typeface, **Figtree**, from our own server. Letters it does not have, such as Cyrillic, Arabic or Japanese ones, come from the font of the system. No text is smaller than 12 px, except on the board when somebody zooms out.
+One typeface, **Figtree**, from our own server. Letters it does not have, such as Cyrillic, Arabic or Japanese ones, come from the font of the system. Only programs on the board have another one, **Source Code Pro**, whose letters are all equally wide. It loads with the first program. No text is smaller than 12 px, except on the board when somebody zooms out.
 
 ## Layout
 

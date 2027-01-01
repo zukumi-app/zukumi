@@ -38,6 +38,7 @@ export const preferences = {
   overviewTeams: 'automatic',
   overviewLayout: 'automatic',
   settingsHintShown: true,
+  pointerHintShown: false,
   largerText: false,
   strongerContrast: false,
   largerTargets: false,
@@ -311,7 +312,7 @@ export class MockApi {
   }
 
   /** The person who is signed in has this role instead of owning everything. */
-  signedInAs(role: 'admin' | 'member' | 'guest'): this {
+  signedInAs(role: 'admin' | 'member' | 'guest' | 'link_guest'): this {
     this.#role = role;
     return this;
   }

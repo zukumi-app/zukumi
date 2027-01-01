@@ -1,18 +1,11 @@
 <script setup lang="ts">
-import {
-  labelsOf,
-  limits,
-  type DocumentView,
-  type Id,
-  type ObjectOf,
-  type Operation,
-} from '@zukumi/model';
+import type { DocumentView, Id, ObjectOf, Operation } from '@zukumi/model';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 import BarPopover from '~/selection/BarPopover.vue';
 import { columnNames } from '../kanban/column-names';
 import { addCard, cardsIn, columnOf, shiftCard, toColumn } from '../kanban/kanban-operations';
-import { addLabel, mostLabels, removeLabel } from './labels';
+import DueField from './DueField.vue';
 
 /** What a card says besides its text, and its place on a kanban board. */
 const { card, view, side } = defineProps<{
@@ -26,9 +19,6 @@ const emit = defineEmits<{
   add: [operations: Operation[], card: Id];
 }>();
 const text = useText();
-
-const labels = computed(() => labelsOf(card.props));
-const newLabel = shallowRef('');
 
 const place = computed(() => columnOf(card, view));
 const columns = computed(() => {
@@ -52,11 +42,6 @@ function change(operation: Operation | null): void {
   if (operation !== null) emit('change', [operation]);
 }
 
-function add(): void {
-  change(addLabel(card, newLabel.value, crypto.randomUUID()));
-  newLabel.value = '';
-}
-
 function addBelow(): void {
   if (place.value === null) return;
   const { kanban, column } = place.value;
@@ -77,50 +62,9 @@ function moveTo(column: Id): void {
   >
     <AppIcon name="check" />
   </BarButton>
-  <BarPopover :side="side" :label="text('card.details')">
-    <template #button><AppIcon name="list" /></template>
-    <div class="flex w-72 flex-col gap-3">
-      <UFormField :label="text('card.due')">
-        <UInput
-          type="date"
-          class="w-full"
-          :model-value="card.props.due ?? ''"
-          @change="set({ due: ($event.target as HTMLInputElement).value || null })"
-        />
-      </UFormField>
-      <form class="flex flex-col gap-2" @submit.prevent="add">
-        <UFormField :label="text('card.labels')">
-          <div class="flex gap-2">
-            <UInput
-              v-model="newLabel"
-              class="min-w-0 flex-1"
-              :maxlength="limits.labelCharacters"
-              :disabled="labels.length >= mostLabels"
-            />
-            <UButton
-              type="submit"
-              color="neutral"
-              variant="outline"
-              :label="text('card.addLabel')"
-              :disabled="labels.length >= mostLabels"
-            />
-          </div>
-        </UFormField>
-        <ul v-if="labels.length > 0" class="flex flex-wrap gap-1">
-          <li v-for="{ id, value } in labels" :key="id">
-            <button
-              type="button"
-              class="flex min-h-9 items-center gap-1 rounded-full bg-sunken px-3 text-small hover:bg-hover pointer-coarse:min-h-11"
-              :aria-label="text('card.removeLabel', { name: value })"
-              @click="change(removeLabel(card, id))"
-            >
-              {{ value }}
-              <AppIcon name="close" class="size-3.5" />
-            </button>
-          </li>
-        </ul>
-      </form>
-    </div>
+  <BarPopover :side="side" :label="text('card.details')" starts-in-field>
+    <template #button><AppIcon name="calendar" /></template>
+    <DueField :key="card.id" class="w-72" :due="card.props.due" @change="set({ due: $event })" />
   </BarPopover>
   <template v-if="place">
     <BarButton :label="text('kanban.cardBelow')" @click="addBelow">

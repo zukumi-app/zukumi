@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, shallowRef, type EffectScope } from 'vue';
 import type { FinalReason } from './live-connection';
-import { hasUnsentText, isFieldInUse, useEndNotice, type EndNotice } from './use-end-notice';
+import {
+  hasOwnWork,
+  hasUnsentText,
+  isFieldInUse,
+  useEndNotice,
+  type EndNotice,
+} from './use-end-notice';
 
 const reason = shallowRef<FinalReason | null>(null);
 let isWriting: boolean;
@@ -116,4 +122,18 @@ it.each([
   ['nothing left to send', null, false],
 ])('ZUS-06 AK2: with %s should know whether loading anew loses it', (_case, found, expected) => {
   expect(hasUnsentText({ querySelector: () => found })).toBe(expected);
+});
+
+it.each([
+  ['everything saved', {}, false],
+  ['a change the server does not have', { waitingObjects: 1 }, true],
+  ['a picture on its way', { waitingPictures: 1 }, true],
+  ['a text that lost its place', { keptTexts: [{}] }, true],
+  ['a change too old to be sent', { undecided: [{}] }, true],
+  ['a hidden note after the reveal', { lateNotes: [{}] }, true],
+])('ZUS-06 AK2: with %s should know whether work is only here', (_case, work, expected) => {
+  const nothing = { keptTexts: [], undecided: [], lateNotes: [] };
+  const saved = { waitingObjects: 0, waitingPictures: 0, ...nothing };
+
+  expect(hasOwnWork({ ...saved, ...work })).toBe(expected);
 });

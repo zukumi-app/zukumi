@@ -1,6 +1,8 @@
 import { sides, type Point, type Side } from '@zukumi/model';
 import { clamp } from '../geometry.ts';
 
+export const CORNER_RADIUS = 10;
+
 export const steps: Readonly<Record<Side, Point>> = {
   top: { x: 0, y: -1 },
   right: { x: 1, y: 0 },

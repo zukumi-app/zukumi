@@ -66,17 +66,21 @@ test('SPR-02 AK5: with German chosen on another device should never show English
   expect(shown.join('\n')).not.toMatch(/New board|Continue/);
 });
 
-test('SPR-06 AK3: with Arabic on the page for errors should run from right to left', async ({
-  page,
-}) => {
-  const api = await new MockApi(page).start();
-  preferGerman(api, () => true, 'ar');
+test.describe('without a page to open', () => {
+  test.use({ expected: [[/^\[NUXT_E1005\]$/], { scope: 'test' }] });
 
-  await page.goto('/nowhere');
+  test('SPR-06 AK3: with Arabic on the page for errors should run from right to left', async ({
+    page,
+  }) => {
+    const api = await new MockApi(page).start();
+    preferGerman(api, () => true, 'ar');
 
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
-  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await page.goto('/nowhere');
+
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  });
 });
 
 /** Withholds the help in English until it is let go. Answers whether the page has got it by then. */
@@ -189,7 +193,7 @@ const views: Readonly<Record<string, (page: Page, api: MockApi) => Promise<void>
     await page.getByRole('button', { name: 'Share Tool wall' }).click();
     await page.getByLabel('Add a person').click();
     await page.getByRole('option', { name: 'Aylin Torun' }).click();
-    await expect(page.getByRole('button', { name: 'Give access' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeVisible();
   },
   'the privacy notice': async (page) => {
     await page.goto('/privacy');

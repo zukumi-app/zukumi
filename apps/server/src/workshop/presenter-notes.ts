@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { Id } from '@zukumi/model';
+import type { Id, Seq } from '@zukumi/model';
 import type { PresenterNote } from '@zukumi/model/service';
-import { BoardAccess } from '../access/board-access.ts';
-import type { Database } from '../database/database.ts';
+import { sql } from 'kysely';
+import { BoardAccess, lockBoard } from '../access/board-access.ts';
+import type { Database, DatabaseTransaction } from '../database/database.ts';
 import { Documents } from '../document/documents.ts';
 import { ProblemException } from '../http/problem.ts';
 import { DATABASE } from '../tokens.ts';
@@ -40,10 +41,11 @@ export class PresenterNotes {
   /** Only for people who could present, and only for frames there are, which limits their number. */
   async write(board: Id, person: Id, frame: Id, { text }: PresenterNote): Promise<void> {
     await this.access.requireLasting(board, person, 'edit_objects');
-    if (text !== '' && !(await this.isFrame(board, frame))) throw new ProblemException('not_found');
+    const found = text === '' ? null : await this.find(board, frame);
     await this.database.transaction().execute(async (transaction) => {
+      await lockBoard(transaction, board);
       await this.access.requireLasting(board, person, 'edit_objects', transaction);
-      if (text === '') {
+      if (found === null) {
         await transaction
           .deleteFrom('presenter_note')
           .where('board_id', '=', board)
@@ -51,6 +53,10 @@ export class PresenterNotes {
           .where('person_id', '=', person)
           .execute();
         return;
+      }
+      // A frame erased meanwhile has taken its notes along, and none may come back.
+      if (await isDeletedSince(transaction, board, frame, found)) {
+        throw new ProblemException('not_found');
       }
       await transaction
         .insertInto('presenter_note')
@@ -62,7 +68,30 @@ export class PresenterNotes {
     });
   }
 
-  private isFrame(board: Id, id: Id): Promise<boolean> {
-    return this.documents.read(board, ({ objects }) => objects.get(id)?.kind === 'frame');
+  /** The number of a state of the board that has the frame. */
+  private async find(board: Id, frame: Id): Promise<Seq> {
+    const found = await this.documents.read(board, ({ objects, seq }) =>
+      objects.get(frame)?.kind === 'frame' ? seq : null,
+    );
+    if (found === null) throw new ProblemException('not_found');
+    return found;
   }
+}
+
+async function isDeletedSince(
+  transaction: DatabaseTransaction,
+  board: Id,
+  object: Id,
+  seq: Seq,
+): Promise<boolean> {
+  const deletion = JSON.stringify([{ op: 'delete', object }]);
+  const entry = await transaction
+    .selectFrom('board_entry')
+    .select('seq')
+    .where('board_id', '=', board)
+    .where('seq', '>', seq)
+    .where(sql<boolean>`operations @> ${deletion}::jsonb`)
+    .limit(1)
+    .executeTakeFirst();
+  return entry !== undefined;
 }

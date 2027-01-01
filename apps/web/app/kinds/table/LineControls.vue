@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import type { Command } from '@zukumi/engine';
-import { plainText, type Id, type ObjectOf, type Operation } from '@zukumi/model';
+import { plainText, type Direction, type Id, type ObjectOf, type Operation } from '@zukumi/model';
+import { cellsOfLine, type CellPlace } from '@zukumi/model/tables';
+import { useLaterParts } from '~/loading/use-later-parts';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 import BarPopover from '~/selection/BarPopover.vue';
+import type { TextStyleChange } from '~/selection/text-style';
 import {
   hasRoomFor,
   insertLine,
@@ -16,9 +19,11 @@ import {
   type TableLine,
 } from './table-operations';
 
-/** Everything about the chosen row or column of a table, without dragging. */
-const { table, line, id, side, takesFocus } = defineProps<{
+/** Everything about the chosen row or column of a table, without dragging. A lock leaves only its cells. */
+const { table, direction, line, id, side, takesFocus } = defineProps<{
   table: ObjectOf<'table'>;
+  /** Of the language of the board. */
+  direction: Direction;
   line: TableLine;
   id: Id;
   side: 'top' | 'bottom';
@@ -29,18 +34,31 @@ const emit = defineEmits<{
   change: [operations: Operation[]];
   choose: [id: Id | null];
   run: [command: Command];
+  style: [cells: readonly CellPlace[], change: TextStyleChange];
 }>();
 const text = useText();
 const controls = useTemplateRef<HTMLElement>('controls');
 
 onMounted(() => {
-  if (takesFocus) controls.value?.querySelector<HTMLElement>('button:enabled')?.focus();
+  if (!takesFocus) return;
+  controls.value?.querySelector<HTMLElement>('button:not([aria-disabled="true"])')?.focus();
 });
 
 const ids = computed(() => linesOf(table, line));
 const index = computed(() => ids.value.indexOf(id));
 const before = computed(() => ids.value[index.value - 1] ?? null);
 const behind = computed(() => ids.value[index.value + 1] ?? null);
+/** Whether the first column stands on the right. The buttons say left and right as people see it. */
+const isTurned = computed(() => line === 'columns' && direction === 'rtl');
+const upper = computed(() => (isTurned.value ? behind.value : before.value));
+const lower = computed(() => (isTurned.value ? before.value : behind.value));
+const withTexts = useAreaLoader();
+const { rarePart } = useLaterParts();
+/** Loads with the tools for text, which nobody needs before a row or a column is chosen. */
+const CellStyleControls = rarePart(
+  withTexts(['formatting'], () => import('./CellStyleControls.vue')),
+);
+const cells = computed(() => cellsOfLine(table.props, line, id));
 const limit = computed(() =>
   hasRoomFor(table, line) ? undefined : text(`table.${line}.limit`, { count: ids.value.length }),
 );
@@ -81,8 +99,8 @@ function resize(size: string | number): void {
   <div ref="controls" class="flex items-center gap-1">
     <BarButton
       :label="text(`table.${line}.previous`)"
-      :disabled="before === null"
-      @click="emit('choose', before)"
+      :disabled="upper === null"
+      @click="emit('choose', upper)"
     >
       <AppIcon name="chevronRight" :class="line === 'rows' ? 'up' : 'over'" />
     </BarButton>
@@ -92,18 +110,35 @@ function resize(size: string | number): void {
     </p>
     <BarButton
       :label="text(`table.${line}.next`)"
-      :disabled="behind === null"
-      @click="emit('choose', behind)"
+      :disabled="lower === null"
+      @click="emit('choose', lower)"
     >
       <AppIcon name="chevronRight" :class="{ down: line === 'rows' }" />
     </BarButton>
-    <BarButton :label="text(`table.${line}.insertBefore`)" :reason="limit" @click="insert(before)">
+    <BarButton
+      v-if="!table.props.locked"
+      :label="text(`table.${line}.insertBefore`)"
+      :reason="limit"
+      @click="insert(isTurned ? id : before)"
+    >
       <AppIcon name="insertLine" :class="{ back: line === 'columns' }" />
     </BarButton>
-    <BarButton :label="text(`table.${line}.insert`)" :reason="limit" @click="insert(id)">
+    <BarButton
+      v-if="!table.props.locked"
+      :label="text(`table.${line}.insert`)"
+      :reason="limit"
+      @click="insert(isTurned ? before : id)"
+    >
       <AppIcon name="insertLine" :class="line === 'rows' ? 'over' : 'forth'" />
     </BarButton>
-    <BarPopover :side="side" :label="text(`table.${line}.sizeAndPlace`)">
+    <CellStyleControls
+      v-if="cells.length > 0"
+      :table="table"
+      :cells="cells"
+      :side="side"
+      @change="emit('style', cells, $event)"
+    />
+    <BarPopover v-if="!table.props.locked" :side="side" :label="text(`table.${line}.sizeAndPlace`)">
       <template #button><AppIcon name="measures" /></template>
       <div class="flex items-center gap-2">
         <UInput
@@ -124,21 +159,26 @@ function resize(size: string | number): void {
       <div class="flex gap-1">
         <BarButton
           :label="text(`table.${line}.back`)"
-          :disabled="before === null"
-          @click="change(moveLine(table, line, id, -1))"
+          :disabled="upper === null"
+          @click="change(moveLine(table, line, id, isTurned ? 1 : -1))"
         >
           <AppIcon name="arrow" :class="line === 'rows' ? 'up' : 'over'" />
         </BarButton>
         <BarButton
           :label="text(`table.${line}.forth`)"
-          :disabled="behind === null"
-          @click="change(moveLine(table, line, id, 1))"
+          :disabled="lower === null"
+          @click="change(moveLine(table, line, id, isTurned ? -1 : 1))"
         >
           <AppIcon name="arrow" :class="{ down: line === 'rows' }" />
         </BarButton>
       </div>
     </BarPopover>
-    <BarButton :label="text(`table.${line}.remove`)" :disabled="ids.length === 1" @click="remove">
+    <BarButton
+      v-if="!table.props.locked"
+      :label="text(`table.${line}.remove`)"
+      :disabled="ids.length === 1"
+      @click="remove"
+    >
       <AppIcon name="trash" />
     </BarButton>
     <BarButton :label="text('table.whole')" @click="emit('choose', null)">

@@ -13,9 +13,10 @@ import { vTip } from '~/look/tip';
 import { provideTooltipSide, type TooltipSide } from '~/look/tooltip-side';
 import ShapeOutline from '~/shapes/ShapeOutline.vue';
 import { DragOut } from './drag-out';
-import { nextLook, nextWords } from './next-look';
+import { nextWords, useNextLook } from './next-look';
 import type { EraserMode } from '~/kinds/stroke/eraser-mode';
 import { hasToolNames, toolsFor, toolsOfPhase } from './chosen-tools';
+import { useNameRoom } from './name-room';
 import { choosingListeners, isByKey, type ToolDrag } from './tool-drag';
 import ToolbarHandle from './ToolbarHandle.vue';
 import ToolbarOptions from './ToolbarOptions.vue';
@@ -31,6 +32,7 @@ const {
   phaseTools,
   toolsets,
   canMove,
+  room,
   defaults,
   recentShapes,
   menu,
@@ -51,6 +53,8 @@ const {
   toolsets: readonly { readonly name: string; readonly tools: readonly string[] }[];
   /** In a narrow window the toolbar stays below. */
   canMove: boolean;
+  /** Width of the canvas in CSS pixels. */
+  room: number;
   /** What is offered of all that has no place in the bar. */
   menu: InsertMenu | null;
   defaults: ToolDefaults;
@@ -87,34 +91,51 @@ const emit = defineEmits<{
   tools: [tools: readonly string[]];
   /** The person wants more than the phase provides. */
   allTools: [];
+  /** The person wants to choose the tools of the bar. */
+  adjust: [];
 }>();
 const isPickerOpen = defineModel<boolean>('picker', { required: true });
 const text = useText();
 const { keysOf, announcedKeysOf } = useKeyNames();
 const bar = useTemplateRef<HTMLElement>('bar');
+const more = useTemplateRef<HTMLElement>('more');
+const offers = useTemplateRef<HTMLElement>('offers');
+defineExpose({ offers });
 // The handle comes first, but Tab leads to the tools.
 const roving = useRovingFocus(bar, 1, '[aria-pressed="true"]');
 
 const tools = computed(() =>
-  (phaseTools === null ? toolsFor(level, chosenTools) : toolsOfPhase(phaseTools))
+  (phaseTools === null ? toolsFor(chosenTools) : toolsOfPhase(phaseTools))
     .filter((command) => isAvailable(command, context))
     .map(({ name, action, icon }) => ({ command: name, name: action.tool, icon })),
 );
 
+const inBar = computed(() => tools.value.map(({ name }) => name));
+
 const isUpright = computed(() => side === 'left' || side === 'right');
-const hasNames = computed(() => hasToolNames(labels, level));
+const wantsNames = computed(() => hasToolNames(labels, level));
+const lacksRoom = useNameRoom(bar, more, () => [
+  room,
+  side,
+  size,
+  wantsNames.value,
+  context.mayEdit,
+  tools.value.map(({ command }) => text(`commands.${command}`)).join(),
+]);
+/** Names give way to the button for more tools, unless the person always wants them. */
+const isTight = computed(
+  () => wantsNames.value && labels !== 'always' && !isUpright.value && lacksRoom.value,
+);
+const hasNames = computed(() => wantsNames.value && !isTight.value);
 /** Everything opens towards the board. */
 const opens = { bottom: 'top', left: 'right', right: 'left', top: 'bottom' } as const;
 const openSide = computed<TooltipSide>(() => opens[side]);
 provideTooltipSide(openSide);
 
-const look = computed(() => nextLook(defaults));
+const look = useNextLook(() => defaults);
 const words = computed(() => nextWords(defaults, text));
 
-const options = useTemplateRef<{
-  loadShapes: () => Promise<unknown>;
-  focusChosen: () => void;
-}>('options');
+const options = useTemplateRef<{ focusShapes: () => void }>('options');
 const dragOut = new DragOut<ToolDrag>((take, event) => {
   const template = take();
   if (template !== null) emit('drag', template, event);
@@ -126,34 +147,39 @@ function creates(tool: Tool): tool is Exclude<ToolKind, 'stroke'> {
 }
 
 const isPen = computed(() => state.tool === 'stroke' || state.tool === 'eraser');
-const isInMore = computed(
-  () =>
-    tools.value.every(({ name }) => name !== state.tool) &&
-    buildingBlocks.some(({ name }) => name === state.tool),
-);
+const isInMore = computed(() => {
+  const chosen = isPen.value ? 'stroke' : state.tool;
+  return (
+    inBar.value.every((name) => name !== chosen) &&
+    buildingBlocks.some(({ name }) => name === chosen)
+  );
+});
 
 function listenersFor(tool: Tool): object {
+  const scrolls = isUpright.value ? 'y' : 'x';
   if (tool === 'stroke') {
-    return choosingListeners(dragOut, () => {
+    const choosePen = (): void => {
       emit('choose', tool, false);
-    });
+    };
+    return choosingListeners(dragOut, choosePen, scrolls);
   }
   if (!creates(tool)) return {};
-  return dragOut.listenersFor(() => templatesFrom(defaults)[tool]);
+  return dragOut.listenersFor(() => templatesFrom(defaults)[tool], scrolls);
 }
 
-async function choose(tool: Tool, event: MouseEvent): Promise<void> {
+function choose(tool: Tool, event: MouseEvent): void {
   if (dragOut.hasDragged) return;
   if (tool === 'shape') {
     emit('choose', tool, event.detail > 1);
-    if (!isByKey(event)) return;
-    await options.value?.loadShapes();
-    // Once for the part itself and once for what it shows.
-    await nextTick();
-    await nextTick();
-    options.value?.focusChosen();
+    if (isByKey(event)) options.value?.focusShapes();
   } else if (isByKey(event)) useAtOnce(tool);
   else emit('choose', tool, event.detail > 1);
+}
+
+/** The menu closes with the choice, so the keyboard has to go on in the shapes. */
+function insert(block: BuildingBlock, byKey: boolean): void {
+  emit('insert', block);
+  if (block === 'shape' && byKey) options.value?.focusShapes();
 }
 
 function useAtOnce(tool: Tool): void {
@@ -163,9 +189,23 @@ function useAtOnce(tool: Tool): void {
   else emit('choose', tool, false);
 }
 
+/** Whoever leaves a menu goes on where it was opened. A panel below stays for the next Escape. */
+function leave(event: KeyboardEvent): void {
+  const opener = menu === null ? null : more.value;
+  if (menu !== null || isPickerOpen.value) event.preventDefault();
+  emit('cancel');
+  opener?.focus();
+}
+
+/** The dialog returns the focus to where it was, so that has to be something that stays. */
+function adjust(): void {
+  more.value?.focus();
+  emit('adjust');
+}
+
 function chooseConnector(route: ConnectorProps['route'], event: MouseEvent): void {
   emit('change', { ...defaults, connector: { ...defaults.connector, route } });
-  void choose('connector', event);
+  choose('connector', event);
 }
 </script>
 
@@ -177,15 +217,19 @@ function chooseConnector(route: ConnectorProps['route'], event: MouseEvent): voi
       'flex-col-reverse': side === 'top',
       'flex-row-reverse': side === 'left',
     }"
-    @keydown.esc="emit('cancel')"
+    @keydown.esc="leave"
   >
-    <!-- Next to an upright toolbar it lies above the board and moves nothing. -->
+    <!--
+      Next to an upright toolbar it lies above the board and moves nothing. The toolbar keeps its side
+      of the screen in every language, and so does this.
+    -->
     <div
+      ref="offers"
       class="flex empty:hidden"
       :class="{
         'max-w-full': !isUpright,
-        'absolute start-full z-10 ms-3 w-max max-w-[70vw]': side === 'left',
-        'absolute end-full z-10 me-3 w-max max-w-[70vw]': side === 'right',
+        'absolute left-full z-10 mx-3 w-max max-w-[70vw]': side === 'left',
+        'absolute right-full z-10 mx-3 w-max max-w-[70vw]': side === 'right',
       }"
     >
       <ToolbarOptions
@@ -196,7 +240,8 @@ function chooseConnector(route: ConnectorProps['route'], event: MouseEvent): voi
         :defaults="defaults"
         :eraser="eraser"
         :recent-shapes="recentShapes"
-        :can-point="context.canPoint"
+        :in-bar="inBar"
+        :context="context"
         :drag-out="dragOut"
         @choose-shape="emit('chooseShape', $event)"
         @place-shape="emit('placeShape', $event)"
@@ -204,9 +249,10 @@ function chooseConnector(route: ConnectorProps['route'], event: MouseEvent): voi
         @change="emit('change', $event)"
         @pen="emit('pen', $event)"
         @erase="emit('erase', $event)"
-        @insert="emit('insert', $event)"
+        @insert="insert"
         @link="emit('link', $event)"
         @sticker="emit('sticker', $event)"
+        @adjust="adjust"
       />
     </div>
     <div
@@ -218,7 +264,7 @@ function chooseConnector(route: ConnectorProps['route'], event: MouseEvent): voi
       :class="[
         size,
         isUpright ? 'upright flex-col overflow-y-auto' : 'overflow-x-auto',
-        { nameless: !hasNames },
+        { nameless: !wantsNames, tight: isTight },
       ]"
       data-area="toolbar"
       @keydown="roving.onKeydown"
@@ -232,6 +278,7 @@ function chooseConnector(route: ConnectorProps['route'], event: MouseEvent): voi
             ? null
             : { text: text(`commands.${command}`), keys: keysOf(command), side: openSide }
         "
+        :data-tool="name"
         type="button"
         class="tool relative flex shrink-0 flex-col items-center justify-center rounded-md text-tiny hover:bg-hover aria-pressed:bg-active aria-pressed:text-on-active"
         :aria-pressed="state.tool === name || (name === 'stroke' && isPen)"
@@ -270,8 +317,9 @@ function chooseConnector(route: ConnectorProps['route'], event: MouseEvent): voi
       />
       <button
         v-else-if="context.mayEdit"
+        ref="more"
         type="button"
-        class="tool flex shrink-0 flex-col items-center justify-center rounded-md text-tiny hover:bg-hover aria-expanded:bg-active aria-expanded:text-on-active aria-[current=true]:bg-active aria-[current=true]:text-on-active"
+        class="tool more flex shrink-0 flex-col items-center justify-center rounded-md text-tiny hover:bg-hover aria-expanded:bg-active aria-expanded:text-on-active aria-[current=true]:bg-active aria-[current=true]:text-on-active"
         :aria-label="text('insert.more')"
         :aria-current="isInMore"
         :aria-expanded="menu !== null"
@@ -317,7 +365,8 @@ function chooseConnector(route: ConnectorProps['route'], event: MouseEvent): voi
 <style scoped src="./toolbar-frame.css"></style>
 
 <style scoped>
-.nameless .tool-name {
+.nameless .tool-name,
+.tight .tool-name {
   position: absolute;
   overflow: hidden;
   clip-path: inset(50%);
@@ -330,13 +379,18 @@ function chooseConnector(route: ConnectorProps['route'], event: MouseEvent): voi
   gap: var(--bar-gap);
   min-inline-size: max(var(--least), var(--tool-width));
   padding-inline: calc(var(--bar-gap) * 1.5);
-  /* A drag that begins here belongs to the tool, not to the scrolling of the page. */
-  touch-action: none;
+  /* Along the bar a finger scrolls it, across the bar it takes the tool out. */
+  touch-action: pan-x;
   user-select: none;
 }
 
-.large .tool-name {
-  font-size: var(--zk-typography-small-font-size);
+/* As high as with names, like the view beside it. */
+.sized-bar.tight {
+  --tool-width: var(--bar-tool);
+}
+
+.upright .tool {
+  touch-action: pan-y;
 }
 
 .divider {

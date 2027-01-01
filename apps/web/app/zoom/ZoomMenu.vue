@@ -3,7 +3,8 @@ import type { DropdownMenuItem } from '@nuxt/ui';
 import type { Preferences } from '@zukumi/model/service';
 import AnchoredMenu from '~/look/AnchoredMenu.vue';
 import AppIcon from '~/look/AppIcon.vue';
-import { phoneItems, phoneRow, type ViewAction } from './phone-items';
+import { phoneItems, phoneRow } from './phone-items';
+import { partItems, type ViewAction } from './view-actions';
 
 /** All choices for the view. Loads apart from its button, because nobody needs it for the first click. */
 const { at, percent, hasSelection, wheel, notePaper, start, isPhone, side, hasMap, hasFrameList } =
@@ -14,7 +15,7 @@ const { at, percent, hasSelection, wheel, notePaper, start, isPhone, side, hasMa
     hasSelection: boolean;
     wheel: Preferences['wheel'];
     notePaper: Preferences['notePaper'];
-    /** Also offers what a wide page shows as buttons. */
+    /** Also offers what a wide page shows as buttons, in rows for a finger. */
     isPhone: boolean;
     side: 'left' | 'right';
     hasMap: boolean;
@@ -118,23 +119,22 @@ const otherItems = computed<DropdownMenuItem[][]>(() => [
   ...(start === null ? [] : [startItems.value]),
   habitItems.value,
 ]);
+const act = (action: ViewAction): void => {
+  emit('act', action);
+};
 const items = computed<DropdownMenuItem[][]>(() =>
   isPhone
     ? [
-        ...phoneItems({
-          text,
-          percent,
-          hasMap,
-          hasFrameList,
-          act: (action) => {
-            emit('act', action);
-          },
-        }),
+        ...phoneItems({ text, percent, hasMap, hasFrameList, act }),
         ...[[selectionItem.value], ...otherItems.value].map((group) =>
           group.map((item) => ({ ...item, class: phoneRow })),
         ),
       ]
-    : [viewItems.value, ...otherItems.value],
+    : [
+        viewItems.value,
+        partItems({ text, mapKeys: keysOf('map'), hasMap, hasFrameList, act }),
+        ...otherItems.value,
+      ],
 );
 const phoneAlign = computed(() => (side === 'left' ? 'start' : 'end'));
 </script>

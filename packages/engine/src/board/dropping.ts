@@ -219,7 +219,7 @@ function kanbansIn(scene: SceneView, together: ReadonlySet<Id>): readonly Kanban
     .flatMap(({ object }) => (object.kind === 'card' && !together.has(object.id) ? object : []))
     .sort(compareSlots);
   return entries.map((entry) => {
-    const layout = kanbanLayoutOf(entry.object, scene.sizesOf(entry));
+    const layout = kanbanLayoutOf(entry.object, scene.surroundingsOf(entry));
     const own = cards.filter(({ props }) => props.parent === entry.object.id);
     const resting = new Map(
       layout.columns.map(({ id }) => [id, own.filter(({ props }) => props.slot?.column === id)]),
@@ -240,7 +240,10 @@ function columnAround(
   cards: readonly Card[],
 ) {
   const own = middle.x - entry.object.props.x;
-  const column = layout.columns.findLast(({ x }) => own >= x) ?? layout.columns[0];
+  // Between two columns, the one before the gap is meant.
+  const isReached = ({ x, width }: KanbanLayout['columns'][number]): boolean =>
+    scene.direction === 'rtl' ? own < x + width : own >= x;
+  const column = layout.columns.findLast(isReached) ?? layout.columns[0];
   if (column === undefined) return null;
   const stay = resting.get(column.id) ?? [];
   const laidDown = cards.filter(

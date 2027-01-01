@@ -50,7 +50,7 @@ export const moderationModeSchema = z.enum(['editors', 'named']);
 
 export type ModerationMode = z.infer<typeof moderationModeSchema>;
 
-/** The same for everyone on the board. */
+/** The same for everyone on the board. Only moderators see what steps in a hidden frame are about. */
 export const workshopStateSchema = z.object({
   /** Counts every change. */
   version: z.int().min(0),
@@ -71,7 +71,8 @@ export const workshopStateSchema = z.object({
   incognito: incognitoSchema.nullable(),
   /** The open vote, or the last closed one. */
   vote: voteInfoSchema.nullable(),
-  presentation: z.object({ presenter: personRefSchema, frame: idSchema }).nullable(),
+  /** The id stays the same until the end, whoever presents. */
+  presentation: z.object({ id: idSchema, presenter: personRefSchema, frame: idSchema }).nullable(),
   turns: z.object({ people: z.array(personRefSchema), position: z.int().min(0) }).nullable(),
 });
 

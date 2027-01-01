@@ -1,4 +1,3 @@
-import { pan } from './navigate.ts';
 import {
   type Begin,
   continueWith,
@@ -11,7 +10,6 @@ import {
 
 /** Shows others a place for a moment. Nothing on the board changes. */
 export const laser: Begin = (press, context) => {
-  if (press.device === 'touch' && context.penInUse) return continueWith(pan(press));
   return continueWith(pointing(press.pointer), pointed(press, context));
 };
 

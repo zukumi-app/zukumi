@@ -201,8 +201,11 @@ function colorOfPath({ fill, stroke }: Extract<DrawItem, { type: 'path' }>): Col
 
 /** The colour people see first: paper or fill, otherwise line or text. */
 function colorOf({ items }: DrawGroup): ColorName | null {
-  // The edge behind a figure only sets it apart, and on a light board nobody sees it.
-  const first = items.find((item) => item.type !== 'path' || item.stroke?.color !== 'person-edge');
+  // The edge around a person only sets them apart, and a shadow is no colour of its own.
+  const first = items.find(
+    (item) =>
+      item.type !== 'path' || (item.stroke?.color !== 'person-edge' && item.opacity === undefined),
+  );
   switch (first?.type) {
     case undefined:
     // The rectangle around a line would show an area where there is none.
@@ -211,6 +214,7 @@ function colorOf({ items }: DrawGroup): ColorName | null {
     case 'path':
       return colorOfPath(first);
     case 'image':
+    case 'portrait':
     case 'emoji':
       return 'ink-soft';
     case 'paper':

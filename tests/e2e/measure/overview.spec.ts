@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from '../fixtures.ts';
 import { board } from '../mock-api.ts';
+import { chooseView } from '../support/many-boards.ts';
 
 declare global {
   var delays: Map<number, number>;
@@ -41,13 +42,14 @@ for (const [view, shown] of [
     api.boards(...Array.from({ length: 1_500 }, (_, index) => board(index)));
     await recordDelays(quietPage);
     await quietPage.goto('/', { waitUntil: 'networkidle' });
+    // The one opened last stands above them.
     const all = quietPage.getByRole('region', { name: 'All boards' });
-    await all.getByRole('button', { name: view, exact: true }).click();
+    await chooseView(quietPage, view);
     for (let loaded = 100; loaded < shown; loaded += 100) {
-      await expect(all.locator('li')).toHaveCount(loaded);
+      await expect(all.locator('li')).toHaveCount(loaded - 1);
       await all.getByRole('button', { name: 'Show more boards' }).click();
     }
-    await expect(all.locator('li')).toHaveCount(shown);
+    await expect(all.locator('li')).toHaveCount(shown - 1);
 
     for (let round = 0; round < rounds; round += 1) {
       await quietPage.getByRole('button', { name: /settings/ }).click();

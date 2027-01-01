@@ -1,15 +1,20 @@
-import type { Id, Seq } from './base.ts';
+import { isRecord, type Id, type Seq } from './base.ts';
 import { valueOf, type HistoryView } from './history-step.ts';
 import { isEntry } from './kinds/index.ts';
+import { isCellLooks, rowOfLooks } from './kinds/table-looks.ts';
+import { passesLock } from './locking.ts';
+import { looksReverted } from './merging-entries.ts';
 import type { BoardObject } from './objects.ts';
 import type { HistoryOperation } from './operations.ts';
 import { keepReferred, targetsOf } from './references.ts';
 import { isSameValue } from './values.ts';
 import {
+  deletion,
   kindProperty,
   lastChange,
   lastChangeOf,
   lastOwnWrite,
+  ownTextUntil,
   ownUntil,
   propertiesOf,
   restoration,
@@ -40,8 +45,9 @@ interface Situation {
   readonly writes: WritableOwnWrites;
   /** Own writes without a result. */
   readonly waitingWrites: ReadonlySet<string>;
-  /** Own deletions, with and without a result. */
+  /** Own deletions with a result. */
   readonly deletions: ReadonlySet<Id>;
+  readonly waitingDeletions: ReadonlySet<Id>;
   readonly written: ReadonlyMap<Id, Record<string, unknown>>;
   readonly isRepeating: boolean;
   readonly restorations: ReadonlyMap<Id, Seq>;
@@ -79,8 +85,8 @@ export function stillOwn(
   for (const operation of plan.operations) {
     const object = view.get(operation.object);
     if (operation.op === 'restore') {
-      const isOwnDeletion = situation.deletions.has(operation.object);
-      if (object === undefined && isOwnDeletion) operations.push(operation);
+      const guarded = object === undefined ? guardedRestoration(operation, situation) : null;
+      if (guarded !== null) operations.push(guarded);
       continue;
     }
     if (object === undefined) continue;
@@ -111,7 +117,8 @@ function situationOf(
     view,
     writes,
     waitingWrites,
-    deletions: new Set([...deletions, ...waitingDeletions]),
+    deletions,
+    waitingDeletions: new Set(waitingDeletions),
     written: writtenProps(opposite),
     isRepeating,
     restorations: waitingRestorations(view),
@@ -128,7 +135,9 @@ function effectsOf(planned: readonly HistoryOperation[], situation: Situation): 
     if (object === undefined) continue;
     if (operation.op === 'set') {
       const applied = Object.entries(operation.props).filter((each) =>
-        applies(object, each, situation),
+        isCellLooks(each[0])
+          ? appliesToLooks(object, each, { operation, situation })
+          : applies(object, each, situation),
       );
       for (const [name] of applied) setting.add(writeKey(object.id, name));
     }
@@ -155,7 +164,7 @@ function guardedOperation(
     case 'convert':
       return guardedConversion(operation, object, situation);
     case 'delete':
-      return guardedDeletion(object, effects);
+      return guardedDeletion(object, { situation, effects });
   }
 }
 
@@ -175,10 +184,49 @@ function applies(
   );
 }
 
-function hasOnlyKnownTexts(object: BoardObject, entry: string, situation: Situation): boolean {
-  return textConditions(object, entry, situation).every(
-    ([text, since]) => isWaiting(object, text, situation) || lastChange(object, text) <= since,
+interface Planned {
+  readonly operation: OperationOf<'set'>;
+  readonly situation: Situation;
+}
+
+/** Whether any of the looks are still the ones the person has given. */
+function appliesToLooks(
+  object: BoardObject,
+  [name, value]: readonly [string, unknown],
+  { operation, situation }: Planned,
+): boolean {
+  // Without what the other direction gives, nobody can tell which looks are own ones.
+  if (!Object.hasOwn(situation.written.get(object.id) ?? {}, name)) return false;
+  const reverted = valueFor(object, [name, value], { operation, situation });
+  const isLeft = isSameValue(valueOf(object, name), reverted);
+  const isOpen =
+    passesLock(object, name, operation.props) || !isLockedSince(object, name, situation);
+  return !isLeft && isOpen;
+}
+
+/** Of the looks of cells only those go back that are still the ones the person has given them. */
+function valueFor(
+  object: BoardObject,
+  [name, value]: readonly [string, unknown],
+  { operation, situation }: Planned,
+): unknown {
+  if (!isCellLooks(name)) return value;
+  const looks = looksReverted(
+    value,
+    situation.written.get(object.id)?.[name],
+    valueOf(object, name),
   );
+  const isRowGoing = value === null && operation.props[rowOfLooks(name)] === null;
+  return isRowGoing && isRecord(looks) && Object.keys(looks).length === 0 ? null : looks;
+}
+
+function hasOnlyKnownTexts(object: BoardObject, entry: string, situation: Situation): boolean {
+  return textConditions(object, entry, situation).every(([text, until]) => {
+    // Waiting words may stand on those of somebody else, which have a number already.
+    const isOnlyWaiting =
+      isWaiting(object, text, situation) && object.changedSeqs[text] === undefined;
+    return isOnlyWaiting || lastChange(object, text) <= until;
+  });
 }
 
 /** Until when the texts within an entry are own ones, or were there when it was last removed. */
@@ -190,7 +238,7 @@ function textConditions(
   const since = writes.get(writeKey(object.id, returned + entry)) ?? 0;
   return textsWithin(entry, Object.keys(object.texts)).map((field) => {
     const text = textProperty(field);
-    return [text, Math.max(since, lastOwnWrite(writes, object.id, text))];
+    return [text, ownTextUntil(writes, object.id, text, since)];
   });
 }
 
@@ -206,12 +254,16 @@ function guardedSet(
   const { writes } = situation;
   const { deleting, gone, setting } = effects;
   const targets = targetsOf(object);
-  const props = Object.entries(operation.props).filter(([name]) => {
-    const target = targets.get(name) ?? '';
-    // What was to be deleted stays, so nothing has to let go of it.
-    const isHeld = deleting.has(target) && !gone.has(target);
-    return setting.has(writeKey(object.id, name)) && !isHeld;
-  });
+  const props = Object.entries(operation.props)
+    .filter(([name]) => {
+      const target = targets.get(name) ?? '';
+      // What was to be deleted stays, so nothing has to let go of it.
+      const isHeld = deleting.has(target) && !gone.has(target);
+      return setting.has(writeKey(object.id, name)) && !isHeld;
+    })
+    .map(
+      ([name, value]) => [name, valueFor(object, [name, value], { operation, situation })] as const,
+    );
   if (props.length === 0) return null;
   for (const [name, value] of props) {
     if (!isEntry(name) || value === null || valueOf(object, name) !== null) continue;
@@ -243,9 +295,32 @@ function guardedConversion(
   return { ...operation, ifUnchangedSince };
 }
 
-function guardedDeletion({ id }: BoardObject, { gone }: Effects): HistoryOperation | null {
-  const until = gone.get(id);
-  return until === undefined ? null : { op: 'delete', object: id, ifUnchangedSince: until };
+/** Comments of others count for what the person has made. Only the server knows all of them. */
+function guardedDeletion(
+  { id }: BoardObject,
+  { situation, effects }: { readonly situation: Situation; readonly effects: Effects },
+): HistoryOperation | null {
+  const until = effects.gone.get(id);
+  if (until === undefined) return null;
+  const { writes, waitingWrites, isRepeating } = situation;
+  const hasMade = writes.get(writeKey(id)) !== undefined || waitingWrites.has(writeKey(id));
+  return {
+    op: 'delete',
+    object: id,
+    ifUnchangedSince: until,
+    ...(hasMade && !isRepeating && { unlessDiscussed: true as const }),
+  };
+}
+
+/** Only an own deletion is taken back. One without a result has no number yet. */
+function guardedRestoration(
+  { op, object }: OperationOf<'restore'>,
+  { writes, deletions, waitingDeletions }: Situation,
+): HistoryOperation | null {
+  if (waitingDeletions.has(object)) return { op, object };
+  if (!deletions.has(object)) return null;
+  const since = writes.get(writeKey(object, deletion));
+  return { op, object, ...(since !== undefined && { ifUnchangedSince: since }) };
 }
 
 /** Up to which number the object has only own changes, or `null` if somebody else has worked on it. */
@@ -271,12 +346,15 @@ function isWaiting(
 }
 
 function isOwn(object: BoardObject, property: string, situation: Situation): boolean {
+  if (!passesLock(object, property) && isLockedSince(object, property, situation)) return false;
   const own = lastOwnWrite(situation.writes, object.id, property);
-  // Whoever locks an object wants it to stay as it is from then on.
-  const isLockedSince =
-    object.props.locked && property !== 'locked' && lastChange(object, 'locked') > own;
-  if (isLockedSince) return false;
   return isWaiting(object, property, situation) || lastChange(object, property) <= own;
+}
+
+/** Whoever locks an object wants it to stay as it is from then on. */
+function isLockedSince(object: BoardObject, property: string, { writes }: Situation): boolean {
+  const own = lastOwnWrite(writes, object.id, property);
+  return object.props.locked && lastChange(object, 'locked') > own;
 }
 
 /** Restorations without a result, with what the person saw when asking for them. */

@@ -66,7 +66,10 @@ it('NOT-07 AK1: with somebody in charge and a figure who have lost access should
           object: {
             id: randomUUID(),
             kind: 'card',
-            props: { ...card, assignee: accountOf('jonas') },
+            props: {
+              ...{ ...card, assignee: accountOf('jonas') },
+              [`assignees/${accountOf('mira')}`]: { rank: 'V00000' },
+            },
             texts: {},
           },
         },
@@ -86,7 +89,7 @@ it('NOT-07 AK1: with somebody in charge and a figure who have lost access should
 
   const names = await namesFor(aylin, board);
 
-  expect(names).toEqual(['Aylin Torun', 'Emil Brandstetter', 'Jonas Perlich']);
+  expect(names).toEqual(['Aylin Torun', 'Emil Brandstetter', 'Jonas Perlich', 'Mira Sandhoff']);
 });
 
 it('ZUG-06 AK2: with a guest should name authors and owner but not who else has access', async () => {

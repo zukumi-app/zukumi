@@ -160,3 +160,13 @@ describe('one font size for several notes', () => {
     expect(limitsOf([noteWith('a', long), shape])).toEqual({});
   });
 });
+
+it('NOT-09 AK5: with a width for a shape and a pad should leave the pad as it is', () => {
+  const operations = edit(
+    { type: 'resize', width: 340 },
+    [shape, testObject('p', 'pad')],
+    ['s', 'p'],
+  );
+
+  expect(operations).toEqual([{ op: 'set', object: 's', props: { width: 340 } }]);
+});

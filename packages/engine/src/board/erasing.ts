@@ -1,12 +1,13 @@
 import {
   decodeStroke,
   encodeStroke,
+  rectBetween,
   type BoardObject,
   type Id,
   type ObjectOf,
   type Operation,
 } from '@zukumi/model';
-import { grow, rectBetween } from '../geometry.ts';
+import { grow } from '../geometry.ts';
 import type { Scene } from '../scene/scene.ts';
 import type { StrokePoint } from '../strokes/drawing.ts';
 import { eraseFrom, type EraserStep } from '../strokes/erase.ts';

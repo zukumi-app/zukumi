@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { boardDocumentSchema, kinds, plainText, without, type Id } from '@zukumi/model';
+import { setTimeout as pause } from 'node:timers/promises';
+import {
+  boardDocumentSchema,
+  kinds,
+  plainText,
+  without,
+  type Id,
+  type Presence,
+} from '@zukumi/model';
 import { boardEventPageSchema, readingMs, type AgendaStep } from '@zukumi/model/service';
 import { describe, expect, it, vi } from 'vitest';
 import { newNote, richText, textOf, transaction } from './support/changes.ts';
@@ -9,21 +17,30 @@ import { accountOf } from './support/server.ts';
 import {
   addOpenNote,
   advance,
+  advanceWhileReading,
   announceUnheard,
+  announceLate,
+  announceWhileReading,
   announcementMs,
   aylin,
   center,
+  changeUnheard,
   endIncognito,
+  join,
   jonas,
   nothing,
   objectOn,
   patience,
+  pointUntilSeen,
   prepareTests,
   showAnother,
   shownRound,
   stateFor,
   untilRevealMs,
   untilSentBefore,
+  withLaterLookLocked,
+  withLockedRounds,
+  withUnreadableRounds,
 } from './incognito-setup.ts';
 
 prepareTests();
@@ -83,6 +100,21 @@ describe('with another round started before the mode has ended', () => {
 
     expect((await stateFor(aylin, board)).incognito).toBeNull();
   });
+});
+
+it('WRK-04 AK16: should tell everybody that the mode is over, also if it ends while the server reads', async () => {
+  const { board, moderating, writing } = await shownRound();
+  const { version } = await stateFor(aylin, board);
+
+  await advanceWhileReading(board, readingMs);
+
+  for (const connection of [moderating, writing]) {
+    const { state } = await connection.next(
+      'workshop',
+      ({ state: { incognito, version: told } }) => told > version && incognito === null,
+    );
+    expect(state.round).toBeNull();
+  }
 });
 
 describe('with the time to read over before the next round begins', () => {
@@ -156,6 +188,159 @@ describe('with somebody pointing after the time to read, before the next round b
     await untilSentBefore(moderating, jonas, board);
     expect(JSON.stringify(moderating.messages)).not.toContain('99.25');
   });
+
+  it('WRK-04 AK17: should show no pointer if the next round is still being saved when the time is over', async () => {
+    const { board, moderating, writing } = await shownRound({ names: 'anonymous' });
+    const pointAt = (x: number): void => {
+      writing.send({ type: 'presence', presence: { ...nothing, pointer: { x, y: 1 } } });
+    };
+
+    await announceLate(board, () => {
+      pointAt(66.25);
+    });
+    await untilSentBefore(moderating, jonas, board);
+    pointAt(55.25);
+    await untilSentBefore(moderating, jonas, board);
+
+    const messages = JSON.stringify(moderating.messages);
+    expect(messages).not.toContain('66.25');
+    expect(messages).not.toContain('55.25');
+  });
+});
+
+it('WRK-04 AK17: should not call the mode over if the next round is announced while the server reads', async () => {
+  const board = await aylin.createBoard();
+  await showAnother(board, { names: 'anonymous' });
+
+  const { incognito } = await announceWhileReading(board);
+
+  expect(incognito).not.toBeNull();
+});
+
+it('WRK-04 AK17: should show no pointer while the round cannot be read, and show it afterwards', async () => {
+  const { board, moderating, writing } = await shownRound({ names: 'anonymous' });
+
+  const early = await withUnreadableRounds(async (untilTried) => {
+    endIncognito();
+    await untilTried();
+    writing.send({ type: 'presence', presence: { ...nothing, pointer: { x: 44.25, y: 1 } } });
+    await untilSentBefore(moderating, jonas, board);
+    return JSON.stringify(moderating.messages);
+  });
+  await pointUntilSeen(writing, moderating, { ...nothing, pointer: { x: 45.25, y: 1 } });
+
+  expect(early).not.toContain('44.25');
+});
+
+interface Pointing {
+  readonly board: Id;
+  readonly moderating: LiveConnection;
+  readonly writing: LiveConnection;
+}
+
+/** On a board without a round, with somebody whose pointer the other one already sees. */
+async function pointing(x: number): Promise<Pointing> {
+  const board = await aylin.createBoard();
+  await aylin.share(board, accountOf('jonas'), 'edit');
+  const [moderating, writing] = [await join(aylin, board), await join(jonas, board)];
+  // Together with the arrival, the pointer would be no change.
+  await untilSentBefore(moderating, jonas, board);
+  await pointUntilSeen(writing, moderating, { ...nothing, pointer: { x, y: 1 } });
+  return { board, moderating, writing };
+}
+
+it('WRK-04 AK15: with a round that cannot be read before it begins should show no pointer', async () => {
+  const { board, moderating, writing } = await pointing(32.25);
+
+  await announceUnheard(board);
+  const early = await withUnreadableRounds(async (untilTried) => {
+    // Any earlier, an instance could still learn of the round in time.
+    await changeUnheard(board);
+    await untilTried();
+    advance(announcementMs);
+    writing.send({ type: 'presence', presence: { ...nothing, pointer: { x: 33.25, y: 1 } } });
+    await untilSentBefore(moderating, jonas, board);
+    return JSON.stringify(moderating.messages);
+  });
+
+  expect(early).toContain('32.25');
+  expect(early).not.toContain('33.25');
+});
+
+describe('with a look at the rounds that takes very long', () => {
+  async function untilTold(
+    connection: LiveConnection,
+    isWanted: (presence: Presence) => boolean,
+  ): Promise<void> {
+    await connection.next('presence', ({ changed }) =>
+      changed.some(({ presence }) => isWanted(presence)),
+    );
+  }
+  const isResting = ({ pointer }: Presence): boolean => pointer === null;
+
+  it('WRK-04 AK15: should show no pointer once a round begins meanwhile', async () => {
+    const { board, moderating, writing } = await pointing(35.25);
+    await announceUnheard(board);
+
+    await withLockedRounds(async () => {
+      await changeUnheard(board);
+      // Longer than any announcement, so whoever has not gone quiet by then never does in time.
+      await Promise.race([untilTold(moderating, isResting), pause(8_000)]);
+      advance(announcementMs);
+      writing.send({ type: 'presence', presence: { ...nothing, pointer: { x: 36.25, y: 1 } } });
+      // Comes after the pointer and is shown even now.
+      writing.send({ type: 'hand', isRaised: true });
+      await untilTold(moderating, ({ handRaisedAt }) => handRaisedAt !== undefined);
+    });
+
+    expect(JSON.stringify(moderating.messages)).not.toContain('36.25');
+  });
+
+  it('should show pointers again afterwards if there is no round', async () => {
+    const { board, moderating, writing } = await pointing(35.25);
+
+    await withLockedRounds(async () => {
+      await changeUnheard(board);
+      await untilTold(moderating, isResting);
+    });
+
+    await pointUntilSeen(writing, moderating, { ...nothing, pointer: { x: 37.25, y: 1 } });
+    expect(JSON.stringify(moderating.messages)).toContain('37.25');
+  });
+});
+
+it('WRK-04 AK15: with one look at the rounds over and a later one that takes very long should show no pointer', async () => {
+  const { board, moderating, writing } = await pointing(38.25);
+  const untilLate = async (): Promise<void> => {
+    await moderating.next('presence', ({ changed }) =>
+      changed.some(({ presence }) => presence.pointer === null),
+    );
+    // By then, the time of the second look has run out as well, however late it was asked for.
+    await pause(2_500);
+  };
+
+  await withLaterLookLocked(board, untilLate, async () => {
+    writing.send({ type: 'presence', presence: { ...nothing, pointer: { x: 39.25, y: 1 } } });
+    // Comes after the pointer and is shown even now.
+    writing.send({ type: 'hand', isRaised: true });
+    await moderating.next('presence', ({ changed }) =>
+      changed.some(({ presence }) => presence.handRaisedAt !== undefined),
+    );
+  });
+
+  expect(JSON.stringify(moderating.messages)).not.toContain('39.25');
+});
+
+it('with no round, but nobody able to tell for a while, should show pointers again afterwards', async () => {
+  const { board, moderating, writing } = await pointing(32.25);
+
+  await withUnreadableRounds(async (untilTried) => {
+    await changeUnheard(board);
+    await untilTried();
+  });
+
+  await pointUntilSeen(writing, moderating, { ...nothing, pointer: { x: 34.25, y: 1 } });
+  expect(JSON.stringify(moderating.messages)).toContain('34.25');
 });
 
 it('WRK-04 AK12, SVE-08 AK1: with a step that starts a round should take the point of whoever goes on and record it once', async () => {

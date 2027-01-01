@@ -2,6 +2,7 @@ import {
   recordOf,
   keysOf,
   styleOf,
+  type Assignable,
   type BoardObject,
   type Id,
   type Operation,
@@ -11,7 +12,7 @@ import {
 import { computed, onScopeDispose, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 import { canReverse } from '../connectors/offered';
 import { stackUp } from '../kinds/stack/stack-operations';
-import { assignTo } from '../people/changing-assignee';
+import { assignTo, release } from '../people/changing-assignee';
 import type { ActionDesk, ActionSurroundings } from './action-surroundings';
 import { convertOperations } from './convert';
 import { isFixed } from './fixed';
@@ -164,7 +165,9 @@ function clipboardSteps(
       const written = selection();
       void clipboard.write().then((isWritten) => {
         // Whatever has been selected meanwhile was not meant.
-        if (isWritten && selection() === written) remove();
+        if (!isWritten || selection() !== written) return;
+        clipboard.keepInCharge();
+        remove();
       });
     },
     paste: () => void clipboard.read(),
@@ -180,8 +183,8 @@ function changingSteps(
   const performing = (operations: () => readonly Operation[]) => (): void => {
     desk()?.perform(operations());
   };
-  const assigning = (person: () => Id | null): (() => void) =>
-    performing(() => assignTo(person(), assignableOf({ free: free.value, isHidden })));
+  const assigning = (change: (objects: readonly Assignable[]) => Operation[]): (() => void) =>
+    performing(() => change(assignableOf({ free: free.value, isHidden })));
   const protecting = (isProtected: boolean): (() => void) =>
     performing(() =>
       selected.value.map(({ id }) => ({
@@ -191,9 +194,9 @@ function changingSteps(
       })),
     );
   return {
-    assign_me: assigning(() => own.value),
-    release_me: assigning(() => null),
-    unassign: assigning(() => null),
+    assign_me: assigning((objects) => (own.value === null ? [] : assignTo(own.value, objects))),
+    release_me: assigning((objects) => (own.value === null ? [] : release(own.value, objects))),
+    unassign: assigning((objects) => release(null, objects)),
     protect: protecting(true),
     unprotect: protecting(false),
     convert_note: performing(() => convertOperations(free.value, 'convert_note')),
@@ -238,7 +241,9 @@ function listenToClipboard(
   const onCopy = (event: ClipboardEvent): void => {
     const isCut = event.type === 'cut';
     if (isCut && !mayCut()) return;
-    if (clipboard.copy(event) && isCut) remove();
+    if (!clipboard.copy(event) || !isCut) return;
+    clipboard.keepInCharge();
+    remove();
   };
   const onPaste = (event: ClipboardEvent): void => {
     clipboard.paste(event);

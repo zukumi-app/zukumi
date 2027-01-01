@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { connect, type Database } from '../src/database/database.ts';
 import { loadBoard } from '../src/document/document-store.ts';
 import { executeNextOrder } from '../src/keeper/execute-orders.ts';
+import { eraseOldObjects } from '../src/keeper/old-objects.ts';
 import { runRetentionIfDue } from '../src/keeper/retention-run.ts';
 import {
   addNote,
@@ -121,6 +122,24 @@ it('VWC-05 AK1: with a board that is not ready should name the failure and still
   expect(result?.failures).toMatchObject([
     { rule: 'objects', error: { code: 'snapshot_too_old' } },
   ]);
+  expect(await tablesWith(owner, secret)).toEqual([]);
+  expect(await tablesWith(owner, 'Waits')).toContain('deleted_object');
+});
+
+it('VWC-05 AK1: with a board that is not ready should still do all portions of the others', async () => {
+  const { rows } = await sql<{ id: Id }>`
+    select id from board where id <> ${demoBoard}::uuid limit 1
+  `.execute(owner);
+  const other = rows[0]?.id ?? '';
+  await deletedNote(other, secret, 31);
+  await deletedNote(other, secret, 32);
+  await deletedNote(other, secret, 33);
+  await deletedNote(demoBoard, 'Waits', 31);
+  await sql`delete from board_snapshot where board_id = ${demoBoard}::uuid`.execute(owner);
+
+  const attempt = eraseOldObjects(keeper, new Date(), 1);
+
+  await expect(attempt).rejects.toMatchObject({ code: 'snapshot_too_old' });
   expect(await tablesWith(owner, secret)).toEqual([]);
   expect(await tablesWith(owner, 'Waits')).toContain('deleted_object');
 });

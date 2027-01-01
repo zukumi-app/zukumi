@@ -1,4 +1,10 @@
-import { emptyTextField, plainText, type Id, type RichText } from '@zukumi/model';
+import {
+  emptyTextField,
+  plainText,
+  type Id,
+  type RichText,
+  type SentOperation,
+} from '@zukumi/model';
 import { expect, it, vi } from 'vitest';
 import { boardObject, viewOf } from '../board/test-support';
 import type { HiddenChange, StoredHiddenNote } from './hidden-storage';
@@ -25,6 +31,7 @@ it.each(['shown', 'anonymous'] as const)(
         store: vi.fn<() => void>(),
         changed: vi.fn<() => void>(),
         placed: vi.fn<() => void>(),
+        isWriting: () => false,
         unnamed: vi.fn<() => void>(),
       },
       ...{ refused: vi.fn<() => void>(), rejected: vi.fn<() => void>() },
@@ -63,6 +70,7 @@ it('WRK-04 AK8: with text going on hidden should be safe in the browser before t
       store,
       changed: vi.fn<() => void>(),
       placed: vi.fn<() => void>(),
+      isWriting: () => false,
       unnamed: vi.fn<() => void>(),
     },
     ...{ refused: vi.fn<() => void>(), rejected: vi.fn<() => void>() },
@@ -78,13 +86,13 @@ it('WRK-04 AK8: with text going on hidden should be safe in the browser before t
   expect(plainText(kept?.draft.content ?? richText(''))).toBe('Written');
 });
 
-it('Q-05: with only a hidden note changed should not look at the whole board', () => {
+it('Q-05: with only hidden notes changed or open objects moved should not look at the whole board', () => {
   const board = { size: 0, get: vi.fn(), ids: vi.fn(() => []) };
   const ignore = (): void => undefined;
   const writing = new HiddenWriting({
     ...{ board, clock: { at: (time: number) => time }, late: ignore, send: ignore },
     ...{ store: ignore, changed: ignore, placed: ignore, unnamed: ignore },
-    ...{ refused: ignore, rejected: ignore },
+    ...{ refused: ignore, rejected: ignore, isWriting: () => false },
     newId: (): Id => crypto.randomUUID(),
   });
   writing.setRound(openRound());
@@ -94,6 +102,9 @@ it('Q-05: with only a hidden note changed should not look at the whole board', (
   board.ids.mockClear();
 
   writing.take([{ op: 'set', object, props: { x: 5 } }], []);
+  const move: SentOperation = { op: 'set', object: crypto.randomUUID(), props: { x: 5 } };
+  const { open } = writing.take([move], []);
 
+  expect(open).toEqual([move]);
   expect(board.ids).not.toHaveBeenCalled();
 });

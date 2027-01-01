@@ -1,8 +1,8 @@
 import type { Id, PathCommand, Point } from '@zukumi/model';
 import { placedPath } from '../kinds/paths.ts';
-import { nearObstacles } from './route-elbow.ts';
+import { later } from '../later/index.ts';
 import type { RouteInput } from './route-input.ts';
-import { routeConnector } from './route.ts';
+import { isSearched, routeConnector } from './route.ts';
 
 interface KnownRoute {
   readonly key: string;
@@ -47,7 +47,7 @@ export class RouteKeeper {
       this.#known.set(id, { key, start: input.start, path });
       return path;
     }
-    if (input.route === 'elbow') {
+    if (isSearched(input) && input.isDirect !== true) {
       this.#waiting.set(id, { key, input });
       return routeConnector({ ...input, route: 'straight' });
     }
@@ -85,15 +85,29 @@ export class RouteKeeper {
 
 /** Everything as seen from the start. */
 function keyOf(input: RouteInput): string {
-  const { start, startSide, end, endSide, route, bend = 0 } = input;
+  const { start, startSide, end, endSide, route, bend = 0, points = [] } = input;
   const { startRect = null, endRect = null } = input;
   const own = [startRect, endRect].filter((rect) => rect !== null);
-  const obstacles = route === 'elbow' ? [...nearObstacles(input), ...own] : [];
+  const isElbow = isSearched(input);
+  const obstacles = isElbow ? [...later().nearObstacles(input), ...own] : [];
   const far = (value: number, from: number): number => Math.round((value - from) * 1_000) / 1_000;
   return [
-    ...[route, startSide, far(end.x, start.x), far(end.y, start.y), endSide, bend],
+    ...[
+      isElbow || route !== 'elbow' ? route : 'straight',
+      startSide,
+      far(end.x, start.x),
+      far(end.y, start.y),
+      endSide,
+      bend,
+    ],
+    ...points.flatMap(({ x, y }) => ['through', far(x, start.x), far(y, start.y)]),
+    ...(isElbow ? tipsOf(input) : []),
     ...obstacles.flatMap(({ x, y, width, height }) => [
       ...[far(x, start.x), far(y, start.y), width, height],
     ]),
   ].join(' ');
+}
+
+function tipsOf({ startTip = 0, endTip = 0 }: RouteInput): readonly number[] {
+  return [startTip, endTip];
 }

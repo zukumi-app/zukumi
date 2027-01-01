@@ -25,7 +25,8 @@ vi.mock(import('~/teams/use-standing'), () => ({
   useStanding:
     () =>
     ({ role }) => ({
-      mayWork: role !== 'guest',
+      mayWork: true,
+      mayAddBoards: role !== 'guest',
       mayManage: false,
       mayDecide: false,
       seesInside: true,

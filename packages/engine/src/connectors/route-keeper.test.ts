@@ -1,3 +1,4 @@
+import '../test-support.ts';
 import { expect, it } from 'vitest';
 import { RouteKeeper } from './route-keeper.ts';
 import type { RouteInput } from './route-input.ts';

@@ -143,7 +143,8 @@ fn pieceOf(index: u32, instance: Instance) -> Piece {
     halfSize = vec2f(place.edge, 0.0);
   } else if (form >= 8 && form <= 10) {
     place = pieceCorner(instance, form, corner, values.y);
-    halfSize = vec2f(place.edge, 0.0);
+    // A line has no height, so its pattern takes that place.
+    halfSize = vec2f(place.edge, instance.form.w);
   } else {
     let local = (2.0 * corner - 1.0) * (halfSize + margin);
     place.local = local;

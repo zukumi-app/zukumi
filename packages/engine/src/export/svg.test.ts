@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DrawGroup, DrawItem, LaidOutText, Outline, PathCommand } from '../kinds/draw-item.ts';
 import { rectanglePath } from '../kinds/paths.ts';
 import { Scene } from '../scene/scene.ts';
-import { TestDocument, testMeasure, testObject } from '../test-support.ts';
+import { mixed, TestDocument, testMeasure, testObject } from '../test-support.ts';
 import {
   fixedSize,
   layoutText,
@@ -359,6 +359,24 @@ it('OBJ-01 AK3: with several looks in a line should keep it in one element', () 
   ]);
 });
 
+it('with a program should name the font of its letters', () => {
+  const written = ['let cake;'];
+  const attempts = fixedSize(20);
+  const box = { width: 400, height: null, align: 'start', attempts, isCode: true } as const;
+  const layout = layoutText(written.map(plainParagraph), box, testMeasure, splitWord);
+  const place = { color: 'note-ink', x: 5, y: 7, scale: 2 } as const;
+
+  const svg = toSvg(
+    [group([{ type: 'text', text: { paragraphs: written, layout, boxWidth: 400 }, ...place }])],
+    options(),
+  );
+
+  const { fontFamily, fontWeight } = tokens.typography.code;
+  expect(attributesOf(svg, 'text')).toMatchObject([
+    { 'font-family': `${fontFamily}, ui-monospace, monospace`, 'font-weight': String(fontWeight) },
+  ]);
+});
+
 it('OBJ-01 AK3: with a link and struck text should draw their lines', () => {
   const svg = styled(null, [
     'Holz',
@@ -475,3 +493,12 @@ it('NOT-14 AK5: with raised notes should bend and shade the sheet, without them 
   expect(raised).toContain('<linearGradient');
   expect(raised).toContain('<feGaussianBlur');
 });
+
+it.each(['css_variables', 'light', 'dark'] as const)(
+  'EXP-02: with a mixed colour should write it into the picture with %s',
+  (colors) => {
+    const item = { ...path(null), fill: `note-${mixed('1a2b3c')}` } as const;
+
+    expect(toSvg([group([item])], options({ colors }))).toContain(`fill="${mixed('1a2b3c')}"`);
+  },
+);

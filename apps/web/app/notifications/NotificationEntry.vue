@@ -28,6 +28,7 @@ const when = computed(() => {
     <PersonFigure
       v-if="notification.by"
       :id="notification.by.id"
+      :name="notification.by.name"
       :color="notification.by.color"
       :picture="notification.by.picture"
       class="h-9"

@@ -12,6 +12,8 @@ export interface PlannedMove {
   /** Whoever moves the board, and the entry they have there afterwards. */
   readonly person: Id;
   readonly entry: Right | null;
+  /** Whose full access becomes the right to edit. */
+  readonly limited: readonly Id[];
 }
 
 /**
@@ -29,7 +31,7 @@ export function withMoves(
       () => sql<object>`(
         select * from jsonb_to_recordset(${JSON.stringify(moves)}::jsonb) as move(
           id uuid, owner_id uuid, team_id uuid, project_id uuid, member_default text,
-          person uuid, entry text
+          person uuid, entry text, limited uuid[]
         )
       )`,
     )
@@ -44,7 +46,9 @@ export function withMoves(
     .with(
       'board_access',
       () => sql<object>`(
-        select entry.board_id, entry.account_id, entry.access_right
+        select entry.board_id, entry.account_id,
+            case when entry.account_id = any(planned.limited) then 'edit'
+              else entry.access_right end as access_right
           from planned join board_access as entry on entry.board_id = planned.id
           where entry.account_id <> planned.person
         union all

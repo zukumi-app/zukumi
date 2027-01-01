@@ -23,7 +23,10 @@ function firstStop(area: Searchable): HTMLElement | undefined {
     'button:not(:disabled), a[href], input:not(:disabled), [tabindex="0"]',
   );
   return htmlElementsIn(controls).find(
-    (control) => control.tabIndex >= 0 && control.checkVisibility({ visibilityProperty: true }),
+    (control) =>
+      control.tabIndex >= 0 &&
+      control.checkVisibility({ visibilityProperty: true }) &&
+      control.closest('[inert]') === null,
   );
 }
 

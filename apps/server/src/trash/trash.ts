@@ -114,7 +114,10 @@ export class Trash {
     );
   }
 
-  /** Orders the deletion, once for each board. Refuses if it is not in the trash as confirmed. */
+  /**
+   * Orders the deletion, once for each board. An order of the keeper does not count, because it can be
+   * withdrawn. Refuses if the board is not in the trash as confirmed.
+   */
   async erase(board: Id, account: Id, { name, trashedAt }: BoardErase): Promise<void> {
     await this.access.change(
       board,
@@ -130,7 +133,7 @@ export class Trash {
           throw new ProblemException('version_mismatch');
         }
         if (stored.name !== name) throw new ProblemException('invalid_request');
-        if (await isErasing(transaction, board)) return;
+        if (await isOrderedByHand(transaction, board)) return;
         await transaction
           .insertInto('deletion_order')
           .values({
@@ -162,11 +165,23 @@ async function setTrashed(transaction: Database, board: Id, trashedAt: Date | nu
 
 /** Needs the lock of the board. */
 async function isErasing(transaction: Database, board: Id): Promise<boolean> {
-  const order = await transaction
+  return (await ordersFor(transaction, board)).length > 0;
+}
+
+/** Needs the lock of the board. */
+async function isOrderedByHand(transaction: Database, board: Id): Promise<boolean> {
+  const orders = await ordersFor(transaction, board);
+  return orders.some(({ orderedBy }) => orderedBy !== null);
+}
+
+async function ordersFor(
+  transaction: Database,
+  board: Id,
+): Promise<{ readonly orderedBy: Id | null }[]> {
+  return transaction
     .selectFrom('deletion_order')
-    .select('id')
+    .select('ordered_by as orderedBy')
     .where('board_id', '=', board)
     .where('kind', '=', 'board')
-    .executeTakeFirst();
-  return order !== undefined;
+    .execute();
 }

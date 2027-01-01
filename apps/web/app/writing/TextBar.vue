@@ -4,23 +4,26 @@ import type { Size } from '~/selection/bar-place';
 import { placeBar, widthForBar } from '~/selection/bar-placing';
 import { useSteadyPlace } from '~/selection/steady-place';
 import { useRovingFocus } from '~/look/roving-focus';
-import type { TextCommand } from './text-commands';
-import type { BarWish, TextFormat } from './text-field';
+import { besideField, resumeWriting } from '~/selection/resume-writing';
+import { focusFirst } from './focus-first';
+import type { BarWish } from './text-field';
 import TextTools from './TextTools.vue';
+import type { BarCommand, ShownFormat } from './writing-contract';
 
 /** Stands at the marked text, or at the object while nothing is marked. */
 const { object, format, bounds, canvas, obstacles, isOnPaper } = defineProps<{
   object: Id;
-  format: TextFormat;
+  format: ShownFormat;
   bounds: Rect;
   canvas: Size;
   obstacles: readonly Rect[];
   isOnPaper: boolean;
 }>();
-const emit = defineEmits<{ run: [command: TextCommand]; back: [] }>();
+const emit = defineEmits<{ run: [command: BarCommand]; back: [] }>();
+defineSlots<{ default?: (props: { side: 'top' | 'bottom' }) => unknown }>();
 const text = useText();
 const bar = useTemplateRef<HTMLElement>('bar');
-const tools = useTemplateRef<{ ask: (wish: BarWish) => void }>('tools');
+const tools = useTemplateRef<{ askLink: () => Promise<void> }>('tools');
 const roving = useRovingFocus(bar);
 const size = shallowRef<Size>({ width: 0, height: 0 });
 
@@ -54,6 +57,12 @@ const place = useSteadyPlace(
   },
 );
 
+const panelSide = computed(() => (place.value.y < (format.marked ?? bounds).y ? 'top' : 'bottom'));
+provide(besideField, true);
+provide(resumeWriting, () => {
+  emit('back');
+});
+
 const wished = shallowRef<BarWish | null>(null);
 // Before the bar knows its size it is not visible, and nothing in it can take the focus.
 watch(
@@ -62,7 +71,8 @@ watch(
     if (wish === null || width === 0) return;
     wished.value = null;
     await nextTick();
-    tools.value?.ask(wish);
+    if (wish === 'link') await tools.value?.askLink();
+    else focusFirst(bar.value);
   },
   { flush: 'post' },
 );
@@ -80,19 +90,23 @@ defineExpose({
     ref="bar"
     role="toolbar"
     :aria-label="text('formatting.tools')"
-    class="bar floating absolute top-0 left-0 overflow-x-auto p-1.5"
-    :class="{ invisible: size.width === 0 }"
+    class="bar floating absolute top-0 left-0 flex gap-3 overflow-x-auto p-1.5"
+    :class="[panelSide === 'top' ? 'items-end' : 'items-start', { invisible: size.width === 0 }]"
     :style="{ transform: `translate(${place.x}px, ${place.y}px)`, maxWidth: `${widest}px` }"
     data-area="selection"
     @pointerdown.prevent
     @mousedown.prevent
     @keydown="roving.onKeydown"
+    @keydown.esc.stop.prevent="emit('back')"
     @focusin="roving.onFocusin"
   >
+    <slot :side="panelSide" />
     <TextTools
+      v-if="!format.tools.includes('form')"
       ref="tools"
-      :look="format.look"
+      :format="format"
       :is-on-paper="isOnPaper"
+      :side="panelSide"
       @run="emit('run', $event)"
       @back="emit('back')"
     />

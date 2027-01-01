@@ -16,13 +16,16 @@ import { BoardAccess } from '../access/board-access.ts';
 import { AuditLog } from '../audit/audit-log.ts';
 import type { Clock } from '../clock.ts';
 import type { Database } from '../database/database.ts';
+import { forgetRemovedTexts } from '../document/document-store.ts';
 import { Documents } from '../document/documents.ts';
 import { recordEvent } from '../events/record-event.ts';
 import { decodeCursor, toPage } from '../http/cursor.ts';
 import { ProblemException } from '../http/problem.ts';
 import { knownPeople, type KnownPerson } from '../identity/people.ts';
+import type { Session } from '../identity/sessions.ts';
 import { refuseDuringRound } from '../rounds/round-store.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
+import { WithheldParts } from '../withheld/withheld-parts.ts';
 import { hiddenFor } from '../withheld/withheld-store.ts';
 import { preparedTexts } from './new-texts.ts';
 import {
@@ -47,6 +50,7 @@ interface VersionsNeeds {
   readonly access: BoardAccess;
   readonly documents: Documents;
   readonly auditLog: AuditLog;
+  readonly withheldParts: WithheldParts;
 }
 export const versionsNeeds = needsOf<VersionsNeeds>('Versions', {
   database: DATABASE,
@@ -54,6 +58,7 @@ export const versionsNeeds = needsOf<VersionsNeeds>('Versions', {
   access: BoardAccess,
   documents: Documents,
   auditLog: AuditLog,
+  withheldParts: WithheldParts,
 });
 
 /** What a board was at certain moments. Nobody ever gets to see hidden contents in them. */
@@ -64,29 +69,33 @@ export class Versions {
   private readonly access: BoardAccess;
   private readonly documents: Documents;
   private readonly auditLog: AuditLog;
+  private readonly withheldParts: WithheldParts;
 
   constructor(
-    @versionsNeeds.injected { database, clock, access, documents, auditLog }: VersionsNeeds,
+    @versionsNeeds.injected
+    { database, clock, access, documents, auditLog, withheldParts }: VersionsNeeds,
   ) {
     this.database = database;
     this.clock = clock;
     this.access = access;
     this.documents = documents;
     this.auditLog = auditLog;
+    this.withheldParts = withheldParts;
   }
 
   /** Newest first. */
-  async list(board: Id, person: Id, cursor: string | undefined): Promise<Page<BoardVersion>> {
-    await this.access.require(board, person, 'see_history');
-    const after = decodeCursor(positionSchema, cursor);
-    const rows = await versionsOf(this.database, board, after);
-    const people = await this.peopleBehind(rows);
-    return toPage(
-      rows,
-      limits.itemsPerPage,
-      (row) => describe(row, people),
-      ({ created_at: at, id }) => ({ at, id }),
-    );
+  list(board: Id, person: Id, cursor: string | undefined): Promise<Page<BoardVersion>> {
+    return this.access.answer(board, person, 'see_history', async () => {
+      const after = decodeCursor(positionSchema, cursor);
+      const rows = await versionsOf(this.database, board, after);
+      const people = await this.peopleBehind(rows);
+      return toPage(
+        rows,
+        limits.itemsPerPage,
+        (row) => describe(row, people),
+        ({ created_at: at, id }) => ({ at, id }),
+      );
+    });
   }
 
   /** Keeps the board as it is now under a name. */
@@ -130,16 +139,17 @@ export class Versions {
     return describe(version, await this.peopleBehind([version]));
   }
 
-  async show(board: Id, person: Id, id: Id): Promise<VersionContents> {
-    await this.access.require(board, person, 'see_history');
-    const found = await versionWithObjects(this.database, board, id);
-    if (found === null) throw new ProblemException('not_found');
-    const hidden = await hiddenFor(this.database, board, found.objects);
-    await this.documents.untilShown(board);
-    return {
-      version: describe(found.version, await this.peopleBehind([found.version])),
-      objects: withoutHidden(found.objects, hidden),
-    };
+  show(board: Id, person: Id, id: Id): Promise<VersionContents> {
+    return this.access.answer(board, person, 'see_history', async () => {
+      const found = await versionWithObjects(this.database, board, id);
+      if (found === null) throw new ProblemException('not_found');
+      const hidden = await hiddenFor(this.database, board, found.objects);
+      await this.documents.untilShown(board);
+      return {
+        version: describe(found.version, await this.peopleBehind([found.version])),
+        objects: withoutHidden(found.objects, hidden),
+      };
+    });
   }
 
   /** A version with a name stays until somebody deletes it, however it came about. */
@@ -189,7 +199,13 @@ export class Versions {
    * Brings the version back as a new change, which everybody gets at once. What the board was before
    * becomes a version of its own. Whoever saves something while it is being prepared is not overruled.
    */
-  async restore(board: Id, person: Id, id: Id, ifUnchangedSince?: Seq): Promise<RestoredVersion> {
+  async restore(
+    board: Id,
+    session: Session,
+    id: Id,
+    ifUnchangedSince?: Seq,
+  ): Promise<RestoredVersion> {
+    const person = session.person.id;
     // Restoring keeps a version as well, which would name the administration for good.
     await this.access.requireLasting(board, person, 'see_history');
     const wanted = await versionWithObjects(this.database, board, id);
@@ -209,17 +225,29 @@ export class Versions {
       if (latest === null) throw new ProblemException('not_found');
       const hidden = await hiddenFor(transaction, board, latest.objects);
       const operations = restoreOperations(state, latest.objects, { hidden, newText });
-      if (operations.length === 0) return { operations, result: { before: null, seq: state.seq } };
+      const { withheldParts } = this;
+      const isKnown = await withheldParts.knowsHiddenPicture(
+        board,
+        session,
+        latest.objects,
+        transaction,
+      );
+      const lacking = isKnown ? { lacksPictures: true as const } : {};
+      if (operations.length === 0) {
+        return { operations, result: { before: null, seq: state.seq, ...lacking } };
+      }
       if (!can(right, 'protect') && changesProtected(state, operations)) {
         throw new ProblemException('forbidden');
       }
       const details = { kind: 'before_restore', name: null, by: person, now } as const;
       const before = await insertVersion(transaction, board, state, details);
       await deleteSurplus(transaction, board);
+      const replaced = operations.flatMap((each) => (each.op === 'put' ? [each.object.id] : []));
+      await forgetRemovedTexts(transaction, board, replaced);
       const madeAt = latest.version.created_at.toISOString();
       const origin = { by: person, at: now };
       await recordEvent(transaction, board, { kind: 'version_restored', madeAt }, origin);
-      return { operations, result: { before: before.id, seq: state.seq + 1 } };
+      return { operations, result: { before: before.id, seq: state.seq + 1, ...lacking } };
     });
   }
 

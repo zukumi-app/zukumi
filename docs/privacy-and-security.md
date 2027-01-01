@@ -20,7 +20,9 @@ To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 | Favourites and recently opened boards                                                                         | the person                                                                                                     |
 | Sign-ins of the administration, failed sign-ins and administrative actions                                    | the administration, in the audit log                                                                           |
 
-Pointers and presence are passed on and never stored. There is no evaluation of single people, not for administrators either.
+If the operator has set up a mail server, it gets the address of whoever is invited to a board, the name of the person who invites and the link to the board, never the name of the board or anything on it.
+
+Pointers and presence are passed on and never stored. Whoever hides their pointer from others is still seen, with their name, while they draw with the laser pointer. The administration can decide that nobody may hide their pointer. Then the pointers of all people are shown, those of guests too, and whoever had hidden theirs is told once. What somebody has chosen before is kept and applies again as soon as the administration allows it. The browser follows this decision, the server does not check it. There is no evaluation of single people, not for administrators either.
 
 **Whoever runs the server can read everything on it,** hidden notes included.
 
@@ -42,9 +44,10 @@ A note written during such a round can reach the server late, for example from a
 | Audit log                                          | 12 months, sign-ins in it 90 days |
 | Changes as they were sent                          | 7 days                            |
 | Requests for access                                | 14 days                           |
+| Who got an e-mail about which board, and when      | 24 to 48 hours                    |
 | Who renamed, shared or moved a board, and the like | the board is deleted for good     |
 
-The administration can shorten some of these. Boards nobody opens for 24 months are announced and go to the trash 90 days later.
+The administration can shorten some of these. Boards nobody opens for 24 months are announced to their owners and go to the trash 90 days later. If somebody else becomes an owner meanwhile, the 90 days start again with a new notice.
 
 What was copied before into a template or another board stays there.
 
@@ -66,15 +69,16 @@ Signing out removes all of this except language and colour scheme. Pictures you 
 
 ## How it is protected
 
-- The server checks every change while it holds the lock on the board. If it cannot determine a right, there is no access.
-- Hidden texts never leave the server before the reveal.
+- The server checks every change while it holds the lock on the board. If it cannot determine a right, there is no access. If you take a right away, this counts for changes at once. On a board that is already open, it takes effect after about two seconds at most, and until then new content can still arrive there.
+- Before the reveal, the server sends a hidden text only to the person who wrote it, in anonymous rounds only to the browser session it was written in. Everybody else gets a sheet without text or only the number of notes, depending on the round.
+- While a frame is hidden, only people who may moderate the board see what the steps of the agenda in it are about, no matter who has hidden the frame. Everybody else sees an empty step. If a moderator starts the step, its text is shown to everybody. A vote in the hidden frame cannot start.
 - Pages run only scripts of the server itself. Requests from other sites are refused.
-- Links for guests give their right for 90 days unless you choose another time, up to 365 days. The administration can set a lower limit. After that they allow only viewing, for as long as that limit, or end if you choose so. A link nobody uses lapses after 72 hours or the time you choose. You can change or withdraw a link at any time, which applies at once. Only a hash of it is stored.
-- Pictures are recognised by their content and encoded again in a container of its own, without a network, passwords or data.
+- Links for guests give their right for 90 days unless you choose another time, up to 365 days. The administration can set a lower limit. After that they allow only viewing, for as long as that limit, or end if you choose so. A link nobody uses lapses after 72 hours or the time you choose. You can change or withdraw a link at any time. Only a hash of it is stored.
+- Pictures are recognised by their content and encoded again in a container of its own, without a network, passwords or data. This holds for the stack that comes with Zukumi. A server that runs without `PICTURE_SOCKET` encodes them in a process of its own, which gets no settings but can read the same files as the server and use its network.
 - The picture of a person comes from the provider to the server and from there to the browser, so browsers never ask the provider for it. It is encoded again like other pictures and kept until the provider has another one or none, or the account is deleted.
 - With a provider for signing in, Zukumi stores no passwords. It asks the provider every hour whether the person still belongs there, and ends the session if not, or if the answer cannot be trusted. If the provider does not answer or does not accept Zukumi, the session goes on until its usual end, 12 hours after signing in at most. A check can take rights away, but only signing in gives new ones. The secret for that is encrypted and deleted with the session.
 - Settings that can hint at somebody's health are encrypted. The key is not in the database, so a copy of it alone does not reveal them. A choice for “Motion” made with 0.1.1 or earlier is encrypted with the next change of any setting.
-- On a server, backups are encrypted with a key whose other half does not have to be there. They also contain the key for the settings.
+- On a server, the database, the pictures and the key for the settings are encrypted in every backup, with a key whose other half does not have to be there. The lists beside them are not: which files belong to a backup, what a recovery has done, and which rights and accounts have changed since, with ids, times and allowed domains, but without contents. So protect the whole directory, also on the machine that fetches it.
 - The database role of the server can neither change tables nor delete history.
 - The npm packages are pinned, at least seven days old and checked for known vulnerabilities.
 

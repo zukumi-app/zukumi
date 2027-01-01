@@ -115,11 +115,12 @@ export class LayerStack {
   /** Everything that lies still. */
   #boardLayer({ scene, motionRevision, expanded, announced, moving }: Picture): Layer {
     const causes = [scene.revision, motionRevision, expanded, announced];
+    const isThere = (id: Id): boolean => !moving.has(id) && !announced.places.has(id);
     return this.#layer('board', { ...ON_BOARD, causes }, () => ({
       groups: scene.layers
-        .filter(({ object: { id } }) => !moving.has(id) && !announced.places.has(id))
+        .filter(({ object }) => isThere(object.id))
         .filter((entry) => entry !== expanded)
-        .map((entry) => scene.groupOf(entry)),
+        .map((entry) => scene.groupAmong(entry, isThere)),
       marks: [],
     }));
   }
@@ -143,7 +144,7 @@ export class LayerStack {
     const { scene, motionRevision } = picture;
     const causes = [scene.revision, motionRevision];
     return this.#layer(move.key, { causes, lift: LIFT.foreign, offset: move.offset }, () => ({
-      groups: entriesOf(picture, move).map((entry) => scene.groupOf(entry)),
+      groups: groupsOf(scene, entriesOf(picture, move)),
       marks: [],
     }));
   }
@@ -171,7 +172,7 @@ export class LayerStack {
           ? []
           : entries.filter(({ object }) => held.objects.has(object.id));
         return {
-          groups: entries.map((entry) => scene.groupOf(entry)),
+          groups: groupsOf(scene, entries),
           marks: chosen.flatMap(selectionMarks),
         };
       }),
@@ -229,6 +230,12 @@ export class LayerStack {
     this.#remembered.set(key, { causes, content, revision: this.#lastRevision });
     return { ...content, revision: this.#lastRevision };
   }
+}
+
+/** What moves together only jumps over what comes along. */
+function groupsOf(scene: Scene, entries: readonly SceneObject[]): DrawGroup[] {
+  const ids = new Set(entries.map(({ object }) => object.id));
+  return entries.map((entry) => scene.groupAmong(entry, (id) => ids.has(id)));
 }
 
 /** What moves together, with the connectors that go along. */

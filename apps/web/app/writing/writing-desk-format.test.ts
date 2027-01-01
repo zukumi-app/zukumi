@@ -1,35 +1,25 @@
-import { emptyTextField, type BoardObject, type Id, type RichText } from '@zukumi/model';
+import { emptyTextField, kinds, type BoardObject, type Id, type RichText } from '@zukumi/model';
 import { textUpdateFrom } from '@zukumi/model/text';
 import { beforeEach, expect, it } from 'vitest';
-import { pass } from '../connection/test-support';
-import type { TextFormat } from './text-field';
+import { newId, pass } from '../connection/test-support';
 import {
   server,
   session,
   desk,
   field,
   commanded,
+  format,
   formatted,
   asked,
   checked,
+  full,
   prepareDesk,
+  onBoard,
   createNote,
   open,
 } from './test-support';
 
 beforeEach(prepareDesk);
-
-const format: TextFormat = {
-  look: {
-    switches: ['bold'],
-    color: null,
-    link: null,
-    list: null,
-    direction: null,
-    asksForDirection: false,
-  },
-  marked: null,
-};
 
 const shopping: RichText = {
   type: 'doc',
@@ -61,7 +51,7 @@ it('OBJ-01 AK3: with writing should tell the bar what is marked, and that it is 
   field.onFormat(format);
   desk.end();
 
-  expect(formatted.mock.calls).toEqual([[format], [null]]);
+  expect(formatted.mock.calls).toEqual([[{ ...format, size: { limit: null }, ink: null }], [null]]);
 });
 
 it('OBJ-01 AK3: with a field that only waits should not show the bar before the first character', () => {
@@ -72,7 +62,7 @@ it('OBJ-01 AK3: with a field that only waits should not show the bar before the 
   field.onStart();
   field.onFormat(format);
 
-  expect(formatted).toHaveBeenCalledWith(format);
+  expect(formatted).toHaveBeenCalledWith({ ...format, size: { limit: null }, ink: null });
 });
 
 it('OBJ-01 AK3: with a command from the bar should hand it to the text, and nothing without one', () => {
@@ -112,4 +102,58 @@ it('OBJ-01 AK3: with a locked object, or a line that is no item, should tick not
 
   expect(ticksOf(id)).toEqual([false, false]);
   expect(checked).not.toHaveBeenCalled();
+});
+
+it('OBJ-05 AK5: with the title of a frame should ask for one line without lists', () => {
+  const object = newId();
+  const place = { x: 0, y: 0, order: 'V00000' };
+  const props = { ...kinds.frame.defaults(), ...place };
+  session.perform({ operations: [{ op: 'create', object, kind: 'frame', props }] });
+
+  open(onBoard(object));
+
+  expect(field.isOneLine).toBe(true);
+  expect(field.tools()).not.toContain('list');
+});
+
+it('with a text whose signs have a meaning should offer nothing that they do not say', () => {
+  const object = newId();
+  const place = { x: 0, y: 0, order: 'V00000', readAs: 'markdown' } as const;
+  const props = { ...kinds.text.defaults(), ...place };
+  session.perform({ operations: [{ op: 'create', object, kind: 'text', props }] });
+
+  open(onBoard(object));
+
+  expect(field.tools()).toEqual(['form']);
+});
+
+it('with another form chosen while writing should keep the field and offer other tools', () => {
+  const object = newId();
+  const place = { x: 0, y: 0, order: 'V00000' };
+  const props = { ...kinds.text.defaults(), ...place };
+  session.perform({ operations: [{ op: 'create', object, kind: 'text', props }] });
+  open(onBoard(object));
+  field.onStart();
+  field.onFormat({ ...format, tools: field.tools() });
+
+  session.perform({ operations: [{ op: 'set', object, props: { readAs: 'markdown' } }] });
+
+  expect(desk.object).toBe(object);
+  expect(formatted.mock.lastCall).toEqual([{ ...format, tools: ['form'], size: null, ink: null }]);
+});
+
+it('with a text that has no room for more should tell the page', () => {
+  open(createNote());
+
+  field.onFull();
+
+  expect(full).toHaveBeenCalledOnce();
+});
+
+it('OBJ-05 AK5: with a text that offers no tools should show no bar', () => {
+  open(createNote());
+
+  field.onFormat({ ...format, tools: [] });
+
+  expect(formatted).not.toHaveBeenCalled();
 });

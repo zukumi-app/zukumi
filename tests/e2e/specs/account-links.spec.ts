@@ -58,7 +58,7 @@ test('VWC-03: with links on boards of others should keep them unless chosen', as
   await quietPage.getByRole('button', { name: 'Block account' }).click();
 
   await expect(quietPage.getByRole('button', { name: 'Unblock account' })).toBeVisible();
-  await expect(quietPage.getByText('2 links created by this person')).toBeVisible();
+  await expect(quietPage.getByText('2 links of this person')).toBeVisible();
   expect(revocations(api)).toEqual([]);
 });
 
@@ -72,7 +72,7 @@ test('VWC-03: with the links chosen should revoke them after blocking', async ({
   await quietPage.getByRole('button', { name: 'Block account' }).click();
 
   await expect.poll(() => revocations(api).length).toBe(1);
-  await expect(quietPage.getByText('2 links created by this person')).toHaveCount(0);
+  await expect(quietPage.getByText('2 links of this person')).toHaveCount(0);
   await expect(quietPage.getByRole('alert')).toHaveCount(0);
 });
 

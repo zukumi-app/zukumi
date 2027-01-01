@@ -1,4 +1,4 @@
-import type { Id } from '@zukumi/model';
+import type { Id, Rect } from '@zukumi/model';
 import type { BoardView } from '@zukumi/model/service';
 import { computed, watch, type Ref } from 'vue';
 
@@ -12,8 +12,8 @@ export interface SlideViewPorts {
   readonly view: Readonly<Ref<BoardView | null>>;
   /** The same without waiting for the next picture. */
   current: () => BoardView | null;
-  /** Whether the frame is on the board already. */
-  isThere: (slide: Id) => boolean;
+  /** Where the frame lies on the board, `null` while it is not there. */
+  area: (slide: Id) => Rect | null;
   isWriting: () => boolean;
   /** Whether the person is writing or dragging. */
   isBusy: () => boolean;
@@ -32,8 +32,10 @@ export function useSlideView(ports: SlideViewPorts): void {
   let isWaiting = false;
   const wanted = computed(() => {
     const slide = ports.slide();
-    if (slide === null || ports.view.value === null || !ports.isThere(slide)) return null;
-    return { slide, key: JSON.stringify([slide, ports.size(), ports.room()]) };
+    if (slide === null || ports.view.value === null) return null;
+    const area = ports.area(slide);
+    if (area === null) return null;
+    return { slide, key: JSON.stringify([slide, area, ports.size(), ports.room()]) };
   });
 
   function fill(): void {

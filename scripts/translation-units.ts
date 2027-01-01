@@ -3,7 +3,10 @@ import type { TextsByKey } from '../apps/web/i18n/text-tree.ts';
 
 /** One text to translate, for every place that uses it in the same sense. */
 export interface Unit {
-  /** Follows from the text, so it stays valid until the text itself changes. */
+  /**
+   * Follows from the text and its places. A place that gets the words of another one still has its former
+   * translation, so the number changes with it.
+   */
   readonly code: number;
   readonly text: string;
   readonly keys: readonly string[];
@@ -31,8 +34,7 @@ export function unitsOf(source: TextsByKey, second: TextsByKey): Unit[] {
   const taken = new Set<number>();
   return [...senses].flatMap(([text, byWords]) =>
     [...byWords.values()].map((keys) => {
-      const meaning = byWords.size === 1 ? text : `${text}\t${keys[0] ?? ''}`;
-      const code = codeOf(meaning, taken);
+      const code = codeOf([text, ...keys.toSorted()].join('\t'), taken);
       taken.add(code);
       return { code, text, keys };
     }),

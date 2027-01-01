@@ -24,6 +24,8 @@ export const organization = {
   allowsGuests: true,
   longestLinkDays: 90,
   highestLinkRight: 'edit',
+  allowsHidingPointer: true,
+  plugins: { markdown: false, code: false },
   retention: { trashDays: 30, deletedObjectDays: 30, automaticVersionDays: 30 },
   quotas: { boardObjects: 20_000, boardMegabytes: 500, organizationMegabytes: 20_480 },
   version: 3,

@@ -7,7 +7,8 @@ test('BAR-09 AK1, AK2: with the extras for accessibility switched on should chan
   quietPage,
   api,
 }) => {
-  api.boards(board(1));
+  // Without boards, the header leads to the search.
+  api.boards();
   await quietPage.goto('/');
   await expect(quietPage.getByRole('link', { name: 'Search' })).toBeVisible();
   const before = await measure(quietPage);

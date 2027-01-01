@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { ExportPurpose } from '~/exporting/choices';
 import { useLaterParts } from '~/loading/use-later-parts';
+import SlideShade from '~/presentation/SlideShade.vue';
+import SlideSurface from '~/presentation/SlideSurface.vue';
 import { can } from '@zukumi/model';
 import { currentMe } from '~/session/session';
 import { openCore } from './view/core';
@@ -24,7 +26,10 @@ defineSlots<{
     laser: LaserSwitch | null;
   }) => unknown;
   /** Beside the content, at most one at a time. */
-  panel?: () => unknown;
+  panel?: (props: {
+    /** The board as it is now. */
+    viewNow: () => DocumentView | null;
+  }) => unknown;
   /** Over the canvas, at a place that moves with the board. */
   card?: (props: {
     tipOf: (anchor: ThreadAnchor) => Point | null;
@@ -66,7 +71,8 @@ const {
   reported,
   isPaletteOpen,
 } = core.state;
-const { ended } = core.phase;
+const { ended, isEndShown } = core.phase;
+const { isAreaOpen } = core.exports;
 const { templates } = core.contents;
 const { clearing, cropped } = core.movable;
 const { connecting, ballot } = core.connecting;
@@ -86,12 +92,10 @@ const { freeArea } = core.room;
 const { onCanvasClick, cropSelected } = core.presses;
 const { laser } = core.pointers;
 const { heightBelow, followCaret } = core.keyboardRoom;
-const { slideArea } = core.slide;
+const { shownSlide, slideArea } = core.slide;
 const {
   RoundArea,
   HiddenParts,
-  SlideShade,
-  SlideSurface,
   SelectionArea,
   WritingBars,
   ObjectMenus,
@@ -127,83 +131,99 @@ defineExpose({ ...core.handle.handle, ...core.lookups.lookups });
 </script>
 
 <template>
-  <div class="relative min-h-0 flex-1 overflow-hidden bg-canvas">
-    <div
-      :ref="core.elements.host"
-      class="board-canvas absolute inset-0"
-      data-area="canvas"
-      :lang="board.language"
-      @pointerdown.capture="rememberClick"
-      @pointerup.capture="rememberClick"
-      @click="onCanvasClick"
-      @dblclick="cropSelected"
-      @wheel.passive="ownInput.scrolled()"
-    />
-    <RoundArea
-      v-if="roundRect && engineState"
-      :rect="roundRect"
-      :view="engineState.view"
-      :canvas="canvasSize"
-    />
-    <HiddenParts
-      v-if="boardView && engineState"
-      :ref="core.state.hiddenParts"
-      :board="board.id"
-      :own="currentMe?.person.id ?? null"
-      :may-name="incognito === null"
-      :shared="boardView"
-      :view="engineState.view"
-      :canvas="canvasSize"
-      :turn="hidingTurn"
-      :may-hide="mayHide"
-      :may-see-all="can(right, 'manage_access')"
-      :is-presenting="slideArea !== null"
-      @preview="core.desk?.preview('hidden', $event)"
-      @own="ownHidden = $event"
-      @unfocused="returnFocus"
-    />
-    <SlideShade
-      v-if="slideArea && engineState"
-      :rect="slideArea"
-      :view="engineState.view"
-      :canvas="canvasSize"
-    />
-    <SlideSurface v-if="slideArea && isFull && laser?.isOn !== true" @turn="emit('turn', $event)" />
-    <div
-      :ref="core.elements.page"
-      class="writing-page pointer-events-none absolute inset-0 overflow-hidden"
-      :style="{ bottom: `${heightBelow}px` }"
-      @scroll="followCaret"
-      @keydown="ownInput.typed()"
-      @input="ownInput.typed()"
-    />
+  <!-- Clipped and not only hidden, so that no browser scrolls it to bring something into sight. -->
+  <div
+    class="relative min-h-0 flex-1 overflow-clip bg-canvas"
+    :data-list-only="engineState?.graphics === 'unavailable' ? '' : undefined"
+  >
+    <!-- What lies over the board leaves nothing behind it that could take the focus. -->
+    <div class="contents" :inert="isCovered || isEndShown">
+      <div
+        :ref="core.elements.host"
+        class="board-canvas absolute inset-0"
+        data-area="canvas"
+        :lang="board.language"
+        @pointerdown.capture="rememberClick"
+        @pointerup.capture="rememberClick"
+        @click="onCanvasClick"
+        @dblclick="cropSelected"
+        @wheel.passive="ownInput.scrolled()"
+      />
+    </div>
+    <div class="contents" :inert="isCovered || isEndShown || isAreaOpen">
+      <RoundArea
+        v-if="roundRect && engineState"
+        :rect="roundRect"
+        :view="engineState.view"
+        :canvas="canvasSize"
+      />
+      <HiddenParts
+        v-if="boardView && engineState"
+        :ref="core.state.hiddenParts"
+        :board="board.id"
+        :own="currentMe?.person.id ?? null"
+        :may-name="incognito === null"
+        :shared="boardView"
+        :view="engineState.view"
+        :canvas="canvasSize"
+        :turn="hidingTurn"
+        :may-hide="mayHide"
+        :may-see-all="can(right, 'manage_access')"
+        :is-presenting="slide !== null || !isWorkshopKnown"
+        @preview="core.desk?.preview('hidden', $event)"
+        @own="ownHidden = $event"
+        @unfocused="returnFocus"
+      />
+      <SlideShade
+        v-if="shownSlide !== null && engineState"
+        :rect="slideArea"
+        :view="engineState.view"
+        :canvas="canvasSize"
+      />
+      <SlideSurface
+        v-if="shownSlide !== null && isFull && laser?.isOn !== true"
+        @turn="emit('turn', $event)"
+      />
+      <div
+        :ref="core.elements.page"
+        class="writing-page pointer-events-none absolute inset-0 overflow-hidden"
+        :style="{ bottom: `${heightBelow}px` }"
+        @scroll="followCaret"
+        @keydown="ownInput.typed()"
+        @input="ownInput.typed()"
+      />
 
-    <p
-      v-if="engineState?.graphics === 'restoring'"
-      role="alert"
-      class="floating absolute top-1/2 left-1/2 max-w-md -translate-1/2 p-4"
-    >
-      {{ text('board.graphicsRestoring') }}
-    </p>
+      <p
+        v-if="engineState?.graphics === 'restoring'"
+        role="alert"
+        class="floating absolute top-1/2 left-1/2 max-w-md -translate-1/2 p-4"
+      >
+        {{ text('board.graphicsRestoring') }}
+      </p>
 
-    <SelectionArea v-if="barBounds || gripBounds || ballot.bounds.value" :core="core" />
-    <BoardFrame :core="core">
-      <template #strip="{ laser: pointer }">
-        <slot name="strip" :laser="pointer" />
-      </template>
-      <template #panel>
-        <slot name="panel" />
-      </template>
-    </BoardFrame>
-    <slot
-      name="card"
-      :tip-of="tipOf"
-      :area="freeArea"
-      :view-now="viewNow"
-      :is-ended="ended !== null"
-    />
-    <WritingBars v-if="written" :core="core" />
-    <ObjectMenus v-if="hasObjectMenu" :core="core" />
+      <SelectionArea v-if="barBounds || gripBounds || ballot.bounds.value" :core="core" />
+      <BoardFrame :core="core">
+        <template #strip="{ laser: pointer }">
+          <slot name="strip" :laser="pointer" />
+        </template>
+        <template #panel>
+          <slot name="panel" :view-now="viewNow" />
+        </template>
+      </BoardFrame>
+    </div>
+    <div class="contents" :inert="isEndShown || isAreaOpen">
+      <slot
+        name="card"
+        :tip-of="tipOf"
+        :area="freeArea"
+        :view-now="viewNow"
+        :is-ended="ended !== null"
+      />
+    </div>
+    <div class="contents" :inert="isCovered || isEndShown || isAreaOpen">
+      <WritingBars v-if="written" :core="core" />
+      <ObjectMenus v-if="hasObjectMenu" :core="core" />
+    </div>
     <BoardWindows v-if="hasWindow" :core="core" />
     <CommandPalette
       v-if="isPaletteOpen"

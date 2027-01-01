@@ -38,10 +38,13 @@ export function visibleLength(text: string): number {
   );
 }
 
-/** Lists what a careful reader of the language would stumble over in one form of a text. */
-export function findSlips(source: string, text: string, language: string): string[] {
+/**
+ * Lists what a careful reader of the language would stumble over in one form of a text. Without a
+ * source, as for a form for nothing at all, only the text itself counts.
+ */
+export function findSlips(source: string | null, text: string, language: string): string[] {
   const writing = [language, ...broaderCodes(language)].map((code) => writings[code]).find(Boolean);
-  const isSameEnd = endingOf(source) === endingOf(text);
+  const isSameEnd = source === null || endingOf(source) === endingOf(text);
   return [
     ...findSpaces(text, language),
     ...(isSameEnd ? [] : ['ends with another mark than the source']),
@@ -57,7 +60,7 @@ const twoSpaces: Pattern = ['two spaces in a row', /\s{2}/u];
 const spaceBeforeMark: Pattern = ['space before a mark', /\s[,.;:!?،؛؟。，](?=\s|$)/u];
 const spaceBetweenWords: Pattern = [
   'space between words',
-  /[\p{Script=Han}ぁ-ヿ] [\p{Script=Han}ぁ-ヿ]/u,
+  /[\p{Script=Han}\u{3041}-\u{30FF}] [\p{Script=Han}\u{3041}-\u{30FF}]/u,
 ];
 const frenchMarks: Pattern = [
   'no space that keeps a mark with its word',
@@ -108,7 +111,7 @@ function wordsOf(text: string): string[] {
     .filter((word) => !/\w[@./]\w/.test(word));
 }
 
-function findLetters(source: string, text: string, { letters }: Writing): string[] {
+function findLetters(source: string | null, text: string, { letters }: Writing): string[] {
   const words = wordsOf(text);
   const foreign = words.filter((word) =>
     (word.match(anyLetter) ?? []).some((sign) => !letters.test(sign) && !latin.test(sign)),

@@ -30,7 +30,7 @@ function requestOf(method: string, headers: Record<string, string>, url?: string
   return { passed: guard.canActivate(new ExecutionContextHost([request])), take, takePicture };
 }
 
-it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
+it.each(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])(
   'ZUG-03 AK2: with a %s from the tab of somebody else should refuse it',
   async (method) => {
     const { passed, take } = requestOf(method, { 'x-zukumi-person': mira });
@@ -43,9 +43,16 @@ it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
 it.each([
   ['a change from the own tab', 'POST', { 'x-zukumi-person': jonas }],
   ['a change that names nobody', 'POST', {}],
-  ['a reading request of somebody else', 'GET', { 'x-zukumi-person': mira }],
+  ['a reading request from the own tab', 'GET', { 'x-zukumi-person': jonas }],
+  ['a reading request that names nobody', 'GET', {}],
 ])('with %s should let it through', async (_case, method, headers) => {
   await expect(requestOf(method, headers).passed).resolves.toBe(true);
+});
+
+it('ZUG-03 AK2: with the tab of somebody else asking who is signed in should answer', async () => {
+  const { passed } = requestOf('GET', { 'x-zukumi-person': mira }, '/api/me');
+
+  await expect(passed).resolves.toBe(true);
 });
 
 it('ZUG-01: with a picture of a person should count it apart from everything else', async () => {

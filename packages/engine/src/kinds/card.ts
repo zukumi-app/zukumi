@@ -1,13 +1,31 @@
 import { tokens } from '@zukumi/design';
-import { labelsOf, type Density, type ObjectOf, type Point, type Rect } from '@zukumi/model';
+import {
+  assigneesOf,
+  cardLetters,
+  labelsOf,
+  type Density,
+  type ObjectOf,
+  type Point,
+  type Rect,
+} from '@zukumi/model';
 import { contains, grow } from '../geometry.ts';
 import { fixedSize } from '../text/index.ts';
 import type { DrawItem } from './draw-item.ts';
 import { fittingLines } from './fitting-lines.ts';
-import type { DrawContext, KindView, SizeOf } from './kind-view.ts';
+import { inkOn } from './ink-name.ts';
+import type { KindView, SizeOf } from './kind-view.ts';
 import { ellipsePath, placedPath, roundedPath } from './paths.ts';
-import { figureWidth } from './figure-size.ts';
-import { figureItems } from './person-figure.ts';
+import {
+  circleRow,
+  rowWidth,
+  slotBox,
+  slotCaptions,
+  slotsOf,
+  smallCircle,
+  squareOf,
+  type CirclePlace,
+} from './circle-size.ts';
+import { slotItems } from './person-circle.ts';
 
 const LEAST_HEIGHT = tokens.boardObjects.card.height;
 const GAP = 8;
@@ -16,28 +34,32 @@ interface Measures {
   readonly radius: number;
   readonly padding: number;
   readonly smallGap: number;
-  /** Sizes of the letters. */
-  readonly title: number;
-  readonly text: number;
+  /** Size of the letters beside the texts. */
   readonly small: number;
   /** Free room beside and above the words of a label. */
   readonly label: Point;
   readonly check: number;
+  readonly circle: number;
 }
 const MEASURES: Readonly<Record<Density, Measures>> = {
   compact: {
-    ...{ radius: 6, padding: 12, smallGap: 4, title: 16, text: 14, small: 13 },
-    ...{ label: { x: 8, y: 2 }, check: 16 },
+    ...{ radius: 6, padding: 12, smallGap: 4, small: 13 },
+    ...{ label: { x: 8, y: 2 }, check: 16, circle: smallCircle.size },
   },
   regular: {
-    ...{ radius: 12, padding: 16, smallGap: 8, title: 26, text: 20, small: 20 },
-    ...{ label: { x: 12, y: 2 }, check: 24 },
+    ...{ radius: 12, padding: 16, smallGap: 8, small: 20 },
+    ...{ label: { x: 12, y: 2 }, check: 24, circle: 30 },
   },
 };
 
-/** The figure of the person in charge and the gap behind it. */
-function figureRoom({ check, smallGap }: Measures): number {
-  return figureWidth(check) + smallGap;
+/** Where the circles of those in charge stand, a little higher than the line they are in. */
+function circlePlaces(card: Card, footer: number): CirclePlace[] {
+  const { props } = card;
+  const { padding, check, circle } = MEASURES[props.density];
+  const y = footer + (check - circle) / 2;
+  const { length: count } = slotsOf(card);
+  const x = props.width - padding - rowWidth(count, circle);
+  return circleRow({ ...smallCircle, x, y, size: circle }, count);
 }
 
 interface CardLayout {
@@ -54,12 +76,17 @@ interface CardLayout {
 
 type Card = ObjectOf<'card'>;
 
+/** The day, and the same where circles take some of the room. */
+const DUE = 'due';
+const DUE_BESIDE = 'due/beside';
+
 function labelField(id: string): string {
   return `label/${id}`;
 }
 
 /** Labels first, as many in a line as fit, then the texts one below the other. */
-export function cardLayoutOf({ props }: Card, sizeOf: SizeOf): CardLayout {
+export function cardLayoutOf(card: Card, sizeOf: SizeOf): CardLayout {
+  const { props } = card;
   const { padding, smallGap, label, check } = MEASURES[props.density];
   const labels = new Map<string, Rect>();
   const right = props.width - padding;
@@ -80,7 +107,7 @@ export function cardLayoutOf({ props }: Card, sizeOf: SizeOf): CardLayout {
   const nextText = afterTitle + smallGap;
   const description = written.width === 0 ? null : nextText;
   const afterTexts = description === null ? afterTitle : description + written.height;
-  const hasFooter = props.done || props.due !== null || props.assignee !== null;
+  const hasFooter = props.done || props.due !== null || assigneesOf(card).length > 0;
   const footerHeight = hasFooter ? GAP + check : 0;
   const height = Math.max(LEAST_HEIGHT, afterTexts + footerHeight + padding);
   return { labels, title, description, nextText, footer: height - padding - check, height };
@@ -98,14 +125,16 @@ function cornerOfLabel(place: Rect | undefined, { padding, label }: Measures): P
 }
 
 export const cardView: KindView<'card'> = {
-  captions({ props }, tools) {
-    const { due, assignee } = props;
+  captions(card, tools) {
+    const { props } = card;
+    const { due } = props;
     const day = new Intl.DateTimeFormat(tools.language, { dateStyle: 'medium', timeZone: 'UTC' });
-    const name = assignee === null ? null : tools.personName(assignee);
+    const circles = slotCaptions(card, tools);
+    const dueField = Object.keys(circles).length > 0 ? DUE_BESIDE : DUE;
     return {
       ...Object.fromEntries(labelsOf(props).map(({ id, value }) => [labelField(id), value])),
-      ...(due !== null && { due: day.format(new Date(due)) }),
-      ...(name !== null && { assignee: name }),
+      ...(due !== null && { [dueField]: day.format(new Date(due)) }),
+      ...circles,
     };
   },
 
@@ -116,43 +145,45 @@ export const cardView: KindView<'card'> = {
     const { padding, smallGap, check } = measures;
     const inner = { x: padding, width: Math.max(1, props.width - 2 * padding) };
     const usual = { scale: 1, height: null, align: 'start', growsTo: null } as const;
-    const small = { ...usual, attempts: fixedSize(measures.small), color: 'note-meta' } as const;
+    const [ink, meta] = [inkOn(props.color), inkOn(props.color, 'meta')];
+    const small = { ...usual, attempts: fixedSize(measures.small), color: meta } as const;
     switch (field) {
       case 'text':
         return {
           ...usual,
           ...inner,
           y: layout.title,
-          attempts: fixedSize(measures.title),
-          color: 'note-ink',
+          attempts: fixedSize(cardLetters[props.density].text),
+          color: ink,
         };
       case 'description':
         return {
           ...usual,
           ...inner,
           y: layout.nextText,
-          attempts: fixedSize(measures.text),
-          color: 'note-meta',
+          attempts: fixedSize(cardLetters[props.density].description),
+          color: meta,
         };
-      case 'due': {
-        const start = padding + (props.done ? check + smallGap : 0);
-        return { ...small, x: start, y: layout.footer, width: inner.width };
+      case DUE:
+      case DUE_BESIDE: {
+        const before = props.done ? check + smallGap : 0;
+        const circles = rowWidth(slotsOf(card).length, measures.circle);
+        // While nobody may be named, no gap tells how many people there are.
+        const behind = field === DUE_BESIDE ? circles + smallGap : 0;
+        const width = Math.max(1, inner.width - before - behind);
+        return { ...small, x: padding + before, y: layout.footer, width };
       }
-      case 'assignee':
-        return {
-          ...small,
-          x: padding + figureRoom(measures),
-          width: Math.max(1, inner.width - figureRoom(measures)),
-          y: layout.footer,
-          align: 'end',
-        };
-      default:
-        return {
-          ...small,
-          ...cornerOfLabel(layout.labels.get(field.slice(labelField('').length)), measures),
-          width: Math.max(1, inner.width - 2 * measures.label.x),
-          color: 'note-ink',
-        };
+      default: {
+        const circle = slotBox(card, field, circlePlaces(card, layout.footer));
+        return (
+          circle ?? {
+            ...small,
+            ...cornerOfLabel(layout.labels.get(field.slice(labelField('').length)), measures),
+            width: Math.max(1, inner.width - 2 * measures.label.x),
+            color: ink,
+          }
+        );
+      }
     }
   },
 
@@ -164,13 +195,7 @@ export const cardView: KindView<'card'> = {
     const { props } = card;
     const { labels, footer, height } = cardLayoutOf(card, context.sizeOf);
     const { radius, padding, smallGap, check } = MEASURES[props.density];
-    const fields = [
-      ...[...labels.keys()].map(labelField),
-      'text',
-      'description',
-      'due',
-      'assignee',
-    ];
+    const fields = [...[...labels.keys()].map(labelField), 'text', 'description', DUE, DUE_BESIDE];
     return [
       {
         type: 'path',
@@ -182,36 +207,30 @@ export const cardView: KindView<'card'> = {
         type: 'path',
         path: roundedPath(rect, rect.height / 2),
         fill: null,
-        stroke: { color: 'note-meta', width: 1, style: 'solid' },
+        stroke: { color: inkOn(props.color, 'meta'), width: 1, style: 'solid' },
       })),
       ...(props.done ? checkMark({ x: padding, y: footer }, check) : []),
-      ...figureInCharge(card, context),
+      ...slotItems(card, circlePlaces(card, footer), context, { numberColor: inkOn(props.color) }),
       ...fields.flatMap((field): DrawItem[] => {
         const text = context.text(field);
         if (text === null || text.layout.width === 0) return [];
         const { x, y, color } = cardView.textBox(card, field, context.way, context);
-        const isInFooter = field === 'due' || field === 'assignee';
-        const shown = isInFooter ? fittingLines(text, check + smallGap) : text;
+        const isDay = field === DUE || field === DUE_BESIDE;
+        const shown = isDay ? fittingLines(text, check + smallGap) : text;
         return [{ type: 'text', text: shown, color, x, y, scale: 1 }];
       }),
     ];
   },
 
-  assigneePlace(card, { layout, boxWidth }, sizeOf) {
-    const { inset = 0, width = 0, direction } = layout.lines[0] ?? {};
-    const name = direction === 'rtl' ? boxWidth - inset - width : inset;
+  slotPlaces(card, sizeOf) {
     const { footer } = cardLayoutOf(card, sizeOf);
-    const measures = MEASURES[card.props.density];
-    const { padding, smallGap, check } = measures;
-    return {
-      x: padding + name,
-      y: footer - smallGap,
-      width: figureRoom(measures) + width,
-      height: check + 2 * smallGap,
-    };
+    return circlePlaces(card, footer).map((place) => squareOf(place));
   },
 
-  roomBelowWords: ({ props }) => MEASURES[props.density].padding,
+  roomBelowWords(card) {
+    const { padding, check, circle } = MEASURES[card.props.density];
+    return assigneesOf(card).length === 0 ? padding : padding - (circle - check) / 2;
+  },
 
   hit(card, point, tolerance, { sizeOf }) {
     const { description, footer, height } = cardLayoutOf(card, sizeOf);
@@ -223,18 +242,6 @@ export const cardView: KindView<'card'> = {
 
   opacity: () => 1,
 };
-
-/** In front of the name of the person in charge, as long as that can be named. */
-function figureInCharge(card: Card, context: DrawContext): DrawItem[] {
-  const name = context.text('assignee');
-  const { assignee } = card.props;
-  if (assignee === null || name === null || cardView.assigneePlace === undefined) return [];
-  const { x } = cardView.assigneePlace(card, name, context.sizeOf);
-  const { footer } = cardLayoutOf(card, context.sizeOf);
-  const { check } = MEASURES[card.props.density];
-  const place = { center: x + figureWidth(check) / 2, y: footer, height: check, opacity: 1 };
-  return figureItems(assignee, context.figure ?? null, place);
-}
 
 /** Shows with its form, not only with its colour, that something is done. */
 function checkMark(at: Point, size: number): DrawItem[] {

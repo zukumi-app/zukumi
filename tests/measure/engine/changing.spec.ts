@@ -75,7 +75,7 @@ test('ZFL-06 AK2: with two notes selected should scale them together', async ({ 
   expect(Number(second['x'])).toBeCloseTo(500 * Number(first['scale']), 1);
 });
 
-test('OBJ-04 AK10: with the middle of a connector dragged should bend it, and unbend it with a double click', async ({
+test('OBJ-04 AK10: with the middle of a connector dragged should add a point, and remove it with a double click', async ({
   page,
 }) => {
   const props = { route: 'curved', start: free(0, 200), end: free(400, 200), order: 'V00001' };
@@ -86,12 +86,12 @@ test('OBJ-04 AK10: with the middle of a connector dragged should bend it, and un
 
   await drag(page, on(200, 200), on(200, 260));
   await page.mouse.up();
-  const { bend } = await propsOf(page, connector.id);
+  const { points } = await propsOf(page, connector.id);
   await quiet(page);
   await page.mouse.dblclick(on(200, 260).x, on(200, 260).y);
 
-  expect(bend).toBe(60);
-  expect(await propsOf(page, connector.id)).toMatchObject({ bend: 0 });
+  expect(points).toEqual([{ at: 0.5, x: 0, y: 60 }]);
+  expect(await propsOf(page, connector.id)).toMatchObject({ points: [], bend: 0 });
 });
 
 test('ZFL-02 AK3: with a press on the overview map should look there', async ({ page }) => {

@@ -1,5 +1,5 @@
 import type { Id } from './base.ts';
-import { paperColors, type PaperColor } from './colors.ts';
+import { paperColors, type AnyPaper } from './colors.ts';
 import { foldText } from './fold-text.ts';
 import type { AuthorDisplay } from './http.ts';
 import { labelNamesOf } from './label-names.ts';
@@ -11,7 +11,7 @@ export type SortKey = (typeof sortKeys)[number];
 
 /** What the notes of a column have in common. */
 export type ColumnTitle =
-  | { readonly type: 'color'; readonly color: PaperColor }
+  | { readonly type: 'color'; readonly color: AnyPaper }
   | { readonly type: 'label'; readonly label: string }
   | { readonly type: 'person'; readonly person: Id }
   | { readonly type: 'votes'; readonly votes: number }
@@ -55,12 +55,7 @@ export function arrangeInColumns(
 ): SortColumn[] {
   switch (by) {
     case 'color':
-      return paperColors.flatMap((color) =>
-        column(
-          { type: 'color', color },
-          notes.filter(({ props }) => props.color === color),
-        ),
-      );
+      return byColor(notes);
     case 'label':
       return byLabel(notes);
     case 'person': {
@@ -83,6 +78,17 @@ export function arrangeInColumns(
 
 function column(title: ColumnTitle, notes: readonly Note[]): SortColumn[] {
   return notes.length === 0 ? [] : [{ title, notes: notes.map(({ id }) => id) }];
+}
+
+/** The papers of the design first, then the colours people have mixed. */
+function byColor(notes: readonly Note[]): SortColumn[] {
+  const colors = new Set<AnyPaper>([...paperColors, ...notes.map(({ props }) => props.color)]);
+  return [...colors].flatMap((color) =>
+    column(
+      { type: 'color', color },
+      notes.filter(({ props }) => props.color === color),
+    ),
+  );
 }
 
 /** A note with several labels goes to the most common of them. */

@@ -1,20 +1,29 @@
 import {
+  directionFor,
+  givenText,
+  inOneLine,
+  isOneLine,
+  isReadText,
   objectSize,
   type BoardObject,
+  type Id,
   type ObjectOf,
   type Point,
   type Rect,
   type RichText,
 } from '@zukumi/model';
-import { centerOf, contains, type Size, transformed, untransformed } from '../geometry.ts';
-import type { DrawGroup, LaidOutText } from '../kinds/draw-item.ts';
+import { centerOf, type Circle, type Size, transformed, untransformed } from '../geometry.ts';
+import { slotsOf } from '../kinds/circle-size.ts';
+import type { DrawGroup, DrawItem, LaidOutText } from '../kinds/draw-item.ts';
 import { viewOf } from '../kinds/index.ts';
 import type {
   TextSurroundings,
   CaptionTools,
+  Figure,
   Placement,
   SizeOf,
   TextPlace,
+  TextReading,
   Way,
 } from '../kinds/kind-view.ts';
 import { areLaterPartsHere, later } from '../later/index.ts';
@@ -22,10 +31,13 @@ import { titleScaleAt } from './title-scale.ts';
 import {
   checkAt,
   type CheckHit,
+  largestSizeIn,
+  linesHeight,
   type ParagraphRange,
   plainParagraph,
   type StyledParagraph,
   styledParagraphs,
+  type WrittenPlace,
 } from '../text/index.ts';
 import {
   type TextTools,
@@ -37,20 +49,24 @@ import {
   NOTHING_LAID_OUT,
 } from './scene-object.ts';
 import {
-  shownPersonOf,
   matrixOfText,
-  heightOf,
   extentOf,
   placeholder,
   withoutLetters,
   layOutText,
   keyOf,
+  wholeWidth,
 } from './text-drawing.ts';
+import type { TextPage } from './text-page.ts';
 import type { Arranged } from './arranged.ts';
 import type { SceneHost } from './scene-host.ts';
 
-/** No text is wider than this. */
-const ENDLESS = 1_000_000;
+type Surroundings = Required<TextSurroundings>;
+
+/** A circle on the board, and whom it stands for. */
+export interface ShownAssignees extends Circle {
+  readonly people: readonly Id[];
+}
 
 export type CheckOfField = CheckHit & { readonly field: string; readonly paragraphs: number };
 
@@ -95,8 +111,14 @@ export class SceneTexts {
     if (captions !== undefined) this.#captions.set(object, captions);
   }
 
-  #surroundingsOf({ object, texts }: SceneObject): TextSurroundings {
-    return { sizeOf: this.sizesOf(object, texts), titleScale: this.#titleScale };
+  /** What the places of the texts and lines of an object depend on. */
+  surroundingsOf({ object, texts }: Pick<SceneObject, 'object' | 'texts'>): Surroundings {
+    return {
+      sizeOf: this.sizesOf(object, texts),
+      titleScale: this.#titleScale,
+      // Everybody sees the same board, so only its own language counts.
+      direction: directionFor(this.captionTools.language),
+    };
   }
 
   /**
@@ -117,8 +139,7 @@ export class SceneTexts {
     const content = object.texts[field]?.content;
     if (content === undefined || this.tools === null) return 0;
     const place = viewOf(object).textBox(object, field, NO_WAY, this.#bare);
-    const endless = { ...place, width: ENDLESS };
-    return layOutText(styledParagraphs(content), endless, this.tools).layout.width;
+    return wholeWidth(styledParagraphs(content), place, this.tools);
   }
 
   layOutAll({ object, texts, way }: SceneObject): void {
@@ -142,13 +163,14 @@ export class SceneTexts {
     field: string,
     paragraphs: ParagraphRange,
   ): (Rect & { readonly rotation: number })[] {
+    if (this.#isRead(entry.object)) return this.#placesOnPage(entry.object, paragraphs);
     const text = this.textOf(entry.object, field, entry.texts, entry.way);
     if (text === null || this.tools === null) return [];
     const place = viewOf(entry.object).textBox(
       entry.object,
       field,
       entry.way,
-      this.#surroundingsOf(entry),
+      this.surroundingsOf(entry),
     );
     const { height, scale } = place;
     const matrix = matrixOfText(place);
@@ -169,6 +191,27 @@ export class SceneTexts {
       });
   }
 
+  #placesOnPage(
+    object: BoardObject,
+    paragraphs: ParagraphRange,
+  ): (Rect & { readonly rotation: number })[] {
+    const content = object.texts['text']?.content;
+    if (content === undefined || this.tools === null) return [];
+    const page = { items: this.#itemsOf(object), foundIn: this.#readingOf(object)?.foundIn };
+    return later()
+      .placesOnPage(page, givenText(content), paragraphs, this.tools.measure)
+      .map((rect) => ({ ...rect, rotation: 0 }));
+  }
+
+  /** Where in its characters people go on writing who point at an object. Null if they see these. */
+  writtenAt({ object, matrix }: SceneObject, point: Point): WrittenPlace | null {
+    const content = object.texts['text']?.content;
+    const page = { items: this.#itemsOf(object), foundIn: this.#readingOf(object)?.foundIn };
+    if (content === undefined || this.tools === null || page.items.length === 0) return null;
+    const own = untransformed(matrix, point);
+    return later().writtenAt(page, givenText(content), own, this.tools.measure);
+  }
+
   /**
    * The item of a check list whose box lies at a point of the board. Letters smaller than the given
    * size on the board cannot be read, so nobody ticks them.
@@ -177,7 +220,7 @@ export class SceneTexts {
     const { object, matrix, texts } = entry;
     const own = untransformed(matrix, point);
     // A table keeps its grid for as long as its cells are measured in the same way.
-    const surroundings = this.#surroundingsOf(entry);
+    const surroundings = this.surroundingsOf(entry);
     for (const [field, { laidOut, object: drawn }] of texts) {
       const paragraphs = object.texts[field]?.content.content.length ?? 0;
       // What is seen no longer tells which item is which.
@@ -189,20 +232,17 @@ export class SceneTexts {
     return null;
   }
 
-  /**
-   * Whether the name of the person in charge stands at a point of the board. As with check lists,
-   * nobody means a name that is too small to read.
-   */
-  hasAssigneeAt(entry: SceneObject, point: Point, smallest: number): boolean {
-    const { object, matrix, texts } = entry;
-    const name = texts.get('assignee')?.laidOut;
+  /** The circles on the board of everybody in charge of an object, as far as they are to be named. */
+  assigneesOn({ object, matrix, texts }: SceneObject): ShownAssignees[] {
     const view = viewOf(object);
-    if (name === undefined || view.assigneePlace === undefined) return false;
-    const sizeOf = this.sizesOf(entry.object, entry.texts);
-    const { scale } = view.textBox(object, 'assignee', entry.way, { sizeOf });
-    if (name.layout.fontSize * scale < smallest) return false;
-    const place = view.assigneePlace(object, name, sizeOf);
-    return contains(place, untransformed(matrix, point));
+    const slots = slotsOf(object);
+    if (!slots.some(({ field }) => texts.has(field))) return [];
+    const places = view.slotPlaces?.(object, this.sizesOf(object, texts)) ?? [];
+    return slots.flatMap(({ field, people }, index) => {
+      const place = places[index];
+      if (place === undefined || !texts.has(field)) return [];
+      return [{ people, center: transformed(matrix, centerOf(place)), radius: place.width / 2 }];
+    });
   }
 
   /** Where a text stands and how it breaks, also for a field that is being written in. */
@@ -213,11 +253,11 @@ export class SceneTexts {
   ): { place: TextPlace; laidOut: LaidOutText } | null {
     if (this.tools === null) return null;
     const known = this.#host.get(object.id);
-    const sizeOf = this.sizesOf(object, known?.texts ?? new Map<string, KnownText>());
-    const place = viewOf(object).textBox(object, field, known?.way ?? NO_WAY, {
-      sizeOf,
-      titleScale: this.#titleScale,
+    const surroundings = this.surroundingsOf({
+      object,
+      texts: known?.texts ?? new Map<string, KnownText>(),
     });
+    const place = viewOf(object).textBox(object, field, known?.way ?? NO_WAY, surroundings);
     const width = place.growsTo ?? place.width;
     return {
       place,
@@ -258,13 +298,13 @@ export class SceneTexts {
     const { layout } = placed.laidOut;
     return {
       width: placed.place.growsTo === null ? width : Math.max(1, Math.ceil(layout.width)),
-      height: heightOf(layout),
+      height: linesHeight(layout),
     };
   }
 
   #contentSize(object: BoardObject, width: number, texts: Map<string, KnownText>): Size {
     const text = this.textOf(object, 'text', texts, NO_WAY);
-    return { width, height: text === null ? 1 : heightOf(text.layout) };
+    return { width, height: text === null ? 1 : linesHeight(text.layout) };
   }
 
   captionsOf(object: BoardObject): Readonly<Record<string, string>> {
@@ -279,8 +319,52 @@ export class SceneTexts {
     return captions;
   }
 
+  /** What the signs of a text mean, as far as somebody has found it out. */
+  #readingOf(object: BoardObject): TextReading | null {
+    return isReadText(object) ? (this.captionTools.readingOf?.(object.id) ?? null) : null;
+  }
+
+  #pageOf(object: BoardObject): TextPage | null {
+    const parts = this.#readingOf(object)?.parts;
+    if (parts === undefined || !isReadText(object)) return null;
+    if (this.tools === null || !areLaterPartsHere()) return null;
+    return later().pageOf(object, parts, directionFor(this.captionTools.language), this.tools);
+  }
+
+  /** What people see in place of the characters. Null if they see these, for example while writing. */
+  #shownPage(object: BoardObject): TextPage | null {
+    const { writing } = this;
+    const isWritten = writing?.object === object.id && writing.isWaiting !== true;
+    return isWritten || this.#readingOf(object)?.isOutdated === true ? null : this.#pageOf(object);
+  }
+
+  /** Whether something else stands in place of the characters, or is about to. */
+  hidesCharacters(object: BoardObject): boolean {
+    return this.#shownPage(object) !== null;
+  }
+
+  #itemsOf(object: BoardObject): readonly DrawItem[] {
+    return this.#shownPage(object)?.items ?? [];
+  }
+
+  /** Whether people see anything else than its characters. An empty page only waits for more. */
+  #isRead(object: BoardObject): boolean {
+    return this.#itemsOf(object).length > 0;
+  }
+
   /** How much room each text of an object takes, also the one that is being written. */
   sizesOf(object: BoardObject, texts: Map<string, KnownText>): SizeOf {
+    const page = this.#pageOf(object);
+    const sizeOf = this.#sizesOfTexts(object, texts);
+    if (page === null) return sizeOf;
+    // Going back and forth between both moves nothing.
+    return (field) => {
+      const written = sizeOf(field);
+      return { ...written, height: Math.max(page.height, written.height) };
+    };
+  }
+
+  #sizesOfTexts(object: BoardObject, texts: Map<string, KnownText>): SizeOf {
     return (field) => {
       const writing = this.writing;
       if (this.tools !== null && writing?.object === object.id && writing.field === field) {
@@ -289,10 +373,10 @@ export class SceneTexts {
         const box = { ...place, width: place.growsTo ?? place.width };
         const { layout } = layOutText(styledParagraphs(writing.content), box, this.tools);
         // Even without a character yet, somebody needs the room.
-        return { width: Math.max(1, layout.width), height: heightOf(layout) };
+        return { width: Math.max(1, layout.width), height: linesHeight(layout) };
       }
       const layout = this.textOf(object, field, texts, NO_WAY)?.layout;
-      return layout === undefined ? NO_SIZE : { width: layout.width, height: heightOf(layout) };
+      return layout === undefined ? NO_SIZE : { width: layout.width, height: linesHeight(layout) };
     };
   }
 
@@ -302,6 +386,10 @@ export class SceneTexts {
     texts: Map<string, KnownText>,
     way: Way,
   ): LaidOutText | null {
+    if (this.#isRead(object)) {
+      texts.delete(field);
+      return null;
+    }
     const known = texts.get(field);
     const titleScale = this.#titleScale;
     const isSame = known?.object === object && known.titleScale === titleScale;
@@ -319,7 +407,9 @@ export class SceneTexts {
   /** Written by people, or following from properties. Null without either. */
   #paragraphsOf(object: BoardObject, field: string): readonly StyledParagraph[] | null {
     const content = object.texts[field]?.content;
-    if (content !== undefined) return styledParagraphs(content);
+    if (content !== undefined) {
+      return styledParagraphs(isOneLine(object.kind, field) ? inOneLine(content) : content);
+    }
     const caption = this.captionsOf(object)[field];
     return caption === undefined ? null : [plainParagraph(caption)];
   }
@@ -330,8 +420,7 @@ export class SceneTexts {
     way: Way,
     texts: Map<string, KnownText>,
   ): Placement {
-    const sizeOf = this.sizesOf(object, texts);
-    return { width, height, way, sizeOf, titleScale: this.#titleScale };
+    return { width, height, way, ...this.surroundingsOf({ object, texts }) };
   }
 
   extentOf(
@@ -343,7 +432,7 @@ export class SceneTexts {
   }
 
   draw(entry: SceneObject, expanded: boolean): DrawGroup {
-    const { object, extent, box, matrix, way, texts } = entry;
+    const { object, extent, box, matrix, way, crossings, texts } = entry;
     const view = viewOf(object);
     const text = (field: string): LaidOutText | null => {
       const writing = this.writing;
@@ -357,9 +446,10 @@ export class SceneTexts {
     try {
       const placement = this.placementOf(object, box, way, texts);
       const papers = this.#arranged.papers.get(object.id) ?? [];
-      const person = shownPersonOf(object);
-      const figure = person === null ? null : (this.captionTools.figureOf?.(person) ?? null);
-      const items = view.draw(object, { ...placement, text, expanded, papers, figure });
+      const figureOf = (person: Id): Figure | null => this.captionTools.figureOf?.(person) ?? null;
+      const page = this.#shownPage(object)?.items ?? null;
+      const others = { papers, crossings, figureOf, page };
+      const items = view.draw(object, { ...placement, text, expanded, ...others });
       return { ...group, opacity: view.opacity(object), items };
     } catch (error) {
       this.#host.onError(error);
@@ -379,6 +469,6 @@ function checkIn(
   const within = untransformed(matrixOfText(place), own);
   const at = { x: within.x / scale, y: within.y / scale };
   const isShown = height === null || (at.y >= 0 && at.y < height);
-  if (!isShown || layout.fontSize * scale < smallest) return null;
+  if (!isShown || largestSizeIn(layout) * scale < smallest) return null;
   return checkAt(layout, boxWidth, at);
 }

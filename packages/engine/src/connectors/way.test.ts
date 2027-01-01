@@ -1,3 +1,4 @@
+import '../test-support.ts';
 import { sides, type PathCommand } from '@zukumi/model';
 import * as fc from 'fast-check';
 import { expect, it } from 'vitest';

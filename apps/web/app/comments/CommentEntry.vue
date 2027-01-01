@@ -33,6 +33,7 @@ const emit = defineEmits<{
 const change = defineModel<CommentDraft | null>('change', { required: true });
 const text = useText();
 const formats = useFormats();
+const options = useTemplateRef<HTMLButtonElement>('options');
 
 const isOwn = computed(() => comment.author === own);
 const when = computed(() => {
@@ -45,7 +46,7 @@ const items = computed<DropdownMenuItem[]>(() => [
         {
           label: text('comments.edit'),
           onSelect: () => {
-            change.value = draftOf(comment.body, nameOf);
+            change.value = { ...draftOf(comment.body, nameOf), from: comment.body };
           },
         },
       ]
@@ -72,6 +73,15 @@ const items = computed<DropdownMenuItem[]>(() => [
         },
       ]),
 ]);
+
+/** The field takes the focus with it when it closes, unless the person has gone elsewhere. */
+watch(
+  change,
+  (now) => {
+    if (now === null && document.activeElement === document.body) options.value?.focus();
+  },
+  { flush: 'post' },
+);
 </script>
 
 <template>
@@ -79,11 +89,12 @@ const items = computed<DropdownMenuItem[]>(() => [
     <PersonFigure
       v-if="author"
       :id="author.id"
+      :name="author.name"
       :color="author.color"
       :picture="author.picture"
       class="h-9"
     />
-    <span v-else class="w-6.5 shrink-0" />
+    <span v-else class="w-9 shrink-0" />
     <div class="min-w-0 flex-1">
       <header class="flex min-h-6 items-start gap-2">
         <p class="min-w-0 flex-1">
@@ -101,6 +112,7 @@ const items = computed<DropdownMenuItem[]>(() => [
           :content="{ align: 'end' }"
         >
           <button
+            ref="options"
             type="button"
             class="-my-1 grid size-8 shrink-0 place-items-center rounded-sm hover:bg-hover pointer-coarse:size-11"
             :aria-label="text('comments.more', { name: nameOf(comment.author) })"

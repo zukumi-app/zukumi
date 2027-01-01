@@ -1,17 +1,20 @@
 <script setup lang="ts">
+import { announce } from '~/announce/announcer';
 import StripBar from '~/look/StripBar.vue';
 import StripButton from '~/look/StripButton.vue';
 import type { RoundMoment } from './round-moment';
 import { useNotesAhead, type NotesAheadPorts } from './use-notes-ahead';
 
 /** Everybody counts down together. Nothing else is said until the texts appear. */
-const { moment, board, loadAhead, isLed, mayControl, isBusy } = defineProps<
+const { moment, board, loadAhead, isLed, mayControl, isBusy, isLive } = defineProps<
   Pick<NotesAheadPorts, 'board' | 'loadAhead'> & {
     moment: RoundMoment;
     /** Whether somebody else decides what the person sees. */
     isLed: boolean;
     mayControl: boolean;
     isBusy: boolean;
+    /** Without a connection nobody here knows whether the notes have been revealed. */
+    isLive: boolean;
   }
 >();
 const emit = defineEmits<{ continue: [] }>();
@@ -38,6 +41,11 @@ const words = computed(() => {
   return { before, count, after };
 });
 
+const isOverdue = computed(() => isLive && moment.isOverdue);
+watch(isOverdue, (now) => {
+  if (now) announce(text('rounds.overdue'));
+});
+
 function keep(): void {
   keepOwnPlace();
   focusBoard();
@@ -52,12 +60,12 @@ onBeforeUnmount(() => {
 <template>
   <StripBar :label="text('workshop.label')" data-area="strip">
     <!-- Screen readers hear every phase once, not every second. -->
-    <p aria-live="off" class="text-title">
+    <p aria-live="off" :class="isOverdue ? 'text-body' : 'text-title'">
       <template v-if="words"
         >{{ words.before }}<span class="text-display tabular-nums">{{ words.count }}</span
         >{{ words.after }}</template
       >
-      <template v-else>{{ text('rounds.revealing') }}</template>
+      <template v-else>{{ text(isOverdue ? 'rounds.overdue' : 'rounds.revealing') }}</template>
     </p>
     <div ref="buttons" class="flex flex-wrap items-center justify-center gap-1 empty:hidden">
       <StripButton v-if="hasOffered" :class="{ invisible: offer === null }" @click="keep">

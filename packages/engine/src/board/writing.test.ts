@@ -4,6 +4,7 @@ import type { TextFrame } from '../contract.ts';
 import { transformed } from '../geometry.ts';
 import { createPalette } from '../render/palette.ts';
 import { Scene } from '../scene/scene.ts';
+import { plainParagraph } from '../text/index.ts';
 import { richText, TestDocument, testMeasure, testObject } from '../test-support.ts';
 import { Writing } from './writing.ts';
 
@@ -16,14 +17,19 @@ function sceneWith(object: BoardObject): Scene {
   return scene;
 }
 
-function writingIn(scene: Scene, content = richText('Hallo'), offset = { x: 0, y: 0 }): Writing {
+function writingIn(
+  scene: Scene,
+  content = richText('Hallo'),
+  offset = { x: 0, y: 0 },
+  options: ConstructorParameters<typeof Writing>[3] = handlers,
+): Writing {
   const surroundings = () => ({
     view: { scale: 2, origin: { x: 100, y: 50 }, width: 800, height: 600, pixelRatio: 1 },
     palette: createPalette('light'),
     language: 'de' as const,
     offsetOf: () => offset,
   });
-  return new Writing({ object: 'a', field: 'text', content }, scene, surroundings, handlers);
+  return new Writing({ object: 'a', field: 'text', content }, scene, surroundings, options);
 }
 
 function frameOf(object: BoardObject, offset = { x: 0, y: 0 }): TextFrame {
@@ -86,6 +92,29 @@ it('with a field that only waits should count as writing from the first characte
   expect(writing.isWaiting).toBe(false);
   expect(onStart).toHaveBeenCalledTimes(1);
 });
+
+it('with a field that waits over the result of a text should show nothing before somebody types', () => {
+  const scene = sceneWith(testObject('a', 'text', { readAs: 'markdown' }));
+  const parts = [{ type: 'words', level: 1, paragraphs: [plainParagraph('Party')] }] as const;
+  scene.setCaptionTools({ language: 'en', personName: () => null, readingOf: () => ({ parts }) });
+  const options = { ...handlers, isWaiting: true };
+  const writing = writingIn(scene, richText('# Party'), { x: 0, y: 0 }, options);
+  const before = writing.frame;
+
+  writing.start();
+  writing.follow();
+
+  const palette = createPalette('light');
+  expect([before.color, before.inks.brick]).toEqual(['transparent', 'transparent']);
+  expect(writing.frame.color).toBe(palette.css('ink'));
+  expect(writing.frame.inks.brick).not.toBe('transparent');
+});
+it.each(['plain', 'markdown', 'code'] as const)(
+  'with a text read as %s should tell the field whether it is a program',
+  (readAs) => {
+    expect(frameOf(testObject('a', 'text', { readAs })).isCode).toBe(readAs === 'code');
+  },
+);
 
 it('OBJ-01 AK1: with a note should lie exactly over its text', () => {
   const { matrix, width, height } = frameOf(testObject('a', 'note', { x: 10, y: 20, scale: 1.5 }));

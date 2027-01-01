@@ -133,6 +133,13 @@ export function nameOnCanvas(page: Page, name: string): Locator {
   return page.locator('[data-area=canvas]').getByText(name);
 }
 
+/** What stands at an object, apart from the same name at a pointer. */
+export function signOnCanvas(page: Page, name: string): Locator {
+  return page
+    .locator('[data-area=canvas] div:not([style*="will-change"] *, :has(*))')
+    .getByText(name, { exact: true });
+}
+
 /** Stands at the note somebody else has open for writing. A pointer has a name as well, but no pencil. */
 export function writingSignOf(page: Page, name: string): Locator {
   return page

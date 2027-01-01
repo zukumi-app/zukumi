@@ -1,26 +1,33 @@
-import { tableCells, toCsv, type DocumentView, type Id, type ObjectOf } from '@zukumi/model';
+import type { Figure } from '@zukumi/engine';
+import type { ExportTarget } from '@zukumi/engine/export';
+import type { DocumentView, Id, ObjectOf } from '@zukumi/model';
 import type { BoardDetails, PeopleOnBoard } from '@zukumi/model/service';
 import { languages, sourceLanguage } from '~~/i18n/languages';
-import { saveFile } from '~/api/save-file';
 import { dismissTopic, showNotice } from '~/notice/notices';
 import { usePersonName } from '~/people/use-person-name';
+import { readStill } from '~/reading/text-readings';
+import { isPluginOn } from '~/session/plugins';
 import { rememberPerson } from '~/session/same-person';
 import { alternativeOf } from './alternative';
 import { openBoardExport, type OpenedExport } from './board-export';
-import { fileNameOf, filesOf, type Format, type Look } from './choices';
+import type { Format, Look } from './choices';
 import { csvFile } from './csv-file';
-
-type Drawings = Awaited<ReturnType<OpenedExport['draw']>>;
+import { makeFiles, type ExportWish, type ShownExport } from './make-files';
+import { hasLost, isOutdated, remainingOf, stillNow, type StillBoard } from './still-board';
 
 export interface ExportedBoard {
   readonly board: BoardDetails;
-  /** As it is now. */
+  /** As it is now, also after the component has gone. */
   readonly view: () => DocumentView;
   /** Result of the last vote. Empty as long as people are voting. */
   readonly votes: ReadonlyMap<Id, number>;
-  /** Whether people may be named now. */
+  /** Whether people may be named now, also after the component has gone. */
   readonly mayName: () => boolean;
+  /** Whether the board may be taken along now, also after the component has gone. */
+  readonly mayExport: () => boolean;
   readonly nameOf: (account: Id) => string | null;
+  /** Without anything that must not leave the house. */
+  readonly figureOf: (account: Id) => Figure | null;
   /** Nobody while nobody may be named. */
   readonly loadPeople: () => Promise<PeopleOnBoard>;
   readonly loadPicture: (media: Id) => Promise<ImageBitmap>;
@@ -29,27 +36,23 @@ export interface ExportedBoard {
 export interface BoardSaving {
   /** Null until fonts and code are there. */
   readonly source: Readonly<ShallowRef<OpenedExport | null>>;
+  /** What the source shows. Never has anything again that has been taken away since. */
+  readonly still: () => DocumentView;
   readonly hasFailed: ShallowRef<boolean>;
   /** The file that is being made. */
   readonly working: Readonly<ShallowRef<Format | null>>;
+  /** Whether what the source shows may still be taken along. */
+  mayTake: () => boolean;
   decimal: (value: number) => string;
   fail: (error: unknown) => void;
   /** Answers whether the browser has got everything. */
   save: (
     format: Format,
-    /** Those that are there, or how to draw them. */
-    wanted: Drawings | (() => Promise<Drawings>),
+    targets: readonly ExportTarget[],
     look: Look,
     /** The only object in it, whose rows and columns then make up the file. */
     table?: ObjectOf<'table'> | null,
   ) => Promise<boolean>;
-}
-
-interface Wish {
-  readonly format: Format;
-  readonly wanted: Drawings | (() => Promise<Drawings>);
-  readonly look: Look;
-  readonly table: ObjectOf<'table'> | null;
 }
 
 /** What outlives the component as long as a file is being made. */
@@ -65,17 +68,21 @@ class OpenExport {
     return this.#isClosed;
   }
 
-  /** Lets go of the one before, and answers how to hand over the next one. */
-  begin(): (opened: OpenedExport) => void {
+  /** Lets go of the one before. Of several on their way, only the last one counts. */
+  async take(coming: Promise<OpenedExport>): Promise<void> {
     const { value: former } = this.source;
     this.source.value = null;
     if (this.working.value === null) former?.close();
     this.#attempts += 1;
     const attempt = this.#attempts;
-    return (opened) => {
+    try {
+      const opened = await coming;
       if (this.#isClosed || attempt !== this.#attempts) opened.close();
       else this.source.value = opened;
-    };
+    } catch (error) {
+      if (attempt === this.#attempts) throw error;
+      reportError(error);
+    }
   }
 
   /** Answers whether something is still being made. */
@@ -94,32 +101,22 @@ class OpenExport {
   }
 }
 
-/** Stays the same, whatever happens on the board. */
-function stillOf(view: DocumentView): DocumentView {
-  const objects = new Map(
-    [...view.ids()].flatMap((id) => view.get(id) ?? []).map((object) => [object.id, object]),
-  );
-  return { size: objects.size, get: (id) => objects.get(id), ids: () => objects.keys() };
-}
-
-/** Opens the board as it is now, and again once something in it may no longer be seen. */
+/** Opens the board as it is now, and again without whatever may no longer be seen. */
 function useStill(
   { view, mayName }: ExportedBoard,
-  open: (still: DocumentView) => void,
-): () => void {
-  const still = shallowRef(stillOf(view()));
-  const hasLost = computed(() => {
-    const now = view();
-    return [...still.value.ids()].some((id) => now.get(id) === undefined);
-  });
-  function start(): void {
-    still.value = stillOf(view());
+  open: (still: StillBoard) => void,
+): { readonly still: Readonly<ShallowRef<StillBoard>>; readonly start: () => void } {
+  const still = shallowRef(stillNow(view(), mayName()));
+  const isLessThere = computed(() => hasLost(still.value, view()));
+  watch([isLessThere, mayName], ([isLost, isNamed], [, wasNamed]) => {
+    if (!isLost && isNamed === wasNamed) return;
+    still.value = remainingOf(still.value, view(), isNamed);
     open(still.value);
-  }
-  watch([hasLost, mayName], ([isLost, isNamed], [, wasNamed]) => {
-    if (isLost || isNamed !== wasNamed) start();
   });
-  return start;
+  const start = (): void => {
+    open(still.value);
+  };
+  return { still, start };
 }
 
 /**
@@ -129,9 +126,12 @@ function useStill(
 export function useBoardExport(exported: ExportedBoard): BoardSaving {
   const text = useText();
   const region = useFormats();
-  const make = useMaking(exported);
-  const open = useOpening(exported, decimal);
   const state = new OpenExport();
+  const open = useOpening(exported, state, decimal);
+  const isSamePerson = rememberPerson();
+  // Nothing of the board is left behind for whoever comes next.
+  const mayExport = (): boolean => isSamePerson() && exported.mayExport();
+  const make = useMaking({ ...exported, mayExport }, state, open, isSamePerson);
   const { source, working } = state;
   const hasFailed = shallowRef(false);
 
@@ -144,16 +144,17 @@ export function useBoardExport(exported: ExportedBoard): BoardSaving {
     hasFailed.value = true;
   }
 
-  const save: BoardSaving['save'] = async (format, wanted, look, table = null) => {
+  const save: BoardSaving['save'] = async (format, targets, look, table = null) => {
     const { value: opened } = source;
     if (state.hasClosed() || working.value !== null || opened === null) return false;
-    const isSamePerson = rememberPerson();
+    const begun = { opened, still: still.value };
+    const wish = { format, targets, look, table };
     working.value = format;
     hasFailed.value = false;
     // People have to see that something happens before the work begins.
     await nextTick();
     try {
-      return await make(state, opened, { format, wanted, look, table }, isSamePerson);
+      return await make(begun, wish);
     } catch (error) {
       fail(error);
       // The dialog that would say so is gone.
@@ -164,8 +165,8 @@ export function useBoardExport(exported: ExportedBoard): BoardSaving {
     }
   };
 
-  const start = useStill(exported, (still) => {
-    open(state, still).catch(fail);
+  const { still, start } = useStill(exported, (board) => {
+    state.take(open(board.view)).catch(fail);
   });
   onMounted(start);
   onBeforeUnmount(() => {
@@ -173,28 +174,44 @@ export function useBoardExport(exported: ExportedBoard): BoardSaving {
     showNotice({ text: text('exporting.working'), stays: true, topic: 'export' });
   });
 
-  return { source, hasFailed, working, decimal, fail, save };
+  return {
+    ...{ source, hasFailed, working, decimal, fail, save },
+    still: () => still.value.view,
+    mayTake: () => mayExport() && !isOutdated(still.value, exported.view(), exported.mayName()),
+  };
+}
+
+/** What plugins read in the board as it is at first. Less of it needs no other readings. */
+function useReadings(): (view: DocumentView) => ReturnType<typeof readStill> {
+  let readings: ReturnType<typeof readStill> | undefined;
+  return (view) => {
+    readings ??= readStill(view, isPluginOn);
+    return readings;
+  };
 }
 
 function useOpening(
-  { board, votes, nameOf, loadPicture }: ExportedBoard,
+  { board, votes, nameOf, figureOf, loadPicture }: ExportedBoard,
+  state: OpenExport,
   decimal: (value: number) => string,
-): (into: OpenExport, view: DocumentView) => Promise<void> {
+): (view: DocumentView) => Promise<OpenedExport> {
   const text = useText();
   const { locale } = useI18n();
-  return async (into, view) => {
-    const take = into.begin();
+  const readingsOf = useReadings();
+  return async (view) => {
     const spoken = languages.find(({ code }) => code === locale.value)?.code ?? sourceLanguage;
     const results = [...votes].map(([object, count]) => {
       const alternative = { text: text('exporting.votes', { count }), language: spoken };
       return [object, { text: decimal(count), alternative }] as const;
     });
-    const opened = await openBoardExport({
+    return openBoardExport({
       view,
       name: board.name,
       language: board.language,
       votes: new Map(results),
       personName: nameOf,
+      figureOf,
+      readings: await readingsOf(view),
       describe: (object) =>
         alternativeOf(object, view, text, { board: board.language, names: spoken }),
       loadPicture,
@@ -203,50 +220,34 @@ function useOpening(
           objects,
           { get: (id) => view.get(id), votes },
           text,
-          (person) => into.names.get(person) ?? '',
+          (person) => state.names.get(person) ?? '',
         ),
       onError: reportError,
     });
-    take(opened);
   };
 }
 
-/** Makes the files and hands them to the browser. Answers whether it has got everything. */
-function useMaking({
-  board,
-  loadPeople,
-}: ExportedBoard): (
+/** Makes the files and tells how it went. Answers whether the browser has got everything. */
+function useMaking(
+  { board, view, mayName, mayExport, loadPeople }: ExportedBoard,
   state: OpenExport,
-  opened: OpenedExport,
-  wish: Wish,
+  open: (view: DocumentView) => Promise<OpenedExport>,
   isSamePerson: () => boolean,
-) => Promise<boolean> {
+): (begun: ShownExport, wish: ExportWish) => Promise<boolean> {
   const text = useText();
   const personName = usePersonName();
+  const learnNames = async (): Promise<void> => {
+    const { people } = await loadPeople();
+    state.names = new Map(people.map((person) => [person.id, personName(person)]));
+  };
+  const source = { name: board.name, view, mayName, mayExport, open, learnNames };
 
-  return async (state, opened, { format, wanted, look, table }, isSamePerson) => {
-    const drawings = typeof wanted === 'function' ? await wanted() : wanted;
-    if (drawings.length === 0) {
-      dismissTopic('export');
-      return false;
-    }
-    if (format === 'csv' && table === null) {
-      const { people } = await loadPeople();
-      state.names = new Map(people.map((person) => [person.id, personName(person)]));
-    }
-    for (const file of filesOf(format, drawings)) {
-      const content =
-        format === 'csv' && table !== null
-          ? new Blob([toCsv(tableCells(table))], { type: 'text/csv' })
-          : await opened.create(format, file.drawings, look);
-      // Nothing of the board is left behind for whoever comes next.
-      if (!isSamePerson()) {
-        dismissTopic('export');
-        return false;
-      }
-      saveFile(content, fileNameOf([board.name, file.title ?? ''].join(' '), format));
-    }
-    showNotice({ text: text('exporting.finished'), topic: 'export' });
-    return true;
+  return async (begun, wish) => {
+    const hasSaved = await makeFiles(source, begun, wish);
+    if (hasSaved) showNotice({ text: text('exporting.finished'), topic: 'export' });
+    else if (isSamePerson() && !mayExport())
+      showNotice({ text: text('board.exportRefused'), topic: 'export' });
+    else dismissTopic('export');
+    return hasSaved;
   };
 }

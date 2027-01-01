@@ -64,7 +64,7 @@ it('with the browser build done should write the file, and only for the browser'
 
   plugin.generateBundle(null, builtFrom());
 
-  expect(readFileSync(target, 'utf8')).toMatch(/^Kept by hand\n[^]*Copyright Styles\n$/);
+  expect(readFileSync(target, 'utf8')).toMatch(/^Kept by hand\n[\s\S]*Copyright Styles\n$/);
   expect(['client', 'ssr', 'nitro'].filter((name) => plugin.applyToEnvironment({ name }))).toEqual([
     'client',
   ]);

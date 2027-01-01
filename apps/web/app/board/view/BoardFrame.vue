@@ -25,6 +25,7 @@ const { engineState, isMapOpen } = core.state;
 const { wheel, notePaper, level } = core.habits;
 const { arrangement } = core.toolbar;
 const { inserting, hasOffers } = core.inserting;
+const { gained, isPanelAway } = core.offers;
 const { written } = core.click;
 const { startState, changeStart } = core.acting;
 const { savePreference } = core.choices;
@@ -44,6 +45,7 @@ const { MiniMap, ZoomMenu } = core.parts;
     :side="arrangement.toolbarSide"
     :handedness="arrangement.handedness"
     :has-toolbar="written === null"
+    :gained="gained"
     @dock="savePreference({ toolbarSide: $event })"
     @scrolled="measure"
   >
@@ -65,7 +67,7 @@ const { MiniMap, ZoomMenu } = core.parts;
           {{ text('insert.template') }}
         </UButton>
         <UButton color="neutral" variant="outline" @click="inserting.insert('list')">
-          <AppIcon name="list" />
+          <AppIcon name="notes" />
           {{ text('insert.list') }}
         </UButton>
       </div>
@@ -86,7 +88,7 @@ const { MiniMap, ZoomMenu } = core.parts;
         @click="barFocus.onClick"
         @focusin="barFocus.onFocusin"
       >
-        <MiniMap v-if="isMapOpen && shownDesk" :attach="attachMap" />
+        <MiniMap v-if="isMapOpen && shownDesk && !core.props.isFull" :attach="attachMap" />
         <ZoomBar
           v-if="engineState"
           :zoom="engineState.view.zoom"
@@ -95,10 +97,6 @@ const { MiniMap, ZoomMenu } = core.parts;
           :is-column="isColumn"
           :is-phone="isPhone"
           :is-moving="engineState.gesture !== 'none'"
-          :has-map="isMapOpen"
-          :has-frame-list="isFrameListOpen"
-          @map="act({ type: 'map' })"
-          @frames="act({ type: 'frames' })"
           @step="act({ type: $event === 1 ? 'zoom_in' : 'zoom_out' })"
           @all="act({ type: 'show_all' })"
         >
@@ -128,6 +126,8 @@ const { MiniMap, ZoomMenu } = core.parts;
       <div
         :ref="core.elements.panel"
         class="pointer-events-auto flex min-h-0 flex-col *:min-h-0 *:overflow-y-auto empty:hidden"
+        :class="{ invisible: isPanelAway }"
+        :data-away="isPanelAway ? '' : undefined"
       >
         <SidePanels :core="core">
           <slot name="panel" />

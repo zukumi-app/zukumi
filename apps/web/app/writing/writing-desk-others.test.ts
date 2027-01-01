@@ -1,4 +1,11 @@
-import { emptyTextField, limits, plainText } from '@zukumi/model';
+import {
+  emptyTextField,
+  limits,
+  plainText,
+  restoreOperations,
+  type BoardObject,
+} from '@zukumi/model';
+import { newTextField } from '@zukumi/model/text';
 import { beforeEach, expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
 import { jonas, newId, openTab, pass } from '../connection/test-support';
@@ -130,6 +137,49 @@ it('ZUS-05 AK2: with the whole text replaced while offline should keep the own o
   expect(endsOfKept()).toEqual(['My idea', 'Taken over, my answer']);
   expect(plainText(field.document.content)).toBe('Taken over');
 });
+
+/** Brings the board back as it was then. */
+function restoreVersion(objects: readonly BoardObject[]): void {
+  const operations = restoreOperations(server.board.state, objects, {
+    hidden: new Set(),
+    newText: (_object, _field, content) => newTextField(newId(), content),
+  });
+  server.board.change(0, operations);
+}
+
+it.each([
+  ['is sent', 450],
+  ['is still in the field', 600],
+])(
+  'SVE-03 AK2, ZUS-05 AK2: with an earlier text refused after a version came back should save what follows while it %s',
+  async (_place, untilTyped) => {
+    const note = createNote();
+    open(note);
+    type('Agenda');
+    await pass(1_000);
+    const version = [...server.board.state.objects.values()];
+    type(' for Monday');
+    await pass(1_000);
+    type(', my idea');
+    server.disconnect();
+    await pass(500);
+    restoreVersion(version);
+    server.isReachable = true;
+    server.latency = 400;
+    session.reconnect();
+    // The version has arrived, the answer to the own text has not.
+    await pass(untilTyped);
+    const [shown, kept] = [plainText(field.document.content), endsOfKept()];
+
+    type(', my answer');
+    await pass(3_000);
+
+    expect([shown, kept]).toEqual(['Agenda', []]);
+    expect(savedText(note.id)).toBe('Agenda, my answer');
+    expect(plainText(field.document.content)).toBe('Agenda, my answer');
+    expect(endsOfKept()).toEqual(['Agenda for Monday, my idea']);
+  },
+);
 
 it('ZUS-05 AK2: with a text replaced in one new note should still keep a refused text of another', async () => {
   const replaced = createNote();

@@ -113,6 +113,21 @@ it('ZUS-07 AK3: with an own comment edited should show the new text and that it 
   expect(body).toMatchObject({ comments: [{ isEdited: true, body: saying('Too late?') }] });
 });
 
+it('ZUS-07 AK3: with a comment changed in another tab meanwhile should refuse the change, but not a repeated one', async () => {
+  const thread = await startThread(jonas, board, saying('Before'));
+  const change = (text: string) =>
+    jonas.request('PATCH', pathOf(board, thread, firstComment(thread)), {
+      body: { body: saying(text), from: saying('Before') },
+    });
+  await change('One tab');
+
+  const refused = await change('Other tab');
+  const repeated = await change('One tab');
+
+  expect(problemOf(refused)).toBe('version_mismatch');
+  expect(repeated.body).toMatchObject({ comments: [{ body: saying('One tab') }] });
+});
+
 it('ZUS-07 AK3: with the comment of somebody else should let nobody edit it', async () => {
   const thread = await startThread(jonas, board, saying('Mine'));
 

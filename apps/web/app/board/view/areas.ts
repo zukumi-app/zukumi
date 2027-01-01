@@ -53,10 +53,17 @@ export function useBoardAreas(core: BoardCore): BoardAreasPart {
   return { leaveForNextArea };
 }
 
+/** The part of the page that holds an element. */
+function areaOf(target: EventTarget | null): string | undefined {
+  if (!(target instanceof Element)) return undefined;
+  return target.closest<HTMLElement>('[data-area]')?.dataset['area'];
+}
+
 export interface BoardPressesPart {
   readonly onKeyup: (event: KeyboardEvent) => void;
   readonly onBlur: () => void;
-  readonly onPointerdown: () => void;
+  readonly onPointerdown: (event: PointerEvent) => void;
+  readonly onFocusin: (event: FocusEvent) => void;
   readonly onCanvasClick: () => void;
   readonly cropSelected: () => void;
 }
@@ -94,11 +101,19 @@ export function useBoardPresses(core: BoardCore): BoardPressesPart {
     core.keys.space.cancel();
   }
 
-  function onPointerdown(): void {
+  function onPointerdown({ target }: PointerEvent): void {
     core.wishes.mute.end();
     // Whoever drags holds the key, however short that is.
     releaseKey.cancel();
+    const area = areaOf(target);
+    if (area === 'canvas' || area === 'panel' || area === 'header') core.offers.leaveOffers();
+    if (area === 'canvas') core.inserting.inserting.leaveList();
   }
 
-  return { onKeyup, onBlur, onPointerdown, onCanvasClick, cropSelected };
+  /** A panel opened from there needs the room. */
+  function onFocusin({ target }: FocusEvent): void {
+    if (areaOf(target) === 'header') core.offers.leaveOffers();
+  }
+
+  return { onKeyup, onBlur, onPointerdown, onFocusin, onCanvasClick, cropSelected };
 }

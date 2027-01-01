@@ -7,6 +7,7 @@ import { sql, type RawBuilder } from 'kysely';
 import { BoardAccess } from '../access/board-access.ts';
 import type { Clock } from '../clock.ts';
 import type { Database } from '../database/database.ts';
+import { portionsOf } from '../database/portions.ts';
 import { ProblemException } from '../http/problem.ts';
 import { readBody } from '../http/read-body.ts';
 import type { Session } from '../identity/sessions.ts';
@@ -37,8 +38,11 @@ export interface NewPicture extends CleanImage {
 /** The largest picture takes two minutes with one megabit per second. */
 const longestUploadMs = 5 * 60_000;
 
-/** Far more than any copy takes. */
-const longestCopyMs = 60 * 60_000;
+/** Far more than any copy takes. The largest board needs 0.3 megabytes per second. */
+const longestCopyMs = 30 * 60_000;
+
+/** Leaves whoever has copied the files the same time again to make them known. */
+const cleanupAfterMs = 2 * longestCopyMs;
 
 interface MediaNeeds {
   readonly database: Database;
@@ -124,7 +128,7 @@ export class Media {
     });
     requireRoom([{ bytes: picture.bytes.length }], [await this.usage.ofOrganization(organization)]);
     const created = await this.withNew(picture.id, true, async () => {
-      await this.orderCleanup(picture.id, longestCopyMs);
+      await this.orderCleanup(picture.id, cleanupAfterMs);
       await this.store.put(keyOf(picture.id, picture.checksum), picture.bytes);
       return { result: await work(picture) };
     });
@@ -148,7 +152,7 @@ export class Media {
     } catch (error) {
       // The file stays, because somebody may be sending the same picture at this moment. Nobody can see
       // it, and the keeper finds it in its daily run. If the board has gone meanwhile, it needs an order.
-      await this.orderCleanup(board, longestCopyMs).catch((failure: unknown) => {
+      await this.orderCleanup(board, cleanupAfterMs).catch((failure: unknown) => {
         // Must not hide what went wrong first.
         this.logger.error('files are left', describeError(failure));
       });
@@ -228,7 +232,9 @@ export class Media {
     return this.withNew(to, rows.length > 0, async () => {
       await this.copyFiles(from, to, rows, async () => [await this.usage.aroundBoard(from)]);
       return create(async (transaction) => {
-        if (copies.length > 0) await transaction.insertInto('media').values(copies).execute();
+        for (const some of portionsOf(copies)) {
+          await transaction.insertInto('media').values(some).execute();
+        }
       });
     });
   }
@@ -256,8 +262,9 @@ export class Media {
         await this.usage.aroundBoard(board),
       ]);
       return create(async (transaction) => {
-        if (copies.length > 0)
-          await transaction.insertInto('template_media').values(copies).execute();
+        for (const some of portionsOf(copies)) {
+          await transaction.insertInto('template_media').values(some).execute();
+        }
       });
     });
   }
@@ -288,7 +295,9 @@ export class Media {
       if (copies.length === 0) return;
       // Somebody else may have used up the space since.
       requireRoom(copies, await storages(transaction));
-      await transaction.insertInto('media').values(copies).execute();
+      for (const some of portionsOf(copies)) {
+        await transaction.insertInto('media').values(some).execute();
+      }
     };
     await this.copyFiles(template, board, rows, () => storages(this.database));
     return insert(add);
@@ -303,11 +312,14 @@ export class Media {
   ): Promise<void> {
     if (pictures.length === 0) return;
     requireRoom(pictures, await storages());
-    await this.orderCleanup(to, longestCopyMs);
+    const latest = this.clock.now().getTime() + longestCopyMs;
+    await this.orderCleanup(to, cleanupAfterMs);
     const checksums = new Map(pictures.map(({ sha256 }) => [sha256.toString('hex'), sha256]));
     for (const checksum of checksums.values()) {
       const isThere = await this.store.copy(keyOf(from, checksum), keyOf(to, checksum));
       if (!isThere) this.logger.warn('picture is missing');
+      // Any later, the keeper could delete files that are about to become known.
+      if (this.clock.now().getTime() > latest) throw new ProblemException('unavailable');
     }
   }
 

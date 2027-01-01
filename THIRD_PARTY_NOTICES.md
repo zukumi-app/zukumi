@@ -1,10 +1,12 @@
 # Third-party notices
 
-Zukumi delivers the font and packages below. They remain under the licences of their authors. The versions are those in `pnpm-lock.yaml` on 28 December 2026. Tools that are only used to build or test are not listed. The build adds the licence texts of all packages in the web app. People find the result under “Help”, or at `/licenses.txt`.
+Zukumi delivers the fonts and packages below. They remain under the licences of their authors. The versions are those in `pnpm-lock.yaml` on 30 December 2026. Tools that are only used to build or test are not listed. The build adds the licence texts of all packages in the web app. People find the result under “Help”, or at `/licenses.txt`.
 
-## Font
+## Fonts
 
 **Figtree**, Copyright 2022 The Figtree Project Authors (<https://github.com/erikdkennedy/figtree>), SIL Open Font License 1.1 (<https://openfontlicense.org>). The web app delivers the font files of `@fontsource-variable/figtree` 5.3.1. The outlines in `packages/design/src/generated/glyphs/` are generated from the same font and stay under the same licence. Its full text is [at the end](#sil-open-font-license-11).
+
+**Source Code Pro**, © 2023 Adobe (<http://www.adobe.com/>), with Reserved Font Name “Source”, SIL Open Font License 1.1. The web app delivers three font files of `@fontsource/source-code-pro` 5.3.2 for programs on the board. The outlines in `packages/design/src/generated/glyphs/mono.ts` are generated from them and stay under the same licence.
 
 ## Web app
 
@@ -12,18 +14,17 @@ These packages are used directly. The packages they bring along are listed by `p
 
 | Package                 | Version | Licence |
 | ----------------------- | ------- | ------- |
-| @iconify-json/lucide    | 1.2.168 | ISC     |
+| @iconify-json/lucide    | 1.2.169 | ISC     |
 | @nuxt/ui                | 4.13.3  | MIT     |
 | hyphen                  | 1.14.1  | ISC     |
 | idb                     | 8.0.4   | ISC     |
 | nuxt                    | 4.7.1   | MIT     |
-| prosemirror-commands    | 1.7.2   | MIT     |
 | prosemirror-inputrules  | 1.7.0   | MIT     |
 | prosemirror-keymap      | 1.2.3   | MIT     |
-| prosemirror-model       | 1.25.13 | MIT     |
+| prosemirror-model       | 1.26.0  | MIT     |
 | prosemirror-schema-list | 1.6.1   | MIT     |
 | prosemirror-state       | 1.4.4   | MIT     |
-| prosemirror-view        | 1.44.4  | MIT     |
+| prosemirror-view        | 1.45.0  | MIT     |
 | tailwindcss             | 4.3.5   | MIT     |
 | vue                     | 3.5.48  | MIT     |
 | yjs                     | 13.6.33 | MIT     |
@@ -99,7 +100,7 @@ The package `hyphen` contains patterns of the [hyph-utf8 project](https://github
 
 The image contains these packages with their licence files.
 
-**MIT:** @borewit/text-codec 0.2.3 · @fastify/accept-negotiator 2.1.3 · @fastify/ajv-compiler 4.0.9 · @fastify/cors 11.4.3 · @fastify/deepmerge 3.2.4 · @fastify/error 4.3.0 · @fastify/fast-json-stringify-compiler 5.2.0 · @fastify/formbody 9.0.2 · @fastify/forwarded 3.1.2 · @fastify/merge-json-schemas 0.2.2 · @fastify/middie 9.4.0 · @fastify/proxy-addr 5.1.3 · @fastify/send 4.2.1 · @fastify/static 10.1.12 · @img/colour 1.1.0 · @iovalkey/commands 0.1.0 · @lukeed/csprng 1.1.0 · @lukeed/ms 2.0.2 · @nestjs/common 12.7.3 · @nestjs/core 12.7.3 · @nestjs/platform-fastify 12.7.3 · @pinojs/redact 0.4.0 · @standard-schema/spec 1.1.0 · @tokenizer/inflate 0.6.1 · @tokenizer/token 0.3.0 · abstract-logging 2.0.1 · ajv 8.20.0 · ajv-formats 3.0.1 · atomic-sleep 1.0.0 · avvio 9.3.1 · balanced-match 4.0.4 · brace-expansion 5.1.5 · content-disposition 3.1.0 · cookie 2.0.2 · debug 4.4.3 · depd 2.0.0 · dequal 2.0.3 · escape-html 1.0.3 · fast-decode-uri-component 1.0.1 · fast-deep-equal 3.1.3 · fast-json-stringify 7.4.1 · fast-querystring 1.1.2 · fast-safe-stringify 2.1.1 · fastify 5.12.10 · fastify-plugin 6.0.1 · file-type 22.3.0 · find-my-way 9.10.2 · http-errors 2.0.1 · iovalkey 0.4.0 · ipaddr.js 2.5.0 · isomorphic.js 0.2.5 · jose 6.3.1 · json-schema-ref-resolver 3.0.1 · json-schema-traverse 1.0.0 · kysely 0.29.10 · lib0 0.2.121 · load-esm 1.0.3 · lodash.defaults 4.2.0 · lodash.isarguments 3.1.0 · mime 3.0.0 · ms 2.1.3 · oauth4webapi 3.8.9 · on-exit-leak-free 2.1.2 · openid-client 6.9.1 · path-to-regexp 8.4.2, 9.0.1 · pg 8.23.1 · pg-cloudflare 1.4.1 · pg-connection-string 2.14.1 · pg-pool 3.14.0 · pg-protocol 1.16.1 · pg-types 2.2.0 · pgpass 1.0.5 · pino 10.4.0 · pino-abstract-transport 3.0.0 · pino-std-serializers 7.1.0 · postgres-array 2.0.0 · postgres-bytea 1.0.1 · postgres-date 1.0.7 · postgres-interval 1.2.0 · process-warning 5.1.1 · quick-format-unescaped 4.0.4 · real-require 1.0.0 · redis-errors 1.2.0 · redis-parser 3.0.0 · require-from-string 2.0.2 · ret 0.5.1 · reusify 1.1.0 · rfdc 1.4.1 · safe-regex2 5.1.2 · safe-stable-stringify 2.5.0 · set-cookie-parser 4.1.0 · sonic-boom 4.2.1 · standard-as-callback 2.1.0 · statuses 2.0.2 · strtok3 10.10.0 · supports-color 10.2.2 · thread-stream 4.2.1 · toad-cache 3.7.4 · toidentifier 1.0.1 · token-types 6.2.0 · uid 2.0.2 · uint8array-extras 1.6.0 · ws 8.23.4 · xtend 4.0.2 · yjs 13.6.33 · zod 4.6.7
+**MIT:** @borewit/text-codec 0.2.3 · @fastify/accept-negotiator 2.1.3 · @fastify/ajv-compiler 4.0.9 · @fastify/cors 11.4.3 · @fastify/deepmerge 3.2.4 · @fastify/error 4.3.0 · @fastify/fast-json-stringify-compiler 5.2.0 · @fastify/formbody 9.0.2 · @fastify/forwarded 3.1.2 · @fastify/merge-json-schemas 0.2.2 · @fastify/middie 9.4.0 · @fastify/proxy-addr 5.1.3 · @fastify/send 4.2.1 · @fastify/static 10.1.12 · @img/colour 1.1.0 · @iovalkey/commands 0.1.0 · @lukeed/csprng 1.1.0 · @lukeed/ms 2.0.2 · @nestjs/common 12.7.6 · @nestjs/core 12.7.6 · @nestjs/platform-fastify 12.7.6 · @pinojs/redact 0.4.0 · @standard-schema/spec 1.1.0 · @tokenizer/inflate 0.6.1 · @tokenizer/token 0.3.0 · abstract-logging 2.0.1 · ajv 8.20.0 · ajv-formats 3.0.1 · atomic-sleep 1.0.0 · avvio 9.3.1 · balanced-match 4.0.4 · brace-expansion 5.1.5 · content-disposition 3.1.0 · cookie 2.0.2 · debug 4.4.3 · depd 2.0.0 · dequal 2.0.3 · escape-html 1.0.3 · fast-decode-uri-component 1.0.1 · fast-deep-equal 3.1.3 · fast-json-stringify 7.4.1 · fast-querystring 1.1.2 · fast-safe-stringify 2.1.1 · fastify 5.12.10 · fastify-plugin 6.0.1 · file-type 22.3.0 · find-my-way 9.10.2 · http-errors 2.0.1 · iovalkey 0.4.0 · ipaddr.js 2.5.0 · isomorphic.js 0.2.5 · jose 6.3.1 · json-schema-ref-resolver 3.0.1 · json-schema-traverse 1.0.0 · kysely 0.29.10 · lib0 0.2.121 · load-esm 1.0.3 · lodash.defaults 4.2.0 · lodash.isarguments 3.1.0 · mime 3.0.0 · ms 2.1.3 · oauth4webapi 3.8.9 · on-exit-leak-free 2.1.2 · openid-client 6.9.1 · path-to-regexp 8.4.2, 9.0.1 · pg 8.23.1 · pg-cloudflare 1.4.1 · pg-connection-string 2.14.1 · pg-pool 3.14.0 · pg-protocol 1.16.1 · pg-types 2.2.0 · pgpass 1.0.5 · pino 10.4.0 · pino-abstract-transport 3.0.0 · pino-std-serializers 7.1.0 · postgres-array 2.0.0 · postgres-bytea 1.0.1 · postgres-date 1.0.7 · postgres-interval 1.2.0 · process-warning 5.1.1 · quick-format-unescaped 4.0.4 · real-require 1.0.0 · redis-errors 1.2.0 · redis-parser 3.0.0 · require-from-string 2.0.2 · ret 0.5.1 · reusify 1.1.0 · rfdc 1.4.1 · safe-regex2 5.1.2 · safe-stable-stringify 2.5.0 · set-cookie-parser 4.1.0 · sonic-boom 4.2.1 · standard-as-callback 2.1.0 · statuses 2.0.2 · strtok3 10.10.0 · supports-color 10.2.2 · thread-stream 4.2.1 · toad-cache 3.7.4 · toidentifier 1.0.1 · token-types 6.2.0 · uid 2.0.2 · uint8array-extras 1.6.0 · ws 8.23.4 · xtend 4.0.2 · yjs 13.6.33 · zod 4.6.7
 
 **Apache-2.0:** cluster-key-slot 1.1.2 · denque 2.1.0 · detect-libc 2.1.2 · reflect-metadata 0.2.2 · rxjs 7.8.2 · sharp 0.35.6
 
@@ -119,7 +120,7 @@ The image contains these packages with their licence files.
 
 ## SIL Open Font License 1.1
 
-For Figtree, Copyright 2022 The Figtree Project Authors (<https://github.com/erikdkennedy/figtree>).
+For Figtree, Copyright 2022 The Figtree Project Authors (<https://github.com/erikdkennedy/figtree>), and Source Code Pro, © 2023 Adobe (<http://www.adobe.com/>), with Reserved Font Name “Source”.
 
 ```text
 -----------------------------------------------------------

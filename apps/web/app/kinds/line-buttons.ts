@@ -33,20 +33,17 @@ export function placeLineButtons(
   if (Math.min(bounds.width, bounds.height) < 2 * size) return [];
   const between = pointer === null ? null : atDivider(bounds, grid, size, pointer);
   return [
-    ...atEnd('rows', grid.rows.at(-1)?.id, bounds, room),
-    ...atEnd('columns', grid.columns.at(-1)?.id, bounds, room),
+    ...atEnd('rows', grid, bounds, room),
+    ...atEnd('columns', grid, bounds, room),
     ...(between === null ? [] : [between]),
   ].filter((place) => hasRoom(place, room));
 }
 
 /** Behind the last row or column, if there is any. */
-function atEnd(
-  line: TableLine,
-  after: Id | undefined,
-  bounds: Rect,
-  room: ButtonRoom,
-): LineButton[] {
+function atEnd(line: TableLine, grid: TableGrid, bounds: Rect, room: ButtonRoom): LineButton[] {
+  const after = grid[line].at(-1)?.id;
   if (after === undefined) return [];
+  const isOnTheLeft = line === 'columns' && grid.direction === 'rtl';
   const { size } = room;
   const isBelow = line === 'rows';
   const { x, y, width, height } = bounds;
@@ -54,8 +51,10 @@ function atEnd(
   const middle = start + length / 2 - size / 2;
   const at = (along: number, away: number): Point =>
     isBelow ? { x: along, y: away } : { x: away, y: along };
-  const beyond = at(middle, edge + beyondConnection(size));
-  const beside = stepsAside(length, size).map((step) => at(middle + step, edge + close));
+  // A button lies at its upper left corner, so on the left its own width comes on top.
+  const beyondBy = (gap: number): number => (isOnTheLeft ? x - gap - size : edge + gap);
+  const beyond = at(middle, beyondBy(beyondConnection(size)));
+  const beside = stepsAside(length, size).map((step) => at(middle + step, beyondBy(close)));
   const place = [beyond, ...beside].find((each) => hasRoom(each, room));
   return place === undefined ? [] : [{ line, after, append: true, ...place }];
 }
@@ -112,8 +111,9 @@ function dividersNear(
   const [across, along] = isRow ? [right, down] : [down, right];
   if (Math.abs(across) > half) return [];
   const [side, whole] = isRow ? [bounds.height, grid.height] : [bounds.width, grid.width];
+  const isReversed = !isRow && grid.direction === 'rtl';
   return grid[line].slice(0, -1).flatMap((track) => {
-    const end = ((track.start + track.size) * side) / whole;
+    const end = ((isReversed ? track.start : track.start + track.size) * side) / whole;
     if (Math.abs(along - end) > half) return [];
     // At the middle, move along the divider just enough to leave the connector target free.
     const inset = Math.abs(end - side / 2) < size ? size - connectionDistance : 0;

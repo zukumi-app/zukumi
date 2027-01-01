@@ -9,6 +9,7 @@ import {
 } from '@zukumi/model';
 import type { AuthorDisplay } from '@zukumi/model/service';
 import ArrangePanel from './ArrangePanel.vue';
+import { colorWord } from '~/selection/color-word';
 import type { Note, TitledColumn } from './column-plan';
 import { loadCommonWords } from './common-words';
 
@@ -39,7 +40,7 @@ const items = computed(() =>
 function titleOf(title: ColumnTitle): string {
   switch (title.type) {
     case 'color':
-      return text(`color.${title.color}`);
+      return colorWord(title.color, text);
     case 'label':
       return title.label;
     case 'person':

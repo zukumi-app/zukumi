@@ -76,6 +76,34 @@ it.each([
   expect(outcome.result.overruled).toEqual([{ object: note, cause: 'changed' }]);
 });
 
+it.each([
+  ['a creation taken back', { ifUnchangedSince: 10, unlessDiscussed: true }, true],
+  ['one without a number', { unlessDiscussed: true }, true],
+  ['a deletion somebody wanted', { ifUnchangedSince: 10 }, false],
+] as const)(
+  'with comments of others on the object and %s should decide by that',
+  (_case, conditions, isKept) => {
+    const outcome = accepted(
+      apply([noteObject(note)], [{ op: 'delete', object: note, ...conditions }], {
+        discussed: new Set([note]),
+      }),
+    );
+
+    expect(outcome.state.objects.has(note)).toBe(isKept);
+    expect(outcome.result.overruled).toEqual(isKept ? [{ object: note, cause: 'changed' }] : []);
+  },
+);
+
+it('ZUS-07 AK2: with an object that is gone should not tell that somebody has commented on it', () => {
+  const outcome = accepted(
+    apply([], [{ op: 'delete', object: note, ifUnchangedSince: 10, unlessDiscussed: true }], {
+      discussed: new Set([note]),
+    }),
+  );
+
+  expect(outcome.result.overruled).toEqual([{ object: note, cause: 'deleted' }]);
+});
+
 it('OBJ-02 AK2: with text from someone else should overrule a deletion meant for a blank object', () => {
   const written = accepted(apply([noteObject(note)], [typed('theirs')])).state.objects.get(note);
 

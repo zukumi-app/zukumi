@@ -1,6 +1,6 @@
 import { linkSchema } from '@zukumi/model';
 
-const mail = /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/;
+const mail = /^[^\s@/]+@[^\s@/][^\s@/.]*\.[^\s@/]+$/;
 
 /** Completes what a person has typed as an address. `null` if it cannot be one. */
 export function addressFrom(typed: string): string | null {

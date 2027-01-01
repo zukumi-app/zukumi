@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { limits, type Id } from '@zukumi/model';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { PresentPeople } from '../src/bus/present-people.ts';
 import { repeat } from './support/batches.ts';
 import type { Client } from './support/client.ts';
@@ -97,4 +97,19 @@ it('ZUG-06: with a guest who is here already should open another tab although th
 
   for (const { socket } of [...connections, another]) socket.close();
   expect(another.of('bye')).toEqual([]);
+});
+
+it('ZUG-06: with one place left and guests arriving at several instances at once should let only one in', async () => {
+  const other = await startServer();
+  onTestFinished(() => other.close());
+  const [here, there] = [server.app.get(PresentPeople), other.app.get(PresentPeople)];
+  const taken = Array.from({ length: guestsPerBoard - 1 }, () => randomUUID());
+  for (const guest of taken) await here.hasPlaceFor(board, guest);
+  const [one, two] = [randomUUID(), randomUUID()];
+
+  const places = await Promise.all([here.hasPlaceFor(board, one), there.hasPlaceFor(board, two)]);
+
+  const [first = ''] = taken;
+  expect(places.filter(Boolean)).toHaveLength(1);
+  expect(await there.hasPlaceFor(board, first)).toBe(true);
 });

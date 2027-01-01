@@ -31,18 +31,18 @@ export interface NextPhase {
 }
 
 /**
- * The text of one field while a person writes in it, from opening to leaving. Remembers the whole
- * phase as a single step, so that it can be taken back after the field is closed.
+ * The text of one field while a person writes in it, from opening to leaving. Remembers each phase as
+ * a single step, so that it can be taken back after the field is closed.
  */
 export class WritingDocument {
   readonly place: WritingPlace;
   readonly generation: Id;
-  readonly phase: Id;
   readonly fragment: Y.XmlFragment;
   /** Takes back single inputs while the field is open. */
   readonly inputs: Y.UndoManager;
   readonly #doc: Y.Doc;
-  readonly #whole: Y.UndoManager;
+  /** Everything typed in each phase, the current one last. */
+  readonly #phases: { readonly id: Id; readonly whole: Y.UndoManager }[] = [];
   #updates: Uint8Array[] = [];
   #receivedState: Base64;
   /** Updates behind the state that are already part of the text. */
@@ -61,7 +61,6 @@ export class WritingDocument {
     const { id, earlier } = typeof phase === 'string' ? { id: phase, earlier: null } : phase;
     this.place = place;
     this.generation = text.generation;
-    this.phase = id;
     this.#doc = earlier?.handOn(text) ?? openTextDoc(text);
     this.fragment = textFragment(this.#doc);
     this.#receivedState = text.state;
@@ -70,18 +69,31 @@ export class WritingDocument {
       trackedOrigins: new Set<unknown>([typing]),
       deleteFilter: isCharacters,
     });
-    this.#whole = new Y.UndoManager(this.fragment, {
-      // What is taken back in the field already is found again without following it.
-      trackedOrigins: new Set<unknown>([typing]),
-      captureTimeout: Number.POSITIVE_INFINITY,
-      deleteFilter: isCharacters,
-    });
+    this.beginPhase(id);
     this.#doc.on('update', (update: Uint8Array, origin: unknown) => {
       if (origin === fromBoard || this.#isOfOtherPhase(origin)) return;
       this.#updates.push(update);
       this.#hasChanged = true;
       onLocalChange();
     });
+  }
+
+  get phase(): Id {
+    const current = this.#phases.at(-1);
+    if (current === undefined) throw new Error('No phase has begun');
+    return current.id;
+  }
+
+  /** What is typed from now on is a step of its own for undo. The field notices nothing. */
+  beginPhase(id: Id): void {
+    this.#phases.at(-1)?.whole.trackedOrigins.delete(typing);
+    const whole = new Y.UndoManager(this.fragment, {
+      // What is taken back in the field already is found again without following it.
+      trackedOrigins: new Set<unknown>([typing]),
+      captureTimeout: Number.POSITIVE_INFINITY,
+      deleteFilter: isCharacters,
+    });
+    this.#phases.push({ id, whole });
   }
 
   /**
@@ -93,14 +105,14 @@ export class WritingDocument {
     if (!isSameText(this.#doc, openTextDoc(text))) return null;
     this.#isLeft = true;
     this.inputs.destroy();
-    this.#whole.trackedOrigins.delete(typing);
+    this.#phases.at(-1)?.whole.trackedOrigins.delete(typing);
     this.#writeAnew();
     return this.#doc;
   }
 
   /** Phases share a document, but each hands over only its own changes. */
   #isOfOtherPhase(origin: unknown): boolean {
-    if (origin === this.inputs || origin === this.#whole) return false;
+    if (origin === this.inputs || this.#phases.some(({ whole }) => whole === origin)) return false;
     return this.#isLeft || origin instanceof Y.UndoManager;
   }
 
@@ -164,11 +176,31 @@ export class WritingDocument {
     applyTextUpdate(this.#doc, Uint8Array.fromBase64(update), typing);
   }
 
-  /** Takes the whole phase back or repeats it. Text of others stays. */
-  revert(direction: 'undo' | 'redo'): Base64 | null {
+  /**
+   * Lets the field change the text as part of a step of the board, which then takes it back as well.
+   * `null` if nothing has changed, or if the board does not know yet what was written before.
+   */
+  changeAside(change: () => void): { readonly update: Base64; readonly before: RichText } | null {
+    const { content: before, hasUnsent } = this;
+    const written = this.inputs.undoStack.length;
+    if (hasUnsent) {
+      change();
+      return null;
+    }
+    this.beginPhase(crypto.randomUUID());
+    change();
+    this.beginPhase(crypto.randomUUID());
+    this.inputs.undoStack.length = written;
+    const update = this.takeUpdate();
+    return update === null ? null : { update, before };
+  }
+
+  /** Takes a whole phase back or repeats it. Text of others stays. */
+  revert(direction: 'undo' | 'redo', phase = this.phase): Base64 | null {
+    const whole = this.#phases.find(({ id }) => id === phase)?.whole;
     this.#writeAnew();
-    if (direction === 'undo') this.#whole.undo();
-    else this.#whole.redo();
+    if (direction === 'undo') whole?.undo();
+    else whole?.redo();
     this.#writeAnew();
     return this.takeUpdate();
   }

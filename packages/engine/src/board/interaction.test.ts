@@ -192,6 +192,64 @@ it.each([
   expect(intents.filter(({ type }) => type === 'commit')).toHaveLength(added);
 });
 
+it.each(['note', 'pad'] as const)(
+  'NOT-03 AK4, NOT-09 AK5: with the left side of a %s dragged should save the format in one change',
+  (kind) => {
+    const { selection, intents, send } = setUp(testObject('o', kind, { x: -300, y: 0 }));
+    selection.set(['o'], 'pointer');
+
+    send('pointerdown', 200, 400);
+    send('pointermove', 180, 400);
+    send('pointermove', 120, 400);
+    send('pointerup', 120, 400);
+
+    expect(intents.filter(({ type }) => type === 'commit')).toEqual([
+      expect.objectContaining({
+        operations: [{ op: 'set', object: 'o', props: { x: -440, format: 'wide' } }],
+      }),
+    ]);
+  },
+);
+
+it('NOT-03 AK4: with a finger on the right side of a note should pull it wide and connect nothing', () => {
+  const { selection, intents, send } = setUp();
+  selection.set(['a'], 'pointer');
+
+  send('pointerdown', 700, 400, finger(1));
+  send('pointermove', 730, 400, finger(1));
+  send('pointermove', 780, 400, finger(1));
+  send('pointerup', 780, 400, finger(1));
+
+  expect(intents.filter(({ type }) => type === 'commit')).toEqual([
+    expect.objectContaining({
+      operations: [{ op: 'set', object: 'a', props: { format: 'wide' } }],
+    }),
+  ]);
+});
+
+it.each(['mouse', 'pen', 'touch'])(
+  'OBJ-04 AK9, NOT-03 AK4: with a %s right on the connection point of a note should add one, not take the side beside it',
+  (pointerType) => {
+    const { selection, intents, send } = setUp();
+    selection.set(['a'], 'pointer');
+
+    send('pointerdown', 720, 400, { pointerType });
+    send('pointerup', 720, 400, { pointerType });
+
+    expect(intents.filter(({ type }) => type === 'commit')).toHaveLength(1);
+  },
+);
+
+it('OBJ-04 AK9: with a finger right on the connection point of a shape should add one as well', () => {
+  const { selection, intents, send } = setUp(testObject('s', 'shape', { x: -300, y: 0 }));
+  selection.set(['s'], 'pointer');
+
+  send('pointerdown', 460, 380, finger(1));
+  send('pointerup', 460, 380, finger(1));
+
+  expect(intents.filter(({ type }) => type === 'commit')).toHaveLength(1);
+});
+
 it('ZFL-09 AK2: with a protected object should neither move, resize nor delete it', () => {
   const { interaction, selection, intents } = setUp(
     testObject('p', 'note', { x: 400, protected: true }),

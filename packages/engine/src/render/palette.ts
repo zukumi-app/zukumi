@@ -1,4 +1,5 @@
 import { tokens } from '@zukumi/design';
+import { isFreeColor } from '@zukumi/model';
 import type { Theme } from '../contract.ts';
 import type { ColorName } from '../kinds/draw-item.ts';
 
@@ -21,19 +22,26 @@ export interface Palette {
 /** Each from 0 to 1. */
 export type Rgba = readonly [number, number, number, number];
 
+/** On dark paper every word has the brightest tone, because the paper can be of any shade. */
+const brightInks: Colors = {
+  ...tokens.colors.line.dark,
+  ink: tokens.colors.dark.ink,
+  meta: tokens.colors.dark.ink,
+};
+
 /** For what only one of the schemes shows. */
 const INVISIBLE = 'transparent';
 
 export function createPalette(theme: Theme): Palette {
   const { note, line, marker, markerPaper, person } = tokens.colors;
   const scheme = tokens.colors[theme];
-  const behind = Object.entries(note[theme]).map(
-    ([name, paper]) => [name, covered(paper, note[theme].backShade)] as const,
-  );
+  const shaded = (paper: string): string => covered(paper, note[theme].backShade);
+  const behind = Object.entries(note[theme]).map(([name, paper]) => [name, shaded(paper)] as const);
   const groups: Readonly<Record<string, Colors>> = {
     note: note[theme],
     'note-back': Object.fromEntries(behind),
     'note-text': note.text,
+    'note-bright': brightInks,
     line: line[theme],
     marker,
     'marker-paper': theme === 'dark' ? markerPaper : marker,
@@ -52,6 +60,7 @@ export function createPalette(theme: Theme): Palette {
     const parts = name.split('-');
     const color = parts.pop() ?? '';
     const group = parts.join('-');
+    if (isFreeColor(color)) return group === 'note-back' ? shaded(color) : color;
     const value = named[name] ?? groups[group]?.[color] ?? own[name];
     if (value === undefined) throw new Error(`There is no colour "${name}".`);
     return value;
@@ -73,6 +82,14 @@ export function createPalette(theme: Theme): Palette {
     shadowFar: parseColor(scheme.shadowFar),
     paperEdge: parseColor(note[theme].edgeShade),
   };
+}
+
+/** Value of a colour that looks the same in every scheme. `null` if the scheme decides. */
+export function lastingColor(name: string): string | null {
+  const start = name.lastIndexOf('-') + 1;
+  const [group, color] = [name.slice(0, start), name.slice(start)];
+  if (isFreeColor(color)) return color;
+  return group === 'note-bright-' ? (brightInks[color] ?? null) : null;
 }
 
 /** A colour with a translucent one over it. */

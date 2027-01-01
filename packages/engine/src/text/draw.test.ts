@@ -176,6 +176,18 @@ describe('drawing on a screen with more pixels', () => {
       ]);
     },
   );
+
+  it('OBJ-01 AK1: with Cyrillic and emoji in Arabic text should place each from the right', () => {
+    const textMeasure = { ...measure, fontScale: 2, letterScale: 1 };
+    const { runs } = record([plainParagraph('مرحبا Дом 🎉')], 200, { textMeasure });
+
+    expect(runs.map(({ text, font }) => [text, font.split(' ')[1]])).toEqual([
+      ['مرحبا ', '10px'],
+      ['Дом', '10px'],
+      [' ', '10px'],
+      ['🎉', '20px'],
+    ]);
+  });
 });
 
 function styled(

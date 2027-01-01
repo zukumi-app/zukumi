@@ -1,6 +1,8 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 const web = `${import.meta.dirname}/apps/web`;
+/** Set by a check that runs the tests of the server as well, which has these files too. */
+const isServerApart = process.env['ZUKUMI_SERVER_APART'] === '1';
 
 export default defineConfig({
   // The short paths Nuxt offers. What it imports by itself, tests of such a module have to supply.
@@ -11,7 +13,9 @@ export default defineConfig({
       'apps/*/{src,app,i18n,measure}/**/*.test.ts',
       'scripts/**/*.test.ts',
     ],
+    exclude: [...configDefaults.exclude, ...(isServerApart ? ['apps/server/src/**'] : [])],
     unstubEnvs: true,
+    setupFiles: `${import.meta.dirname}/vitest.quiet.ts`,
     // The server has limits of its own, components are tested in browsers.
     // The limits for everything together need what browsers have run, so a check of its own has them.
     coverage: {

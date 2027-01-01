@@ -241,6 +241,26 @@ it('WRK-04 AK8: with everything deleted during a round should save it only with 
   expect([meanwhile, savedText(note.id)]).toEqual(['Salad', 'Bread']);
 });
 
+it('WRK-04 AK8: with everything deleted and then another colour during a round should wait for the new text', async () => {
+  const note = createNote();
+  await pass();
+  open(note);
+  type('Salad');
+  await pass(400);
+  surroundings.isHidingNotes = true;
+
+  erase();
+  desk.beginStep();
+  session.perform({ operations: [{ op: 'set', object: note.id, props: { color: 'mint' } }] });
+  await pass(400);
+  const meanwhile = savedText(note.id);
+  type('Bread');
+  await pass(400);
+
+  expect([meanwhile, savedText(note.id)]).toEqual(['Salad', 'Bread']);
+  expect(onBoard(note.id).props).toMatchObject({ color: 'mint' });
+});
+
 it('WRK-04 AK8: with everything deleted and the field closed during a round should save the empty text', async () => {
   const note = createNote();
   await pass();

@@ -40,7 +40,8 @@ async function move(place: PlaceChange): Promise<void> {
   isMoving.value = true;
   try {
     const moving = text('overview.moving', { board: board.name });
-    emit('moved', await sayWhile(moving, () => moveBoard(board.id, place)));
+    const moved = await sayWhile(moving, () => moveBoard(board.id, place));
+    if (moved !== undefined) emit('moved', moved);
     showNotice({ text: text('overview.moved', { board: board.name }) });
     emit('close');
   } catch (error) {

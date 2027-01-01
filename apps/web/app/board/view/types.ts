@@ -63,8 +63,14 @@ export interface BoardProps {
   mayComment?: boolean;
   /** The frame to show as a slide. */
   slide?: Id | null;
+  /** Whether the person presents the board to others. */
+  isPresenting?: boolean;
+  /** Whether the page knows what goes on in the workshop. Until then somebody may be presenting. */
+  isWorkshopKnown?: boolean;
   /** Only the slide, and nothing on it can be changed. */
   isFull?: boolean;
+  /** Something of the page lies over all of it, so nothing here takes the focus. */
+  isCovered?: boolean;
 }
 
 /** The same with the values for what is left out. */
@@ -199,6 +205,7 @@ export type PersonEvents = Pick<
   DeskListener,
   | 'chooseAssignee'
   | 'takeAssignee'
+  | 'give'
   | 'pick'
   | 'linkBroken'
   | 'menu'
@@ -223,6 +230,7 @@ export interface BoardShown extends Pick<BoardHandle, 'show' | 'summon' | 'view'
   /** Every click on a note gives it to this person from now on. */
   hold: (person: Id) => void;
   assign: Figures['assign'];
+  release: Figures['release'];
   place: Figures['place'];
   loadPeople: () => Promise<PeopleOnBoard>;
   placeFor: (anchor: ThreadAnchor) => ThreadAnchor;
@@ -230,6 +238,7 @@ export interface BoardShown extends Pick<BoardHandle, 'show' | 'summon' | 'view'
   insertFromFile: (arranging: Promise<Arrange>) => Promise<void>;
   allObjects: () => BoardObject[];
   changeStart: (what: 'set' | 'remove') => void;
+  searchCommands: () => void;
 }
 
 /** What the page can look up on the board. */

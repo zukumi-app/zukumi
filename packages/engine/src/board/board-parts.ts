@@ -3,6 +3,7 @@ import type {
   DocumentView,
   Id,
   ObjectKind,
+  Operation,
   Point,
   PresentPerson,
   Rect,
@@ -118,6 +119,11 @@ export class BoardParts {
   load<Part>(load: () => Promise<Part>): Promise<Part> {
     return this.#options.load?.(load) ?? load();
   }
+
+  readonly tryOut = (operations: readonly Operation[]): void => {
+    this.previews.tryOut(operations, this.document);
+    this.request();
+  };
 
   /** What a new object of the kind may depend on. */
   sceneFor(kind: ObjectKind | undefined): SceneView {

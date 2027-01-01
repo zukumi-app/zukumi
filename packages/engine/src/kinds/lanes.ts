@@ -7,7 +7,7 @@ import {
   type Rect,
 } from '@zukumi/model';
 import { contains, grow } from '../geometry.ts';
-import { fixedSize } from '../text/index.ts';
+import { fixedSize, linesHeight, linesWithin } from '../text/index.ts';
 import type { ColorName, DrawItem, PathCommand } from './draw-item.ts';
 import type { DrawContext, KindView, TextPlace } from './kind-view.ts';
 import { firstLines } from './one-line.ts';
@@ -151,9 +151,9 @@ function laneTitleItems(lanes: Lanes, field: string, context: DrawContext): Draw
   if (text === null || text.layout.width === 0) return [];
   const { x, y, width, height, color } = placeOfLaneTitle(lanes, field);
   const { padding, fontSize } = MEASURES[lanes.props.density];
-  const { lines, lineHeight, overflows } = text.layout;
+  const { lines, overflows } = text.layout;
   const isWhole = context.expanded && overflows;
-  const fitting = Math.max(1, Math.floor((height ?? 0) / lineHeight));
+  const fitting = Math.max(1, linesWithin(text.layout, height ?? 0).length);
   const items = firstLines(text, isWhole ? lines.length : fitting, fontSize).map(
     ({ text: part, start, down }): DrawItem => ({
       type: 'text',
@@ -165,7 +165,7 @@ function laneTitleItems(lanes: Lanes, field: string, context: DrawContext): Draw
     }),
   );
   if (!isWhole) return items;
-  const sheet = grow({ x, y, width, height: lines.length * lineHeight }, padding / 2);
+  const sheet = grow({ x, y, width, height: linesHeight(text.layout) }, padding / 2);
   return [filled(rectanglePath(sheet), 'sunken'), ...items];
 }
 

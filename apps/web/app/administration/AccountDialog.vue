@@ -142,6 +142,7 @@ void loadBoards();
       <div class="flex items-center gap-3">
         <PersonFigure
           :id="account.person.id"
+          :name="account.person.name"
           :color="account.person.color"
           :picture="account.person.picture"
           class="h-12"

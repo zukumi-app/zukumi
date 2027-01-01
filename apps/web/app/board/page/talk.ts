@@ -1,4 +1,4 @@
-import type { Report } from '@zukumi/model/service';
+import type { Report, ThreadAnchor } from '@zukumi/model/service';
 import { announce } from '~/announce/announcer';
 import type { BoardComments } from '~/comments/board-comments';
 import { useLaterComments } from '~/comments/later-comments';
@@ -7,6 +7,7 @@ import type { PageCore } from './core';
 
 export interface PageTalkPart {
   readonly whenThere: (act: (code: BoardComments) => void) => void;
+  readonly beginComment: (place: ThreadAnchor) => void;
   readonly comments: Readonly<ShallowRef<BoardComments | null>>;
   readonly reportedComment: ShallowRef<Report | null>;
   readonly reports: ReturnType<typeof useReports>;
@@ -16,7 +17,7 @@ export interface PageTalkPart {
 
 /** Comments and reports. */
 export function usePageTalk(core: PageCore): PageTalkPart {
-  const { comments, whenThere } = useLaterComments(core.base.id, {
+  const { comments, whenThere, begin } = useLaterComments(core.base.id, {
     session: core.opened.session,
     right: core.access.right,
     handle: core.view.boardView,
@@ -43,5 +44,13 @@ export function usePageTalk(core: PageCore): PageTalkPart {
   /** The comment the person is about to report. */
   const reportedComment = shallowRef<Report | null>(null);
 
-  return { whenThere, comments, reportedComment, reports, unread, openReports };
+  return {
+    whenThere,
+    beginComment: begin,
+    comments,
+    reportedComment,
+    reports,
+    unread,
+    openReports,
+  };
 }

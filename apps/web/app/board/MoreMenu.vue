@@ -53,15 +53,17 @@ const opener = useTemplateRef<HTMLElement>('opener');
     />
     <span
       v-if="unread"
-      class="pointer-events-none absolute -start-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-signal px-1 text-tiny text-on-signal tabular-nums sm:hidden"
+      class="pointer-events-none absolute -start-0.5 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-signal px-1 text-tiny text-on-signal tabular-nums sm:hidden"
     >
       <span aria-hidden="true">{{ unread }}</span>
       <span class="sr-only">{{ text('comments.unread', { count: unread }) }}</span>
     </span>
+    <!-- Below the other one, because two long numbers have no room side by side. -->
     <span
       v-if="people.length > 0"
-      class="pointer-events-none absolute -end-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-active px-1 text-tiny text-on-active tabular-nums sm:hidden"
+      class="pointer-events-none absolute end-0 -bottom-1 flex h-5 items-center gap-0.5 rounded-full bg-active px-1 text-tiny text-on-active tabular-nums sm:hidden"
     >
+      <AppIcon name="people" class="size-3.5!" />
       <span aria-hidden="true">{{ people.length }}</span>
       <span class="sr-only">{{ text('people.more', { count: people.length }) }}</span>
     </span>

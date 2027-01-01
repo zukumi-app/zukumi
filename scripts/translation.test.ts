@@ -151,6 +151,18 @@ it('SPR-01 AK2: with a changed English text should ask for it again', () => {
   expect(isCurrent({ ...unit, code: 1 }, known)).toBe(false);
 });
 
+it('SPR-01 AK2: with a place that takes the words of another should ask for both again', () => {
+  const known = { texts, codes: new Set(units.map(({ code }) => code)) };
+  const moved = unitsOf(
+    new Map([...texts, ['common.light', 'Close']]),
+    new Map([...second, ['common.light', 'Schließen']]),
+  );
+
+  expect(moved.filter((unit) => !isCurrent(unit, known)).map(({ keys }) => keys)).toEqual([
+    ['common.close', 'common.light', 'settings.close'],
+  ]);
+});
+
 it('SPR-01 AK2: with some texts should keep the shape and order of the source', () => {
   const some = new Map([
     ['help.steps.1', 'Escribe una nota.'],
@@ -180,6 +192,23 @@ it('SPR-01 AK2: with a check should name what is missing, surplus, outdated or t
     'common.close: the English text has changed',
     'common.close: 17 letters, but there is room for 14 – Cerrar la ventana',
     'help.steps.1: "note" is called "nota" – Escribe un texto.',
+  ]);
+});
+
+it('SPR-01 AK2: with a form for nothing at all should not ask for the mark of the source', () => {
+  const key = 'board.waiting';
+  const question = new Map([[key, 'One waits. Open it? | {count} wait. Open them?']]);
+  const check = (rest: string): readonly string[] =>
+    findTranslationFindings(
+      question,
+      unitsOf(question, question),
+      { texts: new Map([[key, `لا شيء. | ${rest}`]]), codes: null },
+      { ...context, language: 'ar', terms: [] },
+    ).findings;
+
+  expect(check(Array.from({ length: 5 }, () => '{count}؟').join(' | '))).toEqual([]);
+  expect(check(Array.from({ length: 5 }, () => '{count}.').join(' | '))).toEqual([
+    expect.stringContaining('ends with another mark'),
   ]);
 });
 
@@ -215,6 +244,8 @@ it.each([
   ["<h2>{{ text('a.b') }}</h2>", ['title']],
   ['<UButton :aria-label="text(\'a.b\')" />', ['read aloud']],
   [`<ToolButton>{{ text(\`a.\${name}\`) }}</ToolButton>`, ['button']],
+  ['<BarButton :label="text(\'a.b\')" />', ['tooltip']],
+  ['<button v-tip="{ text: text(\'a.b\') }" />', ['tooltip']],
   ["<p>{{ text('a.b') }}</p>", []],
 ])('SPR-01 AK2: with %s should know the place', (tag, kinds) => {
   expect(kindsOf(['area.a.b'], placesOf([`\n<template>${tag}</template>`]))).toEqual(kinds);

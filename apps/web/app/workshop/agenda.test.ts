@@ -1,6 +1,10 @@
 import { agendaSchema } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import {
+  concernsOfEnding,
+  endingOf,
+  endsForeignSlides,
+  placeOf,
   isComplete,
   moved,
   newStep,
@@ -10,6 +14,15 @@ import {
   withPlace,
   withStep,
 } from './agenda';
+import {
+  minute,
+  noon,
+  openVote,
+  pausedTimer,
+  runningRound,
+  runningTimer,
+  workshopState,
+} from './test-support';
 
 const [first, second, third] = [newStep('1'), newStep('2'), newStep('3')];
 const steps = [first, second, third];
@@ -37,6 +50,35 @@ it.each([
 it('with no agenda should have nothing next', () => {
   expect(nextStepOf({ current: null, steps: [] })).toBeNull();
 });
+
+it.each([
+  ['nothing else running', {}, []],
+  ['a timer', { timer: runningTimer(minute) }, ['timer']],
+  ['a paused timer', { timer: pausedTimer(minute) }, ['timer']],
+  ['the time of the timer over', { timer: runningTimer(0, minute) }, []],
+  ['an open vote', { vote: openVote(minute) }, ['vote']],
+  [
+    'a vote that has ended',
+    { vote: { ...openVote(minute), result: { ranking: [], voters: 0 } } },
+    [],
+  ],
+  ['Incognito', { round: runningRound(minute) }, ['hidden']],
+  [
+    'Incognito over',
+    { round: { ...runningRound(0), shownAt: new Date(noon - minute).toISOString() } },
+    [],
+  ],
+  [
+    'everything at once',
+    { timer: runningTimer(minute), vote: openVote(minute), round: runningRound(minute) },
+    ['timer', 'vote', 'hidden'],
+  ],
+])(
+  'WRK-02: with %s should name what the end of the agenda concerns',
+  (_case, changes, expected) => {
+    expect(concernsOfEnding(workshopState(changes), noon)).toEqual(expected);
+  },
+);
 
 it('WRK-07 AK1: with a step turned into a vote should ask what the brief says', () => {
   const step = withActivity({ ...first, brief: 'What comes first?' }, 'vote');
@@ -116,4 +158,40 @@ it('WRK-02 AK3: with one step changed should keep the others and the order', () 
   const changed = { ...second, brief: 'Sort' };
 
   expect(withStep(steps, changed)).toEqual([first, changed, third]);
+});
+
+it.each(['1', '3'])('WRK-02: with step %s running should name the end', (from) => {
+  expect(endingOf(from)).toEqual({ from, to: null });
+});
+
+const presentation = {
+  id: 'talk',
+  presenter: { id: 'mira', name: 'Mira', color: 'berry', label: null },
+  frame: 'frame',
+} as const;
+
+it.each([
+  ['somebody else presenting', 'aylin', first, presentation, true],
+  ['the own slides', 'mira', first, presentation, false],
+  ['the slides of the step', 'aylin', withActivity(first, 'show'), presentation, false],
+  ['nobody presenting', 'aylin', first, null, false],
+])('WRK-02: with %s should know whether the end concerns them', (...row) => {
+  const [, own, step, shown, expected] = row;
+  const state = workshopState({
+    agenda: { current: step.id, steps: [step] },
+    presentation: shown,
+  });
+
+  expect(endsForeignSlides(state, own)).toBe(expected);
+});
+
+it.each([
+  ['its own frame', 'show', 'b', 'b'],
+  ['the first frame in place of one that is gone', 'show', 'gone', 'a'],
+  ['the first frame without any chosen', 'show', null, 'a'],
+  ['the whole board', 'open', null, null],
+] as const)('WRK-02: with a step should offer %s', (_case, activity, frame, expected) => {
+  const step = { ...withActivity(first, activity), frame };
+
+  expect(placeOf(step, [{ id: 'a' }, { id: 'b' }])).toBe(expected);
 });

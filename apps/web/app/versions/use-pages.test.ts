@@ -31,6 +31,22 @@ it('with something new should begin again at the top', async () => {
   expect(list.items.value).toEqual(['c', 'b']);
 });
 
+it('with more wanted while it begins again should not lose what is new', async () => {
+  const list = listOf({ items: ['b'], next: 'cursor' });
+  await list.reload();
+  const fresh = Promise.withResolvers<Page<string>>();
+  load.mockReturnValueOnce(fresh.promise).mockResolvedValueOnce({ items: ['a'], next: null });
+
+  const reloading = list.reload();
+  await list.loadMore();
+  fresh.resolve({ items: ['c', 'b'], next: 'cursor' });
+  await reloading;
+
+  expect(list.items.value).toEqual(['c', 'b']);
+  await list.loadMore();
+  expect(list.items.value).toEqual(['c', 'b', 'a']);
+});
+
 it('with a page that does not arrive should keep the list and tell why', async () => {
   const list = listOf({ items: ['b'], next: 'cursor' });
   await list.reload();

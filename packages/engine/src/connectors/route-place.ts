@@ -10,7 +10,7 @@ const STEPS_PER_UNIT = 8192;
  * the connector lies, and rounding errors of its place do not decide between them.
  */
 export function seenFromStart(input: RouteInput): RouteInput {
-  const { start, end, startRect = null, endRect = null, obstacles } = input;
+  const { start, end, startRect = null, endRect = null, obstacles, points = [] } = input;
   const across = (x: number): number => stepped(x - start.x);
   const down = (y: number): number => stepped(y - start.y);
   const seen = ({ x, y, width, height }: Rect): Rect => {
@@ -25,6 +25,7 @@ export function seenFromStart(input: RouteInput): RouteInput {
     startRect: startRect === null ? null : seen(startRect),
     endRect: endRect === null ? null : seen(endRect),
     obstacles: obstacles.map(seen),
+    points: points.map(({ x, y }) => ({ x: across(x), y: down(y) })),
   };
 }
 

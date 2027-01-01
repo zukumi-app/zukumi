@@ -1,8 +1,7 @@
 import type { Id } from '@zukumi/model';
 import type { LinkRight, Notification } from '@zukumi/model/service';
 import { computed, shallowRef, type ComputedRef, type Ref } from 'vue';
-import { failureCode } from '../api/request';
-import { answerRequest } from '../access/routes';
+import { answerIfOpen } from '../access/answer-request';
 import { rememberPerson } from '../session/same-person';
 import * as routes from './routes';
 import { setUnread } from './unread';
@@ -18,17 +17,6 @@ export interface Notifications {
   readonly answer: (notification: Notification, right: LinkRight | null) => Promise<boolean>;
   /** Everything up to the newest one that is shown. */
   readonly markAllAsRead: () => Promise<void>;
-}
-
-/** Everybody who decides has a notification, so another one may have been faster. */
-async function wasOpen(request: Id, right: LinkRight | null): Promise<boolean> {
-  try {
-    await answerRequest(request, right);
-    return true;
-  } catch (error) {
-    if (failureCode(error) !== 'not_found') throw error;
-    return false;
-  }
 }
 
 function withoutRequest(items: readonly Notification[], answered: Id): readonly Notification[] {
@@ -86,7 +74,7 @@ export function useNotifications(): Notifications {
     markAsRead,
     answer: async ({ id, request }, right) => {
       if (request === undefined) return false;
-      const isOpen = await wasOpen(request, right);
+      const isOpen = await answerIfOpen(request, right);
       items.value = withoutRequest(items.value ?? [], request);
       // It would only stay marked as new, while the answer has arrived.
       markAsRead(id).catch(() => undefined);

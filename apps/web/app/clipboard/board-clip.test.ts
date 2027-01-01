@@ -1,6 +1,15 @@
-import { cellField, columnsOf, rowsOf, tableOf, type BoardObject } from '@zukumi/model';
+import {
+  cellField,
+  columnsOf,
+  rowsOf,
+  standaloneCopies,
+  tableOf,
+  type BoardObject,
+  type ObjectOf,
+} from '@zukumi/model';
+import { assigneeProperty } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
-import { boardObject, withTexts, savedWith } from '../board/test-support';
+import { boardObject, inCharge, withTexts, savedWith } from '../board/test-support';
 import { clipHtml, clipText, readClip } from './board-clip';
 
 const id = '00000000-0000-4000-8000-000000000001';
@@ -11,11 +20,59 @@ it('ZFL-16 AK2: with objects copied should read the same objects again', () => {
   expect(readClip(clipHtml({ board, objects: [shape] }))).toEqual({ board, objects: [shape] });
 });
 
+it('OBJ-04 AK21, ZFL-16 AK2: with texts of their own look on a connector should read them again', () => {
+  const connector = boardObject(
+    'connector',
+    {
+      textPlace: { at: 0.6, offset: 0, textDirection: 'across', fontSize: 40 },
+      [`captions/${board}`]: {
+        at: 0.2,
+        offset: 12,
+        textDirection: 'along',
+        fontSize: 14,
+        ownLook: true,
+      },
+    },
+    { id, text: 'Yes' },
+  );
+
+  expect(readClip(clipHtml({ board, objects: [connector] }))).toEqual({
+    board,
+    objects: [connector],
+  });
+});
+
+it('OBJ-09 AK2: with people in charge left in by another tab should put nobody in charge of the copy', () => {
+  const person = crypto.randomUUID();
+  const entry = assigneeProperty(person);
+  const note = boardObject('note', inCharge(person));
+
+  const clip = readClip(clipHtml({ board, objects: [note] }));
+
+  expect(clip?.objects.map(({ props }) => entry in props)).toEqual([false]);
+});
+
 it('ZFL-16 AK4: with objects copied should give other programs their text in order', () => {
   const objects = [boardObject('note', {}, { text: 'One' }), boardObject('note'), shape];
 
   expect(clipText(objects)).toBe('One\na < b & "c"');
   expect(clipHtml({ board, objects })).toContain('<p>One</p><p>a &lt; b &amp; "c"</p>');
+});
+
+it('ZFL-16 AK4: with a text that the object no longer shows should copy only what is to be seen', () => {
+  const note = withTexts(boardObject('note', {}, { id, text: 'Title' }), {
+    description: 'Details',
+  });
+  const card = withTexts(boardObject('card', {}, { id, text: 'Title' }), {
+    description: 'Details',
+  });
+
+  const [copy, kept] = [note, card].map((object) => standaloneCopies([object], () => undefined));
+
+  expect(clipText(copy ?? [])).toBe('Title');
+  expect(clipHtml({ board, objects: copy ?? [] })).not.toContain('Details');
+  expect(clipText(kept ?? [])).toBe('Title\nDetails');
+  expect(note.texts).toHaveProperty('description');
 });
 
 // Wrong on purpose, as somebody else may have written it.
@@ -24,7 +81,7 @@ function withUnknownFill(object: BoardObject): BoardObject {
 }
 
 /** Two rows of two cells, written from the last to the first, with one cell left empty. */
-function writtenTable(header: boolean, name = 'Name', cost = 'Cost'): BoardObject {
+function writtenTable(header: boolean, name = 'Name', cost = 'Cost'): ObjectOf<'table'> {
   const props = { ...tableOf(2, 2, () => crypto.randomUUID()), header };
   const table = boardObject('table', props);
   const [first, second] = rowsOf(table.props);
@@ -95,4 +152,17 @@ it.each([
   ],
 ])('ZFL-16 AK3: with %s should read nothing', (_case, html) => {
   expect(readClip(html)).toBeNull();
+});
+
+it('OBJ-08 AK6: with a table copied should keep the size and look of its cells', () => {
+  const written = writtenTable(true);
+  const [row] = rowsOf(written.props);
+  const [column] = columnsOf(written.props);
+  const looks = {
+    [`looks/${row?.id ?? ''}`]: { [column?.id ?? '']: { fontSize: 40, marks: [{ type: 'bold' }] } },
+  };
+  const table = savedWith(written, looks);
+
+  expect(readClip(clipHtml({ board, objects: [table] }))?.objects).toEqual([table]);
+  expect(standaloneCopies([table], () => undefined)[0]?.props).toMatchObject(looks);
 });

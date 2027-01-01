@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 160">
+  <!-- The switch for text and Markdown, and what Markdown makes of a text. -->
+  <g id="picture">
+    <rect x="119" y="12" width="82" height="28" rx="8" fill="var(--zk-color-raised, #fff)" stroke="var(--zk-color-line, #dcd7ca)" />
+    <rect x="160" y="15" width="38" height="22" rx="6" fill="var(--zk-color-active, #cfe9dc)" />
+    <g fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path transform="translate(130 15) scale(1.1)" d="M4.5 6.3V4.5h11v1.8M10 4.5v11M8 15.5h4" stroke="var(--zk-color-ink-soft, #4d6667)" />
+      <path transform="translate(168 15) scale(1.1)" d="M2.8 14V6l3.3 4 3.3-4v8M14 6v7.6M11.4 11.2l2.6 2.6 2.6-2.6" stroke="var(--zk-color-on-active, #124a3c)" />
+    </g>
+    <rect x="20" y="52" width="124" height="94" rx="8" fill="var(--zk-color-raised, #fff)" stroke="var(--zk-color-line, #dcd7ca)" />
+    <rect x="176" y="52" width="124" height="94" rx="8" fill="var(--zk-color-raised, #fff)" stroke="var(--zk-color-line, #dcd7ca)" />
+    <g fill="none" stroke="var(--zk-color-signal, #b5412b)" stroke-width="2" stroke-linecap="round">
+      <path d="M38 64L36 76M44 64L42 76M34.5 68H46M33.5 72H45" />
+      <path d="M39 84V94M34.65 86.5L43.35 91.5M34.65 91.5L43.35 86.5M107 84V94M102.65 86.5L111.35 91.5M102.65 91.5L111.35 86.5" />
+      <path d="M39 104V114M34.65 106.5L43.35 111.5M34.65 111.5L43.35 106.5M39 124V134M34.65 126.5L43.35 131.5M34.65 131.5L43.35 126.5" />
+    </g>
+    <rect x="54" y="67" width="58" height="6" rx="3" fill="var(--zk-color-ink-soft, #4d6667)" />
+    <rect x="50" y="86" width="50" height="6" rx="3" fill="var(--zk-color-ink-soft, #4d6667)" />
+    <rect x="50" y="106" width="66" height="6" rx="3" fill="var(--zk-color-ink-soft, #4d6667)" />
+    <rect x="50" y="126" width="44" height="6" rx="3" fill="var(--zk-color-ink-soft, #4d6667)" />
+    <path d="M153 99H167M162 94L167 99L162 104" fill="none" stroke="var(--zk-color-ink, #17383c)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="192" y="63" width="84" height="14" rx="7" fill="var(--zk-color-ink, #17383c)" />
+    <rect x="192" y="85" width="56" height="8" rx="4" fill="var(--zk-color-ink, #17383c)" />
+    <rect x="206" y="106" width="66" height="6" rx="3" fill="var(--zk-color-ink-soft, #4d6667)" />
+    <rect x="206" y="126" width="44" height="6" rx="3" fill="var(--zk-color-ink-soft, #4d6667)" />
+    <circle cx="196" cy="109" r="3.5" fill="var(--zk-color-ink, #17383c)" />
+    <circle cx="196" cy="129" r="3.5" fill="var(--zk-color-ink, #17383c)" />
+  </g>
+</svg>

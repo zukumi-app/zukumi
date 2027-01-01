@@ -1,6 +1,7 @@
 import { limits } from '@zukumi/model';
 import { sql } from 'kysely';
 import type { Database } from '../database/database.ts';
+import { endOf } from '../sharing/link-state.ts';
 import { eraseLeftTraces } from './left-traces.ts';
 import { eraseOldObjects } from './old-objects.ts';
 import { discardUnusedBoards } from './unused-boards.ts';
@@ -9,7 +10,10 @@ import { noteUnusedPictures } from './unused-pictures.ts';
 export interface RetentionRule {
   /** Appears in the record of the run. */
   readonly name: string;
-  /** Deletes at most the given number of rows and returns how many it were. */
+  /**
+   * Deletes at most the given number of rows at once and returns how many it were in the end. Fewer than
+   * that number mean that nothing is left.
+   */
   deleteSome: (database: Database, now: Date, atMost: number) => Promise<number>;
 }
 
@@ -80,7 +84,7 @@ export const retentionRules: readonly RetentionRule[] = [
       const { numAffectedRows } = await sql`
         with old as (
           select id from share_link
-          where expires_at <= ${now}::timestamptz - interval '30 days'
+          where ${endOf('share_link')} <= ${now}::timestamptz - interval '30 days'
           limit ${atMost}
         ), left_behind as (
           insert into former_person (id, kind)
@@ -94,12 +98,13 @@ export const retentionRules: readonly RetentionRule[] = [
   },
   {
     name: 'guest_sessions',
-    // The link may still be valid, but nobody has used the session for too long.
+    // The link may still be valid, but nobody has used the session for too long. Counted in hours like the
+    // server does, because days are longer or shorter when the clocks change.
     deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
       const { numAffectedRows } = await sql`
         delete from session where guest_id in (
           select session.guest_id from session join guest on guest.id = session.guest_id
-          where guest.seen_at <= ${now}::timestamptz - interval '30 days'
+          where guest.seen_at <= ${now}::timestamptz - interval '720 hours'
           limit ${atMost}
         )
       `.execute(database);
@@ -114,7 +119,7 @@ export const retentionRules: readonly RetentionRule[] = [
         delete from board_entry using (
           select board_id, entry.seq
           from board_entry as entry join board_snapshot as snapshot using (board_id)
-          where entry.created_at < ${now}::timestamptz - interval '7 days'
+          where entry.created_at < ${now}::timestamptz - interval '168 hours'
             and entry.seq <= snapshot.seq
           limit ${atMost}
         ) as old
@@ -211,6 +216,25 @@ export const retentionRules: readonly RetentionRule[] = [
           where created_at < ${now}::timestamptz - interval '90 days'
           limit ${atMost}
         )
+      `.execute(database);
+      return Number(numAffectedRows);
+    },
+  },
+  {
+    name: 'sent_mails',
+    // The limits look back 24 hours. A place without a mail that waits is left over.
+    deleteSome: async (database: Database, now: Date, atMost: number): Promise<number> => {
+      const { numAffectedRows } = await sql`
+        delete from sent_mail where mail_id in (
+          select mail_id from sent_mail
+          where sent_at <= ${now}::timestamptz - interval '24 hours'
+            or (sent_at is null and not exists (
+              select from outgoing_mail where outgoing_mail.id = sent_mail.mail_id
+            ))
+          limit ${atMost}
+        )
+        -- Checked again, because a mail may have arrived at this moment.
+        and (sent_at is null or sent_at <= ${now}::timestamptz - interval '24 hours')
       `.execute(database);
       return Number(numAffectedRows);
     },

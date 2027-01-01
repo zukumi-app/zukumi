@@ -1,29 +1,69 @@
-import type { Assignable, Id, Operation } from '@zukumi/model';
-import type { PeopleOnBoard, PersonRef } from '@zukumi/model/service';
+import { assigneesOf, type Assignable, type Id, type Operation } from '@zukumi/model';
+import {
+  addedAssignee,
+  removedAssignees,
+  type PeopleOnBoard,
+  type PersonRef,
+} from '@zukumi/model/service';
 import type { PeopleToChoose } from './assigning';
 
-/** Puts a person in charge of the objects, or nobody. Leaves out what is like that already. */
-export function assignTo(person: Id | null, objects: readonly Assignable[]): Operation[] {
-  return objects
-    .filter(({ props }) => props.assignee !== person)
-    .map(({ id }) => ({ op: 'set', object: id, props: { assignee: person } }));
+/** Puts a person in charge of the objects as well. Leaves out where they are, or where nobody more fits. */
+export function assignTo(person: Id, objects: readonly Assignable[]): Operation[] {
+  return changing(objects, (object) => addedAssignee(object, person));
+}
+
+/** Takes one person off the objects, or everybody. */
+export function release(person: Id | null, objects: readonly Assignable[]): Operation[] {
+  return changing(objects, (object) =>
+    removedAssignees(object, person === null ? undefined : [person]),
+  );
+}
+
+function changing(
+  objects: readonly Assignable[],
+  propsFor: (object: Assignable) => Record<string, unknown>,
+): Operation[] {
+  return objects.flatMap((object): Operation[] => {
+    const props = propsFor(object);
+    return Object.keys(props).length === 0 ? [] : [{ op: 'set', object: object.id, props }];
+  });
 }
 
 /** Takes the person off an object, and puts them in charge of the one they are dropped on. */
-export function moveAssignee(from: Assignable, onto: Assignable | null): Operation[] {
+export function moveAssignee(person: Id, from: Assignable, onto: Assignable | null): Operation[] {
   if (onto?.id === from.id) return [];
-  const taken = onto === null ? [] : assignTo(from.props.assignee, [onto]);
-  return [...assignTo(null, [from]), ...taken];
+  const taken = onto === null ? [] : assignTo(person, [onto]);
+  const isFull = onto !== null && taken.length === 0 && !isInCharge(person, [onto]);
+  // Otherwise nobody would take care of either of them.
+  return isFull ? [] : [...release(person, [from]), ...taken];
 }
 
 /** Whether the person takes care of every single one of the objects. */
-export function isInCharge(person: Id | null, objects: readonly Assignable[]): boolean {
-  return objects.length > 0 && objects.every(({ props }) => props.assignee === person);
+export function isInCharge(person: Id, objects: readonly Assignable[]): boolean {
+  return objects.length > 0 && objects.every((object) => assigneesOf(object).includes(person));
+}
+
+/** Whether the person could not be added to any of the objects, because there are too many already. */
+export function isRefused(person: Id, objects: readonly Assignable[]): boolean {
+  return !isInCharge(person, objects) && assignTo(person, objects).length === 0;
+}
+
+export type Share = 'all' | 'some' | 'none';
+
+/** Of how many of the objects the person takes care. */
+export function shareOf(person: Id, objects: readonly Assignable[]): Share {
+  if (isInCharge(person, objects)) return 'all';
+  return objects.some((object) => assigneesOf(object).includes(person)) ? 'some' : 'none';
+}
+
+/** Whether nobody takes care of any of the objects. */
+export function areFree(objects: readonly Assignable[]): boolean {
+  return objects.every((object) => assigneesOf(object).length === 0);
 }
 
 /** Whether the objects have different people in charge, or only some have one. */
 export function isMixed(objects: readonly Assignable[]): boolean {
-  return new Set(objects.map(({ props }) => props.assignee)).size > 1;
+  return new Set(objects.map((object) => assigneesOf(object).toSorted().join(' '))).size > 1;
 }
 
 export function peopleToChoose(
@@ -32,11 +72,13 @@ export function peopleToChoose(
   { people, assignable }: PeopleOnBoard,
 ): PeopleToChoose {
   const here = new Set(present.map(({ id }) => id));
-  const offered = new Set<Id | null>([
-    ...assignable,
-    ...objects.map(({ props }) => props.assignee),
-  ]);
+  const offered = new Set([...assignable, ...objects.flatMap(assigneesOf)]);
   return { here: present, away: people.filter(({ id }) => !here.has(id) && offered.has(id)) };
+}
+
+/** Each person once, in the place where they come first. Lists loaded at different times do not share their entries. */
+export function eachOnce(people: readonly PersonRef[]): PersonRef[] {
+  return [...new Map(people.map((person) => [person.id, person])).values()];
 }
 
 /**

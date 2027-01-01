@@ -53,7 +53,10 @@ interface Shade {
 }
 
 /** What the graphics card does with a piece at one place, at one device pixel per unit. */
-function shade({ form, numbers, width, period, phase }: MeshPiece, place: Point): Shade | null {
+function shade(
+  { form, numbers, width, pattern, period, phase }: MeshPiece,
+  place: Point,
+): Shade | null {
   const [ax, ay, bx, by, cx, cy, dx, dy] = numbers;
   const [a, b, c, d] = [
     { x: ax, y: ay },
@@ -89,24 +92,25 @@ function shade({ form, numbers, width, period, phase }: MeshPiece, place: Point)
   const across = (place.x - ax) * left.x + (place.y - ay) * left.y;
   const onEdge = Math.min(length, Math.max(0, way));
   const distance = Math.hypot(way - onEdge, across);
-  const dash = Math.abs(((phase + onEdge / patternOf(period)) % 1) - 0.5) * Math.abs(period);
+  const dash = Math.abs(((phase + (period === 0 ? 0 : onEdge / period)) % 1) - 0.5) * period;
   const solid = coverage(distance - Math.max(width, 1) / 2) * Math.min(width, 1);
-  const line = period > 0 ? Math.min(solid, coverage(dash - 0.3 * period)) : solid;
   const dotted = coverage(Math.hypot(dash, distance) - Math.max(width, 1) / 2);
   return {
-    line: period < 0 ? dotted : line,
+    line: pattern === 2 ? dotted : Math.min(solid, coverage(outsideDash(pattern, dash, period))),
     fill: form === 'rim' ? coverage(Math.sign(across) * distance) : 0,
   };
+}
+
+/** How far a place lies outside of the dashes, given the distance to the middle of the next one. */
+function outsideDash(pattern: number, dash: number, period: number): number {
+  if (pattern === 0) return -1;
+  if (pattern === 1) return dash - 0.3 * period;
+  return Math.min(dash - 0.28 * period, 0.445 * period - dash);
 }
 
 /** Up to where a line of this width can leave a trace. */
 function reachOf(width: number): number {
   return Math.max(width, width === 0 ? 0 : 1) / 2 + 1;
-}
-
-/** Length of a dash together with its gap, any for a line without them. */
-function patternOf(period: number): number {
-  return period === 0 ? 1 : Math.abs(period);
 }
 
 function coverage(distance: number): number {
@@ -247,13 +251,13 @@ it('OBJ-03: without fill and line should need no pieces', () => {
 });
 
 describe('dashes', () => {
-  it.each(['dashed', 'dotted'] as const)(
+  it.each(['dashed', 'dash_dotted', 'dotted'] as const)(
     'OBJ-03 AK1: with a %s line should fit whole periods around an area',
     (style) => {
       const pieces = pathMesh(square, options({ stroke: { width: 3, style } }));
       const rim = pieces.filter(({ form }) => form === 'rim');
 
-      const periods = 400 / Math.abs(rim[0]?.period ?? 0);
+      const periods = 400 / (rim[0]?.period ?? 0);
 
       expect(periods).toBeCloseTo(Math.round(periods));
       expect(new Set(rim.map(({ period }) => period)).size).toBe(1);
@@ -281,6 +285,18 @@ describe('dashes', () => {
 
     const shown = [0.1, 50.1, 99.9].map((x) => shadesAt(pieces, { x, y: 0.1 })[0]?.line);
     expect([shown[0], shown[2]]).toEqual([1, 1]);
+  });
+
+  it('OBJ-04 AK5: with dashes and dots should draw them in turn', () => {
+    const line: PathCommand[] = [
+      ['M', 0, 0],
+      ['L', 72, 0],
+    ];
+
+    const pieces = pathMesh(line, options({ stroke: { width: 4, style: 'dash_dotted' } }));
+
+    const shown = [0, 14, 18, 22, 36].map((x) => shadesAt(pieces, { x: x + 0.01, y: 0.01 })[0]);
+    expect(shown.map((place) => place?.line)).toEqual([1, 0, 1, 0, 1]);
   });
 
   it('OBJ-04 AK5: with a dotted line should leave room between the dots', () => {
@@ -382,4 +398,15 @@ it('with a path that is only a point should need no pieces', () => {
 
 it('with a path without a beginning should throw', () => {
   expect(() => pathMesh([['L', 5, 5]], options())).toThrow('begins');
+});
+
+it('with an outline of very many corners should still cut it into pieces', () => {
+  const corners = range(1_000);
+  const comb = polygon(
+    ...corners.map((index) => [index, index % 2 === 0 ? 0 : 1] as const),
+    [999, 9],
+    [0, 9],
+  );
+
+  expect(pathMesh(comb, options({ isFilled: true, stroke: null })).length).toBeGreaterThan(1_000);
 });

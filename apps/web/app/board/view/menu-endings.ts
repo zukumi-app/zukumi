@@ -1,9 +1,7 @@
-import type { Id } from '@zukumi/model';
 import { isAssignable, type Assignable } from '@zukumi/model';
 import type { BoardCore } from './core';
 
 export interface BoardMenuEndingsPart {
-  readonly heightOf: (id: Id) => number | undefined;
   readonly assigned: ComputedRef<readonly Assignable[]>;
   readonly endAssigning: () => void;
   readonly endDeleting: (isConfirmed: boolean) => void;
@@ -13,12 +11,6 @@ export interface BoardMenuEndingsPart {
 /** What the menus and dialogs for objects are about, and how they end. */
 export function useBoardMenuEndings(core: BoardCore): BoardMenuEndingsPart {
   const { assigningState } = core.naming;
-
-  /** Before the object is turned. */
-  function heightOf(id: Id): number | undefined {
-    const object = core.desk?.session?.view.get(id);
-    return object === undefined ? undefined : core.desk?.engine.sizeOf(object).height;
-  }
 
   /** What the open menu is about. Others may delete it meanwhile. */
   const assigned = computed<readonly Assignable[]>(() => {
@@ -55,5 +47,5 @@ export function useBoardMenuEndings(core: BoardCore): BoardMenuEndingsPart {
     if (core.writing.writing.object.value === null && !leadsOn) core.places.returnFocus();
   }
 
-  return { heightOf, assigned, endAssigning, endDeleting, closeMenu };
+  return { assigned, endAssigning, endDeleting, closeMenu };
 }

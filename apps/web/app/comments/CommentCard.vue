@@ -5,6 +5,7 @@ import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 import { bringIntoSight } from '~/look/bring-into-sight';
 import { useReturnFocus } from '~/look/return-focus';
+import { useCoveredHeight } from '~/look/use-covered-height';
 import { cardPlace } from './card-place';
 import type { CommentDraft } from './comment-draft';
 import CommentEntry from './CommentEntry.vue';
@@ -12,6 +13,7 @@ import CommentField from './CommentField.vue';
 import { writtenIn } from './threads';
 import { newKey } from './use-drafts';
 import { useHeight } from './use-height';
+import { useLostFocus } from './use-lost-focus';
 import type { Mentionable } from './use-mentionable';
 
 /** One thread at its pin, or the field for a new one. */
@@ -67,7 +69,11 @@ const stillness = 5;
 const text = useText();
 const card = useTemplateRef<HTMLElement>('card');
 const height = useHeight(card);
+const covered = useCoveredHeight();
 useReturnFocus(card);
+useLostFocus(card, () => {
+  emit('close');
+});
 
 const comments = computed(() => (thread === null ? [] : writtenIn(thread)));
 const canWrite = computed(() => mayWrite && !isPaused);
@@ -78,7 +84,12 @@ const title = computed(() => {
 const place = computed(() => {
   const middle = { x: area.x + area.width / 2, y: area.y + area.height / 2 };
   const { x, y } = cardPlace(tip ?? middle, { width, height: height.value }, area);
-  return { '--x': `${String(x)}px`, '--y': `${String(y)}px`, '--width': `${String(width)}px` };
+  return {
+    '--x': `${String(x)}px`,
+    '--y': `${String(y)}px`,
+    '--width': `${String(width)}px`,
+    '--covered': `${String(covered.value)}px`,
+  };
 });
 
 function onFocusin({ target }: FocusEvent): void {
@@ -192,21 +203,22 @@ onBeforeUnmount(() => {
   max-block-size: min(480px, calc(100% - 24px));
 }
 
-/* Like the panel, it takes the lower part of a narrow page. */
+/* Like the panel, it takes the lower part of a narrow page, above the keyboard on the screen. */
 @media (width < 520px) {
   .card {
+    --free: calc(100% - var(--covered) - 2 * var(--zk-spacing-3));
     inline-size: auto;
-    inset: auto var(--zk-spacing-3) var(--zk-spacing-3);
-    max-block-size: 60%;
+    inset: auto var(--zk-spacing-3) calc(var(--covered) + var(--zk-spacing-3));
+    max-block-size: min(60%, var(--free));
+    overflow-y: auto;
+    scroll-padding: var(--zk-spacing-2);
   }
 }
 
 /* What people write and send would have no room beside the comments. */
 @media (width < 520px) and (height < 400px) {
   .card {
-    max-block-size: calc(100% - 2 * var(--zk-spacing-3));
-    overflow-y: auto;
-    scroll-padding: var(--zk-spacing-2);
+    max-block-size: var(--free);
   }
 
   .card > * {

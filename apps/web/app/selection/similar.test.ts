@@ -25,6 +25,15 @@ it('ZFL-04 AK5: with texts and lines, which have no filling, should compare thei
   expect(similarTo(plain.slice(2, 3), plain)).toEqual(['line']);
 });
 
+it('ZFL-04 AK5: with a marker should find only markers of the same colour', () => {
+  const lines = [
+    boardObject('stroke', { tool: 'marker', color: 'green' }, { id: 'green' }),
+    boardObject('stroke', { tool: 'marker', color: 'yellow' }, { id: 'yellow' }),
+  ];
+
+  expect(similarTo(lines.slice(0, 1), lines)).toEqual(['green']);
+});
+
 it('ZFL-04 AK5: with several kinds should find what resembles any of them', () => {
   expect(similarTo([...board.slice(2, 3), ...board.slice(3)], board)).toEqual(['c', 'd']);
 });

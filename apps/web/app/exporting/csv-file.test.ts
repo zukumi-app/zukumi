@@ -5,6 +5,12 @@ import { boardObject } from '../board/test-support';
 
 const words = (key: string) => key.split('.').at(-1) ?? '';
 
+const jonas = '00000000-0000-4000-8000-000000000001';
+const names = new Map([
+  ['p', 'Mira Sandhoff'],
+  [jonas, 'Jonas Perlich'],
+]);
+
 function object<K extends ObjectKind>(
   id: string,
   kind: K,
@@ -19,7 +25,7 @@ function linesOf(...objects: BoardObject[]): string[] {
     get: (id: string) => objects.find((one) => one.id === id),
     votes: new Map([['a', 1200]]),
   };
-  const nameOf = (person: string) => (person === 'p' ? 'Mira Sandhoff' : '');
+  const nameOf = (person: string) => names.get(person) ?? '';
   return csvFile(objects, facts, words, nameOf).split('\r\n');
 }
 
@@ -63,4 +69,12 @@ it('SVE-07 AK1: with somebody in charge whose name is gone should leave the cell
   const [, line] = linesOf(object('b', 'card', card, 'Dach'));
 
   expect(line).toBe('"card","Dach","","","mint","","","","","yes"');
+});
+
+it('SVE-07 AK1: with several people in charge should name all of them in one cell', () => {
+  const note = { assignee: 'p', [`assignees/${jonas}`]: { rank: 'V00000' } };
+
+  const [, line] = linesOf(object('b', 'note', note, 'Dach'));
+
+  expect(line).toContain('"Mira Sandhoff, Jonas Perlich"');
 });

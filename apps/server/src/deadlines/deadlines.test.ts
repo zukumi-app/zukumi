@@ -33,17 +33,40 @@ it('with nothing due should ask four times a second for the time of the server',
   expect(task.claim.mock.calls).toEqual([[now], [now], [now], [now]]);
 });
 
-it('with several works due at once should start all of them in the same round', async () => {
-  const [first, second] = [
-    vi.fn(() => Promise.resolve(undefined)),
-    vi.fn(() => Promise.resolve(undefined)),
-  ];
-  deadlines.add(taskWith(first, second));
+it.each([
+  ['before two seconds have passed should not ask again', 0, 1_000, 1],
+  ['after two seconds should ask again', 0, 2_000, 2],
+  ['with the clock set back should not wait until it is as late again', -86_400_000, 1_000, 2],
+])('with a task nobody waits for, %s', async (_case, jump, wait, times) => {
+  let offset = 0;
+  deadlines = new Deadlines({ now: () => new Date(Date.now() + offset) });
+  const task = { ...taskWith(), everyMs: 2_000 };
+  deadlines.add(task);
   deadlines.onApplicationBootstrap();
+  await vi.advanceTimersByTimeAsync(interval);
+  offset = jump;
 
+  await vi.advanceTimersByTimeAsync(wait);
+
+  expect(task.claim).toHaveBeenCalledTimes(times);
+});
+
+it('with more due than may run at once should go on without the long wait', async () => {
+  const [first, second] = [Promise.withResolvers<undefined>(), vi.fn(() => Promise.resolve())];
+  const claim = vi
+    .fn<DueTask['claim']>()
+    .mockResolvedValueOnce(() => first.promise)
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(second)
+    .mockResolvedValue(null);
+  deadlines = new Deadlines({ now: () => new Date() });
+  deadlines.add({ name: 'test', everyMs: 2_000, claim });
+  deadlines.onApplicationBootstrap();
   await vi.advanceTimersByTimeAsync(interval);
 
-  expect(first).toHaveBeenCalledOnce();
+  first.resolve(undefined);
+  await vi.advanceTimersByTimeAsync(interval);
+
   expect(second).toHaveBeenCalledOnce();
 });
 

@@ -19,40 +19,56 @@ export function transactionParts(
   operations: readonly SentOperation[],
   replacesDeleted = false,
 ): SentOperation[][] {
-  if (replacesDeleted) return divided(replacements(operations));
-  const parts = divided(operations.map((one) => [one]));
-  if (parts.length <= 1) return parts;
-  return divided(targetsFirst(operations, createdBy).map((one) => [one]));
+  const units = (replacesDeleted ? replacements(operations) : operations.map((one) => [one])).map(
+    measured,
+  );
+  const parts = divided(units);
+  if (replacesDeleted || parts.length <= 1) return parts;
+  return divided(targetsFirst(units, ({ operations: [one] }) => createdBy(one)));
 }
 
-function divided(units: readonly (readonly SentOperation[])[]): SentOperation[][] {
+/** Operations that stay together. */
+interface Unit {
+  readonly operations: readonly SentOperation[];
+  readonly bytes: number;
+  readonly texts: number;
+}
+
+/** Only once, because it writes out everything the operations contain. */
+function measured(operations: readonly SentOperation[]): Unit {
+  return {
+    operations,
+    bytes: operations.reduce((sum, operation) => sum + bytesOf(operation), 0),
+    texts: operations.filter(({ op }) => op === 'text').length,
+  };
+}
+
+function divided(units: readonly Unit[]): SentOperation[][] {
   const parts: SentOperation[][] = [];
   let bytes = 0;
   let texts = 0;
   for (const unit of units) {
-    const size = unit.reduce((sum, operation) => sum + bytesOf(operation), 0);
-    const added = unit.filter(({ op }) => op === 'text').length;
     const part = parts.at(-1);
     const isFull =
       part === undefined ||
-      part.length + unit.length > limits.operationsPerTransaction ||
-      bytes + size > largest ||
-      (added > 0 && texts + added > limits.textUpdatesPerTransaction);
+      part.length + unit.operations.length > limits.operationsPerTransaction ||
+      bytes + unit.bytes > largest ||
+      (unit.texts > 0 && texts + unit.texts > limits.textUpdatesPerTransaction);
     if (isFull) {
-      parts.push([...unit]);
+      parts.push([...unit.operations]);
       bytes = 0;
       texts = 0;
     } else {
-      part.push(...unit);
+      part.push(...unit.operations);
     }
-    bytes += size;
-    texts += added;
+    bytes += unit.bytes;
+    texts += unit.texts;
   }
   return parts;
 }
 
-function createdBy(operation: SentOperation): BoardObject | undefined {
-  return operation.op === 'create' ? (newObject(operation, null, 0) ?? undefined) : undefined;
+function createdBy(operation: SentOperation | undefined): BoardObject | undefined {
+  return operation?.op === 'create' ? (newObject(operation, null, 0) ?? undefined) : undefined;
 }
 
 function bytesOf(operation: SentOperation): number {

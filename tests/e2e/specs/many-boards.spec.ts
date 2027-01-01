@@ -4,6 +4,9 @@ import { speak } from '../language.ts';
 import { board, project, team } from '../mock-api.ts';
 import {
   sixTeams,
+  chooseView,
+  viewButton,
+  viewOption,
   garden,
   many,
   answerTeams,
@@ -56,7 +59,7 @@ test('BRD-10 AK2: with a part of a name typed should show the matches in place o
   await quietPage.goto('/');
   await expect(quietPage.getByRole('region', { name: 'Continue' })).toBeVisible();
 
-  await quietPage.getByLabel('Filter boards by name').fill('cash');
+  await quietPage.getByLabel('Search boards').fill('cash');
 
   const found = quietPage.getByRole('region', { name: 'Boards with “cash”' });
   await expect(found.getByRole('listitem')).toHaveCount(3);
@@ -72,7 +75,7 @@ test('BRD-10 AK2: with nothing found should name the text and lead to the search
     body: { boards: [], teams: [], projects: [], next: null },
   }));
   await quietPage.goto('/');
-  await quietPage.getByLabel('Filter boards by name').fill('zeppelin');
+  await quietPage.getByLabel('Search boards').fill('zeppelin');
   await expect(quietPage.getByText('No board here has “zeppelin” in its name.')).toBeVisible();
 
   await quietPage.getByRole('link', { name: 'Search the contents of all boards' }).click();
@@ -87,14 +90,14 @@ test('BRD-10 AK3: with a filter set should still have it after a visit to a boar
 }) => {
   answerTeams(api, [team]);
   await quietPage.goto('/');
-  await quietPage.getByLabel('Filter boards by name').fill('cash');
+  await quietPage.getByLabel('Search boards').fill('cash');
   const found = quietPage.getByRole('region', { name: 'Boards with “cash”' });
   await found.getByRole('link', { name: 'Cash plan 2' }).click();
   await expect(quietPage).toHaveURL(/\/boards\//);
 
   await quietPage.goBack();
 
-  await expect(quietPage.getByLabel('Filter boards by name')).toHaveValue('cash');
+  await expect(quietPage.getByLabel('Search boards')).toHaveValue('cash');
   await expect(found.getByRole('listitem')).toHaveCount(3);
 });
 
@@ -104,7 +107,7 @@ test('BRD-10 AK6: with the keyboard only should filter and open the first match'
 }) => {
   answerTeams(api, [team]);
   await quietPage.goto('/');
-  await quietPage.getByLabel('Filter boards by name').focus();
+  await quietPage.getByLabel('Search boards').focus();
   await quietPage.keyboard.type('plan 3');
 
   await quietPage.keyboard.press('Enter');
@@ -130,23 +133,20 @@ test('BRD-10 AK6: with many teams should offer the keyboard a way past them', as
   await expect(quietPage.getByRole('button', { name: 'Start from a template' })).toBeFocused();
 });
 
-for (const [count, offered] of [
-  [13, 1],
-  [12, 0],
-] as const) {
-  test(`BRD-10 AK7: with ${String(count)} boards should offer ${offered === 1 ? 'list and tiles' : 'no other view'}`, async ({
-    quietPage,
-    api,
-  }) => {
-    api.boards(...many.slice(0, count)).prefers({ overviewLayout: 'list' });
+test('BRD-10 AK7: with a few boards and the list chosen should show it and offer both views', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(...many.slice(0, 5)).prefers({ overviewLayout: 'list' });
+  await quietPage.goto('/');
+  await expect(listIn(quietPage).getByRole('listitem')).toHaveCount(4);
+  await expect(listIn(quietPage).getByRole('article')).toHaveCount(0);
 
-    await quietPage.goto('/');
+  await viewButton(quietPage).click();
 
-    await expect(quietPage.getByRole('listitem').first()).toBeVisible();
-    await expect(quietPage.getByRole('group', { name: 'View' })).toHaveCount(offered);
-    await expect(listIn(quietPage).getByRole('article')).toHaveCount(0);
-  });
-}
+  await expect(viewOption(quietPage, 'List')).toBeChecked();
+  await expect(viewOption(quietPage, 'Tiles')).not.toBeChecked();
+});
 
 test('BRD-10 AK7: with nothing chosen should show tiles, as with few boards', async ({
   quietPage,
@@ -156,11 +156,9 @@ test('BRD-10 AK7: with nothing chosen should show tiles, as with few boards', as
 
   await quietPage.goto('/');
 
-  await expect(listIn(quietPage).getByRole('article')).toHaveCount(30);
-  await expect(quietPage.getByRole('button', { name: 'Tiles' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(listIn(quietPage).getByRole('article')).toHaveCount(29);
+  await viewButton(quietPage).click();
+  await expect(viewOption(quietPage, 'Tiles')).toBeChecked();
 });
 
 test('BRD-10 AK7, PER-01: with the list chosen in the own settings should show few boards as a list as well', async ({
@@ -169,8 +167,8 @@ test('BRD-10 AK7, PER-01: with the list chosen in the own settings should show f
 }) => {
   api.boards(...many.slice(0, 5));
   await quietPage.goto('/');
-  const more = quietPage.getByRole('region', { name: 'More boards' });
-  await expect(more.getByRole('article')).not.toHaveCount(0);
+  const all = listIn(quietPage);
+  await expect(all.getByRole('article')).not.toHaveCount(0);
   await quietPage.getByRole('button', { name: /settings/ }).click();
   await quietPage.getByRole('button', { name: 'My settings' }).click();
   await quietPage
@@ -180,8 +178,8 @@ test('BRD-10 AK7, PER-01: with the list chosen in the own settings should show f
 
   await quietPage.keyboard.press('Escape');
 
-  await expect(more.getByRole('article')).toHaveCount(0);
-  await expect(more.getByRole('listitem').first()).toBeVisible();
+  await expect(all.getByRole('article')).toHaveCount(0);
+  await expect(all.getByRole('listitem').first()).toBeVisible();
   expect(bodiesOf(api, 'PATCH', '/preferences').at(-1)?.body).toEqual({ overviewLayout: 'list' });
 });
 
@@ -192,8 +190,8 @@ test('BRD-10 AK7: with tiles chosen should show them at every place, also after 
   answerTeams(api, [team]).prefers({ overviewLayout: 'list' });
   await quietPage.goto('/');
 
-  await quietPage.getByRole('button', { name: 'Tiles' }).click();
-  await expect(listIn(quietPage).getByRole('article')).toHaveCount(30);
+  await chooseView(quietPage, 'Tiles');
+  await expect(listIn(quietPage).getByRole('article')).toHaveCount(29);
   expect(bodiesOf(api, 'PATCH', '/preferences').at(-1)?.body).toEqual({ overviewLayout: 'tiles' });
   await quietPage.goto(`/teams/${team.id}`);
 
@@ -207,7 +205,7 @@ for (const view of ['List', 'Tiles']) {
   }) => {
     answerMoves(api);
     await quietPage.goto('/');
-    await quietPage.getByRole('button', { name: view, exact: true }).click();
+    await chooseView(quietPage, view);
     await pickTwo(quietPage);
     await quietPage.getByRole('button', { name: 'Move', exact: true }).click();
     const dialog = quietPage.getByRole('dialog', { name: 'Move 2 boards' });
@@ -220,7 +218,7 @@ for (const view of ['List', 'Tiles']) {
 
     await dialog.getByRole('button', { name: 'Move 2 boards' }).click();
 
-    await expect(quietPage.getByText('2 boards were moved.')).toBeVisible();
+    await expect(quietPage.getByText('2 boards moved.')).toBeVisible();
     const place = { type: 'team', team: garden?.id, project: null };
     expect(bodiesOf(api, 'PUT', '/place').map(({ body }) => body)).toEqual([place, place]);
     await expect(quietPage.getByRole('checkbox')).toHaveCount(0);
@@ -233,8 +231,8 @@ test('BRD-01 AK5: with fast scrolling through many tiles should spread the reque
 }) => {
   api.boards(...Array.from({ length: 400 }, (_, index) => board(index)));
   await quietPage.goto('/');
-  await quietPage.getByRole('button', { name: 'Tiles' }).click();
-  await expect(listIn(quietPage).getByRole('article')).toHaveCount(100);
+  await chooseView(quietPage, 'Tiles');
+  await expect(listIn(quietPage).getByRole('article')).toHaveCount(99);
   const startedAt = Date.now();
 
   for (const card of await listIn(quietPage).getByRole('article').all()) {
@@ -257,7 +255,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await quietPage.emulateMedia({ colorScheme });
       answerMoves(api);
       await quietPage.goto('/');
-      await expect(listIn(quietPage).getByRole('listitem')).toHaveCount(30);
+      await expect(listIn(quietPage).getByRole('listitem')).toHaveCount(29);
       await expectAccessible(quietPage);
       await pickTwo(quietPage);
       await expectAccessible(quietPage);

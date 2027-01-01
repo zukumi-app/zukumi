@@ -1,6 +1,13 @@
 import type { Id } from '@zukumi/model';
-import type { AgendaStep, RoundSettings, WorkshopState } from '@zukumi/model/service';
+import {
+  phaseOf,
+  restOf,
+  type AgendaStep,
+  type RoundSettings,
+  type WorkshopState,
+} from '@zukumi/model/service';
 import { hidingFor } from '../rounds/start-choice';
+import type { StepChange } from './routes';
 
 /** Steps that nobody else has seen yet. */
 export interface AgendaDraft {
@@ -53,6 +60,14 @@ export function withPlace(step: AgendaStep, frame: Id | null): AgendaStep {
   return { ...step, frame, activity: { ...activity, settings } };
 }
 
+/** The frame a step begins with. Slides always need one, so the first stands in for it. */
+export function placeOf(step: AgendaStep, frames: readonly { readonly id: Id }[]): Id | null {
+  if (step.activity.type !== 'show' || frames.some(({ id }) => id === step.frame)) {
+    return step.frame;
+  }
+  return frames[0]?.id ?? null;
+}
+
 /** What becomes of the names in a hidden step. */
 export function withNames(step: AgendaStep, names: RoundSettings['names']): AgendaStep {
   const { activity } = step;
@@ -94,4 +109,36 @@ export function nextStepOf({ current, steps }: WorkshopState['agenda']): NextSte
   const index = steps.findIndex(({ id }) => id === current) + 1;
   const step = steps[index];
   return step === undefined ? { type: 'end' } : { type: 'step', step, number: index + 1 };
+}
+
+/** What the end of the agenda would end as well, or leave behind although it looks like it. */
+export type EndingConcern = 'timer' | 'vote' | 'hidden';
+
+/** What somebody should know before the agenda ends. Nothing if only the agenda is running. */
+export function concernsOfEnding(
+  { round, vote, timer }: WorkshopState,
+  now: number,
+): EndingConcern[] {
+  const isRunning: Readonly<Record<EndingConcern, boolean>> = {
+    timer: timer !== null && restOf(timer, now) !== 0,
+    vote: vote?.result === null,
+    hidden: round !== null && phaseOf(round, now) !== 'over',
+  };
+  return (['timer', 'vote', 'hidden'] as const).filter((concern) => isRunning[concern]);
+}
+
+/** Names the end, because somebody may have added a step behind the last one meanwhile. */
+export function endingOf(from: Id): StepChange {
+  return { from, to: null };
+}
+
+/** Whether somebody else presents on their own, and not for the step that is about to end. */
+export function endsForeignSlides(
+  { presentation, agenda }: Pick<WorkshopState, 'presentation' | 'agenda'>,
+  own: Id | null,
+): boolean {
+  const step = agenda.steps.find(({ id }) => id === agenda.current);
+  return (
+    presentation !== null && presentation.presenter.id !== own && step?.activity.type !== 'show'
+  );
 }

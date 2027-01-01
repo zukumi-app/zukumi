@@ -1,5 +1,5 @@
 import { computed, provide, type ComputedRef, type InjectionKey } from 'vue';
-import { directionFor } from '~~/i18n/languages';
+import { directionFor } from '@zukumi/model';
 
 /** What the library asks its table for, as far as the app uses the controls. */
 export interface ControlTexts {

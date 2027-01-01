@@ -11,6 +11,8 @@ import {
   writeNotes,
   writingField,
 } from '../board-page.ts';
+import { numberIn } from '../answers.ts';
+import { hold } from '../first-sentence.ts';
 import { expectAccessible, overflow, selectOption } from '../fixtures.ts';
 import { createBoard, giveRight, idOf, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
@@ -312,6 +314,43 @@ if (needsServer) {
       viewer.getByText('The board saves itself. Exporting is not allowed here.'),
     ).toBeVisible();
     await expect(dialogOf(viewer)).toHaveCount(0);
+  });
+
+  test('ZUG-11 AK2: with the right taken away before the file is there should save nothing and say so', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, emil] = await Promise.all([signIn('mira'), signIn('emil')]);
+    const board = await createBoard(mira, baseURL, 'Withdrawn');
+    await writeNotes(await openBoardPage(mira, board), 'Holz');
+    await giveRight(mira, { baseURL, board, person: await idOf(emil), right: 'view' });
+    const viewer = await emil.newPage();
+    await viewer.goto(`/boards/${board}`);
+    await expect(viewer.getByRole('banner').getByText('Withdrawn')).toBeVisible();
+    const files: string[] = [];
+    viewer.on('download', (file) => files.push(file.suggestedFilename()));
+    const letPeopleCome = await hold(viewer, '**/people');
+    await openExport(viewer);
+    await dialogOf(viewer).getByRole('radio', { name: 'Table (CSV)' }).click();
+    await dialogOf(viewer).getByRole('button', { name: 'Download' }).click();
+    await expect(viewer.getByText('Creating the file')).toBeVisible();
+
+    const details = await mira.request.get(`/api/boards/${board}`);
+    const limited = await mira.request.patch(`/api/boards/${board}`, {
+      data: { exportRight: 'edit' },
+      headers: {
+        origin: baseURL ?? '',
+        'if-match': `"${String(await numberIn(details, 'version'))}"`,
+      },
+    });
+    expect(limited.ok()).toBe(true);
+    await expect(await inBoardMenu(viewer, 'Shortcuts')).toBeVisible();
+    await expect(viewer.getByRole('menuitem', { name: /^Export/ })).toHaveCount(0);
+    await viewer.keyboard.press('Escape');
+    letPeopleCome();
+
+    await expect(viewer.getByText('Exporting is not allowed here.')).toBeVisible();
+    expect(files).toEqual([]);
   });
 
   test('SVE-05 AK2: with a narrow page should keep the button in view', async ({

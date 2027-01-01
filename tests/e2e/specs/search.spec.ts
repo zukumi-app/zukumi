@@ -181,7 +181,7 @@ test('SVE-02: with too many searches should say what helps', async ({ quietPage,
 
   await quietPage.goto('/search?text=ladder');
 
-  await expect(quietPage.getByRole('alert')).toContainText('Wait a minute');
+  await expect(quietPage.getByRole('alert')).toContainText('Try again in a minute');
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {

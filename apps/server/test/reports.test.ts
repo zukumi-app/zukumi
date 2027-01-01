@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import type { Id, Operation } from '@zukumi/model';
+import { idSchema, type Id, type Operation } from '@zukumi/model';
 import { boardReportsSchema, meSchema, notificationPageSchema } from '@zukumi/model/service';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { z } from 'zod';
 import { PresentPeople } from '../src/bus/present-people.ts';
 import { newNote, newText, transaction } from './support/changes.ts';
 import { idIn, type Client } from './support/client.ts';
@@ -257,6 +258,29 @@ async function noticesFor(client: Client, board: Id) {
   return items.filter((item) => item.board.id === board);
 }
 
+const rawPageSchema = z.object({
+  items: z.array(z.looseObject({ board: z.looseObject({ id: idSchema }) })),
+});
+
+/** The same as the server has sent it, with fields a browser would not know. */
+async function rawNoticesFor(client: Client, board: Id) {
+  const { items } = await client.get('/api/me/notifications', rawPageSchema);
+  return items.filter((item) => item.board.id === board);
+}
+
+/** All that a notification may say about a report. */
+function noticeAbout(board: Id) {
+  return {
+    id: expect.any(String) as unknown,
+    kind: 'reported',
+    at: expect.any(String) as unknown,
+    isRead: false,
+    board: { id: board, name: expect.any(String) as unknown },
+    target: {},
+    by: null,
+  };
+}
+
 /** The instances look for due reports several times a second. */
 async function untilTold(board: Id): Promise<void> {
   await expect
@@ -280,11 +304,10 @@ it('ZUS-11 AK4: with a moderator elsewhere should notify them later, without say
 
   await untilTold(board);
 
-  const [notice, ...others] = await noticesFor(jonas, board);
+  const notices = await rawNoticesFor(jonas, board);
   expect(early).toEqual([]);
-  expect(others).toEqual([]);
-  expect(notice).toMatchObject({ kind: 'reported', isRead: false, target: {}, by: null });
-  expect(JSON.stringify(notice)).not.toMatch(
+  expect(notices).toEqual([noticeAbout(board)]);
+  expect(JSON.stringify(notices)).not.toMatch(
     new RegExp([note, accountOf('emil'), accountOf('aylin'), 'rude'].join('|')),
   );
 });
@@ -365,9 +388,8 @@ it('ZUS-11 AK5: with something reported on the team board of its author should n
 
   await untilTold(board);
 
-  const notices = [...(await noticesFor(aylin, board)), ...(await noticesFor(mira, board))];
-  const notice = { kind: 'reported', target: {}, by: null };
-  expect(notices).toMatchObject([notice, notice]);
+  const notices = [...(await rawNoticesFor(aylin, board)), ...(await rawNoticesFor(mira, board))];
+  expect(notices).toEqual([noticeAbout(board), noticeAbout(board)]);
   expect(JSON.stringify(notices)).not.toMatch(
     new RegExp([note, accountOf('jonas'), accountOf('emil'), 'rude'].join('|')),
   );

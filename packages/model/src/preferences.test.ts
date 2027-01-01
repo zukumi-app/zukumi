@@ -19,7 +19,7 @@ it('with nothing stored should return valid defaults', () => {
   expect(preferencesSchema.parse(preferences)).toEqual(preferences);
   expect(preferences).toMatchObject({
     language: null,
-    colorScheme: 'system',
+    colorScheme: 'light',
     wheel: 'pan',
     toolDefaults: {
       note: { format: 'normal', scale: 1, color: 'straw' },
@@ -125,7 +125,7 @@ it('ZUS-06 AK1: with an answer that knows more settings and kinds should read wh
 
   const read = preferencesReplySchema.parse(answer);
 
-  expect(read).toMatchObject({ wheel: 'zoom', colorScheme: 'system' });
+  expect(read).toMatchObject({ wheel: 'zoom', colorScheme: 'light' });
   // Kept, so that a change of another kind sends it back unharmed.
   expect(read.notifications).toEqual(answer.notifications);
   expect(read).not.toHaveProperty('theme');

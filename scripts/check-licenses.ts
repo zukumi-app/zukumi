@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { isRecord, isText, listOf, parseJson, recordOf } from './json.ts';
 import { report } from './report.ts';
 
@@ -19,8 +20,17 @@ const exceptions: Readonly<Record<string, RegExp>> = {
 
 export type LicenseList = Readonly<Record<string, readonly { readonly name: string }[]>>;
 
-const isLicenseList = recordOf(
-  listOf((entry): entry is { readonly name: string } => isRecord(entry) && isText(entry['name'])),
+interface InstalledPackage {
+  readonly name: string;
+  readonly versions: readonly string[];
+}
+
+const isVersionList = listOf(isText);
+const isInstalledList = recordOf(
+  listOf(
+    (entry): entry is InstalledPackage =>
+      isRecord(entry) && isText(entry['name']) && isVersionList(entry['versions']),
+  ),
 );
 
 /** Lists packages whose licence is neither allowed nor a named exception. */
@@ -46,13 +56,27 @@ function isAllowed(license: string): boolean {
     .some((option) => option.split(' AND ').every((each) => allowed.has(each.trim())));
 }
 
+/** Lists packages in the notices with a version that is not installed. */
+export function findOldNotices(notices: string, installed: readonly InstalledPackage[]): string[] {
+  const versionsOf = new Map(installed.map(({ name, versions }) => [name, versions]));
+  const named = notices.matchAll(/(@?[\w./-]+)(?:`? | +\| )(\d+\.\d+\.\d+(?:, \d+\.\d+\.\d+)*)/g);
+  return [...named].flatMap(([, name = '', versions = '']) =>
+    versions
+      .split(', ')
+      .filter((version) => versionsOf.get(name)?.includes(version) !== true)
+      .map((version) => `THIRD_PARTY_NOTICES.md names ${name} ${version}, which is not installed`),
+  );
+}
+
 if (import.meta.main) {
   const output = execFileSync('pnpm', ['--recursive', 'licenses', 'list', '--json'], {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });
-  report(
-    'Licences',
-    findForbiddenLicenses(parseJson(output, isLicenseList, 'The list of licences')),
-  );
+  const licenses = parseJson(output, isInstalledList, 'The list of licences');
+  const notices = readFileSync('THIRD_PARTY_NOTICES.md', 'utf8');
+  report('Licences', [
+    ...findForbiddenLicenses(licenses),
+    ...findOldNotices(notices, Object.values(licenses).flat()),
+  ]);
 }

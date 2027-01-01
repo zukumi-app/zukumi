@@ -26,7 +26,8 @@ type OptionalProp<K extends ObjectKind> =
   | 'rotation'
   | 'fontSizeLimit'
   | (K extends 'note' ? 'assignee' | 'rank' | 'pad' : never)
-  | (K extends 'shape' ? 'verticalAlign' | 'fontSize' | 'textColor' | 'assignee' : never);
+  | (K extends 'shape' ? 'verticalAlign' | 'fontSize' | 'textColor' | 'assignee' : never)
+  | (K extends 'text' ? 'readAs' | 'language' : never);
 
 /** Properties a browser may write. */
 export type WritableProps<K extends ObjectKind> = Omit<
@@ -53,6 +54,8 @@ export type Operation =
       object: Id;
       props: Record<string, unknown>;
       ifUnchangedSince?: Record<string, Seq>;
+      /** Entries as the person saw them. What they left as it was does not replace other changes. */
+      basis?: Record<string, unknown>;
     }
   | {
       op: 'delete';
@@ -60,8 +63,15 @@ export type Operation =
       ifUnchangedSince?: Seq;
       /** Nobody has asked for it: the object stays if it has text by then. */
       onlyIfBlank?: true;
+      /** Takes a creation back: the object stays if somebody else has commented on it by then. */
+      unlessDiscussed?: true;
     }
-  | { op: 'restore'; object: Id }
+  | {
+      op: 'restore';
+      object: Id;
+      /** Compared with the number of the deletion. */
+      ifUnchangedSince?: Seq;
+    }
   | { op: 'text'; object: Id; field: string; generation: Id; update: Base64 }
   | {
       op: 'convert';
@@ -104,8 +114,13 @@ const deleteSchema = z.strictObject({
   object: idSchema,
   ifUnchangedSince: seqSchema.exactOptional(),
   onlyIfBlank: z.literal(true).exactOptional(),
+  unlessDiscussed: z.literal(true).exactOptional(),
 });
-const restoreSchema = z.strictObject({ op: z.literal('restore'), object: idSchema });
+const restoreSchema = z.strictObject({
+  op: z.literal('restore'),
+  object: idSchema,
+  ifUnchangedSince: seqSchema.exactOptional(),
+});
 const textSchema = z.strictObject({
   op: z.literal('text'),
   object: idSchema,
@@ -121,7 +136,7 @@ const convertSchema = z.strictObject({
 });
 const operationSchema = z.discriminatedUnion('op', [
   createSchema,
-  setSchema,
+  setSchema.extend({ basis: recordSchema.exactOptional() }),
   deleteSchema,
   restoreSchema,
   textSchema,

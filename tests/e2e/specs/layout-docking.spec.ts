@@ -23,6 +23,7 @@ import {
   edgeOf,
   turnAround,
 } from '../support/layout.ts';
+import { toggleInView } from '../support/view-menu.ts';
 
 if (needsServer) {
   test('SPR-06 AK3: with a script from right to left should move along the toolbar the way the arrows point', async ({
@@ -193,6 +194,24 @@ if (needsServer) {
       await expect.poll(() => collisions(page)).toEqual([]);
     });
 
+    test(`SPR-06 AK3: with a script from right to left and the toolbar ${toolbarSide} should open shapes next to it on the screen`, async ({
+      signIn,
+      baseURL,
+    }) => {
+      const mira = await signIn('mira');
+      const page = await mira.newPage();
+      await ownPreferences(page, { toolbarSide });
+      await showBoard(page, await createBoard(mira, baseURL, 'Layout'));
+      await leaveFirstNote(page);
+      await turnAround(page);
+
+      await tools(page).getByRole('button', { name: 'Shape' }).press('Enter');
+
+      const shapes = page.getByRole('group', { name: 'Choose a shape' });
+      await expect(shapes.locator(':focus')).toBeInViewport({ ratio: 1 });
+      expect(sideOf(await boxOf(tools(page)), await boxOf(shapes))).toBe(opposite[toolbarSide]);
+    });
+
     test(`PER-02 AK2: with the toolbar ${toolbarSide}, map, panel and a selected note should cover nothing`, async ({
       signIn,
       baseURL,
@@ -202,9 +221,9 @@ if (needsServer) {
       await ownPreferences(page, { toolbarSide, level: 'advanced' });
       await showBoard(page, await createBoard(mira, baseURL, 'Layout'));
       await writeNotes(page, 'One');
-      await page.getByRole('button', { name: 'Overview map' }).click();
+      await toggleInView(page, 'Overview map');
       await expect(page.getByRole('img', { name: /^Overview map/ })).toBeVisible();
-      await page.getByRole('button', { name: 'Frames', exact: true }).click();
+      await toggleInView(page, 'Frames');
       await expect(page.locator('[data-area=panel]')).toBeVisible();
 
       await clickObject(page, 'Note, Straw: One');

@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { BoardAccess } from '../src/access/board-access.ts';
+import { PresentPeople } from '../src/bus/present-people.ts';
+import { Boards } from '../src/workspace/boards.ts';
 import { idIn } from './support/client.ts';
 import { accountOf } from './support/server.ts';
+import { saying, somewhere, startThread } from './support/talk.ts';
 import {
   server,
   mira,
@@ -34,6 +38,19 @@ it('SVE-02 AK1: with text on several boards should find it, grouped by board', a
   expect(boards.find(({ board }) => board.id === spring)?.hits).toEqual([
     { type: 'object', target: note, text: 'Rent a tent' },
   ]);
+});
+
+it('SVE-02 AK1: with boards found should not look for people on them', async () => {
+  await aylin.createBoard('Spring');
+  const looking = vi.spyOn(server.app.get(PresentPeople), 'on');
+  onTestFinished(() => {
+    looking.mockRestore();
+  });
+
+  const { boards } = await search(aylin, 'spring');
+
+  expect(boards).toMatchObject([{ board: { name: 'Spring', present: [] } }]);
+  expect(looking).toHaveBeenCalledExactlyOnceWith([]);
 });
 
 it.each([
@@ -228,4 +245,93 @@ it('B8: with 30 searches in a minute should refuse more', async () => {
   }
 
   expect([statuses.at(29), statuses.at(30)]).toEqual([200, 429]);
+});
+
+it('SVE-02 AK2: with the right withdrawn during the search should find nothing written since', async () => {
+  const board = await aylin.createBoard('Plan');
+  await aylin.share(board, accountOf('emil'), 'view');
+  const boards = server.app.get(Boards);
+  const list = boards.list.bind(boards);
+  vi.spyOn(boards, 'list').mockImplementationOnce(async (...given) => {
+    const page = await list(...given);
+    await aylin.request('DELETE', `/api/boards/${board}/access/${accountOf('emil')}`);
+    await startThread(aylin, board, saying('Plan for later'), somewhere);
+    return page;
+  });
+
+  const during = await search(emil, 'plan');
+
+  expect(during.boards.flatMap(({ hits }) => hits)).toEqual([]);
+  expect(await found(aylin, 'plan')).toEqual({ Plan: ['Plan', 'Plan for later'] });
+});
+
+it('SVE-02 AK2: with the account blocked during the search should find nothing written since', async () => {
+  const board = await aylin.createBoard('Garden plan');
+  await aylin.share(board, accountOf('emil'), 'view');
+  const team = await gardenClub();
+  await aylin.request('PUT', `/api/teams/${team}/members/${accountOf('emil')}`, {
+    body: { role: 'member' },
+  });
+  const before = await search(emil, 'garden');
+  const boards = server.app.get(Boards);
+  const list = boards.list.bind(boards);
+  const block = async () => {
+    const path = `/api/organization/accounts/${accountOf('emil')}/block`;
+    const { status } = await mira.request('PUT', path);
+    await startThread(aylin, board, saying('Plan for the garden'), somewhere);
+    return status;
+  };
+  const blocked = vi.fn(block);
+  vi.spyOn(boards, 'list').mockImplementationOnce(async (...given) => {
+    const page = await list(...given);
+    await blocked();
+    return page;
+  });
+
+  const during = await search(emil, 'garden');
+
+  expect([before.teams.length, before.projects.length]).toEqual([1, 1]);
+  await expect(blocked.mock.results[0]?.value).resolves.toBe(204);
+  expect(during.boards.flatMap(({ hits }) => hits)).toEqual([]);
+  expect([during.teams, during.projects]).toEqual([[], []]);
+});
+
+it('SVE-02 AK2: with the account blocked before the boards are read should find none of them', async () => {
+  const board = await aylin.createBoard('Garden plan');
+  await aylin.share(board, accountOf('emil'), 'view');
+  const boards = server.app.get(Boards);
+  const list = boards.list.bind(boards);
+  const block = vi.fn(async () => {
+    const path = `/api/organization/accounts/${accountOf('emil')}/block`;
+    return (await mira.request('PUT', path)).status;
+  });
+  vi.spyOn(boards, 'list').mockImplementationOnce(async (...given) => {
+    await block();
+    return list(...given);
+  });
+
+  const during = await search(emil, 'garden');
+
+  await expect(block.mock.results[0]?.value).resolves.toBe(204);
+  expect(during.boards).toEqual([]);
+});
+
+it('SVE-02 AK2: with the right withdrawn while boards are read should leave the board out', async () => {
+  const board = await aylin.createBoard('Garden plan');
+  await aylin.share(board, accountOf('emil'), 'view');
+  const access = server.app.get(BoardAccess);
+  const rightsOn = access.rightsOn.bind(access);
+  const withdraw = vi.fn(async () => {
+    const path = `/api/boards/${board}/access/${accountOf('emil')}`;
+    return (await aylin.request('DELETE', path)).status;
+  });
+  vi.spyOn(access, 'rightsOn').mockImplementationOnce(async (...given) => {
+    await withdraw();
+    return rightsOn(...given);
+  });
+
+  const during = await search(emil, 'garden');
+
+  await expect(withdraw.mock.results[0]?.value).resolves.toBeLessThan(300);
+  expect(during.boards).toEqual([]);
 });

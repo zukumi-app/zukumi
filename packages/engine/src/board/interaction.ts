@@ -21,14 +21,15 @@ import { hand as handTool } from '../tools/navigate.ts';
 import { carryNew, place } from '../tools/place.ts';
 import { room as roomTool } from '../tools/room.ts';
 import { select as selectTool } from '../tools/select.ts';
-import type { Begin, ConnectorEndGrip, Effect, PointerInput, Scalable } from '../tools/tool.ts';
+import type { Begin, ConnectorGrip, Effect, PointerInput, Scalable } from '../tools/tool.ts';
 import { Acting, type Surroundings, type Things } from './acting.ts';
 import { Commanding } from './commanding.ts';
 import { startingSmall } from './commands.ts';
+import type { ConnectionPoint } from './connection-points.ts';
 import { Effects } from './effects.ts';
 import { unitOf } from './grouping.ts';
-import { Joining } from './joining.ts';
-import type { ConnectionPoint } from './linking.ts';
+import { LateJoining } from './late-joining.ts';
+import type { NamedPeople } from './name-tag.ts';
 import { Placing, type Waiting } from './placing.ts';
 import { Plans } from './plans.ts';
 import { listenToPointers, type PointerRoot, type WheelHost } from './pointer-events.ts';
@@ -44,9 +45,11 @@ export class Interaction {
   readonly #plans: Plans;
   readonly #pointing: Pointing;
   readonly #placing: Placing;
-  readonly #joining: Joining;
+  readonly #joining: LateJoining;
   readonly #effects: Effects;
   readonly #commanding: Commanding;
+  /** Whether a finger was put down during writing. It may turn out to be a resting hand. */
+  #mayEndWriting = false;
 
   constructor(
     root: PointerRoot,
@@ -62,7 +65,7 @@ export class Interaction {
     this.#plans = new Plans(acting, abort);
     this.#pointing = new Pointing(acting, this.#plans);
     this.#placing = new Placing(acting, this.#pointing);
-    this.#joining = new Joining(acting, this.#placing);
+    this.#joining = new LateJoining(acting, this.#placing);
     const doers = {
       plans: this.#plans,
       pointing: this.#pointing,
@@ -128,8 +131,10 @@ export class Interaction {
     return this.#acting.scalable;
   }
 
-  get chosenEnd(): ConnectorEndGrip | null {
-    return this.#acting.chosenEnd;
+  /** The end or the point of a connector that keys mean. */
+  get chosenGrip(): ConnectorGrip | null {
+    const { chosenEnd, chosenPoint } = this.#acting;
+    return chosenPoint === null ? chosenEnd : `point-${String(chosenPoint)}`;
   }
 
   get chosenCaption(): string | null {
@@ -160,14 +165,17 @@ export class Interaction {
     return this.#pointing.connectionPoints;
   }
 
-  /** Who is named below the pointer. */
-  get assigneeBelow(): Id | null {
-    return this.#pointing.assigneeBelow;
+  /** Whether the pointer rests on a person in charge. */
+  get isOverAssignee(): boolean {
+    return this.#pointing.circleBelow !== null;
   }
 
-  /** Whether the name of a person lies below the pointer, to be clicked or pulled off. */
-  get isOverAssignee(): boolean {
-    return this.assigneeBelow !== null;
+  /** Who is to be named: below the pointer, or everybody on what is in focus or selected alone. */
+  get named(): NamedPeople | null {
+    if (this.isActive) return null;
+    const { selection, onlySelected } = this.#acting;
+    const object = selection.shownFocus ?? onlySelected;
+    return this.#pointing.circleBelow ?? (object === null ? null : { object, people: null });
   }
 
   get waiting(): Waiting | null {
@@ -176,6 +184,11 @@ export class Interaction {
 
   get landingMarks(): Mark[] {
     return this.#placing.landingMarks;
+  }
+
+  /** What a figure in the hand would be dropped on. */
+  get aimedAt(): Id | null {
+    return this.#acting.aimedAt;
   }
 
   get splitting(): Id | null {
@@ -214,7 +227,7 @@ export class Interaction {
   // What the page asks for
 
   wait(now: number): void {
-    this.#perform(this.#acting.gestures.wait(now, this.#pointing.context));
+    this.#respond(this.#acting.gestures.wait(now, this.#pointing.context));
   }
 
   forgetMissing(): void {
@@ -234,6 +247,7 @@ export class Interaction {
     this.#plans.giveUp();
     this.#acting.tool = tool;
     this.#acting.toolKept = keep;
+    this.#acting.hasMetPen = false;
     this.#acting.board.settled();
   }
 
@@ -243,7 +257,7 @@ export class Interaction {
     root.setPointerCapture(pointer);
     this.#acting.stopWriting();
     const gesture = carryNew(startingSmall(template), pointer);
-    this.#perform(gestures.adopt(gesture, this.#pointing.context));
+    this.#perform(gestures.adopt(gesture, this.#pointing.context, pointer));
   }
 
   startConnecting(from: Id): void {
@@ -254,7 +268,9 @@ export class Interaction {
     const start = { object: from, side: null };
     this.#perform(gestures.adopt(connecting(start), this.#pointing.context));
     const to = hoverPoint === null ? centerOf(entry.rect) : viewport.camera.toBoard(hoverPoint);
-    this.#joining.connect(start, to);
+    this.#joining.use((joining) => {
+      joining.connect(start, to);
+    });
   }
 
   formGrid(): GridSession | null {
@@ -326,9 +342,12 @@ export class Interaction {
 
   #onPointer(input: PointerInput): void {
     const acting = this.#acting;
+    const { gestures } = acting;
+    if (!gestures.accepts(input)) return;
     if (input.type === 'down') this.#prepareFor(input);
     acting.lastInput = input;
-    this.#perform(acting.gestures.handle(input, this.#begin, this.#pointing.context));
+    const isTap = input.type === 'up' && gestures.name !== 'pan';
+    this.#respond(gestures.handle(input, this.#begin, this.#pointing.context), isTap);
     this.#afterInput();
     if (input.type === 'up') acting.board.settled();
   }
@@ -337,8 +356,9 @@ export class Interaction {
     const acting = this.#acting;
     this.#stay();
     acting.selection.isFocusShown = false;
-    if (device === 'pen') acting.penInUse = true;
-    acting.stopWriting();
+    this.#mayEndWriting = device === 'touch' && acting.board.writing !== null;
+    if (device !== 'touch') acting.stopWriting();
+    if (device === 'pen') acting.hasMetPen = true;
     // Moving the view is still possible while somebody chooses.
     if (button === 0) this.#plans.giveUp();
     acting.chosenPart = null;
@@ -348,6 +368,15 @@ export class Interaction {
   #stay(): void {
     const { board, viewport } = this.#acting;
     if ((board.settings.slide ?? null) === null) viewport.camera.halt();
+  }
+
+  /** A finger ends the writing only once it does something. */
+  #respond(effects: readonly Effect[], isTap = false): void {
+    if (this.#mayEndWriting && (isTap || effects.length > 0)) {
+      this.#mayEndWriting = false;
+      this.#acting.stopWriting();
+    }
+    this.#perform(effects);
   }
 
   #perform(effects: readonly Effect[]): void {
@@ -380,7 +409,7 @@ export class Interaction {
   /** Returns whether the view follows a pointer that rests near the edge. */
   panAtEdge(elapsed: number): boolean {
     const { lastInput: input, gestures, viewport } = this.#acting;
-    if (!gestures.pansAtEdge || input === null) return false;
+    if (input === null || !gestures.pansWith(input)) return false;
     const { width, height } = viewport.camera.size;
     const by = {
       x: edgeSpeed(input.at.x, width) * elapsed,

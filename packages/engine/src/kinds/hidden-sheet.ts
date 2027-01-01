@@ -1,7 +1,8 @@
-import { kinds, type ObjectOf, type PathCommand, type Rect } from '@zukumi/model';
+import { type AnyPaper, kinds, type ObjectOf, type PathCommand, type Rect } from '@zukumi/model';
 import { grow } from '../geometry.ts';
 import { NOTE_ATTEMPTS } from '../text/index.ts';
 import type { Outline } from './draw-item.ts';
+import { inkOn } from './ink-name.ts';
 import type { KindView } from './kind-view.ts';
 import { placedPath } from './paths.ts';
 
@@ -46,14 +47,14 @@ export const hiddenSheetView: KindView<'hidden_sheet'> = {
         type: 'path',
         path: diagonalsIn(field, grow(sign, margin), HATCH.distance * scale),
         fill: null,
-        stroke: lineOf(HATCH.width * scale),
+        stroke: lineOf(props.color, HATCH.width * scale),
         opacity: HATCH.opacity,
       },
       {
         type: 'path',
         path: placedPath(SHEET, unit, sign),
         fill: null,
-        stroke: lineOf(SIGN.line * unit),
+        stroke: lineOf(props.color, SIGN.line * unit),
       },
     ];
   },
@@ -66,7 +67,7 @@ export const hiddenSheetView: KindView<'hidden_sheet'> = {
       scale: props.scale,
       align: 'center',
       attempts: NOTE_ATTEMPTS,
-      color: 'note-ink',
+      color: inkOn(props.color),
       growsTo: null,
     };
   },
@@ -80,8 +81,8 @@ function sizeOf(props: ObjectOf<'hidden_sheet'>['props']): { width: number; heig
   return { width, height: Number(height) };
 }
 
-function lineOf(width: number): Outline {
-  return { color: 'note-meta', width, style: 'solid' };
+function lineOf(paper: AnyPaper, width: number): Outline {
+  return { color: inkOn(paper, 'meta'), width, style: 'solid' };
 }
 
 /** Parallel lines that rise to the right, within a rectangle and around a hole in it. */

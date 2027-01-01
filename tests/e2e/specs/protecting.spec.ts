@@ -37,6 +37,34 @@ test('ZFL-09 AK2: with a note protected by the owner should let nobody else chan
   await expect(objectOn(other, /Rules/)).toHaveCount(1);
 });
 
+test('ZFL-09 AK1, AK2: with full access and a protected note that is locked should say how to delete it', async ({
+  signIn,
+  baseURL,
+}) => {
+  const mira = await signIn('mira');
+  const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Locked'));
+  await writeNotes(page, 'Rules');
+  const bar = page.getByRole('toolbar', { name: 'Selected objects' });
+  await clickObject(page, 'Note, Straw: Rules');
+  await bar.getByRole('button', { name: 'More', exact: true }).click();
+  await chooseWithin(page, 'More', 'Protect');
+  await bar.getByRole('button', { name: 'Lock', exact: true }).click();
+  const unlock = bar.getByRole('button', { name: 'Unlock' });
+
+  await expect(unlock.getByText('Unlock')).toBeVisible();
+  await expect(bar).toContainText('Protected');
+  await expect(bar).not.toContainText('Only people with full access');
+  await objectOn(page, /Rules/).focus();
+  await page.keyboard.press('Delete');
+  await expect(page.getByText('This is locked. Unlock it to delete it.')).toBeVisible();
+  await expect(objectOn(page, /Rules/)).toHaveCount(1);
+  await unlock.click();
+  await objectOn(page, /Rules/).focus();
+  await page.keyboard.press('Delete');
+
+  await expect(objectOn(page, /Rules/)).toHaveCount(0);
+});
+
 test('ZFL-09 AK3: with a protected note and the right to edit should still react, comment and vote', async ({
   signIn,
   baseURL,

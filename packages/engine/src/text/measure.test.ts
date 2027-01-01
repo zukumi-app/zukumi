@@ -23,6 +23,7 @@ describe('widths on a screen with more pixels', () => {
   it.each([
     { text: 'Ж', width: 21 },
     { text: '🎉', width: 20.5 },
+    { text: 'שЖ🎉', width: 62.5 },
   ])('OBJ-01 AK1: with $text should measure at the size the document uses', ({ text, width }) => {
     const habits = {
       ...{ fontScale: 2, letterScale: 1, language: 'en' },
@@ -34,9 +35,40 @@ describe('widths on a screen with more pixels', () => {
   });
 });
 
+it('with a program should know where its own font puts the baseline', () => {
+  const habits = {
+    ...{ fontScale: 1, letterScale: 1, language: 'en' },
+    ...{ roundsUp: false, hasSixtieths: false },
+  };
+  const measure = createMeasure(spacedPencil(), habits, (...[, , face]) =>
+    face === 'mono' ? 17 : 16,
+  );
+
+  const baselines = [measure.baseline(20, 26), measure.baseline(20, 26, 'mono')];
+
+  expect(baselines).toEqual([16, 17]);
+});
+
 describe('board font', () => {
   it('with both files declared should resolve', async () => {
     await expect(loadBoardFont(documentWith(2))).resolves.toBeUndefined();
+  });
+
+  it('with a program should wait for its Cyrillic letters as well', async () => {
+    const asked: string[] = [];
+    const document = documentWith(3);
+    const load = (font: string, text: string) => {
+      asked.push(text);
+      return document.fonts.load(font, text);
+    };
+
+    await loadBoardFont({ ...document, fonts: { load } }, 'mono');
+
+    expect(asked).toEqual([expect.stringMatching(/\p{Script=Cyrillic}/u)]);
+  });
+
+  it('with a file for programs missing should fail', async () => {
+    await expect(loadBoardFont(documentWith(2), 'mono')).rejects.toThrow('not declared');
   });
 
   it('with the style sheet missing should fail instead of measuring another font', async () => {

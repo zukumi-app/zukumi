@@ -7,6 +7,9 @@ import { idSchema, type Id } from '@zukumi/model';
 const freshForMs = 60 * 60_000;
 const namePattern = /^[0-9a-f]{64}$/;
 const putAside = '.gone';
+/** Far longer than writing a file takes. */
+const unfinishedForMs = 24 * 60 * 60_000;
+const unfinished = '.part';
 
 /** The pictures of the boards. Every board has a directory of its own, named after its id. */
 export class BoardFiles {
@@ -26,10 +29,39 @@ export class BoardFiles {
     await rm(join(this.directory, idSchema.parse(board)), { recursive: true, force: true });
   }
 
+  /**
+   * Deletes what an interruption has left half written, of new pictures, copies and a recovery. Returns
+   * how many.
+   */
+  async eraseUnfinished(now: Date): Promise<number> {
+    let erased = 0;
+    for (const place of ['', ...(await this.boards())]) {
+      const directory = join(this.directory, place);
+      for (const name of (await namesIn(directory)).filter(isUnfinished)) {
+        const path = join(directory, name);
+        const age = await ageOf(path, now);
+        if (age === null || age < unfinishedForMs) continue;
+        await rm(path, { force: true });
+        erased += 1;
+      }
+    }
+    return erased;
+  }
+
   /** Boards that have or had files. */
   async boards(): Promise<Id[]> {
     const names = await readdir(this.directory);
     return names.filter((name) => idSchema.safeParse(name).success);
+  }
+
+  /** Those of them where no file has come or gone since. */
+  async unchangedSince(then: Date): Promise<Id[]> {
+    const unchanged: Id[] = [];
+    for (const board of await this.boards()) {
+      const { mtimeMs } = await stat(join(this.directory, board));
+      if (mtimeMs < then.getTime()) unchanged.push(board);
+    }
+    return unchanged;
   }
 
   /**
@@ -39,10 +71,7 @@ export class BoardFiles {
    */
   async namesOn(board: Id): Promise<string[]> {
     const directory = join(this.directory, idSchema.parse(board));
-    const names = await readdir(directory).catch((error: unknown) => {
-      if (hasCode(error, 'ENOENT')) return [];
-      throw error;
-    });
+    const names = await namesIn(directory);
     const aside = names.filter((name) => name.endsWith(putAside));
     for (const name of aside) {
       const path = join(directory, name.slice(0, -putAside.length));
@@ -77,6 +106,30 @@ export class BoardFiles {
     }
     await rm(aside);
     return true;
+  }
+}
+
+function isUnfinished(name: string): boolean {
+  if (!name.endsWith(unfinished)) return false;
+  const rest = name.slice(0, -unfinished.length);
+  return namePattern.test(rest) || idSchema.safeParse(rest).success;
+}
+
+/** None if there is no such directory. */
+async function namesIn(directory: string): Promise<string[]> {
+  return readdir(directory).catch((error: unknown) => {
+    if (hasCode(error, 'ENOENT')) return [];
+    throw error;
+  });
+}
+
+/** `null` if the file has got its final name in the meantime. */
+async function ageOf(path: string, now: Date): Promise<number | null> {
+  try {
+    return now.getTime() - (await stat(path)).mtimeMs;
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return null;
+    throw error;
   }
 }
 

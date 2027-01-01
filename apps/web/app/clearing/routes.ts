@@ -4,9 +4,17 @@ import { command, request } from '../api/request';
 
 const root = (board: Id) => `/api/boards/${board}/reactions/clear`;
 
-/** Hides the reactions of everybody. Answers with what brings them back. */
-export async function clearReactions(board: Id, objects: readonly Id[]): Promise<Id> {
-  const options = { method: 'POST', body: { objects } } as const;
+/**
+ * Hides the reactions of everybody. Answers with what brings them back. With a step that has been undone,
+ * only the reactions it brought back are hidden again.
+ */
+export async function clearReactions(
+  board: Id,
+  objects: readonly Id[],
+  repeated?: Id,
+): Promise<Id> {
+  const body = { objects, ...(repeated !== undefined && { repeated }) };
+  const options = { method: 'POST', body } as const;
   return (await request(clearedReactionsSchema, root(board), options)).id;
 }
 

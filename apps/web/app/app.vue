@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { directionFor } from '~~/i18n/languages';
+import { directionFor } from '@zukumi/model';
 import { announcement } from '~/announce/announcer';
 import { useExpiry } from '~/connection/use-expiry';
 import { provideControlTexts } from '~/look/control-texts';
@@ -11,6 +11,7 @@ import { useLeftElsewhere } from '~/session/use-left-elsewhere';
 import { useSessionWarning } from '~/session/use-session-warning';
 import { closeMySpace, isMySpaceOpen } from '~/settings/my-space';
 import { lookOfPage } from '~/settings/page-look';
+import { usePointerHint } from '~/settings/use-pointer-hint';
 import { useSettingsHint } from '~/settings/use-settings-hint';
 
 const withTexts = useAreaLoader();
@@ -36,6 +37,7 @@ watch(person, closeMySpace, { flush: 'sync' });
 useLeftElsewhere();
 useSessionWarning();
 useSettingsHint();
+usePointerHint();
 
 useHead({
   htmlAttrs: {

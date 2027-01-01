@@ -9,14 +9,20 @@ export function moveFrame(frames: readonly Frame[], from: number, to: number): O
   const others = frames.toSpliced(from, 1);
   const before = others[target - 1]?.props.position ?? null;
   const after = others[target]?.props.position ?? null;
-  if (before === null || after === null || before < after) {
-    return [rankOf(moved.id, orderBetween(before, after))];
-  }
+  const own = freeRank(before, after);
+  if (own !== null) return [rankOf(moved.id, own)];
   const ranks = orderRun(null, null, frames.length);
   return others.toSpliced(target, 0, moved).flatMap(({ id, props }, index): Operation[] => {
     const rank = ranks[index] ?? props.position;
     return rank === props.position ? [] : [rankOf(id, rank)];
   });
+}
+
+/** Several people or many moves can leave nothing between two frames. */
+function freeRank(before: string | null, after: string | null): string | null {
+  if (before !== null && after !== null && before >= after) return null;
+  const rank = orderBetween(before, after);
+  return rank === before || rank === after ? null : rank;
 }
 
 /** What a frame holds, also within frames in it, but not more than wanted. */

@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import {
+  clickObject,
   expectAt,
   objectOn,
   openWithUsualTools,
@@ -48,6 +49,17 @@ for (const [name, use] of [
     'a tool clicked',
     (page: Page) =>
       page.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Select' }).click(),
+  ],
+  [
+    'the present format of the selected note clicked',
+    async (page: Page) => {
+      await clickObject(page, /^Note, Straw: One/);
+      await page
+        .getByRole('toolbar', { name: 'Selected objects' })
+        .getByRole('group', { name: 'Format' })
+        .getByRole('button', { pressed: true })
+        .click();
+    },
   ],
 ] as const) {
   test(`ZFL-01 AK2: with ${name} should move the view with the space bar at once`, async ({

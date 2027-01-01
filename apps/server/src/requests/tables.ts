@@ -9,7 +9,7 @@ export interface RequestTables {
     asked_for: Id;
     /** Only one request for each day. */
     day: ColumnType<string, Date, never>;
-    /** `null` if there is no such board. */
+    /** `null` if there is no such board, or no longer. */
     board_id: Id | null;
     asked_at: Date;
     answered_at: Generated<Date | null>;

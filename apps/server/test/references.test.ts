@@ -149,21 +149,32 @@ it.each(naming)(
   },
 );
 
+const inCharge = naming.filter(([kind]) => kind !== 'person_figure');
+
 it.each(
-  naming.flatMap(([kind, property]) => [
+  inCharge.flatMap(([kind, property]) => [
     [kind, property, 'somebody without access', accountOf('emil')] as const,
     [kind, property, 'nobody at all', randomUUID()] as const,
   ]),
-)(
-  'OBJ-09, WRK-09 AK1: with a %s and as its %s %s should refuse it',
-  async (...[kind, property, , id]) => {
-    const board = await aylin.createBoard();
+)('OBJ-09 AK1: with a %s and as its %s %s should refuse it', async (...[kind, property, , id]) => {
+  const board = await aylin.createBoard();
 
-    const results = await write(board, server, create(kind, { [property]: id }));
+  const results = await write(board, server, create(kind, { [property]: id }));
 
-    expect(results).toEqual(['invalid']);
-  },
-);
+  expect(results).toEqual(['invalid']);
+});
+
+it.each([
+  ['somebody without access', accountOf('emil')],
+  ['nobody at all', randomUUID()],
+])('WRK-09 AK5: with a figure of %s should leave it out', async (_who, person) => {
+  const board = await aylin.createBoard();
+  const figure = randomUUID();
+
+  await write(board, server, create('person_figure', { person }, figure));
+
+  expect(await read(board, server, figure)).toBeUndefined();
+});
 
 // Texts of removed entries
 

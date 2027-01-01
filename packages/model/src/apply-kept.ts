@@ -1,4 +1,5 @@
 import { isUnchanged } from './apply-checks.ts';
+import type { ServerContext } from './apply-context.ts';
 import type { Id, Seq } from './base.ts';
 import type { Draft } from './draft.ts';
 import type { SentOperation, SentTransaction } from './operations.ts';
@@ -6,21 +7,27 @@ import { keepReferred } from './references.ts';
 import { hasOnlyOwnChanges, writeKey } from './writes.ts';
 
 /**
- * What a conditional deletion leaves, because somebody else has worked on it or attached something to
- * it since.
+ * What a conditional deletion leaves, because somebody else has worked on it, commented on it or
+ * attached something to it since.
  */
 export function keptObjects(
   { objects, own }: Draft,
   { operations }: SentTransaction,
+  { discussed }: Pick<ServerContext, 'discussed'>,
 ): ReadonlySet<Id> {
   const deletions = operations.filter((operation) => operation.op === 'delete');
   const conditions = new Map(
-    deletions.flatMap(({ object, ifUnchangedSince: since }): [Id, Seq][] =>
-      since === undefined ? [] : [[object, since]],
+    deletions.flatMap(({ object, ifUnchangedSince: since, unlessDiscussed }): [Id, Seq][] =>
+      since === undefined && unlessDiscussed === undefined ? [] : [[object, since ?? Infinity]],
     ),
   );
   if (conditions.size === 0) return new Set();
   const gone = new Set(deletions.map(({ object }) => object));
+  for (const { object, unlessDiscussed } of deletions) {
+    // Nobody may learn about comments on something that is hidden or deleted.
+    if (unlessDiscussed !== true || !objects.has(object)) continue;
+    if (discussed?.has(object) === true) gone.delete(object);
+  }
   for (const [id, since] of conditions) {
     const object = objects.get(id);
     if (object !== undefined && !hasOnlyOwnChanges(own, object, since)) gone.delete(id);

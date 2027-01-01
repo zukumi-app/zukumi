@@ -1,9 +1,18 @@
 import { expect } from '@playwright/test';
-import { centerOf, objectOn, openBoardPage, statusLine, writingField } from '../board-page.ts';
+import {
+  centerOf,
+  clickObject,
+  objectOn,
+  openBoardPage,
+  pasteInto,
+  statusLine,
+  writingField,
+} from '../board-page.ts';
 import { fullField, holdFieldBack, plainField } from '../first-field.ts';
 import { boardIn, firstNote, hideBoards, hold } from '../first-sentence.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { heading, INVISIBLE, test as withMarkdown, writeDocument } from '../text-forms.ts';
 import { expectShown, savedText } from '../typing-together.ts';
 
 if (needsServer) {
@@ -116,6 +125,55 @@ if (needsServer) {
 
     await expect(fullField(page)).toHaveText('夏祭り');
     await expect.poll(() => savedText(page, boardIn(page))).toBe('夏祭り');
+  });
+
+  withMarkdown(
+    'OBJ-01 AK4: with a document in Markdown selected should show its characters while composing, and keep the word once',
+    async ({ board: { page } }) => {
+      await writeDocument(page);
+      await expect(heading(page)).toBeAttached();
+      await page.keyboard.press('Escape');
+      await clickObject(page, /^Text: Party/);
+      await expect(page.locator('[data-waiting]')).toBeFocused();
+      const input = await page.context().newCDPSession(page);
+
+      await input.send('Input.imeSetComposition', {
+        ...{ text: 'に', selectionStart: 1, selectionEnd: 1 },
+      });
+      await expect(writingField(page)).toHaveText('# Partyに');
+      await expect(writingField(page)).not.toHaveCSS('color', INVISIBLE);
+      await input.send('Input.insertText', { text: '日本' });
+
+      await expect(writingField(page)).toHaveText('# Party日本');
+      await expect.poll(() => savedText(page, boardIn(page))).toBe('# Party日本');
+      await page.keyboard.press('Escape');
+      await clickObject(page, /^Text: Party日本/);
+      await expect(heading(page, 'Party日本')).toHaveCount(1);
+    },
+  );
+
+  test('OBJ-01 AK4: with a full text and more composed than fits should keep what was marked', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Full text');
+    const page = await openBoardPage(mira, board);
+    await expect(writingField(page)).toBeFocused();
+    const full = `${'a'.repeat(9_999)}b`;
+    await pasteInto(page, full);
+    await expect(writingField(page)).toHaveText(full);
+    const input = await mira.newCDPSession(page);
+    const process = { key: 'Process', code: 'KeyN', windowsVirtualKeyCode: 229 };
+
+    await page.keyboard.press('Shift+ArrowLeft');
+    await input.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...process });
+    await input.send('Input.insertText', { text: '日本' });
+    await input.send('Input.dispatchKeyEvent', { type: 'keyUp', ...process });
+
+    await expect(page.getByText('A text can have up to 10,000 characters.')).toBeVisible();
+    await expect(writingField(page)).toHaveText(full);
+    await expect.poll(() => savedText(page, board)).toBe(full);
   });
 
   test('OBJ-01 AK4: with half a character on the overview should wait with the board', async ({

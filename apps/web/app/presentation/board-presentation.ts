@@ -16,6 +16,7 @@ interface PresentedBoard {
   readonly powers: Readonly<Ref<Powers>>;
   readonly gathering: Pick<Gathering, 'stop'>;
   readonly board: Readonly<Ref<BoardHandle | null>>;
+  isLive: () => boolean;
 }
 
 interface BoardPresentation {
@@ -30,17 +31,24 @@ export function useBoardPresentation({
   powers,
   gathering,
   board,
+  isLive,
 }: PresentedBoard): BoardPresentation {
   const text = useText();
   const explain = useWorkshopProblemText();
   const personName = usePersonName();
   const slides = computed(() => board.value?.frames() ?? []);
+  const fullScreen = useFullScreen();
   const presentation = usePresentation({
     state: workshop.state,
     slides,
     mayControl: computed(() => powers.value.mayControl),
     own: () => currentMe.value?.person.id ?? null,
     board: () => board.value,
+    // The bar is loaded later, and a page in the background shows nothing.
+    isInvitationSeen: () =>
+      isLive() &&
+      document.visibilityState === 'visible' &&
+      document.querySelector('[data-area="presentation"]') !== null,
     change: workshop.change,
     failed: (error) => {
       showNotice({ text: explain(error) });
@@ -49,11 +57,11 @@ export function useBoardPresentation({
     ended: () => {
       showNotice({ text: text('presentation.ended') });
     },
+    afterFullScreen: fullScreen.exitBefore,
     handedOver: (presenter) => {
       showNotice({ text: text('presentation.handedOver', { name: personName(presenter) }) });
     },
   });
-  const fullScreen = useFullScreen();
   watch(presentation.slide, (shown) => {
     if (shown === null) fullScreen.exit();
   });
@@ -90,8 +98,9 @@ function useSlideKeys(
     else if (action !== 'end') void presentation.turn(action === 'next' ? 1 : -1);
     else if (!fullScreen.isLeavingAt(event.timeStamp)) void presentation.end();
   }
-  globalThis.addEventListener('keydown', onKeydown, { capture: true });
+  // Whoever drags something of the page listens at the window and takes escape first.
+  document.addEventListener('keydown', onKeydown, { capture: true });
   onBeforeUnmount(() => {
-    globalThis.removeEventListener('keydown', onKeydown, { capture: true });
+    document.removeEventListener('keydown', onKeydown, { capture: true });
   });
 }

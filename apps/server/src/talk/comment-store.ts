@@ -101,6 +101,29 @@ export async function readThreads(
   }));
 }
 
+/** Who has written about the objects, by object. Deleted comments do not count. */
+export async function commentersOf(
+  database: Database,
+  board: Id,
+  objects: readonly Id[],
+): Promise<Map<Id, Set<Id>>> {
+  if (objects.length === 0) return new Map();
+  const rows = await database
+    .selectFrom('comment_thread as thread')
+    .innerJoin('comment', 'comment.thread_id', 'thread.id')
+    .select(['thread.object_id as object', 'comment.author_id as author'])
+    .distinct()
+    .where('thread.board_id', '=', board)
+    .where('thread.object_id', 'in', objects)
+    .where('comment.deleted_at', 'is', null)
+    .execute();
+  const commenters = new Map<Id, Set<Id>>();
+  for (const { object, author } of rows) {
+    if (object !== null) commenters.set(object, (commenters.get(object) ?? new Set()).add(author));
+  }
+  return commenters;
+}
+
 /** Everybody the threads name. */
 export function peopleIn(threads: readonly Thread[]): Id[] {
   const people = threads.flatMap(({ comments }) =>

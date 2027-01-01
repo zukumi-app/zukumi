@@ -5,7 +5,14 @@ import AppIcon from '~/look/AppIcon.vue';
 import PageHeader from '~/look/PageHeader.vue';
 import { showNotice } from '~/notice/notices';
 import { currentMe } from '~/session/session';
-import { countTeams, hasManyTeams, recallAnyTeam, recallManyTeams } from './many-teams';
+import {
+  countTeams,
+  hasManyTeams,
+  keepRowHeight,
+  recallAnyTeam,
+  recallManyTeams,
+  recallRowHeight,
+} from './many-teams';
 import NewTeam from './NewTeam.vue';
 import PlaceLink from './PlaceLink.vue';
 import TeamMark from './TeamMark.vue';
@@ -21,12 +28,18 @@ const {
   team = null,
   projects = [],
   project = null,
+  isLoading,
+  hasSearch,
 } = defineProps<{
   /** What the button calls this place where there is no room for the list. */
   name: string;
   team?: Id | null;
   projects?: readonly Project[];
   project?: Id | null;
+  /** What stands below the page waits for it, because it would move down. */
+  isLoading?: boolean;
+  /** Has a field that finds boards. */
+  hasSearch?: boolean;
 }>();
 const emit = defineEmits<{ drop: [board: BoardSummary, place: PlaceChoice] }>();
 defineSlots<{ default: () => unknown }>();
@@ -59,6 +72,32 @@ const hasTeams = shallowRef(
 const isOnlyPlace = computed(() => look.value === 'row' && !hasTeams.value && route.path === '/');
 const isShowingPlaces = shallowRef(false);
 const content = useTemplateRef<HTMLElement>('content');
+const nav = useTemplateRef<{ $el: HTMLElement }>('nav');
+const keptRoom = computed(() =>
+  look.value === 'row' && !isSettled.value
+    ? { minBlockSize: `${String(recallRowHeight(localStorage))}px` }
+    : {},
+);
+
+/** Without the projects of a team, which only some pages show. */
+function measureRow(): void {
+  if (look.value !== 'row' || nav.value === null) return;
+  const row = nav.value.$el.querySelector('ul');
+  if (row !== null) keepRowHeight(row.offsetHeight, localStorage);
+}
+
+/** The teams can arrive while the page is still put together out of sight, where nothing has a height. */
+const isShown = shallowRef(false);
+onMounted(() => {
+  isShown.value = true;
+});
+watch(
+  () => isShown.value && isSettled.value && areTeamsLoaded.value,
+  (canMeasure) => {
+    if (canMeasure) measureRow();
+  },
+  { flush: 'post' },
+);
 
 async function load(): Promise<void> {
   try {
@@ -84,7 +123,7 @@ void load();
 
 <template>
   <div class="flex min-h-dvh flex-col">
-    <PageHeader />
+    <PageHeader :has-search="hasSearch" />
     <main class="mx-2 mb-2 flex-1 rounded-lg bg-surface px-4 py-6 md:mx-3 md:mb-3 md:p-10">
       <button
         v-if="isFolded"
@@ -97,6 +136,8 @@ void load();
       <div class="mx-auto" :class="look === 'column' ? 'beside' : 'below'">
         <TeamNav
           v-if="!isOnlyPlace"
+          ref="nav"
+          :style="keptRoom"
           :look="look"
           :class="{ side: look === 'column', wide: isFolded, invisible: !isSettled }"
           :team="team"
@@ -131,7 +172,11 @@ void load();
           :class="{ late: look === 'row' && !isSettled }"
         >
           <slot />
-          <div v-if="hasTrash" class="-ms-3 flex flex-wrap items-center gap-1">
+          <div
+            v-if="hasTrash"
+            class="-ms-3 flex flex-wrap items-center gap-1"
+            :class="{ invisible: isLoading }"
+          >
             <NewTeam v-if="isOnlyPlace" />
             <PlaceLink to="/trash" :is-current="false">
               <AppIcon name="trash" />

@@ -5,6 +5,7 @@ import { limits } from './limits.ts';
 import { personRefSchema } from './person-ref.ts';
 import { rightSchema, teamRoleSchema } from './rights.ts';
 import { accessSourceSchema } from './access.ts';
+import { linkRightSchema } from './sharing.ts';
 import { teamSignSchema, moreTeamSigns, teamSchema, projectSchema } from './workspace.ts';
 
 /** What stands for the team instead of its sign. `letters` are those its name begins with. */
@@ -32,6 +33,11 @@ export const teamsSchema = z.object({ teams: z.array(teamSchema) });
 
 export const teamMembersSchema = z.object({
   members: z.array(z.object({ person: personRefSchema, role: teamRoleSchema })),
+  /**
+   * Guests of the organisation, who can only be guests in a team, whether they are in this one or not.
+   * Only for those who may change the members.
+   */
+  guests: z.array(idSchema).default([]),
 });
 
 export type TeamMembers = z.infer<typeof teamMembersSchema>;
@@ -42,10 +48,12 @@ export type TeamMemberChange = z.infer<typeof teamMemberChangeSchema>;
 
 const entryAtSchema = z.object({ id: idSchema, name: z.string(), right: rightSchema });
 
-/** Entries of a person at boards and projects of the team. They end when the person leaves. */
+/** What a person has at single boards and projects of the team, and what becomes of it when they leave. */
 export const teamLeavingSchema = z.object({
   boards: z.array(entryAtSchema),
   projects: z.array(entryAtSchema),
+  /** Boards that stay open to the person through a link, with what they may still do there. */
+  staying: z.array(entryAtSchema).default([]),
 });
 
 export type TeamLeaving = z.infer<typeof teamLeavingSchema>;
@@ -86,7 +94,15 @@ export const placeChangeSchema = z.discriminatedUnion('type', [
 
 export type PlaceChange = z.infer<typeof placeChangeSchema>;
 
-/** Who gets access and who loses it if the board moves. The lists can be shorter than the counts. */
+/** Everybody who keeps access if the board moves, but with another right. */
+const rightShiftSchema = z.object({
+  before: rightSchema,
+  after: rightSchema,
+  people: z.array(personRefSchema).max(limits.itemsPerPage),
+  count: z.int(),
+});
+
+/** Whose access changes if the board moves, and how. The lists can be shorter than the counts. */
 export const placePreviewSchema = z.object({
   /** What every member of the team may do there. `null` for personal boards. */
   memberDefault: rightSchema.nullable(),
@@ -94,6 +110,8 @@ export const placePreviewSchema = z.object({
   lose: z.array(personRefSchema).max(limits.itemsPerPage),
   gainCount: z.int(),
   loseCount: z.int(),
+  /** Missing from servers that do not compare rights yet. */
+  shifts: z.array(rightShiftSchema).exactOptional(),
 });
 
 export type PlacePreview = z.infer<typeof placePreviewSchema>;
@@ -137,6 +155,8 @@ export const accessListSchema = z.object({
       canReturn: z.boolean().default(true),
       /** Whether some access remains once the entry is gone, for example through the team. */
       staysWithoutEntry: z.boolean().default(false),
+      /** What a link the person has used allows, whatever the entry says. Only a ban counts more. */
+      linkRight: linkRightSchema.nullable().default(null),
     }),
   ),
 });
@@ -147,9 +167,30 @@ export const accessChangeSchema = z.strictObject({ right: rightSchema });
 
 export type AccessChange = z.infer<typeof accessChangeSchema>;
 
+/**
+ * What the person saw who changes or removes the entry of somebody. Part of the address, because older
+ * servers refuse additions to the change itself. Older tabs do not say.
+ */
+export const entrySeenSchema = z.strictObject({
+  before: z.union([rightSchema, z.literal('no_entry')]).exactOptional(),
+});
+
+export type EntrySeen = z.infer<typeof entrySeenSchema>;
+
 export const memberDefaultChangeSchema = z.strictObject({ memberDefault: rightSchema });
 
 export type MemberDefaultChange = z.infer<typeof memberDefaultChangeSchema>;
+
+/**
+ * What the person saw who changes the default. Part of the address, because older servers refuse
+ * additions to the change itself. Older tabs do not say.
+ */
+export const memberDefaultSeenSchema = z.strictObject({
+  team: idSchema.exactOptional(),
+  before: rightSchema.exactOptional(),
+});
+
+export type MemberDefaultSeen = z.infer<typeof memberDefaultSeenSchema>;
 
 /** Codes instead of a text, so that no names or contents end up in the audit log. */
 export const accessReasonSchema = z.enum(['owner_absent', 'support_request', 'security', 'legal']);

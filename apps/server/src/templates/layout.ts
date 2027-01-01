@@ -11,6 +11,7 @@ import {
   type ObjectKind,
   type PaperColor,
   type PropsByKind,
+  type Side,
   type TextField,
 } from '@zukumi/model';
 import type { AgendaStep, RoundSettings } from '@zukumi/model/service';
@@ -26,17 +27,34 @@ export type Size = Pick<Place, 'width' | 'height'>;
 type Texts = Readonly<Record<string, string>>;
 /** Texts by their keys, one paragraph each. */
 type Lines = readonly { readonly text: string; readonly isBold?: boolean }[];
-type Sides = Readonly<Record<'left' | 'right', readonly (readonly [string, ...string[]])[]>>;
+type Branches = Readonly<Record<'left' | 'right', readonly (readonly [string, ...string[]])[]>>;
 type Cells = readonly (readonly (string | null)[])[];
 type Step = Omit<AgendaStep, 'id' | 'brief' | 'tools'> & { readonly brief: string };
 
-/** What holds the meeting together. Everything else is there to be worked with. */
-const fixed = { locked: true, protected: true } as const;
 const minute = 60_000;
 /** Size of everything that is no heading. */
 export const textSize = 26;
 const topicRoom = mindmapTopic.regular;
 const topicColors = ['petrol', 'green', 'amber', 'violet', 'brick', 'blue'] as const;
+
+/** How a connector leads from one object to another. It finds the nearest sides by itself. */
+export interface Way {
+  readonly from?: Side;
+  readonly to?: Side;
+  /** Share of the way up to the caption, which is easiest to read away from corners. */
+  readonly captionAt?: number;
+}
+
+const middles = {
+  top: { x: 0.5, y: 0 },
+  right: { x: 1, y: 0.5 },
+  bottom: { x: 0.5, y: 1 },
+  left: { x: 0, y: 0.5 },
+} as const;
+
+function anchorAt(side: Side | undefined): Point | null {
+  return side === undefined ? null : middles[side];
+}
 
 /** The ends of a connector that is attached to nothing. */
 function between(
@@ -70,7 +88,7 @@ export class Layout {
   }
 
   frame(title: string, place: Place): Id {
-    return this.add('frame', { ...place, ...fixed }, { text: title });
+    return this.add('frame', place, { text: title });
   }
 
   /** What a frame asks for or explains. */
@@ -80,7 +98,7 @@ export class Layout {
     { fontSize, isBold = false }: { readonly fontSize: number; readonly isBold?: boolean },
     parent: Id,
   ): Id {
-    const props = { x, y, width, fontSize, sizing: 'fixed', ...fixed, parent } as const;
+    const props = { x, y, width, fontSize, sizing: 'fixed', parent } as const;
     return this.add('text', props, { text: [{ text, isBold }] });
   }
 
@@ -90,14 +108,14 @@ export class Layout {
     const hint = `${title}_hint`;
     const lines = [{ text: title, isBold: true }, ...(this.has(hint) ? [{ text: hint }] : [])];
     const text = { fontSize: textSize, verticalAlign: 'top' } as const;
-    const props = { ...place, ...look, ...text, ...fixed, parent } as const;
+    const props = { ...place, ...look, ...text, parent } as const;
     return this.add('shape', props, { text: lines });
   }
 
   /** Part of a drawing, between two places. */
   line(from: Point, to: Point, parent: Id): Id {
     const look = { route: 'straight', endTip: 'none', strokeWidth: 4, color: 'grey' } as const;
-    const props = { ...between(from, to), ...look, ...fixed, parent };
+    const props = { ...between(from, to), ...look, parent };
     return this.add('connector', props, {});
   }
 
@@ -109,7 +127,6 @@ export class Layout {
       textDirection: 'along',
       fontSize: textSize,
       color: 'grey',
-      ...fixed,
       parent,
     } as const;
     return this.add('connector', props, { text });
@@ -128,7 +145,8 @@ export class Layout {
   note(
     text: string,
     { x, y }: Point,
-    look: Pick<PropsByKind['note'], 'color' | 'format' | 'scale'>,
+    look: Pick<PropsByKind['note'], 'color' | 'format' | 'scale'> &
+      Partial<Pick<PropsByKind['note'], 'fontSizeLimit'>>,
     parent: Id,
   ): Id {
     return this.add('note', { x, y, ...look, parent }, { text });
@@ -142,7 +160,7 @@ export class Layout {
     >,
     parent: Id,
   ): Id {
-    return this.add('shape', { ...place, ...look, ...fixed, parent }, {});
+    return this.add('shape', { ...place, ...look, parent }, {});
   }
 
   /** Everybody takes their notes from it. */
@@ -156,14 +174,29 @@ export class Layout {
     parent: Id,
     {
       isPlain = false,
-      caption,
-    }: { readonly isPlain?: boolean; readonly caption?: string | undefined } = {},
+      caption = null,
+      way = {},
+    }: {
+      readonly isPlain?: boolean;
+      readonly caption?: string | null;
+      readonly way?: Way;
+    } = {},
   ): Id {
-    const { start: from, end: to, endTip } = kinds.connector.defaults();
-    const ends = { start: { ...from, object: start }, end: { ...to, object: end } };
-    const tip = isPlain ? 'none' : endTip;
-    const props = { x: 0, y: 0, ...ends, endTip: tip, fontSize: textSize, parent } as const;
-    return this.add('connector', props, caption === undefined ? {} : { text: caption });
+    const { start: from, end: to, endTip, textPlace } = kinds.connector.defaults();
+    const ends = {
+      start: { ...from, object: start, anchor: anchorAt(way.from) },
+      end: { ...to, object: end, anchor: anchorAt(way.to) },
+    };
+    const props = {
+      x: 0,
+      y: 0,
+      ...ends,
+      endTip: isPlain ? 'none' : endTip,
+      fontSize: textSize,
+      textPlace: { ...textPlace, at: way.captionAt ?? textPlace.at },
+      parent,
+    } as const;
+    return this.add('connector', props, caption === null ? {} : { text: caption });
   }
 
   /** The first row and the first column name the others. `null` is an empty cell. */
@@ -205,7 +238,7 @@ export class Layout {
       length: width,
       ...entries('lanes', lanes, () => ({ size })),
     } as const;
-    return this.add('lanes', { x, y, ...props, ...fixed, parent }, Object.fromEntries(texts));
+    return this.add('lanes', { x, y, ...props, parent }, Object.fromEntries(texts));
   }
 
   /** Cards hang in the column with the same place in the list. */
@@ -233,7 +266,7 @@ export class Layout {
   }
 
   /** The root stands in the middle, and everything else finds its place next to it. */
-  mindmap(root: string, sides: Sides, { x, y, width, height }: Place, parent: Id): Id {
+  mindmap(root: string, sides: Branches, { x, y, width, height }: Place, parent: Id): Id {
     const middle = { x: x + width / 2, y: y + height / 2, parent };
     const rootWidth = this.topicWidth(root);
     const corner = { x: middle.x - rootWidth / 2, y: middle.y - topicRoom.leastHeight / 2 };

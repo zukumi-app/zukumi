@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Id } from '@zukumi/model';
-import { meSchema, type LinkRight } from '@zukumi/model/service';
+import { accessListSchema, meSchema, type LinkRight } from '@zukumi/model/service';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { newNote, transaction } from './support/changes.ts';
 import type { Answer, Client } from './support/client.ts';
@@ -218,3 +218,25 @@ it.each(ways.flatMap((way) => linkRights.map((right) => [way, right] as const)))
     expect(shown.presence.pointer).toEqual(pointer);
   },
 );
+
+it('ZUG-12 AK3: with an entry and a link that allow the same should tell what the link allows and keep it', async () => {
+  const board = await aylin.createBoard();
+  const { token } = await createLink(aylin, board, 'edit');
+  await acceptLink(jonas, token);
+  const listed = async () => {
+    const { entries } = await aylin.get(`/api/boards/${board}/access`, accessListSchema);
+    return entries.find(({ person }) => person.id === accountOf('jonas'));
+  };
+  await aylin.share(board, accountOf('jonas'), 'edit');
+  const before = await listed();
+
+  await aylin.share(board, accountOf('jonas'), 'view');
+
+  expect(before).toMatchObject({ right: 'edit', source: 'board_entry', linkRight: 'edit' });
+  expect(await listed()).toMatchObject({
+    right: 'edit',
+    source: 'link',
+    entry: 'view',
+    linkRight: 'edit',
+  });
+});

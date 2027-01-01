@@ -1,4 +1,4 @@
-import { pan } from './navigate.ts';
+import type { Point } from '@zukumi/model';
 import {
   type Begin,
   continueWith,
@@ -6,14 +6,15 @@ import {
   type Gesture,
   hasMoved,
   type PointerInput,
+  type Step,
+  type ToolContext,
 } from './tool.ts';
 
 /**
- * Pushes everything beyond the pointer aside. The first movement decides about the direction, and a
- * press without any makes room for a note.
+ * Pushes everything beyond the pointer aside. The first movement decides about the direction, Shift
+ * takes the other one, and a press without any movement makes room for a note.
  */
-export const room: Begin = (press, context) => {
-  if (press.device === 'touch' && context.penInUse) return continueWith(pan(press));
+export const room: Begin = (press) => {
   return continueWith({
     name: 'none',
     next(input, current) {
@@ -24,24 +25,50 @@ export const room: Begin = (press, context) => {
       }
       if (!hasMoved(press, input)) return continueWith(this);
       const along = Math.abs(input.at.x - press.at.x) >= Math.abs(input.at.y - press.at.y);
-      const axis = along ? 'x' : 'y';
-      const line = current.toBoard(press.at)[axis];
-      const { gesture, effects } = widening(press, axis, line).next(input, current);
-      return { gesture, effects: [{ type: 'open_room', axis, line }, ...effects] };
+      // Only a change of the key counts. Whoever has held it before may have meant something else.
+      const usual = { from: current.toBoard(press.at), along, shift: input.shift };
+      return opening(press, usual, input, current);
     },
   });
 };
 
-function widening({ pointer }: PointerInput, axis: 'x' | 'y', line: number): Gesture {
+type Axis = 'x' | 'y';
+
+/** Where a person began, which way they went first, and whether Shift was held then. */
+interface Beginning {
+  readonly from: Point;
+  readonly along: boolean;
+  readonly shift: boolean;
+}
+
+function axisFor({ along, shift }: Beginning, input: PointerInput): Axis {
+  return along === (input.shift === shift) ? 'x' : 'y';
+}
+
+/** Opening room also closes what has been open in the other direction. */
+function opening(
+  press: PointerInput,
+  beginning: Beginning,
+  input: PointerInput,
+  context: ToolContext,
+): Step {
+  const axis = axisFor(beginning, input);
+  const line = beginning.from[axis];
+  const { gesture, effects } = widening(press, beginning, axis).next(input, context);
+  return { gesture, effects: [{ type: 'open_room', axis, line }, ...effects] };
+}
+
+function widening(press: PointerInput, beginning: Beginning, axis: Axis): Gesture {
   return {
     name: 'room',
     pansAtEdge: true,
     next(input, context) {
       if (input.type === 'abort') return finish({ type: 'cancel_room' });
-      if (input.type === 'wait' || input.pointer !== pointer) return continueWith(this);
+      if (input.type === 'wait' || input.pointer !== press.pointer) return continueWith(this);
+      if (axisFor(beginning, input) !== axis) return opening(press, beginning, input, context);
       const widen = {
         type: 'widen_room',
-        distance: context.toBoard(input.at)[axis] - line,
+        distance: context.toBoard(input.at)[axis] - beginning.from[axis],
         isExact: input.exact,
       } as const;
       return input.type === 'up'

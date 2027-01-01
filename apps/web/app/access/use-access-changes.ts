@@ -1,20 +1,29 @@
 import type { Id, Right } from '@zukumi/model';
-import type { AccessList, InvitedPerson, PersonRef } from '@zukumi/model/service';
+import type { AccessList, InvitedPerson, LinkRight, PersonRef } from '@zukumi/model/service';
 import { useProblem } from '~/notice/use-problem';
 import { useSavingNotice } from '~/notice/use-saving-notice';
-import { isFinal, withoutEntry, withRight, type AccessEntry } from './access';
-import { changeMemberDefault, giveAccess, inviteToBoard, removeAccess } from './routes';
+import {
+  entrySeen,
+  isFinal,
+  leftByLink,
+  withoutEntry,
+  withRight,
+  type AccessEntry,
+} from './access';
+import { changeEntry, changeMemberDefault } from './routes';
 import { useAccessList } from './use-access-list';
-import { useInvitationProblem } from './use-invitation-problem';
 
 /** What every member of the team may do. */
 export const everyMember = 'members';
 
 /** The last change with what applied before, to take it back. */
-interface ChangedEntry {
+export interface ChangedEntry {
   readonly person: PersonRef;
   readonly before: Right | null;
+  /** What the person may do now, which need not be the chosen right. `null` without an entry. */
   readonly now: Right | null;
+  /** What a link still allows beyond the choice. */
+  readonly byLink: LinkRight | null;
   readonly canUndo: boolean;
 }
 
@@ -28,8 +37,6 @@ export interface AccessChanges extends Pick<SavingList, 'access' | 'take' | 'rel
   readonly final: ShallowRef<{ person: Id; right: 'none' | null } | null>;
   /** With the right the person has now, which need not be the chosen one. */
   readonly invited: Readonly<ShallowRef<InvitedPerson | null>>;
-  /** Until the server has answered. */
-  readonly inviting: Readonly<ShallowRef<PersonRef | null>>;
   /** Answers whether it worked. If not, only this change is taken back. */
   save: (
     subject: string,
@@ -40,9 +47,10 @@ export interface AccessChanges extends Pick<SavingList, 'access' | 'take' | 'rel
   setEntry: (person: PersonRef, right: Right | null) => Promise<boolean>;
   /** Says first what cannot be undone. */
   choose: (entry: AccessEntry, right: Right | null) => void;
-  setDefault: (right: Right) => void;
-  /** Answers with what the person may do now, `null` if it did not work. */
-  invite: (person: PersonRef, right: Exclude<Right, 'none'>) => Promise<InvitedPerson | null>;
+  /** Refused if the board belongs to another team by now. */
+  setDefault: (right: Right, team: Id) => void;
+  /** Clears what the last change has left to read. */
+  startOver: () => void;
   showInvited: (now: InvitedPerson) => Promise<void>;
 }
 
@@ -52,8 +60,8 @@ export function useAccessChanges(board: Id, afterChange: () => void): AccessChan
   const accessList = useAccessList(board, afterChange);
   const { access, take, isSaving } = accessList;
   useSavingNotice(accessList, text('common.saving'));
-  const trouble = useAccessProblem();
-  const { problem, tell, explain } = trouble;
+  const problemText = useProblemText();
+  const { problem, tell } = useProblem(problemText);
   const changed = shallowRef<ChangedEntry | null>(null);
   const invited = shallowRef<InvitedPerson | null>(null);
   const startOver = (): void => {
@@ -61,6 +69,7 @@ export function useAccessChanges(board: Id, afterChange: () => void): AccessChan
     changed.value = null;
     invited.value = null;
   };
+  const reload = (): Promise<void> => accessList.reload().catch(tell);
   const save: AccessChanges['save'] = async (subject, apply, request) => {
     startOver();
     try {
@@ -75,103 +84,73 @@ export function useAccessChanges(board: Id, afterChange: () => void): AccessChan
   return {
     access,
     take,
-    reload: () => accessList.reload().catch(tell),
+    reload,
     isSaving,
     problem,
     failure: computed(() =>
-      access.value === null ? text('share.failed') : explain(problem.value),
+      access.value === null ? text('share.failed') : problemText(problem.value),
     ),
     changed,
     invited,
     save,
-    ...useEntries(board, accessList, save, changed),
-    setDefault: (memberDefault) => {
-      void save(
-        everyMember,
-        (before) => ({ ...before, memberDefault }),
-        () => changeMemberDefault(board, memberDefault),
-      );
-    },
-    ...useInviting(board, accessList, { ...trouble, invited, startOver }),
+    ...useEntries(board, access, save, changed),
+    setDefault: defaultSetter(board, access, save),
+    startOver,
+    showInvited: invitedShower(accessList, { invited, tell }),
   };
 }
 
-interface InvitingPorts extends AccessProblem {
-  readonly invited: ShallowRef<InvitedPerson | null>;
-  startOver: () => void;
-}
-
-function useInviting(
+function defaultSetter(
   board: Id,
-  { change }: Pick<SavingList, 'change'>,
-  { invited, startOver, tell, failInvitation }: InvitingPorts,
-): Pick<AccessChanges, 'inviting' | 'invite' | 'showInvited'> {
-  const inviting = shallowRef<PersonRef | null>(null);
-  return {
-    inviting,
-    invite: async (person, right) => {
-      startOver();
-      inviting.value = person;
-      try {
-        return await inviteToBoard(board, { person: person.id, right });
-      } catch (error) {
-        failInvitation(error);
-        return null;
-      } finally {
-        inviting.value = null;
-      }
-    },
-    showInvited: async (now) => {
-      startOver();
-      invited.value = now;
-      const { person, right } = now;
-      const withPerson = (before: AccessList): AccessList =>
-        right === 'none'
-          ? before
-          : { ...before, entries: withRight(before.entries, person, right) };
-      try {
-        // The server knows already, so there is nothing left to send.
-        await change(person.id, withPerson, () => Promise.resolve());
-      } catch (error) {
-        tell(error);
-      }
-    },
+  access: AccessChanges['access'],
+  save: AccessChanges['save'],
+): AccessChanges['setDefault'] {
+  return (memberDefault, team) => {
+    const before = access.value?.memberDefault ?? null;
+    const seen = { team, ...(before !== null && { before }) };
+    void save(
+      everyMember,
+      (list) => ({ ...list, memberDefault }),
+      () => changeMemberDefault(board, memberDefault, seen),
+    );
   };
 }
 
-type AccessProblem = ReturnType<typeof useAccessProblem>;
+interface InvitedPorts {
+  readonly invited: ShallowRef<InvitedPerson | null>;
+  tell: (error: unknown) => void;
+}
 
-function useAccessProblem(): ReturnType<typeof useProblem> & {
-  explain: (error: unknown) => string;
-  failInvitation: (error: unknown) => void;
-} {
-  const problemText = useProblemText();
-  const invitationProblem = useInvitationProblem();
-  /** Only this one is about inviting. The dialog can fail in other ways as well. */
-  const failedInvitation = shallowRef<unknown>(null);
-  const explain = (error: unknown): string =>
-    error === failedInvitation.value ? invitationProblem(error) : problemText(error);
-  const problem = useProblem(explain);
-  return {
-    ...problem,
-    explain,
-    failInvitation: (error) => {
-      failedInvitation.value = error;
-      problem.tell(error);
-    },
+function invitedShower(
+  { change }: Pick<SavingList, 'change'>,
+  { invited, tell }: InvitedPorts,
+): AccessChanges['showInvited'] {
+  return async (now) => {
+    invited.value = now;
+    const { person, right } = now;
+    const withPerson = (before: AccessList): AccessList =>
+      right === 'none' ? before : { ...before, entries: withRight(before.entries, person, right) };
+    try {
+      // The server knows already, so there is nothing left to send.
+      await change(person.id, withPerson, () => Promise.resolve());
+    } catch (error) {
+      tell(error);
+    }
   };
 }
 
 function useEntries(
   board: Id,
-  { access }: Pick<SavingList, 'access'>,
+  access: AccessChanges['access'],
   save: AccessChanges['save'],
   changed: ShallowRef<ChangedEntry | null>,
 ): Pick<AccessChanges, 'final' | 'setEntry' | 'choose'> {
   const final = shallowRef<{ person: Id; right: 'none' | null } | null>(null);
 
   async function setEntry(person: PersonRef, right: Right | null): Promise<boolean> {
-    const former = access.value?.entries.find((entry) => entry.person.id === person.id);
+    const entryNow = (): AccessEntry | undefined =>
+      access.value?.entries.find((entry) => entry.person.id === person.id);
+    const former = entryNow();
     const canUndo = former === undefined || !isFinal(former, right);
     final.value = null;
     const isSaved = await save(
@@ -183,9 +162,18 @@ function useEntries(
             ? withoutEntry(before.entries, person.id)
             : withRight(before.entries, person, right),
       }),
-      () => (right === null ? removeAccess(board, person.id) : giveAccess(board, person.id, right)),
+      () => changeEntry(board, person.id, right, entrySeen(former?.entry)),
     );
-    if (isSaved) changed.value = { person, before: former?.entry ?? null, now: right, canUndo };
+    if (isSaved) {
+      const current = entryNow();
+      changed.value = {
+        person,
+        before: former?.entry ?? null,
+        now: right === null ? null : (current?.right ?? right),
+        byLink: leftByLink(current, right),
+        canUndo,
+      };
+    }
     return isSaved;
   }
 

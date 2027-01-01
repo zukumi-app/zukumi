@@ -3,8 +3,9 @@ import { looseObject, testObject } from '../test-support.ts';
 import { setUp } from './test-support.ts';
 import { other } from './test-support/interaction.ts';
 
-it('OBJ-04 AK7: with a connected object deleted should leave the connector with a free end', () => {
-  const [start, end] = ['a', 'b'].map((object) => ({ object, anchor: null, x: 0, y: 0 }));
+it('OBJ-04 AK7: with the object at a fixed end deleted should leave the connector with a free end', () => {
+  const start = { object: 'a', anchor: null, x: 0, y: 0 };
+  const end = { object: 'b', anchor: { x: 0, y: 0.5 }, x: 0, y: 0 };
   const { interaction, selection, intents } = setUp(
     testObject('b', 'note', { x: 400 }),
     looseObject('c', 'connector', { start, end }),

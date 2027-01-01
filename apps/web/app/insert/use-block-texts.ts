@@ -15,6 +15,8 @@ export function useBlockTexts(): (block: BuildingBlock) => {
       block === 'text' ||
       block === 'shape' ||
       block === 'room' ||
+      block === 'hand' ||
+      block === 'comment' ||
       block === 'laser'
     ) {
       return text(`commands.${block}`);

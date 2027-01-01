@@ -35,7 +35,7 @@ async function take(
   return { note, result: results.find(isAnswer) };
 }
 
-it('NOT-09 AK2, AK3: with two people taking a note at once should give each their own and keep the limit', async () => {
+it('NOT-09 AK2, AK3: with two people taking a note at once should give each their own, whatever limit is stored', async () => {
   const board = await aylin.createBoard();
   await aylin.share(board, accountOf('jonas'), 'edit');
   const [here, there] = [
@@ -59,6 +59,7 @@ it('NOT-09 AK2, AK3: with two people taking a note at once should give each thei
   expect(Object.fromEntries(authors)).toEqual({
     [own.note]: accountOf('aylin'),
     [other.note]: accountOf('jonas'),
+    [again.note]: accountOf('jonas'),
   });
-  expect(again.result).toMatchObject({ status: 'rejected', reason: 'limit_reached' });
+  expect(again.result).toMatchObject({ status: 'accepted' });
 });

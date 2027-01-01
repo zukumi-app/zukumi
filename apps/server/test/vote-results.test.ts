@@ -1,9 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import type { Id } from '@zukumi/model';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { sql } from 'kysely';
+import { afterAll, beforeAll, expect, it, onTestFinished, vi } from 'vitest';
+import { BoardAccess } from '../src/access/board-access.ts';
+import { DATABASE } from '../src/tokens.ts';
+import type { Database } from '../src/database/database.ts';
+import { Documents } from '../src/document/documents.ts';
+import { copyVoteResults } from '../src/votes/copy-results.ts';
 import { Votes } from '../src/votes/votes.ts';
 import { beginRound } from './support/running-round.ts';
-import { startServer } from './support/server.ts';
+import { accountOf, startServer } from './support/server.ts';
 import {
   day,
   minute,
@@ -300,3 +306,110 @@ it('WRK-02 AK3: with a vote as a step should open and close it with the agenda',
   expect(open).toMatchObject({ question: 'Which first?', result: null });
   expect(closed).toMatchObject({ id: open?.id, result: { voters: 1 } });
 });
+
+it('WRK-07 AK4: with an account erased while the vote closes should count votes and people alike', async () => {
+  const { board, notes } = await boardWithNotes(1);
+  const [note = ''] = notes;
+  const vote = await openVote(board);
+  await give(mira, { board, vote }, note);
+  const database = server.app.get<Database>(DATABASE);
+  const received: unknown[] = [];
+  const erase = vi.fn(async () => {
+    await server.database.deleteFrom('vote_choice').where('vote_id', '=', vote).execute();
+  });
+  const watched = database.withPlugin({
+    transformQuery: ({ node }) => node,
+    transformResult: async ({ result }) => {
+      const isRanking = result.rows.some((row) => 'ranking' in row || 'votes' in row);
+      if (isRanking) received.push(...result.rows);
+      if (isRanking && erase.mock.calls.length === 0) await erase();
+      return result;
+    },
+  });
+  const starting = vi
+    .spyOn(database, 'transaction')
+    .mockImplementation(() => watched.transaction());
+  onTestFinished(() => {
+    starting.mockRestore();
+  });
+
+  const { result } = await close(board, vote);
+
+  expect(erase).toHaveBeenCalledOnce();
+  expect(result).toEqual({ ranking: [{ object: note, votes: 1 }], voters: 1 });
+  // However many people there are, only the sums leave the database.
+  expect(received).toEqual([result]);
+});
+
+it('with thousands of votes should copy the results of all', async () => {
+  const [from, to] = [await aylin.createBoard(), await aylin.createBoard()];
+  await sql`
+    insert into vote (id, board_id, question, per_person, per_object, guests_may_vote,
+      started_at, closed_at, result)
+    select gen_random_uuid(), ${from}::uuid, 'Earlier?', 1, 1, true, now(), now(),
+      '{"ranking": [], "voters": 0}'
+    from generate_series(1, 6000)
+  `.execute(server.database);
+
+  await server.database
+    .transaction()
+    .execute((transaction) => copyVoteResults(transaction, from, to, new Map()));
+
+  const { count } = await server.database
+    .selectFrom('vote')
+    .select(sql<number>`count(*)::integer`.as('count'))
+    .where('board_id', '=', to)
+    .executeTakeFirstOrThrow();
+  expect(count).toBe(6000);
+});
+
+it('WRK-07 AK4: with the right withdrawn while the votes are read should not tell a new result', async () => {
+  const { board, notes } = await boardWithNotes(1);
+  const [note = ''] = notes;
+  const vote = await openVote(board);
+  await give(mira, { board, vote }, note);
+  const access = server.app.get(BoardAccess);
+  const check = access.rightOf.bind(access);
+  const withdraw = vi.fn(async () => {
+    await aylin.request('DELETE', `/api/boards/${board}/access/${accountOf('emil')}`);
+    await close(board, vote);
+  });
+  vi.spyOn(access, 'rightOf').mockImplementationOnce(async (...given) => {
+    const right = await check(...given);
+    await withdraw();
+    return right;
+  });
+
+  const { body } = await emil.request('GET', `/api/boards/${board}/votes`);
+
+  const { items } = await aylin.get(`/api/boards/${board}/votes`, voteListSchema);
+  expect(withdraw).toHaveBeenCalledOnce();
+  expect(items[0]?.result?.voters).toBe(1);
+  expect(JSON.stringify(body)).not.toContain('"voters"');
+});
+
+it.each(['votes', 'workshop'])(
+  'WRK-07 AK4: with the right withdrawn while objects are looked up should tell no result in %s',
+  async (list) => {
+    const { board, notes } = await boardWithNotes(1);
+    const [note = ''] = notes;
+    const vote = await openVote(board);
+    await give(mira, { board, vote }, note);
+    await close(board, vote);
+    const documents = server.app.get(Documents);
+    const existing = documents.existing.bind(documents);
+    const withdraw = vi.fn(() =>
+      aylin.request('DELETE', `/api/boards/${board}/access/${accountOf('emil')}`),
+    );
+    vi.spyOn(documents, 'existing').mockImplementationOnce(async (...given) => {
+      await withdraw();
+      return existing(...given);
+    });
+
+    const { status, body } = await emil.request('GET', `/api/boards/${board}/${list}`);
+
+    expect(withdraw).toHaveBeenCalledOnce();
+    expect(status).toBe(404);
+    expect(JSON.stringify(body)).not.toContain(note);
+  },
+);

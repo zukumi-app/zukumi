@@ -12,7 +12,7 @@ These texts promise something or explain a limit, so they are agreed word by wor
 | Names turned off for a board | Names stay stored, but they are not shown. | Namen bleiben gespeichert, werden aber nicht angezeigt. |
 | Anonymous round | Names are not stored and will never appear. | Namen werden nicht gespeichert und erscheinen nie. |
 | Start of any round, pointers and names | Pointers and names are hidden for everyone until Incognito ends. | Zeiger und Namen sind für alle ausgeblendet, bis Inkognito endet. |
-| Pointers after an anonymous round | After the reveal, pointers are visible again. They can show who is writing what. | Nach dem Aufdecken sind die Zeiger wieder sichtbar. Sie können verraten, wer woran schreibt. |
+| Pointers after a round without names | Once Incognito ends, pointers are visible again. They can show who is writing what. | Sobald Inkognito endet, sind die Zeiger wieder sichtbar. Sie können verraten, wer woran schreibt. |
 | Limit of anonymity | Zukumi stores no names with your notes. Whoever runs the server can read the text and, with technical effort, find out who sends it. | Zukumi speichert keine Namen zu Ihren Notizen. Wer den Server betreibt, kann die Texte lesen und mit technischem Aufwand herausfinden, wer sie sendet. |
 | Small group | With fewer than four people here, others may guess who wrote what. | Bei weniger als vier Anwesenden lässt sich erraten, wer was geschrieben hat. |
 | Several frames | Notes stay in their frame. If a group works there, the group can be recognised. | Notizen bleiben in ihrem Rahmen. Arbeitet eine Gruppe in einem Rahmen, ist erkennbar, von welcher Gruppe die Notizen stammen. |
@@ -46,7 +46,7 @@ These texts promise something or explain a limit, so they are agreed word by wor
 |---|---|---|
 | May not view | This board does not exist, or you do not have access. | Dieses Board gibt es nicht, oder Sie haben keinen Zugriff. |
 | Access withdrawn | You no longer have access to this board. | Sie haben keinen Zugriff mehr auf dieses Board. |
-| View only | You can only view this board. Ask {name} for edit access. | Sie können dieses Board nur ansehen. Fragen Sie {name} nach Bearbeitungsrechten. |
+| View only | You can only view this board. Ask {name} for edit access. | Sie können dieses Board nur ansehen. Bitten Sie {name} um Bearbeitungsrechte. |
 | Guest removed | With the same link, this person can come back under another name. | Mit demselben Link kann die Person unter einem anderen Namen zurückkehren. |
 | Guests vote | Guests could vote more than once. | Gäste könnten mehrfach abstimmen. |
 | Joining | What is your name? | Wie heißen Sie? |

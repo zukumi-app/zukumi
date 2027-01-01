@@ -249,24 +249,22 @@ it('OBJ-01 AK3: with a list being written should keep its markers on the canvas'
   expect(texts[0]?.layout.lines.map(({ marker }) => marker?.text)).toEqual(['1.', '2.']);
 });
 
-it('OBJ-01 AK3: with italic letters in a text should ask for their font', () => {
-  const onItalic = vi.fn<(...given: unknown[]) => void>();
+it.each<[string, BoardObject, Mark[], string[]]>([
+  ['bold letters', testObject('a', 'note', {}), [{ type: 'bold' }], []],
+  ['italic letters', testObject('a', 'note', {}), [{ type: 'italic' }], ['italic']],
+  ['a program', testObject('a', 'text', { readAs: 'code' }), [], ['mono']],
+])('OBJ-01 AK3: with %s should ask for a font only if it has files of its own', (...given) => {
+  const [, object, marks, expected] = given;
+  const onLaterFace = vi.fn<(face: string) => void>();
   const scene = new Scene(() => undefined);
-  scene.setTextTools({ measure: testMeasure, splitWord: wholeWords, onItalic });
-  scene.load(new TestDocument(testObject('a', 'note', {}, 'Hallo')));
-  const write = (marks: Mark[]): void => {
-    const content = [{ type: 'text' as const, text: 'Hallo', marks }];
-    scene.placeText(testObject('a', 'note', {}), 'text', {
-      type: 'doc',
-      content: [{ type: 'paragraph', content }],
-    });
-  };
+  scene.setTextTools({ measure: testMeasure, splitWord: wholeWords, onLaterFace });
 
-  write([{ type: 'bold' }]);
-  const afterBold = onItalic.mock.calls.length;
-  write([{ type: 'italic' }]);
+  scene.placeText(object, 'text', {
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hallo', marks }] }],
+  });
 
-  expect([afterBold, onItalic.mock.calls.length]).toEqual([0, 1]);
+  expect(onLaterFace.mock.calls.flat()).toEqual(expected);
 });
 
 it('OBJ-02 AK1: with writing in free text should grow with the content', () => {

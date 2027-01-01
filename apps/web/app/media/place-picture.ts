@@ -38,13 +38,15 @@ function reached(
   const object = view.get(goal.object);
   if (goal.type === 'new') {
     if (object !== undefined) return false;
-    const creation = imageCreation(goal.object, goal.box, stored, view);
+    const creation = imageCreation(goal, stored, view);
     const isIdle = desk.engineState?.selection.length === 0;
-    desk.perform([creation], isIdle ? [goal.object] : undefined);
+    desk.perform([creation], isIdle ? [goal.object] : undefined, [], goal.unnamedBy);
     return true;
   }
   if (object?.kind !== 'image') return false;
-  desk.perform([imageReplacement(object, stored)]);
+  // An earlier visit has replaced it already, and it may have been cropped or described since.
+  if (object.props.media === stored.id) return false;
+  desk.perform([imageReplacement(object, stored)], undefined, [], goal.unnamedBy);
   return true;
 }
 

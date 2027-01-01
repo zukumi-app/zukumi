@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { isDarkPaper } from '@zukumi/model';
+import { cssColor } from '~/selection/free-color';
 import PersonFigure from '~/people/PersonFigure.vue';
 import { detailsOf, type SheetWords } from './sheet-words';
 
@@ -19,8 +21,9 @@ defineProps<{ words: SheetWords }>();
         <li
           v-for="{ id, text, color, votes } in words.chosen.notes"
           :key="id"
-          class="flex min-h-28 min-w-0 flex-col justify-between gap-3 rounded-note p-3 text-note-ink"
-          :style="{ backgroundColor: `var(--zk-color-note-${color})` }"
+          class="flex min-h-28 min-w-0 flex-col justify-between gap-3 rounded-note p-3"
+          :class="isDarkPaper(color) ? 'text-white' : 'text-note-ink'"
+          :style="{ backgroundColor: cssColor(`note-${color}`) }"
         >
           <span class="break-words">{{ text }}</span>
           <span class="text-small font-semibold">{{ votes }}</span>
@@ -33,16 +36,19 @@ defineProps<{ words: SheetWords }>();
       <h4 class="text-label">{{ words.steps.heading }}</h4>
       <ul class="divide-y divide-line border-y border-line">
         <li v-for="step in words.steps.items" :key="step.id" class="flex items-center gap-3 py-2">
-          <span class="flex h-9 w-7 shrink-0 items-center justify-center">
+          <span class="flex h-9 min-w-9 shrink-0 items-center justify-center">
             <PersonFigure
-              v-if="step.person"
-              :id="step.person.id"
-              :color="step.person.color"
-              :picture="step.person.picture"
+              v-for="(person, index) in step.people.slice(0, 3)"
+              :id="person.id"
+              :key="person.id"
+              :name="person.name"
+              :color="person.color"
+              :picture="person.picture"
+              :class="{ '-ms-3': index > 0 }"
               class="h-9"
             />
             <span
-              v-else-if="step.nobody"
+              v-if="step.nobody"
               aria-hidden="true"
               class="h-8 w-6 rounded-sm border border-dashed border-edge"
             />
@@ -63,6 +69,7 @@ defineProps<{ words: SheetWords }>();
       <ul class="flex flex-col gap-1">
         <li v-for="{ id, line } in words.frames.lines" :key="id" class="break-words">{{ line }}</li>
       </ul>
+      <p v-if="words.frames.more" class="text-small text-ink-soft">{{ words.frames.more }}</p>
     </section>
 
     <p v-if="words.closing" class="text-small break-words text-ink-soft">{{ words.closing }}</p>

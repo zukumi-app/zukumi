@@ -1,16 +1,24 @@
 import type { Contour, FontInstance } from './font/instance.ts';
 
-const NOTICE = [
-  '// Generated from the font Figtree. Do not edit.',
-  '// Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)',
-  '// Under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).',
-];
+export interface Origin {
+  readonly font: string;
+  readonly copyright: string;
+}
+
+function noticeOf({ font, copyright }: Origin): string[] {
+  return [
+    `// Generated from the font ${font}. Do not edit.`,
+    `// Copyright ${copyright}`,
+    '// Under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).',
+  ];
+}
+
 const UNITS_PER_EM = 1000;
 /** Line ends and other characters without a shape come before it. */
 const FIRST_VISIBLE = 0x20;
 
 /** Writes the outlines of one face as a module. Where files share a character, the first one counts. */
-export function renderGlyphs(files: readonly FontInstance[]): string {
+export function renderGlyphs(files: readonly FontInstance[], origin: Origin): string {
   const glyphs = new Map(
     files.toReversed().flatMap((file) => {
       if (file.unitsPerEm !== UNITS_PER_EM)
@@ -26,7 +34,7 @@ export function renderGlyphs(files: readonly FontInstance[]): string {
       return `  ${JSON.stringify(String.fromCodePoint(code))}: [${String(rounded(advance))}, '${outline}'],`;
     });
   return [
-    ...NOTICE,
+    ...noticeOf(origin),
     "import type { Glyphs } from '../../glyphs.ts';",
     '',
     'export const glyphs: Glyphs = {',

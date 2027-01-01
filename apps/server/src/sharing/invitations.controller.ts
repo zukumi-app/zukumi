@@ -57,7 +57,7 @@ export class InvitationsController {
     return { board: await this.invitations.accept(token, session) };
   }
 
-  /** Like every other sign-in, joining ends the previous session of the browser. */
+  /** Ends the session of a guest of another link. Whoever is signed in accepts the invitation instead. */
   @Post('guest')
   @HttpCode(200)
   async join(

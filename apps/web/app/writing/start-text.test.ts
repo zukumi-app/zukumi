@@ -8,6 +8,7 @@ const line = (inset: number): TextLine => ({
   end: 5,
   next: 5,
   hyphen: false,
+  ...{ top: 0, height: 26, fontSize: 20 },
   direction: 'ltr',
   width: 40,
   inset,

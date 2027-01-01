@@ -21,6 +21,8 @@ export interface AddingPorts {
   deskOf: () => PictureDesk | null;
   send: (picture: PreparedPicture, target: PictureTarget) => Promise<void>;
   refused: (problem: PictureProblem) => void;
+  /** The round of the moment the person has added them, if that keeps the name. */
+  readonly unnamedBy: Id | undefined;
 }
 
 /** Adds pictures around a point, or on free space. */
@@ -42,14 +44,18 @@ export async function addPictures(
     const object = crypto.randomUUID();
     const box = place(size);
     if (at === null) camera.ensureVisible(box, roomForBar);
-    await ports.send(picture, { type: 'new', object, box });
+    await ports.send(picture, { type: 'new', object, box, ...madeIn(ports) });
   }
 }
 
 /** Asks for a file and shows it in place of what the picture shows now. */
 export async function replacePicture(file: Blob, object: Id, ports: AddingPorts): Promise<void> {
   const picture = await prepared(file, ports);
-  if (picture !== null) await ports.send(picture, { type: 'replace', object });
+  if (picture !== null) await ports.send(picture, { type: 'replace', object, ...madeIn(ports) });
+}
+
+function madeIn({ unnamedBy }: AddingPorts): Pick<PictureTarget, 'unnamedBy'> {
+  return unnamedBy === undefined ? {} : { unnamedBy };
 }
 
 async function prepared(

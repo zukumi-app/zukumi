@@ -14,7 +14,7 @@ One thing has one name, in the interface and in the code. A test compares the te
 | Demo-Person                                                     | demo person                                 | `demo_person`                             |
 | Eigentümer, Administrator, Mitglied, Gast                       | owner, admin, member, guest                 | `owner`, `admin`, `member`, `guest`       |
 | 3D-Notizen                                                      | 3D notes                                    | `relief`                                  |
-| Figur                                                           | figure                                      | `person_figure`                           |
+| Person                                                          | person                                      | `person_figure`                           |
 | Fläche, Zeichenfläche                                           | canvas                                      | `canvas`                                  |
 | Gesicherte Texte                                                | kept texts                                  | `kept_texts`                              |
 | Link                                                            | link                                        | `share_link`                              |

@@ -157,9 +157,9 @@ it('WRK-07 AK2: with the last vote on a note taken back should send none for it'
   server.giveVotes.mockResolvedValue(own());
   const voting = await open();
 
-  const refusal = await voting.give('note', -1);
+  const answer = await voting.give('note', -1);
 
-  expect(refusal).toBeNull();
+  expect(answer).toEqual(own());
   expect(server.giveVotes).toHaveBeenCalledExactlyOnceWith('board', 'vote', 'note', {
     votes: 0,
     before: 1,

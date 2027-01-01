@@ -141,6 +141,24 @@ it('OBJ-04 AK22, ZFL-16 AK1: with several texts on a connector should copy each 
   expect(copy?.texts['text']?.content).toEqual(richText('text'));
 });
 
+it('OBJ-04 AK21, ZFL-16 AK1: with texts of their own look on a connector should copy each with it', () => {
+  const places = {
+    textPlace: { at: 0.6, offset: 0, textDirection: 'across', fontSize: 40 },
+    [`captions/${other}`]: {
+      at: 0.2,
+      offset: 12,
+      textDirection: 'along',
+      fontSize: 14,
+      ownLook: true,
+    },
+  };
+  const connector = withProps(objectOf('connector', line), places);
+
+  const [copy] = clonesOf(connector);
+
+  expect(copy?.props).toMatchObject(places);
+});
+
 it('ZFL-16 AK1: with a card turned into a note should copy it without its former description', () => {
   const card = objectOf('card', note);
   const described: BoardObject = {

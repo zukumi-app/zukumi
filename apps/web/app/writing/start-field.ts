@@ -2,6 +2,7 @@ import type { TextFrame, WritingSession } from '@zukumi/engine';
 import { limits } from '@zukumi/model';
 import type { CarriedField } from '../first-sentence/carried';
 import { layOver } from './frame-style';
+import { refusesPaste } from './refused-paste';
 import { alignmentOf, plainContent } from './start-text';
 import { caretStep, lookKey, marksAll, plainEdgeKey, type WritingKey } from './writing-keys';
 
@@ -20,8 +21,10 @@ export interface StartFieldOptions {
   goesOn: () => boolean;
   /** Escape. The text stays where it is until somebody takes it. */
   left: () => void;
-  /** An input method has finished, so that the text can be taken now. */
+  /** What kept the text from being taken is over. */
   composed: () => void;
+  /** What has been pasted has no room in the text, so nothing of it is there. */
+  full: () => void;
 }
 
 /** What came after the text, in its order. */
@@ -47,7 +50,11 @@ export interface StartField {
   focus: () => void;
   /** Leaves the pointer to the canvas. The text stays until somebody takes it. */
   rest: () => void;
-  /** `null` while an input method composes, because changing the field would end that. */
+  /**
+   * `null` while an input method composes, because changing the field would end that. Also until the
+   * canvas can draw the note of a field from elsewhere, because both would be gone meanwhile, but
+   * not for ever.
+   */
   take: () => StartedText | null;
   close: () => void;
 }
@@ -106,6 +113,8 @@ export function openStartField(options: StartFieldOptions): StartField {
 }
 
 const startingClass = 'writing-field starting';
+/** Longer than a font usually takes. Some browsers never draw a text, and it has to arrive there too. */
+const LONGEST_WAIT = 10_000;
 
 class PlainFields implements StartField {
   readonly #options: StartFieldOptions;
@@ -116,6 +125,8 @@ class PlainFields implements StartField {
   readonly #stopFollowing: (() => void) | undefined;
   /** A field that has come from elsewhere keeps its look and its place until it has one here. */
   #isLaid: boolean;
+  /** Runs while the text waits for the canvas. */
+  #waiting: ReturnType<typeof setTimeout> | undefined;
   readonly #pastedInto = new Set<HTMLTextAreaElement>();
   #isComposing = false;
 
@@ -132,6 +143,10 @@ class PlainFields implements StartField {
     later.className = 'sr-only';
     this.#listenTo(field);
     this.#listenTo(later);
+    // Each paste stands alone, because without room for it, only the paste itself may be missing.
+    later.addEventListener('input', () => {
+      if (this.#pastedInto.has(later)) this.#setAside();
+    });
     if (writing !== null) this.#stopFollowing = this.#follow(writing);
     // A field in use never moves in the document, or it would lose the focus.
     if (carried === null) parent.append(writing === null ? later : field);
@@ -163,9 +178,11 @@ class PlainFields implements StartField {
     this.#field.classList.add('waiting');
   };
 
-  readonly take = (): StartedText | null => (this.#isComposing ? null : this.soFar);
+  readonly take = (): StartedText | null =>
+    this.#isComposing || this.#waiting !== undefined ? null : this.soFar;
 
   readonly close = (): void => {
+    clearTimeout(this.#waiting);
     this.#stopFollowing?.();
     this.#options.carried?.close();
     this.#field.remove();
@@ -188,6 +205,12 @@ class PlainFields implements StartField {
       place(write());
     });
     place(this.#isLaid ? writing.frame : write());
+    if (!this.#isLaid) {
+      this.#waiting = setTimeout(() => {
+        this.#waiting = undefined;
+        this.#options.composed();
+      }, LONGEST_WAIT);
+    }
     return writing.onFrame(place);
   }
 
@@ -196,6 +219,10 @@ class PlainFields implements StartField {
     this.#isLaid = true;
     this.#field.className = startingClass;
     this.#options.carried?.layOver(this.#options.parent);
+    clearTimeout(this.#waiting);
+    this.#waiting = undefined;
+    // Once the canvas has drawn the note.
+    setTimeout(this.#options.composed);
   }
 
   #listenTo(element: HTMLTextAreaElement): void {
@@ -203,8 +230,11 @@ class PlainFields implements StartField {
     element.addEventListener('keydown', (event) => {
       this.#onKeydown(event);
     });
-    element.addEventListener('paste', () => {
-      this.#pastedInto.add(element);
+    element.addEventListener('paste', (event) => {
+      if (element === this.#later) this.#setAside();
+      // For the second field, the full one says so later.
+      const isRefused = element === this.#field && refusesPaste(element, event, this.#options.full);
+      if (!isRefused) this.#pastedInto.add(element);
     });
     element.addEventListener('compositionstart', () => {
       this.#isComposing = true;
@@ -224,10 +254,14 @@ class PlainFields implements StartField {
     return [...this.#held, { type: 'text', text, ...(isPasted && { isPasted }) }];
   }
 
-  #hold(input: HeldInput): void {
-    this.#held.splice(0, this.#held.length, ...this.#heldSoFar(), input);
+  #setAside(...next: HeldInput[]): void {
+    this.#held.splice(0, this.#held.length, ...this.#heldSoFar(), ...next);
     this.#later.value = '';
     this.#pastedInto.delete(this.#later);
+  }
+
+  #hold(input: HeldInput): void {
+    this.#setAside(input);
     if (!this.#later.isConnected) this.#options.parent.append(this.#later);
     this.#later.focus({ preventScroll: true });
   }
@@ -236,7 +270,9 @@ class PlainFields implements StartField {
   #isForFullField(event: KeyboardEvent): boolean {
     if (lookKey(event) !== null || event.key === 'F6') return true;
     if (event.currentTarget === this.#field) {
-      return this.#options.goesOn() && plainEdgeKey(event, this.#field) !== null;
+      if (!this.#options.goesOn()) return false;
+      const direction = getComputedStyle(this.#field).direction === 'rtl' ? 'rtl' : 'ltr';
+      return plainEdgeKey(event, this.#field, direction) !== null;
     }
     if (marksAll(event)) return true;
     const step = caretStep(event);

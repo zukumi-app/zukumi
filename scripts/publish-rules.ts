@@ -64,7 +64,7 @@ const patterns: Readonly<Record<string, RegExp>> = {
     /(?:\/Users\/|\/home\/(?!(?:node|nonroot)\b)|\b[A-Z]:\\{1,2}Users\\{1,2}|-Users-)[\w.-]/,
   // Endings reserved for examples belong to nobody, and those of GitHub name no mailbox of a person.
   'mail address':
-    /(?<![\w.+-]|\/\/[\w.+-]*)[\w.+-]+@(?!(?:[\w-]+\.)*(?:example\.(?:com|net|org)|example|invalid|test|(?:users\.noreply\.)?github\.com)(?!\.?[\w-]))[a-z][\w-]*(?:\.[\w-]+)*\.[a-z]{2,}\b/i,
+    /(?<![\w.+-]|\/\/[\w.+-]*)[\w.+-]+@(?!(?:[\w-]+\.)*(?:example\.(?:com|net|org)|example|invalid|test|github\.com)(?!\.?[\w-]))[a-z][\w-]*(?:\.[\w-]+)*\.[a-z]{2,}\b/i,
   'host of an internal network':
     /(?:(?:\/\/|@)[\w.-]+|\b[\w-]+\.[\w-]+)\.(?:internal|local|lan|corp|intranet)\b(?!\()|(?<![\w.-])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?![\w.-])/i,
   // Nobody sees what such a picture says about its origin.

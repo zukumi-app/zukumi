@@ -1,8 +1,17 @@
-import { type BoardObject, encodeStroke, type Id, type Operation, type Point } from '@zukumi/model';
+import {
+  type BoardObject,
+  encodeStroke,
+  type Id,
+  layerOrder,
+  type Operation,
+  type Point,
+} from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
+import { withSentProps } from '../assembled.ts';
 import { Scene } from '../scene/scene.ts';
 import { TestDocument, testObject } from '../test-support.ts';
 import { layDownOperations } from './commands.ts';
+import { withHolders } from './saving.ts';
 
 const line = encodeStroke(
   [0, 60, 120].map((x) => ({ x, y: 10, pressure: 0.5 })),
@@ -136,48 +145,46 @@ const frame = testObject('frame', 'frame', { order: 'V00003', x: 1000, ...around
 const content = testObject('content', 'note', { order: 'V00002', x: 1020, parent: 'frame' });
 const last = testObject('last', 'note', { order: 'V00009', x: 5000 });
 
-/** The new keys, for each object that gets one. */
-const ordersOf = (objects: BoardObject[], ids: Id[], by: Point): Map<Id, string> =>
-  new Map(
-    layDown(new TestDocument(...objects), ids, by).flatMap((operation) =>
-      operation.op === 'set' && orderOf(operation.props) !== ''
-        ? [[operation.object, orderOf(operation.props)] as const]
-        : [],
-    ),
+/** From bottom to top, as everybody sees them after the change is saved. */
+function layersAfter(objects: BoardObject[], ids: Id[], by: Point): Id[] {
+  const document = new TestDocument(...objects);
+  const operations = withHolders(layDown(document, ids, by), document, () => undefined);
+  for (const operation of operations) {
+    const object = document.get(operation.object);
+    if (operation.op !== 'set' || object === undefined) continue;
+    document.put(withSentProps(object, operation.props));
+  }
+  return layerOrder([...document.ids()].flatMap((id) => document.get(id) ?? [])).map(
+    ({ id }) => id,
   );
+}
 
 describe('onto a frame drawn around objects that were there before', () => {
   it('OBJ-05: with a note laid on free space in it should put the note above the frame', () => {
-    const orders = ordersOf([note, content, frame, last], ['note'], { x: 1500, y: 400 });
+    const layers = layersAfter([note, content, frame, last], ['note'], { x: 1500, y: 400 });
 
-    const order = orders.get('note') ?? '';
-    expect(order > 'V00003' && order < 'V00009').toBe(true);
+    expect(layers).toEqual(['frame', 'note', 'content', 'last']);
   });
 
   it('with a note laid partly on what it holds should put the note above both', () => {
-    const orders = ordersOf([note, content, frame, last], ['note'], { x: 880, y: 0 });
+    const layers = layersAfter([note, content, frame, last], ['note'], { x: 880, y: 0 });
 
-    const order = orders.get('note') ?? '';
-    expect(order > 'V00003' && order < 'V00009').toBe(true);
+    expect(layers).toEqual(['frame', 'content', 'note', 'last']);
   });
 
-  it('with something it holds in the hand as well should keep the order of both', () => {
-    const orders = ordersOf([note, content, frame, last], ['note', 'content'], {
-      x: 400,
-      y: 300,
-    });
-    const onto = ordersOf([note, content, frame, last], ['content', 'note'], {
-      x: 1500,
-      y: 400,
-    });
+  it.each([
+    { place: 'free space', by: { x: 0, y: 900 }, expected: ['note', 'content', 'frame', 'last'] },
+    { place: 'the frame', by: { x: 500, y: 400 }, expected: ['frame', 'note', 'content', 'last'] },
+  ])(
+    'with something it holds in the hand as well, laid on $place, should keep the order of both',
+    ({ by, expected }) => {
+      const beside = testObject('note', 'note', { order: 'V00001', x: 700 });
 
-    for (const found of [orders, onto]) {
-      const lower = found.get('note') ?? 'V00001';
-      const upper = found.get('content') ?? 'V00002';
-      expect(lower < upper && upper < 'V00009').toBe(true);
-    }
-    expect((onto.get('note') ?? '') > 'V00003').toBe(true);
-  });
+      expect(layersAfter([beside, content, frame, last], ['content', 'note'], by)).toEqual(
+        expected,
+      );
+    },
+  );
 
   it('with a frame in a frame should put the note above the outer one', () => {
     const outer = testObject('outer', 'frame', {
@@ -187,9 +194,39 @@ describe('onto a frame drawn around objects that were there before', () => {
       ...{ order: 'V00003', x: 1000, ...around, parent: 'outer' },
     });
 
-    const orders = ordersOf([note, content, inner, outer, last], ['note'], { x: 1020, y: 10 });
+    const layers = layersAfter([note, content, inner, outer, last], ['note'], { x: 1020, y: 10 });
 
-    const order = orders.get('note') ?? '';
-    expect(order > 'V00005' && order < 'V00009').toBe(true);
+    expect(layers).toEqual(['outer', 'frame', 'content', 'note', 'last']);
+  });
+});
+
+describe('into a frame and out of it', () => {
+  it('with a note taken out of a later frame onto another note should put it on top', () => {
+    const free = testObject('free', 'note', { order: 'V00002', x: 0 });
+    const inside = testObject('inside', 'note', { order: 'V00001', x: 1020, parent: 'frame' });
+
+    const layers = layersAfter([inside, free, frame, last], ['inside'], { x: -970, y: 20 });
+
+    expect(layers).toEqual(['free', 'inside', 'frame', 'last']);
+  });
+
+  it('with a note laid under a stroke in a later frame should leave the stroke on top', () => {
+    const stroke = testObject('stroke', 'stroke', {
+      ...{ order: 'V00002', x: 1300, y: 320, points: line, parent: 'frame' },
+    });
+
+    const layers = layersAfter([note, stroke, frame, last], ['note'], { x: 1280, y: 300 });
+
+    expect(layers).toEqual(['frame', 'note', 'stroke', 'last']);
+  });
+
+  it('with several notes taken out of it should keep the order they were seen in', () => {
+    const free = testObject('free', 'note', { order: 'V00005', x: 0 });
+    const lower = testObject('lower', 'note', { order: 'V00001', x: 1020, parent: 'frame' });
+    const upper = testObject('upper', 'note', { order: 'V00002', x: 1060, parent: 'frame' });
+
+    const layers = layersAfter([lower, upper, free, frame], ['upper', 'lower'], { x: -970, y: 20 });
+
+    expect(layers).toEqual(['frame', 'free', 'lower', 'upper']);
   });
 });

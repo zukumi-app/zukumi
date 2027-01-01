@@ -1,11 +1,9 @@
 import { demoPersonsSchema, meSchema } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { connect, type Database } from '../src/database/database.ts';
-import { migrations } from '../src/database/migrations.ts';
-import { migrate } from '../src/database/migrator.ts';
 import { usualClaims } from '../src/identity/claim-names.ts';
 import { prepareOrganization } from '../src/identity/prepare-organization.ts';
-import { createDatabase } from './database.ts';
+import { createMigratedDatabase } from './database.ts';
 import { givePictures } from './support/account-pictures.ts';
 import { Client } from './support/client.ts';
 import { claimsOf, FakeProvider, providerIssuer, type Claims } from './support/fake-provider.ts';
@@ -22,9 +20,8 @@ let database: Database;
 let provider: FakeProvider;
 
 beforeEach(async () => {
-  const databaseUrl = await createDatabase();
+  const databaseUrl = await createMigratedDatabase();
   database = connect(databaseUrl);
-  await migrate(database, migrations);
   await prepareOrganization(database, 'Mira@example.org');
   await database
     .updateTable('organization')

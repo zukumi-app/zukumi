@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { fixChance, objectOn, openBoardPage, settledCenterOf, writeNotes } from '../board-page.ts';
 import { expectAccessible } from '../fixtures.ts';
 import { createBoard, test, type DemoKey } from '../real-server.ts';
+import { chooseColor } from '../support/colors.ts';
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 const bar = (page: Page): Locator => page.getByRole('toolbar', { name: 'Selected objects' });
@@ -21,7 +22,7 @@ async function openStack(
   const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Stack'));
   await writeNotes(page, 'Bread', 'Milk', 'Salt');
   if (color !== undefined) {
-    await bar(page).getByRole('button', { name: color }).click();
+    await chooseColor(bar(page), color);
     await page.keyboard.press('Escape');
   }
   await page.keyboard.press(`${mod}+a`);

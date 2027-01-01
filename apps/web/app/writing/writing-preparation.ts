@@ -83,6 +83,9 @@ function earlyWriting(
       object.value = target?.id ?? null;
     },
     composed,
+    full: () => {
+      surroundings.full();
+    },
   });
 }
 
@@ -127,6 +130,9 @@ function answersOf({
     },
     asked: (wish) => {
       surroundings.asked(wish);
+    },
+    full: () => {
+      surroundings.full();
     },
     interrupted: () => {
       surroundings.interrupted();

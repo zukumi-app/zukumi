@@ -22,7 +22,12 @@ const { board, version, mayCopy, viewNow } = defineProps<{
   /** The board as it is now. */
   viewNow: () => DocumentView | null;
 }>();
-const emit = defineEmits<{ close: []; restored: [step: Aside | null] }>();
+const emit = defineEmits<{
+  /** It has the focus, so what lies behind it no longer needs it. */
+  shown: [];
+  close: [];
+  restored: [step: Aside | null];
+}>();
 
 const text = useText();
 const problemText = useProblemText();
@@ -35,6 +40,9 @@ const { isCopying, copy } = useVersionCopy({
 });
 const view = useTemplateRef<HTMLElement>('view');
 useReturnFocus(view);
+onMounted(() => {
+  emit('shown');
+});
 
 const { contents, problem, load } = useVersionContents(
   () => routes.loadVersion(board.id, version.id),
@@ -44,16 +52,16 @@ const { contents, problem, load } = useVersionContents(
 async function restore(): Promise<void> {
   const done = await restored(version.id);
   if (done === null) return;
-  const { before, seq } = done;
+  const { before, seq, lacksPictures } = done;
   if (before === null) {
     emit('restored', null);
-    showNotice({ text: text('history.same') });
+    showNotice({ text: text(lacksPictures ? 'history.withoutPictures' : 'history.same') });
     return;
   }
   const step = seq === undefined ? null : wayBack({ before, restored: version.id, seq }, bringBack);
   emit('restored', step);
   showNotice({
-    text: text('history.restored'),
+    text: text(lacksPictures ? 'history.withoutPictures' : 'history.restored'),
     ...(step !== null && { action: { label: text('common.undo'), run: step.undo } }),
   });
 }

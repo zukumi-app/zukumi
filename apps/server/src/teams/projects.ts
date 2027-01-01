@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { limits, type Id, type Right, type TeamRole } from '@zukumi/model';
-import type { Project, ProjectAccess, ProjectChange } from '@zukumi/model/service';
+import type { EntrySeen, Project, ProjectAccess, ProjectChange } from '@zukumi/model/service';
 import { raiseAccessVersions } from '../access/access-versions.ts';
 import { requireAllowedDomain } from '../access/allowed-domains.ts';
+import { requireSeenEntry } from '../access/seen-entry.ts';
 import { AuditLog } from '../audit/audit-log.ts';
 import type { Database, DatabaseTransaction } from '../database/database.ts';
 import { inNameOrder } from '../database/name-order.ts';
@@ -13,6 +14,13 @@ import type { Session } from '../identity/sessions.ts';
 import { DATABASE } from '../tokens.ts';
 import { TeamChange, type TeamAction } from './team-change.ts';
 import { Inject } from '../inject.ts';
+
+interface EntryChange {
+  readonly account: Id;
+  /** `null` removes the entry. */
+  readonly right: Right | null;
+  readonly seen: EntrySeen;
+}
 
 /** Projects bundle boards of a team. There is only one level. */
 @Injectable()
@@ -96,8 +104,12 @@ export class Projects {
     };
   }
 
-  /** `null` removes the entry. */
-  async setAccess(session: Session, project: Id, account: Id, right: Right | null): Promise<void> {
+  /** Refused if the account has another entry by now than the person saw. */
+  async setAccess(
+    session: Session,
+    project: Id,
+    { account, right, seen }: EntryChange,
+  ): Promise<void> {
     await this.change(session, project, 'manage', async (transaction, team) => {
       const before = await transaction
         .selectFrom('project_access')
@@ -106,6 +118,7 @@ export class Projects {
         .where('account_id', '=', account)
         .executeTakeFirst();
       const known = before?.right ?? null;
+      requireSeenEntry(seen, known, right);
       if (known === null && right === null) throw new ProblemException('not_found');
       if (known === right) return;
       if (right === null) {

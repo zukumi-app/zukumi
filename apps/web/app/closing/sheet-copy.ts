@@ -21,7 +21,12 @@ function blocksOf({ chosen, steps, frames }: SheetWords): Block[] {
       items: steps.items.map((step) => `${step.text} (${detailsOf(step).join(', ')})`),
       more: steps.more,
     },
-    { heading: frames.heading, list: 'ul', items: frames.lines.map(({ line }) => line), more: '' },
+    {
+      heading: frames.heading,
+      list: 'ul',
+      items: frames.lines.map(({ line }) => line),
+      more: frames.more,
+    },
   ];
   return blocks.filter(({ items }) => items.length > 0);
 }

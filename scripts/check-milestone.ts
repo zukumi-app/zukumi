@@ -70,6 +70,11 @@ if (import.meta.main) {
   // gets a directory of its own, because counts of another build would be wrong.
   const counts = `../node_modules/.coverage/browser-${String(Date.now())}`;
   process.env['ZUKUMI_COVERAGE'] ??= resolve(import.meta.dirname, counts);
+  // Every step inherits it, and so does each tool the step starts.
+  const watch = `--import="${resolve(import.meta.dirname, 'fail-on-warning.ts')}"`;
+  process.env['NODE_OPTIONS'] = `${process.env['NODE_OPTIONS'] ?? ''} ${watch}`;
+  // The step for the server runs its unit tests, so the first one leaves them out.
+  process.env['ZUKUMI_SERVER_APART'] = '1';
   const results = runSteps(steps, runPnpm, () => performance.now());
   process.stdout.write(`\n${describeResults(results)}\n`);
   process.stdout.write(

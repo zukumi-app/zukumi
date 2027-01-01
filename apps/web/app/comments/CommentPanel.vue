@@ -3,22 +3,25 @@ import type { Id } from '@zukumi/model';
 import type { PersonRef, Thread } from '@zukumi/model/service';
 import { pastTime } from '~/format/time';
 import AppIcon from '~/look/AppIcon.vue';
+import LoadProblem from '~/look/LoadProblem.vue';
 import SidePanel from '~/look/SidePanel.vue';
 import PersonFigure from '~/people/PersonFigure.vue';
 import { threadFilters, writtenIn, type ReadUntil, type ThreadFilter } from './threads';
 import { bodyText, filterThreads, isUnread } from './thread-list';
 
 /** All comments of the board as a list. */
-const { threads, people, readUntil, own, opened, nameOf } = defineProps<{
+const { threads, problem, people, readUntil, own, opened, nameOf } = defineProps<{
   /** `null` until loaded. */
   threads: ReadonlyMap<Id, Thread> | null;
+  /** Why they could not be loaded. */
+  problem: string | null;
   people: ReadonlyMap<Id, PersonRef>;
   readUntil: ReadUntil;
   own: Id;
   opened: Id | null;
   nameOf: (person: Id) => string;
 }>();
-const emit = defineEmits<{ close: []; open: [thread: Id] }>();
+const emit = defineEmits<{ close: []; open: [thread: Id]; retry: [] }>();
 const filter = defineModel<ThreadFilter>('filter', { required: true });
 const text = useText();
 const formats = useFormats();
@@ -66,7 +69,13 @@ const entries = computed(() =>
         </button>
       </div>
     </template>
-    <p v-if="threads === null" role="status" class="late px-2 py-4 text-ink-soft">
+    <LoadProblem
+      v-if="threads === null && problem !== null"
+      class="px-2 py-4"
+      :reason="problem"
+      @retry="emit('retry')"
+    />
+    <p v-else-if="threads === null" role="status" class="late px-2 py-4 text-ink-soft">
       {{ text('comments.loading') }}
     </p>
     <p v-else-if="entries.length === 0" role="status" class="px-2 py-4 text-ink-soft">
@@ -83,6 +92,7 @@ const entries = computed(() =>
           <PersonFigure
             v-if="entry.author"
             :id="entry.author.id"
+            :name="entry.author.name"
             :color="entry.author.color"
             :picture="entry.author.picture"
             class="h-9"

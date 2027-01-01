@@ -1,11 +1,4 @@
-import {
-  idSchema,
-  joinParts,
-  richTextSchema,
-  transactionSchema,
-  type Id,
-  type QueuedTransaction,
-} from '@zukumi/model';
+import { idSchema, joinParts, type Id, type QueuedTransaction } from '@zukumi/model';
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPObjectStore } from 'idb';
 import { z } from 'zod';
 import {
@@ -17,12 +10,19 @@ import {
   type WriteKey,
 } from './last-writes';
 import type { QueueChange, QueueStorage, StoredText } from './queue-storage';
+import {
+  fromStored,
+  ownTextSchema,
+  storedChangeSchema,
+  toStored,
+  type StoredChange,
+} from './stored-change';
 
 /** Person, board, tab and place in the queue. */
 type QueueKey = [Id, Id, Id, number];
 
 export interface QueueDatabase extends DBSchema {
-  queue: { key: QueueKey; value: QueuedTransaction };
+  queue: { key: QueueKey; value: StoredChange };
   texts: { key: [Id, Id, Id]; value: StoredText };
 }
 
@@ -31,20 +31,6 @@ const tabKey = 'zukumi-tab';
 /** A page that is being reloaded needs a moment to give its lock back. */
 const reloadTime = 1_000;
 
-const ownTextSchema = z.object({
-  object: idSchema,
-  field: z.string(),
-  content: richTextSchema,
-  basis: z.string().exactOptional(),
-});
-const queuedSchema: z.ZodType<QueuedTransaction> = z.object({
-  transaction: transactionSchema,
-  base: z.object({ epoch: idSchema, seq: z.int().min(0) }),
-  createdAt: z.number(),
-  texts: z.array(ownTextSchema),
-  conditional: z.boolean(),
-  own: z.record(z.string(), z.int()),
-});
 const storedTextSchema = ownTextSchema.extend({ id: idSchema, cause: z.string(), at: z.number() });
 
 /**
@@ -129,8 +115,8 @@ function queueSteps(
   });
   const kept = put.map((queued) => {
     const place = places.take(queued.transaction.id);
-    const write = { key: writeKeyOf(place), value: queued };
-    return { request: queue.put(queued, place), write };
+    const value = toStored(queued);
+    return { request: queue.put(value, place), write: { key: writeKeyOf(place), value } };
   });
   return [...removed, ...kept];
 }
@@ -227,7 +213,7 @@ async function joinQueues(
         from === owner && queued !== undefined ? [queued] : [],
       );
       return withLeft(
-        stored.filter((item) => queuedSchema.safeParse(item).success),
+        stored.filter((item) => storedChangeSchema.safeParse(item).success).map(fromStored),
         own,
       );
     }),
@@ -242,7 +228,7 @@ async function joinQueues(
   await Promise.all(
     queued.map((item, place) => {
       places.set(item.transaction.id, place);
-      return change.store.put(item, [...scope, tab, place]);
+      return change.store.put(toStored(item), [...scope, tab, place]);
     }),
   );
   await change.done;
@@ -253,7 +239,7 @@ async function joinQueues(
 /** Takes a change away that a page has given up on its way out, unless its place has gone to another. */
 export async function applyRemoval(
   store: {
-    get: (key: QueueKey) => Promise<QueuedTransaction | undefined>;
+    get: (key: QueueKey) => Promise<StoredChange | undefined>;
     delete: (key: QueueKey) => Promise<void>;
   },
   [person, board, , tab, place]: WriteKey,
@@ -281,7 +267,8 @@ function leftInQueue(
     .filter(({ key }) => key[2] === 'queue')
     .map(({ key, value }) => {
       const [, , , owner, place] = key;
-      const { data: queued } = queuedSchema.safeParse(value);
+      const { data } = storedChangeSchema.safeParse(value);
+      const queued = data === undefined ? undefined : fromStored(data);
       return { key, value, owner: String(owner), place: Number(place), queued };
     })
     .toSorted((a, b) => a.place - b.place);

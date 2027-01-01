@@ -1,8 +1,11 @@
 <script setup lang="ts">
+// Has a file of its own. Both travel together, or the board would wait for the engine after the page.
+import '@zukumi/engine';
 import { can } from '@zukumi/model';
 import BoardHeader from '~/board/BoardHeader.vue';
 import CommentsButton from '~/comments/CommentsButton.vue';
 import PageHeader from '~/look/PageHeader.vue';
+import { hasUnsavedNotes, wouldLoseNotes } from '~/presentation/unsaved-notes';
 import { currentMe } from '~/session/session';
 import { areTurnsOffered } from '~/turns/offered';
 import { PageCore } from '~/board/page/core';
@@ -61,8 +64,8 @@ const {
   isRankingOpen,
 } = core.workshop;
 const { presentation, slides, slide, isFull, presenter } = core.presenting;
-const { boardDialog, isFileOpen, isSavingTemplate } = core.dialogs;
-const { comments, whenThere, unread, openReports, reportedComment } = core.talk;
+const { boardDialog, isFileOpen, isSavingTemplate, isViewShown } = core.dialogs;
+const { comments, beginComment, unread, openReports, reportedComment } = core.talk;
 const { panel, isSearchOpen, isFrameListOpen, isOutlineOpen, togglePanel } = core.panels;
 const { act } = core.menu;
 const { receiveWorkshop, receiveTalk } = core.receiving;
@@ -73,6 +76,12 @@ const { refresh, loadDocument } = core.loading;
 const { changesUnderWay, change } = core.saving;
 const { withChoice } = core.favorite;
 const { WorkshopMenu, PageStrip, PagePanel, PageDialogs } = core.parts;
+const areNotesUnsaved = computed(() => board.value !== null && hasUnsavedNotes(board.value.id));
+const hasUnsent = computed(
+  () =>
+    comments.value?.hasUnsent.value === true ||
+    (board.value !== null && wouldLoseNotes(board.value.id)),
+);
 const hasStrip = computed(
   () =>
     missed.value !== null ||
@@ -101,7 +110,7 @@ const hasDialog = computed(
   <div
     class="board-page flex h-dvh flex-col overflow-hidden"
     :class="{ full: isFull }"
-    :data-unsent="comments?.hasUnsent.value ? '' : undefined"
+    :data-unsent="hasUnsent ? '' : undefined"
   >
     <!-- The menu of the browser would print the page, bars and all, but without what is on the canvas. -->
     <p class="print-hint">{{ text('board.printHint') }}</p>
@@ -113,7 +122,7 @@ const hasDialog = computed(
       <button
         type="button"
         tabindex="0"
-        class="floating absolute top-2 left-2 z-50 min-h-11 px-4 text-label not-focus:sr-only"
+        class="list-link floating absolute top-2 left-2 z-50 min-h-11 px-4 text-label not-focus:sr-only"
         @click="isOutlineOpen = true"
       >
         {{ text('commands.outline') }}
@@ -126,7 +135,7 @@ const hasDialog = computed(
         :may-change="can(right, 'change_board') && !board.isVisit"
         :may-share="can(right, 'manage_access') || board.isVisit"
         :is-settled="workshopState !== null"
-        :is-saving="changesUnderWay > 0"
+        :is-saving="changesUnderWay > 0 || areNotesUnsaved"
         :is-outline-open="isOutlineOpen"
         :is-search-open="isSearchOpen"
         :are-people-open="panel === 'people'"
@@ -198,12 +207,15 @@ const hasDialog = computed(
           :finish-workshop="() => ending.attempt(() => workshop.finish())"
           :has-history="can(right, 'see_history')"
           :slide="slide"
+          :is-presenting="presentation.isPresenting.value"
+          :is-workshop-known="workshopState !== null"
           :is-full="isFull"
+          :is-covered="isViewShown"
           @hide="openRoundStart()"
           @strayed="presentation.strayed"
           @turn="presentation.turn"
           @talk="receiveTalk"
-          @comment="(place) => whenThere((comments) => comments.begin(place))"
+          @comment="beginComment"
           @pin="comments?.press($event)"
           @session="session = $event"
           @workshop="receiveWorkshop"
@@ -215,8 +227,8 @@ const hasDialog = computed(
           <template #strip="{ laser }">
             <PageStrip v-if="hasStrip" :core="core" :laser="laser" />
           </template>
-          <template #panel>
-            <PagePanel v-if="panel !== null" :core="core" :board="board" />
+          <template #panel="{ viewNow }">
+            <PagePanel v-if="panel !== null" :core="core" :board="board" :view-now="viewNow" />
           </template>
           <template #card="place">
             <PageCard :core="core" :board="board" v-bind="place" />
@@ -249,9 +261,20 @@ const hasDialog = computed(
   }
 }
 
-/* What remains is the board, the slide and what tells how to go on. */
+/*
+ * What remains is the board, the slide and what tells how to go on. Without graphics the list takes the
+ * place of the board.
+ */
 .full
-  :deep([data-area]:not([data-area='canvas'], [data-area='presentation'], [data-area='notice'])) {
+  :deep(
+    [data-area]:not(
+      [data-area='canvas'],
+      [data-area='presentation'],
+      [data-area='notice'],
+      [data-list-only] [data-area='panel']
+    )
+  ),
+.full:not(:has([data-list-only])) > .list-link {
   display: none;
 }
 </style>

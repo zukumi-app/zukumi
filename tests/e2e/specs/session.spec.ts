@@ -4,11 +4,12 @@ import {
   objectOn,
   showBoard,
   statusLine,
+  untilCaughtUp,
   writeNotes,
   writingField,
 } from '../board-page.ts';
 import { selectOption, test } from '../fixtures.ts';
-import { createBoard, idOf, openPage, test as realTest } from '../real-server.ts';
+import { createBoard, idOf, openPage, refusedInFirefox, test as realTest } from '../real-server.ts';
 import { endSoon } from '../session-end.ts';
 import { needsServer } from '../stack.ts';
 
@@ -40,6 +41,52 @@ test('PER-06 AK1: with a scheme chosen should ignore the device', async ({ quiet
   await quietPage.emulateMedia({ colorScheme: 'dark' });
 
   await expect(quietPage.locator('html')).not.toHaveClass(/dark/);
+});
+
+test.describe(() => {
+  test.use({ followsDevice: false, expected: [[/^\[NUXT_E1005\]$/], { scope: 'test' }] });
+
+  const invitation = {
+    state: 'open',
+    boardName: 'Tool wall',
+    invitedBy: 'Jonas Perlich',
+    right: 'edit',
+    guests: 'allowed',
+    defaultLanguage: 'en',
+    you: 'unknown',
+  };
+  const places = [
+    ['the overview', '/', true, /Mira/],
+    ['the sign-in page', '/sign-in', false, 'Who would you like to be?'],
+    ['an invitation', '/join#secret-part', false, 'Tool wall'],
+    ['an unknown address', '/nowhere', true, 'This page does not exist'],
+  ] as const;
+
+  for (const [name, path, isSignedIn, heading] of places) {
+    test(`PER-06 AK1: with nothing chosen on a dark device should show ${name} light from the start`, async ({
+      quietPage,
+      api,
+    }) => {
+      // The real answer leaves out nothing. Here the page itself fills in what nobody has chosen.
+      api.boards().prefers({ colorScheme: undefined });
+      api.on('POST /api/invitations', () => ({ body: invitation }));
+      if (!isSignedIn) api.signedOut();
+      await quietPage.emulateMedia({ colorScheme: 'dark' });
+      await quietPage.addInitScript(() => {
+        new MutationObserver(() => {
+          const { classList, dataset } = document.documentElement;
+          if (classList.contains('dark')) dataset['wasDark'] = 'true';
+        }).observe(document, { attributes: true, attributeFilter: ['class'], subtree: true });
+      });
+
+      await quietPage.goto(path);
+
+      await expect(quietPage.getByRole('heading', { name: heading })).toBeVisible();
+      await expect(quietPage.locator('html')).toHaveClass(/light/);
+      await expect(quietPage.locator('html')).not.toHaveAttribute('data-was-dark');
+      expect(await quietPage.evaluate(() => localStorage.getItem('zukumi-scheme'))).toBeNull();
+    });
+  }
 });
 
 /** Names the time, because the warning stays while the time goes on. */
@@ -153,7 +200,7 @@ if (needsServer) {
       const board = await createBoard(mira, baseURL, 'Long workshop');
       const page = await mira.newPage();
       const network = await networkOf(page);
-      await showBoard(page, board);
+      await Promise.all([untilCaughtUp(page), showBoard(page, board)]);
       await expect(writingField(page)).toBeFocused();
       // The same session in another browser, so that it can end while this one has no connection.
       const elsewhere = await openBrowser();
@@ -185,36 +232,48 @@ if (needsServer) {
     ['a session that lasts should no longer warn', false],
     ['another session about to end should warn about that one', true],
   ] as const) {
-    realTest(
-      `ZUG-03 AK2: with the session over after the warning and ${name}`,
-      async ({ signIn, openBrowser, baseURL }) => {
-        const mira = await signIn('mira');
-        const page = await mira.newPage();
-        await endSoon(page);
-        await showBoard(page, await createBoard(mira, baseURL, 'Long workshop'));
-        const warning = page.getByText(sessionEnds);
-        await expect(warning).toBeVisible();
-        const elsewhere = await openBrowser();
-        await elsewhere.addCookies(await mira.cookies());
-        const headers = { origin: baseURL ?? '' };
-        expect((await elsewhere.request.post('/auth/logout', { headers })).status()).toBe(204);
-        const ended = page.getByRole('alertdialog');
-        await expect(ended).toContainText('Your session has ended.', { timeout: 20_000 });
-        await expect(warning).toHaveCount(0);
-        if (!endsSoonAgain) await page.unroute('**/api/me');
-        const opening = page.waitForEvent('popup');
-        await ended.getByRole('button', { name: 'Sign in again' }).click();
-        const second = await opening;
-        const answer = page.waitForResponse('**/api/me');
+    realTest.describe(() => {
+      realTest.use({
+        expected: [
+          [
+            /\/live' failed: HTTP Authentication failed; no valid credentials available$/,
+            refusedInFirefox,
+          ],
+          { scope: 'test' },
+        ],
+      });
 
-        await second.getByRole('button', { name: 'Mira Sandhoff' }).click();
+      realTest(
+        `ZUG-03 AK2: with the session over after the warning and ${name}`,
+        async ({ signIn, openBrowser, baseURL }) => {
+          const mira = await signIn('mira');
+          const page = await mira.newPage();
+          await endSoon(page);
+          await showBoard(page, await createBoard(mira, baseURL, 'Long workshop'));
+          const warning = page.getByText(sessionEnds);
+          await expect(warning).toBeVisible();
+          const elsewhere = await openBrowser();
+          await elsewhere.addCookies(await mira.cookies());
+          const headers = { origin: baseURL ?? '' };
+          expect((await elsewhere.request.post('/auth/logout', { headers })).status()).toBe(204);
+          const ended = page.getByRole('alertdialog');
+          await expect(ended).toContainText('Your session has ended.', { timeout: 20_000 });
+          await expect(warning).toHaveCount(0);
+          if (!endsSoonAgain) await page.unroute('**/api/me');
+          const opening = page.waitForEvent('popup');
+          await ended.getByRole('button', { name: 'Sign in again' }).click();
+          const second = await opening;
+          const answer = page.waitForResponse('**/api/me');
 
-        await expect(ended).toHaveCount(0);
-        await answer;
-        await expect(statusLine(page, 'Saved')).toBeVisible();
-        await expect(warning).toHaveCount(endsSoonAgain ? 1 : 0);
-      },
-    );
+          await second.getByRole('button', { name: 'Mira Sandhoff' }).click();
+
+          await expect(ended).toHaveCount(0);
+          await answer;
+          await expect(statusLine(page, 'Saved')).toBeVisible();
+          await expect(warning).toHaveCount(endsSoonAgain ? 1 : 0);
+        },
+      );
+    });
   }
 
   realTest(

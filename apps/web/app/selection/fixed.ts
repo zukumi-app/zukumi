@@ -1,12 +1,20 @@
-import { isVeiled, type BoardObject } from '@zukumi/model';
+import { areTextsLocked, isVeiled, type BoardObject } from '@zukumi/model';
 
 /**
  * Locked objects and frames with hidden contents stay as they are for everybody, protected ones for
  * all without full access.
  */
 export function isFixed(object: BoardObject, mayProtect: boolean): boolean {
-  const { props } = object;
-  return props.locked || isVeiled(object) || (props.protected && !mayProtect);
+  return object.props.locked || isClosed(object, mayProtect);
+}
+
+/** The same for what is written in it. A locked table can still be filled. */
+export function isTextFixed(object: BoardObject, mayProtect: boolean): boolean {
+  return areTextsLocked(object) || isClosed(object, mayProtect);
+}
+
+function isClosed(object: BoardObject, mayProtect: boolean): boolean {
+  return isVeiled(object) || (object.props.protected && !mayProtect);
 }
 
 /** The sign for the selection. What says most about it comes first. */

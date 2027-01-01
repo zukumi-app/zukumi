@@ -116,7 +116,7 @@ async function openSharing(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Share Tool wall' }).first().click();
   await page.getByLabel('Add a person').click();
   await page.getByRole('option', { name: 'Aylin Torun' }).click();
-  await expect(page.getByRole('button', { name: 'Give access' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeVisible();
 }
 
 async function openPersonMenu(page: Page): Promise<void> {
@@ -366,7 +366,7 @@ for (const { zoom, width, height } of zooms) {
     await quietPage.setViewportSize({ width, height });
     await openSharing(quietPage);
 
-    await quietPage.getByRole('button', { name: 'Give access' }).click();
+    await quietPage.getByRole('button', { name: 'Add', exact: true }).click();
 
     await expect(
       quietPage.getByRole('button', { name: 'Copy address of the board' }),
@@ -402,7 +402,7 @@ test('SPR-06 AK1: with longer texts in a notice should show all of it', async ({
   answerAll(api);
   await quietPage.setViewportSize({ width: 390, height: 844 });
   await openSharing(quietPage);
-  await quietPage.getByRole('button', { name: 'Give access' }).click();
+  await quietPage.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(quietPage.getByRole('button', { name: 'Copy address of the board' })).toBeVisible();
   await speak(quietPage, 'qps');
 
@@ -417,29 +417,33 @@ test('SPR-06 AK1: with longer texts in a notice should show all of it', async ({
   expect(await overflow(quietPage)).toBe(0);
 });
 
-for (const [name, path, status] of [
-  ['an unknown address', '/nowhere', 200],
-  ['a failed start', '/', 503],
-] as const) {
-  test(`SPR-06 AK1, AK3: with longer texts and either direction on the page for ${name} should show all of it`, async ({
-    page,
-  }) => {
-    const api = await new MockApi(page).start();
-    if (status === 503) api.on('GET /api/me', () => problem(status, 'unavailable'));
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(path);
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+test.describe('without a page to open', () => {
+  test.use({ expected: [[/^\[NUXT_E1005\]$/], { scope: 'test' }] });
 
-    await speak(page, 'qps');
+  for (const [name, path, status] of [
+    ['an unknown address', '/nowhere', 200],
+    ['a failed start', '/', 503],
+  ] as const) {
+    test(`SPR-06 AK1, AK3: with longer texts and either direction on the page for ${name} should show all of it`, async ({
+      page,
+    }) => {
+      const api = await new MockApi(page).start();
+      if (status === 503) api.on('GET /api/me', () => problem(status, 'unavailable'));
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
-    expect(await cutOff(page.locator('body'))).toEqual([]);
-    expect(await overflow(page)).toBe(0);
-    await page.evaluate(() => {
-      document.documentElement.dir = 'rtl';
+      await speak(page, 'qps');
+
+      expect(await cutOff(page.locator('body'))).toEqual([]);
+      expect(await overflow(page)).toBe(0);
+      await page.evaluate(() => {
+        document.documentElement.dir = 'rtl';
+      });
+      expect(await overflow(page)).toBe(0);
     });
-    expect(await overflow(page)).toBe(0);
-  });
-}
+  }
+});
 
 test.describe('with German chosen on this device', () => {
   test('SPR-07 AK3: with German active should show the help in German', async ({

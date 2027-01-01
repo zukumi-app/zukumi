@@ -14,6 +14,7 @@ import {
 } from '../board-page.ts';
 import { selectOption } from '../fixtures.ts';
 import { speak } from '../language.ts';
+import { fullField, holdFieldBack, pasteTooMuch, plainField } from '../first-field.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 import { savedText } from '../typing-together.ts';
@@ -171,6 +172,39 @@ if (needsServer) {
     await expect(writingField(page).locator('b, img')).toHaveCount(0);
   });
 
+  test('with more pasted than a text can hold should say so and leave the text as it is', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Writing'));
+    await expect(writingField(page)).toBeFocused();
+    await page.keyboard.type('Plan');
+
+    await pasteInto(page, 'a'.repeat(10_000));
+
+    await expect(page.getByText('A text can have up to 10,000 characters.')).toBeVisible();
+    await expect(writingField(page)).toHaveText('Plan');
+  });
+
+  test('Q-08: with more pasted than a text can hold while the field loads should say so and take nothing of it', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Long text');
+    const release = await holdFieldBack(mira);
+    const page = await openBoardPage(mira, board);
+    await expect(plainField(page)).toBeFocused();
+    await page.keyboard.type('Plan');
+
+    await pasteTooMuch(plainField(page));
+
+    await expect(page.getByText('A text can have up to 10,000 characters.')).toBeVisible();
+    release();
+    await expect(fullField(page)).toHaveText('Plan');
+  });
+
   test('ZFL-12 AK2: with characters that need Alt or AltGr on German keyboards should write them', async ({
     signIn,
     baseURL,
@@ -252,9 +286,14 @@ if (needsServer) {
     await writeNotes(page, 'One', 'Two', 'Three', 'Four', 'Five');
 
     await page.keyboard.press('F6');
+    await expect(page.getByRole('button', { name: 'Square' })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('button', { name: 'Colour', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(page.getByRole('button', { name: 'Straw' })).toBeFocused();
-    await page.keyboard.press('ArrowRight');
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
 
     await expect(objectOn(page, 'Note, Mint: Five')).toBeVisible();

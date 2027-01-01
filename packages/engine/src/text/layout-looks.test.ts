@@ -1,10 +1,10 @@
 import type { Mark } from '@zukumi/model';
 import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
-import { layoutText as layoutStyled, NOTE_ATTEMPTS } from './layout.ts';
+import { layoutText as layoutStyled, NOTE_ATTEMPTS, type TextLayout } from './layout.ts';
 import type { TextMeasure } from './measure.ts';
 import { plainParagraph, styledParagraphs } from './styled.ts';
-import { createWordSplitter, loadHyphenate } from './word-breaks.ts';
+import { createWordSplitter, loadHyphenate, type SplitWord } from './word-breaks.ts';
 import {
   measure,
   wholeWords,
@@ -36,6 +36,36 @@ it('OBJ-01 AK3: with bold words should break where their width asks for it', () 
   const breaks = layoutStyled(paragraphs, box({ width: 64 }), wideBold, wholeWords);
 
   expect([fits.lines.length, breaks.lines.length]).toEqual([1, 2]);
+});
+
+it('with a program should give all letters the same width and never divide words into syllables', () => {
+  const paragraphs = styledParagraphs({
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: 'let ' },
+          { type: 'text', text: 'workbench', marks: [{ type: 'bold' }] },
+        ],
+      },
+    ],
+  });
+  const inTheMiddle: SplitWord = () => [{ offset: 4, joint: true, poor: false }];
+
+  const [words, program] = [false, true].map((isCode) =>
+    layoutStyled(paragraphs, box({ width: 25, isCode }), measure, inTheMiddle),
+  );
+
+  const looksOf = (layout: TextLayout | undefined) => ({
+    faces: [...new Set(layout?.lines.flatMap(({ parts }) => parts.map(({ look }) => look.face)))],
+    isDivided: layout?.lines.some(({ hyphen }) => hyphen),
+    leading: layout?.face,
+  });
+  expect([looksOf(words), looksOf(program)]).toEqual([
+    { faces: ['regular', 'bold'], isDivided: true, leading: undefined },
+    { faces: ['mono'], isDivided: false, leading: 'mono' },
+  ]);
 });
 
 it('OBJ-01 AK3: with a word in two looks should not break between them', () => {
@@ -148,6 +178,17 @@ it('OBJ-01 AK3: with a list should align the whole text at the start', () => {
   const { lines } = layoutStyled(paragraphs, wide, measure, wholeWords);
 
   expect(lines.map(({ inset }) => inset)).toEqual([0, 12.5]);
+});
+
+it('with a line that goes on with an item should set it below its words, without a marker', () => {
+  const [item = plainParagraph('')] = list('check', 1, 1);
+
+  const { lines } = layoutStyled([item, { ...item, goesOn: true }], wide, measure, wholeWords);
+
+  expect(lines.map(({ inset, marker }) => [inset, marker?.type])).toEqual([
+    [25, 'check'],
+    [25, undefined],
+  ]);
 });
 
 it('OBJ-01 AK3: with long numbers should give every item room for them', () => {

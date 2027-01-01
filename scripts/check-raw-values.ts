@@ -2,7 +2,7 @@ import { globSync, readFileSync } from 'node:fs';
 import { report } from './report.ts';
 
 const rawColor =
-  /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})\b(?![\w-])|\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\(/gi;
+  /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})(?![\w-])|\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\(/gi;
 
 /** Lists colour values that bypass the design tokens. */
 export function findRawColors(path: string, source: string): string[] {

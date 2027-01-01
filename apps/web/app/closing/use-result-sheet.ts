@@ -21,7 +21,7 @@ export function useResultSheet({ source, mayName, loadPeople, onMissing }: Prese
   const sheet = computed(() => resultSheetOf(source()));
   const onBoard = shallowRef<PeopleOnBoard | null>(null);
   const needsNames = computed(
-    () => mayName() && sheet.value.steps.some(({ assignee }) => assignee !== null),
+    () => mayName() && sheet.value.steps.some(({ assignees }) => assignees.length > 0),
   );
 
   async function load(isWanted: () => boolean): Promise<void> {

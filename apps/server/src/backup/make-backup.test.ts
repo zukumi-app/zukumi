@@ -131,6 +131,29 @@ it('with backups older than 30 days should delete them with the pictures only th
   expect(await readdir(join(backups, 'pictures', board))).toEqual([second]);
 });
 
+it('with an update that has not ended should keep every backup, but not longer than promised', async () => {
+  const name = await backUp(night);
+  await backUp(new Date(night.getTime() + 60 * 60_000));
+  await mkdir(join(backups, '.update'));
+  const record = join(backups, '.update', 'state');
+  await writeFile(record, '');
+  const isThere = async () => (await backupSets(backups)).some((set) => set.name === name);
+
+  await expireBackups(backups, daysLater(3));
+  const afterThreeDays = await isThere();
+  await expireBackups(backups, daysLater(31));
+
+  expect(afterThreeDays).toBe(true);
+  expect(await isThere()).toBe(false);
+});
+
+it('with an update that has ended should delete again what is not the last of its day', async () => {
+  await backUp(night);
+  await backUp(new Date(night.getTime() + 60 * 60_000));
+
+  expect(await expireBackups(backups, daysLater(3))).toMatchObject({ sets: 1 });
+});
+
 it('with a backup every hour should keep all of two days and then the last one of each day', async () => {
   const hours = Array.from(
     { length: 4 * 24 },

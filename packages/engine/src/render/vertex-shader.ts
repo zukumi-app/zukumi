@@ -126,7 +126,8 @@ void main() {
     float edge;
     if (form == 11) position = ribbonCorner(corner, max(values.y, values.z) + 1.5, local, edge, v_cuts);
     else position = pieceCorner(form, corner, values.y, local, edge);
-    halfSize = vec2(edge, 0.0);
+    // A line has no height, so its pattern takes that place.
+    halfSize = vec2(edge, a_form.w);
   } else {
     local = (2.0 * corner - 1.0) * (halfSize + margin);
     position = center + vec2(turn.x * local.x - turn.y * local.y, turn.y * local.x + turn.x * local.y);

@@ -7,14 +7,12 @@ import type { Id } from '@zukumi/model';
 import { inject } from 'vitest';
 import { createApp } from '../../src/app.ts';
 import { createClock } from '../../src/clock.ts';
-import { requestsPerMinute } from '../../src/config.ts';
+import { requestsPerMinute, type MailConfiguration } from '../../src/config.ts';
 import { connect, type Database } from '../../src/database/database.ts';
-import { migrations } from '../../src/database/migrations.ts';
-import { migrate } from '../../src/database/migrator.ts';
 import { createDemoContent } from '../../src/demo/demo-content.ts';
 import { demoId } from '../../src/identity/demo-persons.ts';
 import type { OidcSettings } from '../../src/identity/oidc-client.ts';
-import { asApplication, createDatabase } from '../database.ts';
+import { asApplication, createMigratedDatabase } from '../database.ts';
 import { Client } from './client.ts';
 import { freePort } from './free-port.ts';
 
@@ -46,10 +44,9 @@ export function accountOf(person: Person): Id {
 
 /** Creates a database with the demo content. */
 export async function createDemoDatabase(): Promise<string> {
-  const databaseUrl = await createDatabase();
+  const databaseUrl = await createMigratedDatabase();
   const database = connect(databaseUrl);
   try {
-    await migrate(database, migrations);
     await createDemoContent(database, createClock());
   } finally {
     await database.destroy();
@@ -57,11 +54,15 @@ export async function createDemoDatabase(): Promise<string> {
   return databaseUrl;
 }
 
+interface GivenServer {
+  readonly databaseUrl?: string;
+  readonly oidc?: OidcSettings;
+  readonly mail?: MailConfiguration;
+}
+
 /** Starts the server inside the test process on a free port. */
-export async function startServer(
-  given: { readonly databaseUrl?: string; readonly oidc?: OidcSettings } = {},
-): Promise<TestServer> {
-  const { databaseUrl = await createDemoDatabase(), oidc = null } = given;
+export async function startServer(given: GivenServer = {}): Promise<TestServer> {
+  const { databaseUrl = await createDemoDatabase(), oidc = null, mail = null } = given;
   const directory = await mkdtemp(join(tmpdir(), 'zukumi-web-'));
   await writeFile(join(directory, '200.html'), '<html></html>');
   let offset = 0;
@@ -78,6 +79,7 @@ export async function startServer(
     clock: { now: () => new Date(now()) },
     webRoot: pathToFileURL(`${directory}/`),
     oidc,
+    mail,
   });
   app.useLogger(false);
   await app.listen(port, '127.0.0.1');

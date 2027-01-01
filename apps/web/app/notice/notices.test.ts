@@ -91,6 +91,31 @@ it('with a second offer to undo should withdraw the first, which would take back
   expect(texts()).toEqual(['2 objects deleted.']);
 });
 
+it('ZUS-07 AK3: with another offer to undo should keep the only way to bring a comment back', () => {
+  showNotice({ text: 'Comment deleted.', stays: true, action: undo, about: 'comment' });
+
+  showNotice({ text: '1 object deleted.', action: undo });
+
+  expect(texts()).toEqual(['Comment deleted.', '1 object deleted.']);
+});
+
+it('ZUS-07 AK3: with a second comment deleted should offer to bring back each of them', () => {
+  const first = { label: 'Undo', run: vi.fn<() => void>() };
+  showNotice({ text: 'Comment deleted.', stays: true, action: first, about: 'first' });
+
+  showNotice({ text: 'Comment deleted.', stays: true, action: undo, about: 'second' });
+
+  expect(notices.value.map(({ action }) => action)).toEqual([first, undo]);
+});
+
+it('ZUS-07 AK3: with the same comment deleted again should offer to bring it back once', () => {
+  showNotice({ text: 'Comment deleted.', stays: true, action: undo, about: 'comment' });
+
+  showNotice({ text: 'Comment deleted.', stays: true, action: undo, about: 'comment' });
+
+  expect(texts()).toEqual(['Comment deleted.']);
+});
+
 it('with one notice closed should keep the others', () => {
   showNotice({ text: 'First' });
   showNotice({ text: 'Second' });

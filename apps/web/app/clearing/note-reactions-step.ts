@@ -6,7 +6,8 @@ export class NoteReactionsStep {
   readonly notes: readonly Id[];
   readonly #board: Id;
   readonly #failed: (error: unknown) => void;
-  readonly #cleared: Id[] = [];
+  /** One for each request, because a request takes only so many notes. */
+  readonly #steps: Id[] = [];
   #last: Promise<void> = Promise.resolve();
 
   constructor(board: Id, notes: readonly Id[], failed: (error: unknown) => void) {
@@ -21,23 +22,21 @@ export class NoteReactionsStep {
 
   /** Also asks without any reactions, because the server knows whether a round has just begun. */
   async clear(): Promise<void> {
-    let from = 0;
-    do {
+    const requests = Math.max(1, Math.ceil(this.notes.length / limits.clearedNotes));
+    for (let index = 0; index < requests; index += 1) {
+      const from = index * limits.clearedNotes;
       const part = this.notes.slice(from, from + limits.clearedNotes);
-      this.#cleared.push(await clearReactions(this.#board, part));
-      from += limits.clearedNotes;
-    } while (from < this.notes.length);
+      this.#steps[index] = await clearReactions(this.#board, part, this.#steps[index]);
+    }
   }
 
   undo(): void {
     this.#then(async () => {
-      for (const step of [...this.#cleared]) {
-        await restoreReactions(this.#board, step);
-        this.#cleared.shift();
-      }
+      for (const step of this.#steps) await restoreReactions(this.#board, step);
     });
   }
 
+  /** Reactions given since the undoing stay. */
   redo(): void {
     this.#then(() => this.clear());
   }

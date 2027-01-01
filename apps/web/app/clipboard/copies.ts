@@ -16,9 +16,13 @@ import { cloneSteps } from '@zukumi/model/text';
 import { inTurns } from '@zukumi/engine/turns';
 import type { LastCopy } from './repeat-offset';
 
+export { withInCharge } from './kept-assignees';
+
 export interface Copies {
   readonly operations: readonly Operation[];
   readonly texts: readonly OwnText[];
+  /** The id of each copy by that of its original. */
+  readonly copyOf: ReadonlyMap<Id, Id>;
   /** Copies that no other copy holds. */
   readonly select: readonly Id[];
   /** One of the copies with its original. */
@@ -32,6 +36,8 @@ export interface CopyOptions {
   /** The copies lie above this layer. */
   readonly above: string | null;
   newId: () => Id;
+  /** How high an original is shown. Its copy has no text yet, so it cannot be measured itself. */
+  heightOf: (original: BoardObject) => number | undefined;
 }
 
 /** Copies with their text, connected among themselves, and held by the frame they come to lie in. */
@@ -52,9 +58,9 @@ export function copiesInTurns(
 
 function* copySteps(
   objects: readonly BoardObject[],
-  { view, by, above, newId }: CopyOptions,
+  { view, by, above, newId, heightOf }: CopyOptions,
 ): Generator<undefined, Copies> {
-  const { operations, texts } = yield* cloneSteps(objects, {
+  const { operations, texts, copyOf } = yield* cloneSteps(objects, {
     newId,
     by,
     order: { below: above, above: null },
@@ -69,10 +75,15 @@ function* copySteps(
   const [original] = layerOrder(objects);
   const [copy] = copies.keys();
   const free = [...copies.values()].filter(({ props }) => props.parent === null);
+  const originals = new Map(objects.map((each) => [copyOf.get(each.id), each]));
+  const height = (id: Id): number | undefined => {
+    const shown = originals.get(id) ?? view.get(id);
+    return shown === undefined ? undefined : heightOf(shown);
+  };
   const holderOf = holderFinder(view);
   const holders = new Map<Id, Id | null>();
   for (const each of free) {
-    holders.set(each.id, holderOf(outerRect(each, get), new Set([each.id])));
+    holders.set(each.id, holderOf(outerRect(each, get, height), new Set([each.id])));
     yield;
   }
   return {
@@ -82,6 +93,7 @@ function* copySteps(
       return withProps(operation, { parent });
     }),
     texts,
+    copyOf,
     select: free.map(({ id }) => id),
     pair: original === undefined || copy === undefined ? null : { original: original.id, copy },
   };

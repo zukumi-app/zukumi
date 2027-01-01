@@ -50,22 +50,15 @@ if (needsServer) {
     await expect(pads(page)).toHaveCount(1);
   });
 
-  test('NOT-09 AK1, AK3: with a limit should give notes on request until it is reached', async ({
+  test('NOT-09 AK1, AK3: with several notes taken on request should still give more', async ({
     signIn,
     baseURL,
   }) => {
     const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Limit'));
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Many notes'));
     await insertPad(page);
     // Otherwise the bar of the note lies over the middle of the pad.
     await showUnitsAsPixels(page);
-    await bar(page).getByRole('button', { name: 'Notes for each person' }).click();
-    await page.getByRole('combobox', { name: 'Notes for each person' }).click();
-    await page.getByRole('option', { name: '1 note each' }).click();
-    await expect(page.getByText('You can take 1 more note.')).toBeVisible();
-    await expectAccessible(page, true);
-    await page.keyboard.press('Escape');
-
     await bar(page).getByRole('button', { name: 'Peel off a note' }).click();
     await expect(writingField(page)).toBeFocused();
     await page.keyboard.type('Milk');
@@ -74,7 +67,7 @@ if (needsServer) {
     await page.mouse.click(x, y);
 
     await expect(objectOn(page, 'Note, Straw: Milk')).toHaveCount(1);
-    await expect(bar(page).getByRole('button', { name: 'Peel off a note' })).toBeDisabled();
+    await expect(bar(page).getByRole('button', { name: 'Peel off a note' })).toBeEnabled();
   });
 
   test('NOT-09 AK4: with a pad for everybody here should give each person one with their name', async ({
@@ -90,8 +83,12 @@ if (needsServer) {
     // The board is there before others hear that somebody has come.
     await expect(page.getByRole('button', { name: '2 people here, show all' })).toBeVisible();
 
-    await bar(page).getByRole('button', { name: 'Notes for each person' }).click();
-    await page.getByRole('button', { name: 'A pad for each person here' }).click();
+    await bar(page).getByRole('button', { name: 'A pad for each person here' }).click();
+    await expectAccessible(page, true);
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'A pad for each person here' })
+      .click();
 
     await expect(pads(page)).toHaveCount(3);
     await expect(pads(other)).toHaveCount(3);

@@ -1,7 +1,7 @@
 import { encodeStroke, type BoardObject, type StrokePoint } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import { Scene } from '../scene/scene.ts';
-import { nothingLaidOut, TestDocument, testObject } from '../test-support.ts';
+import { mixed, nothingLaidOut, TestDocument, testObject } from '../test-support.ts';
 import { viewOf } from './index.ts';
 
 const line: readonly StrokePoint[] = [
@@ -33,6 +33,17 @@ describe('stroke', () => {
 
     expect(marker).toMatchObject({ type: 'ribbon', isMarker: true, color: 'marker-green' });
     expect(pen).toMatchObject({ type: 'ribbon', isMarker: false, color: 'line-green' });
+  });
+
+  it('OBJ-06: with a mixed colour should keep it for both tools', () => {
+    const color = mixed('1a2b3c');
+
+    expect(drawn(stroke({ tool: 'marker', color }))).toMatchObject({
+      color: `marker-${mixed('1a2b3c')}`,
+    });
+    expect(drawn(stroke({ tool: 'pen', color }))).toMatchObject({
+      color: `line-${mixed('1a2b3c')}`,
+    });
   });
 
   it.each([

@@ -21,6 +21,7 @@ const { ListPanel, BoardSearch, ObjectPanels } = core.parts;
     v-if="inserting.list.value !== null"
     :key="inserting.list.value"
     :initial="inserting.list.value"
+    @typed="inserting.rememberList"
     @preview="inserting.previewList"
     @insert="inserting.confirmList"
     @close="inserting.closeList"

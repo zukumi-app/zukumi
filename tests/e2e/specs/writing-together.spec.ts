@@ -18,6 +18,7 @@ import {
   typeOn,
   typingFor,
 } from '../typing-together.ts';
+import { chooseColor } from '../support/colors.ts';
 
 /** Everyone has the same note open, with the caret behind "Hallo". */
 async function openTogether(
@@ -108,19 +109,14 @@ if (needsServer) {
     await page.keyboard.press('Escape');
     const other = await openBoardPage(aylin, board);
     await clickObject(other, 'Note, Straw: Mine');
-    await other
-      .getByRole('toolbar', { name: 'Selected objects' })
-      .getByRole('button', { name: 'Mint', exact: true })
-      .click();
+    await chooseColor(other.getByRole('toolbar', { name: 'Selected objects' }), 'Mint');
     await expect(objectOn(page, 'Note, Mint: Mine')).toBeVisible();
 
     // First the text, then the note itself.
     await page.keyboard.press('ControlOrMeta+z');
     await page.keyboard.press('ControlOrMeta+z');
 
-    await expect(
-      page.getByText('Someone else has worked on your object, so it stays.'),
-    ).toBeVisible();
+    await expect(page.getByText('Someone else edited your object, so it stays.')).toBeVisible();
     await expect(objectOn(page, /^Note, Mint/)).toHaveCount(1);
   });
 

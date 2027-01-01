@@ -1,14 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { EngineLabels } from '../contract.ts';
+import type { TextPart } from '../kinds/kind-view.ts';
 import { testObject } from '../test-support.ts';
-import { Mirror, type MirroredObject } from './mirror.ts';
-import { createTestSign } from './test-support.ts';
+import { plainParagraph } from '../text/index.ts';
+import { Mirror, type MirroredObject, type MirrorLook } from './mirror.ts';
+import { createTestSign, type TestElement } from './test-support.ts';
 import { range } from '../range.ts';
 
 const labels: EngineLabels = {
   canvas: 'Board',
   describe: ({ id }) => `Note ${id}`,
   total: (count) => `${String(count)} objects`,
+};
+const look: MirrorLook = {
+  labels,
+  language: 'en',
+  toScreen: (rect) => rect,
+  partsOf: () => null,
 };
 const nothing: ReadonlySet<string> = new Set();
 
@@ -30,7 +38,7 @@ function setUp() {
       selection = nothing,
     }: { focus?: MirroredObject | null; selection?: ReadonlySet<string> } = {},
   ): void => {
-    mirror.update(visible, focus, selection, { labels, toScreen: (rect) => rect });
+    mirror.update(visible, focus, selection, look);
   };
   const [total, list] = seen.children;
   if (total === undefined || list === undefined) throw new Error('The mirror has no elements.');
@@ -71,6 +79,89 @@ it('BAR-01 AK1: with an object selected should mark it as the current one', () =
   ]);
 });
 
+/** One of each. */
+const parts: readonly TextPart[] = [
+  { type: 'words', level: 2, paragraphs: [plainParagraph('Party')] },
+  { type: 'words', level: 0, paragraphs: [plainParagraph('On Saturday.')] },
+  {
+    type: 'words',
+    level: 0,
+    paragraphs: [
+      { ...plainParagraph('Tables'), list: { list: 'number', level: 0 }, number: 3 },
+      { ...plainParagraph('Chairs'), list: { list: 'bullet', level: 1 } },
+      { ...plainParagraph('Twelve'), list: { list: 'bullet', level: 1 }, goesOn: true },
+    ],
+  },
+  { type: 'table', rows: [[plainParagraph('What')], [plainParagraph('Cake')]], sides: [] },
+  { type: 'separator' },
+  { type: 'code', label: plainParagraph('ts'), paragraphs: [plainParagraph('let cake;')] },
+  {
+    type: 'quote',
+    parts: [{ type: 'words', level: 0, paragraphs: [plainParagraph('Bring lamps.')] }],
+  },
+];
+
+describe('with a text whose signs have a meaning', () => {
+  /** What a screen reader finds in an element. */
+  const toldIn = (element: TestElement | undefined): unknown[] =>
+    (element?.children ?? []).map((child) => [
+      ...['role', 'aria-level'].flatMap((name) => child.attributes.get(name) ?? []),
+      ...(child.textContent === '' ? [] : [child.textContent]),
+      ...toldIn(child),
+    ]);
+
+  it('should offer its headings, lists, tables, code and quotes once it is chosen', () => {
+    const { mirror, list } = setUp();
+
+    mirror.focus(note(0), true, { ...look, partsOf: () => parts });
+
+    expect(toldIn(list.children[0])).toEqual([
+      [
+        'document',
+        ['heading', '2', 'Party'],
+        ['paragraph', 'On Saturday.'],
+        [
+          'list',
+          ['listitem', '1', '3. Tables'],
+          ['listitem', '2', 'Chairs', ['paragraph', 'Twelve']],
+        ],
+        ['table', ['row', ['columnheader', 'What']], ['row', ['cell', 'Cake']]],
+        ['separator'],
+        ['paragraph', 'ts'],
+        ['code', ['paragraph', 'let cake;']],
+        ['blockquote', ['paragraph', 'Bring lamps.']],
+      ],
+    ]);
+  });
+
+  it('should only name it once something else is chosen', () => {
+    const { mirror, list } = setUp();
+    mirror.focus(note(0), true, { ...look, partsOf: () => parts });
+
+    mirror.focus(note(0), false, { ...look, partsOf: () => parts });
+
+    expect(toldIn(list.children[0])).toEqual([]);
+  });
+});
+
+it('with boxes in a text should say which are ticked', () => {
+  const { mirror, list } = setUp();
+  const done = { list: 'check', level: 0, checked: true } as const;
+  const item = { text: 'Lamps', runs: [], list: done, direction: null, number: null };
+
+  mirror.focus(note(0), true, {
+    ...look,
+    partsOf: () => [{ type: 'words', level: 0, paragraphs: [item] }],
+  });
+
+  const box = list.children[0]?.children[0]?.children[0]?.children[0]?.children[0];
+  expect(['role', 'aria-checked'].map((name) => box?.attributes.get(name))).toEqual([
+    'checkbox',
+    'true',
+  ]);
+  expect(box?.textContent).toBe('Lamps');
+});
+
 it('BAR-01 AK1: with an object out of view again should take its element away', () => {
   const { show, names } = setUp();
   show([note(0), note(1)]);
@@ -96,7 +187,7 @@ it('BAR-01 AK1: with a new object in between should keep the elements that are t
 it('BAR-04 AK3: with the focus on an object listed out of order should order the others around it', () => {
   const { mirror, show, names, list } = setUp();
   show([note(2), note(3)]);
-  mirror.focus(note(1), true, { labels, toScreen: (rect) => rect });
+  mirror.focus(note(1), true, look);
   const focused = list.children.at(-1);
 
   show([note(0), note(1), note(2), note(3)], { focus: note(1) });
@@ -145,7 +236,7 @@ describe('focus', () => {
   it('BAR-04 AK3: with an object that has no element yet should create it and focus it', () => {
     const { mirror, list, names } = setUp();
 
-    mirror.focus(note(3), true, { labels, toScreen: (rect) => rect });
+    mirror.focus(note(3), true, look);
 
     expect(names()).toEqual(['Note 3']);
     expect(list.children[0]?.focused).toBe(1);
@@ -154,7 +245,7 @@ describe('focus', () => {
   it('BAR-04 AK3: with an object that has no element yet should give it its place at once', () => {
     const { mirror, list } = setUp();
 
-    mirror.focus(note(3), true, { labels, toScreen: (rect) => rect });
+    mirror.focus(note(3), true, look);
 
     expect(list.children[0]?.style.cssText).toContain(
       'left:900px;top:0px;width:200px;height:200px',
@@ -164,7 +255,7 @@ describe('focus', () => {
   it('BAR-04 AK3: with no object should focus the canvas itself', () => {
     const { mirror, seen } = setUp();
 
-    mirror.focus(null, false, { labels, toScreen: (rect) => rect });
+    mirror.focus(null, false, look);
 
     expect(seen.focused).toBe(1);
   });

@@ -1,8 +1,10 @@
 import type { Id, Rect } from '@zukumi/model';
+import { useShownSlide } from '~/presentation/use-shown-slide';
 import { useSlideView } from '~/presentation/use-slide-view';
 import type { BoardCore } from './core';
 
 export interface BoardSlidePart {
+  readonly shownSlide: Readonly<Ref<Id | null>>;
   readonly slideArea: ComputedRef<Rect | null>;
 }
 
@@ -10,28 +12,22 @@ export interface BoardSlidePart {
 export function useBoardSlide(core: BoardCore): BoardSlidePart {
   const { props, emit } = core;
   let filled: Id | null = null;
+  const shownSlide = useShownSlide(() => props.slide, core.acting.isBusy);
 
   /** Where the slide lies on the board, `null` without one or once it is gone. */
   const slideArea = computed(() => {
     toValue(core.state.revision);
-    return props.slide === null ? null : (core.desk?.engine.bounds(props.slide) ?? null);
+    const slide = shownSlide.value;
+    return slide === null ? null : (core.desk?.engine.bounds(slide) ?? null);
   });
   useSlideView({
-    slide: () => props.slide,
-    room: () => {
-      toValue(core.elements.obstacles);
-      // The toolbar comes and goes with the tools, and the slide shall not move for that.
-      return [
-        core.elements.strip.value?.offsetHeight,
-        core.elements.panel.value?.offsetWidth,
-        core.elements.panel.value?.offsetHeight,
-      ];
-    },
+    slide: () => shownSlide.value,
+    room: () => roomTakenBy(core),
     size: () =>
       `${String(core.elements.canvasSize.value.width)} ${String(core.elements.canvasSize.value.height)}`,
     current: () => core.desk?.engine.camera.view ?? null,
     view: computed(() => core.state.engineState.value?.goal ?? null),
-    isThere: () => slideArea.value !== null,
+    area: () => slideArea.value,
     isWriting: () => core.writing.writing.object.value !== null,
     isBusy: core.acting.isBusy,
     fill: (id) => {
@@ -51,13 +47,20 @@ export function useBoardSlide(core: BoardCore): BoardSlidePart {
     },
   });
 
-  watch(
-    () => props.slide,
-    (shown) => {
-      if (shown === null) filled = null;
-      core.desk?.engine.update({ slide: shown });
-    },
-  );
+  watch(shownSlide, (shown) => {
+    if (shown === null) filled = null;
+    core.desk?.engine.update({ slide: shown });
+  });
 
-  return { slideArea };
+  return { slideArea, shownSlide };
+}
+
+/** The toolbar comes and goes with the tools, and the slide shall not move for that. */
+function roomTakenBy({ elements }: BoardCore): (number | undefined)[] {
+  toValue(elements.obstacles);
+  return [
+    elements.strip.value?.offsetHeight,
+    elements.panel.value?.offsetWidth,
+    elements.panel.value?.offsetHeight,
+  ];
 }

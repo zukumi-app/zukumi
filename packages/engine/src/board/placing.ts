@@ -9,7 +9,9 @@ import {
 import type { ObjectTemplate } from '../contract.ts';
 import { centerOf, moved, rounded } from '../geometry.ts';
 import { mainFieldOf } from '../kinds/main-field.ts';
+import { areLaterPartsHere, later } from '../later/index.ts';
 import type { Mark } from '../render/encode.ts';
+import type { SceneView } from '../scene/open-scene.ts';
 import type { SceneObject } from '../scene/scene-object.ts';
 import type { Guide } from '../snapping/snap.ts';
 import type { Acting } from './acting.ts';
@@ -21,7 +23,6 @@ import {
   startSizeOf,
   topOrder,
 } from './commands.ts';
-import { createdInHolder, landingsOf, withPlacesInHolders } from './dropping.ts';
 import type { LaterWork } from './load-later-work.ts';
 import { guideMark } from './marks.ts';
 import type { Pointing } from './pointing.ts';
@@ -71,10 +72,10 @@ export class Placing {
   get landingMarks(): Mark[] {
     const { hand, open, carriedBy } = this.#acting;
     const { held } = hand;
-    if (held === null || held.copies || held.isPushed) return [];
-    return landingsOf(held.objects, carriedBy, open).map(({ at, from, to }) =>
-      guideMark('y', at, [from, to], LANDING_LINE),
-    );
+    if (held === null || held.copies || held.isPushed || !areLaterPartsHere()) return [];
+    return later()
+      .landingsOf(held.objects, carriedBy, open)
+      .map(({ at, from, to }) => guideMark('y', at, [from, to], LANDING_LINE));
   }
 
   /** The connector that would take in what the person holds, or is about to place. */
@@ -169,7 +170,19 @@ export class Placing {
     const scene = acting.sceneFor(held);
     const operations = layDownOperations(scene, acting.board.document, held, by);
     // A note only this person sees may lie on a stack, but the stack does not count it.
-    return acting.areApart(held) ? operations : withPlacesInHolders(operations, scene, held, by);
+    if (acting.areApart(held) || !areLaterPartsHere()) return operations;
+    return later().withPlacesInHolders(operations, scene, held, by);
+  }
+
+  /** Cards that lose their kanban stay where they were seen. Before its code is there, nobody sees any. */
+  outsideOf(
+    gone: ReadonlySet<Id>,
+    operations: readonly Operation[],
+    scene: SceneView,
+  ): Operation[] {
+    return areLaterPartsHere()
+      ? later().withPlacesOutside(operations, scene, gone)
+      : [...operations];
   }
 
   place(template: ObjectTemplate, middle: Point): void {
@@ -210,7 +223,10 @@ export class Placing {
     else {
       const rect = { ...corner, ...startSizeOf(template) };
       const isApart = template.kind === 'note' && acting.hidesNotes;
-      const created = isApart ? operation : createdInHolder(operation, object, rect, scene);
+      const mayBeHeld = !isApart && areLaterPartsHere();
+      const created = mayBeHeld
+        ? later().createdInHolder(operation, object, rect, scene)
+        : operation;
       this.#commitStep(connector, { object: id, rect }, [created], [id]);
     }
     acting.putToolAway();
@@ -254,10 +270,12 @@ export class Placing {
   #writeIn(entry: SceneObject, caret: 'end' | Point): void {
     const { scene, viewport, board } = this.#acting;
     const { object } = entry;
-    const meant = caret === 'end' ? null : scene.fieldAt(entry, viewport.camera.toBoard(caret));
-    const field = meant ?? mainFieldOf(object);
+    const point = caret === 'end' ? null : viewport.camera.toBoard(caret);
+    const field = (point === null ? null : scene.fieldAt(entry, point)) ?? mainFieldOf(object);
     if (field === null) return;
-    this.#acting.emit({ type: 'write', object, field, draft: object.id === board.draft, caret });
+    const written = point === null ? null : scene.writtenAt(entry, point);
+    const draft = object.id === board.draft;
+    this.#acting.emit({ type: 'write', object, field, draft, caret: written ?? caret });
   }
 
   /** Whoever points at the line itself wants to write something new there. */

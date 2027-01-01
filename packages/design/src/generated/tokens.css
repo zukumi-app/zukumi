@@ -122,6 +122,10 @@
   --zk-typography-board-underline-width: 0.0625em;
   --zk-typography-board-underline-offset: 0.125em;
   --zk-typography-board-list-indent: 1.25em;
+  --zk-typography-code-font-family: Source Code Pro;
+  --zk-typography-code-font-size: 0.85em;
+  --zk-typography-code-font-weight: 400;
+  --zk-typography-code-letter-width: 0.6em;
   --zk-rounded-note: 3px;
   --zk-rounded-frame: 6px;
   --zk-rounded-sm: 8px;

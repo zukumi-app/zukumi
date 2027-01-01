@@ -175,12 +175,9 @@ function recordingIn(text: string): Recording {
   return recordingSchema.parse(JSON.parse(text));
 }
 
-/** The last released version. Tabs of the one before had their 24 hours long ago. */
-export function lastRecorded(): Protocol | null {
-  const [latest] = globSync(`${directory}/protocol-*.json`)
-    .map((path) => recordingIn(readFileSync(path, 'utf8')))
-    .toSorted((one, other) => other.version - one.version);
-  return latest === undefined ? null : unpack(latest);
+/** What tabs and servers of a released version read, told by its number. */
+export function recordedProtocol(version: number): Protocol {
+  return unpack(recordingIn(readFileSync(`${directory}/protocol-${String(version)}.json`, 'utf8')));
 }
 
 // Called directly, it records the version of today.

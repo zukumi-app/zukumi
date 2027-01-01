@@ -31,9 +31,8 @@ export function isRelevant(operation: EntryOperation): boolean {
  * Those from a file have no author either, but that is no secret.
  */
 export function isAnonymous({ kind, props, retained }: BoardObject): boolean {
-  const known: Readonly<Record<string, unknown>> =
-    kind === 'note' ? { ...props } : (retained ?? {});
-  return known['author'] === null && known['imported'] !== true;
+  if (kind === 'note') return props.author === null && props.imported !== true;
+  return retained?.['author'] === null && retained['imported'] !== true;
 }
 
 /** Those the operations are about, as they were before or as they have just been created. */
@@ -67,9 +66,12 @@ export function marksOf(
   actors: ReadonlyMap<Seq, Id>,
   {
     isIncognito,
+    unnamed,
     fromTemplate,
   }: {
     readonly isIncognito: boolean;
+    /** Made during Incognito, but saved only later. */
+    readonly unnamed: ReadonlySet<Seq>;
     /** They have no author either, but that is no secret. */
     readonly fromTemplate: ReadonlySet<Id>;
   },
@@ -77,17 +79,21 @@ export function marksOf(
   const marks = new Map<Id, Mark>();
   const created = new Map<Id, BoardObject>();
 
+  const isFromIncognito = (seq: Seq): boolean => isIncognito || unnamed.has(seq);
+  /** Changes by the server have none, and those from Incognito may have none. */
+  const nameableBy = (seq: Seq): Id | null =>
+    isFromIncognito(seq) ? null : (actors.get(seq) ?? null);
+
   const markOf = (operation: EntryOperation, seq: Seq, before: Mark): Mark => {
-    const actor = actors.get(seq) ?? null;
     // Objects that come back were created earlier. Whoever brings them back has only changed them.
     const isNew = operation.op === 'create' && operation.object.createdSeq === seq;
     const id = objectIdOf(operation);
     const object = created.get(id) ?? objects.get(id);
     const isNameless = hasNoAuthor(object) && !fromTemplate.has(id);
-    const isToSeal = isNameless || (isNew && isIncognito);
+    const isToSeal = isNameless || (isNew && isFromIncognito(seq));
     return before.isSealed || isToSeal
       ? { ...nothing, isSealed: true }
-      : openMark(isIncognito ? null : actor, isNew, before);
+      : openMark(nameableBy(seq), isNew, before);
   };
 
   for (const { seq, operations } of entries) {

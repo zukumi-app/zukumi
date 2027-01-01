@@ -9,11 +9,12 @@ export interface CheckHit {
 
 /** The box to tick at a point, counted from the corner of the text box before its scale. */
 export function checkAt(
-  { lines, lineHeight, offsetTop }: TextLayout,
+  { lines, offsetTop }: TextLayout,
   boxWidth: number,
   { x, y }: Point,
 ): CheckHit | null {
-  const line = lines[Math.floor((y - offsetTop) / lineHeight)];
+  const down = y - offsetTop;
+  const line = lines.find(({ top, height }) => down >= top && down < top + height);
   if (line?.marker?.type !== 'check') return null;
   const { marker, direction, inset, paragraph } = line;
   const distance = direction === 'rtl' ? boxWidth - x : x;

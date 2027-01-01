@@ -14,6 +14,8 @@ export const findingCodes = [
   'provider_refuses',
   'bus_down',
   'deletion_stalled',
+  'mail_stalled',
+  'update_unfinished',
 ] as const;
 export type FindingCode = (typeof findingCodes)[number];
 
@@ -60,4 +62,9 @@ export const aboutFindings: Readonly<Record<FindingCode, About>> = {
     patienceMs: 5 * minuteMs,
   },
   deletion_stalled: { text: 'Something should be deleted and is still there', patienceMs: 0 },
+  mail_stalled: { text: 'E-mails are waiting. The mail server may not take any', patienceMs: 0 },
+  update_unfinished: {
+    text: 'An update has not ended. After 30 days, nobody can go back any more',
+    patienceMs: 10 * minuteMs,
+  },
 };

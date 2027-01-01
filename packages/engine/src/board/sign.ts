@@ -5,7 +5,13 @@ type Attributes = Readonly<Record<string, string>>;
 /** An element as far as signs over the board use it. */
 export interface SignElement extends Pick<
   HTMLElement,
-  'focus' | 'getAttribute' | 'isConnected' | 'offsetWidth' | 'remove' | 'removeAttribute'
+  | 'focus'
+  | 'getAttribute'
+  | 'isConnected'
+  | 'offsetHeight'
+  | 'offsetWidth'
+  | 'remove'
+  | 'removeAttribute'
 > {
   readonly style: Pick<
     CSSStyleDeclaration,
@@ -27,13 +33,6 @@ export interface DrawnLine extends Pick<SVGElement, 'remove'> {
   readonly setAttribute: (name: string, value: string) => void;
 }
 
-/** An element that can change its place among those around it. */
-export interface MovableSign {
-  readonly element: SignElement;
-  /** Behind all others if there are not that many. */
-  readonly moveTo: (index: number) => void;
-}
-
 /** An element that signs are built with. It creates what lies in it, so nobody else needs the page. */
 export interface Sign {
   readonly element: SignElement;
@@ -48,6 +47,12 @@ export interface Sign {
   readonly clear: () => void;
 }
 
+/** An element that can change its place among those around it. */
+export interface MovableSign extends Sign {
+  /** Behind all others if there are not that many. */
+  readonly moveTo: (index: number) => void;
+}
+
 /** The signs in an element of the page. */
 export function signOn(element: HTMLElement): Sign {
   const { ownerDocument: document } = element;
@@ -60,7 +65,7 @@ export function signOn(element: HTMLElement): Sign {
     createMovable: (style, attributes) => {
       const child = createElement(document, style, attributes);
       return {
-        element: child,
+        ...signOn(child),
         moveTo: (index) => {
           element.insertBefore(child, element.children[index] ?? null);
         },

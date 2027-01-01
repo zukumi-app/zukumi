@@ -21,7 +21,7 @@ import { Bus } from '../bus/bus.ts';
 import { PresentPeople } from '../bus/present-people.ts';
 import type { Clock } from '../clock.ts';
 import type { Database } from '../database/database.ts';
-import { Documents } from '../document/documents.ts';
+import { Documents, type BoardNumbers } from '../document/documents.ts';
 import { Readiness } from '../health/readiness.ts';
 import { Sessions, type Session } from '../identity/sessions.ts';
 import { parseJson } from '../json.ts';
@@ -52,6 +52,16 @@ const knownMessages: readonly string[] = clientMessageSchema.options.map(
 const unknownMessageSchema = z.object({
   type: z.string().refine((type) => !knownMessages.includes(type)),
 });
+
+/** What is known about a person before the connection opens. */
+interface Arrival {
+  readonly session: Session;
+  readonly right: Right;
+  readonly numbers: BoardNumbers;
+  readonly reportedGuests: ReadonlySet<Id>;
+  /** `false` if guests who arrive at other instances have taken the last places. */
+  readonly hasPlace: boolean;
+}
 
 interface LiveBoardsNeeds {
   readonly database: Database;
@@ -176,15 +186,7 @@ export class LiveBoards implements OnApplicationBootstrap, BeforeApplicationShut
   connect(
     board: Id,
     socket: WebSocket,
-    {
-      session,
-      right,
-      reportedGuests,
-    }: {
-      readonly session: Session;
-      readonly right: Right;
-      readonly reportedGuests: ReadonlySet<Id>;
-    },
+    { session, right, numbers, reportedGuests, hasPlace }: Arrival,
   ): void {
     const connection = new Connection(socket, session, right);
     socket.on('error', (error) => {
@@ -195,7 +197,9 @@ export class LiveBoards implements OnApplicationBootstrap, BeforeApplicationShut
       connection.release();
       return;
     }
-    if (session.role === 'link_guest' && this.isFull(board, session.person.id, reportedGuests)) {
+    const isFull =
+      session.role === 'link_guest' && this.isFull(board, session.person.id, reportedGuests);
+    if (isFull || !hasPlace) {
       connection.end('board_full', null);
       connection.release();
       return;
@@ -203,7 +207,7 @@ export class LiveBoards implements OnApplicationBootstrap, BeforeApplicationShut
 
     const room = this.rooms.get(board) ?? new Room(board, this.context);
     this.rooms.set(board, room);
-    room.add(connection);
+    room.add(connection, numbers);
     this.metrics.connectionsOpened.add();
     socket.on('message', (data, isBinary) => {
       this.receive(room, connection, bytesOf(data), isBinary);

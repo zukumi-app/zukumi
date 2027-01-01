@@ -17,23 +17,30 @@ import { edgeKey, isUndo, joinLines, startsWriting } from './written-keys';
 /** Returns whether the key has done something. Otherwise the browser handles it. */
 export function pressKey(view: EditorView, event: KeyboardEvent, actions: FieldActions): boolean {
   if (event.isComposing) return false;
-  if (event.key === 'F6' && !event.shiftKey) {
+  if (asksForTools(event, actions)) {
     actions.options.onAsk('tools');
     return true;
   }
   const key = writingKey(event) ?? edgeKey(event, view);
   if (key !== null) return leadOn(view, key, actions);
   if (isUndo(event)) {
-    const { inputs } = actions.options.document;
-    if (event.shiftKey) inputs.redo();
-    else inputs.undo();
+    revert(event.shiftKey ? 'redo' : 'undo', actions);
     return true;
   }
   const wanted = lookKey(event);
   if (wanted === null) return writeKey(view, event, actions);
-  if (wanted === 'link') actions.options.onAsk('link');
-  else actions.command(view, wanted);
+  if (wanted !== 'link') actions.look(view, wanted);
+  else if (actions.offers('link')) actions.options.onAsk('link');
   return true;
+}
+
+function revert(direction: 'undo' | 'redo', { options }: FieldActions): void {
+  if (!options.onRevert(direction)) options.document.inputs[direction]();
+}
+
+/** Among other content of the page no bar belongs to the field, and the key leads to the next area. */
+function asksForTools({ key, shiftKey }: KeyboardEvent, { options }: FieldActions): boolean {
+  return key === 'F6' && !shiftKey && !options.isInFlow;
 }
 
 /** While the field waits, everything that does not begin a text is a command for the board. */
@@ -46,11 +53,13 @@ export function pressWaitingKey(event: KeyboardEvent, actions: FieldActions): bo
   return isOpening;
 }
 
-/** In a list, Tab changes the level instead of leading to another field. */
+/** In a list, Tab changes the level instead of leading to another field. An older title can hold one. */
+export function changesLevel(state: EditorState, key: WritingKey, offersLists: boolean): boolean {
+  return offersLists && (key === 'next_right' || key === 'previous') && isInList(state);
+}
+
 function leadOn(view: EditorView, key: WritingKey, actions: FieldActions): boolean {
-  if ((key !== 'next_right' && key !== 'previous') || !isInList(view.state)) {
-    return actions.options.onKey(key);
-  }
+  if (!changesLevel(view.state, key, actions.offers('list'))) return actions.options.onKey(key);
   actions.command(view, { type: key === 'previous' ? 'outdent' : 'indent' });
   return true;
 }
@@ -64,12 +73,13 @@ function writeKey(view: EditorView, event: KeyboardEvent, actions: FieldActions)
   if (repeats(view, event)) return true;
   if (key === 'Enter') return breakLine(view, event, actions);
   // The browser then only has to insert the character.
-  if (key === ' ' || startsWriting(event)) dispatched(view, deleteAhead(view.state));
+  if (key === ' ' || startsWriting(event)) dispatched(view, deleteAhead(view.state, key));
   return false;
 }
 
-/** In a list it always begins the next item. */
+/** In a list it always begins the next item. A title has no second line to begin. */
 function breakLine(view: EditorView, event: KeyboardEvent, actions: FieldActions): boolean {
+  if (actions.options.isOneLine) return event.shiftKey || actions.options.onKey('leave');
   if (!event.shiftKey && !isInList(view.state) && actions.options.onKey('enter')) return true;
   return dispatched(view, splitLine(view.state));
 }

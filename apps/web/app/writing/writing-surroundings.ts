@@ -7,9 +7,14 @@ import type { AskAgain } from '../loading/retry';
 import type { Templates } from '../toolbar/templates';
 import type { BegunStorage } from './begun-texts';
 import type { WriteIntent } from './early-writing';
-import type { TextCommand } from './text-commands';
-import type { BarWish, TextFormat } from './text-field';
-import type { CheckedItem, WritingHost, WritingBoard } from './writing-contract';
+import type { BarWish } from './text-field';
+import type {
+  BarCommand,
+  CheckedItem,
+  ShownFormat,
+  WritingBoard,
+  WritingHost,
+} from './writing-contract';
 
 /** What writing needs from the page around it. */
 export interface WritingSurroundings {
@@ -37,6 +42,8 @@ export interface WritingSurroundings {
   readonly interrupted: () => void;
   /** Items of a check list are done or open now. */
   readonly checked: (isDone: boolean) => void;
+  /** A text had no room for what the person has just typed or pasted. */
+  readonly full: () => void;
   /** The person wants to go on in the bar for text. */
   readonly asked: (wish: BarWish) => void;
   /** Writing has led on to something new, which screen readers want to hear about. */
@@ -50,8 +57,8 @@ export interface Writing {
   /** The object the person is writing in. */
   readonly object: Readonly<ShallowRef<Id | null>>;
   /** What the bar for text shows, `null` while nobody writes. */
-  readonly format: Readonly<ShallowRef<TextFormat | null>>;
-  readonly run: (command: TextCommand) => void;
+  readonly format: Readonly<ShallowRef<ShownFormat | null>>;
+  readonly run: (command: BarCommand) => void;
   /** Someone has pressed a box on the board. */
   readonly check: (item: CheckedItem) => void;
   readonly prepare: (desk: WritingBoard) => Promise<void>;
@@ -79,5 +86,7 @@ export interface Writing {
   readonly leave: () => void;
   /** Saves at once what has been typed a moment ago. */
   readonly save: () => void;
+  /** To be called before anything else changes while the field stays open, so that undo keeps the order. */
+  readonly beginStep: () => void;
   readonly close: () => void;
 }

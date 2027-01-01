@@ -4,6 +4,7 @@ import { expectAccessible, overflow } from '../fixtures.ts';
 import { test } from '../real-server.ts';
 import { bar, insert, open } from '../support/contents.ts';
 import { boxOf } from '../support/layout.ts';
+import { openColors } from '../support/colors.ts';
 
 /** Goes to a row of the selected table with the bar, which says how it begins. */
 async function expectRow(page: Page, number: number, text: string): Promise<void> {
@@ -60,7 +61,7 @@ test('OBJ-12 AK2: with a link card chosen should ask for the address and explain
   await expect(address).toBeFocused();
   await page.keyboard.type('garden');
   await page.keyboard.press('Enter');
-  await expect(page.getByText('This is not a web or email address.')).toBeVisible();
+  await expect(page.getByText('This is not a web or e-mail address.')).toBeVisible();
   await expect(address).toBeFocused();
   await expectAccessible(page);
 
@@ -170,7 +171,7 @@ test('OBJ-09 AK1: with a card written should mark it as done from the bar', asyn
   await expect(page.getByRole('textbox', { name: /^Card/ })).toBeFocused();
   await page.keyboard.type('Buy seeds');
   await page.keyboard.press('Escape');
-  await expect(objectOn(page, /^Card: Buy seeds/)).toBeVisible();
+  await expect(objectOn(page, /^Card, White: Buy seeds/)).toBeVisible();
   const done = bar(page).getByRole('button', { name: 'Done' });
 
   await done.click();
@@ -236,7 +237,8 @@ test('OBJ-06 AK1: with the marker chosen by key should draw and offer its own co
     'aria-pressed',
     'true',
   );
-  await expect(options.getByRole('button', { name: 'Yellow' })).toBeVisible();
+  await expect((await openColors(options)).getByRole('button', { name: 'Yellow' })).toBeVisible();
+  await page.keyboard.press('Escape');
 
   await page.mouse.move(200, 200);
   await page.mouse.down();

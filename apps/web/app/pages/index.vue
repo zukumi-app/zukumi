@@ -13,6 +13,7 @@ import BoardCommands from '~/overview/BoardCommands.vue';
 import BoardSections from '~/overview/BoardSections.vue';
 import { boardFilters, readChoice, writeChoice, type BoardChoice } from '~/overview/choice';
 import { useNewBoard } from '~/overview/use-new-board';
+import { keptListPlace, useListPlace } from '~/overview/use-list-place';
 import { useBoards } from '~/overview/useBoards';
 import { loadInSpareTime } from '~/loading/spare-time';
 import { firstName } from '~/people/figure';
@@ -36,11 +37,18 @@ const problemText = useProblemText();
 const route = useRoute();
 const router = useRouter();
 const choice = computed(() => readChoice(route.query));
+const listPlace = keptListPlace();
 const boards = useBoards(
   () => ({}),
   () => choice.value,
+  listPlace?.pages,
 );
-const { list, load } = boards;
+const { list, load, isArriving } = boards;
+useListPlace(
+  () => list.value,
+  listPlace,
+  () => !isArriving.value,
+);
 const { isCreating, create } = useNewBoard();
 
 const isEmpty = computed(() => list.value.state === 'ready' && list.value.visited.length === 0);
@@ -54,8 +62,8 @@ const greeting = computed(() =>
 /** The list shows the mascot itself if nothing is found there. While it loads, nothing changes. */
 const isGreeted = shallowRef(true);
 watch(list, (now) => {
-  if (now.state !== 'ready' || now.chosen?.state === 'loading') return;
-  const hasNoMatch = now.chosen?.state === 'ready' && now.chosen.boards.length === 0;
+  if (now.state !== 'ready' || now.chosen.state === 'loading') return;
+  const hasNoMatch = now.chosen.state === 'ready' && now.chosen.boards.length === 0;
   isGreeted.value = !hasNoMatch || choice.value.text === '';
 });
 
@@ -80,6 +88,13 @@ const isFirst = computed(
     (isWriting.value ||
       isEmpty.value ||
       (list.value.state === 'ready' && unfinishedSentence(person, shownBoards.value) !== null)),
+);
+
+/** The field above the boards finds them. While they load, the link must not come and go. */
+const hasSearch = computed(
+  () =>
+    list.value.state === 'loading' ||
+    (list.value.state === 'ready' && !isEmpty.value && !isFirst.value),
 );
 
 /** Whoever types before the list is there may mean the note. */
@@ -123,6 +138,8 @@ void load();
 <template>
   <PlaceLayout
     :name="text('overview.myOverview')"
+    :is-loading="isArriving"
+    :has-search="hasSearch"
     @drop="(board, place) => commands?.drop(board, place)"
   >
     <div class="flex flex-wrap items-center gap-4">
@@ -189,6 +206,7 @@ void load();
         :state="boards"
         :choice="choice"
         :filters="boardFilters"
+        has-latest
         v-on="actions"
         @choose="choose"
         @drag="startDrag"

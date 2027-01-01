@@ -75,6 +75,20 @@ export async function claimAutomaticVersion(
   return claimed ?? null;
 }
 
+/** How long it still takes until the last version is old enough. Needs the lock of the board. */
+export async function restUntilVersion(
+  transaction: Database,
+  board: Id,
+  now: Date,
+): Promise<number> {
+  const { versioned_at: last } = await transaction
+    .selectFrom('board')
+    .select('versioned_at')
+    .where('id', '=', board)
+    .executeTakeFirstOrThrow();
+  return last === null ? 0 : last.getTime() + limits.automaticVersionMs - now.getTime();
+}
+
 /**
  * Saves a version the board has been claimed for, without its lock. If something was deleted for good
  * in the meantime, there is no version, because it would bring that back.

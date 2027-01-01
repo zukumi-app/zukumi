@@ -22,18 +22,20 @@ const boundaries: Readonly<Record<string, Boundary>> = {
     forbids: /^(node:|#|~|@?vue|@?nuxt|@nestjs|fastify|kysely|pg$|ws$|iovalkey|idb)/,
   },
   'packages/engine/src': { uses: ['design', 'model'], forbids: /^(node:|#|~|@?vue|@?nuxt|idb)/ },
+  'packages/plugins/src': { uses: [], forbids: /./ },
   'apps/server/src': { uses: ['model'], forbids: userInterface },
   'apps/web/app': {
-    uses: ['design', 'engine', 'model'],
+    uses: ['design', 'engine', 'model', 'plugins'],
     forbids: /^(node:|@nestjs|fastify|kysely|pg$|ws$|iovalkey)/,
   },
 };
 
 const entryPoints: Readonly<Record<string, RegExp>> = {
   design: /^@zukumi\/design(\/((tokens|tailwind)\.css|glyphs))?$/,
-  engine: /^@zukumi\/engine(\/(export|turns|web-gpu))?$/,
+  engine: /^@zukumi\/engine(\/(ahead|characters|export|turns|web-gpu))?$/,
   // The testing entry is missing on purpose: product code must not depend on it.
-  model: /^@zukumi\/model(\/(service|text))?$/,
+  model: /^@zukumi\/model(\/(service|tables|text))?$/,
+  plugins: /^@zukumi\/plugins(\/(catalog|[a-z-]+\/preview\.svg\?no-inline))?$/,
 };
 
 /** Lists forbidden imports of one file. The path is relative to the repository. */

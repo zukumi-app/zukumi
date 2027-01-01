@@ -8,6 +8,7 @@ import {
   type TableProps,
   type TableRow,
 } from '@zukumi/model';
+import type { CellLook } from '@zukumi/model/tables';
 import { richText, testMeasure, testObject } from '../../test-support.ts';
 import { setUp, type TestSetUp } from '../test-support.ts';
 
@@ -24,6 +25,12 @@ export const ids = {
 export const rank = (at: number): string => `V0000${String(at)}`;
 export const row = (at: number, height = 60): TableRow => ({ rank: rank(at), height });
 export const column = (at: number, width = 100): TableColumn => ({ rank: rank(at), width });
+
+/** Of the cells of a row, by column. */
+export const looks = (
+  of: Id,
+  cells: Readonly<Record<Id, CellLook>>,
+): Record<`looks/${string}`, Readonly<Record<Id, CellLook>>> => ({ [`looks/${of}`]: cells });
 
 const written = (text: string) => ({ ...emptyTextField('t'), content: richText(text) });
 

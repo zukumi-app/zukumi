@@ -1,5 +1,6 @@
 import type { BoardObject, ObjectKind, RichText } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
+import { plainParagraph } from '../text/index.ts';
 import { looseObject, richText, TestDocument, testMeasure, testObject } from '../test-support.ts';
 import {
   BoardDrawing,
@@ -21,12 +22,11 @@ function draw(target: ExportTarget, ...objects: BoardObject[]): Promise<Drawing 
 }
 
 function drawWith(
-  tools: Pick<DrawingTools, 'votes'>,
+  tools: Partial<Pick<DrawingTools, 'votes' | 'describe' | 'readingOf'>>,
   target: ExportTarget,
   ...objects: BoardObject[]
 ): Promise<Drawing | null> {
   const drawing = new BoardDrawing(new TestDocument(...objects), {
-    ...tools,
     text,
     language: 'de',
     personName: () => null,
@@ -35,6 +35,7 @@ function drawWith(
     onError: (error) => {
       throw error;
     },
+    ...tools,
   });
   return drawing.draw(target);
 }
@@ -63,6 +64,22 @@ it('SVE-05 AK1: with the whole board should show every object with some room aro
 
 it('SVE-05 AK1: with an empty board should have nothing to draw', async () => {
   expect(await draw({ type: 'board' })).toBeNull();
+});
+
+it('with a text whose signs have a meaning should draw what the board shows', async () => {
+  const paragraphs = [plainParagraph('Party')];
+  const readingOf = () => ({ parts: [{ type: 'words', level: 1, paragraphs } as const] });
+
+  const drawing = await drawWith(
+    { readingOf },
+    { type: 'board' },
+    testObject('a', 'text', { readAs: 'markdown' }, '# Party'),
+  );
+
+  const words = drawing?.groups.flatMap(({ items }) =>
+    items.flatMap((item) => (item.type === 'text' ? item.text.paragraphs : [])),
+  );
+  expect(words).toEqual(['Party']);
 });
 
 it('SVE-05 AK1: with a selection should leave out everything else', async () => {
@@ -194,6 +211,24 @@ it('SVE-06 AK1: with bold text should ask for this face, and always for the regu
   expect(facesIn(drawing === null ? [] : [drawing])).toEqual(new Set(['regular', 'bold']));
 });
 
+it('SVE-06 AK1: with code within Markdown should ask for the face of code', async () => {
+  const [words, code] = [[plainParagraph('Party')], [plainParagraph('endTheParty();')]];
+  const readingOf = () => ({
+    parts: [
+      { type: 'words', level: 0, paragraphs: words } as const,
+      { type: 'code', label: plainParagraph('ts'), paragraphs: code } as const,
+    ],
+  });
+
+  const drawing = await drawWith(
+    { readingOf },
+    { type: 'board' },
+    testObject('a', 'text', { readAs: 'markdown' }, 'Party'),
+  );
+
+  expect(facesIn(drawing === null ? [] : [drawing])).toEqual(new Set(['regular', 'mono']));
+});
+
 describe('votes', () => {
   it('WRK-07 AK5: with the result of a vote should show the number above everything else', async () => {
     const drawing = await drawWith(
@@ -205,7 +240,7 @@ describe('votes', () => {
 
     expect(idsOf(drawing)).toEqual(['a', 'b', 'a-votes']);
     const mark = drawing?.groups.at(-1);
-    expect(mark?.bounds).toEqual({ x: 176, y: 193, width: 24, height: 24 });
+    expect(mark?.bounds).toEqual({ x: 176, y: 198, width: 24, height: 24 });
     expect(
       mark?.items.flatMap((item) => (item.type === 'text' ? item.text.paragraphs : [])),
     ).toEqual(['3']);
@@ -331,6 +366,23 @@ it('SVE-05 AK4: with an image across the edge should keep only the part in the a
     matrix: [1, 0, 0, 1, 150, 50],
     items: [{ crop: { x: 0.875, y: 0.5, width: 0.125, height: 0.5 }, width: 50, height: 50 }],
   });
+});
+
+it('SVE-05 AK4: with an image across the edge should say what its author wrote only if it is whole', async () => {
+  const size = { x: 0, y: 0, width: 200, height: 100 };
+  const image = testObject('a', 'image', { ...size, alternative: 'Two columns' });
+  const inWords: DrawingTools['describe'] = (object) => ({
+    text: object.kind === 'image' ? `Image: ${object.props.alternative}` : object.kind,
+    language: 'en',
+  });
+  const spoken = async (target: ExportTarget) => {
+    const drawing = await drawWith({ describe: inWords }, target, image);
+    return drawing?.reading.map(({ alternative }) => alternative?.text);
+  };
+
+  expect(await spoken(area(0, 0, 100, 100))).toEqual(['Image: ']);
+  expect(await spoken(area(0, 0, 200, 100))).toEqual(['Image: Two columns']);
+  expect(await spoken({ type: 'board' })).toEqual(['Image: Two columns']);
 });
 
 it('SVE-05 AK4: with a connector to something outside should not say where it leads', async () => {

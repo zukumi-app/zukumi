@@ -59,8 +59,23 @@ export class AccessRequests {
    * not wait until those who decide have been told.
    */
   async ask(person: Id, askedFor: Id): Promise<void> {
+    const isNew = await this.database
+      .transaction()
+      .execute((transaction) => this.add(transaction, person, askedFor));
+    if (!isNew) return;
+    this.tellDeciders(person, askedFor).catch((error: unknown) => {
+      // The request stays in the list of the board.
+      this.logger.warn('nobody told about a request', describeError(error));
+    });
+  }
+
+  /** One request of a person after the other, or some of them would not be counted. */
+  private async add(transaction: Database, person: Id, askedFor: Id): Promise<boolean> {
+    await sql`
+      select pg_advisory_xact_lock(hashtextextended(${`access-requests/${person}`}, 0))
+    `.execute(transaction);
     const now = this.clock.now();
-    const { recent } = await this.database
+    const { recent } = await transaction
       .selectFrom('access_request')
       .select(({ fn }) => fn.countAll<number>().as('recent'))
       .where('account_id', '=', person)
@@ -68,7 +83,7 @@ export class AccessRequests {
       .executeTakeFirstOrThrow();
     if (recent >= requestsPerHour) throw new ProblemException('rate_limited');
     const id = randomUUID();
-    const { numInsertedOrUpdatedRows: added } = await this.database
+    const { numInsertedOrUpdatedRows: added } = await transaction
       .insertInto('access_request')
       .values((query) => ({
         id,
@@ -84,11 +99,7 @@ export class AccessRequests {
       }))
       .onConflict((conflict) => conflict.columns(['account_id', 'asked_for', 'day']).doNothing())
       .executeTakeFirstOrThrow();
-    if (added === 0n) return;
-    this.tellDeciders(person, askedFor).catch((error: unknown) => {
-      // The request stays in the list of the board.
-      this.logger.warn('nobody told about a request', describeError(error));
-    });
+    return added !== 0n;
   }
 
   /** Tells the first of these groups in which somebody can decide. */
@@ -134,7 +145,6 @@ export class AccessRequests {
 
   /** Open requests of people who still have no access. */
   async list(board: Id, reader: Id): Promise<OpenRequests> {
-    await this.access.require(board, reader, 'manage_access');
     const rows = await this.database
       .selectFrom('access_request as request')
       .innerJoin('account', 'account.id', 'request.account_id')
@@ -154,6 +164,8 @@ export class AccessRequests {
       board,
       rows.map(({ account }) => account),
     );
+    // Last, so that nothing is newer than the right to see it.
+    await this.access.require(board, reader, 'manage_access');
     return {
       requests: rows
         .filter(({ account }) => rights.get(account)?.right === 'none')
@@ -176,19 +188,27 @@ export class AccessRequests {
     const { board, account } = found ?? { board: null, account: null };
     if (board === null) throw new ProblemException('not_found');
     if (right === null) {
-      await this.access.require(board, actor, 'manage_access');
-      await this.database
-        .transaction()
-        .execute((transaction) => this.close(transaction, { request, board, account }));
+      await this.access.change(board, actor, 'manage_access', (transaction) =>
+        this.close(transaction, { request, board, account }),
+      );
       return;
     }
-    await this.access.changeAccess(board, actor, 'manage_access', async (transaction) => {
-      await this.close(transaction, { request, board, account });
-      await this.entries.write(transaction, { board, actor, account, right });
-      await this.notifications.add(transaction, [
-        { person: account, kind: 'access_answered', board, actor },
-      ]);
-    });
+    const isOpen = await this.access.changeAccess(
+      board,
+      actor,
+      'manage_access',
+      async (transaction) => {
+        await this.close(transaction, { request, board, account });
+        // Somebody has let the person in another way meanwhile, which counts.
+        if ((await this.access.rightFor(board, account, transaction)) !== 'none') return false;
+        await this.entries.write(transaction, { board, actor, account, right });
+        await this.notifications.add(transaction, [
+          { person: account, kind: 'access_answered', board, actor },
+        ]);
+        return true;
+      },
+    );
+    if (!isOpen) throw new ProblemException('not_found');
   }
 
   /**

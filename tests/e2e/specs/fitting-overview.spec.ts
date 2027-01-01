@@ -12,12 +12,14 @@ import {
   others,
   placesIn,
   sixTeams,
+  chooseView,
+  viewButton,
+  viewMenu,
 } from '../support/many-boards.ts';
 
 const fiveTeams = [team, ...others];
 const wide = { width: 1280, height: 800 };
 const title = (page: Page) => page.getByRole('heading', { level: 1 });
-const arrange = (page: Page) => page.getByRole('button', { name: 'Filter, sort and select' });
 
 /** In the font of the page, which is a little wider than the one before it. */
 async function placeOfTitle(page: Page): Promise<unknown> {
@@ -182,33 +184,32 @@ test('BRD-10 AK7: with more than 50 boards should show a list until tiles are ch
 }) => {
   api.boards(...Array.from({ length: 51 }, (_, index) => board(index + 1)));
   await quietPage.goto('/');
-  await expect(listIn(quietPage).getByRole('listitem')).toHaveCount(51);
+  await expect(listIn(quietPage).getByRole('listitem')).toHaveCount(50);
   await expect(listIn(quietPage).getByRole('article')).toHaveCount(0);
 
-  await quietPage.getByRole('button', { name: 'Tiles' }).click();
+  await chooseView(quietPage, 'Tiles');
 
-  await expect(listIn(quietPage).getByRole('article')).toHaveCount(51);
+  await expect(listIn(quietPage).getByRole('article')).toHaveCount(50);
   expect(bodiesOf(api, 'PATCH', '/preferences').at(-1)?.body).toEqual({ overviewLayout: 'tiles' });
 });
 
-test('BRD-10 AK2, AK6: with a few boards should reach the filter with the keyboard and take it back', async ({
+test('BRD-10 AK2, AK6: with a few boards should search them with the keyboard and take it back', async ({
   quietPage,
   api,
 }) => {
   api.boards(...many.slice(0, 5));
   await quietPage.goto('/');
-  await arrange(quietPage).focus();
+  const field = quietPage.getByLabel('Search boards');
+  await field.focus();
 
-  await quietPage.keyboard.press('Enter');
-  await quietPage.getByLabel('Filter boards by name').fill('cash');
+  await quietPage.keyboard.type('cash');
   const found = quietPage.getByRole('region', { name: 'Boards with “cash”' });
   await expect(found.getByRole('listitem')).toHaveCount(3);
-  await arrange(quietPage).press('Enter');
+  await field.fill('');
 
-  await expect(quietPage.getByLabel('Filter boards by name')).toHaveCount(0);
   await expect(quietPage.getByRole('region', { name: 'Continue' })).toBeVisible();
   await expect(quietPage).toHaveURL('/');
-  await expect(arrange(quietPage)).toBeFocused();
+  await expect(field).toBeFocused();
 });
 
 test('BAR-06 AK3, SPR-06 AK1: with a few boards, longer texts and 320 px should not overflow', async ({
@@ -218,7 +219,7 @@ test('BAR-06 AK3, SPR-06 AK1: with a few boards, longer texts and 320 px should 
   await quietPage.setViewportSize({ width: 320, height: 640 });
   answerTeams(api, fiveTeams).boards(...many.slice(0, 5));
   await quietPage.goto('/');
-  await expect(arrange(quietPage)).toBeVisible();
+  await expect(viewButton(quietPage)).toBeVisible();
 
   await speak(quietPage, 'qps');
 
@@ -227,7 +228,7 @@ test('BAR-06 AK3, SPR-06 AK1: with a few boards, longer texts and 320 px should 
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`BAR-08 AK1: with five teams in a row and the filter open at 320 px in the ${colorScheme} scheme should have no violation`, async ({
+  test(`BAR-08 AK1: with five teams in a row and the menu open at 320 px in the ${colorScheme} scheme should have no violation`, async ({
     quietPage,
     api,
   }) => {
@@ -238,10 +239,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(placesIn(quietPage).getByRole('link', { name: 'Garden' })).toBeVisible();
     await expectAccessible(quietPage);
 
-    await arrange(quietPage).click();
+    await viewButton(quietPage).click();
 
-    await expect(listIn(quietPage).getByRole('listitem')).toHaveCount(5);
-    await expectAccessible(quietPage);
+    await expect(viewMenu(quietPage)).toBeInViewport({ ratio: 1 });
+    await expectAccessible(quietPage, true);
     expect(await overflow(quietPage)).toBe(0);
   });
 }

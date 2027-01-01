@@ -33,6 +33,7 @@ export const tools = board('tools');
 
 export const garden = board('garden');
 
+/** By name, which asks for a list of its own. */
 export const choice: BoardChoice = { show: 'all', sort: 'name', text: '' };
 
 interface Answers {
@@ -60,8 +61,9 @@ export async function loaded(
   return state;
 }
 
+/** Longer than a page, so the favourites come with an answer of their own. */
 export const long: Answers = {
-  visited: page([tools, ...boards(12)]),
+  visited: page([tools, ...boards(12)], 'further'),
   favorites: [garden],
   chosen: { '': page([garden, tools], 'second'), second: page([board('zoo')]) },
 };
@@ -75,7 +77,7 @@ export const visitedIn = (state: BoardsState): readonly BoardSummary[] => readyL
 
 export function chosenIn(state: BoardsState): ReadyChoice {
   const { chosen } = readyList(state);
-  if (chosen?.state !== 'ready') throw new Error('Nothing is chosen');
+  if (chosen.state !== 'ready') throw new Error('Nothing is chosen');
   return chosen;
 }
 

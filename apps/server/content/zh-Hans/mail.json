@@ -1,0 +1,7 @@
+{
+  "invited": {
+    "subject": "Zukumi 白板邀请",
+    "text": "{name} 已授予你一个白板的访问权限。\n\n打开白板：{board}\n\n此电子邮件由系统自动发送。你可以在设置中关闭邀请通知。\n"
+  },
+  "somebody": "有人"
+}

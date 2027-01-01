@@ -1,10 +1,13 @@
 import { hasWebGpuFailed, prefersWebGpu } from '~/settings/web-gpu';
 import { showNotice } from '~/notice/notices';
 import { currentMe } from '~/session/session';
+import { showsOwnPointer } from '~/settings/setting-list';
 import { templatesFrom } from '~/toolbar/templates';
 import type { PointerChoice } from '../desk';
 import type { LaserSwitch } from '~/board/view/types';
 import type { BoardCore } from './core';
+import { othersPointers } from './others-pointers';
+import { useReadOnly } from './read-only';
 
 export interface BoardPointersPart {
   readonly pointers: ComputedRef<PointerChoice>;
@@ -40,10 +43,12 @@ export function useBoardPointers(core: BoardCore): BoardPointersPart {
       : { isOn: core.state.engineState.value?.tool === 'laser', toggle: core.pointing.toggleLaser },
   );
   const pointers = computed<PointerChoice>(() => ({
-    showOwn: currentMe.value?.preferences.showOwnPointer ?? true,
-    others: core.tellers.otherPointers.areShown.value
-      ? (props.incognito?.center ?? 'moving')
-      : 'hidden',
+    showOwn: showsOwnPointer(currentMe.value),
+    others: othersPointers({
+      areShown: core.tellers.otherPointers.areShown.value,
+      incognito: props.incognito,
+      isPresenting: props.isPresenting,
+    }),
   }));
 
   watch(pointers, (choice) => core.desk?.choosePointers(choice));
@@ -136,11 +141,7 @@ export function useBoardEngineSettings(core: BoardCore): void {
     (shown) => core.desk?.engine.setPins(shown),
   );
 
-  watch(core.phase.mayEdit, (isAllowed) => {
-    // Until the board is there, nobody can change it.
-    if (core.desk !== null && core.desk.session !== null)
-      core.desk.engine.update({ readOnly: !isAllowed });
-  });
+  useReadOnly(core);
 
   watch(core.state.eraser, (takes) => core.desk?.engine.update({ eraser: takes }));
 

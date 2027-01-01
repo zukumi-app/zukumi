@@ -1,3 +1,4 @@
+import { fetchLaterParts } from '@zukumi/engine/ahead';
 import type { BoardDocument, Unreadable } from '@zukumi/model';
 import type { BoardDetails, FoundBoard, BoardPatch } from '@zukumi/model/service';
 import * as content from '~/api/board-content';
@@ -6,6 +7,7 @@ import { changeBoard, changeFavorite, findBoard } from '~/api/routes';
 import { createTurns } from '~/api/turns';
 import { useChoices } from '~/api/use-choices';
 import { showNotice } from '~/notice/notices';
+import { refreshSession } from '~/session/session';
 import type { PageBasePart, PageOpenedPart } from './surroundings';
 
 export interface PageLoadingPart {
@@ -63,6 +65,10 @@ export function usePageLoading(core: LoadingSurroundings): PageLoadingPart {
     const document = askForDocument();
     // Whoever opens the board hears about a failure.
     document.catch(() => undefined);
+    // Connectors with right angles need it for the first picture.
+    void fetchLaterParts();
+    // The organization may have decided something since this tab was opened.
+    void refreshSession();
     try {
       const found = await findBoard(core.base.id);
       early = found.needsReason ? null : document;
@@ -72,8 +78,12 @@ export function usePageLoading(core: LoadingSurroundings): PageLoadingPart {
     }
   }
 
-  /** Someone else has renamed the board or changed its language. A failure only leaves the old name in place. */
+  /**
+   * Someone else has renamed the board, changed its language or changed a setting of the
+   * organization. A failure only leaves the old name in place.
+   */
   async function refresh(): Promise<void> {
+    void refreshSession();
     const found = await findBoard(core.base.id).catch(() => null);
     if (found !== null) show(found);
   }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { DocumentView } from '@zukumi/model';
 import ShortcutHelp from '~/keyboard/ShortcutHelp.vue';
 import ReportDialog from '~/reports/ReportDialog.vue';
 import UnsavedPanel from '~/saving/UnsavedPanel.vue';
@@ -8,6 +9,7 @@ import { useBoardExportEnding } from './export-ending';
 import { useBoardFrameGoals } from './frame-goals';
 import { useBoardMoving } from './moving';
 import { useBoardUnsaved } from './unsaved';
+import { hasOwnWork } from '~/connection/use-end-notice';
 import { currentMe } from '~/session/session';
 import type { BoardCore } from './core';
 
@@ -17,9 +19,9 @@ const { board, votes, voting, finishWorkshop, hasHistory } = toRefs(core.props);
 const { isUnsavedOpen, isHelpOpen, exporting, isClosing } = core.models;
 const { placeText } = core.tellers;
 const { host, canvasSize } = core.elements;
-const { engineState, sessionState, isMoving, reported } = core.state;
+const { engineState, sessionState, isStorageLost, isMoving, reported } = core.state;
 const { notePaper } = core.habits;
-const { ended, mayEdit, postpone } = core.phase;
+const { ended, endShown, mayEdit, postpone } = core.phase;
 const { boardView, others } = core.objects;
 const { pictures } = core.contents;
 const { assigningState, loadNamedPeople } = core.naming;
@@ -33,8 +35,17 @@ const { exportStart, isDrawingArea, exportArea } = core.exports;
 const { endDrawing, endExport, leaveForSettings } = useBoardExportEnding(core);
 const { reconnect } = core.connection;
 const { showObjects } = core.returning;
-const { insertText, addLateNote, adoptChange } = useBoardUnsaved(core);
+const { insertText, addLateNote, adoptChange, discardChange } = useBoardUnsaved(core);
 const { rarePart } = core.later;
+/** Dialogs ask for these also after they have closed, when their properties no longer change. */
+const mayName = (): boolean => assigningState.value !== 'unnamed';
+const mayExport = (): boolean => commandContext.value.mayExport;
+const viewNow = (): DocumentView | null => boardView.value;
+const isWorkAtRisk = computed(() => {
+  if (!isStorageLost.value || sessionState.value === null) return false;
+  const waitingPictures = pictures.uploads.value.length + pictures.preparing.value;
+  return hasOwnWork({ ...sessionState.value, waitingPictures });
+});
 const withTexts = useAreaLoader();
 const ClosingDialog = rarePart(
   withTexts(['exporting', 'history'], () => import('~/closing/ClosingDialog.vue')),
@@ -54,11 +65,13 @@ const AreaPicker = rarePart(withTexts(['exporting'], () => import('~/exporting/A
     :vote="voting.vote.value"
     :is-hidden="core.objects.isHidden"
     :note-paper="notePaper"
-    :may-export="commandContext.mayExport"
+    :may-export="mayExport"
     :may-edit="mayEdit"
-    :may-name="assigningState !== 'unnamed'"
+    :may-name="mayName"
+    :view-now="viewNow"
     :has-history="hasHistory"
     :name-of="describing.shortName"
+    :figure-of="core.figures.figureInExport"
     :load-people="loadNamedPeople"
     :load-picture="pictures.load"
     :insert="core.files.insertFromFile"
@@ -83,11 +96,14 @@ const AreaPicker = rarePart(withTexts(['exporting'], () => import('~/exporting/A
     :start="exportStart"
     :area="exportArea"
     :selection="engineState?.selection ?? []"
+    :may-export="mayExport"
     :unreadable="sessionState?.unreadable ?? 0"
     :votes="votes"
     :note-paper="notePaper"
-    :may-name="assigningState !== 'unnamed'"
+    :may-name="mayName"
+    :view-now="viewNow"
     :name-of="describing.shortName"
+    :figure-of="core.figures.figureInExport"
     :load-people="loadNamedPeople"
     :load-picture="pictures.load"
     @draw="isDrawingArea = true"
@@ -125,7 +141,7 @@ const AreaPicker = rarePart(withTexts(['exporting'], () => import('~/exporting/A
     @forget="core.desk?.session?.forgetText($event)"
     @show="showObjects"
     @understood="core.desk?.session?.acknowledgeOverruled()"
-    @discard="core.desk?.session?.discard($event)"
+    @discard="discardChange"
     @add-late="addLateNote"
     @forget-late="core.desk?.session?.forgetLate($event)"
   />
@@ -134,6 +150,8 @@ const AreaPicker = rarePart(withTexts(['exporting'], () => import('~/exporting/A
     :reason="ended"
     :owner="placeText.contact(board.place)"
     :is-visit="board.isVisit"
+    :is-work-at-risk="isWorkAtRisk"
+    @shown="endShown"
     @retry="reconnect"
     @later="postpone"
   />

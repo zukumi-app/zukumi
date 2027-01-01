@@ -22,11 +22,13 @@ const sharing: BoardSharing = {
 };
 const choice = { right: 'view', expiresAt: '2026-12-30T12:00:00Z' } as const;
 type ActiveLink = BoardSharing['links'][number];
-const made: ActiveLink = {
+/** As a server tells it that does not know the chosen right yet. */
+const madeBefore: ActiveLink = {
   ...{ id: link, state: 'active', createdBy: personOf(), usedBy: 0 },
   ...{ viewOnlyFrom: null, unusedUntil: null },
   ...choice,
 };
+const made: ActiveLink = { ...madeBefore, chosenRight: choice.right };
 const listed = (more: Partial<ActiveLink> = {}): BoardSharing => ({
   ...sharing,
   links: [{ ...made, ...more }],
@@ -104,6 +106,7 @@ const unsuitable: readonly (readonly [string, Partial<ActiveLink>, Choice])[] = 
   ['revoked meanwhile', { state: 'revoked' }, choice],
   ['replaced meanwhile', { state: 'replaced' }, choice],
   ['that allows something else now', { right: 'comment' }, choice],
+  ['that is only lowered to the same right for now', { chosenRight: 'edit' }, choice],
   ['that ends much sooner', {}, { ...choice, expiresAt: '2026-12-30T13:01:00Z' }],
   ['that lasts longer than wanted', {}, { ...choice, expiresAt: '2026-12-30T11:59:00Z' }],
   ['that ends without viewing', {}, { ...choice, afterwards: 'view' }],
@@ -122,6 +125,16 @@ it.each(unsuitable)(
     expect(routes.createLink).toHaveBeenCalledTimes(2);
   },
 );
+
+it('ZUG-04: with a server that does not tell the chosen right should make a new link', async () => {
+  const { create } = useBoardSharing(board);
+  await create(choice);
+  vi.mocked(routes.loadSharing).mockResolvedValue({ ...sharing, links: [madeBefore] });
+
+  await create(choice);
+
+  expect(routes.createLink).toHaveBeenCalledTimes(2);
+});
 
 it('ZUG-04: with a link replaced should copy the new one again', async () => {
   vi.mocked(routes.replaceLink).mockResolvedValue({ link: made, token: 'next' });

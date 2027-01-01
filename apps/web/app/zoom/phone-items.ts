@@ -1,15 +1,8 @@
 import type { DropdownMenuItem } from '@nuxt/ui';
-import type { TextKey } from '~/composables/useText';
+import { partItems, type OpenParts, type ViewAction } from './view-actions';
 
-export type ViewAction =
-  'zoom_in' | 'zoom_out' | 'zoom_reset' | 'show_all' | 'show_selection' | 'map' | 'frames';
-
-interface PhoneView {
-  readonly text: (key: TextKey, values?: Record<string, string>) => string;
+interface PhoneView extends OpenParts {
   readonly percent: string;
-  readonly hasMap: boolean;
-  readonly hasFrameList: boolean;
-  readonly act: (action: ViewAction) => void;
 }
 
 /** Three choices share the first line. */
@@ -18,7 +11,7 @@ const third = 'inline-flex w-1/3 min-h-12 items-center justify-center align-top'
 const signOnly = { itemWrapper: 'sr-only', itemTrailing: 'hidden' };
 export const phoneRow = 'min-h-12 items-center pointer-coarse:min-h-12';
 
-/** What a wide page shows as buttons, as the first choices in the menu of a phone. */
+/** The first choices in the menu of a phone, which has no other button for the view. */
 export function phoneItems(view: PhoneView): DropdownMenuItem[][] {
   return [zoomLine(view), placeLines(view)];
 }
@@ -54,32 +47,14 @@ function zoomLine({ text, percent, act }: PhoneView): DropdownMenuItem[] {
   ];
 }
 
-function placeLines({ text, hasMap, hasFrameList, act }: PhoneView): DropdownMenuItem[] {
+function placeLines(view: PhoneView): DropdownMenuItem[] {
   return [
     {
-      label: text('zoom.all'),
-      class: phoneRow,
+      label: view.text('zoom.all'),
       onSelect: () => {
-        act('show_all');
+        view.act('show_all');
       },
     },
-    {
-      type: 'checkbox',
-      label: text('zoom.map'),
-      class: phoneRow,
-      checked: hasMap,
-      onUpdateChecked: () => {
-        act('map');
-      },
-    },
-    {
-      type: 'checkbox',
-      label: text('frames.label'),
-      class: phoneRow,
-      checked: hasFrameList,
-      onUpdateChecked: () => {
-        act('frames');
-      },
-    },
-  ];
+    ...partItems(view),
+  ].map((item) => ({ ...item, class: phoneRow }));
 }

@@ -74,7 +74,7 @@ it('BRD-04 AK3: with a star taken off and given again should show the board amon
 
 it('BRD-01: with a board renamed by somebody else afterwards should show the latest name', async () => {
   const state = await loaded(long);
-  vi.mocked(routes.loadBoard).mockResolvedValue(boardDetailsOf());
+  vi.mocked(routes.loadBoard).mockResolvedValue(boardDetailsOf({ name: tools.name }));
   await state.rename(tools, 'Tool wall');
   const renamed = { ...tools, name: 'Workbench' };
   answer({ ...long, chosen: { '': page([garden, renamed]) } });
@@ -127,7 +127,7 @@ it('BRD-05 AK1: with a move undone should show the board at its place', async ()
 
 it('BRD-01: with a board renamed should show the new name at once and save it for its version', async () => {
   const state = await loaded();
-  vi.mocked(routes.loadBoard).mockResolvedValue(boardDetailsOf({ version: 7 }));
+  vi.mocked(routes.loadBoard).mockResolvedValue(boardDetailsOf({ name: tools.name, version: 7 }));
 
   const renaming = state.rename(tools, 'Tool wall');
 
@@ -136,15 +136,66 @@ it('BRD-01: with a board renamed should show the new name at once and save it fo
   expect(routes.changeBoard).toHaveBeenCalledExactlyOnceWith(tools.id, { name: 'Tool wall' }, 7);
 });
 
+it('BRD-10 AK3: with a match renamed to something else should take it off the matches', async () => {
+  const state = await loaded(long, () => ({ ...choice, text: 'o' }));
+  vi.mocked(routes.loadBoard).mockResolvedValue(boardDetailsOf({ name: tools.name }));
+  answer({ ...long, chosen: { '': page([garden]) } });
+
+  await state.rename(tools, 'Budget');
+
+  expect(chosenIn(state).boards).toEqual([garden]);
+});
+
 it('BRD-01: with a new name that cannot be saved should show the old one again', async () => {
   const state = await loaded();
   const failure = new ApiError('forbidden');
-  vi.mocked(routes.loadBoard).mockResolvedValue(boardDetailsOf({ version: 7 }));
+  vi.mocked(routes.loadBoard).mockResolvedValue(boardDetailsOf({ name: tools.name, version: 7 }));
   vi.mocked(routes.changeBoard).mockRejectedValue(failure);
 
   await expect(state.rename(tools, 'Tool wall')).rejects.toBe(failure);
 
   expect(visitedIn(state)).toEqual([tools, garden]);
+});
+
+it('BRD-01: with a board somebody else has renamed meanwhile should keep and show their name', async () => {
+  const state = await loaded();
+  const renamed = { ...tools, name: 'Workbench' };
+  vi.mocked(routes.loadBoard).mockResolvedValue(boardDetailsOf({ name: renamed.name }));
+  answer({ visited: page([renamed, garden]) });
+
+  await expect(state.rename(tools, 'Tool wall')).rejects.toThrow('version_mismatch');
+
+  expect(routes.changeBoard).not.toHaveBeenCalled();
+  expect(visitedIn(state)).toEqual([renamed, garden]);
+});
+
+it('BRD-01: with the same name again after a lost answer should take it as saved', async () => {
+  const state = await loaded();
+  vi.mocked(routes.loadBoard).mockResolvedValue(boardDetailsOf({ name: 'Tool wall' }));
+
+  await state.rename(tools, 'Tool wall');
+
+  expect(routes.changeBoard).not.toHaveBeenCalled();
+  expect(visitedIn(state)).toEqual([{ ...tools, name: 'Tool wall' }, garden]);
+});
+
+it('BRD-01: with a second name before the first is saved should save both in order', async () => {
+  const state = await loaded();
+  let saved = tools.name;
+  vi.mocked(routes.loadBoard).mockImplementation(() =>
+    Promise.resolve(boardDetailsOf({ name: saved })),
+  );
+  vi.mocked(routes.changeBoard).mockImplementation((_board, { name }) => {
+    saved = name ?? saved;
+    return Promise.resolve(boardDetailsOf({ name: saved }));
+  });
+
+  const first = state.rename(tools, 'Tool wall');
+  const second = state.rename({ ...tools, name: 'Tool wall' }, 'Workbench');
+  await Promise.all([first, second]);
+
+  expect(saved).toBe('Workbench');
+  expect(visitedIn(state)).toEqual([{ ...tools, name: 'Workbench' }, garden]);
 });
 
 it('BRD-04 AK2: with a board moved should show it with what the server says about its new place', async () => {

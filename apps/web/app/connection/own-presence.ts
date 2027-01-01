@@ -14,6 +14,8 @@ export class OwnPresence {
   readonly #ports: OwnPresencePorts;
   #presence: Presence = idle;
   #isQuiet = false;
+  /** Known also while nobody may be told. */
+  #writing: Id | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(ports: OwnPresencePorts) {
@@ -27,7 +29,12 @@ export class OwnPresence {
     this.#presence = idle;
   }
 
+  isWriting(object: Id): boolean {
+    return this.#writing === object;
+  }
+
   show(change: Partial<Presence>): void {
+    if (change.writing !== undefined) this.#writing = change.writing;
     if (this.#isQuiet) return;
     // A laser pointer only belongs to the place it was told with.
     const { laser, ...before } = this.#presence;

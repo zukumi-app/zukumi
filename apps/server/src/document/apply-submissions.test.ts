@@ -11,7 +11,7 @@ import {
   without,
 } from '@zukumi/model';
 import { expect, it } from 'vitest';
-import { applySubmissions, type Knowledge } from './apply-submissions.ts';
+import { applySubmissions, peopleGivenWork, type Knowledge } from './apply-submissions.ts';
 
 const [aylin, jonas] = [randomUUID(), randomUUID()];
 const empty: BoardState = { epoch: randomUUID(), seq: 0, objects: new Map() };
@@ -127,6 +127,10 @@ it.each<[string, readonly Transaction[]]>([
     'a shape restored before and turned into a note',
     [made(newShape), made(remove), made(restore), madeInRound(toNote)],
   ],
+  ['a note created and deleted at once', [madeInRound(newNote, remove)]],
+  ['a note created and turned into a card at once', [madeInRound(newNote, toCard)]],
+  ['a shape turned into a note and a card at once', [made(newShape), madeInRound(toNote, toCard)]],
+  ['a shape deleted as a note', [made(newShape), madeInRound(toNote, remove)]],
 ])(
   'WRK-04 AK15: with %s by a change from an old round should refuse it instead of naming somebody',
   (_change, transactions) => {
@@ -135,3 +139,44 @@ it.each<[string, readonly Transaction[]]>([
     expect(results.flat().at(-1)).toMatchObject({ status: 'rejected', reason: 'locked_by_round' });
   },
 );
+
+it.each([
+  { time: 'just over', knows: true },
+  { time: 'long over', knows: false },
+])(
+  'WRK-04 AK15: with a change from a round that is $time should tell who made it, and that nobody may be named',
+  ({ knows }) => {
+    const [late, usual] = [madeInRound(newShape), made(remove)];
+
+    const { actors, unnamed } = applySubmissions(
+      empty,
+      [
+        { actor: jonas, transactions: [late] },
+        { actor: aylin, transactions: [usual] },
+      ],
+      { ...knowledgeWith(), unnamedRounds: new Set(knows ? [late.unnamedBy ?? ''] : []) },
+    );
+
+    expect([...actors]).toEqual([
+      [1, jonas],
+      [2, aylin],
+    ]);
+    expect([...unnamed]).toEqual([1]);
+  },
+);
+
+it('OBJ-09 AK3: with people given work should look up all of them, but nobody taken off', () => {
+  const [added, removed, only] = [randomUUID(), randomUUID(), randomUUID()];
+  const props = {
+    assignee: only,
+    [`assignees/${added}`]: { rank: 'V00000' },
+    [`assignees/${removed}`]: null,
+  };
+  const operations: Operation[] = [{ op: 'set', object: note, props }];
+
+  const people = peopleGivenWork([
+    { actor: aylin, transactions: [{ id: randomUUID(), operations }] },
+  ]);
+
+  expect(people).toEqual([only, added]);
+});

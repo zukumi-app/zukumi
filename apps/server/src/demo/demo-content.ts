@@ -184,8 +184,6 @@ async function insertDemoBoard(
       language,
       epoch,
       creation_key: board,
-      // The contents show people in charge.
-      allows_assigning: true,
     })
     .onConflict((conflict) => conflict.doNothing())
     .returning('id')

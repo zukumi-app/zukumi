@@ -27,6 +27,7 @@ const line = (start: number, next: number, change: Partial<TextLine> = {}): Text
   inset: 0,
   width: 0,
   pictures: [],
+  ...{ top: 0, height: 26, fontSize: 20 },
   parts: start === next ? [] : [part(start, next)],
   marker: null,
   ...change,
@@ -39,7 +40,7 @@ const distances = (before: number, after = 0, apart = 0): string =>
 /** Place, kind and distances of every decoration, as the page will get them. */
 function shown(text: string, ...lines: TextLine[]): unknown[] {
   const doc = docFrom(plainContent(text));
-  return lineDecorations(doc, lines)
+  return lineDecorations(doc, lines, 20)
     .find()
     .map((decoration: Decoration) => {
       const attrs = attributesOf(decoration);
@@ -101,6 +102,20 @@ it('OBJ-01 AK3: with several looks in a line should begin and end the line only 
     [2, 4, 'line-end', distances(0)],
     [4, 5, 'run', distances(25)],
   ]);
+});
+
+it('with characters of an own size should let only the largest give the line its height', () => {
+  const sized = (start: number, end: number, share: number): Part => {
+    const plain = part(start, end);
+    return { ...plain, look: { ...plain.look, share } };
+  };
+  const parts = [part(0, 1), sized(1, 2, 2), sized(2, 3, 0.5)];
+
+  expect(
+    shown('abc', line(0, 3, { parts, fontSize: 40, height: 52 }))
+      .slice(1)
+      .map((each) => (Array.isArray(each) ? String(each[3]).split(';').slice(2) : each)),
+  ).toEqual([[], ['font-size:40px', 'line-height:52px'], ['font-size:10px', 'line-height:0px']]);
 });
 
 it('OBJ-01 AK3: with a list in a field no canvas draws around should show its signs there', () => {

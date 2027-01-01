@@ -15,7 +15,7 @@ test('ZUG-08 AK6: with as many projects as a team can have should say so and who
   await quietPage.getByRole('button', { name: 'Create project' }).click();
 
   await expect(quietPage.getByRole('alert')).toHaveText(
-    'This team already has 200 projects, more are not possible. Owners and admins of the team can delete projects that nobody needs any more.',
+    'This team already has 200 projects, the maximum. Owners and admins of the team can delete some.',
   );
   await expect(quietPage.getByLabel('Name of the project')).toHaveValue('One more');
 });

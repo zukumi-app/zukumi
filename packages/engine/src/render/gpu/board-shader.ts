@@ -1,3 +1,4 @@
+import { DOT_SHARE, dashShare, patternNumber } from '../../dash-patterns.ts';
 import { sheetLook } from '../paper-look.ts';
 import { float } from '../shader-number.ts';
 
@@ -6,6 +7,9 @@ const PAPER_RADIUS = ${float(sheetLook.radius)};
 const PAPER_EDGE = ${float(sheetLook.edge)};
 const SMALLEST_RAISED = ${float(sheetLook.smallestRaised)};
 const TAU = 6.283185307;
+const DASHED = ${float(dashShare.dashed / 2)};
+const DASH_DOTTED = ${float(dashShare.dash_dotted / 2)};
+const DOT = ${float(DOT_SHARE / 2)};
 
 var<private> v: Piece;
 
@@ -210,11 +214,17 @@ fn handle() -> vec4f {
   return over(v.line * coverage(abs(distance + rim) - rim), v.fill * coverage(distance));
 }
 
-// The half size holds the length of the edge, the values hold width, period and phase.
+// How far a place lies outside of the dashes, given the distance to the middle of the next one.
+fn besideDashes(pattern: i32, dash: f32, period: f32) -> f32 {
+  if (pattern == ${String(patternNumber.dashed)}) { return dash - DASHED * period; }
+  return min(dash - DASH_DOTTED * period, (0.5 - DOT) * period - dash);
+}
+
+// The half size holds the length of the edge and the pattern, the values hold width, period and phase.
 fn pathPiece(form: i32) -> vec4f {
   if (form == 8) { return v.fill; }
   let width = v.form.y;
-  let period = abs(v.form.z);
+  let period = v.form.z;
   let way = clamp(v.point.x, 0.0, v.halfSize.x);
   let distance = length(vec2f(v.point.x - way, v.point.y));
   let drawn = max(width, 1.0);
@@ -222,10 +232,11 @@ fn pathPiece(form: i32) -> vec4f {
   if (width != 0.0) { stroke = coverage(distance - 0.5 * drawn); }
   if (period > 0.0) {
     let dash = abs(fract(v.form.w + way / period) - 0.5) * period;
-    if (v.form.z > 0.0) {
-      stroke = min(stroke, coverage(dash - 0.3 * period));
-    } else {
+    let pattern = i32(v.halfSize.y);
+    if (pattern == ${String(patternNumber.dotted)}) {
       stroke = coverage(length(vec2f(dash, distance)) - 0.5 * drawn);
+    } else {
+      stroke = min(stroke, coverage(besideDashes(pattern, dash, period)));
     }
   }
   stroke *= min(width, 1.0);

@@ -35,11 +35,21 @@ export const isWaitingFor = vi.fn<(media: Id) => boolean>();
 interface Changing {
   /** Whether the browser can store what changes on the board. */
   canStore: boolean;
+  /** The round that keeps the name from what is made now. */
+  unnamedBy: Id | undefined;
 }
 
 export const now: Changing = {
   canStore: true,
+  unnamedBy: undefined,
 };
+
+/** Stands for the window. */
+let page: EventTarget;
+
+/** Whether the browser would ask before it closes the page. */
+export const wouldAsk = (): boolean =>
+  !page.dispatchEvent(new Event('beforeunload', { cancelable: true }));
 
 export let scope: EffectScope;
 
@@ -56,6 +66,10 @@ let desk: PictureDesk;
 export function prepareBoard(): () => void {
   vi.resetAllMocks();
   now.canStore = true;
+  now.unnamedBy = undefined;
+  page = new EventTarget();
+  vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
+  vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page));
   scope = effectScope();
   objects = new Map();
   engine = new FakeEngine({ onIntent: () => undefined, onState: () => undefined });
@@ -86,7 +100,12 @@ function deskWith(engineState: PictureDesk['engineState']): PictureDesk {
       return Promise.resolve(now.canStore);
     },
   };
-  return { engine, engineState, session: boardSession, perform, preview };
+  return {
+    ...{ engine, engineState, session: boardSession, perform, preview },
+    get unnamedBy(): Id | undefined {
+      return now.unnamedBy;
+    },
+  };
 }
 
 /** Somebody has selected something else. */

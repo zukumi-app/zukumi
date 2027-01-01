@@ -13,6 +13,7 @@ export interface BoardRemovingPart {
 export function useBoardRemoving(core: BoardCore): BoardRemovingPart {
   function remove(objects?: readonly BoardObject[]): void {
     core.places.explainAnchored(objects);
+    if (objects === undefined) core.places.explainFixed();
     core.desk?.engine.run({ type: 'delete' });
   }
 

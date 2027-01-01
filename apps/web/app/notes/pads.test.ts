@@ -21,12 +21,11 @@ function viewOf(...objects: BoardObject[]): DocumentView {
   return { size: all.size, get: (id) => all.get(id), ids: () => all.keys() };
 }
 
-it('NOT-09 AK3: with everything taken the person may have should close the pad for them alone', () => {
-  const own = pad({ limit: 1 });
-  const view = viewOf(own, takenFrom(own, mira));
+it('NOT-09 AK3: with a limit stored earlier should leave the pad open', () => {
+  const shared = pad({ limit: 1 });
+  const view = viewOf(shared, takenFrom(shared, mira));
 
-  expect(closedPads(view, mira, false)).toEqual(new Set([own.id]));
-  expect(closedPads(view, jonas, false)).toEqual(new Set());
+  expect(closedPads(view, mira, false)).toEqual(new Set());
 });
 
 it('NOT-09 AK4: with a personal pad should close it for everybody else', () => {
@@ -68,8 +67,8 @@ it('NOT-09 AK4: with a pad for everybody here should lay equal ones side by side
   });
 
   expect(operations).toMatchObject([
-    { kind: 'pad', props: { color: 'mint', limit: 3, assignee: mira, x: 10, y: 20 } },
-    { kind: 'pad', props: { color: 'mint', limit: 3, assignee: jonas, y: 20 } },
+    { kind: 'pad', props: { color: 'mint', limit: null, assignee: mira, x: 10, y: 20 } },
+    { kind: 'pad', props: { color: 'mint', limit: null, assignee: jonas, y: 20 } },
   ]);
   const { width } = rowSize(source, 2);
   const [, last] = operations.flatMap((operation) =>

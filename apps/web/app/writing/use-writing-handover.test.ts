@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { boardObject } from '../board/test-support';
 import { newId } from '../connection/test-support';
+import { plainContent } from './start-text';
 import {
   typed,
   now,
@@ -18,6 +19,7 @@ import {
   begin,
   end,
   adopt,
+  keepText,
   hello,
   beginBeside,
   divertedFromEmpty,
@@ -47,6 +49,18 @@ vi.mock(import('./start-field'), () => ({
 }));
 
 vi.mock(import('./writing-desk'), { spy: true });
+
+const [row, column] = [newId(), newId()];
+const cell = `cell/${row}/${column}`;
+const table = boardObject(
+  'table',
+  {
+    header: true,
+    ...{ [`rows/${row}`]: { rank: 'V00000', height: 44 } },
+    ...{ [`columns/${column}`]: { rank: 'V00000', width: 160 } },
+  },
+  { id: newId() },
+);
 
 beforeEach(prepareWriting);
 
@@ -135,6 +149,39 @@ it('OBJ-01: with a text of the board left before the field was there should choo
   expect(engine.focus).toHaveBeenCalled();
 });
 
+it.each([
+  ['its row', () => objects.set(table.id, boardObject('table', {}, { id: table.id }))],
+  ['the whole table', () => objects.delete(table.id)],
+])(
+  'ZUS-05: with %s deleted before the field was there should keep the text of a cell aside',
+  async (_, remove) => {
+    objects.set(table.id, table);
+    const prepared = prepare();
+    writing.write({ type: 'write', object: table, field: cell, draft: false, caret: 'end' });
+    typed.value = { ...hello, held: [{ type: 'text', text: ' again' }] };
+    remove();
+
+    await prepared;
+
+    expect(keepText).toHaveBeenCalledExactlyOnceWith(
+      { object: table.id, field: cell, content: plainContent('Hello again') },
+      'deleted',
+    );
+    expect(begin).not.toHaveBeenCalled();
+  },
+);
+
+it('ZUS-05: with nothing typed in a cell that is gone should keep nothing aside', async () => {
+  objects.set(table.id, table);
+  const prepared = prepare();
+  writing.write({ type: 'write', object: table, field: cell, draft: false, caret: 'end' });
+  objects.delete(table.id);
+
+  await prepared;
+
+  expect(keepText).not.toHaveBeenCalled();
+});
+
 it('with something else chosen meanwhile should keep that choice', async () => {
   const other = newId();
   const prepared = prepare();
@@ -178,9 +225,16 @@ it('BRD-03: with keys pressed after the text should pass them on once it is on t
   );
 });
 
+const hostAt = (element: HTMLElement) => ({
+  element,
+  next: vi.fn<() => void>(),
+  left: vi.fn<() => void>(),
+  linkAsked: vi.fn<(current: string | null) => void>(),
+});
+
 it('BAR-02 AK4: with a text written elsewhere on the page should hand it over to that place', async () => {
   const element = document.createElement('div');
-  const host = { element, next: vi.fn<() => void>(), left: vi.fn<() => void>() };
+  const host = hostAt(element);
   const prepared = prepare();
   typed.value = hello;
 
@@ -222,7 +276,7 @@ it('WRK-04 AK8: with an empty note opened in the list during a round should ask 
   now.isHidingNotes = true;
   await prepare();
   const element = document.createElement('div');
-  const host = { element, next: vi.fn<() => void>(), left: vi.fn<() => void>() };
+  const host = hostAt(element);
 
   writing.writeAt(note, 'text', host);
 

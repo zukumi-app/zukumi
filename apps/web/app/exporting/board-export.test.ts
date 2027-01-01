@@ -45,7 +45,7 @@ const frame: ExportTarget = { type: 'frame', frame: 'frame' };
 const drawImage = vi.fn();
 
 type DrawItem = Drawing['groups'][number]['items'][number];
-type Face = 'regular' | 'italic' | 'bold_italic';
+type Face = 'regular' | 'italic' | 'mono';
 
 const image = (media: Id): DrawItem => ({
   ...{ type: 'image', media, width: 1, height: 1 },
@@ -57,6 +57,7 @@ function words(fontSize: number, face: Face = 'regular'): DrawItem {
   const line = {
     ...{ ...range, paragraph: 0, next: 3, hyphen: false, direction: 'ltr' as const },
     ...{ inset: 0, width: 30, pictures: [], marker: null },
+    ...{ top: 0, height: 26, fontSize },
     parts: [{ ...range, look: run, isPicture: false, inset: 0, width: 30 }],
   };
   const layout = { fontSize, lineHeight: 26, offsetTop: 0, lines: [line], width: 30 };
@@ -87,7 +88,13 @@ const writeTable = vi.fn<ExportSource['writeTable']>();
 const open = () =>
   BoardExport.open({
     ...{ view, name: 'Tool wall', language: 'de', votes: new Map(), loadPicture, writeTable },
-    ...{ personName: () => null, describe: () => null, onError: vi.fn<() => void>() },
+    ...{
+      personName: () => null,
+      figureOf: () => null,
+      readings: new Map(),
+      describe: () => null,
+      onError: vi.fn<() => void>(),
+    },
   });
 
 beforeEach(() => {
@@ -385,15 +392,15 @@ describe('files', () => {
 
 describe('files', () => {
   it.each([
-    ['regular', false, 'regular'],
-    ['italic', true, 'italic'],
-    ['bold-italic', true, 'bold_italic'],
+    ['only regular', 'regular', ['regular']],
+    ['italic', 'italic', ['regular', 'italic']],
+    ['a program with its', 'mono', ['regular', 'mono']],
   ] as const)(
-    'SVE-05 AK1: with %s words in an SVG should embed the italic font: %s',
-    async (_name, isNeeded, face) => {
+    'SVE-05 AK1: with %s words in an SVG should embed the fonts for these',
+    async (_name, face, needed) => {
       await (await open()).create('svg', [drawing([words(20, face)])], look);
 
-      expect(vi.mocked(fontFiles).mock.lastCall?.[1]).toBe(isNeeded);
+      expect(vi.mocked(fontFiles).mock.lastCall?.[1]).toEqual(new Set(needed));
     },
   );
 

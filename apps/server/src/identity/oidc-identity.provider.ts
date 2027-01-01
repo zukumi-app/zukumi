@@ -119,7 +119,9 @@ export class OidcIdentityProvider implements IdentityProvider {
   /** Some providers say most things only when asked. What the ID token says comes first. */
   async #complete(claims: Claims, { accessToken }: Vouched, subject: string): Promise<Claims> {
     const needsMore = this.#lacksGroups(claims);
-    if (!needsMore && claims[this.#settings.claims.email] !== undefined) return claims;
+    const { email, emailVerified } = this.#settings.claims;
+    const saysAll = claims[email] !== undefined && claims[emailVerified] !== undefined;
+    if (!needsMore && saysAll) return claims;
     return this.#merged(claims, await this.#describe(accessToken, subject, needsMore));
   }
 

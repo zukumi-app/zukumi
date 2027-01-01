@@ -2,6 +2,7 @@
 import type { Engine } from '@zukumi/engine';
 import {
   kanbanColumn,
+  type Direction,
   type DocumentView,
   type Id,
   type ObjectOf,
@@ -17,8 +18,9 @@ import { columnNames } from './column-names';
 import { addCard, cardsIn } from './kanban-operations';
 
 /** Adds a card right where it will stand. */
-const { kanban, view, engine, bounds, canvas, obstacles, size } = defineProps<{
+const { kanban, direction, view, engine, bounds, canvas, obstacles, size } = defineProps<{
   kanban: ObjectOf<'kanban'>;
+  direction: Direction;
   view: DocumentView;
   engine: Engine;
   bounds: Rect;
@@ -30,7 +32,7 @@ const emit = defineEmits<{ add: [operations: readonly Operation[], object: Id, f
 const text = useText();
 
 const buttons = computed(() => {
-  const { columns, width } = kanbanLines(kanban);
+  const { columns, width } = kanbanLines(kanban, direction);
   const top = engine.bounds(kanban.id)?.y ?? 0;
   const places = columns.map(({ id, start, size: across }) => {
     const last = cardsIn(kanban, id, view).at(-1);

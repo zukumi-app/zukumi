@@ -1,3 +1,4 @@
+import type { Id } from '@zukumi/model';
 import { computed, shallowRef } from 'vue';
 
 export interface Notice {
@@ -9,6 +10,8 @@ export interface Notice {
   readonly outlivesBoard?: boolean;
   /** Of several with the same topic, only the newest is of use. */
   readonly topic?: Topic;
+  /** What it concerns, where the same words can be about something else. */
+  readonly about?: Id;
 }
 
 export type Topic = 'address' | 'export' | 'session';
@@ -40,12 +43,18 @@ export function showNotice(notice: Notice): number {
   return added.id;
 }
 
-/** The same again says nothing new. Undo takes back the last step, so only the newest offer is true. */
+/**
+ * The same again says nothing new. Undo takes back the last step, so only the newest offer is true.
+ * One that stays has an offer of its own, which nothing else replaces.
+ */
 function replaces(notice: Notice, earlier: Notice): boolean {
   const isAboutTheSame = notice.topic !== undefined && notice.topic === earlier.topic;
   const offersTheSame =
-    notice.action !== undefined && notice.action.label === earlier.action?.label;
-  return isAboutTheSame || offersTheSame || notice.text === earlier.text;
+    earlier.stays !== true &&
+    notice.action !== undefined &&
+    notice.action.label === earlier.action?.label;
+  const saysTheSame = notice.text === earlier.text && notice.about === earlier.about;
+  return isAboutTheSame || offersTheSame || saysTheSame;
 }
 
 /** Keeps a notice true while it stands. One that is gone stays gone. */

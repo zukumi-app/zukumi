@@ -44,7 +44,13 @@ it('WRK-06 AK1, AK3: with the round revealed should send all notes at once with 
 
   const [here, there] = await Promise.all([revealed(reader), revealed(writer)]);
   const { objects } = await read(board);
+  const { shown_at: shownAt } = await first.database
+    .selectFrom('round')
+    .select('shown_at')
+    .where('id', '=', round)
+    .executeTakeFirstOrThrow();
   expect(here.entries).toHaveLength(1);
+  expect(here.entries[0]?.shownAt).toBe(shownAt?.toISOString());
   expect(there.entries).toEqual(here.entries);
   expect(objects).toHaveLength(2);
   expect(objects.map((object) => plainText(textOf(object).content))).toEqual([

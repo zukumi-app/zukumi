@@ -37,25 +37,32 @@ if (found === 0) throw new Error('No server file accepts the word');
 
 const image = `${project}:local`;
 
-/** Builds the next version from the image of the running one and replaces all instances with it. */
-export function rollOut(): void {
-  replaceInstances(rename);
+/** The time without any server, in milliseconds. All are replaced at once. */
+export interface Gap {
+  readonly from: number;
+  readonly to: number;
 }
 
-/** Puts older instances in place of all running ones. Returns what brings the newer ones back. */
-export function rollBack(): () => void {
+/** Builds the next version from the image of the running one and replaces all instances with it. */
+export function rollOut(): Gap {
+  return replaceInstances(rename);
+}
+
+/** Puts older instances in place of all running ones. */
+export function rollBack(): { readonly gap: Gap; readonly bringBack: () => Gap } {
   const newer = `${project}:newer`;
   execFileSync('docker', ['tag', image, newer]);
-  replaceInstances(forget);
-  return () => {
+  const gap = replaceInstances(forget);
+  const bringBack = (): Gap => {
     execFileSync('docker', ['tag', newer, image]);
     execFileSync('docker', ['rmi', newer], { stdio: 'ignore' });
-    startInstances();
+    return startInstances();
   };
+  return { gap, bringBack };
 }
 
 /** The script finds all files of the running version below its own folder. */
-function replaceInstances(script: string): void {
+function replaceInstances(script: string): Gap {
   const instructions = [
     `FROM ${image} AS running`,
     'FROM node:26.15.1-trixie-slim AS changed',
@@ -71,14 +78,20 @@ function replaceInstances(script: string): void {
     'CMD ["apps/server/dist/main.js"]',
   ].join('\n');
   execFileSync('docker', ['build', '--quiet', '--tag', image, '-'], { input: instructions });
-  startInstances();
+  return startInstances();
 }
 
-function startInstances(): void {
+function startInstances(): Gap {
   compose('up', '--detach', '--wait', '--no-build');
+  const [settle] = containersOf('settle');
+  if (settle === undefined) throw new Error('The setup has not run again');
+  // An old server only ends once its successor is created. The setup waits until all new ones are healthy.
+  const created = containersOf('server').map((server) => Date.parse(server.Created));
+  return { from: Math.max(...created), to: Date.parse(settle.State.StartedAt) };
 }
 
 interface Container {
+  readonly Created: string;
   readonly State: {
     readonly StartedAt: string;
     readonly ExitCode: number;
@@ -88,7 +101,7 @@ interface Container {
 }
 
 const isContainer = (value: unknown): value is Container =>
-  isRecord(value) && isText(value['Image']) && isRecord(value['State']);
+  isRecord(value) && isText(value['Created']) && isText(value['Image']) && isRecord(value['State']);
 
 /** Containers of a service, also those that have ended. */
 function containersOf(service: string): readonly Container[] {

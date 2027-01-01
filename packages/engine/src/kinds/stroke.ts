@@ -1,6 +1,7 @@
 import {
   decodeStroke,
   inkColors,
+  isFreeColor,
   markerColors,
   type StrokePoint,
   type StrokeProps,
@@ -27,6 +28,7 @@ export function pointsOf(props: StrokeProps): readonly StrokePoint[] {
 
 /** Both tools have colours of their own, some of them with the same name. */
 function colorOf({ tool, color }: StrokeProps): ColorName {
+  if (isFreeColor(color)) return tool === 'marker' ? `marker-${color}` : inkName(color);
   if (tool === 'marker') {
     return `marker-${markerColors.find((each) => each === color) ?? 'yellow'}`;
   }

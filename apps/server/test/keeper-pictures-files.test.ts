@@ -8,16 +8,13 @@ import { expect, it } from 'vitest';
 import { Documents } from '../src/document/documents.ts';
 import { executeNextOrder } from '../src/keeper/execute-orders.ts';
 import { runRetentionIfDue } from '../src/keeper/retention-run.ts';
-import {
-  eraseLeftFiles,
-  eraseUnusedPictures,
-  noteUnusedPictures,
-} from '../src/keeper/unused-pictures.ts';
+import { eraseLeftFiles, noteUnusedPictures } from '../src/keeper/unused-pictures.ts';
 import {
   aylin,
   board,
   daysFromNow,
   erase,
+  eraseUnusedAt,
   fileOf,
   files,
   keeper,
@@ -71,7 +68,7 @@ it('VWC-05 AK1: with a file that cannot be deleted should do the others and try 
   const [kept, gone] = [await fileOf(first), await fileOf(second)];
   await noteUnusedPictures(keeper, new Date());
   const later = daysFromNow(31);
-  await eraseUnusedPictures(keeper, later);
+  await eraseUnusedAt(later);
   const discard = files.discard.bind(files);
   files.discard = (owner, name, now) =>
     kept.endsWith(name) ? Promise.reject(new Error('busy')) : discard(owner, name, now);

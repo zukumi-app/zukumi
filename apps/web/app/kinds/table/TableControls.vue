@@ -1,17 +1,25 @@
 <script setup lang="ts">
 import type { Command, LineName } from '@zukumi/engine';
-import type { Id, ObjectOf, Operation } from '@zukumi/model';
+import type { Direction, Id, ObjectOf, Operation } from '@zukumi/model';
+import type { CellPlace } from '@zukumi/model/tables';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
-import { linesOf, type TableLine } from './table-operations';
+import type { TextStyleChange } from '~/selection/text-style';
+import { evenSizes, linesOf, type TableLine } from './table-operations';
 
 /** The first row of a table, and the way to its rows and columns without dragging. */
-const { table, chosenLine, side } = defineProps<{
+const { table, direction, chosenLine, side } = defineProps<{
   table: ObjectOf<'table'>;
+  /** Of the language of the board. */
+  direction: Direction;
   chosenLine: LineName | null;
   side: 'top' | 'bottom';
 }>();
-const emit = defineEmits<{ change: [operations: Operation[]]; run: [command: Command] }>();
+const emit = defineEmits<{
+  change: [operations: Operation[]];
+  run: [command: Command];
+  style: [cells: readonly CellPlace[], change: TextStyleChange];
+}>();
 const text = useText();
 const LineControls = defineAsyncComponent(() => import('./LineControls.vue'));
 
@@ -20,6 +28,9 @@ const chosen = computed((): { line: TableLine; id: Id } | null => {
   const id = linesOf(table, line).find((each) => `${line}/${each}` === chosenLine);
   return id === undefined ? null : { line, id };
 });
+
+/** Only offered while some cells have a size of their own. */
+const evened = computed(() => evenSizes(table));
 
 function toggleHeader(): void {
   const props = { header: !table.props.header };
@@ -50,12 +61,14 @@ watch(
     v-if="chosen"
     :id="chosen.id"
     :table="table"
+    :direction="direction"
     :line="chosen.line"
     :side="side"
     :takes-focus="isChosenHere"
     @change="emit('change', $event)"
     @choose="choose(chosen.line, $event)"
     @run="emit('run', $event)"
+    @style="(cells, change) => emit('style', cells, change)"
   />
   <div v-else ref="controls" class="flex items-center gap-1">
     <BarButton
@@ -66,8 +79,16 @@ watch(
     >
       <AppIcon :name="line" />
     </BarButton>
-    <BarButton :label="text('table.header')" :pressed="table.props.header" @click="toggleHeader">
+    <BarButton
+      v-if="!table.props.locked"
+      :label="text('table.header')"
+      :pressed="table.props.header"
+      @click="toggleHeader"
+    >
       <AppIcon name="tableHeader" />
+    </BarButton>
+    <BarButton v-if="evened" :label="text('table.evenSizes')" @click="emit('change', [evened])">
+      <AppIcon name="text" />
     </BarButton>
   </div>
 </template>

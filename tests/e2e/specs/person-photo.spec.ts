@@ -36,4 +36,18 @@ if (needsServer) {
     const [row, small] = [await placeOf(line), await placeOf(line.locator('image'))];
     expect(Math.abs(small.middle - row.middle)).toBeLessThan(1);
   });
+
+  test('with photos should show them in the middle of the cards to sign in', async ({
+    openBrowser,
+  }) => {
+    const page = await (await openBrowser()).newPage();
+    await page.goto('/sign-in');
+    const cards = page.getByRole('list', { name: 'Fictional people' }).getByRole('button');
+    await expect(cards.locator('image')).toHaveCount(5);
+
+    for (const card of await cards.all()) {
+      const [whole, photo] = [await placeOf(card), await placeOf(card.locator('image'))];
+      expect(Math.abs(photo.middle - whole.middle)).toBeLessThan(1);
+    }
+  });
 }

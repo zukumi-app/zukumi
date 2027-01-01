@@ -3,9 +3,10 @@ import { visibleLength } from './translation-writing.ts';
 const kinds = [
   ['read aloud', /^\S* (?:aria-\w+|alt)$/],
   ['placeholder', /^\S* placeholder$/],
+  // Shows an icon, its name appears only when somebody points at it.
+  ['tooltip', /^(?:UTooltip |BarButton |\S* v-tip$)/],
   ['button', /^\w*[bB]utton /],
   ['title', /^(?:h[1-4] |\S* title$)/],
-  ['tooltip', /^UTooltip /],
   ['column', /^th /],
   ['label', /^\S* label$/],
 ] as const;

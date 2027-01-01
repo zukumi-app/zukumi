@@ -7,7 +7,7 @@ import { limits } from './limits.ts';
 import { withConversion } from './object-changes.ts';
 import type { BoardObject } from './objects.ts';
 import type { Operation } from './operations.ts';
-import { deleteOperations, targetsFirst } from './references.ts';
+import { deleteOperations, remainingObjects, targetsFirst } from './references.ts';
 import { acceptedBy } from './test-support/applying.ts';
 import { boardState, noteObject, objectOf, shapeObject, testId } from './test-support/factories.ts';
 
@@ -83,6 +83,20 @@ it('SVE-04 AK2: with objects deleted and brought back one by one should keep wha
   expect(state.objects.get(line)?.props).toMatchObject({ start: { object: note } });
 });
 
+it('WRK-13 AK2: with a hidden note should keep the rest as it was, but not where its connector led', () => {
+  const kept = noteObject(other, { x: 1_000 });
+  const connector = objectOf('connector', line, { start: to(note, 150), end: to(other, 1_000) });
+  const freed = { start: to(null, 400), end: to(other, 1_100) };
+  const now = view(
+    noteObject(other, { x: 2_000 }),
+    objectOf('connector', line, { ...freed, strokeWidth: 4 }),
+  );
+
+  const objects = remainingObjects(view(noteObject(note), kept, connector), now);
+
+  expect(objects).toEqual([kept, { ...connector, props: { ...connector.props, ...freed } }]);
+});
+
 it('Q-05: with a chain as long as a board can hold should still order every object', () => {
   const chain = Array.from({ length: limits.objectsPerBoard }, (_, index) =>
     objectOf('mindmap_node', testId(index + 1), { parent: testId(index + 2) }),
@@ -91,6 +105,18 @@ it('Q-05: with a chain as long as a board can hold should still order every obje
   const ordered = targetsFirst(chain, (object) => object);
 
   expect(ordered.map(({ id }) => id)).toEqual(chain.map(({ id }) => id).toReversed());
+});
+
+it('with many items should ask for the object of each only once', () => {
+  const objects = [testId(1), testId(2)].map((id) => objectOf('note', id));
+  const asked: unknown[] = [];
+
+  targetsFirst(objects, (object) => {
+    asked.push(object);
+    return object;
+  });
+
+  expect(asked).toEqual(objects);
 });
 
 it('ZFL-16 AK2: with copies for the clipboard should leave out author, former kind and what lies outside', () => {

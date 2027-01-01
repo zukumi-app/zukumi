@@ -1,6 +1,7 @@
 import { defineConfig } from 'eslint/config';
 import pluginVue from 'eslint-plugin-vue';
 import tseslint from 'typescript-eslint';
+import { pluginConfigs } from './eslint.plugins.js';
 import { componentRules, strictRules } from './eslint.rules.js';
 
 const spokenAttributes = [
@@ -55,6 +56,9 @@ const webGpuOutsideItsPlace = [
 }));
 
 const graphicsOutsideTheirPlace = [...webGlOutsideItsPlace, ...webGpuOutsideItsPlace];
+
+const onlyItsText =
+  'A plugin knows its text and nothing else, so the same text always reads the same.';
 
 const spokenText = 'Visible and announced text comes from the translation tables.';
 const spokenProperty = `Property[key.name=/^(${spokenAttributes.filter((name) => !name.includes('-')).join('|')}|ariaLabel)$/]`;
@@ -209,6 +213,26 @@ export default defineConfig(
     },
   },
   {
+    files: ['packages/plugins/src/**/*.ts'],
+    rules: {
+      // Only the language itself is known here, so this covers all that browsers add to it.
+      'no-undef': 'error',
+      'no-restricted-globals': [
+        'error',
+        ...['globalThis', 'Date'].map((name) => ({ name, message: onlyItsText })),
+      ],
+      'no-restricted-properties': [
+        'error',
+        { object: 'Math', property: 'random', message: onlyItsText },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        ...claimingOverloads,
+        { selector: 'ImportExpression', message: onlyItsText },
+      ],
+    },
+  },
+  {
     files: ['packages/engine/dev/**/*.ts'],
     rules: {
       'no-restricted-syntax': ['error', ...claimingOverloads, ...graphicsOutsideTheirPlace],
@@ -254,4 +278,5 @@ export default defineConfig(
     files: ['**/*.test.ts', 'tests/**/*.ts'],
     rules: { 'no-restricted-syntax': ['error', ...claimingOverloads, focusedOrSkippedTests] },
   },
+  pluginConfigs,
 );

@@ -86,7 +86,8 @@ function keepLinks(api: MockApi): void {
   api.on('POST /api/boards/*/links', ({ body }) => {
     const id = linkId.replace(/..$/, String(made.length + 10));
     // From the end that was asked for on, the link only allows viewing.
-    made.push({ ...link, ...body, viewOnlyFrom: body['expiresAt'], id });
+    const { right, expiresAt } = body;
+    made.push({ ...link, ...body, chosenRight: right, viewOnlyFrom: expiresAt, id });
     return { status: 201, body: { link: made.at(-1), token: `secret-${String(made.length)}` } };
   });
 }
@@ -276,7 +277,7 @@ test('ZUG-04 AK3: with somebody who keeps a smaller right should say so and show
   await quietPage.getByRole('button', { name: 'Revoke' }).click();
   await expect(
     quietPage.getByText(
-      '1 person will lose access at once. 1 person will keep access, but can do less.',
+      '1 person will lose access at once. 1 person keeps access, but can do less.',
     ),
   ).toBeVisible();
   api.on('GET /api/boards/*/links', () => ({ body: { links: [], people: [], limits } }));

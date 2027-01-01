@@ -1,17 +1,25 @@
 import { laneTitleRoom } from '@zukumi/model';
 import type { AreaColor } from './areas.ts';
-import { gap, type Block } from './block.ts';
+import { textSize } from '../layout.ts';
+import { gap, note, type Block } from './block.ts';
 
 interface Schedule {
   readonly columns: readonly string[];
   readonly lanes: readonly string[];
   /** Columns are counted from 0. A bar ends where the column `to` begins. */
-  readonly bars: readonly {
+  readonly bars?: readonly {
     readonly text: string;
     readonly lane: number;
     readonly from: number;
     readonly to: number;
     readonly fill: AreaColor;
+  }[];
+  /** Wide ones, each in the middle of its column. */
+  readonly notes?: readonly {
+    readonly text: string;
+    readonly lane: number;
+    readonly column: number;
+    readonly color: AreaColor;
   }[];
   /** At the beginning of a column. */
   readonly milestones?: readonly { readonly lane: number; readonly at: number }[];
@@ -19,16 +27,25 @@ interface Schedule {
 }
 
 const head = 56;
-const laneHeight = 176;
+const wideNote = 340;
+const laneHeight = { bars: 176, notes: note + 2 * gap };
 const barHeight = 104;
 const milestone = 56;
 
-/** Lanes with bars below the heads of the columns. */
-export function schedule({ columns, lanes, bars, milestones = [], columnWidth }: Schedule): Block {
+/** Lanes with bars or notes below the heads of the columns. */
+export function schedule({
+  columns,
+  lanes,
+  bars = [],
+  notes = [],
+  milestones = [],
+  columnWidth,
+}: Schedule): Block {
+  const leastHeight = notes.length === 0 ? laneHeight.bars : laneHeight.notes;
   return {
     size: {
       width: laneTitleRoom.regular.rows + columns.length * columnWidth,
-      height: head + gap / 2 + lanes.length * laneHeight,
+      height: head + gap / 2 + lanes.length * leastHeight,
     },
     draw({ layout, place, frame }) {
       const [left, top] = [place.x + laneTitleRoom.regular.rows, place.y + head + gap / 2];
@@ -46,6 +63,13 @@ export function schedule({ columns, lanes, bars, milestones = [], columnWidth }:
         const y = middleOf(lane) - barHeight / 2;
         const spot = { x, y, width: (to - from) * width - gap, height: barHeight };
         layout.shape(text, spot, { variant: 'rounded_rectangle', fill, stroke: 'none' }, holder);
+      }
+      for (const { text, lane, column, color } of notes) {
+        const x = left + (column + 0.5) * width - wideNote / 2;
+        const spot = { x, y: middleOf(lane) - note / 2 };
+        // Alone on a note, a short text would be larger than all headings.
+        const look = { color, format: 'wide', scale: 1, fontSizeLimit: textSize } as const;
+        layout.note(text, spot, look, holder);
       }
       for (const { lane, at } of milestones) {
         const spot = { x: left + at * width - milestone / 2, y: middleOf(lane) - milestone / 2 };

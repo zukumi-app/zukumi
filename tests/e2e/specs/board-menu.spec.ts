@@ -268,6 +268,29 @@ if (needsServer) {
     await expect(grid).toBeChecked();
   });
 
+  test('with a touch screen should open the search for commands from the menu', async ({
+    signIn,
+    baseURL,
+    browser,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Repair café');
+    const phone = await browser.newContext({
+      baseURL: baseURL ?? '',
+      hasTouch: true,
+      isMobile: true,
+      locale: 'en-GB',
+      storageState: await mira.storageState(),
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await openBoardPage(phone, board);
+
+    await (await inBoardMenu(page, 'Search for a command')).tap();
+
+    await expect(page.getByRole('combobox', { name: 'Search for a command' })).toBeFocused();
+    await phone.close();
+  });
+
   test('BRD-08 AK3: with the full screen chosen in the menu should keep the tools and leave it the same way', async ({
     signIn,
     baseURL,

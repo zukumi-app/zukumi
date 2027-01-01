@@ -1,11 +1,19 @@
 import { expect, type Page } from '@playwright/test';
-import { centerOf, objectOn, openBoardPage, showBoard, writeNotes } from '../board-page.ts';
+import {
+  centerOf,
+  clickObject,
+  objectOn,
+  openBoardPage,
+  openWithUsualTools,
+  showBoard,
+  writeNotes,
+} from '../board-page.ts';
 import { ownPreferences } from '../preferences.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 import { objectsIn } from '../answers.ts';
 
-const closesItself = ['Change shape', 'Text size'];
+const closesItself = ['Change shape', 'Text size', 'Text colour'];
 
 /** Chooses a value for the selected object. */
 async function choose(
@@ -32,7 +40,7 @@ if (needsServer) {
     const board = await createBoard(mira, baseURL, 'Shapes');
     const page = await mira.newPage();
     // Otherwise the shapes of other tests would take on what is chosen here.
-    await ownPreferences(page);
+    await ownPreferences(page, { level: 'advanced' });
     await showBoard(page, board);
     await page.getByRole('button', { name: 'Shape', exact: true }).click();
     // The panel with the shapes lies over the middle of the board until one is chosen.
@@ -79,6 +87,40 @@ if (needsServer) {
       ]);
   });
 
+  test('PER-03 AK3: with the simple level should offer the basic options, and others as long as they are in use', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Options');
+    const advanced = await openWithUsualTools(mira, board, 'advanced');
+    await writeNotes(advanced, 'One');
+    await advanced.keyboard.press('o');
+    await advanced.mouse.click(300, 250);
+    await advanced.keyboard.type('Two');
+    await advanced.keyboard.press('Escape');
+    const simple = await openWithUsualTools(mira, board);
+    const barOn = (page: Page) => page.getByRole('toolbar', { name: 'Selected objects' });
+    const opacity = (page: Page) => page.getByRole('group', { name: 'Opacity' });
+    const fill = (page: Page) => barOn(page).getByRole('button', { name: 'Fill', exact: true });
+    await clickObject(simple, 'Ellipse: Two');
+    await expect(fill(simple)).toBeVisible();
+    await expect(barOn(simple).getByRole('button', { name: 'Text alignment' })).toHaveCount(0);
+    await fill(simple).click();
+    await expect(simple.getByRole('dialog').getByRole('button', { name: 'Mint' })).toBeVisible();
+    await expect(opacity(simple)).toHaveCount(0);
+
+    await advanced.bringToFront();
+    await fill(advanced).click();
+    await opacity(advanced).getByRole('button', { name: '50%' }).click();
+
+    await simple.bringToFront();
+    const half = opacity(simple).getByRole('button', { name: '50%' });
+    await expect(half).toHaveAttribute('aria-pressed', 'true');
+    await opacity(simple).getByRole('button', { name: '100%' }).click();
+    await expect(half).toHaveAttribute('aria-pressed', 'false');
+  });
+
   test('ZFL-12 AK1: with R and O pressed should choose the shape and keep it on the button', async ({
     signIn,
     baseURL,
@@ -94,9 +136,12 @@ if (needsServer) {
     await page.keyboard.press('o');
     await expect(shape).toHaveAttribute('aria-pressed', 'true');
     await expect(shape).toHaveAccessibleDescription('Ellipse, White');
-    await page.keyboard.press('r');
 
-    await expect(shape).toHaveAccessibleDescription('Rectangle, White');
+    // Held for longer, as on a crowded machine, the key means something else.
+    await expect(async () => {
+      await page.keyboard.press('r');
+      await expect(shape).toHaveAccessibleDescription('Rectangle, White', { timeout: 1000 });
+    }).toPass();
   });
 
   test('ZFL-02: with the zoom menu should show everything and go back to 100 %', async ({

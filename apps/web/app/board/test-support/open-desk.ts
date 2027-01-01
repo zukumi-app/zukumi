@@ -66,6 +66,7 @@ function listenerOf() {
     check: vi.fn<DeskListener['check']>(),
     chooseAssignee: vi.fn<DeskListener['chooseAssignee']>(),
     takeAssignee: vi.fn<DeskListener['takeAssignee']>(),
+    give: vi.fn<DeskListener['give']>(),
     pick: vi.fn<DeskListener['pick']>(),
     duplicate: vi.fn<DeskListener['duplicate']>(),
     mayDelete: vi.fn<DeskListener['mayDelete']>(() => true),

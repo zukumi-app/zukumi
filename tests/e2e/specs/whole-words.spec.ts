@@ -62,7 +62,7 @@ const ways: readonly (readonly [string, (page: Page) => Promise<void>, string])[
   ['a shape', withKey('r'), 'Rectangle'],
   ['a frame', withKey('f', drag), 'Frame'],
   ['a table', fromMenu('Table'), 'Table'],
-  ['a card', fromMenu('Card'), 'Card'],
+  ['a card', fromMenu('Card'), 'Card, White'],
   ['a Kanban board', fromMenu('Kanban board'), 'Kanban board'],
   ['a mind map', fromMenu('Mind map'), 'Mind map topic'],
   [

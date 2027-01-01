@@ -57,7 +57,7 @@ it.each([
   ],
   [
     'another text',
-    () => editComment(board, id, comment, body),
+    () => editComment(board, id, comment, { body }),
     ...(['PATCH', `/${id}/${comment}`, { body }] as const),
   ],
   [

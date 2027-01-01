@@ -7,7 +7,7 @@ import {
 } from '@zukumi/model/service';
 import RequestAnswer from '~/access/RequestAnswer.vue';
 import LoadProblem from '~/look/LoadProblem.vue';
-import { showNotice } from '~/notice/notices';
+import { usePersonalNotices } from '~/notice/use-personal-notices';
 import { usePersonName } from '~/people/use-person-name';
 import { currentMe } from '~/session/session';
 import NotificationEntry from './NotificationEntry.vue';
@@ -18,6 +18,7 @@ import { useNotifications } from './use-notifications';
 const emit = defineEmits<{ close: [] }>();
 const text = useText();
 const problemText = useProblemText();
+const { tell, attempt } = usePersonalNotices(problemText);
 const preferences = usePreferences();
 const personName = usePersonName();
 const { items, hasMore, loadMore, markAsRead, markAllAsRead, answer } = useNotifications();
@@ -34,14 +35,6 @@ async function load(): Promise<void> {
   }
 }
 
-async function attempt(action: () => Promise<void>): Promise<void> {
-  try {
-    await action();
-  } catch (error) {
-    showNotice({ text: problemText(error) });
-  }
-}
-
 async function open(notification: Notification): Promise<void> {
   emit('close');
   void attempt(() => markAsRead(notification.id));
@@ -51,7 +44,7 @@ async function open(notification: Notification): Promise<void> {
 function decide(notification: Notification, right: LinkRight | null): Promise<void> {
   return attempt(async () => {
     const isAnswered = await answer(notification, right);
-    showNotice({ text: isAnswered ? outcome(notification, right) : text('notifications.settled') });
+    tell(isAnswered ? outcome(notification, right) : text('notifications.settled'));
   });
 }
 

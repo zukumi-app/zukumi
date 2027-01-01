@@ -1,6 +1,6 @@
 import type { Id } from '@zukumi/model';
 import { shallowRef } from 'vue';
-import type { TextFormat } from './text-field';
+import type { ShownFormat } from './writing-contract';
 import { fieldCommands, openingCommands, waitingCommands } from './writing-commands';
 import type { WritingContext } from './writing-context';
 import { WritingInvitation } from './writing-invitation';
@@ -16,7 +16,7 @@ export function useWriting(surroundings: WritingSurroundings): Writing {
   const context: WritingContext = {
     surroundings,
     object: shallowRef<Id | null>(null),
-    format: shallowRef<TextFormat | null>(null),
+    format: shallowRef<ShownFormat | null>(null),
     invitation: shallowRef<Id | null>(null),
     candidate: candidateIn(surroundings),
     desk: null,

@@ -39,7 +39,7 @@ export const settings = {
   colorScheme: choice(
     { level: 'simple', section: 'general' },
     ['system', 'light', 'dark'],
-    'system',
+    'light',
   ),
   /** Whether the teams stand in a column beside the boards. By itself only with many teams. */
   overviewTeams: choice(
@@ -80,7 +80,7 @@ export const settings = {
     ['by_level', 'always', 'never'],
     'by_level',
   ),
-  /** The tools a person has chosen, in their order. `null` follows the level. */
+  /** The tools a person has chosen, in their order. `null` stands for all. */
   tools: {
     level: 'advanced',
     section: 'toolbar',

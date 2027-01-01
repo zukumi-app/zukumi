@@ -1,4 +1,5 @@
 import type { TextLine } from '@zukumi/engine';
+import { sizeWithShare } from '@zukumi/model';
 import type { Node } from 'prosemirror-model';
 import { Decoration, DecorationSet } from 'prosemirror-view';
 import { listOf } from './editor-schema';
@@ -11,7 +12,11 @@ import { listOf } from './editor-schema';
 const APART = 0.02;
 
 /** Breaks the lines of the field exactly where the canvas breaks them. */
-export function lineDecorations(doc: Node, lines: readonly TextLine[]): DecorationSet {
+export function lineDecorations(
+  doc: Node,
+  lines: readonly TextLine[],
+  fontSize: number,
+): DecorationSet {
   const starts: number[] = [];
   doc.forEach((_paragraph, offset) => {
     starts.push(offset + 1);
@@ -22,7 +27,7 @@ export function lineDecorations(doc: Node, lines: readonly TextLine[]): Decorati
     // For a moment the lines can belong to a text that has just changed.
     if (start === undefined || paragraph === null || line.next > paragraph.content.size) return [];
     const isLast = lines[index + 1]?.paragraph !== line.paragraph;
-    const parts = partsOf(line, isLast, start);
+    const parts = partsOf(line, { isLast, offset: start, fontSize });
     if (line.start > 0) return parts;
     const attributes = {
       dir: line.direction,
@@ -35,8 +40,11 @@ export function lineDecorations(doc: Node, lines: readonly TextLine[]): Decorati
 }
 
 /** One element per part: the first carries the distance to the side, the last ends the line. */
-function partsOf(line: TextLine, isLast: boolean, offset: number): Decoration[] {
-  return line.parts.map(({ start, end, inset, isPicture }, index) => {
+function partsOf(
+  line: TextLine,
+  { isLast, offset, fontSize }: { isLast: boolean; offset: number; fontSize: number },
+): Decoration[] {
+  return line.parts.map(({ start, end, inset, isPicture, look }, index) => {
     const before = inset + (index === 0 ? line.inset : 0);
     const endsLine = index === line.parts.length - 1 && !isLast;
     const next = line.parts[index + 1];
@@ -54,11 +62,19 @@ function partsOf(line: TextLine, isLast: boolean, offset: number): Decoration[] 
         class: classes.join(' '),
         style:
           `margin-inline:${String(before)}px ${String(inset - apart)}px;` +
-          `padding-inline-end:${String(apart)}px`,
+          `padding-inline-end:${String(apart)}px${ownSize(line, look.share, fontSize)}`,
       },
       { inclusiveStart: index === 0, inclusiveEnd: true },
     );
   });
+}
+
+/** Only the largest characters make a line higher. All others stand on the same baseline within it. */
+function ownSize(line: TextLine, share: number | undefined, fontSize: number): string {
+  if (share === undefined) return '';
+  const size = sizeWithShare(fontSize, share);
+  const height = size === line.fontSize ? line.height : 0;
+  return `;font-size:${String(size)}px;line-height:${String(height)}px`;
 }
 
 /** The signs of lists, for a field no canvas draws around. The page breaks its lines itself. */

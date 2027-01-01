@@ -1,7 +1,13 @@
 import { createdObject } from './creation.ts';
 import { entryFieldPattern, type Id, type Seq } from './base.ts';
-import { isObjectKind, kindDefinition, type ObjectKind } from './kinds/index.ts';
-import { withSentProps, type AnyObjectOf, type BoardObject, type ObjectOf } from './objects.ts';
+import { isEntry, isObjectKind, kindDefinition, type ObjectKind } from './kinds/index.ts';
+import {
+  valueOf,
+  withSentProps,
+  type AnyObjectOf,
+  type BoardObject,
+  type ObjectOf,
+} from './objects.ts';
 import type { NoteProps } from './kinds/note.ts';
 import type { CreateOperation, EntryOperation, Operation, SentOperation } from './operations.ts';
 import { emptyTextField, isBlank, type TextField } from './rich-text.ts';
@@ -29,17 +35,22 @@ export function newObject(creation: SentCreation, author: Id | null, seq: Seq): 
 
 /** The properties must have been checked before, here or on the server. */
 export function withProps(object: BoardObject, props: Record<string, unknown>): BoardObject {
-  const changed = withSentProps(object, props);
-  return Object.values(props).includes(null) ? withoutLostTexts(changed) : changed;
+  const removed = Object.keys(props).filter(
+    (name) => props[name] === null && valueOf(object, name) !== null && isEntry(name),
+  );
+  return withoutLostTexts(withSentProps(object, props), removed);
 }
 
 /** Texts of removed entries leave the object, so that nobody receives them any more. */
-function withoutLostTexts(object: BoardObject): BoardObject {
-  const lost = Object.keys(object.texts).filter(
-    (field) => entryFieldPattern.test(field) && !acceptsField(object, field),
-  );
-  if (lost.length === 0) return object;
-  const texts = Object.entries(object.texts).filter(([field]) => !lost.includes(field));
+function withoutLostTexts(object: BoardObject, removed: readonly string[]): BoardObject {
+  if (removed.length === 0) return object;
+  const ids = new Set(removed.map((entry) => entry.slice(entry.indexOf('/') + 1)));
+  const isLost = (field: string): boolean =>
+    field.split('/').some((part) => ids.has(part)) &&
+    entryFieldPattern.test(field) &&
+    !acceptsField(object, field);
+  const texts = Object.entries(object.texts).filter(([field]) => !isLost(field));
+  if (texts.length === Object.keys(object.texts).length) return object;
   return { ...object, texts: Object.fromEntries(texts) };
 }
 

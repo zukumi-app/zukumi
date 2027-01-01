@@ -131,13 +131,7 @@ function planning({ texts }: Content): BoardObject[] {
   const added = [...mindmap(textOf, program), ...stack(textOf, later)];
   const unused = Object.keys(texts).filter((key) => !layout.usedTexts.has(key));
   if (unused.length > 0) throw new Error(`Texts without a place: ${unused.join(', ')}`);
-  // Nobody has to ask before trying something out here.
-  return [...layout.objects, ...added].map((object) =>
-    boardObjectSchema.parse({
-      ...object,
-      props: { ...object.props, locked: false, protected: false },
-    }),
-  );
+  return [...layout.objects, ...added].map((object) => boardObjectSchema.parse(object));
 }
 
 type TextOf = (key: string) => string;

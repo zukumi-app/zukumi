@@ -7,10 +7,10 @@ import { linkContent, stickerContent } from './plain-content';
 
 const templates = templatesFrom(completePreferences().toolDefaults);
 const titles = ['To do', 'Done'];
-const create = (kind: ContentKind) =>
-  newContent(kind, templates, titles, () => crypto.randomUUID());
+const create = (kind: ContentKind, isOn = true) =>
+  newContent(kind, templates, titles, { newId: () => crypto.randomUUID(), isOn: () => isOn });
 
-it.each<ContentKind>(['card', 'kanban', 'lanes', 'mindmap_node', 'table'])(
+it.each(['card', 'kanban', 'lanes', 'mindmap_node', 'table'] as const)(
   'ZFL-11 AK1: with %s inserted should create something valid',
   (kind) => {
     const { template } = create(kind);
@@ -19,6 +19,22 @@ it.each<ContentKind>(['card', 'kanban', 'lanes', 'mindmap_node', 'table'])(
     expect(kinds[kind].createSchema.safeParse(props).success).toBe(true);
   },
 );
+
+it('with a document inserted should create a text whose signs have a meaning', () => {
+  const { template, writeIn } = create('document');
+  const props = { ...template.props, x: 0, y: 0, order: 'V00000' };
+
+  expect(template.kind).toBe('text');
+  expect(kinds.text.createSchema.parse(props)).toMatchObject({
+    readAs: 'markdown',
+    sizing: 'fixed',
+  });
+  expect(writeIn).toBe('text');
+});
+
+it('with a document inserted while Markdown is off should show its words as they are', () => {
+  expect(create('document', false).template.props).toMatchObject({ readAs: 'text' });
+});
 
 it('OBJ-10 AK1: with a kanban board should name its columns', () => {
   const { template, texts } = create('kanban');

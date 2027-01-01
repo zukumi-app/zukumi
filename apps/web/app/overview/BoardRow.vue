@@ -33,6 +33,7 @@ const visitText = useVisitText();
     <span v-else class="mark grid w-6 place-items-center">
       <PersonFigure
         :id="board.place.owner.id"
+        :name="board.place.owner.name"
         :color="board.place.owner.color"
         :picture="board.place.owner.picture"
         class="h-7"

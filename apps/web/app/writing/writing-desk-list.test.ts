@@ -6,6 +6,8 @@ import {
   engine,
   desk,
   field,
+  format,
+  asked,
   interrupted,
   prepareDesk,
   type,
@@ -51,6 +53,17 @@ it('BAR-02 AK1: with Escape in the list should end writing there, not lead to th
   expect(desk.isWriting).toBe(false);
   expect(left).toHaveBeenCalledOnce();
   expect(engine.focus).not.toHaveBeenCalled();
+});
+
+it('BAR-02 AK1, OBJ-01 AK3: with the key for a link in the list should ask for it there and not in the bar', () => {
+  const host = hostOf();
+  open(createNote(), { host });
+  field.onFormat({ ...format, look: { ...format.look, link: 'https://example.org' } });
+
+  field.onAsk('link');
+
+  expect(host.linkAsked).toHaveBeenCalledExactlyOnceWith('https://example.org');
+  expect(asked).not.toHaveBeenCalled();
 });
 
 it('BAR-02 AK1: with Ctrl+Enter in the list should ask for another note there', () => {

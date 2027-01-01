@@ -5,6 +5,7 @@ import { sql } from 'kysely';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { connect, type Database } from '../src/database/database.ts';
 import { runRetentionIfDue } from '../src/keeper/retention-run.ts';
+import { replayRecords } from '../src/recovery/replay.ts';
 import { asKeeper, demoBoard } from './support/keeper.ts';
 import { accountOf, createDemoDatabase } from './support/server.ts';
 
@@ -73,6 +74,32 @@ it('VWC-05 AK2: with a shorter period of the organization should delete earlier'
   await runRetentionIfDue(keeper, new Date());
 
   expect(await versionsLeft()).toEqual([young]);
+});
+
+it('VWC-05 AK2: with a longer period since a version was deleted should delete it again after a recovery', async () => {
+  await owner.updateTable('organization').set({ automatic_version_days: 7 }).execute();
+  await addVersion('automatic', daysAgo(10));
+  const backup = await owner.selectFrom('board_version').selectAll().execute();
+  await runRetentionIfDue(keeper, new Date());
+  await owner.updateTable('organization').set({ automatic_version_days: 30 }).execute();
+  const records = await owner
+    .selectFrom('recovery_record')
+    .select(['id', 'source', 'key', 'change'])
+    .where('source', '=', 'board_version')
+    .execute();
+
+  await owner
+    .insertInto('board_version')
+    .values(backup.map((version) => ({ ...version, objects: JSON.stringify(version.objects) })))
+    .execute();
+  const { failures } = await replayRecords(
+    owner,
+    records.map((record) => ({ ...record, at: new Date().toISOString() })),
+  );
+
+  expect(records).toHaveLength(1);
+  expect(failures).toEqual([]);
+  expect(await versionsLeft()).toEqual([]);
 });
 
 it('SVE-03 AK1: with more than a hundred unnamed versions of people should delete the oldest of these only', async () => {

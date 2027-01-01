@@ -18,13 +18,14 @@ const view: DocumentView = {
   get: (key) => objects.get(key),
   ids: () => objects.keys(),
 };
+const board = { view, heightOf: () => undefined };
 
 it('ZFL-09 AK2: with a protected note behind the lane should tell before it moves along', () => {
-  expect(touchesProtected(resizeLane(lanes, first, 260, view), view)).toBe(true);
-  expect(touchesProtected(insertLane(lanes, first, id(3), view), view)).toBe(true);
-  expect(touchesProtected(toLane(note.id, lanes, first, view), view)).toBe(true);
+  expect(touchesProtected(resizeLane(lanes, first, 260, board), view)).toBe(true);
+  expect(touchesProtected(insertLane(lanes, first, id(3), board), view)).toBe(true);
+  expect(touchesProtected(toLane(note.id, lanes, first, board), view)).toBe(true);
 });
 
 it('ZFL-09 AK2: with nothing protected moving along should leave the lane free to change', () => {
-  expect(touchesProtected(resizeLane(lanes, second, 260, view), view)).toBe(false);
+  expect(touchesProtected(resizeLane(lanes, second, 260, board), view)).toBe(false);
 });

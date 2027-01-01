@@ -16,7 +16,10 @@ export interface HiddenChange {
 
 /** What a browser remembers of a person's hidden notes on a board until the server has them. */
 export interface HiddenStorage {
+  /** One draft of each note. */
   load: () => Promise<StoredHiddenNote[]>;
+  /** What closed tabs have written in notes about whose first draft the server has decided. */
+  left: () => Promise<StoredHiddenNote[]>;
   save: (change: HiddenChange) => Promise<void>;
   close: () => void;
 }
@@ -24,6 +27,7 @@ export interface HiddenStorage {
 /** For browsers without storage. */
 export const noHiddenStorage: HiddenStorage = {
   load: () => Promise.resolve([]),
+  left: () => Promise.resolve([]),
   save: () => Promise.resolve(),
   close: () => undefined,
 };

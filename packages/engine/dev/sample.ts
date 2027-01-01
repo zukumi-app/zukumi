@@ -5,6 +5,7 @@ import {
   kinds,
   orderBetween,
   paperColors,
+  strokeStyles,
   type BoardObject,
   type ObjectKind,
 } from '@zukumi/model';
@@ -83,7 +84,7 @@ export function sampleBoard(count: number): BoardObject[] {
         variant,
         fill: pick(['none', ...paperColors] as const, index),
         stroke: pick(inkColors, index),
-        strokeStyle: pick(['solid', 'dashed', 'dotted'] as const, Math.floor(index / 5)),
+        strokeStyle: pick(strokeStyles, Math.floor(index / 5)),
       };
       return sampleObject(index + 1, 'shape', props, index % 2 === 0 ? 'Lager' : '');
     }

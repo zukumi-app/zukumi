@@ -2,7 +2,7 @@ import type { Id } from '@zukumi/model';
 import type { DrawItem } from '../kinds/draw-item.ts';
 import type { PictureSource, Surface } from './surface.ts';
 
-export type PictureItem = Extract<DrawItem, { type: 'image' | 'emoji' }>;
+export type PictureItem = Extract<DrawItem, { type: 'image' | 'emoji' | 'portrait' }>;
 /** Fails only if there is no such picture. */
 export type LoadMedia = (media: Id) => Promise<ImageBitmap>;
 
@@ -33,6 +33,7 @@ const MOST_AT_ONCE = 4;
 const BYTES_PER_PIXEL = 16 / 3;
 
 export function pictureKey(item: PictureItem): string {
+  if (item.type === 'portrait') return `person:${item.portrait.key}`;
   return item.type === 'image' ? item.media : `emoji:${item.emoji}`;
 }
 
@@ -91,7 +92,7 @@ export class Pictures {
 
   #request(item: PictureItem): Promise<PictureSource> {
     if (item.type === 'emoji') return Promise.resolve(this.#tools.drawEmoji(item.emoji));
-    return this.#tools.loadMedia(item.media);
+    return item.type === 'portrait' ? item.portrait.load() : this.#tools.loadMedia(item.media);
   }
 
   async #load(

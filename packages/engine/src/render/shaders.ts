@@ -1,3 +1,4 @@
+import { DOT_SHARE, dashShare, patternNumber } from '../dash-patterns.ts';
 import { sheetLook } from './paper-look.ts';
 import { float } from './shader-number.ts';
 
@@ -40,6 +41,9 @@ const float PAPER_RADIUS = ${float(sheetLook.radius)};
 const float PAPER_EDGE = ${float(sheetLook.edge)};
 const float SMALLEST_RAISED = ${float(sheetLook.smallestRaised)};
 const float TAU = 6.283185307;
+const float DASHED = ${float(dashShare.dashed / 2)};
+const float DASH_DOTTED = ${float(dashShare.dash_dotted / 2)};
+const float DOT = ${float(DOT_SHARE / 2)};
 
 vec4 over(vec4 top, vec4 bottom) {
   return top + bottom * (1.0 - top.a);
@@ -230,20 +234,27 @@ vec4 handle() {
   return over(v_line * coverage(abs(distance + 0.75 * u_pixelRatio) - 0.75 * u_pixelRatio), v_fill * coverage(distance));
 }
 
-// The half size holds the length of the edge, the values hold width, period and phase.
+// How far a place lies outside of the dashes, given the distance to the middle of the next one.
+float besideDashes(int pattern, float dash, float period) {
+  if (pattern == ${String(patternNumber.dashed)}) return dash - DASHED * period;
+  return min(dash - DASH_DOTTED * period, (0.5 - DOT) * period - dash);
+}
+
+// The half size holds the length of the edge and the pattern, the values hold width, period and phase.
 vec4 pathPiece(int form) {
   if (form == 8) return v_fill;
   float width = v_form.y;
-  float period = abs(v_form.z);
+  float period = v_form.z;
   float way = clamp(v_point.x, 0.0, v_half.x);
   float distance = length(vec2(v_point.x - way, v_point.y));
   float drawn = max(width, 1.0);
   float stroke = width == 0.0 ? 0.0 : coverage(distance - 0.5 * drawn);
   if (period > 0.0) {
     float dash = abs(fract(v_form.w + way / period) - 0.5) * period;
-    stroke = v_form.z > 0.0
-      ? min(stroke, coverage(dash - 0.3 * period))
-      : coverage(length(vec2(dash, distance)) - 0.5 * drawn);
+    int pattern = int(v_half.y);
+    stroke = pattern == ${String(patternNumber.dotted)}
+      ? coverage(length(vec2(dash, distance)) - 0.5 * drawn)
+      : min(stroke, coverage(besideDashes(pattern, dash, period)));
   }
   stroke *= min(width, 1.0);
   float area = form == 9 ? coverage(v_point.y < 0.0 ? -distance : distance) : 0.0;

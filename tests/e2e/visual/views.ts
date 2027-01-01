@@ -59,7 +59,9 @@ export const views = {
         .click();
       await page.getByLabel('Add a person').click();
       await page.getByRole('option', { name: 'Aylin Torun' }).click();
-      await expect(page.getByRole('button', { name: 'Give access' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeVisible();
+      // Nothing is shown as pointed at.
+      await page.mouse.move(0, 0);
     },
   },
 } satisfies Readonly<Record<string, View>>;

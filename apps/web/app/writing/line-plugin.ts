@@ -16,6 +16,11 @@ type Cause = (typeof causes)[number];
 
 export const linesKey = new PluginKey<Shown>('lines');
 
+/** Whether an input method has just finished. */
+export function isComposed(transaction: Transaction): boolean {
+  return transaction.getMeta(linesKey) === ('composed' satisfies Cause);
+}
+
 /** The part of an editor that its lines need. */
 interface LinedEditor {
   readonly composing: boolean;
@@ -35,7 +40,7 @@ export function linesFor(
   const decorate = isInFlow ? signDecorations : lineDecorations;
   const shownIn = (doc: Node, frame: TextFrame): Shown => ({
     frame,
-    decorations: decorate(doc, frame.lines),
+    decorations: decorate(doc, frame.lines, frame.fontSize),
   });
   const measured = (doc: Node): Shown => shownIn(doc, writing.setContent(contentOf(doc)));
 
@@ -87,6 +92,7 @@ function hasSameLines(a: TextFrame, b: TextFrame): boolean {
         line.paragraph === other?.paragraph &&
         line.start === other.start &&
         line.next === other.next &&
+        line.height === other.height &&
         line.inset === other.inset
       );
     })

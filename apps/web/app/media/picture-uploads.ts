@@ -1,4 +1,4 @@
-import type { Id, Rect } from '@zukumi/model';
+import type { Id, ObjectOf, Rect } from '@zukumi/model';
 import type { StoredImage } from '@zukumi/model/service';
 import { failureCode, type FailureCode } from '../api/request';
 import { attemptPause, isPassing } from './passing';
@@ -45,6 +45,10 @@ export interface MissingPicture {
   readonly object: Id;
   /** Where a new object was meant to be, `null` for one that is still there. */
   readonly box: Rect | null;
+  /** What the new object looks like by now. */
+  readonly props?: ObjectOf<'image'>['props'];
+  /** The round its change was made in, if that keeps the name. */
+  readonly unnamedBy?: Id;
 }
 
 /** Brings pictures to the server, one after the other, and puts each on the board once it is there. */
@@ -60,6 +64,7 @@ export class PictureUploads {
   #current: { readonly media: Id; readonly abort: AbortController } | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #isStopped = false;
+  #isPaused = false;
 
   constructor(ports: UploadPorts) {
     this.#ports = ports;
@@ -80,13 +85,23 @@ export class PictureUploads {
 
   async add(picture: WaitingPicture): Promise<void> {
     await this.#ports.storage.save(picture).catch(() => {
-      this.#ports.storageFailed();
+      if (!this.#isStopped) this.#ports.storageFailed();
     });
     this.#enter(picture);
   }
 
+  /** The session is over. Nothing may be sent until the person is back. */
+  pause(): void {
+    this.#isPaused = true;
+    clearTimeout(this.#timer);
+    if (this.#current === null) return;
+    this.#current.abort.abort();
+    this.#change(this.#current.media, { status: 'waiting', progress: 0 });
+  }
+
   /** The connection is back. */
   resume(): void {
+    this.#isPaused = false;
     void this.#run();
   }
 
@@ -105,12 +120,15 @@ export class PictureUploads {
   }
 
   /** Sends a picture once more. False if it is no longer here or was refused twice. */
-  async sendAgain({ media, object, box }: MissingPicture): Promise<boolean> {
+  async sendAgain({ media, box, props, ...change }: MissingPicture): Promise<boolean> {
+    const { object } = change;
     const attempt = `${media}/${object}`;
     if (this.#repeated.has(attempt)) return false;
     this.#repeated.add(attempt);
-    const target =
-      box === null ? { type: 'replace' as const, object } : { type: 'new' as const, object, box };
+    const target: PictureTarget =
+      box === null
+        ? { type: 'replace', ...change }
+        : { type: 'new', box, ...change, ...(props !== undefined && { props }) };
     this.#refused.set(media, [...(this.#refused.get(media) ?? []), target]);
     // Another object needs it too, or an earlier visit has left it.
     if (this.#uploads.some(({ picture }) => picture.media === media)) {
@@ -153,7 +171,7 @@ export class PictureUploads {
   }
 
   async #run(): Promise<void> {
-    if (this.#current !== null || this.#hasStopped()) return;
+    if (this.#current !== null || this.#isPaused || this.#hasStopped()) return;
     clearTimeout(this.#timer);
     const next = this.#uploads.find(({ status }) => status === 'waiting');
     if (next === undefined) return;
@@ -217,6 +235,7 @@ export class PictureUploads {
 
   #remove(media: Id): void {
     this.#refused.delete(media);
+    this.#placed.delete(media);
     this.#hide(media);
     void this.#store(this.#ports.storage.remove(media));
   }

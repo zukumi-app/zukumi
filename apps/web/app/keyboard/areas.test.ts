@@ -17,7 +17,8 @@ it('with F6 in the last area should leave the key to the browser', () => {
   expect(nextArea(areas, 'header')).toBeNull();
 });
 
-const control = (look: { tabIndex?: number; isVisible?: boolean } = {}) => new FakePart(look);
+const control = (look: { tabIndex?: number; isVisible?: boolean; isInert?: boolean } = {}) =>
+  new FakePart(look);
 
 beforeEach(() => {
   vi.stubGlobal('HTMLElement', FakePart);
@@ -33,6 +34,7 @@ it('BAR-04 AK2: with F6 should go through the areas with a control, from the can
     ['strip', []],
     ['selection', [control({ isVisible: false })]],
     ['zoom', [control({ tabIndex: -1 })]],
+    ['panel', [control({ isInert: true })]],
     ['toolbar', [control({ isVisible: false }), control()]],
   ]);
   const page = {

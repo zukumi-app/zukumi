@@ -10,6 +10,7 @@ import {
   type BoardObject,
 } from '../objects.ts';
 import type { SentOperation } from '../operations.ts';
+import { emptyTextField } from '../rich-text.ts';
 import { without } from '../typed-object.ts';
 import {
   alice,
@@ -18,6 +19,7 @@ import {
   noteObject,
   noteProps,
   objectOf,
+  richText,
   testId,
 } from '../test-support/factories.ts';
 import { entriesOf } from './definition.ts';
@@ -192,6 +194,21 @@ const denseKinds = [
   'table',
 ] as const;
 
+it.each([
+  ['nothing written', 184, '', 96],
+  ['a single letter', 13, 'A', 96],
+  ['a longer text', 200, 'Leihen und zurückbringen', 232],
+])('OBJ-11: with %s in a topic should be as wide as it is drawn', (_case, width, text, size) => {
+  const topic = exampleObject(
+    'mindmap_node',
+    id,
+    { width },
+    { text: { ...emptyTextField(id), content: richText(text) } },
+  );
+
+  expect(objectSize(topic).width).toBe(size);
+});
+
 it.each(denseKinds)('OBJ-08: with a new %s should be regular', (kind) => {
   expect(kinds[kind].defaults()).toMatchObject({ density: 'regular' });
 });
@@ -259,6 +276,20 @@ it('with a shape from before some properties existed should read it with their d
 
   expect(boardObjectSchema.parse({ ...complete, props })).toEqual(complete);
   expect(completeObject({ ...complete, props })).toEqual(complete);
+});
+
+it('OBJ-05: with a frame from before its look could be chosen should read it with the usual one', () => {
+  const frame = objectOf('frame', id);
+  const { corners, cornersAt, lineColor, ...others } = propsOf(frame);
+  const { edgeTop, edgeRight, edgeBottom, edgeLeft, ...older } = others;
+  const usual = { corners, cornersAt, lineColor, edgeTop, edgeRight, edgeBottom, edgeLeft };
+
+  expect(usual).toEqual({
+    ...{ corners: 'slight', cornersAt: 'all', lineColor: 'usual' },
+    ...{ edgeTop: 'smooth', edgeRight: 'smooth', edgeBottom: 'smooth', edgeLeft: 'smooth' },
+  });
+  expect(boardObjectSchema.parse({ ...frame, props: older })).toEqual(frame);
+  expect(completeObject({ ...frame, props: older })).toEqual(frame);
 });
 
 it('OBJ-14 AK12: with a shape that kept the person of the note it has been should name them again', () => {

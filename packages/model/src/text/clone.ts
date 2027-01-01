@@ -16,9 +16,9 @@ import { textUpdateFrom } from './document.ts';
 
 type CreatableObject = AnyObjectOf<CreatableKind>;
 
-/** Figures stand for people, and sheets for notes that nobody may see yet. */
+/** Sheets stand for notes that nobody may see yet. */
 function isClonable(object: BoardObject): object is CreatableObject {
-  return object.kind !== 'person_figure' && object.kind !== 'hidden_sheet';
+  return object.kind !== 'hidden_sheet';
 }
 
 interface CloneOptions {
@@ -34,11 +34,13 @@ interface CloneOptions {
 export interface Clones {
   readonly operations: Operation[];
   readonly texts: OwnText[];
+  /** Copies by their originals. */
+  readonly copyOf: ReadonlyMap<Id, Id>;
 }
 
 /**
  * Creates copies with new ids. References among the objects lead to the copies, all others are
- * detached. A copy is neither locked nor protected. Figures of people cannot be copied.
+ * detached. A copy is neither locked nor protected.
  */
 export function cloneOperations(objects: readonly BoardObject[], options: CloneOptions): Clones {
   const steps = cloneSteps(objects, options);
@@ -82,7 +84,7 @@ export function* cloneSteps(
     }
     yield;
   }
-  return { operations: [...creating, ...writing], texts };
+  return { operations: [...creating, ...writing], texts, copyOf };
 }
 
 /** The original at its new place, with everything that is only true for the original left out. */

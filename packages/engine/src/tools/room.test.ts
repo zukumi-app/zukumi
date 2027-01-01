@@ -29,6 +29,38 @@ it('ZFL-14: with the direction chosen should keep it, wherever the pointer goes'
   expect(pointer.last('widen_room')).toMatchObject({ distance: 40 });
 });
 
+it('ZFL-14: with Shift held while dragging should push the other way until it is let go', () => {
+  const pointer = new TestPointer(createBoard(), room);
+  const to = { x: 60, y: 30 };
+
+  pointer.down({ x: 10, y: 10 }).move(to).move(to, { shift: true }).move(to).up(to);
+
+  expect(pointer.effects).toEqual([
+    { type: 'open_room', axis: 'x', line: 10 },
+    { type: 'widen_room', distance: 50, isExact: false },
+    { type: 'open_room', axis: 'y', line: 10 },
+    { type: 'widen_room', distance: 20, isExact: false },
+    { type: 'open_room', axis: 'x', line: 10 },
+    { type: 'widen_room', distance: 50, isExact: false },
+    { type: 'widen_room', distance: 50, isExact: false },
+    { type: 'finish_room' },
+  ]);
+});
+
+it('ZFL-14: with Shift held from the start should keep the direction until the key changes', () => {
+  const pointer = new TestPointer(createBoard(), room);
+  const [to, held] = [{ x: 60, y: 30 }, { shift: true }];
+
+  pointer.down({ x: 10, y: 10 }, held).move(to, held).move(to);
+
+  expect(pointer.effects).toMatchObject([
+    { type: 'open_room', axis: 'x' },
+    { type: 'widen_room', distance: 50 },
+    { type: 'open_room', axis: 'y' },
+    { type: 'widen_room', distance: 20 },
+  ]);
+});
+
 it('ZFL-14 AK6: with a click alone should make room for a note there', () => {
   const pointer = new TestPointer(createBoard(), room);
 

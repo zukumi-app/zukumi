@@ -3,6 +3,8 @@ import { isGuest, limits, type Id, type TeamRole } from '@zukumi/model';
 import type { TeamLeaving, TeamMembers as MemberList } from '@zukumi/model/service';
 import { raiseAccessVersions } from '../access/access-versions.ts';
 import { requireAllowedDomain } from '../access/allowed-domains.ts';
+import { BoardAccess } from '../access/board-access.ts';
+import { forgetUnusedNotices } from '../access/unused-notice.ts';
 import { AuditLog } from '../audit/audit-log.ts';
 import type { Clock } from '../clock.ts';
 import type { Database, DatabaseTransaction } from '../database/database.ts';
@@ -12,31 +14,48 @@ import { ProblemException } from '../http/problem.ts';
 import { accountRef, shownPicture } from '../identity/people.ts';
 import type { Session } from '../identity/sessions.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
-import { TeamChange, type Standing } from './team-change.ts';
-import { Inject } from '../inject.ts';
+import { mayDo, TeamChange, type Standing } from './team-change.ts';
+import { needsOf } from '../needs.ts';
+
+interface TeamMembersNeeds {
+  readonly database: Database;
+  readonly clock: Clock;
+  readonly access: BoardAccess;
+  readonly changes: TeamChange;
+  readonly audit: AuditLog;
+}
+
+export const teamMembersNeeds = needsOf<TeamMembersNeeds>('TeamMembers', {
+  database: DATABASE,
+  clock: CLOCK,
+  access: BoardAccess,
+  changes: TeamChange,
+  audit: AuditLog,
+});
 
 @Injectable()
 export class TeamMembers {
   private readonly database: Database;
   private readonly clock: Clock;
+  private readonly access: BoardAccess;
   private readonly changes: TeamChange;
   private readonly audit: AuditLog;
 
   constructor(
-    @Inject(DATABASE) database: Database,
-    @Inject(CLOCK) clock: Clock,
-    @Inject(TeamChange) changes: TeamChange,
-    @Inject(AuditLog) audit: AuditLog,
+    @teamMembersNeeds.injected
+    { database, clock, access, changes, audit }: TeamMembersNeeds,
   ) {
     this.database = database;
     this.clock = clock;
+    this.access = access;
     this.changes = changes;
     this.audit = audit;
   }
 
   /** Guests of the organization only learn who works on their boards with them. */
   async list(session: Session, team: Id): Promise<MemberList> {
-    await this.changes.requireInsider(session, team);
+    const standing = await this.changes.requireInsider(session, team);
+    const guests = mayDo(standing, 'manage') ? await guestsOf(this.database, session) : [];
     const rows = await this.database
       .selectFrom('team_member as member')
       .innerJoin('account', 'account.id', 'member.account_id')
@@ -51,7 +70,10 @@ export class TeamMembers {
       .orderBy(inNameOrder('account.display_name'))
       .orderBy('account.id')
       .execute();
-    return { members: rows.map(({ role, ...account }) => ({ person: accountRef(account), role })) };
+    return {
+      members: rows.map(({ role, ...account }) => ({ person: accountRef(account), role })),
+      guests,
+    };
   }
 
   async put(session: Session, team: Id, account: Id, role: TeamRole): Promise<void> {
@@ -71,6 +93,7 @@ export class TeamMembers {
         .onConflict((conflict) => conflict.columns(['team_id', 'account_id']).doUpdateSet({ role }))
         .execute();
       await raiseAccessVersions(transaction, (board) => board('team_id', '=', team));
+      if (role === 'owner') await forgetUnusedNotices(transaction, team);
       await this.record(transaction, session, { team, account, before, after: role });
     });
   }
@@ -137,17 +160,8 @@ export class TeamMembers {
    */
   async leaving(session: Session, team: Id, account: Id): Promise<TeamLeaving> {
     await this.changes.require(session, team, session.person.id === account ? 'see' : 'manage');
-    const boards = await this.database
-      .selectFrom('board_access as entry')
-      .innerJoin('board', 'board.id', 'entry.board_id')
-      .select(['board.id', 'board.name', 'entry.access_right as right'])
-      .where('board.team_id', '=', team)
-      .where('entry.account_id', '=', account)
-      .where('entry.access_right', '<>', 'none')
-      .orderBy('board.name')
-      .orderBy('board.id')
-      .execute();
-    if (isGuest(session.role)) return { boards, projects: [] };
+    const { boards, staying } = await this.boardsAfterLeaving(team, account);
+    if (isGuest(session.role)) return { boards, projects: [], staying };
     const projects = await this.database
       .selectFrom('project_access as entry')
       .innerJoin('project', 'project.id', 'entry.project_id')
@@ -158,7 +172,54 @@ export class TeamMembers {
       .orderBy('project.name')
       .orderBy('project.id')
       .execute();
-    return { boards, projects };
+    return { boards, projects, staying };
+  }
+
+  /** A link the person has used goes on counting, with or without an entry at the board. */
+  private async boardsAfterLeaving(
+    team: Id,
+    account: Id,
+  ): Promise<Pick<TeamLeaving, 'boards' | 'staying'>> {
+    const found = await this.database
+      .selectFrom('board')
+      .leftJoin('board_access as entry', (join) =>
+        join.onRef('entry.board_id', '=', 'board.id').on('entry.account_id', '=', account),
+      )
+      .select(['board.id', 'board.name', 'entry.access_right as entry'])
+      .where('board.team_id', '=', team)
+      .where((board) =>
+        board.or([
+          board('entry.access_right', 'is not', null),
+          board(
+            'board.id',
+            'in',
+            board
+              .selectFrom('share_link')
+              .innerJoin('share_link_use as use', 'use.link_id', 'share_link.id')
+              .select('share_link.board_id')
+              .where('use.account_id', '=', account),
+          ),
+        ]),
+      )
+      .orderBy('board.name')
+      .orderBy('board.id')
+      .execute();
+    const rights = await this.access.rightsAfterLeaving(
+      found.map(({ id }) => id),
+      account,
+    );
+    const after = found.map(({ id, name, entry }) => {
+      const right = rights.get(id) ?? 'none';
+      return { id, name, entry: entry ?? 'none', right };
+    });
+    return {
+      boards: after.flatMap(({ id, name, entry, right }) =>
+        right === 'none' && entry !== 'none' ? [{ id, name, right: entry }] : [],
+      ),
+      staying: after.flatMap(({ id, name, right }) =>
+        right === 'none' ? [] : [{ id, name, right }],
+      ),
+    };
   }
 
   private async record(
@@ -194,6 +255,16 @@ async function roleOf(transaction: Database, team: Id, account: Id): Promise<Tea
     .where('account_id', '=', account)
     .executeTakeFirst();
   return member?.role ?? null;
+}
+
+async function guestsOf(database: Database, { organization }: Session): Promise<Id[]> {
+  const guests = await database
+    .selectFrom('account')
+    .select('id')
+    .where('organization_id', '=', organization)
+    .where('role', '=', 'guest')
+    .execute();
+  return guests.map(({ id }) => id);
 }
 
 /** Otherwise the administration could open every board without giving a reason. */

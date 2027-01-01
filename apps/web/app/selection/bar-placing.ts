@@ -8,6 +8,7 @@ import {
   type BarPlace,
   type BarRoom,
   type LineRoom,
+  isWithin,
   overlaps,
 } from './bar-place';
 
@@ -244,11 +245,7 @@ function placesOver(
     bottom - 2 * handle - bar.height,
     selection.y + title + handle,
     ...between,
-  ].filter((y) => !kept.some((rect) => intersects({ ...bar, y }, rect)));
-}
-
-function intersects(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  ].filter((y) => !kept.some((rect) => isWithin({ ...bar, y }, rect)));
 }
 
 function covers({ x, y, width, height }: Rect, point: Point | null): boolean {
@@ -263,11 +260,11 @@ export function withPlatesBelow(selection: Rect, reach: number): Rect {
 }
 
 /**
- * Place of the bar next to the middle of a line. Where it would cover one of its ends or the clicked
- * point there, it stands above or below all of them.
+ * Place of the bar outside a line, on the side its middle is closer to. Without room there it stands
+ * next to the middle, or else above or below everything, but never on an end or the clicked point.
  */
 export function placeBarAtLine(
-  { middle, ends, isUpright }: LineRoom,
+  { middle, outline, ends, isUpright }: LineRoom,
   bar: Size,
   room: BarRoom,
 ): Point {
@@ -278,19 +275,25 @@ export function placeBarAtLine(
   const around = unionOf([middle, ...objects]) ?? middle;
   const x = clamp(center.x - bar.width / 2, gap, canvas.width - bar.width - gap);
   const y = center.y - bar.height / 2;
-  const across = [
-    { x, y: middle.y - bar.height - gap },
-    { x, y: middle.y + middle.height + gap },
+  const across = (rect: Rect): readonly Point[] => [
+    { x, y: rect.y - bar.height - gap },
+    { x, y: rect.y + rect.height + gap },
   ];
-  const beside = [
-    { x: middle.x + middle.width + gap, y },
-    { x: middle.x - bar.width - gap, y },
+  const beside = (rect: Rect): readonly Point[] => [
+    { x: rect.x + rect.width + gap, y },
+    { x: rect.x - bar.width - gap, y },
   ];
+  const isFirstCloser = isUpright
+    ? outline.x + outline.width - center.x <= center.x - outline.x
+    : center.y - outline.y <= outline.y + outline.height - center.y;
+  const outside = isUpright ? beside(outline) : across(outline);
   const candidates = [
+    ...(isFirstCloser ? outside : outside.toReversed()),
     // Where the line itself does not run.
-    ...(isUpright ? [...beside, ...across] : [...across, ...beside]),
-    { x, y: around.y - bar.height - gap },
-    { x, y: around.y + around.height + gap },
+    ...(isUpright
+      ? [...beside(middle), ...across(middle)]
+      : [...across(middle), ...beside(middle)]),
+    ...across(around),
   ];
   const besideAll = { ...room, obstacles: [...objects, ...obstacles] };
   const place = candidates.find(

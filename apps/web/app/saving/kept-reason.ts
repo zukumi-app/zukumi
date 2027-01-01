@@ -16,6 +16,9 @@ const reasons = {
   too_late: 'saving.cause.too_late',
 } as const satisfies Record<StoredText['cause'], TextKey>;
 
-export function keptReason({ cause }: Pick<StoredText, 'cause'>): TextKey {
-  return reasons[cause];
+export function keptReason({
+  cause,
+  wasUnnamed,
+}: Pick<StoredText, 'cause' | 'wasUnnamed'>): TextKey {
+  return wasUnnamed === true ? 'saving.cause.unnamed' : reasons[cause];
 }

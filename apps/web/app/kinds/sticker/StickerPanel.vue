@@ -102,7 +102,8 @@ function chooseFirst(): void {
   block-size: 48px;
   font-size: 28px;
   line-height: 1;
-  touch-action: none;
+  /* Up and down a finger scrolls the stickers, to the side it takes one out. */
+  touch-action: pan-y;
   user-select: none;
 }
 </style>

@@ -5,6 +5,7 @@ import type { BoardCore } from './core';
 export interface BoardUnsavedPart {
   readonly insertText: (id: Id) => Promise<void>;
   readonly adoptChange: (transaction: Id) => Promise<void>;
+  readonly discardChange: (transaction: Id) => void;
   readonly addLateNote: (note: StoredHiddenNote) => Promise<void>;
 }
 
@@ -28,5 +29,10 @@ export function useBoardUnsaved(core: BoardCore): BoardUnsavedPart {
     await core.desk?.session?.adopt(transaction, core.returning.freeNotePlace());
   }
 
-  return { insertText, adoptChange, addLateNote };
+  /** Its pictures may be on their way once more, and would appear nevertheless. */
+  function discardChange(transaction: Id): void {
+    core.contents.pictures.forget(core.desk?.session?.discard(transaction) ?? []);
+  }
+
+  return { insertText, adoptChange, discardChange, addLateNote };
 }

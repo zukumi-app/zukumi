@@ -3,15 +3,22 @@ import CommentPanel from '~/comments/CommentPanel.vue';
 import PresenterNotes from '~/presentation/PresenterNotes.vue';
 import ReportPanel from '~/reports/ReportPanel.vue';
 import { usePageReported } from './reported';
-import { can } from '@zukumi/model';
+import { can, type DocumentView } from '@zukumi/model';
 import { currentMe } from '~/session/session';
 import { areTurnsOffered } from '~/turns/offered';
 import type { BoardDetails } from '@zukumi/model/service';
 import type { PageCore } from './core';
 
 /** What stands beside the board. */
-const { core, board } = defineProps<{ core: PageCore; board: BoardDetails }>();
-const { id } = core.base;
+const { core, board, viewNow } = defineProps<{
+  core: PageCore;
+  board: BoardDetails;
+  /** The board as it is now. */
+  viewNow: () => DocumentView | null;
+}>();
+const { id, route } = core.base;
+/** A second window begins with the slide of the first one. */
+const firstSlide = [route.query['notes']].flat()[0] ?? null;
 const { isSharing } = core.opened;
 const { right } = core.access;
 const { boardView } = core.view;
@@ -39,12 +46,14 @@ const TurnsPanel = rarePart(withTexts(['turns'], () => import('~/turns/TurnsPane
     v-if="panel === 'comments' && comments"
     v-model:filter="comments.filter.value"
     :threads="comments.threads.value"
+    :problem="comments.problem.value"
     :people="comments.people.value"
     :read-until="comments.readUntil.value"
     :own="comments.own.value"
     :opened="comments.openedThread.value?.id ?? null"
     :name-of="comments.nameOf"
     @open="openFromList"
+    @retry="comments.retry"
     @close="panel = null"
   />
   <VersionPanel
@@ -60,10 +69,17 @@ const TurnsPanel = rarePart(withTexts(['turns'], () => import('~/turns/TurnsPane
     v-else-if="panel === 'deleted'"
     :board="board.id"
     :may-erase="right === 'full'"
+    :view-now="viewNow"
     @restore="boardView?.bringBack($event)"
     @close="panel = null"
   />
-  <EventPanel v-else-if="panel === 'events'" :board="board.id" @close="panel = null" />
+  <EventPanel
+    v-else-if="panel === 'events'"
+    :board="board.id"
+    :right="right"
+    :view-now="viewNow"
+    @close="panel = null"
+  />
   <ReportPanel
     v-else-if="panel === 'reports' && powers.mayModerate && comments"
     :board="board.id"
@@ -95,6 +111,7 @@ const TurnsPanel = rarePart(withTexts(['turns'], () => import('~/turns/TurnsPane
     @drag="(person, event) => boardView?.placing()?.drag(person, event)"
     @place="(person, frame) => boardView?.place(person, frame)"
     @assign="(person, object) => boardView?.assign(person, [object])"
+    @release="(person, object) => boardView?.release(person, [object])"
     @plan="panel = 'plan'"
     @turns="panel = 'turns'"
     @invite="isSharing = true"
@@ -127,6 +144,7 @@ const TurnsPanel = rarePart(withTexts(['turns'], () => import('~/turns/TurnsPane
     :board="board.id"
     :slides="slides"
     :shown="presentation.isPresenting.value ? presentedFrame : null"
+    :first="firstSlide"
     @turn="presentation.turn"
     @close="panel = null"
   />

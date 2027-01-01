@@ -1,0 +1,44 @@
+{
+  "name": {
+    "en": "Markdown",
+    "de": "Markdown",
+    "es": "Markdown",
+    "fr": "Markdown",
+    "it": "Markdown",
+    "pt": "Markdown",
+    "pt-PT": "Markdown",
+    "ru": "Markdown",
+    "ar": "Markdown",
+    "hi": "Markdown",
+    "ja": "Markdown",
+    "zh-Hans": "Markdown"
+  },
+  "description": {
+    "en": "Shows headings, lists, tables and code in documents. On the board, insert a “Document” with the plus.",
+    "de": "Zeigt Überschriften, Listen, Tabellen und Code in Dokumenten. Auf dem Board über das Plus ein „Dokument“ einfügen.",
+    "es": "Muestra títulos, listas, tablas y código en los documentos. En el tablero, elige el botón con el signo más e inserta un «Documento».",
+    "fr": "Affiche des titres, des listes, des grilles et du code dans les documents. Sur le tableau, choisissez le bouton plus et insérez un « Document ».",
+    "it": "Mostra titoli, elenchi, tabelle e codice nei documenti. Sulla lavagna, scegli il pulsante più e inserisci un “Documento”.",
+    "pt": "Mostra títulos, listas, tabelas e código em documentos. No quadro, escolha o botão de mais e insira um “Documento”.",
+    "pt-PT": "Mostra títulos, listas, tabelas e código em documentos. No quadro, escolha o botão com o sinal de mais e insira um “Documento”.",
+    "ru": "Показывает в документах заголовки, списки, таблицы и код. На доске нажмите кнопку с плюсом и вставьте «Документ».",
+    "ar": "تُظهر العناوين والقوائم والجداول والكود في المستندات. على اللوحة، اختر زر علامة الزائد وأدرج «مستند».",
+    "hi": "दस्तावेज़ों में शीर्षक, सूचियाँ, टेबल और कोड दिखाता है। बोर्ड पर प्लस वाला बटन चुनें और “दस्तावेज़” जोड़ें।",
+    "ja": "ドキュメントの中に見出し、リスト、表、コードを表示します。ボードでプラスボタンを選び、「ドキュメント」を挿入します。",
+    "zh-Hans": "在文档中显示标题、列表、表格和代码。在白板上点击加号按钮，然后插入“文档”。"
+  },
+  "reach": {
+    "en": "It only sees the text it shows. Applies to everyone, including guests.",
+    "de": "Sieht nur den Text, den es darstellt. Gilt für alle, auch für Gäste.",
+    "es": "Solo ve el texto que muestra. Se aplica a todo el mundo, también a los visitantes.",
+    "fr": "Il ne voit que le texte qu’il affiche. Il s’applique à tout le monde, personnes invitées comprises.",
+    "it": "Vede solo il testo che mostra. Vale per tutti, anche per gli ospiti.",
+    "pt": "Vê apenas o texto que mostra. Vale para todas as pessoas, inclusive visitantes.",
+    "pt-PT": "Vê apenas o texto que mostra. Aplica-se a todas as pessoas, incluindo visitantes.",
+    "ru": "Видит только тот текст, который показывает. Действует для всех, включая гостей.",
+    "ar": "لا ترى سوى النص الذي تعرضه. تسري على الجميع، بمن فيهم الضيوف.",
+    "hi": "यह सिर्फ़ वही टेक्स्ट देखता है जिसे यह दिखाता है। यह सभी पर लागू होता है, मेहमानों पर भी।",
+    "ja": "表示するテキスト以外は参照しません。ゲストを含む全員に適用されます。",
+    "zh-Hans": "它只能看到所显示的文本。适用于所有人，包括访客。"
+  }
+}

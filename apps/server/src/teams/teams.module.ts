@@ -6,7 +6,7 @@ import { Projects } from './projects.ts';
 import { ProjectsController } from './projects.controller.ts';
 import { TeamChange } from './team-change.ts';
 import { TeamLogos, teamLogosNeeds } from './team-logos.ts';
-import { TeamMembers } from './team-members.ts';
+import { TeamMembers, teamMembersNeeds } from './team-members.ts';
 import { Teams } from './teams.ts';
 import { TeamsController, teamsControllerNeeds } from './teams.controller.ts';
 
@@ -16,6 +16,7 @@ import { TeamsController, teamsControllerNeeds } from './teams.controller.ts';
   providers: [
     teamsControllerNeeds,
     teamLogosNeeds,
+    teamMembersNeeds,
     Projects,
     TeamChange,
     TeamLogos,

@@ -4,11 +4,17 @@ import type { Size } from './prepare-picture';
 
 const { series, image } = tokens.boardObjects;
 
+/** No side of an object may be shorter. */
+const shortest = 1;
+
 /** Size of a new picture in board units: its own, unless it would fill the view. */
 export function startSize(shown: Size, view: Size): Size {
   const longest = image.maxShareOfView * Math.min(view.width, view.height);
   const factor = Math.min(1, longest / Math.max(shown.width, shown.height));
-  return { width: shown.width * factor, height: shown.height * factor };
+  return {
+    width: Math.max(shortest, shown.width * factor),
+    height: Math.max(shortest, shown.height * factor),
+  };
 }
 
 /**

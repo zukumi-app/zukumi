@@ -123,7 +123,7 @@ if (needsServer) {
     await expect(host.getByRole('menu')).toHaveCount(2);
     await host.keyboard.type('Clear');
     await host.keyboard.press('Enter');
-    await expect(question(host)).toContainText('1 locked or protected object stays as it is.');
+    await expect(question(host)).toContainText('1 locked or protected object stays.');
     await expect(question(host).getByRole('button', { name: 'Cancel' })).toBeFocused();
     await host.keyboard.press('Tab');
 

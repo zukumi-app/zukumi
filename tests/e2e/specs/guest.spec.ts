@@ -1,5 +1,5 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
-import { objectOn, writeNotes, writingField } from '../board-page.ts';
+import { objectOn, untilCaughtUp, writeNotes, writingField } from '../board-page.ts';
 import { clearingAnswers, isStored, lookAtPicture } from '../browser-cache.ts';
 import { expectAccessible, selectOption } from '../fixtures.ts';
 import { createBoard, openPage, test } from '../real-server.ts';
@@ -30,6 +30,13 @@ async function copyLink(page: Page): Promise<string> {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   return pathname + hash;
+}
+
+/** Only a guest who is connected learns from the server that the visit ends. */
+async function joinConnected(guest: BrowserContext, link: Link): Promise<Page> {
+  const connected = guest.waitForEvent('page').then(untilCaughtUp);
+  const [page] = await Promise.all([join(guest, link), connected]);
+  return page;
 }
 
 /** On a board that is not empty, a note begins with its tool. */
@@ -270,7 +277,7 @@ if (needsServer) {
     const mira = await signIn('mira');
     const board = await createBoard(mira, baseURL, 'Tool wall');
     const link = await createLink(mira, baseURL, board);
-    const guest = await join(await openBrowser(), link);
+    const guest = await joinConnected(await openBrowser(), link);
     await expect(guest.getByRole('banner').getByText('Saved', { exact: true })).toBeVisible();
 
     await revoke(mira, baseURL, board, link);
@@ -291,7 +298,7 @@ if (needsServer) {
     const link = await createLink(mira, baseURL, board);
     const browser = await openBrowser();
     await endSoon(browser);
-    const guest = await join(browser, link);
+    const guest = await joinConnected(browser, link);
     const warning = guest.getByText(/^Your access as a guest ends at \d\d:\d\d\.$/);
     await expect(warning).toBeVisible();
 
@@ -397,7 +404,7 @@ if (needsServer) {
     await expect(guest.getByRole('banner').getByText('Saved', { exact: true })).toBeVisible();
     await openMenu(guest);
     await guest.getByRole('button', { name: 'Leave board' }).click();
-    await expect(guest.getByText('you need the link')).toBeVisible();
+    await expect(guest.getByText('You need the link')).toBeVisible();
     const clearing = clearingAnswers(guest.context());
 
     const { promise: isWanted, resolve: letCome } = Promise.withResolvers<undefined>();

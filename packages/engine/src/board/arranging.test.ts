@@ -7,7 +7,20 @@ import { range } from '../range.ts';
 
 const template = {
   kind: 'frame',
-  props: { width: 960, height: 540, density: 'regular', fill: 'none', position: 'V00000' },
+  props: {
+    width: 960,
+    height: 540,
+    density: 'regular',
+    fill: 'none',
+    position: 'V00000',
+    corners: 'slight',
+    cornersAt: 'all',
+    lineColor: 'usual',
+    edgeTop: 'smooth',
+    edgeRight: 'smooth',
+    edgeBottom: 'smooth',
+    edgeLeft: 'smooth',
+  },
 } as const;
 
 function box(id: Id, x: number, y: number, props: Partial<ShapeProps> = {}): BoardObject {
@@ -117,20 +130,20 @@ it('ZFL-08 AK1: with a turned object should line up its outer edge', () => {
   });
 });
 
-it.each(['locked', 'protected'])(
-  'ZFL-09 AK1, AK2: with a %s object should leave it where it is',
-  (property) => {
-    const fixed = box('a', 0, 0, { [property]: true });
+it.each([
+  ['locked', { locked: true }],
+  ['protected', { protected: true }],
+])('ZFL-09 AK1, AK2: with a %s object should leave it where it is', (_name, property) => {
+  const fixed = box('a', 0, 0, property);
 
-    const changes = changesOf({ type: 'align', to: 'left' }, [
-      fixed,
-      box('b', 30, 0),
-      box('c', 60, 0),
-    ]);
+  const changes = changesOf({ type: 'align', to: 'left' }, [
+    fixed,
+    box('b', 30, 0),
+    box('c', 60, 0),
+  ]);
 
-    expect(changes).toEqual({ c: { x: 30 } });
-  },
-);
+  expect(changes).toEqual({ c: { x: 30 } });
+});
 
 describe('layers', () => {
   const stack = (): BoardObject[] => [box('a', 0, 0), box('b', 50, 0), box('c', 900, 0)];

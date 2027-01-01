@@ -42,8 +42,12 @@ export async function signInAs(body: DemoSignIn): Promise<string> {
   return (await request(signedInSchema, '/auth/demo', { method: 'POST', body })).redirectTo;
 }
 
-export function signOut(everywhere: boolean): Promise<void> {
-  return command(everywhere ? '/auth/logout-all' : '/auth/logout', { method: 'POST' });
+/** With a person named, the server refuses if somebody else has signed in meanwhile. */
+export function signOut(everywhere: boolean, person?: Id): Promise<void> {
+  return command(everywhere ? '/auth/logout-all' : '/auth/logout', {
+    method: 'POST',
+    ...(person !== undefined && { headers: { 'x-zukumi-person': person } }),
+  });
 }
 
 export function loadMe(): Promise<Me> {
@@ -51,7 +55,11 @@ export function loadMe(): Promise<Me> {
 }
 
 export function savePreferences(body: PreferencesPatch): Promise<Preferences> {
-  return request(preferencesReplySchema, '/api/me/preferences', { method: 'PATCH', body });
+  return request(preferencesReplySchema, '/api/me/preferences', {
+    method: 'PATCH',
+    body,
+    outlivesPage: true,
+  });
 }
 
 /** Collecting everything about a person takes longer than other requests. */
@@ -72,6 +80,8 @@ export interface WantedBoards {
   readonly sort: BoardOrder;
   /** Part of the name, empty for all names. */
   readonly text?: string;
+  /** Without who is on the boards, where nothing shows it. */
+  readonly people?: 'none';
 }
 
 /** One page of the boards the person may see. */

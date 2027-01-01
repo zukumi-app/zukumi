@@ -1,5 +1,6 @@
 /** What the menu of the board leaves to the page. Everything else it does itself. */
 export type MoreAction =
+  | 'commands'
   | 'comments'
   | 'deleted'
   | 'details'

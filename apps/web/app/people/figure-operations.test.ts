@@ -16,16 +16,11 @@ function viewOf(...objects: BoardObject[]): DocumentView {
 }
 
 it('WRK-09 AK1: with a person dropped on free space should put a figure around the pointer', () => {
-  const { object, operation } = dropPerson(
-    'mira',
-    undefined,
-    { x: 500, y: 700 },
-    { view: viewOf(), newId },
-  );
+  const operation = dropPerson('mira', undefined, { x: 500, y: 700 }, { view: viewOf(), newId });
 
-  expect(object).toBe(id(99));
   expect(operation).toMatchObject({
     op: 'create',
+    object: id(99),
     kind: 'person_figure',
     props: {
       person: 'mira',
@@ -37,32 +32,26 @@ it('WRK-09 AK1: with a person dropped on free space should put a figure around t
 });
 
 it('WRK-09 AK1: with a person dropped on a frame should put the figure into it', () => {
-  const { operation } = dropPerson(
-    'mira',
-    frame,
-    { x: 300, y: 200 },
-    { view: viewOf(frame), newId },
-  );
+  const operation = dropPerson('mira', frame, { x: 300, y: 200 }, { view: viewOf(frame), newId });
 
   expect(operation).toMatchObject({ op: 'create', props: { parent: frame.id } });
 });
 
-it('WRK-09 AK2: with a figure on the board already should move that one', () => {
+it('WRK-09 AK2: with a figure on the board already should put another one', () => {
   const view = viewOf(frame, figure);
 
-  const { object, operation } = dropPerson('mira', frame, { x: 300, y: 200 }, { view, newId });
+  const operation = dropPerson('mira', frame, { x: 300, y: 200 }, { view, newId });
 
-  expect(object).toBe(figure.id);
-  expect(operation).toMatchObject({ op: 'set', props: { parent: frame.id } });
+  expect(operation).toMatchObject({ op: 'create', object: id(99), props: { parent: frame.id } });
 });
 
 it('WRK-09 AK6: with a frame chosen from the menu should find a free place in it', () => {
   const taken = [{ x: 0, y: 0, width: 300, height: 100 }];
 
-  const { operation } = figureInFrame('mira', frame, taken, { view: viewOf(frame), newId });
+  const operation = figureInFrame('mira', frame, taken, { view: viewOf(frame), newId });
 
   expect(operation).toMatchObject({ op: 'create', props: { parent: frame.id } });
-  const { x, y } = operation.op === 'create' ? operation.props : { x: 0, y: 0 };
+  const { x, y } = operation.props;
   expect(x >= 300 || y >= 100).toBe(true);
 });
 
@@ -102,6 +91,16 @@ it('WRK-10 AK1: with more people than a frame has room for should let it grow', 
   expect(frames).toHaveLength(40);
   expect(moves).toMatchObject([{ object: frame.id }]);
   expect(Number(moves[0]?.props.height)).toBeGreaterThan(400);
+});
+
+it('WRK-10 AK1: with several figures of a person should move one of them and leave the others', () => {
+  const other = boardObject('person_figure', { person: 'mira' }, { id: id(3) });
+  const view = viewOf(frame, other, figure);
+
+  const { frames, moves } = peopleToFrames(new Map([[frame, ['mira']]]), () => [], { view, newId });
+
+  expect(frames).toEqual([]);
+  expect(moves).toMatchObject([{ op: 'set', object: figure.id, props: { parent: frame.id } }]);
 });
 
 it('WRK-09 AK2: with figures on the board should find each by its person', () => {

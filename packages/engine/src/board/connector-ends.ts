@@ -3,6 +3,7 @@ import { rounded } from '../geometry.ts';
 import type { SceneView } from '../scene/open-scene.ts';
 import type { SceneObject } from '../scene/scene-object.ts';
 import type { ConnectorEndGrip } from '../tools/tool.ts';
+import { keptPoints } from './line-points.ts';
 import { endAtEdge } from './linking.ts';
 import { placeOf } from './marks.ts';
 
@@ -23,6 +24,7 @@ export function reverseOperations(entries: readonly SceneObject[]): Operation[] 
 /** These ends find their place at an object by themselves. Those that do already stay unchanged. */
 export function loosenOperations(
   entries: readonly SceneObject[],
+  scene: SceneView,
   names: readonly ConnectorEndGrip[] = ['start', 'end'],
 ): Operation[] {
   return entries.flatMap(({ object }): Operation[] => {
@@ -32,7 +34,10 @@ export function loosenOperations(
     const props = Object.fromEntries(
       fixed.map((name) => [name, { ...object.props[name], anchor: null }]),
     );
-    return [{ op: 'set', object: object.id, props }];
+    // Its points would move along with an end that touches elsewhere.
+    return [
+      { op: 'set', object: object.id, props: { ...props, ...keptPoints(object, props, scene) } },
+    ];
   });
 }
 

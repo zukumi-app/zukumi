@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import type { Engine } from '@zukumi/engine';
-import type { DocumentView, Id, Operation, Point, Rect } from '@zukumi/model';
+import {
+  withFirstColumnKept,
+  type Direction,
+  type DocumentView,
+  type Id,
+  type Operation,
+  type Point,
+  type Rect,
+} from '@zukumi/model';
+import { shownHeights } from '~/board/shown-heights';
 import { addLine, linesOn, mostLines } from './edge-lines';
 import CardButtons from './kanban/CardButtons.vue';
 import { placeLineButtons, type LineButton } from './line-buttons';
@@ -11,21 +20,24 @@ import { touchesProtected } from './protected';
 import { usePlusSize } from './use-plus-size';
 
 /** Adds rows and columns where they are missing: at the end and between two others. */
-const { object, view, mayProtect, engine, host, bounds, canvas, obstacles } = defineProps<{
-  object: Lined;
-  view: DocumentView;
-  mayProtect: boolean;
-  engine: Engine;
-  host: HTMLElement;
-  bounds: Rect;
-  canvas: Rect;
-  obstacles: readonly Rect[];
-}>();
+const { object, direction, view, mayProtect, engine, host, bounds, canvas, obstacles } =
+  defineProps<{
+    object: Lined;
+    /** Of the language of the board. */
+    direction: Direction;
+    view: DocumentView;
+    mayProtect: boolean;
+    engine: Engine;
+    host: HTMLElement;
+    bounds: Rect;
+    canvas: Rect;
+    obstacles: readonly Rect[];
+  }>();
 const emit = defineEmits<{ add: [operations: readonly Operation[], object: Id, field: string] }>();
 const text = useText();
 const size = usePlusSize();
 const pointer = shallowRef<Point | null>(null);
-const grid = computed(() => linesOn(object, engine));
+const grid = computed(() => linesOn(object, engine, direction));
 
 function follow({ clientX, clientY, buttons, pointerType }: PointerEvent): void {
   if (buttons !== 0 && pointerType !== 'touch') return;
@@ -83,7 +95,10 @@ const buttons = computed(() =>
 );
 
 const nextFor = (button: LineButton): NextField | null =>
-  addLine(object, button, crypto.randomUUID(), view);
+  addLine(object, button, crypto.randomUUID(), {
+    view,
+    heightOf: shownHeights(engine, view),
+  });
 
 function reasonAgainst(button: LineButton): string | undefined {
   const next = nextFor(button);
@@ -102,7 +117,9 @@ function limit({ line }: LineButton): string {
 
 function label({ line, append }: LineButton): string {
   const command = append ? 'add' : 'insert';
-  return object.kind === 'lanes' ? text(`lanes.${command}`) : text(`table.${line}.${command}`);
+  if (object.kind === 'lanes') return text(`lanes.${command}`);
+  const isOnTheLeft = line === 'columns' && !append && direction === 'rtl';
+  return text(isOnTheLeft ? 'table.columns.insertBefore' : `table.${line}.${command}`);
 }
 
 /** The button between two lines stays while the pointer is on it. */
@@ -112,7 +129,9 @@ function hold({ append }: LineButton, event: PointerEvent): void {
 
 function add(button: LineButton): void {
   const next = nextFor(button);
-  if (next !== null) emit('add', next.operations, object.id, next.field);
+  if (next === null) return;
+  const operations = withFirstColumnKept(next.operations, (id) => view.get(id), direction);
+  emit('add', operations, object.id, next.field);
 }
 </script>
 
@@ -129,6 +148,7 @@ function add(button: LineButton): void {
   <CardButtons
     v-if="object.kind === 'kanban'"
     :kanban="object"
+    :direction="direction"
     :view="view"
     :engine="engine"
     :bounds="bounds"

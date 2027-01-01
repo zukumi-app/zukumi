@@ -1,11 +1,14 @@
 import { directionOf, graphemes, hasPicture, hasRightToLeft } from './characters.ts';
 import type { TextDirection } from '@zukumi/model';
 import type { TextMeasure } from './measure.ts';
-import type { StyledParagraph, StyledRun } from './styled.ts';
+import { sizeOfRun, type StyledParagraph, type StyledRun } from './styled.ts';
 import type { SplitWord, WordBreak } from './word-breaks.ts';
 
-/** How far a line break may go: between words, within words, or between any two characters. */
-export type Breaking = 'words' | 'syllables' | 'anywhere';
+/**
+ * How far a line break may go: between words, within words, or between any two characters. With
+ * `characters` each of them has to fit into a line, otherwise the text does not fit at all.
+ */
+export type Breaking = 'words' | 'syllables' | 'characters' | 'anywhere';
 
 export interface TextRange {
   /** UTF-16 offsets within the paragraph. */
@@ -139,17 +142,27 @@ function divided(runs: readonly StyledRun[], pictures: readonly TextRange[]): Li
 export function widthOf(paragraph: Paragraph, line: Omit<LineRange, 'next'>, ruler: Ruler): number {
   const { measure, fontSize } = ruler;
   const parts = partsOf(paragraph, line);
+  const last = parts.at(-1)?.look;
   const hyphen = line.hyphen
-    ? measure.width('-', fontSize, parts.at(-1)?.look.face ?? 'regular')
+    ? measure.width('-', sizeOfRun(last ?? {}, fontSize), last?.face ?? 'regular')
     : 0;
-  return parts.reduce(
-    (width, { start, end, look, isPicture }) =>
-      width +
-      (isPicture
-        ? pictureWidth(fontSize)
-        : measure.width(paragraph.text.slice(start, end), fontSize, look.face)),
-    hyphen,
+  return parts.reduce((width, { start, end, look, isPicture }) => {
+    const size = sizeOfRun(look, fontSize);
+    if (isPicture) return width + pictureWidth(size);
+    return width + measure.width(paragraph.text.slice(start, end), size, look.face);
+  }, hyphen);
+}
+
+/** Size of the largest characters in a line, never less than that of the text. */
+export function largestIn(
+  paragraph: Paragraph,
+  { start, next }: LineRange,
+  fontSize: number,
+): number {
+  const sizes = partsOf(paragraph, { start, end: next }).map(({ look }) =>
+    sizeOfRun(look, fontSize),
   );
+  return Math.max(fontSize, ...sizes);
 }
 
 type Fits = (line: Omit<LineRange, 'next'>) => boolean;
@@ -185,7 +198,7 @@ export function breakLines(
       current = word;
       continue;
     }
-    const pieces = divideWord(paragraph, word, fits, tools);
+    const pieces = piecesOf(paragraph, word, fits, tools);
     if (pieces === null) return null;
     lines.push(...pieces.slice(0, -1));
     current = pieces.at(-1) ?? null;
@@ -198,26 +211,37 @@ export function breakLines(
 interface LongWord {
   readonly end: number;
   readonly characters: readonly number[];
+  /** Whether none of its characters may be wider than a line. */
+  readonly mustFit: boolean;
 }
 
-/** Null if breaks between words are all that is allowed, or if no other one is found. */
+/** Null if the word may not break, or if a character has to fit and is wider than a line. */
+function piecesOf(
+  paragraph: Paragraph,
+  word: LineRange,
+  fits: Fits,
+  tools: BreakTools,
+): LineRange[] | null {
+  return tools.breaking === 'words' ? null : divideWord(paragraph, word, fits, tools);
+}
+
 function divideWord(
   paragraph: Paragraph,
   word: LineRange,
   fits: Fits,
   { breaking, splitWord }: BreakTools,
 ): LineRange[] | null {
-  if (breaking === 'words') return null;
-  const anywhere = breaking === 'anywhere';
+  const anywhere = breaking !== 'syllables';
   const breaks = breaksWithin(paragraph.text, word, splitWord);
   const characters = endsOfCharacters(paragraph.text, word);
-  const long: LongWord = { end: word.end, characters };
+  const long: LongWord = { end: word.end, characters, mustFit: breaking === 'characters' };
   const pieces: LineRange[] = [];
   let start = word.start;
   let character = 0;
   let firstBreak = 0;
   for (;;) {
     const reached = furthestEnd(long, start, character, fits);
+    if (isTooWideAlone(long, { start, end: reached }, character, fits)) return null;
     const isRest = reached === word.end;
     if (isRest && (anywhere || fits({ start, end: reached, hyphen: false }))) break;
     const possible = breaksUpTo(breaks.slice(firstBreak), { start, end: reached }, fits);
@@ -230,6 +254,12 @@ function divideWord(
     firstBreak = firstBehind(breaks, end);
   }
   return [...pieces, { ...word, start }];
+}
+
+/** Only a single character can be too wide, because every further one was measured before. */
+function isTooWideAlone(word: LongWord, piece: TextRange, first: number, fits: Fits): boolean {
+  const isAlone = piece.end === word.characters[first];
+  return word.mustFit && isAlone && !fits({ ...piece, hyphen: false });
 }
 
 /**

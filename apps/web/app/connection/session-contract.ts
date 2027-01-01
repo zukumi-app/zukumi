@@ -27,7 +27,7 @@ import type { SaveStatus } from './save-status';
 import type { HistoryStore } from './tab-history';
 
 /** Loaded only when it is needed, because it is large. */
-export type TextTools = Pick<typeof textFormat, 'contentUpdate' | 'replaceRanges'>;
+export type TextTools = Pick<typeof textFormat, 'contentUpdate' | 'replaceRanges' | 'withLook'>;
 
 export interface SessionPorts {
   /** What waits here belongs to this person and must never be sent for another one. */
@@ -137,4 +137,6 @@ export interface Gesture {
   /** Texts changed in one go instead of being typed, for undo. */
   readonly contents?: readonly TextChange[];
   readonly aside?: Aside;
+  /** The round it was made in, if that keeps the name and the change had to wait for something. */
+  readonly unnamedBy?: Id | undefined;
 }

@@ -25,6 +25,10 @@ export class MemoryStore {
     return Promise.resolve(this.within(range).map(({ value }) => value));
   }
 
+  getAllKeys(range?: KeyRange): Promise<StoredKey[]> {
+    return Promise.resolve(this.within(range).map(({ key }) => key));
+  }
+
   delete(what: StoredKey | KeyRange): Promise<void> {
     const keys = 'lower' in what ? this.within(what).map(({ key }) => key) : [what];
     for (const key of keys) this.#entries.delete(JSON.stringify(key));

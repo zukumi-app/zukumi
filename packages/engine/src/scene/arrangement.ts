@@ -138,7 +138,7 @@ export class Arrangement {
     const { rects, height } = later().placesOfCards(
       kanban,
       cards,
-      this.#texts.sizesOf(kanban, known),
+      this.#texts.surroundingsOf({ object: kanban, texts: known }),
       (card, width) => {
         const texts = new Map(this.#host.get(card.id)?.texts);
         return this.#texts.sizeOf({ ...card, props: { ...card.props, width } }, texts).height;

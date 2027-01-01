@@ -1,6 +1,5 @@
 import type { ObjectTemplate, Tool, ToolKind } from '@zukumi/engine';
 import type { BoardObject, ShapeVariant } from '@zukumi/model';
-import { showNotice } from '~/notice/notices';
 import type { BoardCore } from './core';
 
 export interface BoardToolsPart {
@@ -69,21 +68,8 @@ export function useBoardPointing(core: BoardCore): BoardPointingPart {
     if (core.state.engineState.value?.tool === 'note') chooseTool('select');
   }
 
-  /** Nobody would see it without the pointer of the person. */
   function chooseLaser(): void {
-    if (props.incognito !== null) return;
-    if (core.pointers.pointers.value.showOwn) chooseTool('laser');
-    else {
-      showNotice({
-        text: core.tellers.text('laser.unseen'),
-        action: {
-          label: core.tellers.text('laser.showPointer'),
-          run: () => {
-            core.choices.savePreference({ showOwnPointer: true });
-          },
-        },
-      });
-    }
+    if (props.incognito === null) chooseTool('laser');
   }
 
   function toggleLaser(): void {

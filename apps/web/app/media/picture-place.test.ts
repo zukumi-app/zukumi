@@ -12,6 +12,10 @@ it('OBJ-07 AK1: with a large picture should leave room around it', () => {
   expect(startSize({ width: 3_000, height: 1_500 }, view)).toEqual({ width: 300, height: 150 });
 });
 
+it('OBJ-07 AK1: with a very narrow picture should keep every side as long as the board needs it', () => {
+  expect(startSize({ width: 2_000, height: 2 }, view)).toEqual({ width: 300, height: 1 });
+});
+
 it('OBJ-07 AK1: with one picture should put it around the point', () => {
   const place = rowsFrom({ x: 100, y: 100 });
 

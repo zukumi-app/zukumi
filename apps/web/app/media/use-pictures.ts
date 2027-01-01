@@ -11,6 +11,7 @@ import { PictureSource } from './picture-source';
 import { forgetMemory } from '../session/tab-memory';
 import type { MissingPicture, PictureUpload } from './picture-uploads';
 import type { PictureProblem, Size } from './prepare-picture';
+import { UnstoredWork } from './unstored-work';
 
 export interface PictureSurroundings {
   readonly board: Id;
@@ -47,6 +48,8 @@ export interface Pictures {
   /** The server has a picture no longer. False if it is not here either. */
   sendAgain: (picture: MissingPicture) => Promise<boolean>;
   discard: () => void;
+  /** The person does not want these on the board any more. */
+  forget: (pictures: readonly Id[]) => void;
   close: () => void;
 }
 
@@ -69,8 +72,9 @@ export function usePictures(surroundings: PictureSurroundings): Pictures {
     (media) => uploads.value.find(({ picture }) => picture.media === media)?.picture.blob,
     () => picturesShownOn(desk),
   );
-  const adding: AddingPorts = { canvasSize, preparing, deskOf, send, refused };
-  const { add, choose, replace } = waysToAdd(adding, { mayAdd, loadTools });
+  const adding = { canvasSize, preparing, deskOf, send, refused };
+  const unstored = new UnstoredWork();
+  const { add, choose, replace } = waysToAdd(adding, { mayAdd, loadTools, unstored });
   followSession(sessionState, { queue, source, deskOf });
 
   return {
@@ -94,7 +98,7 @@ export function usePictures(surroundings: PictureSurroundings): Pictures {
     ...waysToSettle(queue),
     replace,
     close: () => {
-      queue.close();
+      queue.close(unstored.settled());
       source.stop();
     },
   };
@@ -103,17 +107,20 @@ export function usePictures(surroundings: PictureSurroundings): Pictures {
 interface AddingTools {
   readonly mayAdd: ComputedRef<boolean>;
   readonly loadTools: () => ReturnType<typeof importTools>;
+  readonly unstored: UnstoredWork;
 }
 
 /** Pictures from outside, onto the board or in place of another one. */
 function waysToAdd(
-  ports: AddingPorts,
-  { mayAdd, loadTools }: AddingTools,
+  adding: Omit<AddingPorts, 'unnamedBy'>,
+  { mayAdd, loadTools, unstored }: AddingTools,
 ): Pick<Pictures, 'add' | 'choose' | 'replace'> {
+  const portsOfNow = (): AddingPorts => ({ ...adding, unnamedBy: adding.deskOf()?.unnamedBy });
+
   const add: Pictures['add'] = async (files, at) => {
     if (!mayAdd.value) return;
-    const { addPictures } = await loadTools();
-    await addPictures(files, at, ports);
+    const ports = portsOfNow();
+    await unstored.hold(loadTools().then((tools) => tools.addPictures(files, at, ports)));
   };
 
   return {
@@ -124,13 +131,18 @@ function waysToAdd(
     replace: (image) => {
       chooseFiles(false, ([file]) => {
         if (file === undefined) return;
-        void loadTools().then((tools) => tools.replacePicture(file, image.id, ports));
+        const ports = portsOfNow();
+        void unstored.hold(
+          loadTools().then((tools) => tools.replacePicture(file, image.id, ports)),
+        );
       });
     },
   };
 }
 
-function waysToSettle(queue: BoardQueue): Pick<Pictures, 'retry' | 'sendAgain' | 'discard'> {
+function waysToSettle(
+  queue: BoardQueue,
+): Pick<Pictures, 'retry' | 'sendAgain' | 'discard' | 'forget'> {
   return {
     retry: () => {
       queue.forFailed((media) => queue.current()?.retry(media));
@@ -138,6 +150,9 @@ function waysToSettle(queue: BoardQueue): Pick<Pictures, 'retry' | 'sendAgain' |
     sendAgain: queue.sendAgain,
     discard: () => {
       queue.forFailed((media) => queue.current()?.discard(media));
+    },
+    forget: (pictures) => {
+      for (const media of pictures) queue.current()?.discard(media);
     },
   };
 }
@@ -178,9 +193,12 @@ function followSession(
     () => sessionState.value?.connection.type,
     (connection) => {
       // Signed out or without access. Whoever comes back loads the pictures again.
-      if (connection === 'ended') forgetMemory();
+      if (connection === 'ended') {
+        forgetMemory();
+        queue.pause();
+      }
       if (connection !== 'live') return;
-      queue.current()?.resume();
+      queue.resume();
       source.resume();
     },
   );

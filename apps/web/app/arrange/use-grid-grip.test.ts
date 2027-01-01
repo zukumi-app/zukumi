@@ -1,6 +1,6 @@
 import type { EngineState } from '@zukumi/engine';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { nextTick, shallowRef } from 'vue';
+import { effectScope, nextTick, shallowRef, type EffectScope } from 'vue';
 import { FakeEngine } from '../board/test-support';
 import { useGridGrip } from './use-grid-grip';
 
@@ -9,6 +9,7 @@ let page: EventTarget;
 let engine: FakeEngine;
 let gesture: ReturnType<typeof shallowRef<EngineState['gesture']>>;
 let grip: ReturnType<typeof useGridGrip>;
+let scope: EffectScope;
 
 const pointer = (clientX: number) => ({ clientX });
 const send = (type: string, values: object = {}): void => {
@@ -24,10 +25,14 @@ beforeEach(() => {
   engine.formGrid.mockReturnValue(session);
   gesture = shallowRef<EngineState['gesture']>('none');
   const desk = { engine };
-  grip = useGridGrip({ desk: () => desk, gesture: () => gesture.value ?? 'none' });
+  scope = effectScope();
+  scope.run(() => {
+    grip = useGridGrip({ desk: () => desk, gesture: () => gesture.value ?? 'none' });
+  });
 });
 
 afterEach(() => {
+  scope.stop();
   vi.unstubAllGlobals();
 });
 

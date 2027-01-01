@@ -138,7 +138,11 @@ it('ZUS-05 AK4: with the result should report the transaction as settled', () =>
   const outcome = receiveResults(client, accepted(first, 11));
 
   expect(outcome.settled).toEqual([
-    { transaction: transaction(first, setX(5)), result: accepted(first, 11) },
+    {
+      transaction: transaction(first, setX(5)),
+      result: accepted(first, 11),
+      valuesBefore: new Map([[`${note}/x`, 0]]),
+    },
   ]);
   expect(client.pending).toEqual([]);
 });

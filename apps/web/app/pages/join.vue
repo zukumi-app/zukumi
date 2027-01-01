@@ -7,8 +7,8 @@ import JoinForm from '~/joining/JoinForm.vue';
 import { forgetInvitation, keepInvitation } from '~/joining/kept-invitation';
 import { acceptInvitation, joinAsGuest } from '~/joining/routes';
 import { useOpenedInvitation } from '~/joining/use-opened-invitation';
-import AppSign from '~/look/AppSign.vue';
 import AppMascot from '~/look/AppMascot.vue';
+import PlainHeader from '~/look/PlainHeader.vue';
 import LanguageSelect from '~/session/LanguageSelect.vue';
 import { currentMe, forgetSession } from '~/session/session';
 
@@ -86,78 +86,80 @@ useHead({ title: () => text('join.title') });
 </script>
 
 <template>
-  <main class="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-6 px-6 py-10">
-    <AppSign />
-    <AppMascot v-if="!problem || invitation" :pose="part" class="size-21" />
+  <div class="flex min-h-dvh flex-col">
+    <PlainHeader />
+    <main class="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center gap-6 px-6 py-10">
+      <AppMascot v-if="!problem || invitation" :pose="part" class="size-21" />
 
-    <template v-if="invitation?.state === 'open'">
-      <header class="flex flex-col gap-2">
-        <h1 class="text-display break-words">{{ invitation.boardName }}</h1>
-        <p class="text-ink-soft">
-          {{ text('join.invitedBy', { name: invitation.invitedBy }) }}
-          {{ text(`join.may.${invitation.right}`) }}
+      <template v-if="invitation?.state === 'open'">
+        <header class="flex flex-col gap-2">
+          <h1 class="text-display break-words">{{ invitation.boardName }}</h1>
+          <p class="text-ink-soft">
+            {{ text('join.invitedBy', { name: invitation.invitedBy }) }}
+            {{ text(`join.may.${invitation.right}`) }}
+          </p>
+        </header>
+        <p v-if="problem" role="alert">
+          {{ explain(problem, invitation.invitedBy) }}
         </p>
+
+        <template v-if="invitation.you === 'signed_in'">
+          <p>{{ text('join.signedInAs', { name: currentMe?.person.name ?? '' }) }}</p>
+          <div>
+            <UButton
+              :label="text('join.join')"
+              :aria-disabled="isBusy"
+              @click="join(acceptInvitation)"
+            />
+          </div>
+        </template>
+        <template v-else-if="invitation.guests === 'allowed'">
+          <JoinForm :is-busy="isBusy" @join="joinWithName" />
+          <div class="border-t border-line pt-4">
+            <UButton
+              color="neutral"
+              variant="ghost"
+              class="-ms-3"
+              :label="text('join.withAccount')"
+              @click="signIn"
+            />
+          </div>
+        </template>
+        <template v-else>
+          <p>{{ text('join.accountNeeded') }}</p>
+          <div><UButton :label="text('join.signIn')" @click="signIn" /></div>
+        </template>
+        <p role="status">
+          <span v-if="isBusy" class="late">{{ text('join.joining') }}</span>
+        </p>
+      </template>
+
+      <header v-else-if="invitation?.state === 'ended'" class="flex flex-col gap-2">
+        <h1 class="text-display">{{ text('join.endedTitle') }}</h1>
+        <p>{{ text('join.endedHint', { name: invitation.contact }) }}</p>
       </header>
-      <p v-if="problem" role="alert">
-        {{ explain(problem, invitation.invitedBy) }}
-      </p>
 
-      <template v-if="invitation.you === 'signed_in'">
-        <p>{{ text('join.signedInAs', { name: currentMe?.person.name ?? '' }) }}</p>
-        <div>
-          <UButton
-            :label="text('join.join')"
-            :aria-disabled="isBusy"
-            @click="join(acceptInvitation)"
-          />
+      <header v-else-if="invitation?.state === 'unknown'" class="flex flex-col gap-2">
+        <h1 class="text-display">{{ text('join.unknownTitle') }}</h1>
+        <p>{{ text('join.unknownHint') }}</p>
+      </header>
+
+      <header v-else-if="invitation?.state === 'left'" class="flex flex-col gap-2">
+        <h1 class="text-display">{{ text('guest.leftTitle') }}</h1>
+        <p>{{ text('guest.leftHint') }}</p>
+      </header>
+
+      <template v-else-if="problem">
+        <h1 class="text-display">{{ text('join.title') }}</h1>
+        <div role="alert" class="flex flex-col items-start gap-4">
+          <p>{{ problemText(problem) }}</p>
+          <UButton :label="text('common.retry')" @click="load" />
         </div>
       </template>
-      <template v-else-if="invitation.guests === 'allowed'">
-        <JoinForm :is-busy="isBusy" @join="joinWithName" />
-        <div class="border-t border-line pt-4">
-          <UButton
-            color="neutral"
-            variant="ghost"
-            class="-ms-3"
-            :label="text('join.withAccount')"
-            @click="signIn"
-          />
-        </div>
-      </template>
-      <template v-else>
-        <p>{{ text('join.accountNeeded') }}</p>
-        <div><UButton :label="text('join.signIn')" @click="signIn" /></div>
-      </template>
-      <p role="status">
-        <span v-if="isBusy" class="late">{{ text('join.joining') }}</span>
-      </p>
-    </template>
 
-    <header v-else-if="invitation?.state === 'ended'" class="flex flex-col gap-2">
-      <h1 class="text-display">{{ text('join.endedTitle') }}</h1>
-      <p>{{ text('join.endedHint', { name: invitation.contact }) }}</p>
-    </header>
+      <p v-else role="status" class="late text-ink-soft">{{ text('join.loading') }}</p>
 
-    <header v-else-if="invitation?.state === 'unknown'" class="flex flex-col gap-2">
-      <h1 class="text-display">{{ text('join.unknownTitle') }}</h1>
-      <p>{{ text('join.unknownHint') }}</p>
-    </header>
-
-    <header v-else-if="invitation?.state === 'left'" class="flex flex-col gap-2">
-      <h1 class="text-display">{{ text('guest.leftTitle') }}</h1>
-      <p>{{ text('guest.leftHint') }}</p>
-    </header>
-
-    <template v-else-if="problem">
-      <h1 class="text-display">{{ text('join.title') }}</h1>
-      <div role="alert" class="flex flex-col items-start gap-4">
-        <p>{{ problemText(problem) }}</p>
-        <UButton :label="text('common.retry')" @click="load" />
-      </div>
-    </template>
-
-    <p v-else role="status" class="late text-ink-soft">{{ text('join.loading') }}</p>
-
-    <footer class="w-40"><LanguageSelect @choose="changeLanguage" /></footer>
-  </main>
+      <footer class="w-40"><LanguageSelect @choose="changeLanguage" /></footer>
+    </main>
+  </div>
 </template>

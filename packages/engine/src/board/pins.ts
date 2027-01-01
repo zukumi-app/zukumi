@@ -49,10 +49,15 @@ export class Pins {
   place(
     rectOf: (object: Id) => Rect | null,
     toScreen: (point: Point) => Point,
-    size: Size,
+    { size, zoom }: { readonly size: Size; readonly zoom: number },
     isUncovered: (place: Rect) => boolean = () => true,
   ): void {
     const taken = new Map<Id, number>();
+    const nextShift = (object: Id): number => {
+      const before = taken.get(object) ?? 0;
+      taken.set(object, before + 1);
+      return before * (WIDTH + GAP);
+    };
     for (const { sign, pin } of this.#shown.values()) {
       const { element } = sign;
       const tip = tipOf(pin, rectOf);
@@ -60,14 +65,12 @@ export class Pins {
         element.style.display = 'none';
         continue;
       }
-      let { x, y } = toScreen(tip);
-      if (pin.anchor.type === 'object') {
-        const before = taken.get(pin.anchor.object) ?? 0;
-        taken.set(pin.anchor.object, before + 1);
-        x += before * (WIDTH + GAP);
-      }
-      y -= HEIGHT;
-      const isVisible = isWithin({ x, y }, size);
+      const at = toScreen(tip);
+      const shift = pin.anchor.type === 'object' ? nextShift(pin.anchor.object) : 0;
+      const [x, y] = [at.x + shift, at.y - HEIGHT];
+      const [width, height] = [WIDTH / zoom, HEIGHT / zoom];
+      const plate = { x: tip.x + shift / zoom, y: tip.y - height, width, height };
+      const isVisible = isWithin({ x, y }, size) && isUncovered(plate);
       element.style.display = isVisible ? 'block' : 'none';
       if (!isVisible) continue;
       const [left, top] = [x - this.#room, y - this.#room];
