@@ -109,6 +109,8 @@
   --text-tiny--line-height: var(--zk-typography-tiny-line-height);
   --text-board--font-weight: var(--zk-typography-board-font-weight);
   --text-board--line-height: var(--zk-typography-board-line-height);
+  --text-code: var(--zk-typography-code-font-size);
+  --text-code--font-weight: var(--zk-typography-code-font-weight);
   --radius-note: var(--zk-rounded-note);
   --radius-frame: var(--zk-rounded-frame);
   --radius-sm: var(--zk-rounded-sm);

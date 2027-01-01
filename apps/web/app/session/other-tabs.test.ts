@@ -27,9 +27,10 @@ it('ZUG-03 AK1: with somebody signed out here should tell the other tabs and not
 });
 
 it('ZUG-03 AK1: with a browser that refuses to connect tabs should go on without', async () => {
-  const refuse = vi.fn(() => {
+  function forbid(): never {
     throw new DOMException('Forbidden', 'SecurityError');
-  });
+  }
+  const refuse = vi.fn(forbid);
   vi.stubGlobal('BroadcastChannel', refuse);
   const { onLeftElsewhere, tellOtherTabs } = await import('./other-tabs');
 

@@ -6,6 +6,7 @@ import { actFor } from '../api/request';
 import * as routes from '../api/routes';
 import { dismissAllNotices } from '../notice/notices';
 import type { OwnKeys } from '../commands/own-keys';
+import { withGridStep } from '../settings/snapping';
 import { chooseEarly, earlyChoice, returnToLanguage, takeEarlyChoice } from './early-choice';
 import { forgetMemory } from './tab-memory';
 
@@ -23,8 +24,15 @@ export const currentMe = readonly(me);
 export const ownKeys = computed<OwnKeys>(() => me.value?.preferences.shortcuts ?? {});
 export const isSignedIn = computed(() => me.value !== null);
 
+/** Several questions about the session can be on their way, and their answers can overtake each other. */
+let questions = 0;
+let answered = 0;
+
 export async function startSession(targets: PreferenceTargets): Promise<void> {
+  questions += 1;
+  const own = questions;
   const loaded = await routes.loadMe();
+  answered = own;
   actFor(loaded);
   me.value = loaded;
   const chosen = takeEarlyChoice();
@@ -43,25 +51,29 @@ let changes = 0;
 
 /** Shows the change at once. If it cannot be saved, the former value returns. */
 export async function changePreferences(
-  change: PreferencesPatch,
+  asked: PreferencesPatch,
   targets: PreferenceTargets,
 ): Promise<void> {
   const before = me.value;
   if (before === null) {
-    await chooseBeforeSignIn(change, targets);
+    await chooseBeforeSignIn(asked, targets);
     return;
   }
+  const change = withGridStep(before.preferences, asked);
   changes += 1;
   const own = changes;
   // Whoever has signed in meanwhile keeps their own settings.
   const isSamePerson = (): boolean => me.value?.person.id === before.person.id;
-  // A language whose texts are missing must not be saved, or it comes back with the next visit.
   const shown = show(changed(before.preferences, change), targets);
-  const request = Promise.all([shown, saving]).then(() =>
+  // A language whose texts are missing must not be saved, or it comes back with the next visit.
+  // Everything else goes out at once, because the page can be left right away.
+  const isReady = change.language === undefined ? undefined : shown;
+  const request = Promise.all([isReady, saving]).then(() =>
     isSamePerson() ? routes.savePreferences(change) : null,
   );
   saving = Promise.allSettled([saving, request]);
   try {
+    await shown;
     const saved = await request;
     // The answer to an earlier change does not know the later ones yet.
     if (saved !== null && own === changes && isSamePerson()) await show(saved, targets);
@@ -125,12 +137,21 @@ export function showOrganization(organization: NonNullable<Me['organization']>):
   if (me.value !== null) me.value = { ...me.value, organization };
 }
 
-/** Learns when the session ends now, after the same person has signed in again beside this page. */
-export async function refreshSessionEnd(): Promise<void> {
+/**
+ * Learns anew what others decide: when the session ends, because the same person may have signed in
+ * again beside this page, and what the organization allows.
+ */
+export async function refreshSession(): Promise<void> {
+  questions += 1;
+  const own = questions;
   // Without an answer nothing new is known.
   const loaded = await routes.loadMe().catch(() => null);
   if (me.value === null || loaded?.person.id !== me.value.person.id) return;
-  me.value = { ...me.value, sessionExpiresAt: loaded.sessionExpiresAt };
+  // An older answer may still allow what has been switched off since.
+  if (own < answered) return;
+  answered = own;
+  const { sessionExpiresAt, mayHidePointer, plugins } = loaded;
+  me.value = { ...me.value, sessionExpiresAt, mayHidePointer, plugins };
 }
 
 export function forgetSession(): void {

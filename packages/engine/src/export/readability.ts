@@ -1,4 +1,5 @@
 import type { Rect } from '@zukumi/model';
+import { sizeOfRun } from '../text/index.ts';
 import type { Drawing } from './drawing.ts';
 
 export const POINTS_PER_UNIT = 0.75;
@@ -18,13 +19,14 @@ export function smallestTextInPoints(drawing: Drawing): number | null {
 }
 
 /** In units of the board. */
-export function textSizesIn({ groups }: Drawing): number[] {
+export function textSizesIn({ groups }: Pick<Drawing, 'groups'>): number[] {
   return groups.flatMap(({ items }) =>
-    items.flatMap((item) =>
-      item.type === 'text' && item.text.layout.lines.length > 0
-        ? item.text.layout.fontSize * item.scale
-        : [],
-    ),
+    items.flatMap((item) => {
+      if (item.type !== 'text' || item.text.layout.lines.length === 0) return [];
+      const { fontSize, lines } = item.text.layout;
+      const own = lines.flatMap(({ parts }) => parts.map(({ look }) => sizeOfRun(look, fontSize)));
+      return (own.length === 0 ? fontSize : Math.min(...own)) * item.scale;
+    }),
   );
 }
 

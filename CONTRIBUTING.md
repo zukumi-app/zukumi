@@ -30,7 +30,7 @@ Run `pnpm hooks` once. Git then refuses commits and pushes with secrets, private
 
 To try guests, open <http://127.0.0.1:7440/join#demo-en> in a private window. The link exists only with `ZUKUMI_ENV=local`.
 
-To run the built server without Docker, set `DATABASE_URL`, `VALKEY_URL`, `PUBLIC_ORIGIN`, `MEDIA_DIRECTORY` and `SETTINGS_KEY_FILE`, see [Settings](docs/operation.md#settings). Then run `pnpm build`, `ZUKUMI_ENV=local pnpm --filter @zukumi/server migrate` and `pnpm start:local`. The database role has to be allowed to create tables and roles.
+To run the built server without Docker, set `DATABASE_URL`, `VALKEY_URL`, `PUBLIC_ORIGIN`, `MEDIA_DIRECTORY` and `SETTINGS_KEY_FILE`, see [Settings](docs/operation.md#settings). Then run `pnpm build`, `ZUKUMI_ENV=local pnpm --filter @zukumi/server migrate` and `pnpm start:local`. For `migrate`, `DATABASE_URL` needs a database role that may create tables and roles, also one that reads everything for backups. Start the server with another one: let `APPLICATION_PASSWORD_FILE` name a file with a password when you migrate, then change `DATABASE_URL` to the role `zukumi_app` with that password. It can change rows, but neither tables nor rights.
 
 ## Code
 
@@ -54,6 +54,21 @@ One file for each language holds all texts. To translate into one that is listed
 A variant such as `pt-PT` only holds what differs. The build takes everything else from the broader language and at last from English. Dates, numbers and plurals always follow the code of the variant. A region below a country is written `de-DE-x-by`.
 
 `pnpm check:rules` refuses offered languages with gaps, texts left in English and values that do not fit their text. Words that are the same in both languages belong into `apps/web/i18n/same-texts.json`.
+
+## Plugins
+
+A plugin says what the signs in a text mean: which parts are headings, lists, tables, quotes or code, or what each word of a program is. It never changes the text, so people see the signs again once it is switched off. It knows this text and nothing else. `pnpm lint` and `pnpm check:rules` refuse the network, storage, the time, chance and other packages.
+
+Each plugin is a folder in `packages/plugins/src`:
+
+| File           | Holds                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------- |
+| `read.ts`      | `read(text)`, which returns the blocks described in `packages/plugins/src/plugin.ts`     |
+| `read.test.ts` | what people see of a text, also where a sign has no meaning                              |
+| `plugin.json`  | its name, what it does and what it sees, in every language                               |
+| `preview.svg`  | the picture for the administration, without words, in the colours of light and dark mode |
+
+To add one, write the name of its folder into `packages/model/src/plugins.ts`. The compiler and the tests then ask for the rest, such as its icon in the bar of a text. Signs that a plugin does not know have to stay visible, so that no word disappears. Every plugin is off until the administration switches it on.
 
 ## Tests
 

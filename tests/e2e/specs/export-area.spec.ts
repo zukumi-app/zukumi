@@ -134,4 +134,42 @@ if (needsServer) {
       .poll(async () => box.boundingBox())
       .toEqual({ ...before, x: (before?.x ?? 0) - 10 });
   });
+
+  test('SVE-05 AK4, BAR-07 AK1: with a touch screen should offer large handles, and only the corners around a small area', async ({
+    signIn,
+    baseURL,
+    browser,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Area by finger');
+    await writeNotes(await openBoardPage(mira, board), 'Holz');
+    const tablet = await browser.newContext({
+      baseURL: baseURL ?? '',
+      hasTouch: true,
+      locale: 'en-GB',
+      storageState: await mira.storageState(),
+      viewport: { width: 1280, height: 800 },
+    });
+    const page = await openBoardPage(tablet, board);
+    await openPicker(page);
+    const box = pickerOf(page).locator('.box');
+    const grips = box.locator('.grip').filter({ visible: true });
+    await page.mouse.click(400, 200);
+    await page.mouse.click(520, 320);
+    await expect(grips).toHaveCount(8);
+
+    await page.mouse.move(520 - 18, 260);
+    await page.mouse.down();
+    await page.mouse.move(580, 260, { steps: 2 });
+    await page.mouse.up();
+
+    await expect.poll(async () => Math.round((await box.boundingBox())?.width ?? 0)).toBe(180);
+    await page.mouse.click(700, 200);
+    await page.mouse.click(760, 320);
+    await expect(grips).toHaveCount(6);
+    await page.mouse.click(400, 400);
+    await page.mouse.click(460, 460);
+    await expect(grips).toHaveCount(4);
+    await tablet.close();
+  });
 }

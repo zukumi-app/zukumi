@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { actionOf, type AuditEvent, type AuditValue } from '@zukumi/model/service';
+import {
+  actionOf,
+  laterSettingNameSchema,
+  type AuditEvent,
+  type AuditValue,
+} from '@zukumi/model/service';
 import { usePersonName } from '~/people/use-person-name';
 import TeamMark from '~/teams/TeamMark.vue';
 import { useAuditValue } from './use-audit-value';
@@ -76,6 +81,16 @@ const change = computed(() => {
   return text('administration.audit.change', { before: old, after: now });
 });
 
+/** Null also if this tab does not know the setting yet. */
+const laterSetting = computed(() => {
+  if (event.laterSetting === undefined) return null;
+  const { setting, before, after } = event.laterSetting;
+  const known = laterSettingNameSchema.safeParse(setting);
+  if (!known.success) return null;
+  const show = (value: boolean) => valueText({ setting: known.data, value });
+  return text('administration.audit.change', { before: show(before), after: show(after) });
+});
+
 type LinkEnds = NonNullable<AuditEvent['linkEnds']>['before'];
 
 function validity({ expiresAt, viewOnlyFrom }: LinkEnds): string {
@@ -108,6 +123,7 @@ const linkEnds = computed(() => {
       </p>
       <p v-if="about" class="text-small break-words text-ink-soft">{{ about }}</p>
       <p v-if="change" class="text-small break-words text-ink-soft">{{ change }}</p>
+      <p v-if="laterSetting" class="text-small break-words text-ink-soft">{{ laterSetting }}</p>
       <p v-if="linkEnds" class="text-small break-words text-ink-soft">{{ linkEnds }}</p>
       <p v-for="right in ended" :key="right" class="text-small break-words text-ink-soft">
         {{ right }}

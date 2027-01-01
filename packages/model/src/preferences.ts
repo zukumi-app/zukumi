@@ -21,10 +21,14 @@ const everyPreference = z.strictObject({
   showOwnPicture: z.boolean(),
   /** The shapes used last, the latest first. */
   recentShapes: z.array(z.enum(shapeVariants)).max(limits.recentShapes),
+  /** How fine the grid is or last was, for switching it on again. */
+  gridStep: settingSchemas.grid.exclude(['off']),
   /** A higher level is suggested only once. */
   levelHintShown: z.boolean(),
   /** New people are told once what they can adapt. Whether they look there is not stored. */
   settingsHintShown: z.boolean(),
+  /** Whoever hides their pointer is told once that the organization shows it all the same. */
+  pointerHintShown: z.boolean(),
   toolDefaults: z.strictObject({
     note: noteToolSchema,
     text: textToolSchema,
@@ -47,7 +51,9 @@ export const preferencesSchema = everyPreference.partial({
   overviewTeams: true,
   overviewLayout: true,
   settingsHintShown: true,
+  pointerHintShown: true,
   showOwnPicture: true,
+  gridStep: true,
 });
 
 /** Kinds that are not named stay as they are, because an older tab does not know all of them. */
@@ -95,8 +101,10 @@ export function completePreferences(stored: StoredPreferences = {}): Preferences
       ...initialSettings,
       showOwnPicture: true,
       recentShapes: [],
+      gridStep: 'medium',
       levelHintShown: false,
       settingsHintShown: false,
+      pointerHintShown: false,
       notifications: allNotifications,
     }),
     // A kind that did not exist then is switched on.

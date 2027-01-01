@@ -69,6 +69,7 @@ const present = computed(() =>
               v-for="person in board.present.slice(0, 5)"
               :id="person.id"
               :key="person.id"
+              :name="person.name"
               :color="person.color"
               :picture="person.picture"
               class="h-7"

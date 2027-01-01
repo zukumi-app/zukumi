@@ -1,21 +1,41 @@
 <script setup lang="ts">
+import AppIcon from '~/look/AppIcon.vue';
+import { cssColor } from './free-color';
+import { contour, standsOut, useScheme } from './standing-out';
+
 /** Shows on a button which colour is chosen. */
-const { token, isLine } = defineProps<{
-  /** Name of the colour token, `null` for no colour, `undefined` for several. */
+const { token, shape = 'area' } = defineProps<{
+  /** Name of the colour token or a free colour, `null` for no colour, `undefined` for several. */
   token: string | null | undefined;
-  isLine?: boolean;
+  /** What has the colour. */
+  shape?: 'area' | 'line' | 'text';
 }>();
 
-const color = computed(() =>
-  token === null || token === undefined ? undefined : `var(--zk-color-${token})`,
+const color = computed(() => (token === null || token === undefined ? undefined : cssColor(token)));
+const scheme = useScheme();
+/** An area has an edge already. */
+const edge = computed(() =>
+  shape === 'area' || typeof token !== 'string' || standsOut(token, scheme.value)
+    ? undefined
+    : contour,
 );
 </script>
 
 <template>
+  <span v-if="shape === 'text'" class="relative">
+    <AppIcon name="text" class="border-b-3 border-transparent" />
+    <span class="strip own-color" :style="[{ '--mark': color }, edge]" />
+  </span>
   <span
+    v-else
     class="mark"
-    :class="{ line: isLine, none: token === null, mixed: token === undefined }"
-    :style="{ '--mark': color }"
+    :class="{
+      line: shape === 'line',
+      'own-color': shape === 'line' && color,
+      none: token === null,
+      mixed: token === undefined,
+    }"
+    :style="[{ '--mark': color }, edge]"
     aria-hidden="true"
   />
 </template>
@@ -29,6 +49,16 @@ const color = computed(() =>
   /* Here the colour is the content. */
   forced-color-adjust: none;
   inline-size: 20px;
+}
+
+.strip {
+  position: absolute;
+  background: var(--mark, currentcolor);
+  block-size: 3px;
+  /* Here the colour is the content. */
+  forced-color-adjust: none;
+  inset-block-end: 0;
+  inset-inline: 0;
 }
 
 .mark.line {

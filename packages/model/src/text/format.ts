@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 import { z } from 'zod';
-import { inkColors } from '../colors.ts';
+import { anyInkSchema } from '../colors.ts';
+import { sizeShareSchema } from '../font-size.ts';
 import { storedLinkSchema } from '../links.ts';
 import { listLevels, textDirections, type Mark, type Paragraph } from '../rich-text.ts';
 
@@ -10,7 +11,8 @@ const markShape = {
   italic: on,
   underline: on,
   strike: on,
-  color: z.enum(inkColors).exactOptional(),
+  color: anyInkSchema.exactOptional(),
+  size: sizeShareSchema.exactOptional(),
   link: storedLinkSchema.exactOptional(),
 };
 const paragraphShape = {
@@ -41,10 +43,11 @@ export const elementAttributesSchema = z.strictObject(paragraphShape);
 const switches = ['bold', 'italic', 'underline', 'strike'] as const;
 
 export function marksOf(attributes: TextAttributes = {}): Mark[] {
-  const { color, link } = attributes;
+  const { color, size, link } = attributes;
   return [
     ...switches.filter((type) => attributes[type] === true).map((type): Mark => ({ type })),
     ...(color === undefined ? [] : [{ type: 'color', attrs: { color } } as const]),
+    ...(size === undefined ? [] : [{ type: 'size', attrs: { share: size } } as const]),
     ...(link === undefined ? [] : [{ type: 'link', attrs: { href: link } } as const]),
   ];
 }
@@ -68,6 +71,7 @@ export function attributesOfMarks(marks: readonly Mark[] = []): TextAttributes {
   const attributes: TextAttributes = {};
   for (const mark of marks) {
     if (mark.type === 'color') attributes.color = mark.attrs.color;
+    else if (mark.type === 'size') attributes.size = mark.attrs.share;
     else if (mark.type === 'link') attributes.link = mark.attrs.href;
     else attributes[mark.type] = true;
   }

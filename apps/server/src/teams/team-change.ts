@@ -25,9 +25,12 @@ export class TeamChange {
     this.database = database;
   }
 
-  /** For people from outside, the team does not exist. */
+  /**
+   * For people from outside, the team does not exist. Reads the account again, because the session is from
+   * before the wait for the lock.
+   */
   async require(
-    { person, organization, role: ownRole }: Session,
+    { person, organization }: Pick<Session, 'person' | 'organization'>,
     team: Id,
     action: TeamAction,
     database: Database = this.database,
@@ -37,12 +40,14 @@ export class TeamChange {
       .leftJoin('team_member as member', (join) =>
         join.onRef('member.team_id', '=', 'team.id').on('member.account_id', '=', person.id),
       )
-      .select('member.role')
+      .innerJoin('account', (join) => join.on('account.id', '=', person.id))
+      .select(['member.role', 'account.role as ownRole'])
       .where('team.id', '=', team)
       .where('team.organization_id', '=', organization)
+      .where('account.blocked_at', 'is', null)
       .executeTakeFirst();
     if (found === undefined) throw new ProblemException('not_found');
-    const standing = { role: found.role, isAdministrator: isAdministrator(ownRole) };
+    const standing = { role: found.role, isAdministrator: isAdministrator(found.ownRole) };
     if (standing.role === null && !standing.isAdministrator)
       throw new ProblemException('not_found');
     if (!mayDo(standing, action)) throw new ProblemException('forbidden');
@@ -50,9 +55,10 @@ export class TeamChange {
   }
 
   /** For what guests of the organization do not get to see, although they are in the team. */
-  async requireInsider(session: Session, team: Id): Promise<void> {
-    await this.require(session, team, 'see');
+  async requireInsider(session: Session, team: Id): Promise<Standing> {
+    const standing = await this.require(session, team, 'see');
     if (isGuest(session.role)) throw new ProblemException('forbidden');
+    return standing;
   }
 
   async run<T>(
@@ -72,7 +78,10 @@ export class TeamChange {
   }
 }
 
-function mayDo({ role, isAdministrator: administers }: Standing, action: TeamAction): boolean {
+export function mayDo(
+  { role, isAdministrator: administers }: Standing,
+  action: TeamAction,
+): boolean {
   if (administers || role === 'owner' || role === 'admin') return true;
   return action === 'see' || (action === 'work' && role === 'member');
 }

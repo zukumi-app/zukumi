@@ -1,6 +1,13 @@
-import type { BoardObject, Mark, RichText } from '@zukumi/model';
+import { emptyTextField, type BoardObject, type Mark, type RichText } from '@zukumi/model';
 import { describe, expect, it, vi } from 'vitest';
-import { looseObject, TestDocument, testMeasure, testObject } from '../../test-support.ts';
+import {
+  looseObject,
+  mixed,
+  richText,
+  TestDocument,
+  testMeasure,
+  testObject,
+} from '../../test-support.ts';
 import { BoardDrawing, type Drawing, type ExportTarget } from '../drawing.ts';
 import type { PictureTools } from './page-painter.ts';
 import type { PdfPicture } from './resources.ts';
@@ -154,6 +161,30 @@ it('OBJ-04 AK22: with several texts along a connector should write each at its a
   expect(drawing.match(/^0 -1 1 0 \S+ \S+ cm$/gm)).toHaveLength(2);
 });
 
+it('OBJ-04 AK21: with one text of a connector looking different should write only this one so', async () => {
+  const ends = {
+    start: { object: null, anchor: null, x: 0, y: 400 },
+    end: { object: null, anchor: null, x: 0, y: 0 },
+  };
+  const place = { at: 0.2, offset: 0, textDirection: 'along', fontSize: 40 };
+  const caption = '00000000-0000-4000-8000-000000000001';
+  const look = { ...ends, route: 'straight', fontSize: 16, [`captions/${caption}`]: place };
+  const connector = looseObject('c', 'connector', look, 'Mitte');
+  const texts = {
+    ...connector.texts,
+    [`caption/${caption}`]: { ...emptyTextField('c'), content: richText('Anfang') },
+  };
+
+  const pdf = await write([{ ...connector, texts }]);
+
+  const [page = ''] = pdf.ofType('Page');
+  expect(await pdf.textOf(page)).toBe('Anfang\nMitte\n');
+  const drawing = await pdf.stream(entry(page, 'Contents'));
+  const sizes = [...drawing.matchAll(/^(\S+) 0 0 -\S+ \S+ \S+ Tm$/gm)].map(([, size]) => size);
+  expect(sizes).toEqual(['40', '16']);
+  expect(drawing.match(/^0 -1 1 0 \S+ \S+ cm$/gm)).toHaveLength(1);
+});
+
 it('SVE-06 AK1: with more characters than one font may hold should keep them all', async () => {
   const letters = range(0x17f - 0xc0)
     .map((index) => String.fromCodePoint(0xc0 + index))
@@ -210,6 +241,23 @@ it('OBJ-01 AK3: with bold and italic words should use a font for each', async ()
   const names = pdf.ofType('Font').map((font) => pdf.object(entry(font, 'FontDescriptor')));
   expect(names.map((name) => entry(name, 'FontWeight'))).toEqual(['450', '700', '450']);
   expect(names.map((name) => entry(name, 'ItalicAngle'))).toEqual(['0', '0', '-12']);
+});
+
+it('OBJ-01 AK3: with a mixed colour and larger characters should write them this way', async () => {
+  const content = await contentOf(
+    await write([
+      text(
+        'a',
+        ['eins '],
+        ['zwei', { type: 'color', attrs: { color: mixed('336699') } }],
+        ['drei', { type: 'size', attrs: { share: 2 } }],
+      ),
+    ]),
+  );
+
+  expect(content).toMatch(/^0\.2 0\.4 0\.6 rg$/m);
+  const sizes = [...content.matchAll(/^([\d.]+) .* Tm$/gm)].map(([, size]) => Number(size));
+  expect(Math.max(...sizes) / Math.min(...sizes)).toBeCloseTo(2);
 });
 
 it('OBJ-01 AK3: with a link should make its characters lead there', async () => {

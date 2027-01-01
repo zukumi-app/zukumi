@@ -6,14 +6,18 @@ export interface PrintedSheet {
 }
 
 /** Removes what was printed last. */
-let clear: () => void = () => undefined;
+let clearLast: () => void = () => undefined;
 
 /**
  * Opens the dialog of the system for printing. The printer gets these sheets and nothing else of the
  * page. Browsers do not agree on whether they wait here until the dialog is closed.
  */
-export async function printSheets(sheets: readonly PrintedSheet[]): Promise<void> {
-  clear();
+export async function printSheets(
+  sheets: readonly PrintedSheet[],
+  /** Asked at the last moment, because pictures take their time. */
+  mayPrint: () => boolean,
+): Promise<void> {
+  clearLast();
   const root = document.createElement('div');
   root.className = 'print-sheets';
   root.ariaHidden = 'true';
@@ -31,13 +35,15 @@ export async function printSheets(sheets: readonly PrintedSheet[]): Promise<void
     root.append(page);
     return image;
   });
-  clear = () => {
+  const clear = (): void => {
     root.remove();
     for (const { src } of images) URL.revokeObjectURL(src);
-    clear = () => undefined;
   };
+  clearLast = clear;
   try {
     await Promise.all(images.map((image) => image.decode()));
+    if (clearLast !== clear) throw new Error('Something else is being printed by now.');
+    if (!mayPrint()) throw new Error('The sheets show what may no longer be printed.');
     document.body.append(root);
     globalThis.addEventListener('afterprint', clear, { once: true });
     globalThis.print();

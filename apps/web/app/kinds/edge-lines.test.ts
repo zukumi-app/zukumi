@@ -1,9 +1,9 @@
-import type { DocumentView, Operation } from '@zukumi/model';
+import type { BoardObject, Operation } from '@zukumi/model';
 import { expect, it, vi } from 'vitest';
 import { boardObject, viewOf } from '../board/test-support';
 import { addLine, linesOn, mostLines } from './edge-lines';
 import { kanbanTemplate } from './kanban/kanban-operations';
-import { lanesTemplate } from './lanes/lane-operations';
+import { lanesTemplate, type LanesBoard } from './lanes/lane-operations';
 import { growsDown, isLined, type Lined } from './lined';
 
 const idOf = (index: number): string =>
@@ -16,7 +16,10 @@ const ids = {
 };
 
 const engine = { tableGrid: vi.fn(() => null) };
-const nothing: DocumentView = viewOf();
+const boardWith = (...objects: BoardObject[]): LanesBoard => ({
+  view: viewOf(...objects),
+  heightOf: () => undefined,
+});
 
 function lined(...[kind, props]: Parameters<typeof boardObject>): Lined {
   const object = boardObject(kind, props);
@@ -31,11 +34,20 @@ const changed = (operations: readonly Operation[] = []) =>
   operations.flatMap((operation) => (operation.op === 'set' ? Object.keys(operation.props) : []));
 
 it('OBJ-10 AK3: with a kanban board should end every column in the middle of the gap', () => {
-  const grid = linesOn(kanban(ids.a, ids.b), engine);
+  const grid = linesOn(kanban(ids.a, ids.b), engine, 'ltr');
 
   expect(grid?.rows).toEqual([]);
   expect(grid?.columns.map(({ start, size }) => start + size)).toEqual([384, 760]);
   expect(grid?.width).toBe(768);
+});
+
+it('OBJ-10 AK3: with a kanban board in Arabic should end every column on its left', () => {
+  const grid = linesOn(kanban(ids.a, ids.b), engine, 'rtl');
+
+  expect(grid?.columns).toEqual([
+    { id: ids.a, start: 384, size: 376 },
+    { id: ids.b, start: 8, size: 376 },
+  ]);
 });
 
 it.each([
@@ -44,7 +56,7 @@ it.each([
 ] as const)(
   'OBJ-13 AK4: with swimlanes as %s should have lines there and no %s',
   (direction, other) => {
-    const grid = linesOn(lanes(direction, ids.a, ids.b), engine);
+    const grid = linesOn(lanes(direction, ids.a, ids.b), engine, 'ltr');
 
     expect(grid?.[direction]).toEqual([
       { id: ids.a, start: 0, size: 200 },
@@ -59,7 +71,7 @@ it.each([
   ['OBJ-10 AK3: with a kanban board', kanban(ids.a, ids.b), `columns/${ids.added}`],
   ['OBJ-13 AK4: with swimlanes', lanes('rows', ids.a, ids.b), `lanes/${ids.added}`],
 ])('%s should add a line and go on writing in its title', (_case, object, entry) => {
-  const next = addLine(object, { line: 'rows', after: ids.a }, ids.added, viewOf(object));
+  const next = addLine(object, { line: 'rows', after: ids.a }, ids.added, boardWith(object));
 
   expect(changed(next?.operations)).toEqual([entry]);
   expect(next?.field).toBe(`title/${ids.added}`);
@@ -74,7 +86,7 @@ it.each([
 
   expect(most).toBeGreaterThan(1);
   expect(
-    addLine(create(...all), { line: 'columns', after: idOf(0) }, ids.added, nothing),
+    addLine(create(...all), { line: 'columns', after: idOf(0) }, ids.added, boardWith()),
   ).toBeNull();
 });
 
@@ -82,7 +94,7 @@ it('OBJ-13 AK4: with something in the lane behind should move it along in the sa
   const object = lanes('rows', ids.a, ids.b);
   const note = boardObject('note', { x: 300, y: 200, parent: object.id });
 
-  const next = addLine(object, { line: 'rows', after: ids.a }, ids.added, viewOf(object, note));
+  const next = addLine(object, { line: 'rows', after: ids.a }, ids.added, boardWith(object, note));
 
   expect(next?.operations).toContainEqual({
     op: 'set',

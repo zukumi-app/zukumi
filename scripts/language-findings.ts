@@ -20,6 +20,27 @@ export function findUntranslated(
   );
 }
 
+const straySpellings = new RegExp(
+  [
+    '(?!(?:re|over)?siz|priz|seiz|capsiz)\\w+[iy]z(?:e|es|ed|er|ers|ing|ations?)',
+    '(?:color|favor|behavior|neighbor|honor|center|gray)\\w*',
+    '(?:cancel|label|travel|model)(?:ed|ing)',
+    'emails?',
+  ]
+    .map((word) => `\\b${word}\\b`)
+    .join('|'),
+  'giu',
+);
+
+/** Lists spellings the source does not use: it is in British English and writes "e-mail". */
+export function findStraySpellings(source: TextsByKey): string[] {
+  return [...source].flatMap(([key, text]) =>
+    (text.replaceAll(/\{[^}]*\}/g, '').match(straySpellings) ?? []).map(
+      (word) => `"${key}" is spelled differently elsewhere: ${word}`,
+    ),
+  );
+}
+
 /** Checks a language that only holds what differs from the one it inherits from. */
 export function findDeviationFaults(
   source: TextsByKey,

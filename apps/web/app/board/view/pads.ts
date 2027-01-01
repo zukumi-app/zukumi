@@ -4,6 +4,8 @@ import { isExportOffered } from '~/exporting/offered';
 import { closedPads, padBadges } from '~/notes/pads';
 import { currentMe } from '~/session/session';
 import type { Badge } from '@zukumi/engine';
+import { isOutOfReach } from '~/connection/out-of-reach';
+import type { SessionState } from '~/connection/session-contract';
 import type { BoardCore } from './core';
 import type { Now } from './types';
 
@@ -53,6 +55,7 @@ export interface BoardCommandsPart {
 
 interface CommandSurroundings {
   readonly props: Pick<BoardCore['props'], 'board' | 'incognito' | 'mayComment' | 'mayStartRound'>;
+  readonly state: { readonly sessionState: Now<Pick<SessionState, 'connection'> | null> };
   readonly phase: { readonly mayEdit: Now<boolean> };
   readonly objects: { readonly selected: Now<readonly unknown[]> };
   readonly movable: { readonly movable: Now<readonly unknown[]> };
@@ -78,7 +81,9 @@ export function useBoardCommands(core: CommandSurroundings): BoardCommandsPart {
   const commandContext = computed<CommandContext>(() => ({
     mayEdit: core.phase.mayEdit.value,
     mayComment: props.mayComment,
-    mayExport: isExportOffered(core.arranging.right.value, props.board),
+    mayExport:
+      !isOutOfReach(core.state.sessionState.value) &&
+      isExportOffered(core.arranging.right.value, props.board),
     canPoint: props.incognito === null,
     hasSelection: core.objects.selected.value.length > 0,
     hasMovable: core.movable.movable.value.length > 0,

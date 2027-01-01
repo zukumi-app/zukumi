@@ -23,7 +23,10 @@ export function rememberLink({ link, token }: CreatedLink): void {
   tokens.set(link.id, token);
 }
 
-/** The secret of a link that does the same as a new one would. */
+/**
+ * The secret of a link that does the same as a new one would, also once the organization changes its
+ * limit. A server that does not tell which right was chosen leaves that open, so there is none.
+ */
 export function knownToken(
   { links }: Pick<BoardSharing, 'links'>,
   { right, expiresAt, afterwards = 'none' }: ShareLinkWish,
@@ -35,6 +38,7 @@ export function knownToken(
       tokens.has(link.id) &&
       link.state === 'active' &&
       link.right === right &&
+      link.chosenRight === right &&
       (link.viewOnlyFrom === null) === (afterwards === 'none') &&
       end <= wanted &&
       end >= wanted - toleranceMs

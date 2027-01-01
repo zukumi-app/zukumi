@@ -1,22 +1,25 @@
 import {
+  isOneLine,
   textOf,
-  withoutCaption,
+  tidiedCaption,
   type BoardObject,
   type Id,
   type ObjectOf,
-  type Operation,
   type Point,
   type TextField as SavedText,
 } from '@zukumi/model';
 import type { StoredText } from '../connection/queue-storage';
+import { startMarksOf } from './cell-look';
+import { CellSizing } from './cell-sizing';
 import { draftOnConnector, draftOperations, isEmpty, type CurrentWriting } from './current-writing';
 import { keepText, keptTextsOf, newlyKept } from './kept-texts';
 import { saveMeasuredWidth } from './measured-width';
 import { draftAfter } from './next-note';
 import type { StartedText } from './start-field';
 import type { TextField, TextFieldOptions } from './text-field';
-import type { TextCommand } from './text-commands';
+import { toolsFor } from './text-tools';
 import type {
+  BarCommand,
   CheckedItem,
   WritingDeskOptions,
   WritingHost,
@@ -30,10 +33,7 @@ import { WritingRoutes } from './writing-routes';
 export type { CheckedItem, WritingDeskOptions, WritingHost, WritingStart };
 
 /** What the desk does when something happens in the field. */
-type FieldAnswers = Pick<
-  TextFieldOptions,
-  'onStart' | 'onKey' | 'onFormat' | 'onChecked' | 'onAsk' | 'onComposed'
->;
+type FieldAnswers = Pick<TextFieldOptions, Extract<keyof TextFieldOptions, `on${string}`>>;
 
 const pause = 300;
 /** Longer than between two keys, so that the header does not say "saved" for a moment after each. */
@@ -44,6 +44,7 @@ export class WritingDesk {
   readonly #options: WritingDeskOptions;
   readonly #phases: WritingPhases;
   readonly #routes: WritingRoutes;
+  readonly #sizing: CellSizing;
   #current: CurrentWriting | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #calm: ReturnType<typeof setTimeout> | undefined;
@@ -51,6 +52,12 @@ export class WritingDesk {
   constructor(options: WritingDeskOptions) {
     this.#options = options;
     this.#phases = new WritingPhases(options);
+    this.#sizing = new CellSizing(options, {
+      current: () => this.#current,
+      beginStep: () => {
+        this.beginStep();
+      },
+    });
     this.#routes = new WritingRoutes(options, {
       current: () => this.#current,
       begin: (start) => {
@@ -60,7 +67,7 @@ export class WritingDesk {
         this.end();
       },
       save: () => {
-        this.#save();
+        this.save();
       },
     });
   }
@@ -84,7 +91,8 @@ export class WritingDesk {
     const { engine, session, openField, labelFor } = this.#options;
     const { object, field, isDraft, isWaiting = false, host } = start;
     const known = session.view.get(object.id);
-    const text = textOf(isDraft ? object : (known ?? object), field);
+    const shown = isDraft ? object : (known ?? object);
+    const text = textOf(shown, field);
     // Pictures and strokes have no text.
     if (text === undefined) return;
     if (isDraft) engine.setDraft(object);
@@ -105,6 +113,9 @@ export class WritingDesk {
       document,
       writing,
       label: labelFor(object),
+      startMarks: startMarksOf(shown, field),
+      isOneLine: isOneLine(object.kind, field),
+      tools: () => toolsFor(session.view.get(object.id) ?? object, field),
       isWaiting,
       ...this.#answersFor(start, () => {
         writing.start();
@@ -128,6 +139,7 @@ export class WritingDesk {
 
   #answersFor(start: WritingStart, showWriting: () => void): FieldAnswers {
     const { object, host } = start;
+    let link: string | null = null;
     return {
       onStart: () => {
         if (this.#current === null) return;
@@ -136,16 +148,20 @@ export class WritingDesk {
         this.#announce();
       },
       onKey: (key) => this.#routes.takes(start, key),
+      onRevert: (direction) => this.#sizing.revert(direction),
+      onLook: (command) => this.#sizing.takes(command),
       onFormat: (format) => {
+        ({ link } = format.look);
         // Beside a field elsewhere on the page the bar would stand far away from it.
-        if (this.isWriting && host === undefined) this.#options.formatted(format);
+        const isShown = this.isWriting && host === undefined && format.tools.length > 0;
+        if (isShown) this.#sizing.show(format);
       },
-      onChecked: (isDone) => {
-        this.#options.checked(isDone);
-      },
+      onChecked: this.#options.checked,
       onAsk: (wish) => {
-        this.#options.asked(wish);
+        if (host === undefined) this.#options.asked(wish);
+        else if (wish === 'link') host.linkAsked(link);
       },
+      onFull: this.#options.full,
       onComposed: () => {
         if (this.#current?.hasNews === true) this.boardChanged(new Set([object.id]));
       },
@@ -156,7 +172,7 @@ export class WritingDesk {
   end(): void {
     const current = this.#current;
     if (current === null) return;
-    this.#save();
+    this.save();
     const { object, field } = current.document.place;
     const hasNoText = isEmpty(current.document);
     if (!hasNoText) this.#saveFinalWidth(current);
@@ -184,9 +200,8 @@ export class WritingDesk {
     const { object, field } = document.place;
     const connector = session.view.get(object);
     if (connector?.kind !== 'connector') return;
-    const props = withoutCaption(connector.props, field);
-    if (Object.keys(props).length === 0) return;
-    const operations: Operation[] = [{ op: 'set', object, props }];
+    const operations = tidiedCaption(connector, field);
+    if (operations.length === 0) return;
     // Of a text that nobody has seen, nothing is left that undo could bring back.
     if (isNewPlace || isEmpty({ content: before })) session.applyText(operations, []);
     else session.perform({ operations, selectBefore: [object], selectAfter: [object] });
@@ -230,7 +245,9 @@ export class WritingDesk {
     const { document } = current;
     const unsent = document.hasUnsent ? document.ownText : null;
     const isReplaced = document.receive(text);
-    if (isReplaced && unsent !== null) this.#startAgain(current, object, 'text_replaced', unsent);
+    if (isReplaced && unsent !== null) {
+      this.#startAgain(current, object, 'text_replaced', unsent);
+    } else this.#sizing.follow();
   }
 
   /** What others have changed about the object shows before it has its new text. */
@@ -331,9 +348,9 @@ export class WritingDesk {
     this.#phases.check(item);
   }
 
-  /** Changes the marked text, or what the next character will look like. */
-  run(command: TextCommand): void {
-    this.#current?.field.run(command);
+  /** Changes the marked text, or what the next character will look like, or the size of the cell. */
+  run(command: BarCommand): void {
+    this.#sizing.run(command);
   }
 
   /** The same as the key, for people without one. */
@@ -341,9 +358,11 @@ export class WritingDesk {
     this.#routes.press(key);
   }
 
-  /** Does not wait for more, because the page may be gone in a moment. */
-  save(): void {
-    this.#save();
+  /** Something else changes while the field is open, a step of its own between two of typing. */
+  beginStep(): void {
+    if (this.#awaitsText()) return;
+    this.save();
+    this.#current?.document.beginPhase(crypto.randomUUID());
   }
 
   stop(): void {
@@ -361,7 +380,7 @@ export class WritingDesk {
     }, untilCalm);
     this.#timer ??= setTimeout(() => {
       this.#timer = undefined;
-      if (!this.#awaitsText()) this.#save();
+      if (!this.#awaitsText()) this.save();
     }, wait);
   }
 
@@ -373,16 +392,16 @@ export class WritingDesk {
     return object !== undefined && this.#options.staysEmpty(object);
   }
 
-  #save(): void {
+  /** Does not wait for more, because the page may be gone in a moment. */
+  save(): void {
     clearTimeout(this.#timer);
     this.#timer = undefined;
     const current = this.#current;
     const update = current?.document.takeUpdate() ?? null;
     if (current === null || update === null) return;
     const { session, engine } = this.#options;
-    const { document, start } = current;
-    const { object, field } = document.place;
-    const { generation, phase, ownText } = document;
+    const { generation, phase, ownText, place } = current.document;
+    const { object, field } = place;
     const [refused] = newlyKept(session, current);
     if (refused !== undefined) {
       // An input method still holds the field. What builds on refused text would be refused as well.
@@ -395,12 +414,12 @@ export class WritingDesk {
       phase: { object, field, phase },
       selectAfter: [object],
     });
-    this.#phases.remember(document);
+    this.#phases.remember(current.document);
     saveMeasuredWidth(session, object, current.writing);
     if (!current.isDraft) return;
     current.isDraft = false;
     engine.setDraft(null);
-    engine.select([start.object.id]);
+    engine.select([object]);
     // The board may already have refused it.
     this.boardChanged(new Set([object]));
   }
@@ -440,7 +459,7 @@ export class WritingDesk {
     current.writing.end();
     clearTimeout(this.#calm);
     this.#options.session.markUnsent(false);
-    this.#options.formatted(null);
+    this.#sizing.show(null);
     this.#announce();
   }
 
@@ -453,6 +472,5 @@ export class WritingDesk {
 
 /** Whoever has gone on to something else keeps the focus there. */
 function putCaret(field: TextField, { keepsFocus, caret }: WritingStart): void {
-  if (keepsFocus === true) field.place(caret);
-  else field.focus(caret);
+  field[keepsFocus === true ? 'place' : 'focus'](caret);
 }

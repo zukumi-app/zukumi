@@ -1,5 +1,6 @@
 import type { BoardObject, ObjectKind, RichText } from '@zukumi/model';
 import { expect, it } from 'vitest';
+import { plainParagraph } from '../text/index.ts';
 import { testMeasure, testObject } from '../test-support.ts';
 import { setUp } from './test-support.ts';
 
@@ -53,6 +54,19 @@ it.each([
     { type: 'check', object: 'l', field: 'text', paragraph, checked },
   ]);
   expect(board.selection.ids).toEqual([]);
+});
+
+it('with a page in place of the characters should have no box any more', () => {
+  const board = setUpTexts(textList({ readAs: 'markdown' }));
+  const parts = [{ type: 'words', level: 0, paragraphs: [plainParagraph('Holz')] } as const];
+  press(board, 728, 132);
+
+  const readingOf = () => ({ parts });
+  board.scene.setCaptionTools({ language: 'en', personName: () => null, readingOf });
+  board.scene.refreshCaptions(['l']);
+  press(board, 728, 132);
+
+  expect(board.intents.filter(({ type }) => type === 'check')).toHaveLength(1);
 });
 
 it('OBJ-01 AK3: with a click on the words should select the object as always', () => {

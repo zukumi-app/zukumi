@@ -122,6 +122,29 @@ it('OBJ-04 AK5: with a label should name the room it takes in the middle of the 
   expect(middle).toEqual({ x: 484, y: 89.5, width: 32, height: 21 });
 });
 
+it.each([
+  ['level', 'its height', { x: 0, y: 89.5, width: 1000, height: 21 }],
+  ['across', 'its length', { x: 0, y: 84, width: 1000, height: 32 }],
+] as const)(
+  'OBJ-04 AK5: with a label that stands %s should add %s to the outline of the line',
+  (textDirection, _part, expected) => {
+    const ends = { start: free(0, 100), end: free(1000, 100) };
+    const { scene } = sceneOf();
+    scene.setTextTools({ measure: testMeasure, splitWord: () => [] });
+    const look = { route: 'straight', fontSize: 16, textDirection, ...ends } as const;
+    scene.load(new TestDocument(testObject('c', 'connector', look, 'Idee')));
+    scene.route(Infinity);
+    const entry = scene.get('c');
+
+    const outline = entry === undefined ? undefined : scene.outlineOf(entry);
+
+    expect(outline?.x).toBeCloseTo(expected.x);
+    expect(outline?.y).toBeCloseTo(expected.y);
+    expect(outline?.width).toBeCloseTo(expected.width);
+    expect(outline?.height).toBeCloseTo(expected.height);
+  },
+);
+
 it('OBJ-04 AK2: with a target moved should stay attached to it', () => {
   const { scene, document } = sceneOf(
     left,

@@ -77,6 +77,17 @@ it('ZUS-08 AK2, OBJ-14 AK12: with a shape given to somebody should tell them whe
   expect(await noticesOf(jonas)).toMatchObject([{ kind: 'assigned', target: { object: shape } }]);
 });
 
+it('OBJ-09 AK2: with somebody added to those in charge should tell them where', async () => {
+  await change('aylin', giveTo('aylin'));
+
+  await change('aylin', {
+    ...{ op: 'set', object: note },
+    props: { [`assignees/${accountOf('jonas')}`]: { rank: 'V00000' } },
+  });
+
+  expect(await noticesOf(jonas)).toMatchObject([{ kind: 'assigned', target: { object: note } }]);
+});
+
 it('OBJ-09 AK2: with something taken for oneself should tell nobody', async () => {
   await change('jonas', giveTo('jonas'));
 

@@ -118,7 +118,9 @@ export class Invitations {
 
   async join(wish: GuestJoin, session: Session | null): Promise<JoinedGuest> {
     const { id: link, board } = await this.find(wish.token);
-    if (session?.role === 'link_guest' && (await this.hasJoined(link, session))) {
+    // Somebody has signed in since the page was opened. A guest would take their session away.
+    if (session !== null && session.role !== 'link_guest') throw new ProblemException('forbidden');
+    if (session !== null && (await this.hasJoined(link, session))) {
       return { board, session: null };
     }
     if ((await this.presentPeople.guestsOn(board)).size >= limits.guestsPerBoard) {

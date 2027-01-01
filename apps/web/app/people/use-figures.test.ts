@@ -1,3 +1,4 @@
+import { assigneeProperty } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
 import {
@@ -14,6 +15,9 @@ import {
   overCanvas,
   pointerAt,
 } from './test-support/figures';
+
+/** What makes somebody take care of an object nobody else was added to. */
+const added = (person: string) => ({ [assigneeProperty(person)]: { rank: 'V00000' } });
 
 beforeEach(forgetCalls);
 
@@ -34,8 +38,21 @@ it('WRK-09 AK1: with a person held over a note should keep the figure in the han
   expect(shown?.id).not.toBe(known.id);
 });
 
+it('WRK-09 AK2: with a person dragged onto the board twice should put two figures there', () => {
+  const person = crypto.randomUUID();
+  const known = boardObject('person_figure', { person });
+  const { figures } = overCanvas(known);
+  figures.drag(person, pointerAt(300, 200));
+
+  listeners.get('pointerup')?.(pointerAt(300, 200));
+
+  const [created] = perform.mock.lastCall?.[0] ?? [];
+  expect(created).toMatchObject({ op: 'create', props: { person } });
+  expect(created?.object).not.toBe(known.id);
+});
+
 it.each(['note', 'card', 'shape'] as const)(
-  'WRK-09 AK1, AK10: with a person dropped on a %s of somebody else should put them in charge instead',
+  'WRK-09 AK1, AK10: with a person dropped on a %s of somebody else should put them in charge as well',
   (kind) => {
     const target = boardObject(kind, { assignee: 'tom' });
     const { figures, engine } = overCanvas(target);
@@ -45,7 +62,7 @@ it.each(['note', 'card', 'shape'] as const)(
     listeners.get('pointerup')?.(pointerAt(0, 0));
 
     expect(perform).toHaveBeenCalledExactlyOnceWith(
-      [{ op: 'set', object: target.id, props: { assignee: 'mira' } }],
+      [{ op: 'set', object: target.id, props: added('mira') }],
       [target.id],
       [],
     );
@@ -64,9 +81,9 @@ it('WRK-09 AK10: with a person dropped on one of several selected objects should
 
   expect(perform).toHaveBeenCalledExactlyOnceWith(
     [
-      { op: 'set', object: note.id, props: { assignee: 'mira' } },
-      { op: 'set', object: card.id, props: { assignee: 'mira' } },
-      { op: 'set', object: shape.id, props: { assignee: 'mira' } },
+      { op: 'set', object: note.id, props: added('mira') },
+      { op: 'set', object: card.id, props: added('mira') },
+      { op: 'set', object: shape.id, props: added('mira') },
     ],
     [note.id, card.id, shape.id],
     [],
@@ -95,8 +112,8 @@ it('OBJ-09 AK5: with a person in the hand should give them every note that is cl
 
   expect(engine.run).toHaveBeenCalledWith({ type: 'pick_objects', on: true });
   expect(perform.mock.calls.map(([operations]) => operations)).toEqual([
-    [{ op: 'set', object: first.id, props: { assignee: 'mira' } }],
-    [{ op: 'set', object: second.id, props: { assignee: 'mira' } }],
+    [{ op: 'set', object: first.id, props: added('mira') }],
+    [{ op: 'set', object: second.id, props: added('mira') }],
   ]);
 });
 
@@ -157,7 +174,7 @@ it('OBJ-09 AK6: with people put in charge should remember them, the last one fir
   const figures = open(note);
 
   for (const person of ['tom', 'zoe', 'tom']) figures.assign(person, [note.id]);
-  figures.assign(null, [note.id]);
+  figures.release(null, [note.id]);
 
   // The board of this test never changes, so each of them counts as new.
   expect(figures.recent.value).toEqual(['tom', 'zoe']);
@@ -195,14 +212,14 @@ it.each(['note', 'card', 'shape'] as const)(
     ];
     const { figures, engine } = overCanvas(from, onto);
     engine.dropTargetAt.mockReturnValue({ object: onto.id, at: { x: 0, y: 0 } });
-    figures.dragOff(from.id, pointerAt(0, 0));
+    figures.dragOff('mira', from.id, pointerAt(0, 0));
 
     listeners.get('pointerup')?.(pointerAt(0, 0));
 
     expect(perform).toHaveBeenCalledExactlyOnceWith(
       [
         { op: 'set', object: from.id, props: { assignee: null } },
-        { op: 'set', object: onto.id, props: { assignee: 'mira' } },
+        { op: 'set', object: onto.id, props: added('mira') },
       ],
       [onto.id],
       [],
@@ -234,7 +251,7 @@ it('OBJ-09 AK7: with assigning turned off should let a name be pulled off onto f
   now.assigning = 'off';
   const note = boardObject('note', { assignee: 'mira' });
   const { figures } = overCanvas(note);
-  figures.dragOff(note.id, pointerAt(0, 0));
+  figures.dragOff('mira', note.id, pointerAt(0, 0));
 
   listeners.get('pointerup')?.(pointerAt(0, 0));
 
@@ -248,7 +265,7 @@ it('OBJ-09 AK7: with assigning turned off should not let a name move to another 
   const [note, other] = [boardObject('note', { assignee: 'mira' }), boardObject('note')];
   const { figures, engine } = overCanvas(note, other);
   engine.dropTargetAt.mockReturnValue({ object: other.id, at: { x: 0, y: 0 } });
-  figures.dragOff(note.id, pointerAt(0, 0));
+  figures.dragOff('mira', note.id, pointerAt(0, 0));
 
   listeners.get('pointerup')?.(pointerAt(0, 0));
 
@@ -262,7 +279,7 @@ it('OBJ-09 AK7: with assigning turned off should only take people off and keep n
 
   figures.assign('mira', [note.id]);
   figures.hold('mira');
-  figures.assign(null, [note.id]);
+  figures.release(null, [note.id]);
 
   expect(figures.held.value).toBeNull();
   expect(perform.mock.calls.map(([operations]) => operations)).toEqual([
@@ -299,7 +316,7 @@ it('WRK-09 AK8: with a name held over free space should show the figure and the 
   const note = boardObject('note', { assignee: person });
   const { figures } = overCanvas(note);
 
-  figures.dragOff(note.id, pointerAt(300, 200));
+  figures.dragOff(person, note.id, pointerAt(300, 200));
 
   expect(preview.mock.lastCall?.[1]).toMatchObject([
     { kind: 'person_figure', props: { person } },
@@ -311,7 +328,7 @@ it('WRK-09 AK8: with a name held over free space should show the figure and the 
 it('WRK-09 AK8: with a name dropped on free space should leave the note to nobody in one step', () => {
   const note = boardObject('note', { assignee: 'mira' });
   const { figures } = overCanvas(note);
-  figures.dragOff(note.id, pointerAt(300, 200));
+  figures.dragOff('mira', note.id, pointerAt(300, 200));
 
   listeners.get('pointerup')?.(pointerAt(300, 200));
 
@@ -326,7 +343,7 @@ it('WRK-09 AK8: with a name dropped back on its note should change nothing', () 
   const note = boardObject('note', { assignee: 'mira' });
   const { figures, engine } = overCanvas(note);
   engine.dropTargetAt.mockReturnValue({ object: note.id, at: { x: 0, y: 0 } });
-  figures.dragOff(note.id, pointerAt(0, 0));
+  figures.dragOff('mira', note.id, pointerAt(0, 0));
 
   listeners.get('pointerup')?.(pointerAt(0, 0));
 
@@ -335,7 +352,36 @@ it('WRK-09 AK8: with a name dropped back on its note should change nothing', () 
 
 it('WRK-09 AK8: with the assignment gone during the drag should change nothing', () => {
   const { figures } = overCanvas(boardObject('note', { assignee: null }, { id: 'free' }));
-  figures.dragOff('free', pointerAt(0, 0));
+  figures.dragOff('mira', 'free', pointerAt(0, 0));
+
+  listeners.get('pointerup')?.(pointerAt(0, 0));
+
+  expect(perform).not.toHaveBeenCalled();
+});
+
+it('WRK-09 AK8: with one of several circles dropped on another note should take only this person along', () => {
+  const [tom, zoe] = [crypto.randomUUID(), crypto.randomUUID()];
+  const from = boardObject('note', { assignee: 'mira', ...added(tom), ...added(zoe) });
+  const onto = boardObject('note');
+  const { figures, engine } = overCanvas(from, onto);
+  engine.dropTargetAt.mockReturnValue({ object: onto.id, at: { x: 0, y: 0 } });
+  figures.dragOff(tom, from.id, pointerAt(0, 0));
+
+  listeners.get('pointerup')?.(pointerAt(0, 0));
+
+  expect(perform.mock.lastCall?.[0]).toEqual([
+    { op: 'set', object: from.id, props: { [assigneeProperty(tom)]: null } },
+    { op: 'set', object: onto.id, props: added(tom) },
+  ]);
+});
+
+it('WRK-09 AK8: with a name dropped on a note that takes nobody more should leave it where it was', () => {
+  const ten = Array.from({ length: 10 }, () => added(crypto.randomUUID()));
+  const from = boardObject('note', { assignee: 'mira' });
+  const onto = boardObject('note', Object.fromEntries(ten.flatMap(Object.entries)));
+  const { figures, engine } = overCanvas(from, onto);
+  engine.dropTargetAt.mockReturnValue({ object: onto.id, at: { x: 0, y: 0 } });
+  figures.dragOff('mira', from.id, pointerAt(0, 0));
 
   listeners.get('pointerup')?.(pointerAt(0, 0));
 

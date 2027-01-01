@@ -83,8 +83,8 @@ test('OBJ-10 AK4: with the plus in a column and the one of a card should put car
     return boxOf(object);
   };
   const [dig, water, kanban] = await Promise.all([
-    settledBoxOf(/^Card: Dig/),
-    settledBoxOf(/^Card: Water/),
+    settledBoxOf(/^Card, White: Dig/),
+    settledBoxOf(/^Card, White: Water/),
     settledBoxOf(/^Kanban board/),
   ]);
   expect(water.x).toBeCloseTo(dig.x, 0);

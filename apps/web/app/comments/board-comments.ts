@@ -1,7 +1,8 @@
 import type { Pin } from '@zukumi/engine';
 import { can, type Id, type Right } from '@zukumi/model';
 import type { PersonRef, Thread } from '@zukumi/model/service';
-import type { SessionState, TalkMessage } from '~/connection/session-contract';
+import type { SessionState } from '~/connection/session-contract';
+import { showNotice } from '~/notice/notices';
 import { presentPersons } from '~/people/present';
 import { usePersonName } from '~/people/use-person-name';
 import { currentMe } from '~/session/session';
@@ -12,7 +13,7 @@ import {
   type CommentActions,
   type CommentChanges,
 } from './comment-changes';
-import { useCommentLoading } from './comment-loading';
+import { useCommentLoading, type CommentLoading } from './comment-loading';
 import { draftsInTab } from './draft-storage';
 import {
   useCommentLink,
@@ -39,10 +40,10 @@ export interface CommentPorts {
   readonly isIncognito: Readonly<Ref<boolean>>;
 }
 
-export interface BoardComments extends OpenedThread, CommentChanges, CommentActions {
+export interface BoardComments
+  extends OpenedThread, CommentChanges, CommentActions, CommentLoading {
   readonly pins: Readonly<Ref<readonly Pin[]>>;
   readonly mayComment: Readonly<Ref<boolean>>;
-  receive: (message: TalkMessage) => void;
   readonly threads: Readonly<Ref<ReadonlyMap<Id, Thread> | null>>;
   readonly people: Comments['people'];
   readonly readUntil: Readonly<Ref<ReadUntil>>;
@@ -70,17 +71,17 @@ export function useBoardComments(board: Id, ports: CommentPorts): BoardComments 
     mayInvite: () => can(right.value, 'manage_access'),
     present: () => presentPersons(ports.session.value?.people ?? [], own.value),
   });
-  const drafts = useDrafts(draftsInTab(own.value, board));
+  const drafts = useDraftsInTab(own.value, board);
   /** Also before anything is loaded, so that no button moves away under the pointer. */
   const mayComment = computed(() => can(right.value, 'comment'));
   const isOpening = (): void => void mentionable.load();
   const thread = useOpenedThread({ threads, drafts, handle, mayComment, isOpening });
   const nameOf = useNames(people, isIncognito);
   const placeFor: CommentedBoard['placeFor'] = (place) => handle.value?.placeFor(place) ?? place;
-  const receive = useCommentLoading(comments, ports.session);
-  useRescue(comments.threads, drafts, thread.opened, placeFor);
+  const loading = useCommentLoading(comments, ports.session);
+  useRescue(comments, drafts, thread.opened, placeFor);
   useReading(comments, thread.openedThread);
-  useCommentLink(threads, thread.open);
+  useCommentLink(threads, comments.isComplete, thread.open);
 
   return {
     ...thread,
@@ -88,7 +89,7 @@ export function useBoardComments(board: Id, ports: CommentPorts): BoardComments 
     ...useCommentActions(board, chosen, thread),
     pins: usePins({ ...thread, threads, readUntil, isIncognito, own, nameOf }),
     mayComment,
-    receive,
+    ...loading,
     threads,
     people: computed(() => (isIncognito.value ? new Map<Id, PersonRef>() : people.value)),
     readUntil,
@@ -108,6 +109,13 @@ export function useBoardComments(board: Id, ports: CommentPorts): BoardComments 
     keepChange: drafts.keep,
     mentionable,
   };
+}
+
+function useDraftsInTab(person: Id, board: Id): Drafts {
+  const text = useText();
+  return useDrafts(draftsInTab(person, board), () => {
+    showNotice({ text: text('comments.notKept'), stays: true });
+  });
 }
 
 function useNames(

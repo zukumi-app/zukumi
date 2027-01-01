@@ -5,6 +5,7 @@ import {
   type Page,
   type WebSocketRoute,
 } from '@playwright/test';
+import type { Level } from '../../packages/model/src/settings/definition.ts';
 import { preferences } from './mock-api.ts';
 import { ownPreferences } from './preferences.ts';
 
@@ -22,16 +23,31 @@ export async function showBoard(page: Page, board: string): Promise<Page> {
   return page;
 }
 
+/**
+ * The board shows before it is connected. Begin to wait before the page opens it. Until then others
+ * change nothing here, the server refuses whoever has just lost access, and a cut only ends an attempt.
+ */
+export async function untilCaughtUp(page: Page): Promise<void> {
+  const connection = await page.waitForEvent('websocket');
+  await connection.waitForEvent('framereceived', ({ payload }) =>
+    payload.toString().includes('"type":"catch_up"'),
+  );
+}
+
 /** With the tools of a new account, as other tests choose looks for the same person. */
-export async function openWithUsualTools(context: BrowserContext, board: string): Promise<Page> {
+export async function openWithUsualTools(
+  context: BrowserContext,
+  board: string,
+  level: Level = 'simple',
+): Promise<Page> {
   const page = await context.newPage();
-  await ownPreferences(page, { toolDefaults: preferences.toolDefaults });
+  await ownPreferences(page, { level, toolDefaults: preferences.toolDefaults });
   return showBoard(page, board);
 }
 
 /** Shows a board in the overview. A long list loads only a part and has a filter for the rest. */
 export async function findInOverview(page: Page, name: string): Promise<void> {
-  const filter = page.getByLabel('Filter boards by name');
+  const filter = page.getByLabel('Search boards');
   await expect(async () => {
     if (await filter.isVisible()) await filter.fill(name);
     await expect(page.getByRole('link', { name }).first()).toBeVisible({ timeout: 500 });
@@ -99,6 +115,8 @@ export async function writeNotes(page: Page, first: string, ...others: string[])
 /** Enlarges a new board until one unit of it is one pixel, for tests that count in either. */
 export async function showUnitsAsPixels(page: Page): Promise<void> {
   const canvas = await centerOf(page.locator('[data-area=canvas]'));
+  // An empty note that was just left still has its element until then.
+  await untilElementsFollow(page);
   const id = await page.locator('[data-object]').first().getAttribute('data-object');
   if (id === null) throw new Error('The object has no id');
   const object = page.locator(`[data-object="${id}"]`);
@@ -150,16 +168,35 @@ export async function drawFrame(
   await expect(objectOn(page, `Frame: ${title}`)).toBeVisible();
 }
 
-/** The middle of an object as soon as its element has caught up with the drawing. */
+/** The engine lets the elements follow this many milliseconds after a picture. Both have to stay equal. */
+const elementsFollowAfter = 150;
+
+/**
+ * Waits until the elements show a picture that was drawn after the call. Two pictures and then the
+ * delay, all in the page, so that a busy machine cannot turn the order around.
+ */
+async function untilElementsFollow(page: Page): Promise<void> {
+  await page.evaluate(
+    (delay) =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            setTimeout(resolve, delay);
+          });
+        });
+      }),
+    elementsFollowAfter,
+  );
+}
+
+/** The middle of an object as soon as neither the view nor the object moves any more. */
 export async function settledCenterOf(object: Locator): Promise<{ x: number; y: number }> {
-  let before = '';
   await expect
     .poll(async () => {
-      const box = await object.boundingBox();
-      const now = JSON.stringify(box);
-      const isSettled = now === before && (box?.width ?? 0) > 0;
-      before = now;
-      return isSettled;
+      const before = await object.boundingBox();
+      await untilElementsFollow(object.page());
+      const now = await object.boundingBox();
+      return (now?.width ?? 0) > 0 && JSON.stringify(now) === JSON.stringify(before);
     })
     .toBe(true);
   return centerOf(object);

@@ -5,8 +5,9 @@ import type { BoardAction, CommandContext } from '~/commands/command';
 import AppIcon from '~/look/AppIcon.vue';
 import SidePanel from '~/look/SidePanel.vue';
 import type { Refusals } from '~/votes/own-votes';
+import type { TextCommand } from '~/writing/text-commands';
 import type { WritingHost } from '~/writing/writing-desk';
-import { titleOf } from './about';
+import { peopleIn, titleOf } from './about';
 import { outlineOf, stopAfter, stopFor, stopsOf } from './outline';
 import OutlineActions from './OutlineActions.vue';
 import OutlineField from './OutlineField.vue';
@@ -16,11 +17,13 @@ import { fieldsOf } from './words';
 /** The whole board as a list: frames as sections, and in them what they hold. */
 const {
   view,
+  language,
   order,
   selected,
   context,
   written,
   authorOf,
+  personName,
   isFixed,
   counts,
   canGetVotes,
@@ -28,6 +31,8 @@ const {
   votesLeft,
 } = defineProps<{
   view: DocumentView;
+  /** The language of the board, which its texts are written in. */
+  language: string;
   /** What can be seen on the board, in reading order. */
   order: readonly Id[];
   selected: readonly Id[];
@@ -36,6 +41,8 @@ const {
   written: Id | null;
   /** `null` unless everybody may see who has written the note. */
   authorOf: (object: BoardObject) => string | null;
+  /** `null` while nobody may see who takes part, or the name is not known. */
+  personName: (account: Id) => string | null;
   /** Whether nobody or only somebody else may change the object. */
   isFixed: (object: BoardObject) => boolean;
   /** Votes people may see. */
@@ -51,6 +58,7 @@ const emit = defineEmits<{
   vote: [object: Id, change: 1 | -1];
   write: [object: BoardObject, field: string, host: WritingHost];
   stopWriting: [];
+  run: [command: TextCommand];
   /** The field has moved and needs the focus again. */
   refocus: [];
   add: [kind: NewKind, frame: Id | null];
@@ -71,6 +79,8 @@ const chosen = computed(() => new Set(selected));
 const active = computed(() => selected.at(-1) ?? null);
 const current = shallowRef<Id | null>(active.value ?? stops.value[0] ?? null);
 const editing = shallowRef<Id | null>(null);
+/** While the person is asked where the marked text leads. */
+const link = shallowRef<{ readonly href: string | null } | null>(null);
 /** Holds the field for writing, wherever the entry stands. */
 const host = document.createElement('div');
 /** Whether the person has finished writing, instead of being interrupted. */
@@ -111,6 +121,11 @@ function endsOf(object: BoardObject): string | null {
     return end === undefined ? text('outline.loose') : nameOf(end);
   });
   return text('outline.leads', { from: from ?? '', to: to ?? '' });
+}
+
+function personOf(object: BoardObject): string | null {
+  const names = peopleIn(object).flatMap((account) => personName(account) ?? []);
+  return names.length === 0 ? null : names.join(', ');
 }
 
 function votesOf(id: Id): string | null {
@@ -219,6 +234,9 @@ async function writeIn(id: Id): Promise<void> {
       const { parent } = view.get(id)?.props ?? object.props;
       if (object.kind === 'note') emit('add', 'note', parent);
     },
+    linkAsked: (href) => {
+      link.value = { href };
+    },
   });
 }
 
@@ -267,6 +285,21 @@ function onKeyup(event: KeyboardEvent): void {
 }
 
 // Writing
+
+/** The text has the focus again before the form goes, so that writing does not end. */
+function closeLink(): void {
+  emit('refocus');
+  link.value = null;
+}
+
+function runInField(command: TextCommand): void {
+  emit('run', command);
+  closeLink();
+}
+
+watch(editing, () => {
+  link.value = null;
+});
 
 function leaveField(): void {
   if (editing.value === null) return;
@@ -338,6 +371,7 @@ defineExpose({
           <component :is="`h${Math.min(depth + 2, 6)}`" class="text-label">
             <OutlineItem
               :object="frame"
+              :language="language"
               :votes="votesOf(frame.id)"
               :is-selected="chosen.has(frame.id)"
               :is-stop="frame.id === current"
@@ -346,7 +380,14 @@ defineExpose({
               @dblclick="writeIn(frame.id)"
             />
           </component>
-          <OutlineField v-if="frame.id === editing" :host="host" @leave="leaveField" />
+          <OutlineField
+            v-if="frame.id === editing"
+            :host="host"
+            :link="link"
+            @leave="leaveField"
+            @run="runInField"
+            @back="closeLink"
+          />
           <OutlineActions
             v-else-if="frame.id === active"
             :label="actionsLabel(frame)"
@@ -366,8 +407,10 @@ defineExpose({
           <li v-for="{ object, holder } in entries" :key="object.id" class="row">
             <OutlineItem
               :object="object"
+              :language="language"
               :holder="holder"
               :author="authorOf(object)"
+              :person="personOf(object)"
               :ends="endsOf(object)"
               :votes="votesOf(object.id)"
               :is-selected="chosen.has(object.id)"
@@ -376,7 +419,14 @@ defineExpose({
               @click="click($event, object.id)"
               @dblclick="writeIn(object.id)"
             />
-            <OutlineField v-if="object.id === editing" :host="host" @leave="leaveField" />
+            <OutlineField
+              v-if="object.id === editing"
+              :host="host"
+              :link="link"
+              @leave="leaveField"
+              @run="runInField"
+              @back="closeLink"
+            />
             <OutlineActions
               v-else-if="object.id === active"
               :label="actionsLabel(object)"

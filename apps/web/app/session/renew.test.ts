@@ -60,12 +60,10 @@ it.each([
 
 /** Some browsers refuse this along with everything that is kept. */
 function refuseChannels(): void {
-  vi.stubGlobal(
-    'BroadcastChannel',
-    vi.fn(() => {
-      throw new DOMException('Forbidden', 'SecurityError');
-    }),
-  );
+  function forbid(): never {
+    throw new DOMException('Forbidden', 'SecurityError');
+  }
+  vi.stubGlobal('BroadcastChannel', forbid);
 }
 
 function openWindow(other: { closed: boolean } | null) {

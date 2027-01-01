@@ -31,7 +31,7 @@ const { capOf } = useKeyNames();
 const arrows = ['←', '↑', '→', '↓'].map((value) => ({ value }));
 const roomKey = 'R';
 /** Held during a drag. */
-const dragKeys = { straight: 'Shift', exact: 'Mod' } as const;
+const dragKeys = { otherWay: 'Shift', straight: 'Shift', exact: 'Mod' } as const;
 </script>
 
 <template>

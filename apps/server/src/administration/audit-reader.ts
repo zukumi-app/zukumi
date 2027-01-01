@@ -13,7 +13,12 @@ import type {
 } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { z } from 'zod';
-import type { EndedRights, RecordedLink, RecordedValue } from '../audit/audit-event.ts';
+import type {
+  EndedRights,
+  RecordedLink,
+  RecordedSetting,
+  RecordedValue,
+} from '../audit/audit-event.ts';
 import { AuditLog } from '../audit/audit-log.ts';
 import type { Database } from '../database/database.ts';
 import { decodeCursor, toPage } from '../http/cursor.ts';
@@ -223,11 +228,23 @@ function isLink(value: RecordedValue | null): value is RecordedLink {
   return typeof value === 'object' && value !== null && 'expiresAt' in value;
 }
 
+function isLaterSetting(value: RecordedValue | null): value is RecordedSetting {
+  return typeof value === 'object' && value !== null && 'laterSetting' in value;
+}
+
 /** The same right or end twice would only confuse. */
 function changeOf(
   before: RecordedValue | null,
   after: RecordedValue | null,
-): Pick<AuditEvent, 'before' | 'after' | 'linkEnds'> {
+): Pick<AuditEvent, 'before' | 'after' | 'linkEnds' | 'laterSetting'> {
+  if (isLaterSetting(before) && isLaterSetting(after)) {
+    const laterSetting = {
+      setting: after.laterSetting,
+      before: before.value,
+      after: after.value,
+    };
+    return { before: null, after: null, laterSetting };
+  }
   if (!isLink(before) || !isLink(after)) {
     return { before: knownToAll(before), after: knownToAll(after) };
   }
@@ -244,7 +261,8 @@ function changeOf(
 
 /** Tabs of an older version refuse other values, so those have fields of their own. */
 function knownToAll(value: RecordedValue | null): AuditValue | null {
-  return isReference(value) || isEnded(value) || isLink(value) ? null : value;
+  const isUnknown = isReference(value) || isEnded(value) || isLink(value) || isLaterSetting(value);
+  return isUnknown ? null : value;
 }
 
 function actionFor(

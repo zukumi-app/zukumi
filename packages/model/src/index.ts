@@ -16,11 +16,15 @@ export {
   type Seq,
   type Stand,
 } from './base.ts';
+export { fromTheLeft, keepingFirstColumn, withFirstColumnKept } from './columns.ts';
+export { directionFor, type Direction } from './direction.ts';
 export {
   connectorEnds,
+  connectorEndsAt,
   movedBy,
   objectRect,
   outerRect,
+  rectBetween,
   turnedRect,
   withPlace,
   type Contact,
@@ -30,17 +34,25 @@ export {
 } from './geometry/object-geometry.ts';
 export {
   inkColors,
+  isDarkPaper,
+  isFreeColor,
   markerColors,
   paperColors,
   personColors,
+  toFreeColor,
+  type AnyInk,
+  type AnyMarker,
+  type AnyPaper,
+  type FreeColor,
   type InkColor,
   type MarkerColor,
   type PaperColor,
   type PersonColor,
 } from './colors.ts';
+export { shareForSize, sizeWithShare, usualFontSize } from './font-size.ts';
 export { randomGroups, type GroupSplit } from './groups.ts';
-export { coats, figureLook, hats, type FigureLook } from './figure-look.ts';
 export { foldText } from './fold-text.ts';
+export { givenText, isSameText, type GivenText } from './given-text.ts';
 export {
   connectionPoints,
   distanceToShape,
@@ -52,6 +64,7 @@ export {
   type ShapeVariant,
   type Side,
 } from './geometry/shape-paths.ts';
+export { linePointsAt, linePointsFrom } from './geometry/line-points.ts';
 export {
   cornersOf,
   isInTurnedRect,
@@ -70,6 +83,7 @@ export {
   captionProperty,
   connectorRoutes,
   connectorTips,
+  mostLinePoints,
   mostCaptions,
   placeOfCaption,
   reversed,
@@ -77,20 +91,13 @@ export {
   type ConnectorEnd,
   type ConnectorProps,
 } from './kinds/connector.ts';
-export { captionFieldsOf, captionsOf, type Caption } from './captions.ts';
-export { withoutCaption } from './caption-removal.ts';
-export {
-  baseDefaults,
-  entriesOf,
-  toCoordinate,
-  type BaseProps,
-  type KindAbilities,
-  type KindDefinition,
-  type Ranked,
-} from './kinds/definition.ts';
+export { captionFieldsOf, captionLookOf, captionsOf, withCaptionLook } from './captions.ts';
+export { tidiedCaption, withoutCaption } from './caption-removal.ts';
+export { entriesOf, toCoordinate, type BaseProps, type Ranked } from './kinds/definition.ts';
 export { type Density } from './kinds/density.ts';
-export { labelsOf, type CardProps, type CardSlot } from './kinds/card.ts';
-export { type FrameProps } from './kinds/frame.ts';
+export { cardLetters, labelsOf, type CardProps, type CardSlot } from './kinds/card.ts';
+export { frameCorners, frameEdges, frameSides } from './kinds/frame.ts';
+export type { FrameCorners, FrameEdge, FrameProps, FrameSide } from './kinds/frame.ts';
 export { type ImageProps } from './kinds/image.ts';
 export {
   columnTitleField,
@@ -106,7 +113,7 @@ export { mindmapTopic, type MindmapNodeProps } from './kinds/mindmap-node.ts';
 export { padThickness, type PadProps } from './kinds/pad.ts';
 export { stickerSizes, type StickerProps } from './kinds/sticker.ts';
 export { markerWidths, penWidths, type StrokeProps } from './kinds/stroke.ts';
-export { countTaken, takingRefusal } from './pads.ts';
+export { mayTakeFrom } from './pads.ts';
 export {
   cellField,
   columnsOf,
@@ -128,15 +135,16 @@ export {
 export {
   changeNoteFormat,
   importedAuthor,
+  mostNoteFontSize,
   noteAuthorOf,
   noteScale,
   noteScaleSteps,
   type NoteProps,
 } from './kinds/note.ts';
-export { figureLabel, type PersonFigureProps } from './kinds/person-figure.ts';
-export { shapeSize, shapeStrokeWidths, type ShapeProps } from './kinds/shape.ts';
+export { figureLabel, roomForName, type PersonFigureProps } from './kinds/person-figure.ts';
+export { shapeSize, shapeStrokeWidths, strokeStyles, type ShapeProps } from './kinds/shape.ts';
 export { stackThickness, type StackProps } from './kinds/stack.ts';
-export { textFontSizes, widthWithLetters, type TextProps } from './kinds/text.ts';
+export { changeReading, textPadding, widthWithLetters, type TextProps } from './kinds/text.ts';
 export {
   laneOf,
   lanePlaces,
@@ -144,7 +152,6 @@ export {
   leastLaneLength,
   leastLaneSize,
   withLanesStep,
-  type LanePlace,
   type LanesChange,
   type LanesStep,
 } from './lane-content.ts';
@@ -159,6 +166,7 @@ export {
 } from './layers.ts';
 export { placeGap, placesInRows } from './geometry/room.ts';
 export { limits } from './limits.ts';
+export { areTextsLocked } from './locking.ts';
 export {
   planRoom,
   roomDistance,
@@ -174,6 +182,7 @@ export {
   compareFrames,
   compareLayer,
   completeObject,
+  isReadText,
   objectSize,
   propsOf,
   type BoardDocument,
@@ -187,9 +196,9 @@ export {
 export { orderBetween } from './order.ts';
 export { orderRun } from './order-run.ts';
 export { previewObjects } from './preview.ts';
-export { deleteOperations, targetsFirst } from './references.ts';
+export { linesWithout, deleteOperations, remainingObjects, targetsFirst } from './references.ts';
 export {
-  EMPTY_TEXT_STATE,
+  createListCounter,
   emptyTextField,
   listLevels,
   isBlank,
@@ -202,7 +211,6 @@ export {
   type RichText,
   type TextDirection,
   type TextField,
-  type TextNode,
 } from './rich-text.ts';
 export {
   colorOf,
@@ -222,7 +230,7 @@ export { decodeStroke, encodeStroke, type StrokePoint } from './strokes.ts';
 export { applyStyle, styleOf, type Style } from './style.ts';
 export { isSameValue } from './values.ts';
 export { contentRows, type ContentFacts, type ContentRow } from './content-rows.ts';
-export { tableCells } from './table-cells.ts';
+export { tableCells, tableWithOnly } from './table-cells.ts';
 export { toCsv, withoutFormulas } from './csv.ts';
 export { labelNamesOf, uniqueLabels } from './label-names.ts';
 export {
@@ -231,7 +239,6 @@ export {
   dealEvenly,
   type ColumnTitle,
   type Shuffle,
-  type SortColumn,
   type SortFacts,
   type SortKey,
 } from './sorting.ts';
@@ -246,19 +253,17 @@ export {
   extendChain,
   type AppliedTransaction,
   type ServerContext,
-  type TextMerger,
 } from './apply.ts';
 export { createdObject, creationLike } from './creation.ts';
 export { creationOf } from './creating.ts';
 export { convertObject, isConvertible, type ConvertibleKind } from './convert.ts';
-export { standaloneCopies, withoutEditingState } from './copies.ts';
+export { clipboardCopies, standaloneCopies, withoutEditingState, withoutPeople } from './copies.ts';
 export {
   readBoardFile,
   writeBoardFile,
   fitsBoardFile,
   type BoardFile,
   type FileImage,
-  type LeftOut,
   type ReadBoardFile,
 } from './board-file.ts';
 export {
@@ -267,7 +272,6 @@ export {
   withNewTexts,
   withoutHidden,
   withoutLooseEnds,
-  type CopiedObjects,
   type NewText,
 } from './copy.ts';
 export { readObjects, tolerant, unreadableId, type Unreadable } from './readable.ts';
@@ -277,7 +281,6 @@ export {
   isEmptyDraft,
   type HiddenNotes,
   type HiddenNoteSurroundings,
-  type RefusedHiddenNote,
   type WaitingHiddenNote,
 } from './client/hidden-notes.ts';
 export {
@@ -297,7 +300,8 @@ export {
   type TextChange,
   type WritingPhase,
 } from './history.ts';
-export { acceptsField, newObject, textOf } from './object-changes.ts';
+export { pendingStepSchema, type PendingStep } from './values-before.ts';
+export { acceptsField, newObject, textOf, withProps } from './object-changes.ts';
 export { isAllowedChange } from './known-names.ts';
 export {
   entrySchema,
@@ -308,7 +312,6 @@ export {
   type CreateOperation,
   type Entry,
   type EntryOperation,
-  type HistoryOperation,
   type Operation,
   type Overruled,
   type RejectedResult,
@@ -319,6 +322,9 @@ export {
   type TransactionResult,
   type WritableProps,
 } from './operations.ts';
+export { changeOnto } from './merging-entries.ts';
+export { inOneLine, isOneLine } from './one-line.ts';
+export { seenIn, seenSchema, withoutSeen, withSeen, type Seen } from './seen.ts';
 export {
   clientMessageSchema,
   presenceSchema,
@@ -328,7 +334,6 @@ export {
   type ByeReason,
   type CatchUpMessage,
   type ClientMessage,
-  type EntriesMessage,
   type Presence,
   type PresentPerson,
   type ResultsMessage,
@@ -348,7 +353,6 @@ export {
   type Access,
   type AccessInput,
   type BoardAction,
-  type ControlInput,
   type ExportRight,
   type ModerationInput,
   type PersonRole,
@@ -357,8 +361,8 @@ export {
   type TeamRole,
 } from './rights.ts';
 export { effectiveRight, accessOf, accessSourceSchema, type AccessSource } from './access.ts';
-export { clearContents, tiedToFixed, type Clearing } from './clearing.ts';
-export { isAssignable, type Assignable } from './assignable.ts';
+export { clearContents, isClearable, onlyConfirmed, type Clearing } from './clearing.ts';
+export { assigneesOf, isAssignable, withoutAssignees, type Assignable } from './assignable.ts';
 export {
   frameFinder,
   lateNoteOperations,
@@ -367,8 +371,6 @@ export {
   revealOperations,
   sheetOperations,
   type RevealedNote,
-  type RoundChange,
-  type SheetRequest,
 } from './reveal.ts';
 export {
   isInRound,
@@ -400,4 +402,4 @@ export {
   type WithheldList,
   type Withholding,
 } from './withheld.ts';
-export { lastChangeOf } from './writes.ts';
+export { lastChangeOf, tidiedText } from './writes.ts';

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { can, isGuest, type Id } from '@zukumi/model';
-import { compareNames, type PeopleOnBoard } from '@zukumi/model/service';
+import { compareNames, peopleNamedBy, type PeopleOnBoard } from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
 import { candidatesFor } from '../access/candidates.ts';
 import type { Clock } from '../clock.ts';
@@ -62,11 +62,6 @@ export class BoardPeople {
   /** Also whoever is in charge of something or stands there as a figure. */
   private async authorsOn(board: Id): Promise<Id[]> {
     const { objects } = await this.documents.open(board);
-    const people = objects.flatMap(({ props }) => [
-      'author' in props ? props.author : null,
-      'assignee' in props ? props.assignee : null,
-      'person' in props ? props.person : null,
-    ]);
-    return people.filter((person) => person !== null);
+    return objects.flatMap(peopleNamedBy);
   }
 }

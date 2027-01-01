@@ -111,6 +111,8 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
     serverTime: z.iso.datetime(),
     /** Contains the own connection, the browser leaves it out. */
     people: z.array(presentPersonSchema),
+    /** Changes may say what the person saw. Older servers refuse that and do not send this. */
+    knowsSeen: z.literal(true).exactOptional(),
   }),
   z.object({
     type: z.literal('catch_up'),

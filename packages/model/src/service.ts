@@ -18,6 +18,7 @@ export {
   orderedDeletionSchema,
   accountsOutsideSchema,
   domainsCheckSchema,
+  completeOrganizationSchema,
   currentOrganizationSchema,
   linkDaysSchema,
   organizationChangeSchema,
@@ -29,6 +30,7 @@ export {
   loggedActionSchema,
   recordedActionSchema,
   roleChangeSchema,
+  laterSettingNameSchema,
   settingNames,
   type AccountRow,
   type AuditAction,
@@ -46,6 +48,7 @@ export {
   type DomainsCheck,
   type EndedRight,
   type LaterAuditAction,
+  type LaterSettingName,
   type OrganizationPatch,
   type OrganizationSettings,
   type OrganizationUsage,
@@ -54,6 +57,8 @@ export {
   type SettingName,
   type Usage,
 } from './administration.ts';
+export { knownPlugins, pluginNames, pluginSettingNames } from './plugins.ts';
+export type { PluginName, PluginSettingName, PluginSettings } from './plugins.ts';
 export {
   boardEventPageSchema,
   boardEventSchema,
@@ -119,11 +124,7 @@ export {
   type StoredImage,
 } from './board-requests.ts';
 export { compareNames } from './name-order.ts';
-export {
-  notificationKinds,
-  optionalNotificationKinds,
-  type NotificationKind,
-} from './notification-kinds.ts';
+export { optionalNotificationKinds, type NotificationKind } from './notification-kinds.ts';
 export {
   completePreferences,
   preferencesPatchSchema,
@@ -136,14 +137,8 @@ export {
 export { levels, sections, type Level, type Section } from './settings/definition.ts';
 export { type KeyChord } from './settings/key-chord.ts';
 export { sealedSettings, settingKeys, settings, type SettingKey } from './settings/index.ts';
-export {
-  problemCodes,
-  problemReportSchema,
-  problemSchema,
-  type Problem,
-  type ProblemCode,
-  type ProblemReport,
-} from './problem.ts';
+export { problemReportSchema, problemSchema } from './problem.ts';
+export type { Problem, ProblemCode, ProblemReport } from './problem.ts';
 export {
   boardReactionsSchema,
   clearedReactionsSchema,
@@ -189,6 +184,7 @@ export {
   type ShareLinkWish,
 } from './sharing.ts';
 export {
+  commentBodySchema,
   commentLength,
   threadSchema,
   unreadSchema,
@@ -279,12 +275,8 @@ export {
   type VoteResult,
   type VoteRules,
 } from './vote.ts';
-export {
-  voteChoiceSchema,
-  voteStartSchema,
-  type VoteChoice,
-  type VoteStart,
-} from './vote-choices.ts';
+export { voteChoiceSchema, voteStartSchema } from './vote-choices.ts';
+export type { VoteChoice, VoteStart } from './vote-choices.ts';
 export {
   summonsSchema,
   toolNameSchema,
@@ -335,8 +327,10 @@ export {
   accessReasonSchema,
   accessRequestCreateSchema,
   accessRequestsSchema,
+  entrySeenSchema,
   invitedPersonSchema,
   memberDefaultChangeSchema,
+  memberDefaultSeenSchema,
   placeChangeSchema,
   placeChoiceSchema,
   placeOfBoardsSchema,
@@ -360,8 +354,10 @@ export {
   type AccessReason,
   type AccessRequestCreate,
   type AccessRequests,
+  type EntrySeen,
   type InvitedPerson,
   type MemberDefaultChange,
+  type MemberDefaultSeen,
   type PlaceChange,
   type PlaceChoice,
   type PlaceOfBoards,
@@ -384,6 +380,8 @@ export {
   type SearchResultHit,
   type SearchResults,
 } from './search-results.ts';
+export { continues, hadVersion, noteOriginSchema, withWriter } from './note-origin.ts';
+export type { NoteOrigin, NoteWriter } from './note-origin.ts';
 export {
   hiddenNoteDraftSchema,
   lateNoteSchema,
@@ -399,3 +397,5 @@ export {
   type RoundPreview,
   type RoundSettings,
 } from './round.ts';
+export { addedAssignee, peopleNamedBy, removedAssignees, withoutAssignee } from './assignable.ts';
+export { assigneeProperty, isAssigneeProperty } from './kinds/assignees.ts';

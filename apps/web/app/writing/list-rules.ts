@@ -11,11 +11,11 @@ const signs: readonly (readonly [RegExp, ParagraphAttrs])[] = [
 ];
 
 /** A sign and a space at the beginning of a line make it a list. Backspace gives them back. */
-export function listRules(beforeList: () => void): Plugin {
+export function listRules(isOffered: () => boolean, beforeList: () => void): Plugin {
   const rules = signs.map(
     ([sign, list]) =>
       new InputRule(sign, (state, _match, start, end) => {
-        if (isInList(state)) return null;
+        if (!isOffered() || isInList(state)) return null;
         beforeList();
         const tr = state.tr.delete(start, end);
         setList(tr, state.doc.resolve(start).before(), list);

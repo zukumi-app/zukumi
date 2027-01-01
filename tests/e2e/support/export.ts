@@ -49,14 +49,18 @@ export async function insertNotes(page: Page, ...texts: string[]): Promise<void>
 }
 
 /** Puts objects on the board from a file. */
-export async function insertObjects(page: Page, objects: readonly object[]): Promise<void> {
+export async function insertObjects(
+  page: Page,
+  objects: readonly object[],
+  images: Readonly<Record<string, object>> = {},
+): Promise<void> {
   const file = {
     format: 'zukumi-board',
     version: 1,
     name: 'Objects',
     language: 'en',
     objects,
-    images: {},
+    images,
   };
   await (
     await inBoardMenu(page, 'Save or insert a board file …', { within: 'Export and files' })
@@ -66,7 +70,8 @@ export async function insertObjects(page: Page, objects: readonly object[]): Pro
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(file)),
   });
-  await page.getByRole('button', { name: `Insert ${String(objects.length)} objects` }).click();
+  const named = objects.length === 1 ? 'object' : 'objects';
+  await page.getByRole('button', { name: `Insert ${String(objects.length)} ${named}` }).click();
   await expect(page.getByRole('dialog', { name: 'Board as a file' })).toHaveCount(0);
 }
 

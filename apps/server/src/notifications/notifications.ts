@@ -15,6 +15,7 @@ import { hasRight } from '../access/may-read.ts';
 import type { Clock } from '../clock.ts';
 import { isBehind } from '../database/behind.ts';
 import type { Database } from '../database/database.ts';
+import { portionsOf } from '../database/portions.ts';
 import { decodeCursor, toPage } from '../http/cursor.ts';
 import { knownPeople } from '../identity/people.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
@@ -30,6 +31,16 @@ export interface NewNotification {
   /** `null` if the person must not learn who it was. */
   readonly actor: Id | null;
 }
+
+/** Points to something hidden, or to comments on it. */
+const isAboutHidden = sql<boolean>`exists (
+  select from withheld_object as hidden
+  where hidden.board_id = notification.board_id
+    and hidden.object_id = coalesce(
+      notification.object_id,
+      (select object_id from comment_thread where id = notification.thread_id)
+    )
+)`;
 
 const positionSchema = z.object({
   at: z.iso.datetime().transform((time) => new Date(time)),
@@ -53,43 +64,45 @@ export class Notifications {
     this.access = access;
   }
 
-  /** Has to run inside the transaction of what happened. Leaves out what a person has switched off. */
-  async add(transaction: Database, wanted: readonly NewNotification[]): Promise<void> {
-    if (wanted.length === 0) return;
-    const people = [...new Set(wanted.map(({ person }) => person))];
+  /**
+   * Has to run inside the transaction of what happened. Leaves out what a person has switched off, and
+   * returns the ids of the others.
+   */
+  async add(transaction: Database, wanted: readonly NewNotification[]): Promise<Id[]> {
+    if (wanted.length === 0) return [];
+    const people = sql<Id>`any(${[...new Set(wanted.map(({ person }) => person))]}::uuid[])`;
     const rows = await transaction
       .selectFrom('preference')
       .select(['account_id as person', 'data'])
-      .where('account_id', 'in', people)
+      .where('account_id', '=', people)
       .unionAll((query) =>
         query
           .selectFrom('guest')
           .select(['id as person', 'preferences as data'])
-          .where('id', 'in', people),
+          .where('id', '=', people),
       )
       .execute();
     const choices = new Map(
       rows.map(({ person, data }) => [person, completePreferences(data).notifications]),
     );
     const created = wanted.filter(({ person, kind }) => choices.get(person)?.[kind] !== false);
-    if (created.length === 0) return;
+    if (created.length === 0) return [];
     const now = this.clock.now();
-    await transaction
-      .insertInto('notification')
-      .values(
-        created.map(({ person, kind, board, object, thread, comment, actor }) => ({
-          id: randomUUID(),
-          person_id: person,
-          kind,
-          board_id: board,
-          object_id: object ?? null,
-          thread_id: thread ?? null,
-          comment_id: comment ?? null,
-          actor_id: actor,
-          created_at: now,
-        })),
-      )
-      .execute();
+    const added = created.map(({ person, kind, board, object, thread, comment, actor }) => ({
+      id: randomUUID(),
+      person_id: person,
+      kind,
+      board_id: board,
+      object_id: object ?? null,
+      thread_id: thread ?? null,
+      comment_id: comment ?? null,
+      actor_id: actor,
+      created_at: now,
+    }));
+    for (const some of portionsOf(added)) {
+      await transaction.insertInto('notification').values(some).execute();
+    }
+    return added.map(({ id }) => id);
   }
 
   /** Newest first. */
@@ -182,7 +195,9 @@ export class Notifications {
    */
   async marksOf(people: readonly Id[]): Promise<ReadonlyMap<Id, string>> {
     const { rows } = await sql<{ person: Id; mark: string }>`
-      select person_id as person, count(*) || ' ' || count(comment.deleted_at) as mark
+      select person_id as person,
+        count(*) || ' ' || count(comment.deleted_at)
+          || ' ' || count(*) filter (where ${isAboutHidden}) as mark
       from notification left join comment on comment.id = notification.comment_id
       where person_id = any(${people}::uuid[]) and read_at is null
       group by person_id
@@ -190,12 +205,14 @@ export class Notifications {
     return new Map(rows.map(({ person, mark }) => [person, mark]));
   }
 
+  /** What the person cannot see right now stays unread until it is back. */
   async markAsRead(person: Id, which: NotificationsRead): Promise<number> {
     await this.database
       .updateTable('notification')
       .set({ read_at: this.clock.now() })
       .where('person_id', '=', person)
       .where('read_at', 'is', null)
+      .where('id', 'in', this.relevantTo(person).select('notification.id'))
       .where((builder) =>
         'ids' in which
           ? builder('id', 'in', which.ids)
@@ -207,7 +224,8 @@ export class Notifications {
 
   /**
    * Whoever has lost access learns nothing more about a board, not even its name. Only the administration
-   * hears of requests that nobody can answer. What points to a deleted comment comes back with it.
+   * hears of requests that nobody can answer. What points to a deleted comment or something hidden comes
+   * back with it.
    */
   private relevantTo(person: Id) {
     return this.database
@@ -231,6 +249,7 @@ export class Notifications {
             ),
         ),
       )
+      .where((builder) => builder.not(isAboutHidden))
       .where((builder) =>
         builder.not(
           builder.exists(

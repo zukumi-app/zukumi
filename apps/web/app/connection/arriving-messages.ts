@@ -17,7 +17,7 @@ import type { PresentPeople } from './present-people';
 import type { SafeKeeping } from './safe-keeping';
 import type { SessionEvents } from './session-contract';
 import type { SessionStatus } from './session-status';
-import { picturesInView, refusedPictures } from './waiting-pictures';
+import { picturesInView, refusedAlong, refusedPictures } from './waiting-pictures';
 
 export interface ArrivingPorts {
   readonly person: Id;
@@ -144,12 +144,15 @@ export class ArrivingMessages {
     if (hiding.waiting.length === 0) keeping.hiddenConfirmed();
     const { adopted, rest } = hiding.adoptRefused(message.results, client.pending);
     // Before the refused changes are taken back, because then their objects are gone.
-    const pictures = picturesInView(client.pending, view);
+    const { pending } = client;
+    const pictures = picturesInView(pending, view);
     const outcome = client.receive(message);
     const missing = refusedPictures(outcome.rejected, pictures);
+    const along = refusedAlong(pending, outcome.rejected, missing);
+    const goesAgain = new Set(along.flatMap(({ texts }) => texts.map(({ object }) => object)));
     const isOpen = ({ object }: { readonly object?: Id }): boolean =>
       object === undefined || !hiding.has(object);
-    const kept = outcome.keptTexts.filter(isOpen);
+    const kept = outcome.keptTexts.filter((text) => isOpen(text) && !goesAgain.has(text.object));
     const lost = kept.filter(
       (text) => text.cause !== 'locked_by_round' || !hiding.continueText(text),
     );
@@ -167,6 +170,10 @@ export class ArrivingMessages {
       ),
     };
     changes.take(afterwards, goesOnHidden);
+    for (const { transaction, texts } of along) {
+      const { operations, onlyIf, unnamedBy } = transaction;
+      changes.submit(operations, texts, { onlyIf, unnamedBy });
+    }
     for (const { isDeleted, ...picture } of missing) {
       if (!isDeleted) events.pictureMissing(picture);
     }

@@ -2,6 +2,7 @@ import { kinds, type ObjectOf, type Operation } from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { boardObject } from '../../board/test-support';
 import {
+  evenSizes,
   hasRoomFor,
   insertLine,
   linesOf,
@@ -149,4 +150,31 @@ it.each([
 
   expect(across).toMatchObject({ props: { [`columns/${id(9)}`]: column } });
   expect(down).toMatchObject({ props: { [`rows/${id(9)}`]: row } });
+});
+
+it('OBJ-08 AK6: with one size for all cells should keep the rest of their looks', () => {
+  const before = table();
+  const marks = [{ type: 'bold' as const }];
+  const looks = {
+    [`looks/${id(2)}`]: { [id(4)]: { fontSize: 40, marks }, [id(5)]: { fontSize: 14 } },
+  };
+  const styled: Table = { ...before, props: { ...before.props, ...looks } };
+
+  const after = applied(styled, evenSizes(styled));
+
+  expect(after.props[`looks/${id(2)}`]).toEqual({ [id(4)]: { marks } });
+  expect(evenSizes(after)).toBeNull();
+});
+
+it('OBJ-08 AK7: with a row inserted, moved and removed should let its look follow', () => {
+  const before = table();
+  const look = { [id(4)]: { fontSize: 40 } };
+  const styled: Table = { ...before, props: { ...before.props, [`looks/${id(2)}`]: look } };
+
+  const longer = applied(styled, insertLine(styled, 'rows', id(2), id(9)));
+  const moved = applied(longer, moveLine(longer, 'rows', id(9), 1));
+  const shorter = applied(moved, removeLine(moved, 'rows', id(2)));
+
+  expect(moved.props[`looks/${id(9)}`]).toEqual(look);
+  expect(shorter.props).toMatchObject({ [`looks/${id(9)}`]: look, [`looks/${id(2)}`]: null });
 });

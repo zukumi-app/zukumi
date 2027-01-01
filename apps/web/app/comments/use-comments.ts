@@ -2,12 +2,14 @@ import type { Id, ServerMessage } from '@zukumi/model';
 import type {
   BoardComments,
   CommentBody,
+  CommentPatch,
   PersonRef,
   Thread,
   ThreadAnchor,
 } from '@zukumi/model/service';
 import { computed, readonly, shallowRef, type Ref } from 'vue';
 import { failureCode } from '../api/request';
+import type { Attempt } from './comment-draft';
 import * as routes from './routes';
 import { writtenIn, type ReadUntil } from './threads';
 import { isUnread } from './thread-list';
@@ -18,16 +20,19 @@ export type ThreadsMessage = Extract<ServerMessage, { type: 'threads' }>;
 export interface Comments {
   /** `null` until loaded, and for good if the server offers none. */
   readonly threads: Readonly<Ref<ReadonlyMap<Id, Thread> | null>>;
+  /** Before that, a missing thread may simply not have arrived yet. */
+  readonly isComplete: Readonly<Ref<boolean>>;
   readonly people: Readonly<Ref<ReadonlyMap<Id, PersonRef>>>;
   readonly readUntil: Readonly<Ref<ReadUntil>>;
   load: () => Promise<void>;
   receive: (message: ThreadsMessage) => void;
   /** Remembers names before the server mentions them. */
   meet: (people: readonly PersonRef[]) => void;
-  /** Answers with the new thread. */
-  start: (anchor: ThreadAnchor, body: CommentBody) => Promise<Id>;
-  reply: (thread: Id, body: CommentBody) => Promise<void>;
-  edit: (thread: Id, comment: Id, body: CommentBody) => Promise<void>;
+  /** Can be repeated with the same attempt, as can a reply. Answers with the new thread. */
+  start: (anchor: ThreadAnchor, body: CommentBody, attempt: Attempt) => Promise<Id>;
+  reply: (thread: Id, body: CommentBody, attempt: Attempt) => Promise<void>;
+  /** Refused if the comment no longer says what the change began with. */
+  edit: (thread: Id, comment: Id, change: CommentPatch) => Promise<void>;
   remove: (thread: Id, comment: Id) => Promise<void>;
   restore: (thread: Id, comment: Id) => Promise<void>;
   resolve: (thread: Id, isResolved: boolean) => Promise<void>;
@@ -38,6 +43,7 @@ export interface Comments {
 /** What is known of the comments right now. */
 class KnownComments {
   readonly threads = shallowRef<ReadonlyMap<Id, Thread> | null>(null);
+  readonly isComplete = shallowRef(false);
   readonly people = shallowRef<ReadonlyMap<Id, PersonRef>>(new Map());
   readonly readUntil = shallowRef<ReadUntil>({});
   /** Gone since the last request for all comments began. Its answer may still contain them. */
@@ -86,6 +92,7 @@ class KnownComments {
     const present = new Set(loaded.threads.map(({ id }) => id));
     // What the answer no longer contains was removed while the connection was lost.
     const missing = before.filter((id) => !present.has(id));
+    this.isComplete.value = true;
     this.take([...loaded.threads, ...this.#early], new Set([...missing, ...this.#removed]));
   }
 }
@@ -95,6 +102,7 @@ export function useComments(board: Id, own: () => Id): Comments {
   const { threads, people, readUntil, meet, receive } = known;
   return {
     threads: computed(() => threads.value),
+    isComplete: readonly(known.isComplete),
     people: readonly(people),
     readUntil: readonly(readUntil),
     load: () => known.load(board),
@@ -114,21 +122,16 @@ export function useComments(board: Id, own: () => Id): Comments {
 }
 
 function writingOf(board: Id, known: KnownComments): Pick<Comments, 'start' | 'reply' | 'edit'> {
-  const newIds = createIds();
   return {
-    start: async (anchor, body) => {
-      const { first: id, second: comment, done } = newIds({ anchor, body });
+    start: async (anchor, body, { thread: id, comment }) => {
       known.take([await routes.startThread(board, { id, comment, anchor, body })]);
-      done();
       return id;
     },
-    reply: async (thread, body) => {
-      const { first: id, done } = newIds({ thread, body });
+    reply: async (thread, body, { comment: id }) => {
       known.take([await routes.reply(board, thread, { id, body })]);
-      done();
     },
-    edit: async (thread, comment, body) => {
-      known.take([await routes.editComment(board, thread, comment, body)]);
+    edit: async (thread, comment, change) => {
+      known.take([await routes.editComment(board, thread, comment, change)]);
     },
   };
 }
@@ -155,24 +158,5 @@ function changesOf(
     resolve: async (thread, isResolved) => {
       known.take([await routes.resolveThread(board, thread, isResolved)]);
     },
-  };
-}
-
-interface NewIds {
-  readonly first: Id;
-  readonly second: Id;
-}
-
-/** A repeated attempt keeps its ids, so that the server recognises it. Another text gets new ones. */
-function createIds(): (content: unknown) => NewIds & { done: () => void } {
-  const attempts = new Map<string, NewIds>();
-  return (content) => {
-    const wanted = JSON.stringify(content);
-    const ids = attempts.get(wanted) ?? {
-      first: crypto.randomUUID(),
-      second: crypto.randomUUID(),
-    };
-    attempts.set(wanted, ids);
-    return { ...ids, done: () => void attempts.delete(wanted) };
   };
 }

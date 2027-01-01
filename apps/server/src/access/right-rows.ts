@@ -114,17 +114,18 @@ function secondLinkRight(now: Date): RawBuilder<LinkRight | null> {
   )`;
 }
 
-/** Accounts that are not blocked, and guests. */
+/** Accounts that are not blocked, and guests. As one value, because there is a limit to their number. */
 function peopleAmong(query: QueryCreator<Tables>, persons: readonly Id[]) {
+  const anyone = sql<Id>`any(${persons}::uuid[])`;
   return query
     .selectFrom('account')
     .select(['id', sql<PersonRole>`role`.as('role')])
-    .where('id', 'in', persons)
+    .where('id', '=', anyone)
     .where('blocked_at', 'is', null)
     .unionAll(
       query
         .selectFrom('guest')
         .select(['id', sql<PersonRole>`'link_guest'`.as('role')])
-        .where('id', 'in', persons),
+        .where('id', '=', anyone),
     );
 }

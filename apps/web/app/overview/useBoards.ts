@@ -1,6 +1,6 @@
-import type { Id } from '@zukumi/model';
 import type { BoardSummary, PlaceChange } from '@zukumi/model/service';
-import type { ShallowRef } from 'vue';
+import { shallowRef, type ShallowRef } from 'vue';
+import { ApiError, failureCode } from '../api/request';
 import {
   changeBoard,
   changeFavorite,
@@ -8,6 +8,7 @@ import {
   moveToTrash,
   restoreFromTrash,
 } from '../api/routes';
+import { createTurns } from '../api/turns';
 import { moveBoard } from '../teams/routes';
 import { withFavorite, withName, without, type BoardList, type Boards } from './board-list';
 import { boardPages, type BoardPlace } from './board-pages';
@@ -18,14 +19,17 @@ import { holdList, type HeldList } from './held-list';
 /** Changes appear at once. If one cannot be saved, it is taken back and reported to the caller. */
 export interface BoardsState {
   readonly list: Readonly<ShallowRef<BoardList>>;
+  /**
+   * Whether the first picture is not complete yet. Later choices load without it, because then nothing
+   * else on the page has to wait.
+   */
+  readonly isArriving: Readonly<ShallowRef<boolean>>;
   /** Shows the boards visited last before the rest of a long list has arrived. */
   readonly load: () => Promise<void>;
   /** Keeps what is on the page until the new state is complete. */
   readonly refresh: () => Promise<void>;
   /** Only the part the person can choose, after a change of the choice or a failure. */
   readonly loadChosen: () => Promise<void>;
-  /** Lets the person choose from a few boards as well, or no longer. */
-  readonly offerChoice: (isOffered: boolean) => Promise<void>;
   /** Adds the next page to the chosen boards. Reports a failure to the caller. */
   readonly loadMore: () => Promise<void>;
   readonly setFavorite: (board: BoardSummary, isFavorite: boolean) => Promise<void>;
@@ -39,46 +43,79 @@ export interface BoardsState {
   readonly restoreAll: (boards: Boards) => Promise<Outcome>;
 }
 
-/** The overview does not know the version, which guards against overwriting others. */
-async function saveName(board: Id, name: string): Promise<void> {
-  const { version } = await loadBoard(board);
-  await changeBoard(board, { name }, version);
+/** The overview does not know the version, so the name it shows tells whether somebody was faster. */
+async function saveName(board: BoardSummary, name: string): Promise<void> {
+  const { name: current, version } = await loadBoard(board.id);
+  // An earlier attempt has worked, only its answer got lost.
+  if (current === name) return;
+  if (current !== board.name) throw new ApiError('version_mismatch');
+  await changeBoard(board.id, { name }, version);
+}
+
+/** Whether favourites may be left on later pages, with none left among the known ones. */
+function mayHaveOthers(list: BoardList): boolean {
+  return list.state === 'ready' && list.favorites.length === 0 && list.hasMore;
 }
 
 /** What shows in the list before the server has it. */
 function changesAtOnce(
-  { change }: HeldList,
+  { list, change }: HeldList,
   choice: () => BoardChoice,
   refresh: () => Promise<void>,
+  refreshOrKeep: () => Promise<void>,
 ): Pick<BoardsState, 'setFavorite' | 'rename' | 'trash'> {
+  // Each name builds on the one before it.
+  const turns = createTurns();
+
   return {
-    setFavorite: (board, isFavorite) =>
-      change(
+    setFavorite: async (board, isFavorite) => {
+      await change(
         (before) => withFavorite(before, board, isFavorite, choice().show === 'favorites'),
         () => changeFavorite(board.id, isFavorite),
         refresh,
-      ),
-    rename: (board, name) =>
-      change(
-        (before) => withName(before, board, name, choice().sort === 'name'),
-        () => saveName(board.id, name),
-        refresh,
-      ),
-    trash: (board) =>
-      change(
+      );
+      if (mayHaveOthers(list.value)) void refreshOrKeep();
+    },
+    rename: async (board, name) => {
+      try {
+        await change(
+          (before) => withName(before, board, name, choice().sort === 'name'),
+          () => turns.take(board.id, () => saveName(board, name)),
+          refresh,
+        );
+        // With the new name, the board may no longer be among the matches.
+        if (choice().text !== '') await refresh();
+      } catch (error) {
+        // The person decides once they see the name somebody else has given.
+        if (failureCode(error) === 'version_mismatch') await refresh();
+        throw error;
+      }
+    },
+    trash: async (board) => {
+      await change(
         (before) => without(before, board),
         () => moveToTrash(board.id),
         refresh,
-      ),
+      );
+      if (board.isFavorite && mayHaveOthers(list.value)) void refreshOrKeep();
+    },
   };
 }
 
-export function useBoards(place: () => BoardPlace, choice: () => BoardChoice): BoardsState {
+export function useBoards(
+  place: () => BoardPlace,
+  choice: () => BoardChoice,
+  /** Only for the list that comes first. */
+  pagesAtFirst = 1,
+): BoardsState {
   const held = holdList();
   const { list } = held;
-  const { read, loadChosen, loadMore, offerChoice } = boardPages(held, place, choice);
+  const isArriving = shallowRef(true);
+  let loads = 0;
+  const { read, loadChosen, loadMore } = boardPages(held, place, choice, pagesAtFirst);
   const refresh = (): Promise<void> => read(true);
-  const { setFavorite, rename, trash } = changesAtOnce(held, choice, refresh);
+  const refreshOrKeep = (): Promise<void> => read(true, 'keep');
+  const { setFavorite, rename, trash } = changesAtOnce(held, choice, refresh, refreshOrKeep);
 
   /** Who may do what depends on the place, so the server names it afterwards. */
   async function andRefresh(work: Promise<unknown>): Promise<void> {
@@ -93,7 +130,7 @@ export function useBoards(place: () => BoardPlace, choice: () => BoardChoice): B
   async function together(work: Promise<Outcome>): Promise<Outcome> {
     const outcome = await work;
     if (outcome.reason === null) await refresh();
-    else void read(true, 'keep');
+    else void refreshOrKeep();
     return outcome;
   }
 
@@ -103,13 +140,17 @@ export function useBoards(place: () => BoardPlace, choice: () => BoardChoice): B
 
   return {
     list,
-    load: () => {
+    isArriving,
+    load: async () => {
+      loads += 1;
+      const own = loads;
       list.value = { state: 'loading' };
-      return read(false);
+      isArriving.value = true;
+      await read(false);
+      if (own === loads) isArriving.value = false;
     },
     refresh,
     loadChosen,
-    offerChoice,
     loadMore,
     setFavorite,
     rename,

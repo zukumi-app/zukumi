@@ -14,6 +14,7 @@ import { ownPreferences } from '../preferences.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 import { objectsIn } from '../answers.ts';
+import { chooseColor } from '../support/colors.ts';
 
 /** Unlike the defaults of a new account. */
 const text = { fontSize: 40, color: 'brick' };
@@ -241,10 +242,8 @@ if (needsServer) {
     await page.keyboard.press('Escape');
     const choose = async (tool: string, color: string) => {
       await page.getByRole('button', { name: tool, exact: true }).click();
-      await page
-        .getByRole('toolbar', { name: new RegExp(`^Options for the next ${tool}`, 'i') })
-        .getByRole('button', { name: color, exact: true })
-        .click();
+      const options = new RegExp(`^Options for the next ${tool}`, 'i');
+      await chooseColor(page.getByRole('toolbar', { name: options }), color);
       await page.keyboard.press('Escape');
     };
     await choose('Note', 'Mint');
@@ -278,7 +277,7 @@ if (needsServer) {
 
     await page
       .getByRole('toolbar', { name: 'Selected objects' })
-      .getByRole('button', { name: 'Large' })
+      .getByRole('button', { name: 'Large', exact: true })
       .click();
 
     await expect.poll(async () => (await object.boundingBox())?.width).toBeCloseTo(280, 0);

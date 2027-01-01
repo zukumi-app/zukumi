@@ -5,9 +5,10 @@ const root = `${import.meta.dirname}/../..`;
 /** Serves the pages for measuring and the playground of the engine. */
 export default defineConfig({
   root,
-  // The engine has neither a bundler nor the font of its own.
+  // The engine has neither a bundler nor the fonts of its own.
   resolve: {
     alias: {
+      '@fontsource/source-code-pro': `${root}/apps/web/node_modules/@fontsource/source-code-pro`,
       '@fontsource-variable/figtree': `${import.meta.dirname}/node_modules/@fontsource-variable/figtree`,
     },
   },

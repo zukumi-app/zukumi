@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from '../fixtures.ts';
 import { board } from '../mock-api.ts';
+import { chooseView } from '../support/many-boards.ts';
 
 interface Reactions {
   /** From each click or key until the browser has painted what came of it, in ms. */
@@ -83,11 +84,12 @@ for (const count of [1_000, 5_000]) {
 
     await quietPage.getByRole('button', { name: /Mira Sandhoff/ }).click();
     await openAndCloseMenu(quietPage);
-    await expect(all.locator('li')).toHaveCount(100);
-    await all.getByRole('button', { name: 'Tiles' }).click();
+    // The one opened last stands above them.
+    await expect(all.locator('li')).toHaveCount(99);
+    await chooseView(quietPage, 'Tiles');
     await all.getByRole('button', { name: 'Show more boards' }).click();
     await openAndCloseMenu(quietPage);
-    await expect(all.locator('li')).toHaveCount(200);
+    await expect(all.locator('li')).toHaveCount(199);
     await quietPage.getByRole('searchbox').pressSequentially('Board 99');
     await expect(all.getByRole('link', { name: 'Board 99', exact: true })).toBeVisible();
     await quietPage.getByRole('button', { name: /settings/ }).click();

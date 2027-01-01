@@ -77,6 +77,12 @@ export const meSchema = z.object({
     .nullable()
     // An instance that is still older does not name it.
     .default(null),
+  /** Otherwise others see the pointer, whatever the person has chosen. An older instance does not say. */
+  mayHidePointer: z.boolean().default(true),
+  /** Plugins that are on. A newer server may name some that this tab does not know. */
+  plugins: z.array(z.string()).default([]),
+  /** Whether people hear about an invitation by e-mail too. An older instance sends none. */
+  sendsMail: z.boolean().default(false),
   preferences: preferencesReplySchema,
 });
 

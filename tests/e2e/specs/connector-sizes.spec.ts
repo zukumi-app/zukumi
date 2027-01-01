@@ -44,6 +44,7 @@ const connectors = (page: Page): Locator => objectOn(page, /^Connector/);
 
 for (const shape of shapes) {
   const { variant, name } = shape;
+
   test(`OBJ-04 AK6, AK14: with the upper edge of a ${variant} should keep connectors dragged and made by key`, async ({
     signIn,
     baseURL,

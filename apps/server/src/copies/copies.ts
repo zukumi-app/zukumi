@@ -23,7 +23,8 @@ import { CLOCK, DATABASE } from '../tokens.ts';
 import { refuseDuringRound } from '../rounds/round-store.ts';
 import { copyVoteResults } from '../votes/copy-results.ts';
 import { emptyAmong, hiddenIds } from '../withheld/withheld-store.ts';
-import { replaceSteps, stepsOf } from '../workshop/workshop-store.ts';
+import { openStepsOf } from '../workshop/withheld-steps.ts';
+import { replaceSteps } from '../workshop/workshop-store.ts';
 import { Boards } from '../workspace/boards.ts';
 import { createdBoard, insertBoard } from '../workspace/new-board.ts';
 import { copiedAgenda } from './copied-agenda.ts';
@@ -157,7 +158,11 @@ export class Copies {
         const contents = new Map(written.map((object) => [object.id, object]));
         await saveSnapshot(transaction, id, { epoch, seq: 1, objects: contents }, this.clock.now());
         await addImages(transaction);
-        await replaceSteps(transaction, id, copiedAgenda(await stepsOf(transaction, from), ids));
+        await replaceSteps(
+          transaction,
+          id,
+          copiedAgenda(await openStepsOf(transaction, from), ids),
+        );
         if (withVoteResults) await copyVoteResults(transaction, from, id, ids);
         // Only now, so that people on the board do not wait for a large copy.
         await lockBoard(transaction, from);

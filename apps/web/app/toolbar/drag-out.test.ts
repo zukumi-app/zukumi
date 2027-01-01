@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DragOut, type DragOutEvent } from './drag-out';
 
 let page: EventTarget;
@@ -12,13 +12,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function pointer(clientX: number, clientY = 0, button = 0): DragOutEvent {
+function pointer(
+  clientX: number,
+  clientY = 0,
+  { button = 0, pointerType = 'mouse' } = {},
+): DragOutEvent {
   const target = {
     ownerDocument: page,
     setPointerCapture: vi.fn(),
     releasePointerCapture: vi.fn(),
   };
-  return { button, clientX, clientY, pointerId: 1, target };
+  return { button, clientX, clientY, pointerId: 1, pointerType, target };
 }
 
 it('ZFL-10 AK1: with a press moved far enough should take the object out once', () => {
@@ -55,10 +59,58 @@ it('with another button than the main one should not drag', () => {
     'star',
   );
 
-  onPointerdown(pointer(0, 0, 2));
+  onPointerdown(pointer(0, 0, { button: 2 }));
   onPointermove(pointer(20));
 
   expect(begin).not.toHaveBeenCalled();
+});
+
+describe.each(['touch', 'pen'])('with a %s on an item of a list that scrolls', (pointerType) => {
+  it.each([
+    ['x', 20, 3],
+    ['y', 3, 20],
+  ] as const)('should leave a movement along %s to the scrolling', (axis, x, y) => {
+    const begin = vi.fn<(item: string) => void>();
+    const dragOut = new DragOut<string, DragOutEvent>(begin);
+    const { onPointerdown, onPointermove } = dragOut.listenersFor('star', axis);
+
+    onPointerdown(pointer(0, 0, { pointerType }));
+    onPointermove(pointer(x, y, { pointerType }));
+    onPointermove(pointer(y, x, { pointerType }));
+
+    expect(begin).not.toHaveBeenCalled();
+    // Only a finger that hardly moves still causes a click, and that one is meant.
+    expect(dragOut.hasDragged).toBe(false);
+  });
+
+  it.each([
+    ['x', 3, -20],
+    ['y', 20, 3],
+  ] as const)('should take the item out with a movement across %s', (axis, x, y) => {
+    const begin = vi.fn<(item: string) => void>();
+    const { onPointerdown, onPointermove } = new DragOut<string, DragOutEvent>(begin).listenersFor(
+      'star',
+      axis,
+    );
+
+    onPointerdown(pointer(0, 0, { pointerType }));
+    onPointermove(pointer(x, y, { pointerType }));
+
+    expect(begin).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('with a mouse moved along a list that scrolls should take the item out', () => {
+  const begin = vi.fn<(item: string) => void>();
+  const { onPointerdown, onPointermove } = new DragOut<string, DragOutEvent>(begin).listenersFor(
+    'star',
+    'x',
+  );
+
+  onPointerdown(pointer(0));
+  onPointermove(pointer(20));
+
+  expect(begin).toHaveBeenCalledTimes(1);
 });
 
 it('with a click after a drag should tell both apart', () => {

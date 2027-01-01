@@ -74,6 +74,7 @@ it('ZUG-07: with nobody signed in should allow nothing in a team', () => {
 
   expect(useStanding()({ role: null })).toEqual({
     mayWork: false,
+    mayAddBoards: false,
     mayManage: false,
     mayDecide: false,
     seesInside: false,

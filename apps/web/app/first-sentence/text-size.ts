@@ -10,17 +10,32 @@ const lineHeight = 1.3;
 /** Pixels for board units, as a board opens with its usual size. */
 export const onPage = (units: number): number => units * fullSize;
 
-/** Sizes and centres the text of a field the way the board will draw it, so that nothing jumps. */
-export function fitText({ style }: HTMLElement, heightNow: () => number): void {
+/** Safari on a phone enlarges the whole page when somebody writes in a field with a smaller font. */
+const smallestFont = 16;
+
+type FieldStyle = Pick<
+  CSSStyleDeclaration,
+  'fontSize' | 'height' | 'lineHeight' | 'paddingTop' | 'setProperty'
+>;
+
+/**
+ * Sizes and centres the text of a field the way the board will draw it, so that nothing jumps. A field
+ * whose font would be too small is laid out larger, and the page shows it smaller by the same factor.
+ */
+export function fitText({ style }: { readonly style: FieldStyle }, heightNow: () => number): void {
   style.paddingTop = '0px';
   style.height = '0px';
+  let enlarged = 1;
   let height = 0;
   for (const size of sizes) {
-    style.fontSize = `${String(onPage(size))}px`;
-    style.lineHeight = `${String(onPage(size * lineHeight))}px`;
+    enlarged = Math.max(1, smallestFont / onPage(size));
+    style.setProperty('--enlarged', String(enlarged));
+    style.fontSize = `${String(Math.max(smallestFont, onPage(size)))}px`;
+    style.lineHeight = `${String(onPage(size * lineHeight) * enlarged)}px`;
     height = heightNow();
-    if (height <= onPage(room)) break;
+    if (height <= onPage(room) * enlarged) break;
   }
-  style.height = `${String(onPage(room))}px`;
-  style.paddingTop = `${String(Math.max(0, (onPage(room) - height) / 2))}px`;
+  const whole = onPage(room) * enlarged;
+  style.height = `${String(whole)}px`;
+  style.paddingTop = `${String(Math.max(0, (whole - height) / 2))}px`;
 }

@@ -1,8 +1,22 @@
-import { cellField, columnTitleField, tableOf, columnsOf, rowsOf } from '@zukumi/model';
+import {
+  cellField,
+  columnTitleField,
+  tableOf,
+  columnsOf,
+  rowsOf,
+  type BoardObject,
+} from '@zukumi/model';
 import { expect, it } from 'vitest';
 import { boardObject, withTexts } from '../board/test-support';
 import { fieldsOf } from './words';
-import { wordsOf } from './object-words';
+import { linesOf } from './object-words';
+
+const text = (key: string): string => key;
+
+const wordsOf = (object: BoardObject): string =>
+  linesOf(object, text)
+    .map(({ parts }) => parts.map(({ words }) => words).join(''))
+    .join('\n');
 
 /** As the server gives them. Others do not count as entries. */
 const ids = {
@@ -12,9 +26,9 @@ const ids = {
 };
 
 it('BAR-02 AK1: with a long text should show all of it', () => {
-  const text = 'Leim und Schrauben '.repeat(20).trim();
+  const long = 'Leim und Schrauben '.repeat(20).trim();
 
-  expect(wordsOf(boardObject('note', {}, { text }))).toBe(text);
+  expect(wordsOf(boardObject('note', {}, { text: long }))).toBe(long);
 });
 
 it('BAR-02 AK1: with a table should read it row by row', () => {
@@ -34,13 +48,33 @@ it('BAR-02 AK1: with a table should read it row by row', () => {
     [field(first, right)]: 'B',
   });
 
-  expect(wordsOf(filled)).toBe('A · B\nD');
+  expect(wordsOf(filled)).toBe('A · B\nboard.describe.empty · D');
   expect(fieldsOf(filled)).toEqual([
     field(first, left),
     field(first, right),
     field(second, left),
     field(second, right),
   ]);
+});
+
+it('BAR-02 AK1: with a checklist should say of every item whether it is done', () => {
+  const note = boardObject('note', {}, { text: '' });
+  const item = (words: string, checked: boolean) => ({
+    type: 'paragraph' as const,
+    attrs: { list: 'check' as const, level: 0, checked },
+    content: [{ type: 'text' as const, text: words }],
+  });
+  const plain = { type: 'paragraph' as const, content: [{ type: 'text' as const, text: 'Buy' }] };
+  const content = {
+    type: 'doc' as const,
+    content: [plain, item('Glue', true), item('Wood', false)],
+  };
+  const field = note.texts['text'];
+  if (field === undefined) throw new Error('A note has a text');
+
+  expect(wordsOf({ ...note, texts: { text: { ...field, content } } })).toBe(
+    'Buy\nwriting.ticked · Glue\nwriting.unticked · Wood',
+  );
 });
 
 it('BAR-02 AK1: with a kanban board should read its title and those of its columns', () => {
@@ -89,4 +123,33 @@ it('OBJ-04 AK22, BAR-02 AK1: with several texts on a connector should read them 
 
 it('OBJ-04 AK18, BAR-02 AK1: with nothing on a connector should offer its first text to write in', () => {
   expect(fieldsOf(boardObject('connector'))).toEqual(['text']);
+});
+
+it('SPR-03 AK3: with a direction chosen should keep it, and tell the words of Zukumi from those of the board', () => {
+  const note = boardObject('note', {}, { text: '' });
+  const content = {
+    type: 'doc' as const,
+    content: [
+      {
+        type: 'paragraph' as const,
+        attrs: { list: 'check' as const, level: 0, checked: true },
+        direction: 'rtl' as const,
+        content: [{ type: 'text' as const, text: 'Glue' }],
+      },
+      { type: 'paragraph' as const, content: [{ type: 'text' as const, text: 'غراء' }] },
+    ],
+  };
+  const field = note.texts['text'];
+  if (field === undefined) throw new Error('A note has a text');
+
+  expect(linesOf({ ...note, texts: { text: { ...field, content } } }, text)).toEqual([
+    {
+      direction: 'rtl',
+      parts: [
+        { words: 'writing.ticked', isAdded: true },
+        { words: ' · Glue', isAdded: false },
+      ],
+    },
+    { direction: 'auto', parts: [{ words: 'غراء', isAdded: false }] },
+  ]);
 });

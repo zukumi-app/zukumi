@@ -1,0 +1,7 @@
+{
+  "invited": {
+    "subject": "Invitation sur un tableau dans Zukumi",
+    "text": "{name} vous a donné accès à un tableau.\n\nOuvrir le tableau : {board}\n\nCet e-mail a été envoyé automatiquement. Vous pouvez désactiver les notifications d’invitations dans vos paramètres.\n"
+  },
+  "somebody": "Quelqu’un"
+}

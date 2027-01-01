@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import type { Database, DatabaseTransaction } from '../database/database.ts';
 import type { BoardFiles } from './board-files.ts';
 import { columnsWithPictures } from './content-columns.ts';
+import { forEach, type Erased } from './for-each.ts';
 
 /** Nobody can bring back an object that showed the picture for longer than that. */
 const gracePeriodMs = 30 * 24 * 60 * 60_000;
@@ -16,11 +17,6 @@ const places = columnsWithPictures.map((name): readonly [table: string, column: 
   const [table = '', column = ''] = name.split('.');
   return [table, column];
 });
-
-export interface Erased {
-  readonly count: number;
-  readonly failures: readonly unknown[];
-}
 
 /**
  * Notes since when pictures are in use nowhere, and forgets it for those that are again. Deletes
@@ -240,23 +236,6 @@ async function keepPictures(database: Database, pictures: readonly Id[]): Promis
     .where('id', '=', anyOf(pictures))
     .where('unused_since', 'is not', null)
     .execute();
-}
-
-/** One that fails does not keep the others from it. */
-async function forEach<T>(
-  items: readonly T[],
-  erase: (item: T) => Promise<number>,
-): Promise<Erased> {
-  let count = 0;
-  const failures: unknown[] = [];
-  for (const item of items) {
-    try {
-      count += await erase(item);
-    } catch (failure) {
-      failures.push(failure);
-    }
-  }
-  return { count, failures };
 }
 
 function dueUntil(now: Date): Date {

@@ -1,9 +1,8 @@
-import type { Point, Rect } from '@zukumi/model';
-import { rectBetween, type Size } from '../geometry.ts';
+import { rectBetween, type Point, type Rect } from '@zukumi/model';
+import type { Size } from '../geometry.ts';
 import type { ObjectTemplate } from '../contract.ts';
 import { connecting } from './connect.ts';
 import type { Guide } from '../snapping/snap.ts';
-import { pan } from './navigate.ts';
 import {
   type Begin,
   type ConnectorStart,
@@ -21,7 +20,6 @@ import {
 /** A press puts the object down. Dragging gives it a size first, or takes it along. */
 export function place(template: ObjectTemplate): Begin {
   return (press, context) => {
-    if (press.device === 'touch' && context.penInUse) return continueWith(pan(press));
     // The points beside objects are only there until the pointer moves on.
     const from = startOf(press, context);
     return continueWith({

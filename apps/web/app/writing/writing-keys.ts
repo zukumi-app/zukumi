@@ -1,3 +1,4 @@
+import type { TextDirection } from '@zukumi/model';
 import type { TextCommand } from './text-commands';
 
 export const edges = ['up', 'down', 'left', 'right'] as const;
@@ -40,11 +41,10 @@ export function plainArrow(event: Key): EdgeKey | null {
   return arrows.get(event.key) ?? null;
 }
 
-export function leadsBack(key: EdgeKey): boolean {
-  return key === 'up' || key === 'left';
-}
-
-/** The same in a plain field, as far as that can tell. Lines that only wrap count as one. */
+/**
+ * The same in a plain field, as far as that can tell. Lines that only wrap count as one. Where the
+ * text runs from the right, the left arrow leads on.
+ */
 export function plainEdgeKey(
   event: Key,
   {
@@ -52,27 +52,37 @@ export function plainEdgeKey(
     selectionStart,
     selectionEnd,
   }: Pick<HTMLTextAreaElement, 'value' | 'selectionStart' | 'selectionEnd'>,
+  direction: TextDirection,
 ): EdgeKey | null {
   const key = plainArrow(event);
   if (key === null || selectionStart !== selectionEnd) return null;
   const [before, after] = [value.slice(0, selectionStart), value.slice(selectionStart)];
-  const between = leadsBack(key) ? before : after;
-  const isAtEdge = key === 'up' || key === 'down' ? !between.includes('\n') : between === '';
-  return isAtEdge ? key : null;
+  if (key === 'up') return before.includes('\n') ? null : key;
+  if (key === 'down') return after.includes('\n') ? null : key;
+  const ahead = (key === 'left') === (direction === 'ltr') ? before : after;
+  return ahead === '' ? key : null;
 }
 
 /** What a key does to the caret, in the words of the browser. */
 export interface CaretStep {
   readonly alter: 'move' | 'extend';
-  readonly direction: 'backward' | 'forward';
+  /** The arrows go where they point, whichever way the text runs. */
+  readonly direction: 'backward' | 'forward' | 'left' | 'right';
   readonly granularity: 'character' | 'word' | 'line' | 'lineboundary';
   /** Takes away what lies between instead. */
   readonly erases: boolean;
 }
 
-const backwards = ['ArrowLeft', 'ArrowUp', 'Home', 'Backspace'];
-
-const forwards = ['ArrowRight', 'ArrowDown', 'End', 'Delete'];
+const caretKeys: ReadonlyMap<string, CaretStep['direction']> = new Map([
+  ['ArrowLeft', 'left'],
+  ['ArrowRight', 'right'],
+  ['ArrowUp', 'backward'],
+  ['ArrowDown', 'forward'],
+  ['Home', 'backward'],
+  ['End', 'forward'],
+  ['Backspace', 'backward'],
+  ['Delete', 'forward'],
+]);
 
 function granularityOf({ key, metaKey, ctrlKey, altKey }: Key): CaretStep['granularity'] {
   if (key === 'Home' || key === 'End') return 'lineboundary';
@@ -83,12 +93,12 @@ function granularityOf({ key, metaKey, ctrlKey, altKey }: Key): CaretStep['granu
 
 export function caretStep(event: Key): CaretStep | null {
   const { key } = event;
-  const isBackward = backwards.includes(key);
-  if (!isBackward && !forwards.includes(key)) return null;
+  const direction = caretKeys.get(key);
+  if (direction === undefined) return null;
   const erases = key === 'Backspace' || key === 'Delete';
   return {
     alter: event.shiftKey && !erases ? 'extend' : 'move',
-    direction: isBackward ? 'backward' : 'forward',
+    direction,
     granularity: granularityOf(event),
     erases,
   };

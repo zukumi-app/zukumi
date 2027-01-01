@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { Scene } from '../scene/scene.ts';
 import type { SceneObject } from '../scene/scene-object.ts';
 import { TestDocument, testMeasure, testObject } from '../test-support.ts';
+import { plainParagraph } from '../text/index.ts';
 import { Hits, viewOfHit } from './hits.ts';
 
 const scene = new Scene(() => undefined);
@@ -14,6 +15,12 @@ scene.load(
     testObject('turned', 'shape', { width: 200, height: 100, rotation: 90 }, 'Holz'),
     testObject('full', 'note', { x: 2000 }, `${'Holz '.repeat(400)}Leim`),
     testObject('unseen', 'text', { x: 3000, sizing: 'fixed', width: 400 }, 'Leim'),
+    testObject(
+      'read',
+      'text',
+      { x: 7000, sizing: 'fixed', width: 400, fontSize: 20, readAs: 'markdown' },
+      '**Holz**',
+    ),
     testObject('stack', 'stack', { x: 4000 }),
     testObject('top', 'note', { parent: 'stack', rank: 'V00001' }, 'Lack'),
     testObject('below', 'note', { parent: 'stack', rank: 'V00002' }, 'Holz'),
@@ -32,7 +39,16 @@ scene.load(
     ),
   ),
 );
-for (const id of ['text', 'turned', 'full', 'line']) scene.layOut(entry(id));
+scene.setCaptionTools({
+  language: 'en',
+  personName: () => null,
+  readingOf: () => {
+    const { runs, ...paragraph } = plainParagraph('Holz');
+    const words = { ...paragraph, runs: runs.map((run) => ({ ...run, written: 2 })) };
+    return { parts: [{ type: 'words', level: 0, paragraphs: [words] }] };
+  },
+});
+for (const id of ['text', 'turned', 'full', 'line', 'read']) scene.layOut(entry(id));
 
 function entry(id: Id): SceneObject {
   const found = scene.get(id);
@@ -60,6 +76,13 @@ it('SVE-01 AK2: with several places in a text should frame each, the current one
   const [other, current] = marks.map((mark) => (mark.type === 'frame' ? mark.rect : null));
   expect(other?.x).toBeGreaterThan((current?.x ?? 0) + (current?.width ?? 0));
   expect(current?.x).toBeGreaterThan(1000);
+});
+
+it('SVE-01 AK2: with a word whose signs nobody sees should frame the word', () => {
+  const [mark] = marksFor([hit('read', 2, 6)], 0);
+
+  // The sheet has an edge of 20, and every letter is 10 wide.
+  expect(mark).toMatchObject({ type: 'frame', rect: { x: 7020, width: 40 }, turn: 0 });
 });
 
 it('SVE-01 AK2: with a turned object should turn the frame with it', () => {

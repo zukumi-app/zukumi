@@ -281,7 +281,7 @@ if (needsServer) {
 
     await list.getByRole('button', { name: 'Save version' }).click();
 
-    await expect(page.getByText(/^There is no connection to the server/)).toBeVisible();
+    await expect(page.getByText(/^No connection to the server/)).toBeVisible();
     expect(answers).toEqual([]);
   });
 
@@ -323,6 +323,6 @@ if (needsServer) {
     await chooseInMenu(page, 'Frame: Later', 'Hide from others …');
     await page.getByRole('dialog').getByRole('button', { name: 'Hide', exact: true }).click();
 
-    await expect(page.getByText(/^There is no connection to the server/)).toBeVisible();
+    await expect(page.getByText(/^No connection to the server/)).toBeVisible();
   });
 }

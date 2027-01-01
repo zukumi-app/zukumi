@@ -1,6 +1,7 @@
 import {
   connectionPoints,
   kinds,
+  roomForName,
   type BoardObject,
   type Point,
   type ShapeVariant,
@@ -55,7 +56,8 @@ export function anchorOf({ object, box }: Placed, side: Side): Point {
 export function contactOf(placed: Placed, side: Side): Point {
   const { x, y } = anchorOf(placed, side);
   const { width, height } = placed.box;
-  return transformed(placed.matrix, { x: x * width, y: y * height });
+  const below = side === 'bottom' ? roomForName(placed.object.kind) : 0;
+  return transformed(placed.matrix, { x: x * width, y: y * height + below });
 }
 
 /** In front of the middle of a side, where neither the outline nor a handle is in the way. */

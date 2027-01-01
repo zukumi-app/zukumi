@@ -69,6 +69,7 @@ export function useBoardTextEvents(core: BoardCore): BoardTextEventsPart {
     return {
       changed: (ids) => {
         writing.changed(ids);
+        core.readings.follow(ids);
         core.authorship.authors.notice(ids);
         core.contents.pictures.changed(ids);
       },
@@ -86,6 +87,9 @@ export function useBoardTextEvents(core: BoardCore): BoardTextEventsPart {
         core.state.assigning.value = { at, objects: [object] };
       },
       takeAssignee: core.holding.takeOff,
+      give: (person, object) => {
+        core.holding.assign(person, [object]);
+      },
       pick: (object) => core.figures.placing.value?.giveToHeld(object),
       linkBroken: () => {
         showNotice({ text: core.tellers.text('link.gone') });
@@ -168,6 +172,7 @@ export function useBoardOthersEvents(core: BoardCore): BoardOthersEventsPart {
         if (last !== undefined) core.desk?.engine.camera.ensureVisible(last);
       },
       storageFailed: () => {
+        core.state.isStorageLost.value = true;
         showNotice({ text: core.tellers.text('saving.storage') });
       },
       othersChanged: (count) => {

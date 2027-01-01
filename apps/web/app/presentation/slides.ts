@@ -18,5 +18,7 @@ export function slideAfter(
 ): Slide | undefined {
   const index = slides.findIndex(({ id }) => id === present);
   if (index !== -1) return slides[index + step];
-  return slides[step === 1 ? lastPlace : lastPlace - 1];
+  // Others before it may be gone as well.
+  const place = Math.min(lastPlace, slides.length);
+  return slides[step === 1 ? place : place - 1];
 }

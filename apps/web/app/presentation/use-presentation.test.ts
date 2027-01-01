@@ -19,11 +19,12 @@ const board = {
 const change = vi.fn<(patch: WorkshopPatch) => Promise<void>>();
 const failed = vi.fn<(error: unknown) => void>();
 const ended = vi.fn<() => void>();
+const afterFullScreen = vi.fn<(run: () => void) => void>();
 const handedOver = vi.fn<(presenter: PersonRef) => void>();
 let scope: EffectScope;
 
-const at = (frame: string | null, presenter: PersonRef = mira): WorkshopState =>
-  workshopState({ presentation: frame === null ? null : { presenter, frame } });
+const at = (frame: string | null, presenter: PersonRef = mira, id = 'talk'): WorkshopState =>
+  workshopState({ presentation: frame === null ? null : { id, presenter, frame } });
 
 function open(own: string): Presentation {
   const presentation = scope.run(() =>
@@ -33,10 +34,12 @@ function open(own: string): Presentation {
       mayControl,
       own: () => own,
       board: () => board,
+      isInvitationSeen: () => true,
       change,
       failed,
       joined: () => undefined,
       ended,
+      afterFullScreen,
       handedOver,
     }),
   );
@@ -58,6 +61,9 @@ beforeEach(() => {
   board.view.mockReturnValue(elsewhere);
   board.isBusy.mockReturnValue(false);
   change.mockResolvedValue();
+  afterFullScreen.mockImplementation((run) => {
+    run();
+  });
   slides.value = ['a', 'b', 'c'].map((id) => ({ id, name: id }));
   state.value = null;
   mayControl.value = true;
@@ -149,6 +155,21 @@ it('WRK-11 AK4: with the end should bring the view from before back', () => {
   expect(slide.value).toBeNull();
   expect(board.show).toHaveBeenCalledExactlyOnceWith(elsewhere);
   expect(ended).toHaveBeenCalledOnce();
+});
+
+it('WRK-11 AK4: with the end on the full screen should bring the view back only after leaving it', () => {
+  let leaveFullScreen = (): void => undefined;
+  afterFullScreen.mockImplementation((run) => {
+    leaveFullScreen = run;
+  });
+  audience().join();
+
+  state.value = at(null);
+  const early = board.show.mock.calls.length;
+  leaveFullScreen();
+
+  expect(early).toBe(0);
+  expect(board.show).toHaveBeenCalledExactlyOnceWith(elsewhere);
 });
 
 it('WRK-11 AK4: with the end for somebody who has left should leave the view alone', () => {
@@ -249,6 +270,72 @@ it('WRK-11 AK5: with pages turned quickly should only send the last one after th
     [{ presentation: { frame: 'b' } }],
     [{ presentation: { frame: 'c' } }],
   ]);
+});
+
+it('WRK-11 AK5: with somebody else taking over during a request should follow them at once', () => {
+  state.value = at('a');
+  change.mockReturnValue(Promise.withResolvers<never>().promise);
+  const { slide, turn } = open('mira');
+  void turn(1);
+
+  state.value = at('c', jonas);
+
+  expect(slide.value).toBe('c');
+});
+
+it('WRK-11 AK5: with somebody put in charge who has not looked so far should show them the slide', () => {
+  const { slide, leave, isPresenting } = audience();
+  leave();
+
+  state.value = at('b', { ...mira, id: 'aylin' });
+
+  expect([slide.value, isPresenting.value]).toEqual(['b', true]);
+});
+
+it('WRK-11 AK5: with the slide deleted should begin with the first one after taking over', async () => {
+  const { start } = audience();
+  state.value = at('gone');
+  change.mockImplementationOnce(() => {
+    state.value = at('gone', { ...mira, id: 'aylin' });
+    return Promise.resolve();
+  });
+
+  await start();
+
+  expect(change).toHaveBeenLastCalledWith({ presentation: { frame: 'a' } });
+});
+
+it('WRK-11 AK1: with another presentation after a lost connection should invite again', () => {
+  const { slide, join, call } = audience();
+  join();
+
+  state.value = at('b', mira, 'another');
+
+  expect(board.show).toHaveBeenCalledExactlyOnceWith(elsewhere);
+  expect(slide.value).toBeNull();
+  expect(call.value).toMatchObject({ type: 'announced', seconds: 5 });
+});
+
+it('WRK-11 AK1: with somebody else taking over during the invitation should leave five seconds again', () => {
+  const { slide, call } = audience();
+  vi.advanceTimersByTime(4_000);
+
+  state.value = at('a', jonas);
+  vi.advanceTimersByTime(4_000);
+
+  expect(call.value).toMatchObject({ by: jonas, seconds: 1 });
+  expect(slide.value).toBeNull();
+});
+
+it('WRK-11 AK5: with all slides deleted should still be able to take over', async () => {
+  const { start } = audience();
+  slides.value = [];
+
+  await start();
+
+  expect(change).toHaveBeenCalledExactlyOnceWith({
+    presentation: { frame: 'a', takesOver: true },
+  });
 });
 
 it('WRK-11 AK5: with a page refused should go back to the slide of all others', async () => {

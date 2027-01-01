@@ -2,7 +2,7 @@ import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { AuditLog } from '../audit/audit-log.ts';
 import type { Clock } from '../clock.ts';
 import type { Database } from '../database/database.ts';
-import { Deadlines, type DueTask } from '../deadlines/deadlines.ts';
+import { Deadlines, unhurriedMs, type DueTask } from '../deadlines/deadlines.ts';
 import { describeError } from '../log.ts';
 import { Metrics } from '../metrics/metrics.ts';
 import { needsOf } from '../needs.ts';
@@ -48,6 +48,7 @@ export const providerChecksNeeds = needsOf<ProviderChecksNeeds>('ProviderChecks'
 @Injectable()
 export class ProviderChecks implements DueTask, OnModuleInit {
   readonly name = 'check people with the provider';
+  readonly everyMs = unhurriedMs;
   private readonly logger = new Logger(ProviderChecks.name);
   private readonly needs: ProviderChecksNeeds;
   private readonly provider: OidcIdentityProvider | null;

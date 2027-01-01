@@ -10,5 +10,7 @@ export interface ReactionTables {
     emoji: ReactionEmoji;
     /** The step that has hidden it. Undoing the step shows it again. */
     cleared_in: Id | null;
+    /** The undone step that has shown it again. Repeating the step hides it once more. */
+    restored_from: Id | null;
   };
 }

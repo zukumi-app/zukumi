@@ -1,15 +1,21 @@
 import type { Id, Seq, Stand } from '../base.ts';
 import { limits } from '../limits.ts';
+import { withChangedLooksOnly } from '../merging-entries.ts';
 import type { SentOperation, SentTransaction } from '../operations.ts';
 import { plainText, type RichText } from '../rich-text.ts';
+import { without } from '../typed-object.ts';
+import type { PendingStep } from '../values-before.ts';
 import {
   everyProperty,
   joinRun,
+  joinText,
   kindProperty,
   lastOwnWrite,
+  ownTextUntil,
   ownUntil,
   raise,
   textProperty,
+  tidiedText,
   writeKey,
   type OwnWrites,
 } from '../writes.ts';
@@ -40,6 +46,8 @@ export interface QueuedTransaction {
    * waiting change would overrule it.
    */
   own: Record<string, Seq>;
+  /** What undo or redo has taken along, as far as that had no result yet. */
+  step?: PendingStep;
 }
 
 /**
@@ -54,6 +62,16 @@ export function hasCondition(transaction: SentTransaction): boolean {
   return transaction.operations.some((operation) => 'ifUnchangedSince' in operation);
 }
 
+/** Objects that only lose what was left empty. */
+export function tidiedBy({ operations }: SentTransaction): ReadonlySet<Id> {
+  const tidying = operations.filter(
+    (operation) =>
+      tidiedText(operation) !== null ||
+      (operation.op === 'delete' && operation.onlyIfBlank === true),
+  );
+  return new Set(tidying.map(({ object }) => object));
+}
+
 /** The transaction as it is sent, with conditions raised by the own writes. */
 export function toSend(queued: QueuedTransaction): SentTransaction {
   const own = new Map(Object.entries(queued.own));
@@ -61,7 +79,7 @@ export function toSend(queued: QueuedTransaction): SentTransaction {
   return {
     ...queued.transaction,
     operations: queued.transaction.operations.map((operation) => {
-      if (operation.op === 'set') return conditionalSet(operation, base, own);
+      if (operation.op === 'set') return conditionalSet(withChangedLooksOnly(operation), base, own);
       if (operation.op === 'delete') return conditionalDelete(operation, base, own);
       if (operation.op === 'convert') return conditionalConversion(operation, base, own);
       return operation;
@@ -92,11 +110,14 @@ export function longestToSend(queued: QueuedTransaction): number {
 function withoutCondition(operation: SentOperation): SentOperation {
   switch (operation.op) {
     case 'set':
-      return { op: operation.op, object: operation.object, props: operation.props };
-    case 'delete': {
-      const { op, object, onlyIfBlank } = operation;
-      return { op, object, ...(onlyIfBlank !== undefined && { onlyIfBlank }) };
-    }
+      return {
+        op: operation.op,
+        object: operation.object,
+        props: operation.props,
+        ...(operation.basis !== undefined && { basis: operation.basis }),
+      };
+    case 'delete':
+      return without(operation, 'ifUnchangedSince');
     case 'convert':
       return { op: operation.op, object: operation.object, kind: operation.kind };
     case 'create':
@@ -114,18 +135,23 @@ function conditionalSet(
   const conditions = namesIn(operation).flatMap((property): [string, Seq][] => {
     const condition = operation.ifUnchangedSince?.[property] ?? base;
     if (condition === undefined) return [];
+    if (isText(property)) {
+      return [[property, ownTextUntil(own, operation.object, property, condition)]];
+    }
     return [[property, Math.max(condition, lastOwnWrite(own, operation.object, property))]];
   });
   if (conditions.length === 0) return operation;
   return { ...operation, ifUnchangedSince: Object.fromEntries(conditions) };
 }
 
+const isText = (property: string): boolean => property.startsWith(textProperty(''));
+
 /** What the operation sets, and the texts that would go with removed entries. */
 function namesIn({
   props,
   ifUnchangedSince = {},
 }: Extract<SentOperation, { op: 'set' }>): string[] {
-  const texts = Object.keys(ifUnchangedSince).filter((name) => name.startsWith(textProperty('')));
+  const texts = Object.keys(ifUnchangedSince).filter(isText);
   return [...Object.keys(props), ...texts];
 }
 
@@ -154,6 +180,12 @@ function conditionalConversion(
   return { ...operation, ifUnchangedSince: Math.max(condition, lastOwn) };
 }
 
+/** The properties whose own writes raise the conditions of the operation. */
+function conditionsOf(operation: SentOperation): string[] {
+  if (operation.op === 'set') return [everyProperty, ...namesIn(operation)];
+  return operation.op === 'convert' ? [everyProperty, kindProperty] : [];
+}
+
 /** Adds saved own writes to a later transaction as far as they concern it. */
 export function withOwnWrites(queued: QueuedTransaction, saved: OwnWrites): QueuedTransaction {
   const added = new Map<string, Seq>();
@@ -162,10 +194,11 @@ export function withOwnWrites(queued: QueuedTransaction, saved: OwnWrites): Queu
     set: added.set.bind(added),
   };
   for (const operation of queued.transaction.operations) {
-    if (operation.op === 'delete') joinRun(own, operation.object, saved);
-    if (operation.op !== 'set' && operation.op !== 'convert') continue;
-    const properties = operation.op === 'set' ? namesIn(operation) : [kindProperty];
-    for (const property of [everyProperty, ...properties]) {
+    if (operation.op === 'delete' || operation.op === 'set') {
+      joinRun(own, operation.object, saved);
+    }
+    for (const property of conditionsOf(operation)) {
+      if (isText(property)) joinText(own, operation.object, property, saved);
       const key = writeKey(operation.object, property);
       const seq = saved.get(key);
       if (seq !== undefined) raise(own, key, seq);
@@ -177,6 +210,21 @@ export function withOwnWrites(queued: QueuedTransaction, saved: OwnWrites): Queu
 
 export function isTextOf(text: OwnText, object: Id, field: string): boolean {
   return text.object === object && text.field === field;
+}
+
+/** Whether both change the same text of a field, or whether that is unknown. */
+export function isSameText(
+  one: QueuedTransaction,
+  other: QueuedTransaction,
+  { object, field }: Pick<OwnText, 'object' | 'field'>,
+): boolean {
+  const [first, second] = [one, other].map(({ transaction }) =>
+    transaction.operations.find(
+      (each) => each.op === 'text' && each.object === object && each.field === field,
+    ),
+  );
+  if (first?.op !== 'text' || second?.op !== 'text') return true;
+  return first.generation === second.generation;
 }
 
 /**

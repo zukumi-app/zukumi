@@ -30,6 +30,7 @@ export function useBoardContents(core: BoardCore): BoardContentsPart {
       showNotice({ text: text('picture.missing', { count }) });
     },
     storageFailed: () => {
+      core.state.isStorageLost.value = true;
       showNotice({ text: text('picture.storage') });
     },
     askAgain: useAskAgain(),

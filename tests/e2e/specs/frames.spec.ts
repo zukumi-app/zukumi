@@ -11,12 +11,12 @@ import {
   settledCenterOf,
 } from '../board-page.ts';
 import { expectAccessible } from '../fixtures.ts';
-import { createBoard, test } from '../real-server.ts';
+import { createBoard, refusedInFirefox, test } from '../real-server.ts';
+import { toggleInView } from '../support/view-menu.ts';
 
 const list = (page: Page): Locator => page.getByRole('region', { name: 'Frames' });
 const entries = (page: Page): Locator => list(page).getByRole('listitem');
-const openList = (page: Page): Promise<void> =>
-  page.getByRole('button', { name: 'Frames', exact: true }).click();
+const openList = (page: Page): Promise<void> => toggleInView(page, 'Frames');
 
 /** What the page copies, as not every browser lets a test read the clipboard. */
 async function clipboardOf(page: Page): Promise<() => string> {
@@ -108,6 +108,30 @@ test('OBJ-05 AK2: with a click in the list should lead to the frame', async ({
     .toBeGreaterThan(300);
 });
 
+test('OBJ-05 AK5: with signs for a list and Enter in a title should stay one line and end the writing', async ({
+  signIn,
+  baseURL,
+}) => {
+  const mira = await signIn('mira');
+  const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Frames'));
+  await leaveFirstNote(page);
+  await drawFrame(page, { x: 200, y: 200, title: 'Plan' });
+  await page.keyboard.press('Enter');
+  await expect(writingField(page)).toBeFocused();
+  const tools = page.getByRole('toolbar', { name: 'Text formatting' });
+  await expect(tools.getByRole('button', { name: 'Bold' })).toBeVisible();
+  await expect(tools.getByRole('button', { name: 'List' })).toHaveCount(0);
+
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('1. Wood');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type(' and glue');
+  await page.keyboard.press('Enter');
+
+  await expect(writingField(page)).toHaveCount(0);
+  await expect(objectOn(page, 'Frame: 1. Wood and glue')).toBeVisible();
+});
+
 test('OBJ-05 AK2: with a note in a frame should show it in the small picture of the list', async ({
   signIn,
   baseURL,
@@ -136,12 +160,17 @@ test('OBJ-05: with the frame tool chosen should mark where it is found', async (
   const mira = await signIn('mira');
   const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Frame tool'));
   await leaveFirstNote(page);
-  const more = page.getByRole('button', { name: 'Insert more' });
-  await expect(more).toHaveAttribute('aria-current', 'false');
+  const tools = page.getByRole('toolbar', { name: 'Tools' });
+  const frame = tools.getByRole('button', { name: 'Frame', exact: true });
+  await expect(frame).toHaveAttribute('aria-pressed', 'false');
 
   await page.keyboard.press('f');
 
-  await expect(more).toHaveAttribute('aria-current', 'true');
+  await expect(frame).toHaveAttribute('aria-pressed', 'true');
+  await expect(tools.getByRole('button', { name: 'Insert more' })).toHaveAttribute(
+    'aria-current',
+    'false',
+  );
 });
 
 test('OBJ-05 AK2: with a frame dragged in the list should change the order for everybody', async ({
@@ -236,26 +265,31 @@ test('ZFL-02 AK5: with the link of a frame should open the board there', async (
   expect(new URL(other.url()).hash).toBe('');
 });
 
-test('ZFL-02 AK5: with a clipboard that refuses should leave the link of an object until it is closed', async ({
-  signIn,
-  baseURL,
-}) => {
-  const mira = await signIn('mira');
-  const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Links'));
-  await writeNotes(page, 'One');
-  await page.clock.install();
-  await page.evaluate(() => {
-    Object.defineProperty(navigator.clipboard, 'write', {
-      value: () => Promise.reject(new DOMException('denied', 'NotAllowedError')),
+test.describe(() => {
+  // The clock runs so fast that the page gives up a connection it is still waiting for.
+  test.use({ expected: [[refusedInFirefox], { scope: 'test' }] });
+
+  test('ZFL-02 AK5: with a clipboard that refuses should leave the link of an object until it is closed', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Links'));
+    await writeNotes(page, 'One');
+    await page.clock.install();
+    await page.evaluate(() => {
+      Object.defineProperty(navigator.clipboard, 'write', {
+        value: () => Promise.reject(new DOMException('denied', 'NotAllowedError')),
+      });
     });
+    await chooseFromMenu(page, 'Note, Straw: One', 'Edit', 'Copy link');
+    const shown = page.getByText('The browser does not allow copying here.');
+    await expect(shown).toBeVisible();
+
+    await page.clock.runFor(60_000);
+
+    await expect(shown).toBeVisible();
   });
-  await chooseFromMenu(page, 'Note, Straw: One', 'Edit', 'Copy link');
-  const shown = page.getByText('The browser does not allow copying here.');
-  await expect(shown).toBeVisible();
-
-  await page.clock.runFor(60_000);
-
-  await expect(shown).toBeVisible();
 });
 
 test('ZFL-02 AK5: with a link to a deleted object should open the board and say so', async ({
@@ -291,7 +325,7 @@ test('ZFL-02 AK3: with a click on the overview map should move the view', async 
   await expect
     .poll(async () => (await centerOf(objectOn(page, 'Note, Straw: One'))).x)
     .not.toBeCloseTo(before.x, 0);
-  await page.getByRole('button', { name: 'Overview map' }).click();
+  await toggleInView(page, 'Overview map');
   await expect(map).toHaveCount(0);
 });
 

@@ -6,6 +6,7 @@ import type {
   Paper,
   Sheet,
 } from '@zukumi/engine/export';
+import type { Figure, TextReading } from '@zukumi/engine';
 import type { BoardObject, DocumentView, Id, Language } from '@zukumi/model';
 import type * as engineModule from '@zukumi/engine/export';
 import type { Format, Look } from './choices';
@@ -22,6 +23,9 @@ export interface ExportSource {
   /** Of the texts on the board. */
   readonly language: Language;
   personName: (account: Id) => string | null;
+  figureOf: (account: Id) => Figure | null;
+  /** What the signs of texts mean. All others show their characters. */
+  readonly readings: ReadonlyMap<Id, TextReading>;
   /** Results of a vote that has ended. */
   readonly votes: ReadonlyMap<Id, VoteResult>;
   /** What people hear in place of an object without text. */
@@ -66,6 +70,8 @@ export class BoardExport {
       language: source.language,
       votes: source.votes,
       personName: (account) => source.personName(account),
+      figureOf: (account) => source.figureOf(account),
+      readingOf: (id) => source.readings.get(id) ?? null,
       describe: (object) => source.describe(object),
       onError: (error) => {
         source.onError(error);
@@ -239,8 +245,7 @@ export class BoardExport {
 
   /** Goes on although the export is closed meanwhile, with pictures of its own. */
   async #make(drawings: readonly Drawing[], wish: Wish): Promise<readonly Blob[]> {
-    const withItalic = [...this.#engine.facesIn(drawings)].some((face) => face.endsWith('italic'));
-    const fonts = await fontFiles(document.styleSheets, withItalic);
+    const fonts = await fontFiles(document.styleSheets, this.#engine.facesIn(drawings));
     const images = await this.#copiedImages(drawings);
     const content = {
       wish,

@@ -1,8 +1,8 @@
 import { orderBetween } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
 import { simpleOutline } from '../render/simple-outline.ts';
-import { orderGripMark } from './line-grips.ts';
-import { board, column, ids, rank, saved, table } from './test-support/tables.ts';
+import { orderGripMark } from './line-marks.ts';
+import { board, column, ids, looks, rank, saved, table } from './test-support/tables.ts';
 
 describe('a table that is not selected', () => {
   it('OBJ-08 AK5: with a line dragged should change the column and select the table', () => {
@@ -133,6 +133,58 @@ it('OBJ-08 AK5: with the dragged column removed by somebody else meanwhile shoul
   expect(intents).toEqual([]);
 });
 
+it('OBJ-08 AK5: with the table locked by somebody else meanwhile should save nothing', () => {
+  const { document, scene, intents, send } = board(table());
+  send('pointerdown', 100, 250);
+  send('pointermove', 140, 250);
+  document.put(table({ locked: true }));
+  scene.refresh(['t']);
+
+  send('pointermove', 160, 250);
+  send('pointerup', 160, 250);
+
+  expect(intents).toEqual([]);
+  expect(scene.get('t')?.object).toEqual(table({ locked: true }));
+});
+
+describe('a locked table', () => {
+  const line = `columns/${ids.c1}` as const;
+
+  it('OBJ-08 AK5, OBJ-10: with a column chosen should mean it, but neither remove, move nor fit it', () => {
+    const { interaction, intents, selection } = board(table({ locked: true }));
+    interaction.run({ type: 'choose_line', line });
+
+    interaction.run({ type: 'delete' });
+    interaction.run({ type: 'nudge', dx: 1, dy: 0 });
+    interaction.run({ type: 'fit_line' });
+
+    expect(interaction.chosenLine).toBe(line);
+    expect(selection.ids).toEqual(['t']);
+    expect(intents).toEqual([]);
+  });
+
+  it('OBJ-10: with protection as well should offer no column', () => {
+    const { interaction } = board(table({ locked: true, protected: true }));
+
+    interaction.run({ type: 'choose_line', line });
+
+    expect(interaction.chosenLine).toBeNull();
+  });
+
+  it.each(['mouse', 'touch'])(
+    'OBJ-10: with two clicks of a %s should write in the cell',
+    (pointerType) => {
+      const { intents, send } = board(table({ locked: true }));
+
+      for (const type of ['pointerdown', 'pointerup', 'pointerdown', 'pointerup'] as const) {
+        send(type, 150, 190, { pointerType });
+      }
+
+      expect(intents.at(-1)).toMatchObject({ type: 'write', field: `cell/${ids.r2}/${ids.c2}` });
+    },
+  );
+});
+
 function chosen() {
   const tools = board(table());
   tools.drag([50, 100], [50, 100]);
@@ -204,6 +256,17 @@ describe('a chosen row or column', () => {
 
     expect(interaction.chosenLine).toBeNull();
   });
+});
+
+it('OBJ-08 AK7: with a chosen column deleted should remove the look of its cells as well', () => {
+  const look = { fontSize: 40 };
+  const both = looks(ids.r1, { [ids.c1]: look, [ids.c2]: look });
+  const { interaction, intents } = board(table(both));
+  interaction.run({ type: 'choose_line', line: `columns/${ids.c1}` });
+
+  interaction.run({ type: 'delete' });
+
+  expect(intents).toMatchObject(saved({ [`looks/${ids.r1}`]: { [ids.c2]: look } }));
 });
 
 it.each([`columns/${ids.c1}`, `rows/${ids.r1}`] as const)(

@@ -28,6 +28,7 @@ const usedLink = computed(() =>
       >
         <PersonFigure
           :id="entry.person.id"
+          :name="entry.person.name"
           :color="entry.person.color"
           :picture="entry.person.picture"
           class="h-10"

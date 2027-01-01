@@ -48,7 +48,7 @@ export interface LaterParts {
   soonPart: <T extends Component>(load: Load<T>) => T;
   /** For a part with others in it, which would otherwise appear one after the other. */
   partWith: <T extends Component>(load: Load<T>, others: () => readonly Component[]) => T;
-  /** For a part that few people open. It only loads when somebody does. */
+  /** For a part that few people open. It only loads when somebody does, and the page never waits. */
   rarePart: <T extends Component>(load: Load<T>) => T;
   /**
    * For a part that takes the focus into a field. What somebody types before that is kept, after
@@ -99,7 +99,7 @@ export function useLaterParts(): LaterParts {
         }),
       );
     },
-    rarePart: (load) => defineAsyncComponent(complete(load)),
+    rarePart: (load) => defineAsyncComponent({ loader: complete(load), suspensible: false }),
     partWithField: (load, { keepsText } = { keepsText: false }) => {
       loads.push(load);
       return withMeanwhile(complete(load), () => h(WaitingField, { keepsText }));

@@ -318,6 +318,15 @@ it.each(everyKey)('ZFL-12 AK1: with the keys of %s on %s should mean one thing',
   expect(found.map((command) => command.name)).toEqual([name]);
 });
 
+it.each(['canvas', 'field', 'control'] as const)(
+  'BAR-04 AK2: with F6 and the focus on a %s should lead to the next area',
+  (focus) => {
+    const found = actionFor(press('F6', { code: 'F6' }), { ...canvas, focus });
+
+    expect(found).toEqual({ type: 'next_area' });
+  },
+);
+
 const clipboard = [
   ['copy', 'c'],
   ['cut', 'x'],

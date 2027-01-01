@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Id } from '@zukumi/model';
+import type { DocumentView, Id } from '@zukumi/model';
 import type { DeletedStep } from '@zukumi/model/service';
 import { shortTextOr } from '~/announce/describe-change';
 import { failureCode } from '~/api/request';
@@ -8,15 +8,17 @@ import SidePanel from '~/look/SidePanel.vue';
 import { pictureOf } from '~/overview/picture';
 import PreviewPicture from '~/overview/PreviewPicture.vue';
 import * as routes from './routes';
+import { useDeletedSteps } from './use-deleted-steps';
 import { useHistoryAttempt } from './use-history-attempt';
 import { useMoment } from './use-moment';
-import { usePages } from './use-pages';
 
 /** What was deleted from the board and can still come back. */
-const { board, mayErase } = defineProps<{
+const { board, mayErase, viewNow } = defineProps<{
   board: Id;
   /** For good, also from versions. */
   mayErase: boolean;
+  /** The board as it is now. */
+  viewNow: () => DocumentView | null;
 }>();
 const emit = defineEmits<{ close: []; restore: [objects: readonly Id[]] }>();
 
@@ -28,17 +30,21 @@ const id = useId();
 const { isBusy, attempt } = useHistoryAttempt();
 /** The organization decides about it. `null` until the first answer. */
 const keptDays = shallowRef<number | null>(null);
-const { items, hasMore, problem, reload, loadMore, change } = usePages(
+const { items, hasMore, problem, reload, loadMore, change } = useDeletedSteps(
   async (cursor) => {
     const page = await routes.loadDeleted(board, cursor);
     keptDays.value = page.keptDays;
     return page;
   },
-  ({ seq }) => seq,
+  () => viewNow(),
 );
 const mostNames = 5;
 /** Asks once more, because nobody can undo it. */
 const doomed = shallowRef<DeletedStep | null>(null);
+/** A new list needs a new decision. */
+watch(items, (shown) => {
+  if (shown === null) doomed.value = null;
+});
 
 /** In words what the picture shows. More would take too long to listen to. */
 function contentsOf({ objects }: DeletedStep): string {

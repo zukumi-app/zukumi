@@ -2,10 +2,14 @@ import { tokens } from '@zukumi/design';
 import {
   connectorEnds,
   decodeStroke,
+  isDarkPaper,
   mindmapTopic,
   objectSize,
   plainText,
+  rectBetween,
+  type AnyPaper,
   type BoardObject,
+  type FreeColor,
   type Id,
   type Point,
   type Rect,
@@ -17,11 +21,11 @@ export interface PreviewItem {
   readonly kind: BoardObject['kind'];
   readonly variant: ShapeVariant;
   readonly rect: Rect;
-  /** Names of colour tokens. */
+  /** Names of colour tokens. A mixed colour stands at the end of its name. */
   readonly fill: string;
   readonly stroke: string;
   /** Colour of the text: paper keeps its dark ink in both schemes, the board does not. */
-  readonly ink: 'note-meta' | 'ink-soft';
+  readonly ink: 'note-meta' | 'ink-soft' | FreeColor;
   /** Path of what is only a line. */
   readonly line: string | null;
   /** Calm bars in place of lines of text, as text is too small to read here. */
@@ -49,7 +53,9 @@ function itemOf(object: BoardObject, byId: ReadonlyMap<Id, BoardObject>): Previe
   if (object.kind === 'stroke') return strokeItem(object);
   // Everything else is an area whose content is too small to recognise.
   const fill = object.kind === 'frame' ? paperToken(object.props.fill) : 'surface';
-  return { ...base(object, rectOf(object, leastHeight(object))), fill, stroke: 'frame-line' };
+  const line = object.kind === 'frame' ? object.props.lineColor : 'usual';
+  const stroke = line === 'usual' ? 'frame-line' : inkToken(line);
+  return { ...base(object, rectOf(object, leastHeight(object))), fill, stroke };
 }
 
 /** Of objects as high as their text, which nobody measures for a small picture. */
@@ -64,7 +70,7 @@ function noteItem(object: KindOf<'note'>): PreviewItem {
   return {
     ...base(object, rect),
     fill: `note-${object.props.color}`,
-    ink: 'note-meta',
+    ink: inkOn(object.props.color),
     bars: barsFor(textOf(object), inset(rect, size), size, true),
   };
 }
@@ -76,7 +82,7 @@ function shapeItem(object: KindOf<'shape'>): PreviewItem {
     ...base(object, rect),
     variant,
     fill: paperToken(fill),
-    ink: fill === 'none' ? 'ink-soft' : 'note-meta',
+    ink: fill === 'none' ? 'ink-soft' : inkOn(fill),
     stroke: stroke === 'none' ? 'none' : inkToken(stroke),
     bars: barsFor(textOf(object), inset(rect, rect.width * 0.16), object.props.fontSize, true),
   };
@@ -150,15 +156,6 @@ function pathPoint({ x, y }: Point, corner: Point = { x: 0, y: 0 }): string {
   return `${String(x + corner.x)} ${String(y + corner.y)}`;
 }
 
-function rectBetween(a: Point, b: Point): Rect {
-  return {
-    x: Math.min(a.x, b.x),
-    y: Math.min(a.y, b.y),
-    width: Math.abs(a.x - b.x),
-    height: Math.abs(a.y - b.y),
-  };
-}
-
 function rectOf(object: BoardObject, contentHeight: number): Rect {
   const { width, height } = objectSize(object);
   const { x, y } = object.props;
@@ -167,6 +164,11 @@ function rectOf(object: BoardObject, contentHeight: number): Rect {
 
 function inset({ x, y, width, height }: Rect, by: number): Rect {
   return { x: x + by, y: y + by, width: width - 2 * by, height: height - 2 * by };
+}
+
+/** Bright on dark mixed paper. */
+function inkOn(paper: AnyPaper): PreviewItem['ink'] {
+  return isDarkPaper(paper) ? tokens.colors.dark.ink : 'note-meta';
 }
 
 function paperToken(fill: string): string {

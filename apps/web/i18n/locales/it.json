@@ -13,7 +13,7 @@
       "saving": "Salvataggio…",
       "reload": "Ricarica la pagina",
       "missing": "Impossibile caricare una parte della pagina.",
-      "stillMissing": "Manca ancora una parte della pagina. Ricaricala per visualizzarla.",
+      "stillMissing": "Manca ancora una parte della pagina. Ricaricala.",
       "nothing": "Nessun risultato"
     },
     "language": {
@@ -41,11 +41,11 @@
       "timed_out": "La risposta sta impiegando troppo tempo. Riprova tra poco.",
       "board_closed": "La lavagna è stata chiusa prima che tutte le modifiche fossero salvate, quindi l’operazione non è stata eseguita. Aprila e ricomincia.",
       "unavailable": "Zukumi non è disponibile al momento. Riprova tra qualche minuto.",
-      "rate_limited": "Troppe richieste in poco tempo. Attendi un minuto e riprova.",
+      "rate_limited": "Troppe richieste. Riprova tra un minuto.",
       "not_found": "Questa lavagna non esiste o non hai accesso.",
       "forbidden": "Non hai l’autorizzazione per farlo.",
       "signed_out": "In questo browser la tua sessione è terminata oppure un’altra persona ha effettuato l’accesso. Copia i testi che non hai ancora inviato, poi ricarica la pagina.",
-      "version_mismatch": "Nel frattempo qualcuno ha modificato la lavagna. Controlla la versione attuale e riprova.",
+      "version_mismatch": "Qualcuno ha modificato la lavagna. Controllala e riprova.",
       "other": "Qualcosa è andato storto. Riprova. Se il problema persiste, segnalalo indicando questo numero: {id}",
       "otherWithoutId": "Qualcosa è andato storto. Riprova.",
       "domain_not_allowed": "Il dominio e-mail di questa persona non è consentito nella tua organizzazione."
@@ -80,6 +80,9 @@
       "soon": "Il tuo accesso come ospite termina alle ore {time}.",
       "named": "{name} (ospite)",
       "unnamed": "Ospite"
+    },
+    "writing": {
+      "full": "Non c’è abbastanza spazio. Un testo può avere al massimo {most} caratteri."
     }
   },
   "overview": {
@@ -91,9 +94,6 @@
         "night": "Buonasera, {name}"
       },
       "continue": "Continua",
-      "recent": "Aperte di recente",
-      "all": "Tutte le lavagne",
-      "more": "Altre lavagne",
       "newBoard": "Nuova lavagna",
       "creating": "Creazione della lavagna",
       "opened": "Aperta {time}",
@@ -139,16 +139,13 @@
       "moving": "Spostamento di “{board}”…",
       "moved": "“{board}” è stata spostata.",
       "fromTemplate": "Parti da un modello",
-      "allFavorites": "Tutti i preferiti",
       "showMore": "Mostra altre lavagne",
       "count": "{count} lavagna | {count} di lavagne | {count} lavagne",
       "countOfMore": "Più di {count} lavagne",
-      "filter": "Filtra le lavagne per nome",
       "found": "Lavagne con “{text}”",
       "nothingFound": "Nessuna lavagna qui ha “{text}” nel nome.",
       "searchContents": "Cerca nel contenuto di tutte le lavagne",
       "showAll": "Mostra tutte le lavagne",
-      "arrange": "Filtra, ordina e seleziona",
       "toBoards": "Vai alle lavagne",
       "projectsOf": "Progetti di {team}",
       "layout": "Vista",
@@ -172,7 +169,9 @@
       "trashedSome": "Lavagne nel cestino: {count} di {all}. Le altre sono ancora selezionate.",
       "trashedUntil": "Lavagne nel cestino: {count} di {all}. {reason} Le altre sono ancora selezionate.",
       "notRestored": "Impossibile ripristinare {count} lavagna. È nel cestino. | Impossibile ripristinare {count} di lavagne. Sono nel cestino. | Impossibile ripristinare {count} lavagne. Sono nel cestino.",
-      "restoring": "Ripristino di {count} lavagna | Ripristino di {count} di lavagne | Ripristino di {count} lavagne"
+      "restoring": "Ripristino di {count} lavagna | Ripristino di {count} di lavagne | Ripristino di {count} lavagne",
+      "search": "Cerca lavagne",
+      "showAs": "Mostra come"
     },
     "board": {
       "untitled": "Lavagna senza titolo"
@@ -187,6 +186,9 @@
     "settingsHint": {
       "text": "Puoi ingrandire testi e pulsanti e aumentare il contrasto.",
       "open": "Accessibilità"
+    },
+    "pointerHint": {
+      "text": "Gli altri vedono di nuovo il tuo puntatore. Lo ha deciso l’organizzazione."
     }
   },
   "account": {
@@ -199,9 +201,9 @@
       "signOutEverywhere": "Esci da tutti i dispositivi",
       "signingOut": "Uscita in corso…",
       "signedOutEverywhere": "La sessione è stata chiusa su tutti i dispositivi.",
-      "unsaved": "{count} modifica non è ancora salvata. Se esci ora, andrà persa. | {count} di modifiche non sono ancora salvate. Se esci ora, andranno perse. | {count} modifiche non sono ancora salvate. Se esci ora, andranno perse.",
-      "unsavedUnknown": "Il browser non indica se su questo dispositivo ci sono ancora modifiche da salvare. Se esci ora, potrebbero andare perse.",
-      "notForgotten": "Non è stato possibile rimuovere da questo browser alcuni dei tuoi dati. Per rimuoverli, elimina i dati dei siti web nelle impostazioni del browser.",
+      "unsaved": "{count} modifica non è ancora salvata. Se esci, andrà persa. | {count} di modifiche non sono ancora salvate. Se esci, andranno perse. | {count} modifiche non sono ancora salvate. Se esci, andranno perse.",
+      "unsavedUnknown": "Il browser non indica se su questo dispositivo ci sono modifiche non salvate. Se esci, potrebbero andare perse.",
+      "notForgotten": "Alcuni dei tuoi dati sono ancora in questo browser. Per rimuoverli, elimina i dati dei siti web nelle impostazioni del browser.",
       "stay": "Non uscire",
       "discard": "Scarta ed esci",
       "mySpace": "Le mie impostazioni…",
@@ -221,8 +223,8 @@
       "leave": "Lascia lavagna",
       "leaving": "Uscita dalla lavagna…",
       "leaveHint": "Per tornare ti serve il link. Le altre persone ti vedranno come una persona nuova.",
-      "unsaved": "{count} modifica non è ancora salvata e andrà persa. | {count} di modifiche non sono ancora salvate e andranno perse. | {count} modifiche non sono ancora salvate e andranno perse.",
-      "unsavedUnknown": "Il browser non indica se su questo dispositivo ci sono ancora modifiche da salvare. Potrebbero andare perse."
+      "unsaved": "{count} modifica non salvata andrà persa. | {count} di modifiche non salvate andranno perse. | {count} modifiche non salvate andranno perse.",
+      "unsavedUnknown": "Il browser non indica se su questo dispositivo ci sono modifiche non salvate. Potrebbero andare perse."
     }
   },
   "administration": {
@@ -231,7 +233,14 @@
       "pages": {
         "accounts": "Account",
         "settings": "Impostazioni",
+        "plugins": "Plugin",
         "audit": "Registro attività"
+      },
+      "plugins": {
+        "hint": "Ciò che Zukumi include, ma che non serve a ogni organizzazione. Un interruttore vale subito e per tutti.",
+        "recorded": "Plugin {name}",
+        "loading": "Caricamento dei plugin",
+        "failed": "Impossibile caricare i plugin."
       },
       "problem": {
         "belongings_changed": "Le lavagne personali usate da altre persone sono cambiate. Controllale e conferma di nuovo.",
@@ -248,7 +257,7 @@
         "loading": "Caricamento degli account",
         "failed": "Impossibile caricare gli account",
         "noEmail": "Nessun indirizzo e-mail",
-        "blockedForLong": "{count} account è bloccato da più di 12 mesi. Decidi se serve ancora. | {count} di account sono bloccati da più di 12 mesi. Decidi se servono ancora. | {count} account sono bloccati da più di 12 mesi. Decidi se servono ancora."
+        "blockedForLong": "{count} account è bloccato da più di 12 mesi. Serve ancora? | {count} di account sono bloccati da più di 12 mesi. Servono ancora? | {count} account sono bloccati da più di 12 mesi. Servono ancora?"
       },
       "state": {
         "active": "Attivo",
@@ -267,7 +276,7 @@
         "unblockHint": "La persona può accedere di nuovo con le stesse autorizzazioni di prima.",
         "unblock": "Sblocca account",
         "data": "Dati personali",
-        "dataHint": "Il file contiene i dati salvati su questa persona. Non include ciò che solo lei può vedere, ad esempio i nomi delle lavagne personali, ed elenca ciò che manca. Il download viene annotato nel registro attività.",
+        "dataHint": "Contiene i dati salvati su questa persona, tranne ciò che solo lei può vedere, come i nomi delle lavagne personali. Il file elenca ciò che manca. Il download viene annotato nel registro attività.",
         "download": "Scarica dati"
       },
       "boards": {
@@ -299,7 +308,7 @@
         "confirm": "Elimina ora l’account",
         "until": "Puoi revocare l’eliminazione fino a questo momento: {time}. L’account resta bloccato anche dopo la revoca.",
         "cancel": "Revoca l’eliminazione",
-        "teams": "{count} team non ha altri titolari. Cedilo prima, altrimenti non è possibile eliminare l’account. | {count} di team non hanno altri titolari. Cedili prima, altrimenti non è possibile eliminare l’account. | {count} team non hanno altri titolari. Cedili prima, altrimenti non è possibile eliminare l’account."
+        "teams": "{count} team non ha altri titolari. Cedilo prima di eliminare l’account. | {count} di team non hanno altri titolari. Cedili prima di eliminare l’account. | {count} team non hanno altri titolari. Cedili prima di eliminare l’account."
       },
       "settings": {
         "loading": "Caricamento delle impostazioni",
@@ -328,6 +337,10 @@
         "allowedDomains": {
           "label": "Domini consentiti",
           "hint": "Per inviti, team, link e ospiti che diventano membri sono consentiti solo indirizzi di questi domini, o qualsiasi indirizzo se l’elenco è vuoto. Per il primo accesso a Zukumi vale una regola diversa: se a decidere non è un gruppo nel servizio di accesso della tua organizzazione, l’indirizzo deve appartenere a uno di questi domini e, con l’elenco vuoto, nessuna nuova persona può accedere. Gli accessi esistenti e gli ospiti senza account non sono interessati. Un dominio per riga."
+        },
+        "allowsHidingPointer": {
+          "label": "Le persone possono nascondere il proprio puntatore",
+          "hint": "Se disattivi questa opzione, sulle lavagne gli altri vedono il puntatore di tutti, anche degli ospiti e di chi lo ha nascosto. La scelta di ciascuno vale di nuovo appena lo consenti."
         },
         "allowsGuests": {
           "label": "Ospiti senza account",
@@ -369,7 +382,7 @@
             "hint": "Oltre questa dimensione, nessuna lavagna accetta nuove immagini."
           }
         },
-        "longerLinks": "{count} link in uso ha una validità più lunga. Resta valido fino alla scadenza o finché qualcuno non lo revoca. | {count} di link in uso hanno una validità più lunga. Restano validi fino alla scadenza o finché qualcuno non li revoca. | {count} link in uso hanno una validità più lunga. Restano validi fino alla scadenza o finché qualcuno non li revoca.",
+        "longerLinks": "{count} link in uso ha una validità più lunga del consentito. Resta valido fino alla scadenza o finché qualcuno non lo revoca. | {count} di link in uso hanno una validità più lunga del consentito. Restano validi fino alla scadenza o finché qualcuno non li revoca. | {count} link in uso hanno una validità più lunga del consentito. Restano validi fino alla scadenza o finché qualcuno non li revoca.",
         "outside": "{count} persona con un account ha un indirizzo e-mail con un altro dominio. Mantiene l’accesso, ma non può riceverne di nuovi. | {count} di persone con un account hanno un indirizzo e-mail con un altro dominio. Mantengono l’accesso, ma non possono riceverne di nuovi. | {count} persone con un account hanno un indirizzo e-mail con un altro dominio. Mantengono l’accesso, ma non possono riceverne di nuovi.",
         "saveAnyway": "Salva comunque"
       },
@@ -497,22 +510,26 @@
       "graphicsMissing": "Questo browser non può mostrare l’area di lavoro, quindi la lavagna è aperta come elenco. Aggiorna il browser o usa Chrome, Edge, Firefox o Safari.",
       "describe": {
         "note": "Nota, {color}: {text}",
+        "card": "Scheda, {color}: {text}",
         "text": "Testo: {text}",
         "shape": "{variant}: {text}",
         "empty": "vuoto",
         "connector": "Connettore: {text}",
         "frame": "Riquadro: {text}",
         "other": "{kind}: {text}",
-        "labelled": "Nota, {color}: {text}. Etichette: {labels}",
+        "labelled": "{object}. Etichette: {labels}",
         "by": "{object}. Autore: {name}",
         "locked": "{object}. Oggetto bloccato",
         "protected": "{object}. Oggetto protetto",
         "veiled": "{object}. Contenuto nascosto",
         "stack": "Pila di {count} nota, in cima: {text} | Pila di {count} di note, in cima: {text} | Pila di {count} note, in cima: {text}",
-        "figure": "Pedina di {name}",
-        "unnamedFigure": "Pedina senza nome",
-        "away": "non è qui",
-        "assigned": "{object}, assegnazione: {name}"
+        "figure": "Persona: {name}",
+        "unnamedFigure": "Persona senza nome",
+        "away": "{name}, non è qui",
+        "assigned": "{object}, assegnazione: {name}",
+        "checked": "{object}. Fatto: {done} di {all}",
+        "done": "{object}. Fatto",
+        "due": "{object}. Scadenza: {date}"
       },
       "invitation": "Lavagna vuota. Inizia a scrivere o premi Tab per altre opzioni.",
       "language": "Lingua della lavagna",
@@ -534,6 +551,7 @@
     },
     "color": {
       "straw": "Paglia",
+      "usual": "Discreto",
       "salmon": "Salmone",
       "mint": "Menta",
       "sky": "Cielo",
@@ -568,7 +586,7 @@
       "link_card": "Scheda link",
       "lanes": "Swimlane",
       "stack": "Pila",
-      "person_figure": "Pedina",
+      "person_figure": "Persona",
       "hidden_sheet": "Nota nascosta",
       "pad": "Blocco di note"
     },
@@ -590,7 +608,7 @@
       "cylinder": "Cilindro"
     },
     "ended": {
-      "unsentHint": "Hai un commento non inviato. Invialo o copialo prima di ricaricare."
+      "unsentHint": "Hai iniziato un testo non ancora salvato. Salvalo o copialo prima di aggiornare."
     },
     "saving": {
       "saved": "Salvato",
@@ -611,7 +629,8 @@
         "limit_reached": "Il testo è troppo lungo o la lavagna è piena. Il tuo testo è stato conservato.",
         "protected": "Questo oggetto è protetto. Il tuo testo è stato conservato.",
         "locked_by_round": "Quest’area non può essere modificata fino alla rivelazione. Il tuo testo è stato conservato.",
-        "too_late": "Non è più possibile aggiungere questa nota perché dalla rivelazione sono passate più di 24 ore. Il tuo testo è stato conservato. Se lo inserisci, la nuova nota mostrerà il tuo nome.",
+        "too_late": "Dalla rivelazione sono passate più di 24 ore. Il tuo testo è stato conservato. Se lo inserisci, la nuova nota mostrerà il tuo nome.",
+        "unnamed": "Non è più possibile aggiungere questo contenuto senza il tuo nome. Il tuo testo è stato conservato. Se lo inserisci, la nuova nota mostrerà il tuo nome.",
         "technical": "Il server non ha potuto elaborare questo testo a causa di un errore tecnico. Il tuo testo è stato conservato."
       },
       "insert": "Inserisci come nuova nota",
@@ -621,7 +640,7 @@
       "show": "Mostra sulla lavagna",
       "understood": "Ho capito",
       "undecidedTitle": "Modifiche meno recenti",
-      "undecidedHint": "Queste modifiche sono troppo vecchie per essere salvate automaticamente. Decidi che cosa farne.",
+      "undecidedHint": "Queste modifiche non possono essere salvate automaticamente. Decidi che cosa farne.",
       "adopt": "Applica",
       "when": "Data: {date}",
       "storage": "Questo browser non può conservare le modifiche per dopo. Non chiudere la pagina prima che tutto sia salvato.",
@@ -647,7 +666,7 @@
         "right": "A destra",
         "top": "In alto"
       },
-      "all": "Tutti gli strumenti",
+      "all": "Tutti",
       "pad": "Blocco di note"
     },
     "note": {
@@ -666,11 +685,12 @@
     "selection": {
       "lock": "Blocca",
       "unlock": "Sblocca",
-      "clipboardRefused": "Qui il browser non consente l’accesso agli appunti. Usa le scorciatoie da tastiera per copiare e incollare.",
+      "clipboardRefused": "Qui il browser blocca gli appunti. Usa le scorciatoie da tastiera.",
       "protect": "Proteggi",
       "unprotect": "Rimuovi protezione",
       "holdsProtected": "Resta qui perché contiene qualcosa di protetto. Solo chi ha accesso completo può spostarlo o eliminarlo.",
-      "holdsHidden": "Resta qui perché contiene un riquadro con contenuto nascosto. Prima mostralo."
+      "holdsHidden": "Resta qui perché contiene un riquadro con contenuto nascosto. Prima mostralo.",
+      "unlockFirst": "Questo elemento è bloccato. Sbloccalo per eliminarlo."
     },
     "zoom": {
       "label": "Vista",
@@ -695,6 +715,7 @@
       "undoNothing": "Niente da annullare.",
       "redoNothing": "Niente da ripetere.",
       "deleted": "{count} oggetto eliminato. | {count} di oggetti eliminati. | {count} oggetti eliminati.",
+      "deletedWithConnectors": "{count} oggetto eliminato. Connettori eliminati insieme: {lines}. | {count} di oggetti eliminati. Connettori eliminati insieme: {lines}. | {count} oggetti eliminati. Connettori eliminati insieme: {lines}.",
       "added": "Elemento aggiunto: {kind}.",
       "addedNextTo": "Elemento aggiunto accanto a “{text}”: {kind}.",
       "changed": "{count} oggetto modificato. | {count} di oggetti modificati. | {count} oggetti modificati.",
@@ -751,7 +772,9 @@
       "zoom_out": "Riduci",
       "connector": "Connettore",
       "frame": "Riquadro",
-      "outline": "Apri come elenco"
+      "outline": "Apri come elenco",
+      "room": "Fai spazio",
+      "laser": "Puntatore laser"
     },
     "levelHint": {
       "text": "Un livello più alto mostra direttamente questi comandi.",
@@ -787,7 +810,8 @@
     "insert": {
       "more": "Inserisci altro",
       "template": "Scegli un modello",
-      "list": "Inserisci un elenco",
+      "list": "Note da un elenco",
+      "adjust": "Personalizza barra",
       "templateDone": "“{name}” è sulla lavagna.",
       "templateWithAgenda": "“{name}” è sulla lavagna. Trovi la scaletta nel menu “Workshop”."
     },
@@ -797,10 +821,10 @@
         "unreadable": "Impossibile aprire questa immagine. Il file potrebbe essere danneggiato.",
         "too_large": "Questa immagine è troppo grande. Riducila e riprova."
       },
-      "storage": "Questo browser non può conservare le immagini per dopo. Non chiudere la pagina prima che tutte le immagini siano caricate.",
+      "storage": "Questo browser non può conservare le immagini. Lascia aperta la pagina finché non sono tutte caricate.",
       "noWords": "nessun testo alternativo",
       "missing": "Non è stato possibile copiare {count} immagine. | Non è stato possibile copiare {count} di immagini. | Non è stato possibile copiare {count} immagini.",
-      "gone": "Un’immagine non è più salvata e quindi manca sulla lavagna. Aggiungila di nuovo."
+      "gone": "Un’immagine non è più salvata. Aggiungila di nuovo."
     },
     "kanban": {
       "todo": "Da fare",
@@ -808,19 +832,27 @@
       "finished": "Fatto"
     },
     "rounds": {
-      "openStays": "Incognito è iniziato. La tua ultima nota resta visibile a tutti e ora continui in una nota nascosta.",
+      "openStays": "Incognito è iniziato. La tua ultima nota resta visibile a tutti. Ora scrivi in una nota nascosta.",
       "overtaken": "Incognito era già iniziato. Ora {count} delle tue note è nascosta. | Incognito era già iniziato. Ora {count} delle tue note sono nascoste. | Incognito era già iniziato. Ora {count} delle tue note sono nascoste.",
       "ended": "Incognito è terminato.",
       "placesHidden": "Puntatori e nomi sono nascosti a tutti finché Incognito non termina.",
       "shown": "{count} nota ora è visibile. | {count} di note ora sono visibili. | {count} note ora sono visibili.",
       "show": "Mostra"
+    },
+    "room": {
+      "hint": "Trascina nella direzione in cui vuoi fare spazio. Con un clic fai spazio per una nota."
+    },
+    "notes": {
+      "pad": {
+        "take": "Stacca una nota"
+      }
     }
   },
   "boardParts": {
     "board": {
       "rename": "Rinomina la lavagna",
       "renamed": "Ora la lavagna si chiama “{name}”.",
-      "languageHint": "La lingua determina il controllo ortografico e la sillabazione. Le righe possono andare a capo in modo diverso, ma il testo resta uguale.",
+      "languageHint": "La lingua determina il controllo ortografico e la sillabazione. Le righe possono andare a capo in modo diverso, ma il testo resta uguale. In arabo la prima colonna delle tabelle e delle bacheche kanban è a destra. Ciò che si trova sopra resta al suo posto.",
       "menu": {
         "versions": "Versioni",
         "deleted": "Oggetti eliminati",
@@ -859,6 +891,7 @@
       "signedOutHint": "Le tue modifiche sono conservate qui e verranno salvate dopo il nuovo accesso.",
       "versionTitle": "È disponibile una nuova versione di Zukumi.",
       "versionHint": "Le tue modifiche sono conservate qui.",
+      "lostHint": "Questo browser non ha potuto conservare le tue ultime modifiche. Con l’aggiornamento andranno perse. Chiudi questo messaggio e copia ciò che ti serve ancora.",
       "load": "Aggiorna ora",
       "tabsTitle": "Questa lavagna è aperta in troppi posti.",
       "tabsHint": "Chiudila in un’altra scheda del browser o su un altro dispositivo e riprova.",
@@ -875,6 +908,7 @@
       "stroke": "Penna",
       "image": "Immagine",
       "table": "Tabella",
+      "document": "Documento",
       "card": "Scheda",
       "kanban": "Bacheca kanban",
       "mindmap_node": "Mappa mentale",
@@ -883,22 +917,82 @@
       "lanes": "Swimlane",
       "template": "Modello"
     },
+    "ownChoice": {
+      "color": "Colore personalizzato",
+      "hex": "Codice colore",
+      "wrongColor": "Inserisci sei caratteri tra 0–9 e A–F, ad esempio #3366CC.",
+      "size": "Dimensione personalizzata",
+      "wrongSize": "Inserisci un numero da {least} a {most}.",
+      "standard": "Standard",
+      "usual": "{value}, standard",
+      "resetSize": "Reimposta la dimensione standard",
+      "resetColor": "Reimposta il colore standard",
+      "colors": "Colori personalizzati",
+      "remove": "Rimuovi il colore {color}",
+      "screen": "Preleva un colore dallo schermo",
+      "saturation": "Saturazione",
+      "brightness": "Luminosità",
+      "hue": "Tonalità",
+      "smaller": "Più piccolo",
+      "larger": "Più grande",
+      "moreTones": "Altre tonalità",
+      "lighter": "{color}, chiaro",
+      "darker": "{color}, scuro"
+    },
     "text": {
       "size": "Dimensione testo",
       "color": "Colore del testo",
-      "small": "Piccola",
-      "medium": "Media",
-      "large": "Grande",
-      "largest": "Molto grande",
-      "sizeNow": "Dimensione testo: {size}"
+      "look": "Stile del testo",
+      "sizeNow": "Dimensione testo: {size}",
+      "form": "Mostra come",
+      "formNow": "Mostra come: {form}",
+      "plain": "Testo",
+      "markdown": "Markdown",
+      "code": "Codice",
+      "formHints": {
+        "text": "Esattamente com’è scritto",
+        "markdown": "Titoli, elenchi e tabelle",
+        "code": "A colori, lettere di pari larghezza"
+      },
+      "language": "Linguaggio di programmazione",
+      "languageNow": "Linguaggio di programmazione: {language}",
+      "automatic": "Automatico",
+      "write": "Scrivi",
+      "view": "Visualizza",
+      "signs": {
+        "heading": "Titolo",
+        "item": "Punto",
+        "bold": "grassetto"
+      }
     },
     "shape": {
       "fill": "Riempimento",
+      "cornersAndEdge": "Angoli e bordo",
+      "corners": "Angoli",
+      "edge": "Bordo",
+      "square": "Squadrati",
+      "slight": "Poco arrotondati",
+      "round": "Arrotondati",
+      "rounder": "Molto arrotondati",
+      "wavy": "Ondulato",
+      "zigzag": "A zigzag",
+      "noEdge": "Nessuno",
+      "sides": {
+        "label": "Vale per",
+        "all": "Tutti i lati",
+        "top": "In alto",
+        "right": "A destra",
+        "bottom": "In basso",
+        "left": "A sinistra"
+      },
+      "torn": "Strappato",
       "stroke": "Contorno",
       "strokeWidth": "Spessore linea",
       "strokeStyle": "Stile linea",
       "solid": "Continua",
       "dashed": "Tratteggiata",
+      "dash_dotted": "Tratto e punto",
+      "double": "Doppia",
       "dotted": "Punteggiata",
       "opacity": "Opacità",
       "align": "Allineamento testo",
@@ -961,6 +1055,7 @@
       "topics": "Vai all’argomento successivo di una mappa mentale",
       "space": "Seleziona l’oggetto attivo; tieni premuto per spostare la vista",
       "room": "Fai spazio: tieni premuto e trascina",
+      "otherWay": "Fai spazio nell’altra direzione: tieni premuto mentre trascini",
       "straight": "Linea retta a passi di 45°: tieni premuto mentre disegni",
       "exact": "Senza aggancio: tieni premuto mentre trascini",
       "singleOff": "Le scorciatoie con una sola lettera sono disattivate nelle tue impostazioni.",
@@ -992,6 +1087,8 @@
       "straight": "Dritto",
       "curved": "Curvo",
       "elbow": "Ad angolo retto",
+      "avoidsObjects": "Aggira gli oggetti",
+      "jumpsLines": "Salta sopra le altre linee",
       "line": "Linea",
       "width": "{value} px",
       "color": "Colore",
@@ -1001,6 +1098,8 @@
         "direction": "Direzione",
         "level": "Orizzontale",
         "along": "Lungo la linea",
+        "across": "Perpendicolare alla linea",
+        "follow": "Come la linea",
         "chosen": "Testo “{text}” selezionato. I tasti freccia lo spostano."
       },
       "mixed": "Valori diversi",
@@ -1037,6 +1136,7 @@
       "nothing": "Per questo oggetto non è stato registrato nulla."
     },
     "assign": {
+      "byName": "Assegna a {name}",
       "label": "Assegnato a",
       "me": "Assegna a me",
       "releaseMe": "Rimuovi la mia assegnazione",
@@ -1054,7 +1154,10 @@
       "keep": "Tieni premuto Maiusc per assegnare più note alla stessa persona.",
       "hold": "Fai clic sulle note, sulle schede e sulle forme da assegnare a {name}.",
       "holdSelf": "Fai clic sulle note, sulle schede e sulle forme da assegnare a te.",
-      "noMatch": "Nessuna persona corrispondente"
+      "noMatch": "Nessuna persona corrispondente",
+      "inCharge": "Assegnato",
+      "partly": "Solo alcuni oggetti",
+      "full": "Al massimo {count} persone per oggetto"
     },
     "commands": {
       "info": "Info",
@@ -1125,8 +1228,6 @@
       "loosen_ends": "Aggancia estremità in automatico",
       "choose_start": "Sposta inizio con i tasti freccia",
       "choose_end": "Sposta fine con i tasti freccia",
-      "room": "Fai spazio",
-      "laser": "Puntatore laser",
       "make_room": "Fai spazio, valore esatto…",
       "protect": "Proteggi o rimuovi protezione",
       "templates": "Inserisci un modello",
@@ -1227,7 +1328,7 @@
     },
     "clearing": {
       "title": "Svuotare il contenuto di {count} oggetto? | Svuotare il contenuto di {count} di oggetti? | Svuotare il contenuto di {count} oggetti?",
-      "hint": "Testi, etichette, reazioni e persone assegnate spariscono per tutti, i testi liberi del tutto. I titoli di riquadri, corsie e colonne e le righe di intestazione restano, così come tipo, colore, dimensioni e posizione. Puoi annullare l’operazione.",
+      "hint": "I testi su note, schede e tabelle spariscono per tutti, così come etichette, reazioni e persone assegnate. I testi liberi e ciò che è scritto nelle forme, nelle mappe mentali e sui connettori restano, così come i titoli e le righe di intestazione: il prossimo gruppo li vedrà. Puoi annullare l’operazione.",
       "kept": "{count} oggetto bloccato o protetto resta invariato. | {count} di oggetti bloccati o protetti restano invariati. | {count} oggetti bloccati o protetti restano invariati.",
       "confirm": "Svuota contenuto",
       "done": "{count} oggetto svuotato. | {count} di oggetti svuotati. | {count} oggetti svuotati.",
@@ -1243,7 +1344,7 @@
       "confirm": "Elimina {count} nota | Elimina {count} di note | Elimina {count} note"
     },
     "room": {
-      "hint": "Trascina nella direzione in cui vuoi fare spazio. Con un clic fai spazio per una nota.",
+      "shift": "Tieni premuto il tasto Maiusc per cambiare direzione.",
       "nothing": {
         "x": "A destra della linea non c’è nulla che si possa spostare.",
         "y": "Sotto la linea non c’è nulla che si possa spostare."
@@ -1253,10 +1354,6 @@
       "direction": "Direzione",
       "distance": "Distanza",
       "held": "{count} oggetto resta dov’è. È bloccato, protetto o non modificabile fino alla rivelazione. | {count} di oggetti restano dove sono. Sono bloccati, protetti o non modificabili fino alla rivelazione. | {count} oggetti restano dove sono. Sono bloccati, protetti o non modificabili fino alla rivelazione."
-    },
-    "laser": {
-      "unseen": "Le altre persone non vedono il tuo puntatore, quindi non vedrebbero nemmeno il puntatore laser.",
-      "showPointer": "Mostra il mio puntatore"
     }
   },
   "boards": {
@@ -1387,7 +1484,9 @@
         "mine": "Nessuno ti ha menzionato in un commento aperto.",
         "resolved": "Ancora nessun commento risolto."
       },
-      "rescued": "Qualcuno ha eliminato il commento. Il tuo testo è stato conservato e si trova nel campo per un nuovo commento.",
+      "rescued": "Qualcuno ha eliminato il commento. Il tuo testo è nel campo per uno nuovo.",
+      "changedElsewhere": "Nel frattempo hai modificato questo commento in un’altra scheda del browser. Il tuo testo è ancora nel campo. Se lo salvi, sostituirà l’altra versione.",
+      "notKept": "Questo browser non può conservare il commento che hai iniziato. Invialo prima di ricaricare o chiudere la pagina.",
       "excluded": "Questa persona è stata esclusa dalla lavagna. Puoi cambiarlo in “Condividi”.",
       "tooManyInvited": "Hai inviato molti inviti in poco tempo. Riprova tra un’ora.",
       "loading": "Caricamento dei commenti",
@@ -1433,7 +1532,7 @@
       "small": "Stampato su A4, il testo più piccolo è alto solo {points} punti e si legge a fatica.",
       "smallFrames": "Esporta i riquadri invece di tutta la lavagna.",
       "smallNoFrames": "Racchiudi le parti della lavagna in riquadri ed esporta quelli.",
-      "missing": "Non è stato possibile caricare {count} immagine, che resta vuota. | Non è stato possibile caricare {count} di immagini, che restano vuote. | Non è stato possibile caricare {count} immagini, che restano vuote.",
+      "missing": "Non è stato possibile caricare {count} immagine. | Non è stato possibile caricare {count} di immagini. | Non è stato possibile caricare {count} immagini.",
       "unreadable": "{count} oggetto non può essere mostrato e qui manca. | {count} di oggetti non possono essere mostrati e qui mancano. | {count} oggetti non possono essere mostrati e qui mancano.",
       "download": "Scarica",
       "working": "Creazione del file",
@@ -1456,7 +1555,7 @@
         "edit": "Solo chi può modificare",
         "hint": "In questo modo si nasconde solo l’esportazione. Chi vede la lavagna può comunque fare uno screenshot."
       },
-      "aboutTable": "La tabella contiene i testi con riquadro, colore, etichette, voti e persona a cui sono assegnati.",
+      "aboutTable": "Contiene i testi con riquadro, colore, etichette, voti e persone assegnate.",
       "aboutOneTable": "Il file contiene le righe e le colonne della tabella selezionata.",
       "writers": "Il file non indica chi ha scritto le note.",
       "columns": {
@@ -1493,7 +1592,7 @@
         "small": "Una volta stampato, il testo più piccolo è alto solo {points} punti e si legge a fatica. Distribuisci il contenuto su più pagine o stampa i singoli riquadri.",
         "start": "Stampa",
         "working": "Preparazione delle pagine",
-        "failed": "Impossibile aprire la finestra di stampa. Esporta la lavagna come PDF e stampa il file.",
+        "failed": "Impossibile aprire la finestra di stampa. Esporta un PDF e stampalo.",
         "writers": "La stampa non indica chi ha scritto le note."
       }
     },
@@ -1503,13 +1602,14 @@
         "notes": "{count} nota | {count} di note | {count} note",
         "voters": "{count} persona ha votato | {count} di persone hanno votato | {count} persone hanno votato",
         "chosen": "Ciò che conta di più per noi",
-        "moreChosen": "C’è {count} altra nota nei primi tre posti. | Ci sono altri {count} di note nei primi tre posti. | Ci sono altre {count} note nei primi tre posti.",
+        "moreChosen": "Ce n’è {count} in più nei primi tre posti. | Ce ne sono {count} in più nei primi tre posti. | Ce ne sono {count} in più nei primi tre posti.",
         "steps": "Prossimi passi",
-        "moreSteps": "C’è {count} altra scheda sulla lavagna. | Ci sono altri {count} di schede sulla lavagna. | Ci sono altre {count} schede sulla lavagna.",
+        "moreSteps": "Ce n’è {count} in più sulla lavagna. | Ce ne sono {count} in più sulla lavagna. | Ce ne sono {count} in più sulla lavagna.",
         "nobody": "ancora nessuno",
         "due": "scadenza: {due}",
         "noDay": "senza scadenza",
         "frames": "Ciò che abbiamo raccolto",
+        "moreFrames": "C’è {count} altro riquadro sulla lavagna. | Ci sono altri {count} di riquadri sulla lavagna. | Ci sono altri {count} riquadri sulla lavagna.",
         "where": "{count} nota si trova nel riquadro “{frame}”. | {count} di note si trovano nel riquadro “{frame}”. | {count} note si trovano nel riquadro “{frame}”.",
         "place": "Metti sulla lavagna",
         "placed": "Ora il foglio è sulla lavagna."
@@ -1537,8 +1637,8 @@
       "assign": "Assegna “{object}” a questa persona",
       "release": "Rimuovi l’assegnazione di “{object}”",
       "hold": "Assegna più note",
-      "hint": "Puoi anche trascinare una pedina sulla lavagna: su una nota, una scheda o una forma per assegnare quell’oggetto alla persona, altrove per posare lì la pedina.",
-      "hintPlain": "Puoi anche trascinare una pedina sulla lavagna, nel punto in cui deve stare.",
+      "hint": "Puoi anche trascinare una persona sulla lavagna: su una nota, una scheda o una forma per assegnarle quell’oggetto, altrove per posarla lì.",
+      "hintPlain": "Puoi anche trascinare una persona sulla lavagna, nel punto in cui deve stare.",
       "plan": {
         "open": "Gruppi e riquadri",
         "title": "Disponi le persone",
@@ -1653,7 +1753,8 @@
       "copyName": "{board}, {date}",
       "copyPaused": "Non puoi ricavarne una nuova lavagna fino alla rivelazione.",
       "back": "Torna alla lavagna",
-      "restored": "Ora la versione è sulla lavagna, per tutti. Ciò che c’era prima è stato salvato come versione.",
+      "restored": "Versione ripristinata per tutti. Lo stato precedente è stato salvato come versione.",
+      "withoutPictures": "Versione ripristinata per tutti, senza le immagini nascoste. Mostrale a tutti, poi ripristinala di nuovo.",
       "same": "La lavagna è già così.",
       "refused": "Non puoi ripristinare questa versione. Se modifica oggetti protetti, serve l’accesso completo.",
       "gone": "Questa versione non esiste più.",
@@ -1819,7 +1920,7 @@
         "hint": "Massimo {most} caratteri",
         "remove": "Rimuovi l’etichetta “{label}”",
         "suggestions": "Etichette su questa lavagna",
-        "tooMany": "Una nota può avere al massimo {most} etichette."
+        "tooMany": "Sono possibili al massimo {most} etichette."
       },
       "reaction": {
         "button": "Reagisci",
@@ -1839,12 +1940,7 @@
         "sort": "Ordina note"
       },
       "pad": {
-        "take": "Stacca una nota",
         "hint": "Trascina le note fuori dal blocco quando non è più selezionato oppure scegli “Stacca una nota”.",
-        "limit": "Note per persona",
-        "unlimited": "Nessun limite",
-        "each": "{count} nota a testa | {count} di note a testa | {count} note a testa",
-        "left": "Puoi prendere ancora {count} nota. | Puoi prendere ancora {count} di note. | Puoi prendere ancora {count} note.",
         "share": "Un blocco per ogni persona qui",
         "shareHint": "Solo la persona indicata sul blocco può prenderne le note. Mentre Incognito è attivo, questi blocchi sono chiusi."
       }
@@ -1904,6 +2000,8 @@
   "objects": {
     "insert": {
       "search": "Cerca",
+      "inBar": "nella barra",
+      "barChanged": "Barra degli strumenti modificata",
       "nothing": "Nessun risultato per “{search}”.",
       "lines": "Una riga per nota",
       "linesHint": "Scrivi le righe o incolla un elenco o una tabella. Ogni cella di una tabella diventa una nota.",
@@ -1923,6 +2021,7 @@
         "frame": "sezione, area, contenitore, cornice, frame",
         "image": "foto, immagine, grafica, screenshot, file, caricamento",
         "table": "griglia, righe, colonne, foglio di calcolo, Excel",
+        "document": "Markdown, codice, programma, titoli, verbale, relazione, testo lungo",
         "card": "attività, compito, da fare, ticket, card",
         "kanban": "attività, bacheca, scrum, da fare",
         "lanes": "corsie, diagramma di flusso, interfunzionale, processo, flusso di lavoro, responsabilità",
@@ -1937,7 +2036,9 @@
         "stroke": "disegnare, a mano libera, schizzo",
         "pad": "note adesive, post-it, blocco a strappo",
         "room": "spazio, vuoto, distanza, spingere, spostare, allontanare",
-        "laser": "indicare, evidenziare, raggio, presentare"
+        "laser": "indicare, evidenziare, raggio, presentare",
+        "hand": "spostare, muovere, scorrere",
+        "comment": "osservazione, risposta, feedback, puntina"
       }
     },
     "link": {
@@ -2010,15 +2111,18 @@
         "sizeAndPlace": "Larghezza e posizione"
       },
       "fit": "Adatta al testo",
-      "whole": "Torna a tutta la tabella"
+      "whole": "Torna a tutta la tabella",
+      "evenSizes": "Stessa dimensione del testo in tutte le celle"
     },
     "card": {
       "done": "Fatto",
-      "details": "Scadenza ed etichette",
+      "details": "Scadenza",
       "due": "Scadenza",
-      "labels": "Etichette",
-      "addLabel": "Aggiungi",
-      "removeLabel": "Rimuovi l’etichetta {name}"
+      "today": "Oggi",
+      "tomorrow": "Domani",
+      "nextWeek": "Prossima settimana",
+      "noDue": "Nessuna data",
+      "dueOutside": "Scegli una data tra il {first} e il {last}."
     },
     "kanban": {
       "columns": "Colonne",
@@ -2093,7 +2197,8 @@
         "actions": "Zukumi salva con nome e ora chi rinomina, condivide o sposta una lavagna, la mette nel cestino o la ripristina. Lo stesso vale per le versioni e per l’avvio di Incognito e delle votazioni.",
         "log": "Un registro annota chi modifica le autorizzazioni, i link di condivisione, i team o la posizione di una lavagna, chi elimina qualcosa definitivamente e che cosa fa l’amministrazione. Contiene anche gli accessi dell’amministrazione e gli accessi non riusciti. Solo l’amministrazione dell’organizzazione può leggerlo.",
         "objects": "Su una lavagna può essere attiva l’impostazione “Registra chi crea e modifica gli oggetti”. In tal caso Zukumi salva chi ha creato ogni oggetto e chi lo ha modificato per ultimo, con data e ora. Sulle nuove lavagne è disattivata.",
-        "changes": "Zukumi conserva per sette giorni le singole modifiche al contenuto con la loro ora. Solo nel caso di nuove note conserva anche l’informazione su chi ha apportato la modifica."
+        "changes": "Zukumi conserva per sette giorni le singole modifiche al contenuto con la loro ora. Solo nel caso di nuove note conserva anche l’informazione su chi ha apportato la modifica.",
+        "mail": "Se Zukumi invia e-mail sugli inviti, il server di posta riceve il tuo indirizzo, il nome di chi ti invita e l’indirizzo della lavagna. Zukumi conserva per un massimo di 48 ore chi ha ricevuto un’e-mail e per quale lavagna."
       },
       "seenTitle": "Chi può vederlo",
       "seen": {
@@ -2145,7 +2250,7 @@
         "shown": "Fino alla rivelazione, Zukumi mostra solo a te ciò che scrivi. I nomi compaiono quando Incognito termina.",
         "withheld": "I nomi non vengono mostrati e vengono eliminati alla rivelazione.",
         "anonymous": "I nomi non vengono salvati e non compariranno mai.",
-        "pointers": "Dopo la rivelazione, i puntatori sono di nuovo visibili. Possono mostrare chi sta scrivendo cosa.",
+        "pointers": "Quando Incognito termina, i puntatori sono di nuovo visibili. Possono mostrare chi sta scrivendo cosa.",
         "limit": "Zukumi non salva alcun nome con le tue note. Chi gestisce il server può leggere il testo e, con uno sforzo tecnico, scoprire chi lo invia."
       },
       "warning": {
@@ -2163,6 +2268,7 @@
       "announced": "Incognito inizia tra {count}",
       "countdown": "Rivelazione tra {count}",
       "revealing": "Rivelazione in corso…",
+      "overdue": "La rivelazione sta richiedendo più tempo del solito. Le note restano nascoste. Avvisa chi gestisce il server.",
       "progress": "Hanno finito {done} su {total}",
       "notes": "{count} nota | {count} di note | {count} note",
       "inFrame": "{name}: {count} nota | {name}: {count} di note | {name}: {count} note",
@@ -2179,7 +2285,7 @@
         "countdown": "Rivelazione tra cinque secondi. Puoi finire la frase.",
         "over": "Ora tutte le note sono visibili."
       },
-      "emptyStays": "Tutti possono leggere questa nota, quindi per ora resta vuota. Stai scrivendo in una nota nascosta accanto.",
+      "emptyStays": "Tutti possono leggere questa nota. Stai scrivendo in una nota nascosta accanto.",
       "openObjects": "Solo le note sono nascoste. Forme, testi e tutto il resto che aggiungi sono subito visibili a tutti.",
       "late": {
         "title": "Note dopo la rivelazione",
@@ -2218,7 +2324,7 @@
     "mySpace": {
       "picture": {
         "label": "Mostra la mia immagine",
-        "hint": "Gli altri vedono l’immagine che hai nel servizio di accesso. Se disattivi questa opzione, vedono la tua pedina."
+        "hint": "Gli altri vedono l’immagine che hai nel servizio di accesso. Se disattivi questa opzione, vedono le tue iniziali."
       },
       "title": "Le mie impostazioni",
       "forYou": "Tutto ciò che trovi qui vale solo per te, su tutti i tuoi dispositivi.",
@@ -2226,9 +2332,9 @@
       "found": "{count} impostazione trovata | {count} di impostazioni trovate | {count} impostazioni trovate",
       "fromLevel": "Dal livello {level}",
       "about": {
-        "simple": "Gli strumenti più importanti con il loro nome",
-        "advanced": "Più strumenti e tutti i comandi direttamente nei menu",
-        "expert": "Ogni strumento e ogni impostazione"
+        "simple": "Tutti gli strumenti con il loro nome e le opzioni abituali",
+        "advanced": "Più opzioni nelle barre e tutti i comandi direttamente nei menu",
+        "expert": "Ogni opzione e ogni impostazione"
       },
       "section": {
         "general": "Generali",
@@ -2257,7 +2363,7 @@
     "settings": {
       "level": {
         "label": "Livello",
-        "hint": "Quanto mostra Zukumi. Ciò che puoi fare resta uguale a ogni livello.",
+        "hint": "Quanto mostra Zukumi. Da “Avanzato” in poi puoi anche scegliere liberamente colori e dimensioni del testo.",
         "keywords": "principiante, professionista, strumenti, menu",
         "options": {
           "simple": "Semplice",
@@ -2272,7 +2378,7 @@
       },
       "colorScheme": {
         "label": "Combinazione di colori",
-        "hint": "Note e forme mantengono il loro colore. Con i colori scuri le note appaiono più tenui.",
+        "hint": "Zukumi è chiaro finché non scegli altro. “Come il dispositivo” cambia insieme al tuo dispositivo. Note e forme mantengono il loro colore. Con i colori scuri le note appaiono più tenui.",
         "keywords": "scuro, chiaro, notte, tema, aspetto",
         "options": {
           "system": "Come il dispositivo",
@@ -2327,7 +2433,7 @@
       },
       "toolbarSide": {
         "label": "Posizione della barra degli strumenti",
-        "hint": "Su una lavagna puoi anche trascinare la barra dalla sua maniglia. Nelle finestre strette si trova in basso.",
+        "hint": "Puoi anche trascinare la barra dalla sua maniglia. Nelle finestre strette si trova in basso.",
         "keywords": "ancorare, spostare, bordo, posizione",
         "options": {
           "bottom": "In basso",
@@ -2358,7 +2464,7 @@
       },
       "tools": {
         "label": "Strumenti nella barra",
-        "hint": "Scegli gli strumenti e il loro ordine. Tutti gli altri si trovano cercando tra i comandi.",
+        "hint": "Scegli gli strumenti e il loro ordine. Tutti gli altri si trovano dietro il pulsante più.",
         "keywords": "ordine, disporre, selezionare, personalizzare"
       },
       "toolsets": {
@@ -2391,12 +2497,12 @@
       },
       "showOwnPointer": {
         "label": "Mostra il mio puntatore agli altri",
-        "hint": "Gli altri vedono dove punti, insieme al tuo nome.",
+        "hint": "Gli altri vedono dove punti, insieme al tuo nome. Se è disattivato, vedono comunque il puntatore laser mentre lo usi per disegnare.",
         "keywords": "mouse, cursore, privacy"
       },
       "showOtherPointers": {
         "label": "Mostra i puntatori altrui",
-        "hint": "Vedi dove puntano gli altri, insieme al loro nome.",
+        "hint": "Vedi dove puntano gli altri, insieme al loro nome. Se è disattivato, vedi comunque chi disegna con il puntatore laser, tranne mentre presenti.",
         "keywords": "mouse, cursore, distrazione"
       },
       "snapping": {
@@ -2436,7 +2542,7 @@
       },
       "nudgeStep": {
         "label": "Passo dei tasti freccia",
-        "hint": "Di quanto si sposta la selezione a ogni pressione, da 1 a 20. Con Maiusc è dieci volte tanto.",
+        "hint": "Distanza per ogni pressione, da 1 a 20. Con Maiusc dieci volte tanto.",
         "keywords": "tastiera, spostare, distanza, precisione"
       },
       "shortcuts": {
@@ -2491,6 +2597,8 @@
     "toolChoice": {
       "earlier": "Sposta {tool} avanti",
       "later": "Sposta {tool} indietro",
+      "arrange": "Puoi disporli anche direttamente nella barra: tieni premuto {key} e trascina.",
+      "arrangeByTouch": "Puoi disporli anche direttamente nella barra: tieni premuto uno strumento, poi trascinalo.",
       "name": "Salva gli strumenti attuali come",
       "save": "Salva",
       "remove": "Elimina “{name}”",
@@ -2513,8 +2621,7 @@
         "full": "Accesso completo"
       },
       "add": "Aggiungi una persona",
-      "choose": "Scegli una persona",
-      "search": "Cerca per nome",
+      "choose": "Nome o indirizzo e-mail",
       "noMatch": "Nessuna persona corrispondente",
       "everyone": "Tutti hanno già accesso.",
       "preview": {
@@ -2524,7 +2631,7 @@
         "full": "{name} vedrà tutto ciò che c’è su questa lavagna, potrà modificarlo e dare accesso ad altre persone."
       },
       "inviting": "Invito a {name} in corso…",
-      "give": "Concedi accesso",
+      "give": "Aggiungi",
       "remove": "Rimuovi {name}",
       "removed": "{name} non ha più accesso.",
       "loading": "Caricamento delle persone",
@@ -2551,6 +2658,7 @@
       },
       "changed": "{name}: {right}.",
       "entryRemoved": "{name} non ha più un accesso individuale.",
+      "leftByLink": "Un link dà ancora accesso: {right}.",
       "requests": "Richieste di accesso",
       "requested": "{name} chiede l’accesso.",
       "allow": "Consenti",
@@ -2558,16 +2666,15 @@
       "stillBanned": "{name} non può entrare in questa lavagna. Per concedere l’accesso, modifica la voce nell’elenco.",
       "readOnly": "Stai visitando questa lavagna per l’amministrazione. Puoi vedere chi ha accesso, ma non modificarlo.",
       "email": {
-        "label": "Invita tramite indirizzo e-mail",
-        "hint": "Zukumi non invia e-mail. Chi ha un account ottiene subito l’accesso e lo vede nelle notifiche.",
-        "right": "Accesso per questo indirizzo",
-        "invite": "Invita",
-        "inviting": "Verifica dell’indirizzo…",
-        "invalid": "Inserisci un indirizzo e-mail completo.",
+        "hint": "Chi ha un account ottiene subito l’accesso e lo vede nelle notifiche.",
+        "hintWithMail": "Chi ha un account ottiene subito l’accesso e una notifica, di solito anche via e-mail.",
+        "right": "Accesso per la nuova persona",
+        "invalid": "Scegli una persona dall’elenco o inserisci un indirizzo e-mail completo.",
         "unknown": "Nella tua organizzazione nessuno ha un account con questo indirizzo. Crea un link qui sotto e invialo tu alla persona."
       },
+      "refused": "{name}: {reason}",
       "tooMany": "Hai inviato molti inviti in poco tempo. Riprova tra un’ora.",
-      "tellYourself": "Zukumi non invia e-mail. Per avvisare subito la persona, inviale tu l’indirizzo della lavagna.",
+      "tellYourself": "Puoi anche inviare alla persona l’indirizzo della lavagna.",
       "copyAddress": "Copia indirizzo della lavagna",
       "addressCopied": "Indirizzo della lavagna copiato.",
       "addressShown": "Copia tu l’indirizzo: {address}",
@@ -2641,7 +2748,7 @@
   "signIn": {
     "signIn": {
       "title": "Chi vuoi essere?",
-      "intro": "Tutte le persone qui sono inventate. Accedi con un clic, senza password.",
+      "intro": "Tutte le persone qui sono inventate. Accedi con un clic.",
       "persons": "Persone inventate",
       "signingIn": "Accesso in corso…",
       "privacy": "Zukumi salva tra l’altro il tuo nome, le tue impostazioni, le tue lavagne con tutto ciò che contengono e quali lavagne hai aperto.",
@@ -2656,7 +2763,7 @@
         "expired": "L’accesso ha richiesto troppo tempo o era già stato completato. Ricomincia da capo.",
         "failed": "Il servizio di accesso della tua organizzazione non ha potuto confermare chi sei. Riprova.",
         "not_admitted": "Non puoi usare Zukumi con questo account. Chiedi l’accesso all’amministrazione della tua organizzazione.",
-        "rate_limited": "Troppi tentativi. Attendi un minuto e riprova.",
+        "rate_limited": "Troppi tentativi. Riprova tra un minuto.",
         "unavailable": "Il servizio di accesso della tua organizzazione non risponde. Riprova più tardi."
       },
       "persona": {
@@ -2684,7 +2791,7 @@
     },
     "ended": {
       "signedInTitle": "Hai di nuovo effettuato l’accesso.",
-      "signedInHint": "Puoi chiudere questa finestra e continuare a lavorare."
+      "signedInHint": "Puoi chiudere questa finestra."
     }
   },
   "stickers": {
@@ -2897,7 +3004,7 @@
         "removeLogo": "Rimuovi logo",
         "waitsForLogo": "Il team verrà salvato appena il logo sarà pronto.",
         "logoHint": "Zukumi ritaglia l’immagine in un quadrato. Usa solo loghi che il tuo team può utilizzare.",
-        "logoFirst": "Finché il team ha un logo, il colore e il simbolo compaiono solo se non è possibile caricarlo.",
+        "logoFirst": "Il colore e il simbolo compaiono solo se non è possibile caricare il logo.",
         "letters": "Iniziali",
         "refusedLogo": {
           "too_large": "Questa immagine è troppo grande. Riducila e riprova.",
@@ -3030,7 +3137,8 @@
         "removeAsk": "Rimuovere {name} dal team? L’accesso tramite il team termina subito.",
         "leave": "Lascia team",
         "leaveAsk": "Lasciare il team {team}? Il tuo accesso tramite il team termina subito.",
-        "loses": "Termina anche questo accesso: {names}"
+        "loses": "Termina anche questo accesso: {names}",
+        "keeps": "L’accesso tramite link resta: {names}"
       },
       "project": {
         "list": "Progetti",
@@ -3043,6 +3151,7 @@
         "full": "Questo team ha già {count} progetti e non può averne altri. Titolari e admin del team possono eliminare i progetti che non servono più.",
         "access": "Accesso a questo progetto",
         "accessHint": "Vale per tutte le lavagne del progetto, a meno che su una lavagna una persona non abbia un accesso diverso.",
+        "changed": "Nel frattempo qualcuno ha modificato l’accesso a questo progetto. Controlla la situazione attuale e riprova.",
         "usual": "Come il team",
         "delete": "Elimina progetto",
         "deleteAsk": "Eliminare questo progetto? Le sue lavagne restano nel team. L’accesso concesso per il progetto termina."
@@ -3056,6 +3165,7 @@
         "same": "Nessuno ottiene o perde l’accesso.",
         "gain": "{count} persona ottiene l’accesso: {names} | {count} di persone ottengono l’accesso: {names} | {count} persone ottengono l’accesso: {names}",
         "lose": "{count} persona perde l’accesso: {names} | {count} di persone perdono l’accesso: {names} | {count} persone perdono l’accesso: {names}",
+        "shift": "“{before}” diventa “{after}” per {count} persona: {names} | “{before}” diventa “{after}” per {count} di persone: {names} | “{before}” diventa “{after}” per {count} persone: {names}",
         "more": "altre {count}",
         "now": "Sposta lavagna",
         "noProjects": "Questo team non ha ancora progetti. Solo titolari e admin del team possono spostare la lavagna altrove.",
@@ -3279,9 +3389,9 @@
         "given": "Voto assegnato. Voti rimasti: {left} su {total}.",
         "taken": "Voto ritirato. Voti rimasti: {left} su {total}.",
         "givenAtEnd": "La votazione è terminata. Il tuo ultimo voto è stato contato.",
-        "takenAtEnd": "La votazione è terminata. Il voto che hai ritirato non è stato contato.",
+        "takenAtEnd": "La votazione è terminata. Il voto che hai ritirato non conta.",
         "givenTooLate": "La votazione è terminata. Il tuo ultimo voto non è stato contato.",
-        "takenTooLate": "La votazione è terminata. Il voto che volevi ritirare è stato comunque contato."
+        "takenTooLate": "La votazione è terminata. Hai ritirato il voto troppo tardi, quindi conta."
       },
       "refused": {
         "none_left": "Non hai più voti.",
@@ -3321,7 +3431,13 @@
       "begin": "Avvia scaletta",
       "next": "Fase successiva",
       "end": "Termina scaletta",
-      "changed": "Nel frattempo qualcun altro ha modificato il workshop. La tua scaletta è ancora qui. Salvala di nuovo per usarla.",
+      "ending": {
+        "title": "Terminare la scaletta?",
+        "timer": "Il timer verrà rimosso.",
+        "vote": "La votazione in corso terminerà.",
+        "hidden": "Incognito resta attivo. Le note restano nascoste fino alla rivelazione."
+      },
+      "changed": "Qualcun altro ha modificato il workshop. Salva di nuovo per usare la tua scaletta.",
       "notSaved": "La tua scaletta non è ancora stata salvata.",
       "goOn": "Continua a modificare"
     },
@@ -3381,96 +3497,126 @@
   "help": {
     "title": "Aiuto",
     "guidesTitle": "Brevi guide",
-    "guides": [
-      {
+    "guides": {
+      "0": {
         "title": "Scrivere note",
-        "steps": [
-          "Scegli “Nota”, fai clic su un punto libero e scrivi.",
-          "Tab aggiunge la nota successiva accanto, Esc termina la scrittura."
-        ]
+        "steps": {
+          "0": "Scegli “Nota”, fai clic su un punto libero e scrivi.",
+          "1": "Tab aggiunge la nota successiva accanto, Esc termina la scrittura.",
+          "2": "Per allargare una nota, selezionala e trascina il lato sinistro o destro."
+        }
       },
-      {
+      "1": {
         "title": "Orientarsi",
-        "steps": [
-          "Spostare la vista: rotellina del mouse, due dita sul trackpad o un dito su un touchscreen.",
-          "Zoom: tieni premuto anche Ctrl o ⌘. Su un touchscreen, allarga due dita.",
-          "“Mostra tutto” mostra l’intera lavagna."
-        ]
+        "steps": {
+          "0": "Spostare la vista: rotellina del mouse, due dita sul trackpad o un dito su un touchscreen.",
+          "1": "Zoom: tieni premuto anche Ctrl o ⌘. Su un touchscreen, allarga due dita.",
+          "2": "“Mostra tutto” mostra l’intera lavagna.",
+          "3": "Dopo aver disegnato con la penna, le dita servono solo a spostare la lavagna e a zoomare. Per disegnare con il dito, scegli di nuovo lo strumento."
+        }
       },
-      {
+      "2": {
         "title": "Spostare oggetti",
-        "steps": [
-          "Fai clic su un oggetto e trascinalo. Su un touchscreen, prima toccalo.",
-          "Senza trascinare: selezionalo, poi scegli “Altro” e “Sposta in…” nella barra accanto."
-        ]
+        "steps": {
+          "0": "Fai clic su un oggetto e trascinalo. Su un touchscreen, prima toccalo.",
+          "1": "Senza trascinare: selezionalo, poi scegli “Altro” e “Sposta in…” nella barra accanto."
+        }
       },
-      {
+      "3": {
         "title": "Mostrare o nascondere i nomi",
-        "steps": [
-          "In alto apri “Altro”, “Lavagna” e “Impostazioni lavagna…”, poi scegli in “Nomi sulle note”.",
-          "Vale per tutti sulla lavagna e richiede l’accesso completo.",
-          "Con “Mai” nessuno vede i nomi, che però restano salvati."
-        ]
+        "steps": {
+          "0": "In alto apri “Altro”, “Lavagna” e “Impostazioni lavagna…”, poi scegli in “Nomi sulle note”.",
+          "1": "Vale per tutti sulla lavagna e richiede l’accesso completo.",
+          "2": "Con “Mai” nessuno vede i nomi, che però restano salvati."
+        }
       },
-      {
+      "4": {
         "title": "Scrivere in privato con Incognito",
-        "steps": [
-          "Scegli “Workshop” e “Avvia Incognito”.",
-          "Fino alla rivelazione, Zukumi mostra solo a te le tue nuove note. Gli altri vedono fogli vuoti o solo il numero.",
-          "Con “Rivela” o allo scadere del tempo impostato, tutti vedono le note nello stesso momento.",
-          "Puntatori e nomi restano nascosti finché Incognito non termina, pochi secondi dopo la rivelazione."
-        ]
+        "steps": {
+          "0": "Scegli “Workshop” e “Avvia Incognito”.",
+          "1": "Fino alla rivelazione, Zukumi mostra solo a te le tue nuove note. Gli altri vedono fogli vuoti o solo il numero.",
+          "2": "Con “Rivela” o allo scadere del tempo impostato, tutti vedono le note nello stesso momento.",
+          "3": "Puntatori e nomi restano nascosti finché Incognito non termina, pochi secondi dopo la rivelazione."
+        }
       },
-      {
+      "5": {
         "title": "Scrivere senza nomi",
-        "steps": [
-          "Scegli “Workshop”, “Avvia Incognito” e “Non salvare mai i nomi”. Dopo l’avvio non si può più cambiare.",
-          "In questo modo Zukumi non salva alcun nome con le note, che hanno tutte lo stesso aspetto.",
-          "Nei gruppi piccoli lo stile di scrittura può rivelare chi ha scritto.",
-          "Chi gestisce il server può leggere i testi e, con uno sforzo tecnico, scoprire chi li invia."
-        ]
+        "steps": {
+          "0": "Scegli “Workshop”, “Avvia Incognito” e “Non salvare mai i nomi”. Dopo l’avvio non si può più cambiare.",
+          "1": "In questo modo Zukumi non salva alcun nome con le note, che hanno tutte lo stesso aspetto.",
+          "2": "Quando Incognito termina, i puntatori sono di nuovo visibili. Possono mostrare chi sta scrivendo cosa.",
+          "3": "Nei gruppi piccoli lo stile di scrittura può rivelare chi ha scritto.",
+          "4": "Chi gestisce il server può leggere i testi e, con uno sforzo tecnico, scoprire chi li invia."
+        }
       },
-      {
+      "6": {
         "title": "Cercare e sostituire",
-        "steps": [
-          "Premi Ctrl+F o ⌘+F oppure scegli “Cerca in questa lavagna” in alto.",
-          "Invio passa al risultato successivo. “Filtri” restringe i risultati per tipo, colore o etichetta.",
-          "“Sostituisci” cambia singoli risultati o tutti. “Annulla” funziona solo finché non ricarichi la pagina."
-        ]
+        "steps": {
+          "0": "Premi Ctrl+F o ⌘+F oppure scegli “Cerca in questa lavagna” in alto.",
+          "1": "Invio passa al risultato successivo. “Filtri” restringe i risultati per tipo, colore o etichetta.",
+          "2": "“Sostituisci” cambia singoli risultati o tutti. “Annulla” funziona solo finché non ricarichi la pagina."
+        }
       },
-      {
+      "7": {
         "title": "Invitare altre persone",
-        "steps": [
-          "Scegli “Condividi” e “Copia link”, poi invia il link.",
-          "Chi lo apre inserisce solo un nome. Se gli ospiti non sono consentiti, serve un account.",
-          "In “Condividi” puoi anche rimuovere ospiti, revocare il link o aggiungere persone con un account. Troveranno la lavagna nella loro panoramica."
-        ]
+        "steps": {
+          "0": "Scegli “Condividi” e “Copia link”, poi invia il link.",
+          "1": "Chi lo apre inserisce solo un nome. Se gli ospiti non sono consentiti, serve un account.",
+          "2": "In “Condividi” puoi anche rimuovere ospiti, revocare il link o aggiungere persone con un account. Troveranno la lavagna nella loro panoramica."
+        }
       },
-      {
+      "8": {
         "title": "Presentazione",
-        "steps": [
-          "Disegna un riquadro per ogni slide. L’elenco dei riquadri stabilisce l’ordine.",
-          "Scegli “Workshop” e “Avvia presentazione”. Gli altri vedono un avviso e possono restare dove sono.",
-          "Cambiare slide: tasti freccia, barra spaziatrice o pulsanti, a schermo intero anche scorrendo con il dito.",
-          "Tutto ciò che è fuori dal riquadro è solo coperto. Chi può aprire la lavagna può trovarlo lì."
-        ]
+        "steps": {
+          "0": "Disegna un riquadro per ogni slide. L’elenco dei riquadri stabilisce l’ordine.",
+          "1": "Scegli “Workshop” e “Avvia presentazione”. Gli altri vedono un avviso e possono restare dove sono.",
+          "2": "Cambiare slide: tasti freccia, barra spaziatrice o pulsanti, a schermo intero anche scorrendo con il dito.",
+          "3": "Tutto ciò che è fuori dal riquadro è solo coperto. Chi può aprire la lavagna può trovarlo lì."
+        }
       },
-      {
+      "9": {
         "title": "Commentare",
-        "steps": [
-          "Scegli “Commenta” e fai clic su un oggetto o su un punto libero.",
-          "Chi viene menzionato con @ riceve una notifica.",
-          "“Segna come risolto” toglie il segnaposto dalla lavagna. Nell’elenco il commento si trova in “Risolti”."
-        ]
+        "steps": {
+          "0": "Scegli “Commenta” e fai clic su un oggetto o su un punto libero.",
+          "1": "Chi viene menzionato con @ riceve una notifica.",
+          "2": "“Segna come risolto” toglie il segnaposto dalla lavagna. Nell’elenco il commento si trova in “Risolti”."
+        }
       },
-      {
+      "10": {
         "title": "Lavorare senza connessione",
-        "steps": [
-          "Continua a scrivere. Le modifiche restano su questo dispositivo finché il server non le ha salvate.",
-          "La riga in alto mostra se tutto è salvato."
-        ]
+        "steps": {
+          "0": "Continua a scrivere. Le modifiche restano su questo dispositivo finché il server non le ha salvate.",
+          "1": "La riga in alto mostra se tutto è salvato."
+        }
+      },
+      "11": {
+        "title": "Assegnare oggetti",
+        "steps": {
+          "0": "Seleziona una nota, una scheda o una forma e scegli “Assegna a…” nella barra accanto. Oppure trascinaci sopra una persona, dall’elenco delle persone o dalla lavagna.",
+          "1": "Fai clic su tutte le persone che se ne occupano, al massimo 10. Un secondo clic toglie la persona.",
+          "2": "Su una scheda, imposta la data in “Scadenza”.",
+          "3": "Se la scelta manca, “Assegnazione” è disattivato nelle impostazioni della lavagna."
+        }
+      },
+      "12": {
+        "title": "Collegare oggetti",
+        "steps": {
+          "0": "Seleziona un oggetto e trascina uno dei punti sul suo bordo fino a un altro oggetto.",
+          "1": "Se rilasci all’interno dell’oggetto, il connettore sceglie da solo il lato. Se rilasci sul bordo, resta fissato a quel punto.",
+          "2": "Al livello “Avanzato” o “Esperto”, scegli in “Linea”, nella barra di un connettore, se aggira gli oggetti e se salta sopra le altre linee.",
+          "3": "Se elimini un oggetto, scompaiono anche i suoi connettori. Uno fissato a un punto resta se all’altra estremità c’è ancora un oggetto.",
+          "4": "Per far passare un connettore altrove, selezionalo e trascina uno dei piccoli punti sulla sua linea. Per rimuovere il punto, riportalo sulla linea o premi Canc."
+        }
+      },
+      "13": {
+        "title": "Scegliere colori e dimensioni del testo personalizzati",
+        "steps": {
+          "0": "Apri le impostazioni e scegli “Avanzato” o “Esperto” in “Livello”.",
+          "1": "Seleziona un oggetto e apri il colore o la dimensione del testo nella barra accanto. Per un colore personalizzato scegli il più, per la dimensione inserisci un numero.",
+          "2": "Per singole parole, selezionale mentre scrivi e procedi allo stesso modo nella barra."
+        }
       }
-    ],
+    },
     "report": {
       "title": "Segnala un problema",
       "intro": "La segnalazione contiene solo ciò che vedi qui. Non indica né il tuo nome né la tua lavagna.",

@@ -1,7 +1,6 @@
 import type { Id } from '@zukumi/model';
 import { sql } from 'kysely';
 import type { Database } from '../database/database.ts';
-import { formerIds } from '../document/document-store.ts';
 
 /** What was deleted for good after a reveal can still be a hidden note in the backup. */
 export async function emptyErasedNotes(
@@ -17,26 +16,25 @@ export async function emptyErasedNotes(
 }
 
 /**
- * Keeps a round from being revealed if one of its notes may be among the erased objects. Notes can get
- * new ids with the reveal, and nothing tells which one was which, so somebody has to decide. Returns
- * the round.
+ * Keeps every round of the backup from being revealed that still has notes. Nothing tells whether they
+ * are what their authors wanted to show in the end, so somebody has to decide.
  */
-export async function holdUncertainRound(
-  database: Database,
-  board: Id,
-  objects: readonly Id[],
-): Promise<Id | null> {
-  const known = await formerIds(database, board, objects);
-  const unknown = objects.filter((id) => !known.has(id));
-  const { rows } = await sql<{ id: Id }>`
+export async function holdOpenRounds(database: Database): Promise<void> {
+  await sql`
     update round set claimed_until = 'infinity'
-    where board_id = ${board}::uuid and shown_at is null
+    where shown_at is null
       and exists (select from hidden_note where round_id = round.id and content is not null)
-      and exists (
-        select from unnest(${unknown}::uuid[]) as object
-        where not exists (select from hidden_note where round_id = round.id and id = object)
-      )
-    returning id
   `.execute(database);
-  return rows[0]?.id ?? null;
+}
+
+/** Rounds that wait for a decision, also from an earlier recovery. */
+export async function heldRounds(
+  database: Database,
+): Promise<readonly { readonly id: Id; readonly board: Id }[]> {
+  return database
+    .selectFrom('round')
+    .select(['id', 'board_id as board'])
+    .where('shown_at', 'is', null)
+    .where('claimed_until', '=', sql<Date>`'infinity'`)
+    .execute();
 }

@@ -1,8 +1,8 @@
-import { tokens } from '@zukumi/design';
 import { z } from 'zod';
 import { idPattern, idSchema, isRecord, type Id, type Point } from '../base.ts';
 import { limits } from '../limits.ts';
 import { orderPattern } from '../order.ts';
+import type { TextField } from '../rich-text.ts';
 
 /** Keeps positions precise enough for the graphics card. */
 const farthestCoordinate = 10_000_000;
@@ -32,10 +32,6 @@ export const lengthSchema = z.number().min(lengths.min).max(lengths.max);
 export function toLength(value: number): number {
   return Math.min(lengths.max, Math.max(lengths.min, value));
 }
-
-export const fontSizeSchema = z.number().min(8).max(400);
-/** Text of new objects, about 16 pixels high at 100 %. */
-export const usualFontSize = tokens.boardObjects.text.fontSize;
 
 /** Every kind has these properties. */
 export const baseShape = {
@@ -148,7 +144,10 @@ export interface KindDefinition<P extends BaseProps> {
   /** Everything but place and layer. */
   defaults: () => Omit<P, 'x' | 'y' | 'order'>;
   /** For connectors only the distance between the ends as saved. */
-  size: (props: P) => { width: number; height: number | 'content' };
+  size: (
+    props: P,
+    texts?: Readonly<Record<string, TextField>>,
+  ) => { width: number; height: number | 'content' };
 }
 
 /** What most kinds have in common: one text, everything changeable. */
@@ -224,6 +223,10 @@ export interface Ranked {
 }
 
 type EntryName<Collection extends string> = `${Collection}/${string}`;
+export type EntryProps<Collection extends string, Value> = Record<
+  EntryName<Collection>,
+  Value | null
+>;
 
 /**
  * The entries of a collection in their order, without removed ones. The id decides between equals.

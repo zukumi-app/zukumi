@@ -4,13 +4,15 @@ import { useCoveredHeight } from '~/look/use-covered-height';
 import { baseOf, gridOf, sideAt, slotsFor, type ToolbarSide } from './slots';
 
 /** Places everything that floats above the board, so that nothing covers anything else. */
-const { size, side, handedness, hasToolbar } = defineProps<{
+const { size, side, handedness, hasToolbar, gained } = defineProps<{
   /** Of the canvas. */
   size: { readonly width: number; readonly height: number };
   side: ToolbarSide;
   handedness: Preferences['handedness'];
   /** On touch screens the bar for writing takes the place of the toolbar. */
   hasToolbar: boolean;
+  /** Height a panel at the side takes from the row of the toolbar, where nothing is in its way. */
+  gained: number;
 }>();
 const emit = defineEmits<{
   dock: [side: ToolbarSide];
@@ -31,6 +33,16 @@ const root = useTemplateRef<HTMLElement>('root');
 const plan = computed(() => slotsFor({ width: size.width, side, handedness }));
 const grid = computed(() => gridOf(plan.value));
 const base = computed(() => baseOf(plan.value));
+
+const panelStyle = computed(() => {
+  const { side: edge, panel } = plan.value;
+  if (panel === 'sheet') return { marginBlockEnd: `${String(covered.value)}px` };
+  if (gained === 0 || edge === 'left' || edge === 'right') return {};
+  return {
+    maxBlockSize: `calc(100% + ${String(gained)}px)`,
+    [edge === 'top' ? 'marginBlockStart' : 'marginBlockEnd']: `${String(-gained)}px`,
+  };
+});
 
 /** The toolbar has every column to itself. */
 const isAcross = computed(() => plan.value.side === 'top' || plan.value.isZoomUp);
@@ -162,7 +174,7 @@ onBeforeUnmount(release);
           'max-h-[60dvh]': plan.panel === 'sheet',
           'pt-3': plan.panel === 'sheet',
         }"
-        :style="{ marginBlockEnd: plan.panel === 'sheet' ? `${covered}px` : undefined }"
+        :style="panelStyle"
       >
         <slot name="panel" />
       </div>

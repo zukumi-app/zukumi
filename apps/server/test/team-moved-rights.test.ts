@@ -5,6 +5,7 @@ import {
   type PlaceChange,
 } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { queueBehindLock } from './support/locks.ts';
 import { accountOf } from './support/server.ts';
 import {
   server,
@@ -49,6 +50,79 @@ it('ZUG-08 AK4: with a guest in the other team should refuse the move, because g
   expect(place).toMatchObject({ type: 'personal', owner: { id: accountOf('emil') } });
 });
 
+it.each(['the personal area', 'another team where they are a member'])(
+  'BRD-04 AK2: with a former member who is only a guest should take no more than editing along to %s',
+  async (target) => {
+    const [from, to] = [await createTeam(aylin, 'Old'), await createTeam(aylin, 'New')];
+    await putMember(aylin, from, 'emil');
+    await putMember(aylin, to, 'emil');
+    const board = await createBoard(emil, from);
+    await putMember(aylin, from, 'emil', 'guest');
+    const place: PlaceChange =
+      target === 'the personal area'
+        ? { type: 'personal' }
+        : { type: 'team', team: to, project: null };
+    const before = await rightOf(emil, board);
+    const { body } = await aylin.request('POST', `/api/boards/${board}/place/preview`, {
+      body: place,
+    });
+
+    await move(aylin, board, place);
+
+    expect([before, await rightOf(emil, board)]).toEqual(['edit', 'edit']);
+    expect(placePreviewSchema.parse(body)).toMatchObject({ gain: [], lose: [], shifts: [] });
+    const { entries } = await aylin.get(`/api/boards/${board}/access`, accessListSchema);
+    expect(entries.find(({ person }) => person.id === accountOf('emil'))?.entry).toBe('edit');
+    const events = await server.database
+      .selectFrom('audit_event')
+      .select(['before', 'after'])
+      .where('action', '=', 'board.access_changed')
+      .where('target_id', '=', board)
+      .execute();
+    expect(events).toContainEqual({
+      before: { person: accountOf('emil'), value: 'full' },
+      after: { person: accountOf('emil'), value: 'edit' },
+    });
+  },
+);
+
+it('BRD-04 AK2: with somebody who administers the next team should name before that they get full access', async () => {
+  const team = await createTeam(aylin);
+  await putMember(aylin, team, 'emil', 'admin');
+  const board = await aylin.createBoard();
+  await aylin.share(board, accountOf('emil'), 'edit');
+  const place = { type: 'team', team, project: null } as const;
+
+  const { body } = await aylin.request('POST', `/api/boards/${board}/place/preview`, {
+    body: place,
+  });
+
+  await move(aylin, board, place);
+  expect(placePreviewSchema.parse(body).shifts).toMatchObject([
+    { before: 'edit', after: 'full', people: [{ id: accountOf('emil') }], count: 1 },
+  ]);
+  expect(await rightOf(emil, board)).toBe('full');
+});
+
+it('ZUG-08 AK4: with no access of their own in the new project should still say that the board has moved', async () => {
+  const team = await createTeam(aylin);
+  await putMember(aylin, team, 'emil');
+  const [from, to] = [
+    await ask(aylin, 'POST', `/api/teams/${team}/projects`, { name: 'Autumn' }),
+    await ask(aylin, 'POST', `/api/teams/${team}/projects`, { name: 'Spring' }),
+  ];
+  await ask(aylin, 'PUT', `/api/projects/${from}/access/${accountOf('emil')}`, { right: 'full' });
+  const board = await createBoard(aylin, team, from);
+  await aylin.request('PATCH', `/api/boards/${board}/access`, { body: { memberDefault: 'none' } });
+  const before = await rightOf(emil, board);
+
+  const { status } = await move(emil, board, { type: 'team', team, project: to });
+
+  const { place } = await aylin.get(`/api/boards/${board}`, boardDetailsSchema);
+  expect([before, status, await rightOf(emil, board)]).toEqual(['full', 204, '404']);
+  expect(place).toMatchObject({ project: { id: to } });
+});
+
 it('ZUG-08 AK5: with a board closed to members should keep it closed in another team and back again', async () => {
   const [from, to] = [await createTeam(aylin, 'Old'), await createTeam(aylin, 'New')];
   await putMember(aylin, from, 'emil');
@@ -61,6 +135,44 @@ it('ZUG-08 AK5: with a board closed to members should keep it closed in another 
   const { memberDefault } = await aylin.get(`/api/boards/${board}/access`, accessListSchema);
   expect(memberDefault).toBe('none');
   expect(await rightOf(emil, board)).toBe('404');
+});
+
+it('ZUG-08 AK5: with a default chosen for one team while the board moves to another should leave that of the other', async () => {
+  const [from, to] = [await createTeam(aylin, 'Old'), await createTeam(aylin, 'New')];
+  const board = await createBoard(aylin, from);
+
+  const answers = await queueBehindLock(server.database, board, [
+    () => move(aylin, board, { type: 'team', team: to, project: null, memberDefault: 'view' }),
+    () =>
+      aylin.request('PATCH', `/api/boards/${board}/access?team=${from}&before=edit`, {
+        body: { memberDefault: 'full' },
+      }),
+  ]);
+
+  const { memberDefault } = await aylin.get(`/api/boards/${board}/access`, accessListSchema);
+  expect(answers[1]).toMatchObject({ status: 412, body: { code: 'version_mismatch' } });
+  expect(memberDefault).toBe('view');
+});
+
+it('ZUG-10 AK4: with another default chosen meanwhile should refuse the one based on the former', async () => {
+  const team = await createTeam(aylin);
+  const board = await createBoard(aylin, team);
+  const choose = (before: string, memberDefault: string) =>
+    aylin.request('PATCH', `/api/boards/${board}/access?team=${team}&before=${before}`, {
+      body: { memberDefault },
+    });
+
+  const answers = [
+    await choose('edit', 'none'),
+    // The same once more, as if the first answer got lost.
+    await choose('edit', 'none'),
+    await choose('edit', 'full'),
+    await choose('full', 'full'),
+  ];
+
+  const { memberDefault } = await aylin.get(`/api/boards/${board}/access`, accessListSchema);
+  expect(answers.map(({ status }) => status)).toEqual([204, 204, 412, 412]);
+  expect(memberDefault).toBe('none');
 });
 
 it('ZUG-08 AK5: with a move to another team in question should name the default it brings along', async () => {

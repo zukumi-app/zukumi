@@ -31,6 +31,7 @@ beforeAll(async () => {
       load: () =>
         Promise.resolve({
           ...{ rulesFor: () => [guard.rule], isUnnamed: false, unnamedRounds: new Set() },
+          reservedObjects: 0,
         }),
     });
   }

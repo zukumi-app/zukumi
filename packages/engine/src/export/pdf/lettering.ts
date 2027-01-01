@@ -1,3 +1,4 @@
+import { tokens } from '@zukumi/design';
 import type { GlyphFace, GlyphOutline, Glyphs } from '@zukumi/design/glyphs';
 import { array, decimal, dictionary, type PdfFile, type Ref, utf16 } from './pdf-file.ts';
 import { range } from '../../range.ts';
@@ -30,8 +31,10 @@ const weights: Readonly<Record<GlyphFace, number>> = {
   bold: 700,
   italic: 450,
   bold_italic: 700,
+  mono: 400,
 };
-/** Flags of a font: with letters of a usual alphabet, and italic. */
+/** Flags of a font: all letters equally wide, letters of a usual alphabet, and italic. */
+const EQUALLY_WIDE = 1;
 const USUAL_LETTERS = 32;
 const ITALIC = 64;
 const NOTHING: GlyphOutline = [UNITS_PER_EM, ''];
@@ -98,12 +101,14 @@ async function addFont(file: PdfFile, { name, face, texts, outlines }: Font): Pr
     shapes[nameOf(index)] = await file.addStream({}, shapeOf(outline));
   }
   const isItalic = face.endsWith('italic');
+  const isMono = face === 'mono';
+  const { fontFamily } = isMono ? tokens.typography.code : tokens.typography.board;
   const descriptor = dictionary({
     Type: '/FontDescriptor',
-    FontName: `/Figtree-${face.replace('_', '-')}-${name}`,
-    FontFamily: '(Figtree)',
+    FontName: `/${fontFamily.replaceAll(' ', '')}-${face.replace('_', '-')}-${name}`,
+    FontFamily: `(${fontFamily})`,
     FontWeight: weights[face],
-    Flags: USUAL_LETTERS + (isItalic ? ITALIC : 0),
+    Flags: USUAL_LETTERS + (isItalic ? ITALIC : 0) + (isMono ? EQUALLY_WIDE : 0),
     FontBBox: array(FONT_BOX),
     ItalicAngle: isItalic ? -12 : 0,
     Ascent: ASCENT,

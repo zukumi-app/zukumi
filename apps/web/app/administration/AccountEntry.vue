@@ -22,6 +22,7 @@ const personName = usePersonName();
     >
       <PersonFigure
         :id="account.person.id"
+        :name="account.person.name"
         :color="account.person.color"
         :picture="account.person.picture"
         class="h-10"

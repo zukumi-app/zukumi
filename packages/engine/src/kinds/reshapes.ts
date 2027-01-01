@@ -9,11 +9,13 @@ import {
   type Point,
   type PropsByKind,
   rowsOf,
+  type TableProps,
   type TurnedRect,
 } from '@zukumi/model';
+import { lookOf, sizedCells, withLooks, type ChangedLooks } from '@zukumi/model/tables';
 import { rounded, type Size } from '../geometry.ts';
 import type { SizeOf } from './kind-view.ts';
-import { type Scaling, sizeAtScaleOne } from './reshaping.ts';
+import { formatNear, type Scaling, sizeAtScaleOne } from './reshaping.ts';
 import { withHeights, withShownRows, withWidths } from './table-sizes.ts';
 
 type Fit<K extends ObjectKind> = (
@@ -68,22 +70,23 @@ const steady = {
   scale: cornerScaled,
 };
 
-/** Letters and width together, so that lines break the same way. */
+/** Letters only have whole sizes. The width follows them, so that lines break the same way. */
 function lettersScaled(
-  { props: { sizing, fontSize } }: ObjectOf<'text'>,
+  { props: { sizing, fontSize: before } }: ObjectOf<'text'>,
   width: number,
   factor: number,
 ): Partial<PropsByKind['text']> {
+  const fontSize = Math.round(before * factor);
+  const wide = rounded((width * fontSize) / before);
   // Rounded down, the last word of a text that grows with its content would break.
-  const wide = sizing === 'auto' ? Math.ceil(width) : width;
-  return { width: rounded(wide), fontSize: rounded(fontSize * factor) };
+  return { width: sizing === 'auto' ? Math.ceil(wide) : wide, fontSize };
 }
 
 const text: Reshapes<'text'> = {
   fit: (object, box, from) => {
     // Its height follows from its letters, so another one means larger or smaller letters.
     if (from !== undefined && box.height !== from.height) {
-      return { ...turned(box), ...lettersScaled(object, box.width, box.height / from.height) };
+      return { ...turned(box), ...lettersScaled(object, from.width, box.height / from.height) };
     }
     // Turning alone must not end that it grows with its content.
     const isWider = box.width !== (from?.width ?? object.props.width);
@@ -91,7 +94,7 @@ const text: Reshapes<'text'> = {
   },
   scale: (object, box, { factor, place }) => ({
     ...placed(place(box)),
-    ...lettersScaled(object, box.width * factor, factor),
+    ...lettersScaled(object, box.width, factor),
   }),
 };
 
@@ -106,6 +109,17 @@ function shared(sizes: readonly number[], total: number, least: number): number[
     rest -= size;
     return next;
   });
+}
+
+/** Cells with a size of their own keep their proportion to the others. */
+function looksScaled(props: TableProps, factor: number): ChangedLooks {
+  return withLooks(
+    props,
+    sizedCells(props).map(({ place, fontSize }) => [
+      place,
+      { ...lookOf(props, place), fontSize: Math.round(fontSize * factor) },
+    ]),
+  );
 }
 
 const table: Reshapes<'table'> = {
@@ -123,7 +137,8 @@ const table: Reshapes<'table'> = {
   },
   scale: ({ props }, box, { factor, place }) => ({
     ...placed(place(box)),
-    fontSize: rounded(props.fontSize * factor),
+    fontSize: Math.round(props.fontSize * factor),
+    ...looksScaled(props, factor),
     ...withWidths(
       props,
       columnsOf(props).map(({ value }) => rounded(value.width * factor)),
@@ -144,11 +159,21 @@ const connector: Reshapes<'connector'> = {
   }),
 };
 
+/** Nothing if the width still belongs to the format there is. */
+function anotherFormat(
+  { format: before }: Pick<PropsByKind['pad'], 'format'>,
+  width: number,
+  scale: number,
+): Partial<Pick<PropsByKind['pad'], 'format'>> {
+  const format = formatNear(width, scale);
+  return format === before ? {} : { format };
+}
+
 const reshapes: { readonly [K in ObjectKind]: Reshapes<K> } = {
-  note: resizable((note, box) => ({
-    ...turned(box),
-    scale: rounded(box.height / sizeAtScaleOne(note).height),
-  })),
+  note: resizable((note, box) => {
+    const scale = rounded(box.height / sizeAtScaleOne(note).height);
+    return { ...turned(box), scale, ...anotherFormat(note.props, box.width, scale) };
+  }),
   text,
   shape: resizable((_shape, box) => ({ ...turned(box), ...sized(box) })),
   image: resizable((_image, box) => ({ ...turned(box), ...sized(box) })),
@@ -161,7 +186,10 @@ const reshapes: { readonly [K in ObjectKind]: Reshapes<K> } = {
   lanes: steady,
   link_card: steady,
   mindmap_node: steady,
-  pad: steady,
+  pad: {
+    ...steady,
+    fit: ({ props }, box) => ({ ...placed(box), ...anotherFormat(props, box.width, props.scale) }),
+  },
   person_figure: steady,
   stack: steady,
   stroke: steady,

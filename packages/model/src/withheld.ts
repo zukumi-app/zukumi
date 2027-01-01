@@ -79,13 +79,9 @@ export function releaseContents(
   frame: Id | null,
 ): ServerOperation[] {
   const known = new Map(objects.map((object) => [object.id, object]));
-  const returning = new Set(withoutSecondFigures(state, objects));
-  const isThere = (id: Id): boolean => {
-    const object = known.get(id);
-    return state.objects.has(id) || (object !== undefined && returning.has(object));
-  };
+  const isThere = (id: Id): boolean => state.objects.has(id) || known.has(id);
   const lastKnown = (id: Id): BoardObject | undefined => known.get(id) ?? state.objects.get(id);
-  const puts = [...returning].map((object): ServerOperation => {
+  const puts = objects.map((object): ServerOperation => {
     const props = detachedReferences(object, isThere, lastKnown);
     return { op: 'put', object: props === null ? object : withProps(object, props) };
   });
@@ -93,11 +89,8 @@ export function releaseContents(
     ([id, references]): ServerOperation[] => {
       const object = state.objects.get(id);
       if (object === undefined) return [];
-      const unchanged = references.filter(({ property, after }) =>
-        isSameValue(propsOf(object)[property], after),
-      );
-      if (unchanged.length === 0) return [];
-      const props = Object.fromEntries(unchanged.map(({ property, before }) => [property, before]));
+      const props = unchangedSince(object, references);
+      if (Object.keys(props).length === 0) return [];
       const missing = detachedReferences(withProps(object, props), isThere, lastKnown);
       return [{ op: 'set', object: id, props: { ...props, ...missing } }];
     },
@@ -107,15 +100,19 @@ export function releaseContents(
   return [...puts, ...sets, ...unveil];
 }
 
-/** Whoever has got a new figure on the board in the meantime keeps that one. */
-function withoutSecondFigures(state: BoardState, objects: readonly BoardObject[]): BoardObject[] {
-  const present = new Set(
-    [...state.objects.values()].flatMap(({ kind, props }) =>
-      kind === 'person_figure' ? [props.person] : [],
-    ),
+/** Points only fit the ends they were set for, and could tell where another end is hidden by now. */
+function unchangedSince(
+  object: BoardObject,
+  references: readonly DetachedReference[],
+): Record<string, unknown> {
+  const unchanged = references.filter(({ property, after }) =>
+    isSameValue(propsOf(object)[property], after),
   );
-  return objects.filter(
-    ({ kind, props }) => kind !== 'person_figure' || !present.has(props.person),
+  const isWhole = unchanged.length === references.length;
+  return Object.fromEntries(
+    unchanged.flatMap(({ property, before }) =>
+      property === 'points' && !isWhole ? [] : [[property, before]],
+    ),
   );
 }
 
@@ -196,7 +193,8 @@ function detachedFrom(
 
 /**
  * The free end lies on the border of the area, on the line from the other end to the middle. The other
- * end forgets where it touched its object, because that points to what is hidden.
+ * end forgets where it touched its object, and the way its points, because they point to what is
+ * hidden.
  */
 function detachedEnds(
   state: BoardState,
@@ -224,7 +222,11 @@ function detachedEnds(
           },
         ]),
   ];
-  return ends.map((end) => ({ object, before: props[end.property], ...end }));
+  return [
+    ...ends.map((end) => ({ object, before: props[end.property], ...end })),
+    // Even without any, so that those somebody has set before without a connection come too late.
+    { object, property: 'points', before: props.points, after: [] },
+  ];
 }
 
 /** Where the line from the middle of the area to a point crosses the border. */

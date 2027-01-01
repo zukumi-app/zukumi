@@ -1,17 +1,31 @@
-import type { InkColor, Mark, ParagraphAttrs, RichText, TextDirection } from '@zukumi/model';
+import {
+  createListCounter,
+  sizeWithShare,
+  type AnyInk,
+  type Mark,
+  type ParagraphAttrs,
+  type RichText,
+  type TextDirection,
+} from '@zukumi/model';
 import type { TextRange } from './lines.ts';
-import { range } from '../range.ts';
 
-export type Face = 'regular' | 'bold' | 'italic' | 'bold_italic';
+/** All letters of the last one are equally wide. */
+export type Face = 'regular' | 'bold' | 'italic' | 'bold_italic' | 'mono';
+/** Faces with files of their own, which only a text that needs them loads. Bold comes with regular. */
+export type LaterFace = 'italic' | 'mono';
 
 /** Characters next to each other that look the same. */
 export interface StyledRun extends TextRange {
   readonly face: Face;
   /** Null for the colour of the whole text. What it looks like depends on the ground. */
-  readonly color: InkColor | null;
+  readonly color: AnyInk | null;
+  /** Of the size of the whole text. Not given for characters of that size. */
+  readonly share?: number;
   readonly underline: boolean;
   readonly strike: boolean;
   readonly href: string | null;
+  /** Where it begins in the text as people have written it. Not given if they see that one. */
+  readonly written?: number;
 }
 
 export interface StyledParagraph {
@@ -23,9 +37,16 @@ export interface StyledParagraph {
   readonly direction: TextDirection | null;
   /** Place in a numbered list, counted from one. */
   readonly number: number | null;
+  /** Whether it belongs to the item of a list above it, so that nothing stands before it. */
+  readonly goesOn?: true;
 }
 
 type Look = Omit<StyledRun, 'start' | 'end'>;
+
+/** Size of characters in a text whose own size is given. */
+export function sizeOfRun({ share }: Pick<StyledRun, 'share'>, fontSize: number): number {
+  return sizeWithShare(fontSize, share ?? null);
+}
 
 /** A paragraph in one look, for texts that are only characters. */
 export function plainParagraph(text: string): StyledParagraph {
@@ -35,7 +56,7 @@ export function plainParagraph(text: string): StyledParagraph {
 
 /** The paragraphs of a text with everything that matters for breaking and drawing its lines. */
 export function styledParagraphs({ content }: RichText): StyledParagraph[] {
-  const count = createCounter();
+  const count = createListCounter();
   return content.map(({ attrs, direction = null, content: nodes = [] }) => {
     const runs: StyledRun[] = [];
     let text = '';
@@ -48,7 +69,11 @@ export function styledParagraphs({ content }: RichText): StyledParagraph[] {
   });
 }
 
-/** Italic letters are in files of their own. Bold ones come with the regular face. */
+/** The same line as part of a program, where words only differ by their colour. */
+export function inMono(paragraph: StyledParagraph): StyledParagraph {
+  return { ...paragraph, runs: paragraph.runs.map((run) => ({ ...run, face: 'mono' })) };
+}
+
 export function hasItalic(paragraphs: readonly StyledParagraph[]): boolean {
   return paragraphs.some(({ runs }) => runs.some(({ face }) => face.endsWith('italic')));
 }
@@ -64,9 +89,11 @@ function lookOf(marks: readonly Mark[] = []): Look {
   const has = (type: Mark['type']): boolean => marks.some((mark) => mark.type === type);
   const color = marks.find((mark) => mark.type === 'color');
   const link = marks.find((mark) => mark.type === 'link');
+  const size = marks.find((mark) => mark.type === 'size');
   return {
     face: faceOf(has('bold'), has('italic')),
     color: color?.attrs.color ?? null,
+    ...(size !== undefined && { share: size.attrs.share }),
     underline: has('underline'),
     strike: has('strike'),
     href: link?.attrs.href ?? null,
@@ -90,23 +117,9 @@ function looksLike(a: Look, b: Look): boolean {
   return (
     a.face === b.face &&
     a.color === b.color &&
+    a.share === b.share &&
     a.underline === b.underline &&
     a.strike === b.strike &&
     a.href === b.href
   );
-}
-
-/** Every level counts for itself. Anything else on the same or a higher level starts it anew. */
-function createCounter(): (attrs: ParagraphAttrs | undefined) => number | null {
-  let counts: number[] = [];
-  return (attrs) => {
-    if (attrs === undefined) {
-      counts = [];
-      return null;
-    }
-    const { list, level } = attrs;
-    const number = list === 'number' ? (counts[level] ?? 0) + 1 : 0;
-    counts = range(level + 1).map((index) => (index === level ? number : (counts[index] ?? 0)));
-    return list === 'number' ? number : null;
-  };
 }

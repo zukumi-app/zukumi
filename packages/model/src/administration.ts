@@ -2,8 +2,15 @@ import { z } from 'zod';
 import { idSchema, languageSchema, lineSchema } from './base.ts';
 import { pageSchema, personRefSchema } from './http.ts';
 import { limits } from './limits.ts';
+import {
+  pluginSettingNames,
+  pluginSettingsPatchSchema,
+  pluginSettingsSchema,
+  type PluginSettings,
+} from './plugins.ts';
 import { rightSchema, roleSchema, type Role } from './rights.ts';
 import { linkRightSchema, longestLinkDays, longestLinkDaysInOldTabs } from './sharing.ts';
+import { keysOf } from './typed-object.ts';
 import { teamSchema } from './workspace.ts';
 import { accessReasonSchema } from './workspace-management.ts';
 
@@ -37,29 +44,44 @@ export const organizationSettingsSchema = z.strictObject({
     organizationMegabytes: z.int().min(1).max(20_480),
   }),
 });
-export type OrganizationSettings = z.infer<typeof organizationSettingsSchema>;
+
+/** What later versions have added. Tabs and servers of version 0.2.0 would refuse it. */
+const laterSettings = {
+  /** Whether people may keep the place of their pointer from others. */
+  allowsHidingPointer: z.boolean(),
+};
+export type OrganizationSettings = z.infer<typeof organizationSettingsSchema> &
+  z.infer<z.ZodObject<typeof laterSettings>> & { plugins: PluginSettings };
 
 export const organizationSchema = organizationSettingsSchema.extend({
   version: z.int(),
   /** Links in use that stay valid for longer than new ones may. */
   longerLinks: z.int().min(0),
 });
-export type Organization = z.infer<typeof organizationSchema>;
 
 const { retention, quotas, ...single } = organizationSettingsSchema.shape;
 export const organizationPatchSchema = z
   .strictObject({ ...single, retention: retention.exactPartial(), quotas: quotas.exactPartial() })
   .exactPartial();
-export type OrganizationPatch = z.infer<typeof organizationPatchSchema>;
 
 export const linkDaysSchema = z.int().min(1).max(longestLinkDays);
 /** The same with the whole range for links, for tabs that ask for it. */
 export const currentOrganizationSchema = organizationSchema.extend({
   longestLinkDays: linkDaysSchema,
 });
+/** The same with the later settings too, for tabs that ask for them. */
+export const completeOrganizationSchema = currentOrganizationSchema.extend({
+  // An instance that is still older allows it to everybody.
+  allowsHidingPointer: laterSettings.allowsHidingPointer.default(true),
+  plugins: pluginSettingsSchema,
+});
+export type Organization = z.infer<typeof completeOrganizationSchema>;
 export const organizationChangeSchema = organizationPatchSchema.extend({
   longestLinkDays: linkDaysSchema.exactOptional(),
+  allowsHidingPointer: laterSettings.allowsHidingPointer.exactOptional(),
+  plugins: pluginSettingsPatchSchema.exactOptional(),
 });
+export type OrganizationPatch = z.infer<typeof organizationChangeSchema>;
 
 /** Asked before the list is saved. */
 export const domainsCheckSchema = organizationSettingsSchema.pick({ allowedDomains: true });
@@ -69,7 +91,7 @@ export type DomainsCheck = z.infer<typeof domainsCheckSchema>;
 export const accountsOutsideSchema = z.object({ accounts: z.int().min(0) });
 export type AccountsOutside = z.infer<typeof accountsOutsideSchema>;
 
-export const settingNames = [
+const firstSettingNames = [
   'name',
   'defaultLanguage',
   'allowedDomains',
@@ -83,6 +105,11 @@ export const settingNames = [
   'quotas.boardMegabytes',
   'quotas.organizationMegabytes',
 ] as const;
+/** Tabs of version 0.2.0 would refuse a page of the audit log that names them as a value. */
+export const laterSettingNameSchema = z.enum([...keysOf(laterSettings), ...pluginSettingNames]);
+export type LaterSettingName = z.infer<typeof laterSettingNameSchema>;
+/** Those of the form. The plugins have a page of their own. */
+export const settingNames = [...firstSettingNames, ...keysOf(laterSettings)] as const;
 export type SettingName = (typeof settingNames)[number];
 
 // Accounts
@@ -234,7 +261,7 @@ export type RecordedAction = z.infer<typeof loggedActionSchema>;
 
 /** `null` stands for a value that is not recorded, because it is a free text. */
 const settingValueSchema = z.object({
-  setting: z.enum(settingNames),
+  setting: z.enum(firstSettingNames),
   value: z.union([z.number(), z.boolean(), linkRightSchema, languageSchema]).nullable(),
 });
 
@@ -324,6 +351,10 @@ export const auditEventSchema = z.object({
   ended: z.array(endedRightSchema.extend(named)).exactOptional(),
   /** What a link was valid until, and what it is valid until now. */
   linkEnds: z.object({ before: linkEndsSchema, after: linkEndsSchema }).exactOptional(),
+  /** A setting that came later. Any name is allowed, so that no tab refuses it. */
+  laterSetting: z
+    .object({ setting: z.string(), before: z.boolean(), after: z.boolean() })
+    .exactOptional(),
 });
 export type AuditEvent = z.infer<typeof auditEventSchema>;
 

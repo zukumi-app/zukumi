@@ -154,7 +154,7 @@ it.each([
   board.interaction.run({ type: 'nudge', ...by });
 
   expect(savedEnd(board)).toMatchObject({ object: 'b', anchor });
-  expect(board.interaction.chosenEnd).toBe('end');
+  expect(board.interaction.chosenGrip).toBe('end');
 });
 
 it('OBJ-04 AK12: with the end at a corner should go on along the next side', () => {
@@ -191,7 +191,7 @@ it('OBJ-04 AK12: with Escape should let go of the end before the selection', () 
 
   board.interaction.run({ type: 'cancel' });
 
-  expect(board.interaction.chosenEnd).toBeNull();
+  expect(board.interaction.chosenGrip).toBeNull();
   expect(board.selection.ids).toEqual(['c']);
 });
 

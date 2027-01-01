@@ -1,4 +1,5 @@
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { clientMessageSchema } from '../../../packages/model/src/index.ts';
 import {
   clickObject,
   networkOf,
@@ -16,6 +17,16 @@ import { numberIn, textIn } from '../answers.ts';
 const recording = (page: Page): Locator =>
   page.getByRole('switch', { name: 'Record who creates and changes objects' });
 const entry = (page: Page): Locator => page.getByRole('menuitem', { name: 'Info', exact: true });
+
+function isMove(message: string): boolean {
+  const sent = clientMessageSchema.parse(JSON.parse(message));
+  return (
+    sent.type === 'transactions' &&
+    sent.transactions.some(({ operations }) =>
+      operations.some((change) => change.op === 'set' && 'x' in change.props),
+    )
+  );
+}
 
 async function turnOn(owner: BrowserContext, baseURL: string | undefined, board: string) {
   const details = await owner.request.get(`/api/boards/${board}`);
@@ -70,7 +81,7 @@ if (needsServer) {
     await page.keyboard.press('Enter');
 
     const panel = page.getByRole('dialog', { name: 'Info' });
-    await expect(panel).toContainText(/Created by Mira Sandhoff on .*\d{4}.*\d{1,2}:\d{2}/);
+    await expect(panel).toContainText(/Created by Mira Sandhoff on .*\d{4}.*\d:\d{2}/);
     await expectAccessible(page);
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
@@ -94,7 +105,7 @@ if (needsServer) {
     await entry(page).click();
 
     await expect(panel).toContainText('Created by Mira Sandhoff on');
-    await expect(panel).toContainText(/Last changed by Jonas Perlich on .*\d{4}.*\d{1,2}:\d{2}/);
+    await expect(panel).toContainText(/Last changed by Jonas Perlich on .*\d{4}.*\d:\d{2}/);
     await page.keyboard.press('Escape');
     await page.keyboard.press('ControlOrMeta+d');
     await expect(objectOn(page, /: Paint\b/)).toHaveCount(2);
@@ -111,24 +122,45 @@ if (needsServer) {
     const board = await createBoard(mira, baseURL, 'Plans', jonas);
     await turnOn(mira, baseURL, board);
     await writeNotes(await openBoardPage(mira, board), 'Paint');
-    await jonas.routeWebSocket(/\/live/, (socket) => {
+    const page = await jonas.newPage();
+    const held = Promise.withResolvers<() => void>();
+    let moving = false;
+    await page.routeWebSocket(/\/live/, (socket) => {
       const server = socket.connectToServer();
       socket.onMessage((message) => {
-        setTimeout(() => {
+        if (moving && typeof message === 'string' && isMove(message)) {
+          moving = false;
+          held.resolve(() => {
+            server.send(message);
+          });
+        } else {
           server.send(message);
-        }, 700);
+        }
       });
     });
-    const page = await openBoardPage(jonas, board);
+    await showBoard(page, board);
     await clickObject(page, /: Paint\b/);
+    let requests = 0;
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.endsWith('/info')) requests++;
+    });
+    moving = true;
     await page.keyboard.press('ArrowRight');
-    await page.keyboard.press('Shift+F10');
+    const release = await held.promise;
+    const panel = page.getByRole('dialog', { name: 'Info' });
+    try {
+      await page.keyboard.press('Shift+F10');
+      await entry(page).click();
 
-    await entry(page).click();
+      await expect(panel).toBeVisible();
+      await expect(panel.getByRole('status')).toHaveText('Loading');
+      expect(requests).toBe(0);
+    } finally {
+      release();
+    }
 
-    await expect(page.getByRole('dialog', { name: 'Info' })).toContainText(
-      'Last changed by Jonas Perlich on',
-    );
+    await expect(panel).toContainText('Last changed by Jonas Perlich on');
+    expect(requests).toBe(1);
   });
 
   test('OBJ-15 AK1: with the connection lost and back again should replace the failure with the answer', async ({
@@ -150,13 +182,13 @@ if (needsServer) {
     await page.keyboard.press('Shift+F10');
     await entry(page).click();
     // The page only calls itself offline after some seconds.
-    await expect(panel).toContainText('There is no connection to the server.', { timeout: 10_000 });
+    await expect(panel).toContainText('No connection to the server.', { timeout: 10_000 });
 
     await page.unroute('**/info');
     network.restore();
 
     await expect(panel).toContainText('Last changed by Mira Sandhoff on', { timeout: 20_000 });
-    await expect(panel).not.toContainText('There is no connection to the server.');
+    await expect(panel).not.toContainText('No connection to the server.');
   });
 
   test('OBJ-15 AK1: with a note from a template should say so, and who has changed it since', async ({

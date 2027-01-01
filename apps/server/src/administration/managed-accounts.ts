@@ -12,6 +12,7 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 import { raiseAccessVersions } from '../access/access-versions.ts';
 import { requireAllowedDomain } from '../access/allowed-domains.ts';
+import { forgetUnusedNotices } from '../access/unused-notice.ts';
 import { AuditLog } from '../audit/audit-log.ts';
 import { Bus } from '../bus/bus.ts';
 import type { Clock } from '../clock.ts';
@@ -211,14 +212,15 @@ export class ManagedAccounts {
       const teams = await teamsOwnedAlone(transaction, account);
       if (teams.length > 0) throw new ProblemException('last_owner');
       const now = this.clock.now();
-      if ((await countBoardsUsedByOthers(transaction, account, now)) !== boardsUsedByOthers) {
-        throw new ProblemException('belongings_changed');
-      }
       const due = new Date(now.getTime() + deletionDelayMs);
       await this.shutOut(transaction, account, {
         blocked_at: target.blockedAt ?? now,
         deletion_at: due,
       });
+      // Only now are the boards locked, so that nobody can share one unnoticed.
+      if ((await countBoardsUsedByOthers(transaction, account, now)) !== boardsUsedByOthers) {
+        throw new ProblemException('belongings_changed');
+      }
       await this.audit.record(transaction, {
         actor: session.person.id,
         action: 'account.deletion_ordered',
@@ -304,13 +306,16 @@ export class ManagedAccounts {
     const teams = await teamsOwnedAlone(transaction, account);
     const owned = teams.find((candidate) => candidate.team.id === team);
     if (owned === undefined) throw new ProblemException('not_found');
-    if (!owned.people.some(({ id }) => id === to)) throw new ProblemException('invalid_request');
     const before = await transaction
       .selectFrom('team_member')
       .select('role')
       .where('team_id', '=', team)
       .where('account_id', '=', to)
-      .executeTakeFirstOrThrow();
+      .executeTakeFirst();
+    if (before?.role === 'guest') await requireAllowedDomain(transaction, to);
+    if (before === undefined || !owned.people.some(({ id }) => id === to)) {
+      throw new ProblemException('invalid_request');
+    }
     await transaction
       .updateTable('team_member')
       .set({ role: 'owner' })
@@ -318,6 +323,7 @@ export class ManagedAccounts {
       .where('account_id', '=', to)
       .execute();
     await raiseAccessVersions(transaction, (board) => board('team_id', '=', team));
+    await forgetUnusedNotices(transaction, team);
     await this.audit.record(transaction, {
       actor: session.person.id,
       action: 'team.member_changed',
@@ -353,6 +359,8 @@ export class ManagedAccounts {
       .updateTable('board')
       .set((builder) => ({
         owner_id: to,
+        // The new owner has not been told yet that nobody uses the board.
+        unused_notice_at: null,
         access_version: builder('access_version', '+', 1),
         version: builder('version', '+', 1),
       }))

@@ -17,7 +17,6 @@ import {
   type InsertedTemplate,
 } from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
-import { Bus } from '../bus/bus.ts';
 import type { Clock } from '../clock.ts';
 import { copiedAgenda } from '../copies/copied-agenda.ts';
 import { writableObjects } from '../copies/writable-objects.ts';
@@ -40,8 +39,6 @@ interface Insertion {
   readonly inserted: InsertedTemplate;
   /** Of the workshop, if it has changed. */
   readonly version: number | null;
-  /** Of the board, if its settings have changed. */
-  readonly boardVersion: number | null;
 }
 
 /** Copies the images of a content to the board, and removes them again if the insertion fails. */
@@ -82,7 +79,6 @@ interface TemplateInsertionNeeds {
   readonly access: BoardAccess;
   readonly documents: Documents;
   readonly moderation: Moderation;
-  readonly bus: Bus;
 }
 export const templateInsertionNeeds = needsOf<TemplateInsertionNeeds>('TemplateInsertion', {
   database: DATABASE,
@@ -90,7 +86,6 @@ export const templateInsertionNeeds = needsOf<TemplateInsertionNeeds>('TemplateI
   access: BoardAccess,
   documents: Documents,
   moderation: Moderation,
-  bus: Bus,
 });
 
 /** Puts prepared contents next to those of a board. */
@@ -101,18 +96,16 @@ export class TemplateInsertion {
   private readonly access: BoardAccess;
   private readonly documents: Documents;
   private readonly moderation: Moderation;
-  private readonly bus: Bus;
 
   constructor(
     @templateInsertionNeeds.injected
-    { database, clock, access, documents, moderation, bus }: TemplateInsertionNeeds,
+    { database, clock, access, documents, moderation }: TemplateInsertionNeeds,
   ) {
     this.database = database;
     this.clock = clock;
     this.access = access;
     this.documents = documents;
     this.moderation = moderation;
-    this.bus = bus;
   }
 
   /** Repeated with the same key, it only answers once more. */
@@ -139,10 +132,8 @@ export class TemplateInsertion {
       this.documents.change<Insertion>(board, (state, transaction) =>
         this.decide(prepared, { state, transaction, addImages }),
       );
-    const { inserted, version, boardVersion } = await withImages(insertWith, copy.images);
+    const { inserted, version } = await withImages(insertWith, copy.images);
     if (version !== null) this.moderation.announce(board, version);
-    if (boardVersion !== null)
-      this.bus.tellBoard(board, { type: 'changed', version: boardVersion });
     return inserted;
   }
 
@@ -154,21 +145,17 @@ export class TemplateInsertion {
     const right = await this.access.require(board, person, 'edit_objects', transaction);
     const earlier = await insertedBefore(transaction, board, key);
     if (earlier !== null) {
-      return { operations: [], result: { inserted: earlier, version: null, boardVersion: null } };
+      return { operations: [], result: { inserted: earlier, version: null } };
     }
     await this.refuseWhenClosed(transaction, board, state.objects.size + objects.length);
     const placed = placeBeside(state, can(right, 'protect') ? objects : withoutProtection(objects));
     await addImages(transaction);
     const version = await this.addSteps(board, session, steps, transaction);
-    // Whoever starts with a template gets a board like the one it comes from.
-    const isStart = state.seq === 0 && can(right, 'change_settings');
-    const boardVersion =
-      isStart && content.allowsAssigning === true ? await allowAssigning(transaction, board) : null;
     await this.mark(transaction, board, content, placed);
     return {
       operations: placed.map((object) => ({ op: 'put', object })),
       transaction: key,
-      result: { inserted: describe(placed, version !== null), version, boardVersion },
+      result: { inserted: describe(placed, version !== null), version },
     };
   }
 
@@ -237,16 +224,6 @@ async function insertedBefore(
 
 function describe(objects: readonly BoardObject[], hasAgenda: boolean): InsertedTemplate {
   return { objects: objects.map(({ id }) => id), area: outerArea(objects), hasAgenda };
-}
-
-async function allowAssigning(transaction: Database, board: Id): Promise<number> {
-  const { version } = await transaction
-    .updateTable('board')
-    .set((builder) => ({ allows_assigning: true, version: builder('version', '+', 1) }))
-    .where('id', '=', board)
-    .returning('version')
-    .executeTakeFirstOrThrow();
-  return version;
 }
 
 async function languageOf(database: Database, board: Id): Promise<Language> {

@@ -7,6 +7,7 @@ import BarPopover from '~/selection/BarPopover.vue';
 import ColorMark from '~/selection/ColorMark.vue';
 import { inkToken } from '~/selection/colors';
 import type { CaptionChange, ChangeByKind } from '~/selection/properties';
+import { useColorName } from '~/selection/use-color-name';
 import { captionLook, hasRoomForCaption } from './caption-bar';
 import { connectorBar } from './connector-bar';
 import { lineIcon } from './line-icon';
@@ -26,6 +27,7 @@ const emit = defineEmits<{
   addText: [];
 }>();
 const text = useText();
+const nameOf = useColorName();
 const { rarePart } = useLaterParts();
 const ConnectorPanel = rarePart(() => import('./ConnectorPanel.vue'));
 const CaptionPanel = rarePart(() => import('./CaptionPanel.vue'));
@@ -67,13 +69,13 @@ const captions = computed(() => captionLook(connectors));
     </template>
     <ConnectorPanel part="line" :bar="bar" @change="emit('change', $event)" />
   </BarPopover>
-  <BarPopover
-    :side="side"
-    :label="text('connector.color')"
-    :description="bar.color ? text(`color.${bar.color}`) : text('connector.mixed')"
-  >
-    <template #button><ColorMark is-line :token="bar.color && inkToken(bar.color)" /></template>
-    <ConnectorPanel part="color" :bar="bar" @change="emit('change', $event)" />
+  <BarPopover :side="side" :label="text('connector.color')" :description="nameOf(bar.color)">
+    <template #button
+      ><ColorMark shape="line" :token="bar.color && inkToken(bar.color)"
+    /></template>
+    <template #default="{ close }">
+      <ConnectorPanel part="color" :bar="bar" @change="emit('change', $event)" @close="close" />
+    </template>
   </BarPopover>
   <BarButton
     v-if="bar.labelTarget"

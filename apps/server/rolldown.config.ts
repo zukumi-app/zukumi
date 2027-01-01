@@ -13,6 +13,7 @@ export default defineConfig({
     'src/backup.ts',
     'src/recovery.ts',
     'src/owner.ts',
+    'src/test-mail.ts',
     'src/watch.ts',
     'src/media/image-process.ts',
   ],

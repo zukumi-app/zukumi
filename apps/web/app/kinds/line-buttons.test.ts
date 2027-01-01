@@ -1,11 +1,12 @@
 import type { Point } from '@zukumi/model';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { placeLineButtons } from './line-buttons';
 
 const isFree = (): boolean => true;
 const bounds = { x: 200, y: 120, width: 300, height: 150 };
 const canvas = { width: 800, height: 600 };
 const grid = {
+  direction: 'ltr' as const,
   width: 600,
   height: 300,
   rows: [
@@ -49,6 +50,32 @@ it.each([
     expect(buttons[2]).toMatchObject({ line, after, x: x - 12, y: y - 12 });
   },
 );
+
+describe('columns that run from the right', () => {
+  const [first, second] = grid.columns;
+  const turned = {
+    ...grid,
+    direction: 'rtl' as const,
+    columns: [
+      { ...first, id: 'd', start: 420, size: 180 },
+      { ...second, id: 'e', start: 0, size: 420 },
+    ],
+  };
+  const room = { size: 24, canvas, obstacles: [], isFree };
+
+  it('OBJ-08 AK4: with the last one should add behind it on the left', () => {
+    const [row, column] = placeLineButtons(bounds, turned, room, null);
+
+    expect(row).toMatchObject({ line: 'rows', after: 'c', y: 306 });
+    expect(column).toMatchObject({ line: 'columns', after: 'e', x: 200 - 36 - 24, y: 183 });
+  });
+
+  it('OBJ-08 AK4: with the pointer between two should insert behind the right one', () => {
+    const buttons = placeLineButtons(bounds, turned, room, { x: 412, y: 118 });
+
+    expect(buttons[2]).toMatchObject({ line: 'columns', after: 'd', x: 410 - 12 });
+  });
+});
 
 it('OBJ-08 AK4: with a finger near the middle should leave the left connection point free', () => {
   const buttons = placeLineButtons(

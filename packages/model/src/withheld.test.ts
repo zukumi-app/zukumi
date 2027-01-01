@@ -225,7 +225,7 @@ it('WRK-13 AK5: with a connector deleted meanwhile should bring back everything 
   expect([...shown.objects.keys()].toSorted()).toEqual([frame, inner, first, second, outside]);
 });
 
-it('WRK-09 AK2: with a new figure of a person meanwhile should not bring back the hidden one', () => {
+it('WRK-09 AK2: with a new figure of a person meanwhile should still bring back the hidden one', () => {
   const [hidden, newer] = [first, second];
   const figure = (id: Id, parent: Id | null) =>
     objectOf('person_figure', id, { person: alice, parent });
@@ -244,8 +244,10 @@ it('WRK-09 AK2: with a new figure of a person meanwhile should not bring back th
 
   const shown = applyServerChange(withNewer, releaseContents(withNewer, withheld, frame), change);
 
-  expect([...shown.state.objects.keys()].toSorted()).toEqual([frame, newer, outside, line]);
-  expect(shown.state.objects.get(line)?.props).toMatchObject({ end: { object: null } });
+  expect([...shown.state.objects.keys()].toSorted()).toEqual(
+    [frame, hidden, newer, outside, line].toSorted(),
+  );
+  expect(shown.state.objects.get(line)?.props).toMatchObject({ end: { object: hidden } });
 });
 
 it('ZUS-11 AK2: with a single object hidden should take what it holds along', () => {

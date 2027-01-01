@@ -122,6 +122,21 @@ it('BRD-02 AK1: with another attempt after a lost answer should ask for the same
   expect(second).toBe(first);
 });
 
+it('BRD-02 AK2: with a lost answer and another place chosen should ask for another board', async () => {
+  vi.mocked(createBoard).mockRejectedValueOnce(new Error('offline'));
+  vi.mocked(createBoard).mockRejectedValueOnce(new Error('offline'));
+  const spring = { type: 'team', team: 'club', project: 'spring' } as const;
+  const { create } = useNewBoard();
+  await create(spring);
+  await create({ ...spring, project: 'autumn' });
+
+  await create(spring);
+
+  const [first, elsewhere, again] = keys();
+  expect(elsewhere).not.toBe(first);
+  expect(again).toBe(first);
+});
+
 it('BRD-02 AK1: with a board created before should ask for another one', async () => {
   const { create } = useNewBoard();
   await create();

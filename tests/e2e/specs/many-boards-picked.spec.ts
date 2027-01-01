@@ -7,6 +7,7 @@ import {
   answerTeams,
   placesIn,
   listIn,
+  viewButton,
   bodiesOf,
   idsIn,
   many,
@@ -34,11 +35,11 @@ test('BRD-04 AK3: with a board the person may not move should name it and leave 
   await quietPage.getByRole('button', { name: 'Move', exact: true }).click();
   await selectOption(quietPage, 'Place', 'Garden');
   const dialog = quietPage.getByRole('dialog');
-  await expect(dialog).toContainText(/1 board stays where it is.*Cash plan 1/);
+  await expect(dialog).toContainText(/not have permission to move 1 board there.*Cash plan 1/);
 
   await dialog.getByRole('button', { name: 'Move 1 board' }).click();
 
-  await expect(quietPage.getByText('1 board was moved.')).toBeVisible();
+  await expect(quietPage.getByText('1 board moved.')).toBeVisible();
   await expect(quietPage.getByRole('checkbox', { name: 'Cash plan 1' })).toBeChecked();
   await expect(quietPage.getByRole('checkbox', { name: 'Cash plan 2' })).not.toBeChecked();
 });
@@ -60,7 +61,7 @@ test('BRD-04 AK5: with one of two moves refused should keep only this board pick
   await quietPage.getByRole('dialog').getByRole('button', { name: 'Move 2 boards' }).click();
 
   await expect(
-    quietPage.getByText('1 of 2 boards were moved. The others are still selected.'),
+    quietPage.getByText('1 of 2 boards moved. The others are still selected.'),
   ).toBeVisible();
   await expect(quietPage.getByRole('checkbox', { name: 'Cash plan 1' })).toBeChecked();
   await expect(quietPage.getByRole('checkbox', { name: 'Cash plan 2' })).not.toBeChecked();
@@ -76,7 +77,7 @@ test('BRD-04 AK4: with several boards moved to the trash should bring all of the
   await quietPage.goto('/');
   await pickTwo(quietPage);
   await quietPage.getByRole('button', { name: 'Move to trash' }).click();
-  await expect(quietPage.getByText('2 boards are in the trash.')).toBeVisible();
+  await expect(quietPage.getByText('2 boards in the trash.')).toBeVisible();
 
   await quietPage.getByRole('button', { name: 'Undo' }).click();
 
@@ -106,7 +107,7 @@ test('BRD-04 AK4: with a slow server should show how far the boards are and take
   await expect(trash).toHaveAttribute('aria-disabled', 'true');
   await trash.click({ force: true });
   letCome(undefined);
-  await expect(quietPage.getByText('2 boards are in the trash.')).toBeVisible();
+  await expect(quietPage.getByText('2 boards in the trash.')).toBeVisible();
   expect(bodiesOf(api, 'POST', '/trash')).toHaveLength(2);
 });
 
@@ -129,9 +130,7 @@ test('BRD-04 AK5: with the connection gone after the first board should stop, sa
 
   await quietPage.getByRole('button', { name: 'Move to trash' }).click();
 
-  await expect(
-    quietPage.getByText('1 of 3 boards are in the trash. There is no connection'),
-  ).toBeVisible();
+  await expect(quietPage.getByText('1 of 3 boards in the trash. No connection')).toBeVisible();
   await expect(quietPage.getByRole('checkbox', { name: 'Cash plan 1' })).toHaveCount(0);
   await expect(quietPage.getByRole('checkbox', { name: 'Cash plan 2' })).toBeChecked();
   await expect(quietPage.getByRole('checkbox', { name: 'Cash plan 3' })).toBeChecked();
@@ -163,9 +162,15 @@ test('BRD-10 AK6, BRD-04 AK3: with the keyboard only should pick a board and cho
   answerMoves(api);
   await quietPage.goto('/?text=cash');
   const found = quietPage.getByRole('region', { name: 'Boards with “cash”' });
-  await found.getByRole('button', { name: 'Select', exact: true }).focus();
+  await found.getByRole('button', { name: 'View', exact: true }).focus();
+  await quietPage.keyboard.press('Enter');
+  await expect(quietPage.getByRole('menu', { name: 'View' })).toBeVisible();
+  await quietPage.keyboard.press('End');
   await quietPage.keyboard.press('Enter');
   await expect(quietPage.getByRole('group', { name: 'Selected boards' })).toBeVisible();
+  await expect(viewButton(quietPage)).toBeFocused();
+  // The search in all contents comes first.
+  await quietPage.keyboard.press('Tab');
   await quietPage.keyboard.press('Tab');
   await expect(quietPage.getByRole('checkbox', { name: 'Cash plan 1' })).toBeFocused();
   await quietPage.keyboard.press('Space');
@@ -189,6 +194,6 @@ test('BRD-04 AK3: with picking ended should lead the focus back to where it bega
 
   await quietPage.getByRole('button', { name: 'Done selecting' }).click();
 
-  await expect(quietPage.getByRole('button', { name: 'Select', exact: true })).toBeFocused();
+  await expect(viewButton(quietPage)).toBeFocused();
   await expect(quietPage.getByRole('checkbox')).toHaveCount(0);
 });

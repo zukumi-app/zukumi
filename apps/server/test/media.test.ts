@@ -4,8 +4,10 @@ import { readdir, rm } from 'node:fs/promises';
 import { type ClientRequest, type IncomingMessage, request as openRequest } from 'node:http';
 import { join } from 'node:path';
 import type { Id } from '@zukumi/model';
+import { sql } from 'kysely';
 import sharp from 'sharp';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { Media } from '../src/media/media.ts';
 import { StorageUsage } from '../src/media/storage-usage.ts';
 import { deleteLeftFiles } from './support/clean-up.ts';
 import type { Client } from './support/client.ts';
@@ -436,4 +438,23 @@ it('with a picture that is there already sent again should not sum up what the o
   expect(status).toBeLessThan(300);
   expect(summing).not.toHaveBeenCalled();
   summing.mockRestore();
+});
+
+it('with thousands of pictures on a board should copy all of them', async () => {
+  const [from, to] = [await aylin.createBoard(), await aylin.createBoard()];
+  await upload(aylin, from, pictures.png);
+  await sql`
+    insert into media (id, board_id, type, width, height, bytes, sha256, created_at)
+    select gen_random_uuid(), board_id, type, width, height, bytes, sha256, created_at
+    from media, generate_series(1, 9500) where board_id = ${from}::uuid
+  `.execute(server.database);
+  const images = new Map((await rowsOf(from)).map(({ id }) => [id, randomUUID()]));
+
+  await server.app.get(Media).copyToBoard(from, to, images, async (add) => {
+    await server.database.transaction().execute(add);
+    return to;
+  });
+
+  const copies = await rowsOf(to);
+  expect(copies.map(({ id }) => id).toSorted()).toEqual([...images.values()].toSorted());
 });

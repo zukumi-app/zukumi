@@ -12,8 +12,9 @@ import {
 } from '../board-page.ts';
 import { inventPeople } from '../crowd.ts';
 import { expectAccessible, overflow } from '../fixtures.ts';
-import { createAssigningBoard, test, type DemoKey } from '../real-server.ts';
+import { createBoard, test, type DemoKey } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { putComment, words } from '../support/comments.ts';
 import { showEverything } from '../support/narrow.ts';
 
 type SignIn = (person: DemoKey) => Promise<BrowserContext>;
@@ -32,7 +33,7 @@ async function openCrowded(
   name = 'Crowded',
 ): Promise<Page> {
   const [mira, aylin] = [await signIn('mira'), await signIn('aylin')];
-  const board = await createAssigningBoard(mira, baseURL, name, aylin);
+  const board = await createBoard(mira, baseURL, name, aylin);
   const page = await mira.newPage();
   await inventPeople(page, board, crowd);
   await showBoard(page, board);
@@ -45,6 +46,39 @@ async function openRow(page: Page): Promise<void> {
   await askWhoTakesCare(page);
   await expect(row(page)).toBeVisible();
 }
+
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+async function boxOf(part: Locator): Promise<Box> {
+  const box = await part.boundingBox();
+  if (box === null) throw new Error('This is not shown');
+  return box;
+}
+
+const areApart = (one: Box, other: Box): boolean =>
+  one.x + one.width <= other.x ||
+  other.x + other.width <= one.x ||
+  one.y + one.height <= other.y ||
+  other.y + other.height <= one.y;
+
+const isWithin = (inner: Box, outer: Box): boolean =>
+  inner.x >= outer.x &&
+  inner.y >= outer.y &&
+  inner.x + inner.width <= outer.x + outer.width &&
+  inner.y + inner.height <= outer.y + outer.height;
+
+/** The number at the button for the menu of the board, by what it says to a screen reader. */
+const badge = (page: Page, label: string): Locator =>
+  page
+    .getByRole('banner')
+    .getByText(label, { exact: true })
+    .filter({ visible: true })
+    .locator('..');
 
 if (needsServer) {
   test('OBJ-09 AK6: with 100 people should keep the row short and find somebody by typing at once', async ({
@@ -59,11 +93,14 @@ if (needsServer) {
 
     await page.keyboard.type('torun', { delay: 0 });
     await expect(search(page)).toHaveValue('torun');
-    await expect(row(page).getByRole('status')).toHaveText('1 person found');
+    await expect(row(page).getByRole('status').filter({ hasText: /./ })).toHaveText(
+      '1 person found',
+    );
     await expectAccessible(page, true);
     await page.keyboard.press('Enter');
 
     await expect(givenTo(page, 'Aylin Torun')).toHaveCount(1);
+    await page.keyboard.press('Escape');
     await expect(row(page)).toHaveCount(0);
     await openRow(page);
     await expect(
@@ -112,7 +149,7 @@ if (needsServer) {
     baseURL,
   }) => {
     const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createAssigningBoard(mira, baseURL, 'Mixed'));
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Mixed'));
     await writeNotes(page, 'Paint');
     await page.keyboard.press('ControlOrMeta+ArrowRight');
     await expect(writingField(page)).toBeFocused();
@@ -143,6 +180,7 @@ if (needsServer) {
     await row(page).getByRole('button', { name: 'Me, Mira Sandhoff' }).click();
 
     await expect(givenTo(page, 'Mira Sandhoff')).toHaveCount(24);
+    await page.keyboard.press('Escape');
     await page.keyboard.press('ControlOrMeta+z');
     await expect(givenTo(page, 'Mira Sandhoff')).toHaveCount(0);
     await page.keyboard.press('ControlOrMeta+Shift+z');
@@ -236,6 +274,9 @@ if (needsServer) {
     await openRow(page);
     await page.keyboard.type('torun');
     await page.keyboard.press('Enter');
+    // The choice stays open for further people.
+    await page.keyboard.press('Escape');
+    await expect(row(page)).toHaveCount(0);
     await page.keyboard.press('r');
     await page.mouse.click(240, 560);
     await page.keyboard.press('Escape');
@@ -277,5 +318,42 @@ if (needsServer) {
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
     expect(await overflow(page)).toBe(0);
+  });
+
+  test('WRK-09: with 390 pixels should say in the menu of the board what the numbers at its button count', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [mira, aylin] = [await signIn('mira'), await signIn('aylin')];
+    const board = await createBoard(mira, baseURL, 'Crowded', aylin);
+    for (let count = 0; count < 12; count += 1)
+      await putComment(aylin, baseURL, board, [words('Is Saturday fine?')]);
+    const page = await mira.newPage();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await inventPeople(page, board, { here: 24, away: 0 });
+    await showBoard(page, board);
+    const header = page.getByRole('banner');
+    const [unread, people] = [badge(page, '12 unread'), badge(page, '24 more people here')];
+    await expect(unread).toBeVisible();
+    await expect(people).toBeVisible();
+
+    for (const direction of ['ltr', 'rtl']) {
+      await page.evaluate((dir) => {
+        document.documentElement.dir = dir;
+      }, direction);
+      const [top, bottom] = [await boxOf(unread), await boxOf(people)];
+      const [whole, account] = [
+        await boxOf(header),
+        await boxOf(header.getByRole('button', { name: /Mira Sandhoff/ })),
+      ];
+      expect(areApart(top, bottom)).toBe(true);
+      expect([top, bottom].map((box) => isWithin(box, whole))).toEqual([true, true]);
+      expect([top, bottom].map((box) => areApart(box, account))).toEqual([true, true]);
+    }
+
+    await header.getByRole('button', { name: 'More', exact: true }).click();
+    const entry = (name: RegExp): Locator => page.getByRole('menuitem', { name });
+    await expect(entry(/^People on this board/)).toContainText('24 more people here');
+    await expect(entry(/^Comments/)).toContainText('12 unread');
   });
 }

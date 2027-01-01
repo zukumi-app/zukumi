@@ -26,28 +26,18 @@ export function useArrival(
   stopWaiting: () => void;
   arrive: (state: WorkshopState) => void;
 } {
-  let hasArrived = false;
-  /** The moderator, as long as nobody has told yet where they are. */
-  const awaited = shallowRef<Id | null>(null);
-  let givingUp: ReturnType<typeof setTimeout> | undefined;
-
-  function stopWaiting(): void {
-    clearTimeout(givingUp);
-    awaited.value = null;
-  }
-  onScopeDispose(stopWaiting);
+  const hasArrived = shallowRef(false);
+  const { awaited, wait, giveUp } = useAwaited();
+  const atRest = (): BoardHandle | null => (board()?.isBusy() === false ? board() : null);
 
   /** People on another instance only become known a moment after the workshop. */
   function startWith(person: Id | null): void {
     if (person === null) return;
     const view = placeOf(others.value, person)?.view ?? null;
     if (view !== null) {
-      stopWaiting();
-      if (board()?.isBusy() === false) board()?.show(view);
-    } else if (awaited.value === null) {
-      awaited.value = person;
-      givingUp = setTimeout(stopWaiting, patience);
-    }
+      giveUp();
+      atRest()?.show(view);
+    } else if (awaited.value === null) wait(person);
   }
   watch(
     others,
@@ -58,16 +48,49 @@ export function useArrival(
   );
 
   return {
-    isWaiting: computed(() => awaited.value !== null),
-    stopWaiting,
+    isWaiting: computed(() => !hasArrived.value || awaited.value !== null),
+    /** Also before the first state, whoever has moved the view already stays there. */
+    stopWaiting: () => {
+      hasArrived.value = true;
+      giveUp();
+    },
     arrive: (state) => {
-      if (hasArrived) return;
-      hasArrived = true;
+      if (hasArrived.value) {
+        // Where a former moderator is no longer counts.
+        if (awaited.value !== null && guideIn(state) !== awaited.value) giveUp();
+        return;
+      }
+      hasArrived.value = true;
       if (isLinked || state.moderator?.person.id === own()) return;
       const area = workplaceIn(state, board());
       if (area === null) startWith(guideIn(state));
-      else if (board()?.isBusy() === false) board()?.showArea(area);
+      else atRest()?.showArea(area);
     },
+  };
+}
+
+/** The moderator, as long as nobody has told yet where they are. */
+function useAwaited(): {
+  readonly awaited: Readonly<Ref<Id | null>>;
+  wait: (person: Id) => void;
+  giveUp: () => void;
+} {
+  const awaited = shallowRef<Id | null>(null);
+  let givingUp: ReturnType<typeof setTimeout> | undefined;
+
+  function giveUp(): void {
+    clearTimeout(givingUp);
+    awaited.value = null;
+  }
+  onScopeDispose(giveUp);
+
+  return {
+    awaited,
+    wait: (person) => {
+      awaited.value = person;
+      givingUp = setTimeout(giveUp, patience);
+    },
+    giveUp,
   };
 }
 

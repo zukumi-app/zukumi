@@ -1,0 +1,7 @@
+{
+  "invited": {
+    "subject": "Einladung zu einem Board in Zukumi",
+    "text": "{name} hat Ihnen Zugriff auf ein Board gegeben.\n\nBoard öffnen: {board}\n\nDiese E-Mail wurde automatisch verschickt. Mitteilungen über Einladungen können Sie in den Einstellungen abschalten.\n"
+  },
+  "somebody": "Jemand"
+}

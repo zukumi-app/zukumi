@@ -8,7 +8,7 @@ const path = fileURLToPath(new URL('../packages/engine/src/render/shaders.ts', i
 it('with the shaders of the board should leave out comments and keep every other line', () => {
   const source = readFileSync(path, 'utf8');
 
-  const lean = leanShaders().transform(source, path) ?? '';
+  const lean = leanShaders().transform(source, path)?.code ?? '';
 
   const code = (text: string): string[] =>
     text
@@ -23,7 +23,7 @@ it('with the shaders of the board should leave out comments and keep every other
 it('with the shaders of the other surface should leave out comments as well', () => {
   const lean = leanShaders().transform('  // why\n  let a = 1;', '/src/render/gpu/board-shader.ts');
 
-  expect(lean).toBe('\nlet a = 1;');
+  expect(lean).toEqual({ code: '\nlet a = 1;', map: null });
 });
 
 it('with another file should leave it as it is', () => {

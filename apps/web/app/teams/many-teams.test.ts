@@ -1,6 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { signedIn, somebody } from '../session/test-support';
-import { countTeams, hasManyTeams, recallAnyTeam, recallManyTeams } from './many-teams';
+import {
+  countTeams,
+  hasManyTeams,
+  keepRowHeight,
+  recallAnyTeam,
+  recallManyTeams,
+  recallRowHeight,
+} from './many-teams';
 
 vi.mock(import('../session/session'), async () => {
   const { signedIn: currentMe } = await import('../session/test-support');
@@ -66,6 +73,14 @@ it.each([
   countTeams(count, storage);
 
   expect(recallAnyTeam(storage)).toBe(hadAny);
+});
+
+it('BRD-10 AK1: with a row of teams measured last time should know its height, otherwise none', () => {
+  const before = recallRowHeight(storage);
+
+  keepRowHeight(84, storage);
+
+  expect([before, recallRowHeight(storage)]).toEqual([0, 84]);
 });
 
 it('BRD-10 AK1: with few teams again should no longer take many for granted', () => {

@@ -13,6 +13,7 @@ import { openMySpace } from '~/settings/my-space';
 import { useSwitch } from '~/settings/use-switch';
 import { boardMenu, type BoardMenuEntry, type MenuAction, type Submenu } from './board-menu';
 import type { MoreAction, OwnAction } from './more-action';
+import { useGridSwitch } from './use-grid-switch';
 import { useNewBoardBeside } from './use-new-board-beside';
 import { useOtherPointers } from './use-other-pointers';
 
@@ -43,11 +44,7 @@ const comments = useSwitch({
   change: (showComments) => ({ showComments }),
   said: { on: 'board.menu.commentsShown', off: 'board.menu.commentsHidden' },
 });
-const grid = useSwitch({
-  isOn: () => (currentMe.value?.preferences.grid ?? 'off') !== 'off',
-  change: (isOn) => ({ grid: isOn ? 'medium' : 'off' }),
-  said: { on: 'board.menu.gridOn', off: 'board.menu.gridOff' },
-});
+const grid = useGridSwitch();
 const isFull = document.fullscreenElement !== null;
 const isAtLeast = (width: number) => matchMedia(`(width >= ${String(width)}px)`).matches;
 /** Where the header hides its buttons. */
@@ -62,6 +59,7 @@ const titles = {
 } as const satisfies Record<Submenu, TextKey>;
 
 const labels = {
+  commands: 'commands.palette',
   comments: 'comments.title',
   search: 'boardSearch.title',
   outline: 'commands.outline',
@@ -133,6 +131,15 @@ function act(action: MenuAction): void {
   else emit('act', action);
 }
 
+/** How many there are of what an entry opens. */
+function countOf(action: MenuAction): string | undefined {
+  if (action === 'comments' && unread !== null && unread > 0)
+    return text('comments.unread', { count: unread });
+  if (action === 'people' && people.length > 0)
+    return text('people.more', { count: people.length });
+  return undefined;
+}
+
 function itemFor(entry: BoardMenuEntry): DropdownMenuItem {
   if (typeof entry !== 'string') {
     return {
@@ -149,12 +156,11 @@ function itemFor(entry: BoardMenuEntry): DropdownMenuItem {
     return { type: 'checkbox', label, checked: isOn(), onUpdateChecked: run };
   }
   const command = commands[entry];
+  const description = countOf(entry);
   return {
     label,
     ...(command !== undefined && { kbds: keysOf(command) }),
-    ...(entry === 'comments' &&
-      unread !== null &&
-      unread > 0 && { description: text('comments.unread', { count: unread }) }),
+    ...(description !== undefined && { description }),
     onSelect: run,
   };
 }
@@ -167,6 +173,7 @@ const items = computed<DropdownMenuItem[][]>(() => {
     role: me.role,
     person: me.person.id,
     canFillScreen: document.fullscreenEnabled,
+    isTouch: matchMedia('(pointer: coarse)').matches,
   }).map((section) => section.map(itemFor));
   if (header !== 'narrow' || !mayFollow || people.length === 0) return sections;
   return [

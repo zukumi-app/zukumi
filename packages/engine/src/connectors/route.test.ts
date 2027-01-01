@@ -1,14 +1,24 @@
-import { sides, type PathCommand, type Point, type Rect, type Side } from '@zukumi/model';
+import '../test-support.ts';
+import {
+  rectBetween,
+  sides,
+  type PathCommand,
+  type Point,
+  type Rect,
+  type Side,
+} from '@zukumi/model';
 import * as fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
-import { contains, grow, intersects, rectBetween } from '../geometry.ts';
-import { bendPoint, bendTowards, distanceToRoute, routeConnector, touches } from './route.ts';
+import { contains, grow, intersects } from '../geometry.ts';
+import { distanceToRoute, gripsOnLine, routeConnector, touches } from './route.ts';
 import type { RouteInput } from './route-input.ts';
 import { range } from '../range.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
 
 const seed = 20_261_223;
+/** A round corner passes the point of the sharp one at this distance. */
+const CORNER_CUT = 4.2;
 
 function input(values: Partial<RouteInput> = {}): RouteInput {
   return {
@@ -329,7 +339,7 @@ it('OBJ-04 AK1: with a connector that is one straight piece should leave both ob
     { x: 0, y: 0 },
     { x: 9, y: 0 },
   ]);
-  expect(bendPoint(level)).toEqual({ x: 150, y: 50 });
+  expect(gripsOnLine(level).points[0]).toEqual({ x: 150, y: 50 });
   expect(distanceToRoute(path, { x: 150, y: 50 })).toBe(0);
 });
 
@@ -337,49 +347,62 @@ it('OBJ-04 AK1: with a straight route should ignore the bend', () => {
   const straight = input({ route: 'straight' });
 
   expect(routeConnector({ ...straight, bend: 80 })).toEqual(routeConnector(straight));
-  expect(bendTowards(straight, { x: 10, y: 90 })).toBe(0);
+  expect(gripsOnLine({ ...straight, bend: 80 })).toEqual(gripsOnLine(straight));
 });
 
 it('OBJ-04 AK1: with a curve should move its middle exactly by the bend', () => {
   const curved = input({ route: 'curved', end: { x: 300, y: 0 } });
 
-  expect(bendPoint(curved)).toEqual({ x: 150, y: 0 });
-  expect(bendPoint({ ...curved, bend: 60 })).toEqual({ x: 150, y: 60 });
+  expect(gripsOnLine(curved)).toEqual({ points: [], gaps: [{ x: 150, y: 0 }] });
+  expect(gripsOnLine({ ...curved, bend: 60 }).points).toEqual([{ x: 150, y: 60 }]);
 });
 
-it.each(['curved', 'elbow'] as const)(
-  'OBJ-04 AK1: with a %s route that is bent already should count from the way without a bend',
-  (route) => {
-    const point = { x: 170, y: 260 };
-
-    expect(bendTowards(input({ route, bend: 90 }), point)).toBe(
-      bendTowards(input({ route }), point),
-    );
-  },
-);
-
-it('OBJ-04 AK1: with any point should bend the middle until it is level with it', async () => {
+it('OBJ-04 AK1: with any bend should offer places that lie on the line', async () => {
   const route = fc.constantFrom<RouteInput['route'][]>('curved', 'elbow');
-  const coordinate = fc.integer({ min: -900, max: 900 });
-  const place = fc.record({ x: coordinate, y: coordinate });
+  const bends = fc.integer({ min: -900, max: 900 });
   await fc.assert(
-    fc.property(crowdedBoard, route, place, ({ input: crowded }, chosen, point) => {
-      const unbent = { ...crowded, route: chosen };
-      const bend = bendTowards(unbent, point);
-      const result = { ...unbent, bend };
-      const handle = bendPoint(result);
+    fc.property(crowdedBoard, route, bends, ({ input: crowded }, chosen, bend) => {
+      const result = { ...crowded, route: chosen, bend };
+      const way = routeConnector(result);
+      const { points, gaps } = gripsOnLine(result);
 
-      // The handle lies on the drawn line, and dragging it nowhere changes nothing.
-      expect(distanceToRoute(routeConnector(result), handle)).toBeLessThan(0.25);
-      expect(bendTowards(unbent, handle)).toBeCloseTo(bend, 6);
-      const [first, last] = [
-        stops(routeConnector(result)).at(0),
-        stops(routeConnector(result)).at(-1),
-      ];
-      expect([first, last]).toEqual([crowded.start, crowded.end]);
+      expect(gaps).toHaveLength(points.length + 1);
+      for (const place of points) expect(distanceToRoute(way, place)).toBeLessThan(0.25);
+      expect([stops(way).at(0), stops(way).at(-1)]).toEqual([crowded.start, crowded.end]);
     }),
     { seed, numRuns: 300 },
   );
+});
+
+it('OBJ-04 AK10: with any points should lead through all of them in their order', async () => {
+  const route = fc.constantFrom<RouteInput['route'][]>('straight', 'curved', 'elbow');
+  const coordinate = fc.integer({ min: -900, max: 900 });
+  const places = fc.array(fc.record({ x: coordinate, y: coordinate }), {
+    minLength: 1,
+    maxLength: 10,
+  });
+  await fc.assert(
+    fc.property(crowdedBoard, route, places, ({ input: crowded }, chosen, points) => {
+      const result = { ...crowded, route: chosen, points };
+      const way = routeConnector(result);
+
+      for (const place of points) expect(distanceToRoute(way, place)).toBeLessThan(0.01);
+      expect([stops(way).at(0), stops(way).at(-1)]).toEqual([crowded.start, crowded.end]);
+      expect(gripsOnLine(result).gaps).toHaveLength(points.length + 1);
+      for (const gap of gripsOnLine(result).gaps) {
+        expect(distanceToRoute(way, gap)).toBeLessThan(CORNER_CUT);
+      }
+    }),
+    { seed, numRuns: 300 },
+  );
+});
+
+it('OBJ-04 AK10: with a point beside a line with right angles should turn as rarely as possible', () => {
+  const way = routeConnector(input({ points: [{ x: 90, y: 100 }] }));
+
+  // To the right, down through the point, and to the right again.
+  expect(way.filter(([command]) => command === 'C')).toHaveLength(2);
+  expect(gripsOnLine(input({ points: [{ x: 90, y: 100 }] })).points).toEqual([{ x: 90, y: 100 }]);
 });
 
 describe('selecting with a rectangle', () => {

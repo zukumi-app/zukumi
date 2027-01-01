@@ -1,17 +1,20 @@
 import {
-  changedObject,
   isAssignable,
+  newObject,
   type Assignable,
   type BoardObject,
+  type CreateOperation,
   type DocumentView,
   type Id,
   type ObjectOf,
+  type Operation,
   type Point,
 } from '@zukumi/model';
+import { withoutAssignee } from '@zukumi/model/service';
 import { onScopeDispose, readonly, shallowRef, type Ref } from 'vue';
 import { Arranging } from '../notes/arranging';
 import type { ArrangementPlan } from '../notes/column-plan';
-import { assignTo, moveAssignee } from './changing-assignee';
+import { assignTo, isInCharge, moveAssignee, release } from './changing-assignee';
 import { Carrying, type Outcome } from './carrying';
 import {
   FigureGround,
@@ -19,7 +22,7 @@ import {
   type FiguresSurroundings,
   type PointerPlace,
 } from './figure-ground';
-import { asShown, inHand } from './figure-in-hand';
+import { inHand } from './figure-in-hand';
 import {
   assignableTargets,
   dropPerson,
@@ -28,7 +31,6 @@ import {
   figureSize,
   inCell,
   personTargets,
-  type Placed,
 } from './figure-operations';
 import { figuresByPerson } from './figures-by-person';
 import { HeldPerson } from './held-person';
@@ -40,17 +42,21 @@ type Frame = ObjectOf<'frame'>;
 export interface AssignableObject {
   readonly id: Id;
   readonly name: string;
-  readonly assignee: Id | null;
+  /** Everybody who takes care of it already. */
+  readonly assignees: readonly Id[];
 }
 
 export interface Figures {
   /** Takes a person from the header onto the board, for as long as the pointer is down. */
   drag: (person: Id, event: PointerPlace) => void;
-  /** Takes the person in charge off an object, also for as long as the pointer is down. */
-  dragOff: (object: Id, pointer: PointerPlace) => void;
-  /** Puts the figure on free space or into a frame, or shows the one that is there. */
+  /** Takes one person in charge off an object, also for as long as the pointer is down. */
+  dragOff: (person: Id, object: Id, pointer: PointerPlace) => void;
+  /** Puts a new figure on free space or into a frame. */
   place: (person: Id, frame: Id | null) => void;
-  assign: (person: Id | null, objects: readonly Id[]) => void;
+  /** Puts the person in charge of the objects as well. */
+  assign: (person: Id, objects: readonly Id[]) => void;
+  /** Takes one person off the objects, or everybody. */
+  release: (person: Id | null, objects: readonly Id[]) => void;
   /** Whom the person has put in charge of something, the last one first. */
   readonly recent: Readonly<Ref<readonly Id[]>>;
   /** Keeps a person in the hand, so that every click on a note gives it to them. */
@@ -59,7 +65,6 @@ export interface Figures {
   /** Gives an object to the person in the hand. */
   giveToHeld: (object: Id) => void;
   letGo: () => void;
-  has: (person: Id) => boolean;
   /** Whether figures are shown where they are not yet. */
   readonly isPreviewed: Readonly<Ref<boolean>>;
   previewAll: (people: readonly Id[]) => void;
@@ -98,10 +103,6 @@ export function useFigures(surroundings: FiguresSurroundings): Figures {
     letGo: () => {
       person.letGo();
     },
-    has: (id) => {
-      const view = ground.board?.session?.view;
-      return view !== undefined && figuresByPerson(view).has(id);
-    },
     ...usePreviews(ground, surroundings.board),
   };
 }
@@ -121,16 +122,16 @@ function waysToDrag(
           : onBoard(person, target, at, view),
       );
     },
-    dragOff: (object, pointer) => {
+    dragOff: (person, object, pointer) => {
       if (!ground.mayName()) return;
       carrying.begin(pointer, assignableTargets, (target, at, view) =>
-        offObject(ground, object, target, { at, view }),
+        offObject(ground, { person, object }, target, { at, view }),
       );
     },
   };
 }
 
-/** The figure stays in the hand, and one on the board stays where it is. */
+/** The figure stays in the hand. */
 function onAssignable(
   ground: FigureGround,
   person: Id,
@@ -153,28 +154,31 @@ function onBoard(
   at: Point,
   view: DocumentView,
 ): Outcome {
-  const placed = dropPerson(person, target, at, { view, newId });
-  const { object, operation } = placed;
-  const figure = asShown(placed, view);
-  return { operations: [operation], objects: [object], shown: figure === null ? [] : [figure] };
+  const creation = dropPerson(person, target, at, { view, newId });
+  const figure = newObject(creation, null, 0);
+  return {
+    operations: [creation],
+    objects: [creation.object],
+    shown: figure === null ? [] : [figure],
+  };
 }
 
 function offObject(
   ground: FigureGround,
-  object: Id,
+  { person, object }: { readonly person: Id; readonly object: Id },
   target: BoardObject | undefined,
   { at, view }: { readonly at: Point; readonly view: DocumentView },
 ): Outcome | null {
   const from = view.get(object);
   // Somebody else may have changed it meanwhile.
-  if (from === undefined || !isAssignable(from) || from.props.assignee === null) return null;
+  if (from === undefined || !isAssignable(from) || !isInCharge(person, [from])) return null;
   const onto = assignableOr(target);
   // Nobody gets anything new, but the name can go back to where it was.
   if (onto !== null && onto.id !== object && !ground.mayAssign()) return null;
-  const operations = moveAssignee(from, onto);
+  const operations = moveAssignee(person, from, onto);
   // Without the name that has been pulled off, unless it goes back to where it was.
-  const leftBehind = operations.length === 0 ? null : changedObject(from, { assignee: null });
-  const shown = [inHand(from.props.assignee, at, view), leftBehind];
+  const leftBehind = operations.length === 0 ? null : withoutAssignee(from, person);
+  const shown = [inHand(person, at, view), leftBehind];
   return {
     operations,
     objects: [onto?.id ?? object],
@@ -186,20 +190,28 @@ function assignableOr(target: BoardObject | undefined): Assignable | null {
   return target !== undefined && isAssignable(target) ? target : null;
 }
 
-function waysToAssign(ground: FigureGround): Pick<Figures, 'place' | 'assign'> {
+function waysToAssign(ground: FigureGround): Pick<Figures, 'place' | 'assign' | 'release'> {
+  const change = (
+    objects: readonly Id[],
+    operationsFor: (known: readonly Assignable[]) => readonly Operation[],
+  ): boolean => {
+    const now = ground.current();
+    if (now === null) return false;
+    const known = objects.flatMap((id) => now.view.get(id) ?? []);
+    const operations = operationsFor(ground.openOnes(known));
+    if (operations.length > 0) now.on.perform(operations, objects, []);
+    return operations.length > 0;
+  };
   return {
     place: (person, frame) => {
       placeFigure(ground, person, frame);
     },
     assign: (person, objects) => {
-      const now = ground.current();
-      const isAllowed = person === null ? ground.mayName() : ground.mayAssign();
-      if (now === null || !isAllowed) return;
-      const known = objects.flatMap((id) => now.view.get(id) ?? []);
-      const operations = assignTo(person, ground.openOnes(known));
-      if (operations.length === 0) return;
-      now.on.perform(operations, objects, []);
-      ground.remember(person);
+      if (!ground.mayAssign()) return;
+      if (change(objects, (known) => assignTo(person, known))) ground.remember(person);
+    },
+    release: (person, objects) => {
+      if (ground.mayName()) change(objects, (known) => release(person, known));
     },
   };
 }
@@ -208,21 +220,20 @@ function placeFigure(ground: FigureGround, person: Id, frame: Id | null): void {
   const now = ground.current();
   if (now === null) return;
   const { on, view } = now;
-  const known = figuresByPerson(view).get(person);
   const target = frame === null ? undefined : view.get(frame);
   if (target?.kind === 'frame') {
-    const taken = ground.takenIn(target.id, new Set(known === undefined ? [] : [known.id]));
+    const taken = ground.takenIn(target.id, new Set());
     putDown(on, figureInFrame(person, target, taken, { view, newId }));
-  } else if (known === undefined) {
+  } else {
     const corner = on.engine.freePlace(figureCell);
     const middle = { x: corner.x + figureCell.width / 2, y: corner.y + figureSize.height / 2 };
     putDown(on, dropPerson(person, undefined, middle, { view, newId }));
-  } else on.engine.camera.include([known.id]);
+  }
 }
 
-function putDown(on: FiguresBoard, placed: Placed): void {
-  on.perform([placed.operation], [placed.object], []);
-  on.engine.camera.include([placed.object]);
+function putDown(on: FiguresBoard, creation: CreateOperation): void {
+  on.perform([creation], [creation.object], []);
+  on.engine.camera.include([creation.object]);
 }
 
 function usePreviews(

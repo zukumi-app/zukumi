@@ -164,6 +164,32 @@ test('OBJ-08 AK5: with the keyboard only should choose, insert, move, size and d
   await expect(bar(page).getByRole('button', { name: 'Choose a row' })).toBeFocused();
 });
 
+test('OBJ-08 AK5, Q-08: with the buttons for a column slow to load should still give them the focus', async ({
+  signIn,
+  baseURL,
+}) => {
+  const page = await open(signIn, baseURL, 'Name');
+  const { promise: isWanted, resolve: letThemCome } = Promise.withResolvers<undefined>();
+  const held: string[] = [];
+  await page.context().route('**/_nuxt/*.js', async (route) => {
+    held.push(route.request().url());
+    await isWanted;
+    await route.continue();
+  });
+  await bar(page).getByRole('button', { name: 'Choose a column' }).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => held).not.toEqual([]);
+  // Nothing but its padding is left of the bar.
+  await expect.poll(async () => (await bar(page).boundingBox())?.height).toBeLessThan(24);
+
+  letThemCome(undefined);
+
+  await expect(
+    bar(page).getByRole('button', { name: 'Column on the right', exact: true }),
+  ).toBeFocused();
+  await expect(bar(page)).toHaveCSS('opacity', '1');
+});
+
 test('OBJ-08 AK5: with another font size and alignment should change all cells', async ({
   signIn,
   baseURL,

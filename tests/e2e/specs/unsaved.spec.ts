@@ -6,11 +6,13 @@ import {
   openBoardPage,
   showBoard,
   statusLine,
+  untilCaughtUp,
   writeNotes,
   writingField,
 } from '../board-page.ts';
 import { createBoard, giveRight, idOf, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { chooseColor } from '../support/colors.ts';
 
 const day = 24 * 60 * 60 * 1000;
 const eightDays = 8 * day;
@@ -22,7 +24,7 @@ async function openOffline(
 ): Promise<{ page: Page; restore: () => void }> {
   const page = await context.newPage();
   const network = await networkOf(page);
-  await showBoard(page, board);
+  await Promise.all([untilCaughtUp(page), showBoard(page, board)]);
   await expect(objectOn(page, 'Note, Straw: One')).toBeVisible();
   network.cut();
   await expect(statusLine(page, /^Offline/)).toBeVisible();
@@ -38,10 +40,7 @@ async function writeInto(page: Page, note: string, text: string): Promise<void> 
 
 async function paint(page: Page, note: string, color: string): Promise<void> {
   await clickObject(page, note);
-  await page
-    .getByRole('toolbar', { name: 'Selected objects' })
-    .getByRole('button', { name: color })
-    .click();
+  await chooseColor(page.getByRole('toolbar', { name: 'Selected objects' }), color);
 }
 
 /** The pauses between attempts to connect grow while the network is gone. */
@@ -123,7 +122,7 @@ if (needsServer) {
     const board = await createBoard(mira, baseURL, 'Tool wall');
     const page = await mira.newPage();
     const network = await networkOf(page);
-    await showBoard(page, board);
+    await Promise.all([untilCaughtUp(page), showBoard(page, board)]);
     await expect(writingField(page)).toBeFocused();
     const note = (on: Page) => objectOn(on, /Bring the ladder/);
     network.cut();

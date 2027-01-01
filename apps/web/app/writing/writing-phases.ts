@@ -1,10 +1,10 @@
-import { limits, textOf, type Id } from '@zukumi/model';
+import { areTextsLocked, limits, textOf, type Id } from '@zukumi/model';
 import { checkedUpdate } from '@zukumi/model/text';
 import { saveMeasuredWidth } from './measured-width';
 import type { CheckedItem, WritingDeskOptions } from './writing-contract';
 import { WritingDocument, type WritingPlace } from './writing-document';
 
-/** What has been written from opening a field to leaving it, as single steps for undo. */
+/** What has been written from opening a field to leaving it or changing something else, as steps for undo. */
 export class WritingPhases {
   readonly #options: Pick<WritingDeskOptions, 'engine' | 'session' | 'checked'>;
   readonly #documents = new Map<Id, WritingDocument>();
@@ -41,7 +41,7 @@ export class WritingPhases {
     const text = target === undefined ? undefined : textOf(target, field);
     if (text === undefined) return;
     document.receive(text);
-    const update = document.revert(direction);
+    const update = document.revert(direction, phase);
     if (update !== null) {
       const { generation, content, ownText } = document;
       session.applyText([{ op: 'text', object, field, generation, update }], [ownText]);
@@ -59,7 +59,7 @@ export class WritingPhases {
     const { session } = this.#options;
     const target = session.view.get(object);
     const text = target === undefined ? undefined : textOf(target, field);
-    if (target === undefined || text === undefined || target.props.locked) return;
+    if (target === undefined || text === undefined || areTextsLocked(target)) return;
     // Someone may have changed the lines since the person has pressed.
     if (text.content.content[paragraph]?.attrs?.list !== 'check') return;
     const phase = crypto.randomUUID();

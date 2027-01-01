@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Figure } from '@zukumi/engine';
 import type { DocumentView, Id } from '@zukumi/model';
 import type { BoardDetails, PeopleOnBoard, VoteInfo } from '@zukumi/model/service';
 import type { Arrange } from '~/board-file/bring-in';
@@ -27,8 +28,10 @@ const {
   mayExport,
   mayEdit,
   mayName,
+  viewNow,
   hasHistory,
   nameOf,
+  figureOf,
   loadPeople,
   loadPicture,
   insert,
@@ -43,13 +46,20 @@ const {
   /** Whether only the person sees the object. */
   isHidden: (object: Id) => boolean;
   notePaper: Look['notePaper'];
-  mayExport: boolean;
+  /** Asked also after the dialog has closed, as a file may take longer. */
+  mayExport: () => boolean;
   mayEdit: boolean;
-  /** Whether people may learn who takes care of something. */
-  mayName: boolean;
+  /**
+   * Whether people may learn who takes care of something. Asked also after the dialog has closed, as a
+   * file may take longer.
+   */
+  mayName: () => boolean;
+  /** The board as it is now, for as long. Null once the person has left it. */
+  viewNow: () => DocumentView | null;
   /** Whether the server can keep the board as it is now under a name. */
   hasHistory: boolean;
   nameOf: (account: Id) => string | null;
+  figureOf: (account: Id) => Figure | null;
   /** Nobody while nobody may be named. */
   loadPeople: () => Promise<PeopleOnBoard>;
   loadPicture: (media: Id) => Promise<ImageBitmap>;
@@ -66,17 +76,19 @@ const personName = usePersonName();
 const region = useFormats();
 const { source, hasFailed, working, save } = useBoardExport({
   board,
-  view: () => view,
+  view: () => viewNow() ?? view,
   votes,
-  mayName: () => mayName,
+  mayName,
+  mayExport,
   nameOf,
+  figureOf,
   loadPeople,
   loadPicture,
 });
 
 const { sheet, onBoard } = useResultSheet({
   source: () => ({ view, vote, isHidden }),
-  mayName: () => mayName,
+  mayName,
   loadPeople: () => loadPeople(),
   onMissing: (error) => {
     showNotice({ text: problemText(error) });
@@ -125,14 +137,13 @@ const files: readonly Format[] = ['pdf', 'png', 'csv'];
 
 /** The usual choices. Whoever wants others takes the dialog for exports. */
 async function keep(format: Format): Promise<void> {
-  const { value: opened } = source;
-  if (opened === null) return;
+  if (source.value === null) return;
   const frames = summaryOf(view, votes).frames.map(({ id }) => id);
   const contents: Contents = { selection: [], frames };
   const look: Look = { scale: 2, scheme: 'light', background: true, notePaper };
   const part = usualPart(format, contents, 'board', null);
   const targets = targetsOf({ part, frames, area: null }, contents);
-  await save(format, () => opened.draw(targets), look);
+  await save(format, targets, look);
 }
 
 const isFinishing = shallowRef(false);
@@ -184,7 +195,7 @@ async function end(): Promise<void> {
           </p>
         </div>
 
-        <section v-if="mayExport" class="flex flex-col gap-3 border-t border-line pt-6">
+        <section v-if="mayExport()" class="flex flex-col gap-3 border-t border-line pt-6">
           <h3 class="text-label">{{ text('closing.keep') }}</h3>
           <div class="flex flex-wrap gap-2">
             <UButton

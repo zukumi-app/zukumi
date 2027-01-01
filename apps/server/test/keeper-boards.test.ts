@@ -219,10 +219,43 @@ it('BRD-05 AK2: with the clock of the keeper ahead should not delete a board too
   await runRetentionIfDue(keeper, later);
 
   const executed = await executeNextOrder(keeper, place.files, later);
+  const attempt = sql`delete from board where id = ${demoBoard}`.execute(keeper);
 
-  expect(executed?.failure).toMatchObject({ code: '42501' });
+  expect(executed).toMatchObject({ failure: null, isWithdrawn: true });
+  await expect(attempt).rejects.toMatchObject({ code: '42501' });
   expect(await boards()).toContain(demoBoard);
   expect(existsSync(picture)).toBe(true);
+});
+
+it('BRD-05 AK2: with a longer period since the order should withdraw it until the time is over', async () => {
+  const now = new Date();
+  const picture = await addPicture(demoBoard);
+  await sql`update organization set trash_days = 1`.execute(owner);
+  await setTrashed(demoBoard, new Date(now.getTime() - 2 * dayMs));
+  await runRetentionIfDue(keeper, now);
+  await sql`update organization set trash_days = 30`.execute(owner);
+
+  const executed = await executeNextOrder(keeper, place.files, now);
+  const ordersLeft = await countRows(owner, 'deletion_order');
+  await setTrashed(demoBoard, new Date(now.getTime() - 31 * dayMs));
+  await sql`delete from retention_run`.execute(owner);
+  const result = await runRetentionIfDue(keeper, now);
+
+  expect(executed).toMatchObject({ kind: 'board', failure: null, isWithdrawn: true });
+  expect(ordersLeft).toBe(0);
+  expect(await boards()).toContain(demoBoard);
+  expect(existsSync(picture)).toBe(true);
+  expect(result?.counts['boards']).toBe(1);
+});
+
+it('BRD-05 AK3: with a longer period should still carry out what a person has ordered', async () => {
+  await setTrashed(demoBoard, new Date());
+  await order(demoBoard);
+
+  const executed = await executeNextOrder(keeper, place.files, new Date());
+
+  expect(executed).toMatchObject({ failure: null, isWithdrawn: false });
+  expect(await boards()).not.toContain(demoBoard);
 });
 
 it('BRD-05 AK3: with the database failing halfway should keep the board and its pictures', async () => {

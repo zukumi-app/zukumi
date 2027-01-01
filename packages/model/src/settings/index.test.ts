@@ -38,6 +38,14 @@ it('BAR-09 AK1: with the simple level should show everything for accessibility, 
   ]);
 });
 
+it.each([
+  ['nothing chosen yet', {}, 'light'],
+  ['the scheme of the device chosen', { colorScheme: 'system' }, 'system'],
+  ['the dark scheme chosen', { colorScheme: 'dark' }, 'dark'],
+] as const)('PER-06 AK1: with %s should show the scheme %j as "%s"', (_, stored, scheme) => {
+  expect(completePreferences(stored).colorScheme).toBe(scheme);
+});
+
 it('NOT-14 AK1: with nothing chosen yet should draw notes flat', () => {
   expect(completePreferences().notePaper).toBe('flat');
 });

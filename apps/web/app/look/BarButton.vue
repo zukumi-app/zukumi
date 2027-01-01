@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { KeyCap } from '~/look/key-cap';
+import { vStill } from './still';
 import { vTip } from './tip';
 import { useTooltipSide } from './tooltip-side';
 
@@ -7,14 +8,18 @@ import { useTooltipSide } from './tooltip-side';
  * Button of a floating bar. The name appears as a tooltip together with its shortcut, or the reason why
  * it has no effect right now.
  */
-withDefaults(
+const props = withDefaults(
   defineProps<{
     label: string;
     keys?: KeyCap[];
-    pressed?: boolean | undefined;
+    /** `mixed` if it only counts for a part of what is meant. */
+    pressed?: boolean | 'mixed' | undefined;
+    /** Has no effect right now, but keeps the focus. */
     disabled?: boolean;
-    /** Why it has no effect. It keeps the focus and can still be found. */
+    /** Why it has no effect. */
     reason?: string | undefined;
+    /** Needs no tooltip, because everything is there to read or its panel is open. */
+    isQuiet?: boolean;
   }>(),
   { keys: () => [], pressed: undefined, reason: undefined },
 );
@@ -23,19 +28,23 @@ defineOptions({ inheritAttrs: false });
 defineSlots<{ default?: () => unknown }>();
 
 const side = useTooltipSide();
+const tip = computed(() => {
+  if (props.reason !== undefined) return { text: props.reason, side: side?.value };
+  return props.isQuiet ? null : { text: props.label, keys: props.keys, side: side?.value };
+});
 </script>
 
 <template>
   <button
-    v-tip="reason === undefined ? { text: label, keys, side } : { text: reason, side }"
-    :aria-disabled="reason === undefined ? undefined : true"
+    v-still="disabled"
+    v-tip="tip"
+    :aria-disabled="disabled || reason !== undefined ? true : undefined"
     :aria-description="reason"
     v-bind="$attrs"
     type="button"
     :aria-label="label"
     :aria-pressed="pressed"
-    :disabled="disabled"
-    class="bar-button grid shrink-0 place-items-center rounded-sm px-1.5 hover:bg-hover disabled:text-on-disabled aria-disabled:text-on-disabled aria-pressed:bg-active aria-pressed:text-on-active"
+    class="bar-button grid shrink-0 place-items-center rounded-sm px-1.5 hover:bg-hover aria-disabled:text-on-disabled aria-pressed:bg-active aria-pressed:text-on-active aria-[pressed=mixed]:border aria-[pressed=mixed]:border-dashed aria-[pressed=mixed]:border-edge"
   >
     <slot />
   </button>

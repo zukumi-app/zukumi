@@ -1,7 +1,7 @@
 import { plainText, type Id } from '@zukumi/model';
 import type { Database } from '../database/database.ts';
 import { ownerFrom } from '../rounds/owner.ts';
-import { objectsNaming } from './named-objects.ts';
+import { assignmentsOf } from './assignments.ts';
 import {
   notesBy,
   objectInfoOf,
@@ -92,14 +92,9 @@ export const personalWork: readonly PersonalDataSection[] = [
   {
     name: 'assignments',
     columns: [],
-    // With the own figure. The administration could count from it how much somebody has to do.
+    // The administration could count from it how much somebody has to do.
     isPrivate: true,
-    read: async (database: Database, person: Id): Promise<unknown> => {
-      const assigned = await objectsNaming(database, person, ['assignee', 'person']);
-      return assigned
-        .map(({ board, object: { id, kind }, isDeleted }) => ({ board, id, kind, isDeleted }))
-        .toSorted((one, other) => one.kind.localeCompare(other.kind));
-    },
+    read: assignmentsOf,
   },
   {
     name: 'comments',
@@ -140,6 +135,27 @@ export const personalWork: readonly PersonalDataSection[] = [
         .where('actor_id', '=', person)
         .where('kind', '<>', 'access_requested')
         .orderBy('created_at')
+        .execute(),
+    }),
+  },
+  {
+    name: 'mails',
+    columns: ['outgoing_mail.notification_id', 'sent_mail.person_id'],
+    isPrivate: true,
+    read: async (database: Database, person: Id): Promise<unknown> => ({
+      waiting: await database
+        .selectFrom('outgoing_mail')
+        .innerJoin('notification', 'notification.id', 'outgoing_mail.notification_id')
+        .select(['notification.board_id as board', 'outgoing_mail.created_at as createdAt'])
+        .where('notification.person_id', '=', person)
+        .orderBy('outgoing_mail.created_at')
+        .execute(),
+      sent: await database
+        .selectFrom('sent_mail')
+        .select(['board_id as board', 'sent_at as sentAt'])
+        .where('person_id', '=', person)
+        .where('sent_at', 'is not', null)
+        .orderBy('sent_at')
         .execute(),
     }),
   },

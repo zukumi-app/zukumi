@@ -1,6 +1,9 @@
 import {
+  changeOnto,
   propsOf,
+  withProps,
   type BoardObject,
+  type DocumentView,
   type Id,
   type Operation,
   type Point,
@@ -48,6 +51,7 @@ export class Previews {
   #objects: readonly BoardObject[] = [];
   /** Null until someone looks. */
   #announced: Announced | null = NOTHING;
+  #tried: ReadonlySet<Id> = new Set();
   #erased: Announced = NOTHING;
   /** Both together. Null until someone looks. */
   #shown: Announced | null = null;
@@ -99,6 +103,20 @@ export class Previews {
     this.#objects = objects;
     this.#announced = objects.length === 0 ? NOTHING : null;
     this.#shown = null;
+  }
+
+  /** Shows objects of the document with other properties. Those left out look as before again. */
+  tryOut(operations: readonly Operation[], document: Pick<DocumentView, 'get'>): void {
+    const changed = operations.flatMap((operation) => {
+      const object = document.get(operation.object);
+      return operation.op === 'set' && object !== undefined
+        ? [withProps(object, operation.props)]
+        : [];
+    });
+    const ids = new Set(changed.map(({ id }) => id));
+    for (const id of this.#tried) if (!ids.has(id)) this.#scene.override(id, null);
+    this.#tried = ids;
+    this.#scene.overrideAll(changed);
   }
 
   /** Texts break differently now. */
@@ -161,7 +179,7 @@ export class Previews {
     const entry = this.#scene.get(id);
     if (before === undefined || entry === undefined) return;
     this.#shownBefore ??= {
-      object: asShown(entry.object, this.#scene.sizesOf(entry)),
+      object: asShown(entry.object, this.#scene.surroundingsOf(entry).sizeOf),
       box: entry.box,
     };
     const shown = this.#shownBefore;
@@ -221,8 +239,14 @@ export class Previews {
     this.#reshaped.clear();
     this.#shownBefore = null;
     this.#scaled = null;
+    for (const { before } of reshaped) this.#scene.override(before.id, null);
+    // Whoever locks an object meanwhile wants it to stay as it is, with all that moves along.
+    const isLockedMeanwhile = reshaped.some(
+      ({ before }) =>
+        !before.props.locked && this.#scene.get(before.id)?.object.props.locked === true,
+    );
+    if (isLockedMeanwhile) return [];
     return reshaped.flatMap(({ before, after }): Operation[] => {
-      this.#scene.override(before.id, null);
       const known = propsOf(before);
       const now = this.#scene.get(before.id)?.object;
       const current = now === undefined ? known : propsOf(now);
@@ -234,7 +258,10 @@ export class Previews {
           JSON.stringify(known[name]) !== JSON.stringify(value),
       );
       if (changed.length === 0) return [];
-      return [{ op: 'set', object: before.id, props: Object.fromEntries(changed) }];
+      const props = Object.fromEntries(changed);
+      // Others may have changed the same row or column in another way since the gesture began.
+      const onto = now === undefined ? props : changeOnto(now, before, props);
+      return [{ op: 'set', object: before.id, props: onto }];
     });
   }
 

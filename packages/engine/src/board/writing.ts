@@ -2,7 +2,6 @@ import {
   inkColors,
   recordOf,
   type Id,
-  type InkColor,
   type Language,
   type Point,
   type RichText,
@@ -14,7 +13,7 @@ import { inkWithin } from '../kinds/ink-name.ts';
 import type { Palette } from '../render/palette.ts';
 import type { PixelView } from '../render/text-atlas.ts';
 import type { Scene } from '../scene/scene.ts';
-import { onPixelGrid } from '../text/index.ts';
+import { linesHeight, onPixelGrid } from '../text/index.ts';
 
 /** What the frame of a writing field depends on besides the text. */
 export interface WritingSurroundings {
@@ -61,7 +60,16 @@ export class Writing implements WritingSession {
     this.#onStart = onStart;
     this.#onEnd = onEnd;
     this.#isWaiting = isWaiting;
-    scene.setWriting({ object, field, content });
+    this.#tellScene();
+  }
+
+  #tellScene(): void {
+    this.#scene.setWriting({
+      object: this.object,
+      field: this.field,
+      content: this.#content,
+      isWaiting: this.#isWaiting,
+    });
   }
 
   get frame(): TextFrame {
@@ -76,7 +84,7 @@ export class Writing implements WritingSession {
 
   setContent(content: RichText): TextFrame {
     this.#content = content;
-    this.#scene.setWriting({ object: this.object, field: this.field, content });
+    this.#tellScene();
     this.#frame = this.#measure();
     return this.#frame;
   }
@@ -96,6 +104,7 @@ export class Writing implements WritingSession {
   start(): void {
     if (!this.#isWaiting) return;
     this.#isWaiting = false;
+    this.#tellScene();
     this.#onStart();
   }
 
@@ -142,12 +151,12 @@ export class Writing implements WritingSession {
         top / view.pixelRatio,
       ],
       width: place.growsTo ?? place.width,
-      height: place.height ?? layout.lines.length * layout.lineHeight,
+      height: place.height ?? linesHeight(layout),
       offsetTop: layout.offsetTop,
+      isCode: place.isCode === true,
       fontSize: layout.fontSize,
       lineHeight: layout.lineHeight,
-      color: palette.css(place.color),
-      inks: inksOn(place.color, palette),
+      ...(this.#scene.hidesCharacters(entry.object) ? INVISIBLE : visibleOn(place.color, palette)),
       language,
       lines: layout.lines,
       measuredWidth: Math.max(1, Math.ceil(layout.width)),
@@ -156,12 +165,14 @@ export class Writing implements WritingSession {
   }
 }
 
-function inksOn(text: ColorName, palette: Palette): TextFrame['inks'] {
-  return inksFor((color) => palette.css(inkWithin(text, color)));
-}
+const INVISIBLE = {
+  color: 'transparent',
+  inks: recordOf(inkColors, () => 'transparent'),
+} as const;
 
-function inksFor(valueOf: (color: InkColor) => string): TextFrame['inks'] {
-  return recordOf(inkColors, valueOf);
+function visibleOn(text: ColorName, palette: Palette): Pick<TextFrame, 'color' | 'inks'> {
+  const inks = recordOf(inkColors, (color) => palette.css(inkWithin(text, color)));
+  return { color: palette.css(text), inks };
 }
 
 function emptyFrame(language: Language): TextFrame {
@@ -170,10 +181,10 @@ function emptyFrame(language: Language): TextFrame {
     width: 1,
     height: 1,
     offsetTop: 0,
+    isCode: false,
     fontSize: 16,
     lineHeight: 21,
-    color: 'transparent',
-    inks: inksFor(() => 'transparent'),
+    ...INVISIBLE,
     language,
     lines: [],
     measuredWidth: 1,
@@ -181,17 +192,22 @@ function emptyFrame(language: Language): TextFrame {
   };
 }
 
+const singleValues = [
+  'width',
+  'height',
+  'offsetTop',
+  'isCode',
+  'fontSize',
+  'lineHeight',
+  'color',
+  'language',
+] as const satisfies readonly (keyof TextFrame)[];
+
 function isSame(a: TextFrame, b: TextFrame): boolean {
   return (
     a.matrix.every((value, index) => value === b.matrix[index]) &&
-    a.width === b.width &&
-    a.height === b.height &&
-    a.offsetTop === b.offsetTop &&
-    a.fontSize === b.fontSize &&
-    a.lineHeight === b.lineHeight &&
-    a.color === b.color &&
+    singleValues.every((name) => a[name] === b[name]) &&
     inkColors.every((color) => a.inks[color] === b.inks[color]) &&
-    a.language === b.language &&
     areSameLines(a.lines, b.lines)
   );
 }
@@ -204,7 +220,8 @@ function areSameLines(lines: TextFrame['lines'], others: TextFrame['lines']): bo
       line.start === other?.start &&
       line.next === other.next &&
       line.paragraph === other.paragraph &&
-      line.inset === other.inset
+      line.inset === other.inset &&
+      line.height === other.height
     );
   });
 }

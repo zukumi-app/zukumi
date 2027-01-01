@@ -27,10 +27,19 @@ afterAll(async () => {
 });
 
 /** Creates an empty database of its own, so that test files do not affect each other. */
-export async function createDatabase(): Promise<string> {
+export function createDatabase(): Promise<string> {
+  return copyDatabase('template1');
+}
+
+/** The same with all migrations. Tests of the migrations themselves begin with an empty one. */
+export function createMigratedDatabase(): Promise<string> {
+  return copyDatabase(inject('migratedDatabase'));
+}
+
+async function copyDatabase(template: string): Promise<string> {
   const name = `test_${randomUUID().replaceAll('-', '')}`;
   await administrate(async (administration) => {
-    await sql`create database ${sql.id(name)}`.execute(administration);
+    await sql`create database ${sql.id(name)} template ${sql.id(template)}`.execute(administration);
   });
   created.push(name);
   return `${inject('databaseServer')}/${name}`;

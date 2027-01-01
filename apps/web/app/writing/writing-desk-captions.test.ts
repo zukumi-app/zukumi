@@ -1,9 +1,13 @@
 import { emptyTextField, kinds, plainText, type BoardObject, type ObjectOf } from '@zukumi/model';
 import { textUpdateFrom } from '@zukumi/model/text';
 import { beforeEach, expect, it } from 'vitest';
+import type { BoardSession } from '../connection/board-session';
 import { jonas, newId, openTab, pass } from '../connection/test-support';
 import {
   noText,
+  commanded,
+  field,
+  format,
   server,
   session,
   engine,
@@ -12,6 +16,7 @@ import {
   type,
   erase,
   onBoard,
+  richText,
 } from './test-support';
 
 beforeEach(prepareDesk);
@@ -108,6 +113,34 @@ it('OBJ-04 AK18: with all characters of a text on a connector deleted should rem
   expect(savedOn(connector)).toEqual({ place: null, text: null });
 });
 
+it('OBJ-04 AK21: with a size and a colour chosen while writing should give them to this text alone', async () => {
+  const { id } = await writeCaption('Yes');
+  const { fontSize } = kinds.connector.defaults();
+  beginCaption(onBoard(id), false);
+  field.onFormat(format);
+
+  desk.run({ type: 'size', fontSize: 40 });
+  const isTaken = field.onLook({ type: 'color', color: 'brick' });
+  await pass();
+
+  expect(isTaken).toBe(true);
+  expect(savedOn(onBoard(id)).place).toEqual({ ...captionPlace, fontSize: 40, ownLook: true });
+  expect(onBoard(id).props).toMatchObject({ fontSize });
+  expect(commanded).toHaveBeenCalledWith({ type: 'color', color: 'brick' });
+});
+
+it('OBJ-04 AK21: with words marked should colour only these, which the line can change again', async () => {
+  const { id } = await writeCaption('Yes');
+  beginCaption(onBoard(id), false);
+  field.onFormat({ ...format, marked: { x: 0, y: 0, width: 10, height: 10 } });
+
+  const isTaken = field.onLook({ type: 'color', color: 'brick' });
+  await pass();
+
+  expect(isTaken).toBe(false);
+  expect(savedOn(onBoard(id)).place).toEqual(captionPlace);
+});
+
 it('OBJ-04 AK22: with a connector changed by someone else should show that around a new text', async () => {
   const other = await openTab(server, { person: jonas, instance: 1 });
   const { connector, draft } = createConnector();
@@ -169,4 +202,46 @@ it('OBJ-04 AK22, ZUS-05 AK2: with the connector deleted before the first charact
   await pass();
 
   expect(session.state.keptTexts.map(({ content }) => plainText(content))).toEqual(['Yes']);
+});
+
+/** Somebody else writes the text anew, and the server knows of it first. */
+function writtenBy(other: BoardSession, { id: object }: BoardObject, text: string): void {
+  const current = other.view.get(object)?.texts[captionField];
+  if (current === undefined) throw new Error('The other person does not see the text');
+  const content = richText(text);
+  const { generation } = current;
+  const update = textUpdateFrom(content, current);
+  other.perform({
+    operations: [{ op: 'text', object, field: captionField, generation, update }],
+    texts: [{ object, field: captionField, content }],
+  });
+}
+
+it('OBJ-04 AK22: with a text left empty while somebody else writes in it should keep their words', async () => {
+  const other = await openTab(server, { person: jonas, instance: 1 });
+  const connector = await writeCaption('Yes');
+  beginCaption(onBoard(connector.id), false);
+  erase();
+
+  writtenBy(other.session, connector, 'Perhaps');
+  desk.end();
+  await pass();
+
+  expect(savedOn(connector)).toEqual({ place: captionPlace, text: 'Perhaps' });
+  expect(session.state.overruled).toEqual([]);
+});
+
+it('OBJ-04 AK22: with a text left while an input method holds words of somebody else back should keep them', async () => {
+  const other = await openTab(server, { person: jonas, instance: 1 });
+  const connector = await writeCaption('Yes');
+  beginCaption(onBoard(connector.id), false);
+  erase();
+  field.isComposing = true;
+  writtenBy(other.session, connector, 'Perhaps');
+  await pass(1_000);
+
+  desk.end();
+  await pass();
+
+  expect(savedOn(connector)).toEqual({ place: captionPlace, text: 'Perhaps' });
 });

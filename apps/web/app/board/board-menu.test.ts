@@ -28,6 +28,7 @@ const usual: BoardMenuContext = {
   unread: 0,
   header: 'wide',
   canFillScreen: true,
+  isTouch: false,
 };
 
 function menu(changes: Partial<BoardMenuContext> = {}) {
@@ -159,3 +160,8 @@ it.each([
     expect(menu({ header })[0]).toEqual(expected);
   },
 );
+
+it('with a touch screen should offer the search for commands, which others open with a key', () => {
+  expect(actionsOf(menu({ isTouch: true }))).toContain('commands');
+  expect(actionsOf(menu())).not.toContain('commands');
+});

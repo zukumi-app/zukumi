@@ -1,6 +1,6 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { expectAccessible, overflow, selectOption, test } from '../fixtures.ts';
-import { board, detailsOf, problem } from '../mock-api.ts';
+import { board, detailsOf, persons, problem } from '../mock-api.ts';
 
 const english = 'Who would you like to be?';
 const german = 'Als wen möchten Sie sich anmelden?';
@@ -65,6 +65,28 @@ test('ZUG-02 AK7: with the sign-in page should show the privacy hint and lead to
   await expect(quietPage.getByRole('heading', { name: 'Privacy notice' })).toBeVisible();
 });
 
+test('ZUG-01: with a server that takes long should say from the start that the page is loading', async ({
+  quietPage,
+  api,
+}) => {
+  api.signedOut().on('GET /auth/demo', () => ({ body: { persons: [] } }));
+  const { promise: isWanted, resolve: letCome } = Promise.withResolvers<undefined>();
+  await quietPage.route('**/auth/demo', async (route) => {
+    await isWanted;
+    await route.fallback();
+  });
+  await quietPage.goto('/sign-in');
+
+  await expect(quietPage.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  const hint = quietPage.getByText('Loading', { exact: true });
+  await expect(hint).toBeVisible();
+  await expectAccessible(quietPage);
+
+  letCome(undefined);
+  await expect(quietPage.getByRole('button', { name: 'Continue to sign in' })).toBeVisible();
+  await expect(hint).toHaveCount(0);
+});
+
 /** What a provider answers in place of the real one. */
 const pageOfProvider = (title: string) => ({
   contentType: 'text/html',
@@ -97,7 +119,9 @@ test.describe('with a provider', () => {
   }) => {
     await quietPage.goto('/sign-in?problem=not_admitted');
 
-    await expect(quietPage.getByRole('alert')).toContainText('Ask the administration');
+    await expect(quietPage.getByRole('alert')).toContainText(
+      'Ask your organisation’s administration',
+    );
     await expect(quietPage.getByRole('button', { name: 'Continue to sign in' })).toBeEnabled();
     await expect(quietPage.getByText('Zukumi stores your name')).toBeVisible();
     await expect(quietPage.getByRole('list', { name: 'Fictional people' })).toHaveCount(0);
@@ -127,6 +151,101 @@ test.describe('with a provider', () => {
 
     await expect(quietPage.getByRole('button', { name: 'Continue to sign in' })).toBeVisible();
     await expect(quietPage.getByRole('alert')).toHaveCount(0);
+  });
+});
+
+const waiting = 'zukumi';
+
+/** Leaves a change in the browser that no server has, as a tab without a connection does. */
+async function leaveChange(page: Page, owner: string): Promise<void> {
+  await page.evaluate(
+    async ([name, person]) => {
+      const { promise, resolve, reject } = Promise.withResolvers<undefined>();
+      const opening = indexedDB.open(name, 1);
+      opening.onupgradeneeded = () => {
+        opening.result.createObjectStore('queue');
+        opening.result.createObjectStore('texts');
+      };
+      opening.onsuccess = () => {
+        const change = opening.result.transaction('queue', 'readwrite');
+        change.objectStore('queue').put({}, [person, 'board', 'tab', 0]);
+        change.oncomplete = () => {
+          opening.result.close();
+          resolve(undefined);
+        };
+      };
+      opening.onerror = () => {
+        reject(opening.error ?? new Error('The database did not open'));
+      };
+      await promise;
+    },
+    [waiting, owner] as const,
+  );
+}
+
+/** How many changes this browser still has for the server. */
+const countWaiting = (page: Page): Promise<number> =>
+  page.evaluate((name) => {
+    const { promise, resolve } = Promise.withResolvers<number>();
+    const opening = indexedDB.open(name);
+    opening.onsuccess = () => {
+      const counting = opening.result.transaction('queue').objectStore('queue').count();
+      counting.onsuccess = () => {
+        opening.result.close();
+        resolve(counting.result);
+      };
+    };
+    return promise;
+  }, waiting);
+
+test.describe('with a provider and somebody still signed in', () => {
+  test.beforeEach(async ({ quietPage, api }) => {
+    api.on('GET /auth/demo', () => ({ body: { persons: [] } }));
+    api.on('POST /auth/logout', () => ({ status: 204 }));
+    await quietPage.route('**/auth/oidc/leave', (route) => {
+      const isEnded = api.requests.some(({ path }) => path === '/auth/logout');
+      return route.fulfill(pageOfProvider(isEnded ? 'Signed out there' : 'Still signed in here'));
+    });
+    await quietPage.goto('/sign-in');
+    await leaveChange(quietPage, persons.mira.id);
+    await quietPage.getByRole('button', { name: 'Sign out of your organisation' }).click();
+    await expect(quietPage.getByRole('alert')).toContainText('1 change is not saved yet.');
+  });
+
+  test('ZUG-03 AK1: with unsaved changes should ask first and keep them for whoever stays', async ({
+    quietPage,
+    api,
+  }) => {
+    await expectAccessible(quietPage);
+
+    await quietPage.getByRole('button', { name: 'Stay signed in' }).click();
+
+    await expect(quietPage.getByRole('alert')).toHaveCount(0);
+    expect(api.requests.some(({ path }) => path === '/auth/logout')).toBe(false);
+    expect(await countWaiting(quietPage)).toBe(1);
+  });
+
+  test('BAR-04 AK3: with the question about unsaved changes should lead the keyboard to it and back', async ({
+    quietPage,
+  }) => {
+    const stay = quietPage.getByRole('button', { name: 'Stay signed in' });
+    await expect(stay).toBeFocused();
+
+    await quietPage.keyboard.press('Enter');
+
+    const leave = quietPage.getByRole('button', { name: 'Sign out of your organisation' });
+    await expect(leave).toBeFocused();
+  });
+
+  test('ZUG-03 AK1: with unsaved changes discarded should remove them and go on to the provider', async ({
+    quietPage,
+    api,
+  }) => {
+    await quietPage.getByRole('button', { name: 'Discard and sign out' }).click();
+
+    await expect(quietPage).toHaveTitle('Signed out there');
+    expect(api.requests.some(({ path }) => path === '/auth/logout')).toBe(true);
+    expect(await countWaiting(quietPage)).toBe(0);
   });
 });
 
@@ -208,7 +327,7 @@ test('with too many attempts should say what helps', async ({ quietPage, api }) 
 
   await quietPage.getByRole('button', { name: 'Mira Sandhoff' }).click();
 
-  await expect(quietPage.getByRole('alert')).toContainText('Wait a minute');
+  await expect(quietPage.getByRole('alert')).toContainText('Try again in a minute');
 });
 
 test('with the page should use the delivered typeface', async ({ quietPage, api }) => {

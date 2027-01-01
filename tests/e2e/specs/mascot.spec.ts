@@ -249,6 +249,8 @@ test.describe('by the time of day', () => {
     const heading = quietPage.getByRole('heading', { level: 1 });
     await expect(heading).toContainText('Guten Morgen');
     await expect(mascotOn(quietPage)).toHaveAttribute('data-pose', 'morning');
+    // Firefox reports every file whose loading ends with the page.
+    await quietPage.waitForLoadState('networkidle');
     await quietPage.reload();
     await expect(heading).toContainText('Hello');
     await expect(mascotOn(quietPage)).toHaveAttribute('data-pose', 'day');
@@ -301,25 +303,29 @@ for (const [timezoneId, pose] of [
   });
 }
 
-test('with an unknown address should show the mascot in place of the logo', async ({ page }) => {
-  await new MockApi(page).start();
+test.describe('without a page to open', () => {
+  test.use({ expected: [[/^\[NUXT_E1005\]$/], { scope: 'test' }] });
 
-  await page.goto('/nowhere');
+  test('with an unknown address should show the mascot in place of the logo', async ({ page }) => {
+    await new MockApi(page).start();
 
-  await expect(page.getByRole('heading', { name: 'This page does not exist' })).toBeVisible();
-  await expect(page.locator('main svg')).toHaveCount(1);
-  await expect(mascotOn(page)).toHaveAttribute('aria-hidden', 'true');
-});
+    await page.goto('/nowhere');
 
-test('with a failed start should show the logo and no mascot', async ({ page }) => {
-  const api = await new MockApi(page).start();
-  api.on('GET /api/me', () => problem(503, 'unavailable'));
+    await expect(page.getByRole('heading', { name: 'This page does not exist' })).toBeVisible();
+    await expect(page.locator('main svg')).toHaveCount(1);
+    await expect(mascotOn(page)).toHaveAttribute('aria-hidden', 'true');
+  });
 
-  await page.goto('/');
+  test('with a failed start should show the logo and no mascot', async ({ page }) => {
+    const api = await new MockApi(page).start();
+    api.on('GET /api/me', () => problem(503, 'unavailable'));
 
-  await expect(page.getByRole('heading', { name: 'Zukumi could not start' })).toBeVisible();
-  await expect(page.locator('main svg')).toHaveCount(1);
-  await expect(mascotOn(page)).toHaveCount(0);
+    await page.goto('/');
+
+    await expect(page.getByRole('heading', { name: 'Zukumi could not start' })).toBeVisible();
+    await expect(page.getByRole('banner').locator('svg')).toHaveCount(1);
+    await expect(mascotOn(page)).toHaveCount(0);
+  });
 });
 
 test('with a page open should find every picture for tabs and home screens in the named size', async ({

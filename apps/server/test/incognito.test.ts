@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { kinds, type Id, type Operation, type Presence } from '@zukumi/model';
+import { kinds, type BoardObject, type Id, type Operation, type Presence } from '@zukumi/model';
 import {
   problemSchema,
   readingMs,
@@ -23,11 +23,13 @@ import {
   jonas,
   nothing,
   objectOn,
+  patience,
   pointUntilSeen,
   prepareTests,
   shiftReveal,
   shownRound,
   stateFor,
+  submit,
   untilSentBefore,
 } from './incognito-setup.ts';
 
@@ -180,24 +182,29 @@ it('WRK-04 AK14: with somebody working on a note without a name after the mode s
   expect(JSON.stringify(shown)).not.toContain(nameless);
 });
 
-it.each<[string, (note: Id) => Operation[]]>([
+/** What is done to the note, each time with the kind it has on the board afterwards. */
+type Steps = readonly (readonly [Operation, BoardObject['kind'] | undefined])[];
+
+it.each<[string, (note: Id) => Steps]>([
   [
     'deleted and brought back',
     (object) => [
-      { op: 'delete', object },
-      { op: 'restore', object },
+      [{ op: 'delete', object }, undefined],
+      [{ op: 'restore', object }, 'note'],
     ],
   ],
-  ['turned into a card', (object) => [{ op: 'convert', object, kind: 'card' }]],
+  ['turned into a card', (object) => [[{ op: 'convert', object, kind: 'card' }, 'card']]],
 ])(
   'WRK-04 AK14: with a note without a name %s after the mode should tell nobody who works on it',
-  async (_change, operations) => {
+  async (_change, stepsFor) => {
     const { board, moderating, writing } = await shownRound({ names: 'anonymous' });
     const nameless = await addOpenNote(writing);
     endIncognito();
-    const transactions = operations(nameless).map((operation) => transaction(operation));
-    writing.send({ type: 'transactions', transactions });
-    await writing.next('results', ({ results }) => results.length === transactions.length);
+    for (const [operation, kind] of stepsFor(nameless)) {
+      const result = await submit(writing, transaction(operation));
+      expect(result).toMatchObject({ status: 'accepted', overruled: [] });
+      await expect.poll(async () => (await objectOn(board, nameless))?.kind, patience).toBe(kind);
+    }
 
     await pointUntilSeen(writing, moderating, {
       ...{ pointer: { x: 88.5, y: 1 }, moving: null, writing: nameless, selection: [nameless] },
@@ -205,7 +212,6 @@ it.each<[string, (note: Id) => Operation[]]>([
 
     const late = await join(emil, board);
     const heard = [...moderating.of('presence'), ...late.of('welcome')];
-    expect(await objectOn(board, nameless)).toBeDefined();
     expect(JSON.stringify(heard)).toContain('88.5');
     expect(JSON.stringify(heard)).not.toContain(nameless);
   },

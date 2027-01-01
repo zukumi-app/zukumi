@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createPalette } from './palette.ts';
 import type { Surface } from './surface.ts';
 import { createTestContext, type TestContext } from './test-support.ts';
@@ -11,9 +11,10 @@ function open(change: (context: TestContext) => void = () => undefined) {
   const canvas = { width: 0, height: 0 };
   const context = createTestContext(canvas);
   change(context);
-  const surface = createSurface({ getContext: () => context.gl }, 3);
+  const onUnexplained = vi.fn<() => void>();
+  const surface = createSurface({ getContext: () => context.gl }, 3, onUnexplained);
   if (surface === null) throw new Error('There is no surface.');
-  return { surface, context, canvas };
+  return { surface, context, canvas, onUnexplained };
 }
 
 const callsOf = ({ calls }: TestContext, wanted: string) =>
@@ -133,7 +134,7 @@ describe('start', () => {
   it('with a browser that offers no graphics card should say so', () => {
     const canvas = { getContext: () => null };
 
-    expect(createSurface(canvas, 3)).toBeNull();
+    expect(createSurface(canvas, 3, () => undefined)).toBeNull();
   });
 
   it('with shaders that do not fit together should fail with the reason', () => {
@@ -142,6 +143,15 @@ describe('start', () => {
         context.isLinked = false;
       }),
     ).toThrow('varying does not match');
+  });
+
+  it('with shaders refused without a reason should tell so instead of failing', () => {
+    const { onUnexplained } = open((context) => {
+      context.isLinked = false;
+      context.reason = '';
+    });
+
+    expect(onUnexplained).toHaveBeenCalled();
   });
 
   it('with the context lost meanwhile should leave the rest to whoever watches the canvas', () => {

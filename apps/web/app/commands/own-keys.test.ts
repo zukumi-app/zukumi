@@ -49,6 +49,15 @@ it('PER-05 AK1: with the usual keys chosen again should store nothing for the co
   expect(withKeys({ note: chord('j') }, 'note', chord('n'))).toEqual({});
 });
 
+it('PER-05 AK1: with several usual keys back should leave none of them to another command', () => {
+  const taken = withKeys({}, 'note', chord('1', { alt: true }));
+
+  const own = withKeys(taken, 'show_all', chord('1', { shift: true }));
+
+  expect(own).toEqual({ note: null });
+  expect(keysFor('show_all', own)).toHaveLength(2);
+});
+
 it.each([
   ['a letter with Shift', press('J', { shiftKey: true }), chord('j', { shift: true })],
   ['a sign that needs Shift', press('?', { shiftKey: true }), chord('?')],

@@ -1,7 +1,7 @@
-import type { Id, Point } from '@zukumi/model';
+import { rectBetween, type Id, type Point } from '@zukumi/model';
 import type { ObjectTemplate } from '../contract.ts';
-import { rectBetween } from '../geometry.ts';
 import { connect } from './connect.ts';
+import { giving } from './give.ts';
 import { pan } from './navigate.ts';
 import { carryNew } from './place.ts';
 import { reshape } from './reshape.ts';
@@ -10,6 +10,7 @@ import {
   continueWith,
   type Effect,
   finish,
+  type FoundAssignees,
   type FoundCaption,
   type FoundCheck,
   type FoundGrip,
@@ -27,7 +28,6 @@ import {
 
 /** Selecting, moving, resizing, and opening a text. */
 export const select: Begin = (press, context) => {
-  if (press.device === 'touch' && context.penInUse) return continueWith(pan(press));
   if (context.picks) return continueWith(picking(press));
   return onHandle(press, context) ?? onMark(press, context) ?? onObject(press, context);
 };
@@ -56,9 +56,9 @@ function onMark(press: PointerInput, context: ToolContext): Step | null {
   if (press.adds || context.multiSelect) return null;
   const check = context.checkAt(press.at);
   if (check !== null) return continueWith(ticking(press, check));
-  const assigned = context.assigneeAt(press.at);
-  if (assigned === null) return null;
-  return continueWith(naming(press, assigned, context.selection.includes(assigned)));
+  const found = context.assigneeAt(press.at);
+  if (found === null) return null;
+  return continueWith(naming(press, found, context.selection.includes(found.object)));
 }
 
 function onObject(press: PointerInput, context: ToolContext): Step {
@@ -102,8 +102,16 @@ function picking(press: PointerInput): Gesture {
   };
 }
 
-/** A click on the name of the person in charge offers others, a drag takes the person off. */
-function naming(press: PointerInput, object: Id, wasSelected: boolean): Gesture {
+/**
+ * A click on the name of somebody in charge offers others, a drag takes this person off. The number
+ * of all those without a circle names nobody to take, so it moves the object.
+ */
+function naming(
+  press: PointerInput,
+  { object, people }: FoundAssignees,
+  wasSelected: boolean,
+): Gesture {
+  const [person, ...others] = people;
   return {
     name: 'none',
     waits: press.device !== 'mouse',
@@ -115,7 +123,17 @@ function naming(press: PointerInput, object: Id, wasSelected: boolean): Gesture 
       if (!hasMoved(press, input)) return continueWith(this);
       const pansView = press.device === 'touch' && !context.selection.includes(object);
       if (pansView) return pan(press).next(input, context);
-      return finish({ type: 'take_assignee', object, pointer: press.pointer, at: input.at });
+      if (person === undefined || others.length > 0) {
+        const meant = { press, target: object, wasSelected, taken: null, caption: null };
+        return beginDrag(meant, input, context);
+      }
+      return finish({
+        type: 'take_assignee',
+        object,
+        person,
+        pointer: press.pointer,
+        at: input.at,
+      });
     },
   };
 }
@@ -129,7 +147,7 @@ function clickOnName(
     return finish(...click(meant, context));
   }
   // Somebody else may have changed it meanwhile.
-  const isSame = context.assigneeAt(press.at) === object;
+  const isSame = context.assigneeAt(press.at)?.object === object;
   return isSame ? finish({ type: 'choose_assignee', object, at: press.at }) : finish();
 }
 
@@ -330,8 +348,16 @@ function dragObject(
     return wasSelected ? step : { ...step, effects: [selects, ...step.effects] };
   }
   const objects = wasSelected || press.shift ? [...context.selection, ...unit] : unit;
-  const step = carry(press, context, objects).next(input, context);
+  const step = moving(press, context, objects).next(input, context);
   return { ...step, effects: [{ type: 'lift', objects }, ...step.effects] };
+}
+
+function moving(press: PointerInput, context: ToolContext, objects: readonly Id[]): Gesture {
+  const carried = carry(press, context, objects);
+  const [only, second] = objects;
+  if (only === undefined || second !== undefined || !context.isGivable(only)) return carried;
+  const ground = context.takerAt(press.at);
+  return giving(carried, { figure: only, pointer: press.pointer, ground });
 }
 
 /** Offsets are measured on the board, so that they stay right if the view moves meanwhile. */

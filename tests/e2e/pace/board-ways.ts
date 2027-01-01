@@ -1,4 +1,12 @@
-import { inBoardMenu, leaveFirstNote, objectOn, statusLine, writingField } from '../board-page.ts';
+import { expect } from '@playwright/test';
+import {
+  findInOverview,
+  inBoardMenu,
+  leaveFirstNote,
+  objectOn,
+  statusLine,
+  writingField,
+} from '../board-page.ts';
 import { photo } from './boards.ts';
 import { card, patience, type Run } from './run.ts';
 import { moveEverything } from './work-ways.ts';
@@ -6,10 +14,15 @@ import { moveEverything } from './work-ways.ts';
 /** The search over all boards, and back. */
 async function searchWays(run: Run, round: number): Promise<void> {
   const { page, measure } = run;
+  await page.getByRole('searchbox', { name: 'Search boards' }).fill('zz');
+  const link = page.getByRole('link', { name: 'Search the contents of all boards' });
+  await link.waitFor(patience);
   await measure('Open the search', round, {
-    act: () => page.getByRole('banner').getByRole('link', { name: 'Search' }).click(),
+    act: () => link.click(),
     done: () => page.getByRole('searchbox', { name: 'Search all boards' }).waitFor(patience),
   });
+  // Typing replaces what came along from the overview.
+  await page.keyboard.press('ControlOrMeta+a');
   await measure('Search all boards', round, {
     act: () => page.keyboard.insertText(run.names.small).then(() => page.keyboard.press('End')),
     done: () => page.getByRole('heading', { name: run.names.small }).first().waitFor(patience),
@@ -154,6 +167,9 @@ async function copyWays(run: Run, round: number): Promise<void> {
   });
   await run.toOverview();
   await run.overview('Mira Sandhoff');
+  // Nobody has opened the copy yet, so it may be behind the first page of the overview.
+  await findInOverview(page, copy);
+  await expect(page.getByRole('link', { name: /^Archive/ })).toHaveCount(0, patience);
   await page
     .getByRole('button', { name: `More actions for ${copy}` })
     .first()

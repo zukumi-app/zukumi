@@ -86,5 +86,7 @@ it('WRK-12 AK2: with cards should name who takes care of them, and until when', 
 
   const { cards } = summaryOf(viewOf(object('c', 'card', { text: 'Dach decken', props })), noVotes);
 
-  expect(cards).toEqual([{ id: 'c', title: 'Dach decken', ...props }]);
+  expect(cards).toEqual([
+    { id: 'c', title: 'Dach decken', assignees: ['p'], due: '2027-01-31', done: false },
+  ]);
 });

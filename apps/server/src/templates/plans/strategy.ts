@@ -59,13 +59,13 @@ export const strategy = {
           schedule({
             columns: ['now', 'soon', 'later'],
             lanes: ['theme#1', 'theme#2', 'theme#3'],
-            bars: [
-              { text: 'plan', lane: 0, from: 0, to: 1, fill: 'mint' },
-              { text: 'plan', lane: 0, from: 1, to: 2, fill: 'mint' },
-              { text: 'plan', lane: 1, from: 0, to: 1, fill: 'sky' },
-              { text: 'plan', lane: 1, from: 2, to: 3, fill: 'sky' },
-              { text: 'plan', lane: 2, from: 1, to: 2, fill: 'lilac' },
-              { text: 'plan', lane: 2, from: 2, to: 3, fill: 'lilac' },
+            notes: [
+              { text: 'plan', lane: 0, column: 0, color: 'mint' },
+              { text: 'plan', lane: 0, column: 1, color: 'mint' },
+              { text: 'plan', lane: 1, column: 0, color: 'sky' },
+              { text: 'plan', lane: 1, column: 2, color: 'sky' },
+              { text: 'plan', lane: 2, column: 1, color: 'lilac' },
+              { text: 'plan', lane: 2, column: 2, color: 'lilac' },
             ],
             columnWidth: 440,
           }),

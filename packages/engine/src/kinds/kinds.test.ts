@@ -73,8 +73,12 @@ it('NOT-04 AK6: with the whole text asked for should grow until everything fits'
   expect(paper?.type === 'paper' && paper.height).toBe(16 + lines * 16 + 24);
 });
 
-const labelled = (...labels: string[]): BoardObject =>
-  note(Object.fromEntries(labels.map((label, index) => [`labels/${String(index)}`, label])));
+const labelled = (...labels: string[]): BoardObject => {
+  const props: Record<`labels/${string}`, string> = Object.fromEntries(
+    labels.map((label, index) => [`labels/${String(index)}`, label]),
+  );
+  return note(props);
+};
 const captionsOf = (object: BoardObject) =>
   viewOf(object).captions?.(object, { language: 'en', personName: () => null, count: 0 });
 
@@ -91,17 +95,17 @@ it('NOT-08 AK3: with labels should leave the text exactly where it is without th
 it('NOT-08 AK3: with labels should write them in the footer below the text', () => {
   const own = labelled('Food');
 
-  const place = viewOf(own).textBox(own, 'origin', [], { sizeOf: nothingLaidOut });
+  const place = viewOf(own).textBox(own, 'label/0', [], { sizeOf: nothingLaidOut });
 
   expect(place.y).toBeGreaterThanOrEqual(176);
-  expect(draw(own, 'Salad').filter(({ type }) => type === 'text')).toHaveLength(2);
 });
 
-it('with more than two labels should name two and count the others', () => {
+it('NOT-08 AK3: with more than two labels should lay out two', () => {
   expect(captionsOf(labelled('Bread', 'Food', 'Garden', 'Music'))).toEqual({
-    origin: 'Bread · Food +2',
+    'label/0': 'Bread',
+    'label/1': 'Food',
   });
-  expect(captionsOf(labelled('Food'))).toEqual({ origin: 'Food' });
+  expect(captionsOf(labelled('Food'))).toEqual({ 'label/0': 'Food' });
   expect(captionsOf(note())).toEqual({});
 });
 

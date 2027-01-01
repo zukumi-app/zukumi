@@ -1,17 +1,17 @@
 import { expect, it } from 'vitest';
-import { isNarrowed, layoutFor, readChoice, writeChoice, type BoardChoice } from './choice';
+import { layoutFor, readChoice, writeChoice, type BoardChoice } from './choice';
 
-const usual: BoardChoice = { show: 'all', sort: 'name', text: '' };
+const usual: BoardChoice = { show: 'all', sort: 'visited', text: '' };
 
 it('BRD-10 AK3: with a choice in the address should use it', () => {
-  expect(readChoice({ show: 'own', sort: 'visited', text: ' plan ' })).toEqual({
+  expect(readChoice({ show: 'own', sort: 'name', text: ' plan ' })).toEqual({
     show: 'own',
-    sort: 'visited',
+    sort: 'name',
     text: 'plan',
   });
 });
 
-it('BRD-10 AK3: with unknown values in the address should show everything by name', () => {
+it('BRD-10 AK3: with unknown values in the address should show everything by last visit', () => {
   expect(readChoice({ show: ['own', 'all'], sort: 'size', text: ['a', 'b'] })).toEqual(usual);
 });
 
@@ -20,7 +20,7 @@ it('BRD-10 AK2: with a text in the address that the server refuses should shorte
 });
 
 it('BRD-10 AK3: with a choice written to the address should read the same again', () => {
-  const choice: BoardChoice = { show: 'shared', sort: 'visited', text: 'plan' };
+  const choice: BoardChoice = { show: 'shared', sort: 'name', text: 'plan' };
 
   expect(readChoice(writeChoice(choice))).toEqual(choice);
 });
@@ -29,13 +29,8 @@ it('BRD-10 AK3: with the usual choice should keep the address short', () => {
   expect(Object.values(writeChoice(usual))).toEqual([undefined, undefined, undefined]);
 });
 
-it.each<[string, Partial<BoardChoice>, boolean]>([
-  ['the usual choice', {}, false],
-  ['another order', { sort: 'visited' }, false],
-  ['only favourites', { show: 'favorites' }, true],
-  ['a text', { text: 'plan' }, true],
-])('BRD-10 AK2: with %s should know whether boards are left out', (_, change, expected) => {
-  expect(isNarrowed({ ...usual, ...change })).toBe(expected);
+it('BRD-10 AK3: with an older address that names the last visit should still understand it', () => {
+  expect(readChoice({ sort: 'visited' })).toEqual(usual);
 });
 
 it.each([

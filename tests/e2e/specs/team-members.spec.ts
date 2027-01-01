@@ -17,7 +17,11 @@ test('ZUG-07 AK4: with a member to remove should first name what ends as well', 
   api,
 }) => {
   answerTeam(api).on('GET /api/teams/*/members/*/leaving', () => ({
-    body: { boards: [{ id: boardInTeam['id'], name: 'Price list', right: 'full' }], projects: [] },
+    body: {
+      boards: [{ id: boardInTeam['id'], name: 'Price list', right: 'full' }],
+      projects: [],
+      staying: [{ id: boardInTeam['id'], name: 'Opening hours', right: 'edit' }],
+    },
   }));
   await openTeam(quietPage);
   await quietPage.getByRole('button', { name: 'Members' }).click();
@@ -26,6 +30,7 @@ test('ZUG-07 AK4: with a member to remove should first name what ends as well', 
 
   const question = quietPage.getByRole('group', { name: /Remove Jonas Perlich from the team/ });
   await expect(question).toContainText('This access ends as well: Price list');
+  await expect(question).toContainText('Access through a link stays: Opening hours');
   expect(api.requests.some(({ method }) => method === 'DELETE')).toBe(false);
 });
 
@@ -112,6 +117,57 @@ test('ZUG-07 AK3: with a role refused at the end of a long list should show why 
   await selectOption(quietPage, 'Role of Person 29', 'Admin');
 
   await expect(quietPage.getByRole('alert')).toBeInViewport({ ratio: 1 });
+});
+
+test('ZUG-07 AK3: with a guest of the organisation added should make them a guest and offer nothing else', async ({
+  quietPage,
+  api,
+}) => {
+  answerTeam(api)
+    .on('GET /api/teams/*/members', () => ({
+      body: { members: [{ person: mira, role: 'owner' }], guests: [jonas.id] },
+    }))
+    .on('PUT /api/teams/*/members/*', () => ({ status: 204 }));
+  await openTeam(quietPage);
+  await quietPage.getByRole('button', { name: 'Members' }).click();
+  await quietPage.getByLabel('Add a member').click();
+  await quietPage.getByRole('option', { name: 'Jonas Perlich' }).click();
+
+  await quietPage.getByRole('button', { name: 'Add', exact: true }).click();
+
+  await quietPage.getByRole('combobox', { name: 'Role of Jonas Perlich' }).click();
+  await expect(quietPage.getByRole('option')).toHaveText(['Guest']);
+  expect(api.requests.filter(({ method }) => method === 'PUT').map(({ body }) => body)).toEqual([
+    { role: 'guest' },
+  ]);
+});
+
+test('ZUG-08 AK2: with full access given to a guest of the team should show that they can edit', async ({
+  quietPage,
+  api,
+}) => {
+  answerTeam(api)
+    .on('GET /api/teams/*/members', () => ({
+      body: { members: [{ person: jonas, role: 'guest' }] },
+    }))
+    .on('GET /api/projects/*/access', () => ({
+      body: { entries: [{ person: jonas, right: 'full' }] },
+    }))
+    .on('PUT /api/projects/*/access/*', () => ({ status: 204 }));
+  await quietPage.goto(`/teams/${team.id}?project=${project.id}`);
+  await quietPage.getByRole('button', { name: 'Edit project' }).click();
+  const access = quietPage.getByRole('combobox', { name: 'Access for Jonas Perlich' });
+  await expect(access).toHaveText('Can edit');
+
+  await access.click();
+
+  await expect(quietPage.getByRole('option', { name: 'Can view' })).toBeVisible();
+  await expect(quietPage.getByRole('option', { name: 'Full access' })).toHaveCount(0);
+
+  const change = quietPage.waitForRequest((request) => request.method() === 'PUT');
+  await quietPage.getByRole('option', { name: 'Can view' }).click();
+
+  expect(new URL((await change).url()).searchParams.get('before')).toBe('full');
 });
 
 test('ZUG-08 AK2: with access refused at the end of a long list should show why at once', async ({
@@ -244,7 +300,7 @@ test('ZUG-08 AK2: with the access of a project impossible to load should offer t
   await quietPage.goto(`/teams/${team.id}?project=${project.id}`);
   await quietPage.getByRole('button', { name: 'Edit project' }).click();
   const dialog = quietPage.getByRole('dialog');
-  await expect(dialog.getByRole('alert')).toContainText('Zukumi is not available right now.');
+  await expect(dialog.getByRole('alert')).toContainText('Zukumi is not available.');
   api.on('GET /api/projects/*/access', () => ({ body: { entries: [] } }));
 
   await dialog.getByRole('button', { name: 'Try again' }).click();
@@ -323,3 +379,29 @@ for (const [role, count] of [
     await expect(quietPage.getByRole('button', { name: 'Delete project' })).toHaveCount(count);
   });
 }
+
+test('ZUG-10: with access to a project somebody else has changed meanwhile should say so and show what applies now', async ({
+  quietPage,
+  api,
+}) => {
+  const [first] = many;
+  let right = 'view';
+  answerTeam(api)
+    .on('GET /api/teams/*/members', () => ({
+      body: { members: [{ person: first, role: 'member' }] },
+    }))
+    .on('GET /api/projects/*/access', () => ({ body: { entries: [{ person: first, right }] } }))
+    .on('DELETE /api/projects/*/access/*', () => problem(412, 'version_mismatch'));
+  await quietPage.goto(`/teams/${team.id}?project=${project.id}`);
+  await quietPage.getByRole('button', { name: 'Edit project' }).click();
+  const access = quietPage.getByRole('combobox', { name: 'Access for Person 00' });
+  await expect(access).toHaveText('Can view');
+  right = 'none';
+  const asked = quietPage.waitForRequest((request) => request.method() === 'DELETE');
+
+  await selectOption(quietPage, 'Access for Person 00', 'Same as the team');
+
+  expect(new URL((await asked).url()).searchParams.get('before')).toBe('view');
+  await expect(quietPage.getByRole('alert')).toContainText('changed the access to this project');
+  await expect(access).toHaveText('No access');
+});

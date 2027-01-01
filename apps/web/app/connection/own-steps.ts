@@ -10,6 +10,7 @@ import {
   type Id,
   type SentOperation,
   type OwnText,
+  type PendingStep,
   type QueuedTransaction,
   type SettledTransaction,
   type TransactionResult,
@@ -35,7 +36,11 @@ export interface OwnStepsPorts {
   readonly session: Pick<SessionPorts, 'historyStore' | 'askAgain'>;
   readonly view: DocumentView;
   readonly pending: () => readonly QueuedTransaction[];
-  readonly submit: (operations: readonly SentOperation[], texts: readonly OwnText[]) => void;
+  readonly submit: (
+    operations: readonly SentOperation[],
+    texts: readonly OwnText[],
+    step: PendingStep | undefined,
+  ) => void;
   /** Undo would now take back something else than before. */
   readonly stepped: () => void;
 }
@@ -62,8 +67,13 @@ export class OwnSteps {
     this.#ports.stepped();
   }
 
-  settle({ transaction, result }: SettledTransaction): void {
-    this.#history.settle(transaction, result);
+  /** Names the transactions that bring the gesture recorded last to the server. */
+  sentAs(transactions: readonly Id[]): void {
+    this.#history.sentAs(transactions);
+  }
+
+  settle(settled: SettledTransaction): void {
+    this.#history.settle(settled.transaction, settled.result, settled);
   }
 
   /** Nobody else can change hidden notes, so for undo they count as saved from the start. */
@@ -99,7 +109,7 @@ export class OwnSteps {
     if (action?.type === 'operations') {
       action.aside?.[direction]();
       const operations = [...action.operations, ...this.#textOperations(action.texts)];
-      if (operations.length > 0) submit(operations, action.texts);
+      if (operations.length > 0) submit(operations, action.texts, action.step);
     }
     this.store();
     if (action !== null) stepped();

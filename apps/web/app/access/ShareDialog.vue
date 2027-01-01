@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { Id, Right } from '@zukumi/model';
+import type { Id } from '@zukumi/model';
 import type { AccessRequests, LinkRight, PersonRef, Place } from '@zukumi/model/service';
 import { loadPersons } from '~/api/routes';
-import { answerRequest, loadAccess, loadAccessRequests } from './routes';
+import { answerIfOpen } from './answer-request';
+import { loadAccess, loadAccessRequests } from './routes';
 import DialogFrame from '~/look/DialogFrame.vue';
-import AppIcon from '~/look/AppIcon.vue';
 import SavingHint from '~/look/SavingHint.vue';
 import { showNotice } from '~/notice/notices';
 import PersonFigure from '~/people/PersonFigure.vue';
@@ -13,16 +13,10 @@ import { copyWhenReady } from '~/sharing/clipboard';
 import { openRight } from '~/sharing/links';
 import { useBoardSharing } from '~/sharing/use-board-sharing';
 import TeamMark from '~/teams/TeamMark.vue';
-import {
-  givenRights,
-  invitedRights,
-  isFixed,
-  listedEntries,
-  rightsToGive,
-  withoutAccess,
-  type AccessEntry,
-} from './access';
-import InviteByEmail from './InviteByEmail.vue';
+import { givenRights, listedEntries, openRequests, withoutAccess } from './access';
+import AccessRow from './AccessRow.vue';
+import ChangedAccess from './ChangedAccess.vue';
+import InvitePerson from './InvitePerson.vue';
 import RequestAnswer from './RequestAnswer.vue';
 import { everyMember, useAccessChanges } from './use-access-changes';
 
@@ -54,20 +48,15 @@ const {
   changed,
   final,
   invited,
-  inviting,
   save,
   setEntry,
   choose,
   setDefault,
-  invite,
+  startOver,
   showInvited,
 } = useAccessChanges(board.id, () => void linkState.load());
 const persons = shallowRef<readonly PersonRef[]>([]);
 const requests = shallowRef<AccessRequests['requests']>([]);
-const chosen = shallowRef<string | undefined>();
-const choice = useTemplateRef<{ triggerRef: HTMLElement | undefined }>('choice');
-const list = useTemplateRef<HTMLElement>('list');
-const chosenRight = shallowRef<Exclude<Right, 'none'>>('edit');
 const owner = computed(() => (board.place.type === 'personal' ? board.place.owner : null));
 const team = computed(() => (board.place.type === 'team' ? board.place.team : null));
 const entries = computed(() =>
@@ -89,17 +78,9 @@ const candidates = computed(() =>
     locale.value,
   ),
 );
-const chosenPerson = computed(() => candidates.value.find(({ id }) => id === chosen.value));
-const personItems = computed(() =>
-  candidates.value.map((person) => ({ value: person.id, label: personName(person) })),
+const rightItems = computed(() =>
+  givenRights.map((value) => ({ value, label: text(`share.rights.${value}`) })),
 );
-const itemsOf = <R extends Right>(rights: readonly R[]) =>
-  rights.map((value) => ({ value, label: text(`share.rights.${value}`) }));
-const rightItems = computed(() => itemsOf(givenRights));
-/** Only what makes a difference for this person. */
-const rightItemsFor = (entry: AccessEntry) => itemsOf(rightsToGive(entry));
-
-const invitedRightItems = computed(() => itemsOf(invitedRights));
 
 const summary = computed(() => {
   const count =
@@ -150,32 +131,18 @@ async function copyAddress(): Promise<void> {
   });
 }
 
-/** The button disappears with the choice, so the focus moves to the next one. */
-async function add(): Promise<void> {
-  const person = chosenPerson.value;
-  if (person === undefined || inviting.value !== null) return;
-  const now = await invite(person, chosenRight.value);
-  if (now === null) return;
-  const isNext = chosen.value === person.id;
-  if (isNext) chosen.value = undefined;
-  const showing = showInvited(now);
-  await nextTick();
-  // Somebody else may have been chosen meanwhile.
-  if (isNext) (choice.value?.triggerRef ?? list.value)?.focus();
-  await showing;
-}
-
-function answer(request: Id, right: LinkRight | null): void {
+/** The list is loaded again in any case, so it shows what somebody else has decided meanwhile. */
+async function answer(request: Id, right: LinkRight | null): Promise<void> {
   requests.value = requests.value.filter(({ id }) => id !== request);
-  void save(
+  const outcome = { isOpen: true };
+  const isSaved = await save(
     request,
     (before) => before,
-    () => answerRequest(request, right),
+    async () => {
+      outcome.isOpen = await answerIfOpen(request, right);
+    },
   );
-}
-
-function sourceOf({ source, right }: AccessEntry): string {
-  return right === 'none' ? text('share.source.banned') : text(`share.source.${source}`);
+  if (isSaved && !outcome.isOpen) showNotice({ text: text('notifications.settled') });
 }
 
 void load();
@@ -198,12 +165,12 @@ void load();
 
       <template v-if="access">
         <ul
-          v-if="requests.length > 0"
+          v-if="openRequests(requests, entries).length > 0"
           :aria-label="text('share.requests')"
           class="flex flex-col gap-2"
         >
           <li
-            v-for="request in requests"
+            v-for="request in openRequests(requests, entries)"
             :key="request.id"
             class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-sunken p-3"
           >
@@ -218,63 +185,25 @@ void load();
           </li>
         </ul>
 
-        <form v-if="candidates.length > 0" class="flex flex-col gap-3" @submit.prevent="add">
-          <div class="flex flex-wrap items-end gap-2">
-            <UFormField :label="text('share.add')" class="min-w-48 flex-1">
-              <USelectMenu
-                ref="choice"
-                v-bind="chosen === undefined ? {} : { modelValue: chosen }"
-                value-key="value"
-                :items="personItems"
-                :placeholder="text('share.choose')"
-                :search-input="{ placeholder: text('share.search') }"
-                class="w-full"
-                @update:model-value="chosen = $event"
-              >
-                <template #empty>{{ text('share.noMatch') }}</template>
-              </USelectMenu>
-            </UFormField>
-            <USelect
-              v-if="chosenPerson"
-              v-model="chosenRight"
-              :items="invitedRightItems"
-              :aria-label="text('share.right', { name: personName(chosenPerson) })"
-              class="min-w-44 shrink-0"
-            />
-          </div>
-          <template v-if="chosenPerson">
-            <p class="text-small text-ink-soft">
-              {{ text(`share.preview.${chosenRight}`, { name: personName(chosenPerson) }) }}
-            </p>
-            <div>
-              <UButton
-                type="submit"
-                :label="text('share.give')"
-                :aria-disabled="inviting !== null"
-              />
-            </div>
-          </template>
-        </form>
-        <p v-else class="text-small text-ink-soft">
-          {{ text(isReadOnly ? 'share.readOnly' : 'share.everyone') }}
-        </p>
-        <InviteByEmail v-if="!isReadOnly" :board="board.id" @invited="showInvited" />
+        <p v-if="isReadOnly" class="text-small text-ink-soft">{{ text('share.readOnly') }}</p>
+        <InvitePerson
+          v-else
+          :board="board.id"
+          :candidates="candidates"
+          @begin="startOver"
+          @invited="showInvited"
+        />
         <p role="status" class="-mt-3 empty:sr-only">
-          <span v-if="inviting" class="late">
-            {{ text('share.inviting', { name: personName(inviting) }) }}
-          </span>
-          <template v-else>
-            {{
-              invited === null
-                ? ''
-                : invited.right === 'none'
-                  ? text('share.stillBanned', { name: personName(invited.person) })
-                  : text('share.changed', {
-                      name: personName(invited.person),
-                      right: text(`share.rights.${invited.right}`),
-                    })
-            }}
-          </template>
+          {{
+            invited === null
+              ? ''
+              : invited.right === 'none'
+                ? text('share.stillBanned', { name: personName(invited.person) })
+                : text('share.changed', {
+                    name: personName(invited.person),
+                    right: text(`share.rights.${invited.right}`),
+                  })
+          }}
         </p>
         <div v-if="invited && invited.right !== 'none'" class="-mt-3 flex flex-col gap-2">
           <p class="text-small text-ink-soft">{{ text('share.tellYourself') }}</p>
@@ -295,15 +224,11 @@ void load();
           :sharing="sharing"
           :is-for-workshop="isForWorkshop"
         />
-        <ul
-          ref="list"
-          tabindex="-1"
-          :aria-label="text('share.people')"
-          class="flex flex-col gap-1 max-sm:gap-4"
-        >
+        <ul :aria-label="text('share.people')" class="flex flex-col gap-1 max-sm:gap-4">
           <li v-if="owner" class="flex min-h-11 items-center gap-3">
             <PersonFigure
               :id="owner.id"
+              :name="owner.name"
               :color="owner.color"
               :picture="owner.picture"
               class="h-10"
@@ -328,70 +253,20 @@ void load();
               :items="rightItems"
               :aria-label="text('share.members', { team: team.name })"
               class="min-w-36 shrink-0 sm:min-w-44"
-              @update:model-value="setDefault"
+              @update:model-value="setDefault($event, team.id)"
             />
           </li>
-          <li
+          <AccessRow
             v-for="entry in entries"
             :key="entry.person.id"
-            class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1"
-          >
-            <PersonFigure
-              :id="entry.person.id"
-              :color="entry.person.color"
-              :picture="entry.person.picture"
-              class="h-10"
-            />
-            <div class="min-w-14 flex-1 max-sm:min-w-40">
-              <p class="break-words">
-                <bdi>{{ personName(entry.person) }}</bdi>
-              </p>
-              <p v-if="!isSaving(entry.person.id)" class="text-small text-ink-soft">
-                {{ sourceOf(entry) }}
-              </p>
-              <SavingHint :is-saving="isSaving(entry.person.id)" />
-            </div>
-            <span v-if="isReadOnly || isFixed(entry)" class="text-small text-ink-soft">
-              {{ text(`share.rights.${entry.right}`) }}
-            </span>
-            <USelect
-              v-else
-              :model-value="entry.right"
-              :items="rightItemsFor(entry)"
-              :aria-label="text('share.right', { name: personName(entry.person) })"
-              class="min-w-36 shrink-0 max-sm:ms-10 sm:min-w-44"
-              @update:model-value="choose(entry, $event)"
-            />
-            <button
-              v-if="!isReadOnly && !isFixed(entry) && entry.entry !== null"
-              type="button"
-              class="grid size-9 pointer-coarse:size-11 place-items-center rounded-sm hover:bg-hover"
-              :aria-label="text('share.remove', { name: personName(entry.person) })"
-              @click="choose(entry, null)"
-            >
-              <AppIcon name="close" />
-            </button>
-            <div
-              v-if="final?.person === entry.person.id"
-              role="alert"
-              class="flex w-full flex-col gap-2 rounded-md bg-sunken p-3"
-            >
-              <p>{{ text('share.final', { name: personName(entry.person) }) }}</p>
-              <div class="flex flex-wrap gap-2">
-                <UButton
-                  color="error"
-                  :label="text('share.removeNow')"
-                  @click="setEntry(entry.person, final.right)"
-                />
-                <UButton
-                  color="neutral"
-                  variant="outline"
-                  :label="text('common.cancel')"
-                  @click="final = null"
-                />
-              </div>
-            </div>
-          </li>
+            :entry="entry"
+            :is-read-only="isReadOnly"
+            :is-saving="isSaving(entry.person.id)"
+            :asks-first="final?.person === entry.person.id"
+            @choose="choose(entry, $event)"
+            @confirm="final && setEntry(entry.person, final.right)"
+            @cancel="final = null"
+          />
         </ul>
 
         <LinkPeople v-if="guests" :state="linkState" :sharing="guests" />
@@ -400,26 +275,10 @@ void load();
     <!-- Stays in sight, however long the list is. -->
     <template v-if="access" #footer>
       <p v-if="problem" role="alert">{{ failure }}</p>
-      <!-- Always there, because screen readers only announce what changes in a place they know. -->
-      <div role="status" class="flex flex-wrap items-center gap-2">
-        <template v-if="changed && !problem">
-          {{
-            changed.now === null
-              ? text('share.entryRemoved', { name: personName(changed.person) })
-              : text('share.changed', {
-                  name: personName(changed.person),
-                  right: text(`share.rights.${changed.now}`),
-                })
-          }}
-          <UButton
-            v-if="changed.canUndo"
-            color="neutral"
-            variant="ghost"
-            :label="text('common.undo')"
-            @click="setEntry(changed.person, changed.before)"
-          />
-        </template>
-      </div>
+      <ChangedAccess
+        :changed="problem ? null : changed"
+        @undo="setEntry($event.person, $event.before)"
+      />
     </template>
   </DialogFrame>
 </template>

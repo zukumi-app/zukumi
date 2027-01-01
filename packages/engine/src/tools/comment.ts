@@ -2,8 +2,7 @@ import { pan } from './navigate.ts';
 import { type Begin, continueWith, finish, hasMoved, objectTolerance } from './tool.ts';
 
 /** A press names an object, or a place if there is none. Dragging moves the view. */
-export const comment: Begin = (press, context) => {
-  if (press.device === 'touch' && context.penInUse) return continueWith(pan(press));
+export const comment: Begin = (press) => {
   return continueWith({
     name: 'none',
     next(input, current) {

@@ -1,0 +1,7 @@
+{
+  "invited": {
+    "subject": "Convite para um quadro no Zukumi",
+    "text": "{name} deu a você acesso a um quadro.\n\nAbrir o quadro: {board}\n\nEste e-mail foi enviado automaticamente. Você pode desativar as notificações sobre convites nas configurações.\n"
+  },
+  "somebody": "Alguém"
+}

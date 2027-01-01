@@ -1,0 +1,44 @@
+{
+  "name": {
+    "en": "Code",
+    "de": "Code",
+    "es": "Código",
+    "fr": "Code",
+    "it": "Codice",
+    "pt": "Código",
+    "pt-PT": "Código",
+    "ru": "Код",
+    "ar": "كود",
+    "hi": "कोड",
+    "ja": "コード",
+    "zh-Hans": "代码"
+  },
+  "description": {
+    "en": "Shows code in colours in documents. On the board, insert a “Document” with the plus and choose “Code” in its bar.",
+    "de": "Zeigt Code in Dokumenten farbig an. Auf dem Board über das Plus ein „Dokument“ einfügen und in der Leiste „Code“ wählen.",
+    "es": "Muestra código en colores en los documentos. En el tablero, elige el botón con el signo más, inserta un «Documento» y elige «Código» en su barra.",
+    "fr": "Affiche du code en couleurs dans les documents. Sur le tableau, choisissez le bouton plus, insérez un « Document » et choisissez « Code » dans sa barre.",
+    "it": "Mostra codice a colori nei documenti. Sulla lavagna, scegli il pulsante più, inserisci un “Documento” e scegli “Codice” nella sua barra.",
+    "pt": "Mostra código em cores em documentos. No quadro, escolha o botão de mais, insira um “Documento” e escolha “Código” na barra dele.",
+    "pt-PT": "Mostra código a cores em documentos. No quadro, escolha o botão com o sinal de mais, insira um “Documento” e escolha “Código” na respetiva barra.",
+    "ru": "Показывает в документах код с цветной подсветкой. На доске нажмите кнопку с плюсом, вставьте «Документ» и выберите «Код» на его панели.",
+    "ar": "تُظهر الكود ملوّنًا في المستندات. على اللوحة، اختر زر علامة الزائد وأدرج «مستند»، ثم اختر «كود» في شريطه.",
+    "hi": "दस्तावेज़ों में कोड को रंगों के साथ दिखाता है। बोर्ड पर प्लस वाला बटन चुनें, “दस्तावेज़” जोड़ें और उसके बार में “कोड” चुनें।",
+    "ja": "ドキュメントの中のコードを色分けして表示します。ボードでプラスボタンを選んで「ドキュメント」を挿入し、そのバーで「コード」を選びます。",
+    "zh-Hans": "在文档中以彩色显示代码。在白板上点击加号按钮，插入“文档”，然后在其工具条中选择“代码”。"
+  },
+  "reach": {
+    "en": "It only sees the text it shows. Applies to everyone, including guests.",
+    "de": "Sieht nur den Text, den es darstellt. Gilt für alle, auch für Gäste.",
+    "es": "Solo ve el texto que muestra. Se aplica a todo el mundo, también a los visitantes.",
+    "fr": "Il ne voit que le texte qu’il affiche. Il s’applique à tout le monde, personnes invitées comprises.",
+    "it": "Vede solo il testo che mostra. Vale per tutti, anche per gli ospiti.",
+    "pt": "Vê apenas o texto que mostra. Vale para todas as pessoas, inclusive visitantes.",
+    "pt-PT": "Vê apenas o texto que mostra. Aplica-se a todas as pessoas, incluindo visitantes.",
+    "ru": "Видит только тот текст, который показывает. Действует для всех, включая гостей.",
+    "ar": "لا ترى سوى النص الذي تعرضه. تسري على الجميع، بمن فيهم الضيوف.",
+    "hi": "यह सिर्फ़ वही टेक्स्ट देखता है जिसे यह दिखाता है। यह सभी पर लागू होता है, मेहमानों पर भी।",
+    "ja": "表示するテキスト以外は参照しません。ゲストを含む全員に適用されます。",
+    "zh-Hans": "它只能看到所显示的文本。适用于所有人，包括访客。"
+  }
+}

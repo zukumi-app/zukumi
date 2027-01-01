@@ -1,6 +1,6 @@
 import { without } from '@zukumi/model';
 import { afterEach, expect, it, vi } from 'vitest';
-import { giveAccess } from '../access/routes';
+import { changeEntry } from '../access/routes';
 import { ApiError, requestFile } from './request';
 import {
   changeBoard,
@@ -8,6 +8,7 @@ import {
   findBoard,
   loadBoard,
   loadPersons,
+  savePreferences,
   signInAs,
   signOut,
 } from './routes';
@@ -67,6 +68,14 @@ it('with a board changed should name the version the change is based on', async 
   expect(headersOf(fetched, 0)).toMatchObject({ 'if-match': '"3"' });
 });
 
+it('PER-05 AK2: with a setting changed should save it even if the page is left at once', async () => {
+  const fetched = answer(new Response(null, { status: 503 }));
+
+  await expect(savePreferences({ grid: 'medium' })).rejects.toMatchObject({ code: 'unavailable' });
+
+  expect(fetched.mock.lastCall?.[1]).toMatchObject({ method: 'PATCH', keepalive: true });
+});
+
 const closed = {
   ...{ id: board, name: 'Tool wall', place: details.place },
   ...{ right: 'none', needsReason: true },
@@ -96,6 +105,17 @@ it('ZUG-03 AK3: with "everywhere" should end all sessions and not only this one'
   await signOut(true);
 
   expect(pathsOf(fetched)).toEqual(['/auth/logout-all']);
+});
+
+it('ZUG-03 AK2: with a person named should sign out only them', async () => {
+  const fetched = answer(new Response(null, { status: 204 }));
+
+  await signOut(false, 'mira');
+
+  expect(fetched).toHaveBeenCalledExactlyOnceWith(
+    '/auth/logout',
+    expect.objectContaining({ headers: { 'x-zukumi-person': 'mira' } }),
+  );
 });
 
 const waysToLeave: readonly [string, () => Promise<unknown>, () => Response][] = [
@@ -147,7 +167,7 @@ it('ZUG-10 AK1: with access refused by the server should fail with its reason', 
   const problem = { type: 'about:blank', status: 403, code: 'forbidden', requestId: person };
   answer(Response.json(problem, { status: 403 }));
 
-  await expect(giveAccess(board, person, 'edit')).rejects.toEqual(
+  await expect(changeEntry(board, person, 'edit', { before: 'no_entry' })).rejects.toEqual(
     new ApiError('forbidden', person),
   );
 });

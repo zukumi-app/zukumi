@@ -1,25 +1,37 @@
 import type { IncomingHttpHeaders } from 'node:http';
 import { Controller, Get, Headers, Param, Res, UseGuards } from '@nestjs/common';
 import type { Id, Stand } from '@zukumi/model';
-import type { BoardPreview } from '@zukumi/model/service';
 import type { FastifyReply } from 'fastify';
 import { BoardAccess } from '../access/board-access.ts';
+import type { Clock } from '../clock.ts';
+import type { Database } from '../database/database.ts';
 import { sendJson } from '../http/compression.ts';
 import { idPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
 import { Documents } from './documents.ts';
 import { Inject } from '../inject.ts';
+import { CLOCK, DATABASE } from '../tokens.ts';
+import { noteUse } from '../workspace/board-use.ts';
 
 @Controller('api/boards/:board')
 @UseGuards(SessionGuard)
 export class DocumentController {
   private readonly access: BoardAccess;
   private readonly documents: Documents;
+  private readonly database: Database;
+  private readonly clock: Clock;
 
-  constructor(@Inject(BoardAccess) access: BoardAccess, @Inject(Documents) documents: Documents) {
+  constructor(
+    @Inject(BoardAccess) access: BoardAccess,
+    @Inject(Documents) documents: Documents,
+    @Inject(DATABASE) database: Database,
+    @Inject(CLOCK) clock: Clock,
+  ) {
     this.access = access;
     this.documents = documents;
+    this.database = database;
+    this.clock = clock;
   }
 
   @Get('document')
@@ -29,12 +41,22 @@ export class DocumentController {
     @Headers() headers: IncomingHttpHeaders,
     @Res() reply: FastifyReply,
   ): Promise<void> {
-    await this.access.require(board, person.id, 'view');
-    if (await this.isCurrent(board, headers['if-none-match'], reply)) return;
-
-    const document = await this.documents.open(board);
-    reply.header('etag', tagOf(document));
-    await sendJson(reply, JSON.stringify(document), headers['accept-encoding']);
+    const { tag, document } = await this.access.answer(
+      board,
+      person.id,
+      'view',
+      async ({ isVisit }) => {
+        // Before anybody sees the board, so that the clean-up does not take it away from them.
+        if (!isVisit) await noteUse(this.database, board, this.clock.now());
+        const known = tagOf(await this.documents.standOf(board));
+        if (known === headers['if-none-match']) return { tag: known, document: null };
+        const opened = await this.documents.open(board);
+        return { tag: tagOf(opened), document: opened };
+      },
+    );
+    reply.header('etag', tag);
+    if (document === null) await reply.status(304).send();
+    else await sendJson(reply, JSON.stringify(document), headers['accept-encoding']);
   }
 
   @Get('preview')
@@ -44,23 +66,13 @@ export class DocumentController {
     @Headers('if-none-match') knownTag: string | undefined,
     @Res() reply: FastifyReply,
   ): Promise<void> {
-    await this.access.require(board, person.id, 'view');
-    if (await this.isCurrent(board, knownTag, reply)) return;
-    const preview: BoardPreview = await this.documents.preview(board);
-    await reply.send(preview);
-  }
-
-  /** Names the stand and ends the request without reading the board if the browser already has it. */
-  private async isCurrent(
-    board: Id,
-    knownTag: string | undefined,
-    reply: FastifyReply,
-  ): Promise<boolean> {
-    const tag = tagOf(await this.documents.standOf(board));
+    const { tag, preview } = await this.access.answer(board, person.id, 'view', async () => {
+      const current = tagOf(await this.documents.standOf(board));
+      const isKnown = current === knownTag;
+      return { tag: current, preview: isKnown ? null : await this.documents.preview(board) };
+    });
     reply.header('etag', tag);
-    if (knownTag !== tag) return false;
-    await reply.status(304).send();
-    return true;
+    await (preview === null ? reply.status(304).send() : reply.send(preview));
   }
 }
 

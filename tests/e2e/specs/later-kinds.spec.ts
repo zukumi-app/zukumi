@@ -68,7 +68,7 @@ if (needsServer) {
     await Promise.all([isAskedFor, document]);
     await expect(note(page)).toHaveCount(0);
 
-    release();
+    await release();
 
     await expect(note(page)).toHaveCount(1);
     // Both at the same time, not one after the other.
@@ -86,7 +86,7 @@ if (needsServer) {
 
     await page.getByRole('button', { name: 'Insert more' }).click();
     await page.keyboard.type('mind map');
-    release();
+    await release();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('textbox', { name: /^Mind map topic/ })).toBeFocused();
     await page.keyboard.type('Garden');
@@ -112,7 +112,7 @@ if (needsServer) {
 
     await paste(page, content);
     await expect(kanban(page)).toHaveCount(0);
-    release();
+    await release();
 
     await expect(kanban(page)).toBeVisible();
   });
@@ -129,7 +129,7 @@ if (needsServer) {
     await paste(page, { 'text/plain': 'Bread' });
     await pastePicture(page);
     await expect(note(page)).toHaveCount(1);
-    release();
+    await release();
 
     await expect(objectOn(page, /^Note.*: Bread/)).toBeVisible();
     await expect(objectOn(page, /^Image/)).toBeVisible();
@@ -151,7 +151,7 @@ if (needsServer) {
 
     await page.getByRole('banner').getByRole('button', { name: 'Search this board' }).click();
     await page.keyboard.type('party');
-    release();
+    await release();
 
     await expect(kanban(page)).toBeVisible();
     const search = page.getByRole('search', { name: 'Search this board' });

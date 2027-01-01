@@ -5,7 +5,7 @@ import {
   type Seq,
   type Withheld as StoredContents,
 } from '@zukumi/model';
-import { sql, type Selectable } from 'kysely';
+import { sql, type RawBuilder, type Selectable } from 'kysely';
 import type { Database } from '../database/database.ts';
 import type { WithheldTables } from './tables.ts';
 
@@ -95,6 +95,27 @@ export async function objectsOf(database: Database, board: Id, part: Id): Promis
   return rows.map(({ object }) => object);
 }
 
+/** The objects of all these parts at once. */
+export async function objectsByPart(
+  database: Database,
+  board: Id,
+  parts: readonly Id[],
+): Promise<ReadonlyMap<Id, readonly BoardObject[]>> {
+  const rows = await database
+    .selectFrom('withheld_object')
+    .select(['part_id as part', 'object'])
+    .where('board_id', '=', board)
+    .where('part_id', '=', sql<Id>`any(${parts}::uuid[])`)
+    .orderBy('object_id')
+    .execute();
+  return new Map(
+    [...Map.groupBy(rows, ({ part }) => part)].map(([part, inPart]) => [
+      part,
+      inPart.map(({ object }) => object),
+    ]),
+  );
+}
+
 export async function withheldIds(database: Database, board: Id): Promise<Set<Id>> {
   const rows = await database
     .selectFrom('withheld_object')
@@ -112,6 +133,17 @@ export async function hiddenIds(database: Database, board: Id): Promise<Set<Id>>
     select id from withheld_part where board_id = ${board}::uuid and type = 'frame'
   `.execute(database);
   return new Set(rows.map(({ id }) => id));
+}
+
+/** The same for one row of a query, by the columns that name the board and the object. */
+export function isHidden(boardColumn: string, objectColumn: string): RawBuilder<boolean> {
+  const [board, object] = [sql.ref(boardColumn), sql.ref(objectColumn)];
+  return sql<boolean>`(
+    exists (select from withheld_object where board_id = ${board} and object_id = ${object})
+    or exists (
+      select from withheld_part where board_id = ${board} and id = ${object} and type = 'frame'
+    )
+  )`;
 }
 
 /** Those of the deleted objects that were part of something hidden or tied to it. */
@@ -135,6 +167,20 @@ export async function deletedAmongHidden(
     select id from tied where id = any(${ids}::uuid[])
   `.execute(database);
   return new Set(rows.map(({ id }) => id));
+}
+
+/** Those of the deleted objects that nobody may see, because of what is hidden right now. */
+export async function hiddenAmongDeleted(
+  database: Database,
+  board: Id,
+  objects: readonly BoardObject[],
+): Promise<Set<Id>> {
+  // What it was tied to may have been deleted in another step.
+  const ids = objects.map(({ id }) => id);
+  return new Set([
+    ...(await hiddenFor(database, board, objects)),
+    ...(await deletedAmongHidden(database, board, ids)),
+  ]);
 }
 
 /** Those of the ids that belong to something hidden. */
@@ -199,6 +245,19 @@ export async function emptyAmong(
   const secret = await secretPictures(database, board);
   const empty = objects.filter((object) => picturesIn(object).some((id) => secret.has(id)));
   return new Set(empty.map(({ id }) => id));
+}
+
+/** Pictures of these objects that only something hidden shows now, although the objects are not hidden. */
+export async function secretPicturesOf(
+  database: Database,
+  board: Id,
+  objects: readonly BoardObject[],
+): Promise<Set<Id>> {
+  const secret = await secretPictures(database, board);
+  if (secret.size === 0) return new Set();
+  const hidden = await hiddenIds(database, board);
+  const open = objects.filter(({ id }) => !hidden.has(id));
+  return new Set(open.flatMap(picturesIn).filter((id) => secret.has(id)));
 }
 
 /** Everything hidden, and what of the objects would stay empty because of it. */

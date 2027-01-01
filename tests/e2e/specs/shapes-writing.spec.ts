@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { clickObject, expectAt, objectOn, openBoardPage, writeNotes } from '../board-page.ts';
 import { createBoard, test } from '../real-server.ts';
 import { bar, placeEllipse } from '../support/shapes.ts';
+import { chooseColor } from '../support/colors.ts';
 
 test('UX 5.3: with another shape chosen for a clicked shape should go on writing at once', async ({
   signIn,
@@ -53,7 +54,7 @@ test('UX 5.3: with a colour chosen for a clicked note should go on writing at on
   await page.mouse.click(200, 600);
   await clickObject(page, 'Note, Straw: One');
 
-  await bar(page).getByRole('button', { name: 'Mint' }).click();
+  await chooseColor(bar(page), 'Mint');
   await page.keyboard.type(' on');
 
   await expect(objectOn(page, 'Note, Mint: One on')).toBeVisible();

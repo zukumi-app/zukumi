@@ -10,15 +10,14 @@ const RADIUS = 12;
 const LINE = { branch: 2, root: 3 } as const;
 
 interface Measures {
-  readonly fontSize: number;
   /** Width up to which a topic grows before its text breaks. */
   readonly largestText: number;
   /** The number of hidden topics. */
   readonly count: { readonly fontSize: number; readonly room: number; readonly height: number };
 }
 const MEASURES: Readonly<Record<Density, Measures>> = {
-  compact: { fontSize: 16, largestText: 280, count: { fontSize: 13, room: 6, height: 20 } },
-  regular: { fontSize: 26, largestText: 440, count: { fontSize: 20, room: 8, height: 28 } },
+  compact: { largestText: 280, count: { fontSize: 13, room: 6, height: 20 } },
+  regular: { largestText: 440, count: { fontSize: 20, room: 8, height: 28 } },
 };
 
 function sizeOfTopic({ props }: ObjectOf<'mindmap_node'>, sizeOf: SizeOf): Size {
@@ -81,7 +80,7 @@ export const mindmapNodeView: KindView<'mindmap_node'> = {
       x: padding.x,
       y: Math.max(padding.y, (height - sizeOf('text').height) / 2),
       width: Math.min(measures.largestText, Math.max(leastText, topic.props.width)),
-      attempts: fixedSize(measures.fontSize),
+      attempts: fixedSize(mindmapTopic[topic.props.density].fontSize),
       growsTo: measures.largestText,
     };
   },

@@ -20,7 +20,7 @@ export interface Workshop {
   removeTimer: () => Promise<void>;
   changeTime: (change: TimeChange) => Promise<void>;
   saveAgenda: (steps: readonly AgendaStep[], version: number) => Promise<void>;
-  startNextStep: (from: Id | null) => Promise<void>;
+  startNextStep: (change: routes.StepChange) => Promise<void>;
   chooseModerator: (person: Id) => Promise<void>;
   /** Asks the moderator to hand the moderation on. */
   requestModeration: () => Promise<void>;
@@ -80,7 +80,7 @@ export function useWorkshop(board: Id, center: () => Point | null): Workshop {
     removeTimer: () => act(routes.removeTimer(board)),
     changeTime: (change) => act(routes.changeTime(board, change)),
     saveAgenda: (steps, version) => act(routes.saveAgenda(board, steps, version)),
-    startNextStep: (from) => act(routes.startNextStep(board, from, center())),
+    startNextStep: (change) => act(routes.startNextStep(board, change, center())),
     chooseModerator: (person) => act(routes.chooseModerator(board, person)),
     requestModeration: () => routes.requestModeration(board),
     finish: () => act(routes.finishWorkshop(board)),

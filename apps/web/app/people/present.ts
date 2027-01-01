@@ -5,7 +5,7 @@ import type { PersonRef } from '@zukumi/model/service';
 export const mostAtOnce = 8;
 
 /** CSS pixels, as the figures overlap each other. */
-const header = { padding: 8, first: 32, next: 21, rest: 36 };
+const header = { padding: 8, first: 32, next: 22, rest: 36 };
 
 /** How many figures the header shows in this width, always the first of them. */
 export function figuresInHeader(total: number, width: number): number {

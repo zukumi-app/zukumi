@@ -58,12 +58,12 @@ it.each([
   const { box } =
     board.scene.captionsOf(entry).find(({ field }) => field === captionField(expected)) ?? {};
   const frames = marksOf({
-    ...{ selection: [], focus: null, target: null, dock: null, middle: null, scalable: null },
-    ...{ connectionPoints: [], people: [], theme: 'light', zoom: 1, chosenEnd: null },
+    ...{ selection: [], focus: null, target: null, dock: null, line: null, scalable: null },
+    ...{ connectionPoints: [], people: [], theme: 'light', zoom: 1, chosenGrip: null },
     resizable: entry,
     chosenCaption: board.interaction.chosenCaption,
     entryOf: (id) => board.scene.get(id) ?? null,
-    sizesOf: (each) => board.scene.sizesOf(each),
+    surroundingsOf: (each) => board.scene.surroundingsOf(each),
   }).filter(({ type }) => type === 'frame');
   expect(frames).toMatchObject([
     { color: 'selection', rect: box === undefined ? undefined : grow(box, CAPTION_GAP) },
@@ -104,7 +104,9 @@ it('OBJ-04 AK20: with Escape should first give up the text and keep the connecto
 it.each([
   ['along the line', { at: 0.5 }, nudge(10, 0), { at: 0.525, offset: 0 }],
   ['off the line', { at: 0.5 }, nudge(0, 1), { at: 0.5, offset: 6 }],
-  ['further away', { at: 0.5, offset: -20 }, nudge(0, -10), { at: 0.5, offset: -30 }],
+  ['further away', { at: 0.5, offset: -10 }, nudge(0, -10), { at: 0.5, offset: -20 }],
+  ['no further than allowed', { at: 0.5, offset: -20 }, nudge(0, -10), { at: 0.5, offset: -24 }],
+  ['back from beyond', { at: 0.5, offset: -200 }, nudge(0, 10), { at: 0.5, offset: -14 }],
   ['back onto the line', { at: 0.5, offset: 12 }, nudge(0, -10), { at: 0.5, offset: 0 }],
   ['beyond the end', { at: 0.999 }, nudge(10, 0), { at: 1, offset: 0 }],
 ])('OBJ-04 AK20: with arrow keys should move it %s', (...[, place, command, expected]) => {

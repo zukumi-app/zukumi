@@ -9,7 +9,7 @@ import { outlineOf } from '../../strokes/outline.ts';
 import { checkPaths } from '../../text/draw.ts';
 import type { ListMarker } from '../../text/lists.ts';
 import { Grounds, type Region, regionsOf } from '../grounds.ts';
-import { baselineIn, dashesOf, lit, type Look } from '../look.ts';
+import { baselineIn, capOf, dashesOf, lit, type Look } from '../look.ts';
 import { raisedSheet, type SheetShadow } from '../raised-sheet.ts';
 import { LinePainter, paintPicture, type TextTools } from './line-painter.ts';
 import { decimal } from './pdf-file.ts';
@@ -83,6 +83,8 @@ export class PagePainter {
         const name = await this.#resources.addPicture(this.#tools.drawEmoji(item.emoji));
         return paintPicture(name, { x: 0, y: 0, width: item.size, height: item.size });
       }
+      case 'portrait':
+        return [];
       case 'text':
         return this.#paintText(item);
     }
@@ -196,12 +198,11 @@ export class PagePainter {
 
   async #paintText(item: Item<'text'>): Promise<string[]> {
     const { text, color, scale } = item;
-    const { fontSize, lineHeight, offsetTop, lines } = text.layout;
-    const toBaseline = baselineIn(text.layout);
+    const { fontSize, offsetTop, lines } = text.layout;
     const operators: string[] = [];
-    for (const [index, line] of lines.entries()) {
-      const top = offsetTop + index * lineHeight;
-      const baseline = top + toBaseline;
+    for (const line of lines) {
+      const top = offsetTop + line.top;
+      const baseline = top + baselineIn(line);
       if (line.marker !== null) {
         const { marker, direction } = line;
         const { x: distance, width } = marker;
@@ -275,18 +276,18 @@ export function linksOf({ matrix, items }: DrawGroup): Link[] {
     if (item.type !== 'text') return [];
     const { layout, boxWidth } = item.text;
     const corner = placedAt(matrix, item);
-    return layout.lines.flatMap((line, index) => {
+    return layout.lines.flatMap((line) => {
       let reached = line.inset;
       return line.parts.flatMap(({ start, look, width }): Link[] => {
         const left = line.direction === 'rtl' ? boxWidth - reached - width : reached;
         reached += width;
         if (look.href === null || start >= line.end) return [];
-        const top = layout.offsetTop + index * layout.lineHeight;
+        const top = layout.offsetTop + line.top;
         const corners = [
           [left, top],
           [left + width, top],
-          [left, top + layout.lineHeight],
-          [left + width, top + layout.lineHeight],
+          [left, top + line.height],
+          [left + width, top + line.height],
         ].map(([x = 0, y = 0]) => transformed(corner, { x: x * item.scale, y: y * item.scale }));
         const xs = corners.map(({ x }) => x);
         const ys = corners.map(({ y }) => y);
@@ -321,11 +322,11 @@ function lineLook(
   stroke: NonNullable<Item<'path'>['stroke']>,
 ): string[] {
   const dashes = dashesOf(path, stroke);
-  const pattern = dashes === null ? '' : [dashes.dash, dashes.gap].map(decimal).join(' ');
+  const pattern = (dashes?.pattern ?? []).map(decimal).join(' ');
   return [
     operator('w', stroke.width),
     '1 j',
-    stroke.style === 'dashed' ? '0 J' : '1 J',
+    capOf(stroke) === 'butt' ? '0 J' : '1 J',
     operator('d', `[${pattern}]`, dashes?.offset ?? 0),
   ];
 }

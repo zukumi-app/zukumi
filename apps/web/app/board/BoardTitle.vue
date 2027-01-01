@@ -55,7 +55,7 @@ defineExpose({ isUnsaved });
       v-model="draft"
       type="text"
       maxlength="120"
-      class="title w-full truncate rounded-sm border border-transparent bg-transparent px-1.5 text-title hover:border-line"
+      class="title w-full truncate rounded-sm border border-transparent bg-transparent px-[5px] text-title hover:border-line"
       :aria-label="text('board.name')"
       @pointerdown="press"
       @click="click"

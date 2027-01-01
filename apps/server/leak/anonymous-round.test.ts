@@ -9,6 +9,7 @@ import { hiddenNote, startRound } from '../test/support/rounds.ts';
 import { accountOf, signIn } from '../test/support/server.ts';
 import { Scene, writingPerson } from './support/scene.ts';
 import { beginLog, everythingStored, formsOf, logSince } from './support/storage.ts';
+import { sent, WrittenTable } from './support/tables.ts';
 
 const text = 'Quorvex blimsaat trundelpfiff';
 const place = { x: 100, y: 100 };
@@ -198,4 +199,74 @@ it('WRK-05 AK2, WRK-06 AK4: with a hidden note arriving after Incognito should n
   expect(status).toBe(204);
   expect(rows.map(({ table }) => table)).toContain('board_entry');
   expect(rows.filter(({ text: row }) => row.includes(person))).toEqual([]);
+});
+
+it('WRK-04 AK15, OBJ-15 AK3: with a table made, written and formatted during Incognito should tell and store nobody who has done it', async () => {
+  await scene.startRound({ names: 'anonymous', others: 'count', where: 'board' });
+  const table = new WrittenTable(2, 2, text);
+  const writing = await LiveConnection.join(
+    await signIn(scene.owner.url, writingPerson),
+    scene.board,
+  );
+  const [row = ''] = table.rows;
+  const [column = ''] = table.columns;
+  const changes = [
+    table.create({ x: 3_000, y: 3_000, order: scene.nextOrder() }),
+    table.format(row),
+    table.widen(column),
+    table.set({ [`rows/${row}`]: null }),
+  ].map(sent);
+
+  writing.send({ type: 'transactions', transactions: changes });
+
+  const { results } = await writing.next('results', (message) => message.results.length === 4);
+  const isAboutTable = (told: string): boolean => told.includes(table.id);
+  await vi.waitUntil(
+    () =>
+      scene.observers.every(({ heard }) =>
+        heard.some(({ channel, text: told }) => channel === 'entries' && isAboutTable(told)),
+      ),
+    10_000,
+  );
+  writing.socket.terminate();
+  await writing.closed;
+  const stored = await everythingStored(scene.database);
+  const rows = stored.filter(({ text: each }) => isAboutTable(each));
+  const told = scene.heard.filter(({ text: each }) => isAboutTable(each));
+  expect(results.map(({ status }) => status)).toEqual(changes.map(() => 'accepted'));
+  expect(rows.map(({ table: name }) => name)).toContain('object_info');
+  expect(rows.filter(({ text: each }) => each.includes(person))).toEqual([]);
+  expect(told.filter(({ text: each }) => each.includes(person))).toEqual([]);
+});
+
+it('WRK-04 AK15, OBJ-15 AK3: with a table from the time after the reveal arriving after Incognito and changed later should not store who that was', async () => {
+  await writeNote();
+  await scene.reveal();
+  await scene.untilIncognitoEnds();
+  const table = new WrittenTable(2, 2, text);
+  const [row = ''] = table.rows;
+  const [column = ''] = table.columns;
+  const writing = await LiveConnection.join(
+    await signIn(scene.owner.url, writingPerson),
+    scene.board,
+  );
+  const made = sent(table.create({ x: 3_000, y: 3_000, order: scene.nextOrder() }));
+  const later = [table.format(row), table.widen(column), table.set({ [`rows/${row}`]: null })].map(
+    sent,
+  );
+
+  writing.send({
+    type: 'transactions',
+    transactions: [{ ...made, unnamedBy: scene.round }, ...later],
+  });
+
+  const { results } = await writing.next('results', (message) => message.results.length === 4);
+  writing.socket.terminate();
+  await writing.closed;
+  const rows = (await everythingStored(scene.database)).filter(({ text: each }) =>
+    each.includes(table.id),
+  );
+  expect(results.map(({ status }) => status)).toEqual([made, ...later].map(() => 'accepted'));
+  expect(rows.map(({ table: name }) => name)).toContain('object_info');
+  expect(rows.filter(({ text: each }) => each.includes(person))).toEqual([]);
 });

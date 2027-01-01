@@ -1,37 +1,40 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
-import { test as base } from './coverage.ts';
 import { MockApi } from './mock-api.ts';
-import { isMeasuredByTool } from './real-server.ts';
+import { test as base } from './watched.ts';
 
 interface Fixtures {
   /** Whether the test opens the settings for experts, which ask the browser for a graphics card. */
   readonly asksForCard: boolean;
-  /** Page that fails the test on errors, violations of the content policy and foreign requests. */
+  /** Whether somebody has chosen the scheme of the device here. Otherwise the pages are light. */
+  readonly followsDevice: boolean;
+  /** Page that also fails the test on violations of the content policy and foreign requests. */
   readonly quietPage: Page;
   /** Invented answers in place of the server, for states that are hard to reach with a real one. */
   readonly api: MockApi;
 }
 
 /** Firefox itself says so when a file of the app asks for a graphics card that it does not offer. */
-const hasNoCard = (text: string): boolean =>
-  /^\[JavaScript Warning: "WebGPU is disabled\. Search for `WEBGPU` in `about:support` for details" \{file: "[^"]*\/_nuxt\/[^"]*" line: \d+\}\]$/.test(
-    text,
-  );
+const noCard =
+  /^\[JavaScript Warning: "WebGPU is disabled\. Search for `WEBGPU` in `about:support` for details" \{file: "[^"]*\/_nuxt\/[^"]*" line: \d+\}\]$/;
 
 export const test = base.extend<Fixtures>({
   asksForCard: [false, { option: true }],
-  quietPage: async ({ page, browserName, baseURL, asksForCard }, use) => {
-    const findings: string[] = [];
-    page.on('console', (message) => {
-      const text = message.text();
-      // Tests answer with failures on purpose. Files of the app are checked below.
-      if (text.startsWith('Failed to load resource')) return;
-      if (browserName === 'firefox' && isMeasuredByTool(text)) return;
-      if (browserName === 'firefox' && asksForCard && hasNoCard(text)) return;
-      if (['error', 'warning'].includes(message.type())) findings.push(text);
-    });
-    page.on('pageerror', (error) => findings.push(error.message));
+  followsDevice: [true, { option: true }],
+  page: async ({ page, followsDevice }, use) => {
+    if (followsDevice) {
+      await page.addInitScript(() => {
+        if (localStorage.getItem('zukumi-scheme') === null) {
+          localStorage.setItem('zukumi-scheme', 'system');
+        }
+      });
+    }
+    await use(page);
+  },
+  harmless: async ({ browserName, asksForCard }, use) => {
+    await use(browserName === 'firefox' && asksForCard ? [noCard] : []);
+  },
+  quietPage: async ({ page, baseURL, watched: { findings } }, use) => {
     // Some violations are caught by the code that causes them and never reach the console.
     await page.exposeFunction('reportViolation', (directive: string) => findings.push(directive));
     await page.addInitScript(() => {
@@ -48,7 +51,6 @@ export const test = base.extend<Fixtures>({
       if (isFile && !response.ok()) findings.push(`missing ${response.url()}`);
     });
     await use(page);
-    expect(findings).toEqual([]);
   },
   api: async ({ quietPage }, use) => {
     await use(await new MockApi(quietPage).start());

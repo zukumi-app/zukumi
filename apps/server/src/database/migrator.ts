@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { Migrator } from 'kysely/migration';
 import type { Database } from './database.ts';
 import type { Migrations } from './migrations.ts';
@@ -8,9 +9,11 @@ export async function migrate(database: Database, migrations: Migrations): Promi
   return results.map(({ migrationName }) => migrationName);
 }
 
+/** One small query, because somebody asks every second. Fails if nothing was ever migrated. */
 export async function isMigrated(database: Database, migrations: Migrations): Promise<boolean> {
-  const known = await createMigrator(database, migrations).getMigrations();
-  return known.every(({ executedAt }) => executedAt !== undefined);
+  const { rows } = await sql<{ name: string }>`select name from kysely_migration`.execute(database);
+  const applied = new Set(rows.map(({ name }) => name));
+  return Object.keys(migrations).every((name) => applied.has(name));
 }
 
 function createMigrator(database: Database, migrations: Migrations): Migrator {

@@ -4,7 +4,7 @@ import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 import { useRovingFocus } from '~/look/roving-focus';
 
-const { zoom, size, hasNames, isColumn, isPhone, isMoving, hasMap, hasFrameList } = defineProps<{
+const { zoom, size, hasNames, isColumn, isPhone, isMoving } = defineProps<{
   zoom: number;
   size: Preferences['toolbarSize'];
   /** Whether names stand below the tools, which makes the toolbar higher. */
@@ -15,14 +15,10 @@ const { zoom, size, hasNames, isColumn, isPhone, isMoving, hasMap, hasFrameList 
   isPhone: boolean;
   /** Whether a gesture on the board is going on. */
   isMoving: boolean;
-  hasMap: boolean;
-  hasFrameList: boolean;
 }>();
 const emit = defineEmits<{
   step: [direction: 1 | -1];
   all: [];
-  map: [];
-  frames: [];
 }>();
 defineSlots<{
   /** The open menu. It may arrive later than the click that opened it. */
@@ -69,22 +65,14 @@ watch(
     @keydown="roving.onKeydown"
     @focusin="roving.onFocusin"
   >
-    <template v-if="!isPhone">
-      <BarButton :label="text('frames.label')" :pressed="hasFrameList" @click="emit('frames')">
-        <AppIcon name="frames" />
-      </BarButton>
-      <BarButton
-        :label="text('zoom.map')"
-        :keys="keysOf('map')"
-        :pressed="hasMap"
-        @click="emit('map')"
-      >
-        <AppIcon name="map" />
-      </BarButton>
-      <BarButton :label="text('zoom.all')" :keys="keysOf('show_all')" @click="emit('all')">
-        <AppIcon name="all" />
-      </BarButton>
-    </template>
+    <BarButton
+      v-if="!isPhone"
+      :label="text('zoom.all')"
+      :keys="keysOf('show_all')"
+      @click="emit('all')"
+    >
+      <AppIcon name="all" />
+    </BarButton>
     <BarButton
       v-if="!isColumn"
       :label="text('zoom.out')"

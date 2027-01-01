@@ -9,6 +9,9 @@ import {
 } from '../board-page.ts';
 import { createBoard, test } from '../real-server.ts';
 import { rollBack } from './next-version.ts';
+import { forgetRefusals, watchRefusals, whileReplaced } from './while-replaced.ts';
+
+test.use(whileReplaced);
 
 /** Counts how often a server has refused a message and how often the page has connected. */
 function watchConnections(page: Page): { refusals: number; connections: number } {
@@ -34,16 +37,19 @@ async function writeAt(page: Page, tool: 'n' | 't', x: number, text: string): Pr
 test('ZUS-06 AK1: with a change older instances refuse should keep it and all after it until a newer one answers', async ({
   signIn,
   baseURL,
+  watched,
 }) => {
   const [mira, aylin] = [await signIn('mira'), await signIn('aylin')];
   const board = await createBoard(mira, baseURL, 'Older instance', aylin);
   const page = await mira.newPage();
   const seen = watchConnections(page);
   await showBoard(page, board);
+  const refused = watchRefusals(page, board);
   await leaveFirstNote(page);
   await writeAt(page, 't', 400, 'Passing');
   await expect(statusLine(page, 'Saved')).toBeVisible();
-  const bringBack = rollBack();
+  const { gap, bringBack } = rollBack();
+  const gaps = [gap];
   try {
     await expect(statusLine(page, 'Saved')).toBeVisible({ timeout: 30_000 });
 
@@ -58,7 +64,7 @@ test('ZUS-06 AK1: with a change older instances refuse should keep it and all af
     await writeAt(page, 'n', 800, 'Written meanwhile');
     await expect(statusLine(page, 'Saved')).toHaveCount(0);
   } finally {
-    bringBack();
+    gaps.push(bringBack());
   }
 
   await expect(statusLine(page, 'Saved')).toBeVisible({ timeout: 30_000 });
@@ -71,4 +77,5 @@ test('ZUS-06 AK1: with a change older instances refuse should keep it and all af
   await expect(objectOn(other, 'Note, Straw: Afterwards')).toBeVisible();
   await expect(statusLine(page, 'Saved')).toBeVisible();
   expect(seen).toEqual({ refusals, connections });
+  forgetRefusals(watched.findings, refused, gaps);
 });

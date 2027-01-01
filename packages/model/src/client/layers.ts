@@ -1,10 +1,18 @@
 import type { Base64, Id } from '../base.ts';
 import { isObjectKind } from '../kinds/index.ts';
 import { convertObject } from '../convert.ts';
-import { mayDelete, newObject, textOf, withProps, withText } from '../object-changes.ts';
+import {
+  acceptsField,
+  mayDelete,
+  newObject,
+  textOf,
+  withProps,
+  withText,
+} from '../object-changes.ts';
+import { mergedProps } from '../merging-entries.ts';
 import type { BoardObject } from '../objects.ts';
 import type { SentOperation } from '../operations.ts';
-import type { RichText } from '../rich-text.ts';
+import type { RichText, TextField } from '../rich-text.ts';
 import { isTextOf, type OwnText, type QueuedTransaction } from './queue.ts';
 
 /** Successive updates of one field with the own text after the last one. */
@@ -66,11 +74,30 @@ export function visibleObject(
 ): BoardObject | undefined {
   let object = confirmed;
   let beforeDeletion = lastDeleted;
+  const removed = new Map<string, TextField>();
   for (const change of waiting) {
     if (change.op === 'delete') beforeDeletion = object ?? beforeDeletion;
-    object = object === undefined ? broughtIn(beforeDeletion, change) : withChange(object, change);
+    const before = object;
+    object = before === undefined ? broughtIn(beforeDeletion, change) : withChange(before, change);
+    if (before === undefined || object === undefined || change.op !== 'set') continue;
+    object = withReturnedTexts(before, object, removed);
   }
   return object;
+}
+
+/** Entries that come back get their texts again, as the server does it. */
+function withReturnedTexts(
+  before: BoardObject,
+  object: BoardObject,
+  removed: Map<string, TextField>,
+): BoardObject {
+  for (const [field, text] of Object.entries(before.texts)) {
+    if (!Object.hasOwn(object.texts, field)) removed.set(field, text);
+  }
+  const returned = [...removed].filter(([field]) => acceptsField(object, field));
+  if (returned.length === 0) return object;
+  for (const [field] of returned) removed.delete(field);
+  return { ...object, texts: { ...Object.fromEntries(returned), ...object.texts } };
 }
 
 /** What a change makes of an object that is not there. */
@@ -99,7 +126,7 @@ function withChange(object: BoardObject, change: WaitingChange): BoardObject | u
     case 'delete':
       return mayDelete(object, change) ? undefined : object;
     case 'set':
-      return withProps(object, change.props);
+      return withProps(object, mergedProps(object, change));
     case 'text':
       return withOwnText(object, change);
     case 'convert':

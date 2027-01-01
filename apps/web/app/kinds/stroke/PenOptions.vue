@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { EraserMode } from './eraser-mode';
 import { inkColors, markerColors, markerWidths, penWidths } from '@zukumi/model';
+import { completePreferences } from '@zukumi/model/service';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
-import ColorSwatches from '~/look/ColorSwatches.vue';
+import ColorChoice from '~/selection/ColorChoice.vue';
 import { useRovingFocus } from '~/look/roving-focus';
-import { inkToken } from '~/selection/colors';
+import { inkToken, markerToken } from '~/selection/colors';
 import ChoiceRow from '~/selection/ChoiceRow.vue';
+import LevelOption from '~/settings/LevelOption.vue';
 import type { DragOutListeners } from '~/toolbar/drag-out';
 import type { ToolDefaults } from '~/toolbar/templates';
 
@@ -30,6 +32,7 @@ const text = useText();
 const bar = useTemplateRef<HTMLElement>('bar');
 const roving = useRovingFocus(bar);
 
+const usual = completePreferences().toolDefaults.stroke;
 const tools = ['pen', 'marker', 'eraser'] as const;
 const chosen = computed(() => (eraser === null ? stroke.tool : 'eraser'));
 const widths = computed(() =>
@@ -78,29 +81,38 @@ function setWidth(width: number): void {
       @choose="emit('erase', $event)"
     />
     <template v-else>
-      <ColorSwatches
+      <ColorChoice
         v-if="stroke.tool === 'pen'"
+        mark="line"
         :colors="inkColors"
         :label="text('pen.color')"
         :token-of="inkToken"
         :chosen="stroke.pen.color"
+        usual="ink"
         @choose="emit('change', { ...stroke, pen: { ...stroke.pen, color: $event } })"
       />
-      <ColorSwatches
+      <ColorChoice
         v-else
+        mark="line"
         :colors="markerColors"
         :label="text('pen.color')"
-        :token-of="(color) => `marker-${color}`"
+        :token-of="markerToken"
         :chosen="stroke.marker.color"
         @choose="emit('change', { ...stroke, marker: { ...stroke.marker, color: $event } })"
       />
-      <ChoiceRow
-        is-untitled
-        :label="text('shape.strokeWidth')"
-        :items="widths"
-        :chosen="stroke[stroke.tool].width"
-        @choose="setWidth"
-      />
+      <LevelOption
+        :key="stroke.tool"
+        option="lineWidth"
+        :is-in-use="stroke[stroke.tool].width !== usual[stroke.tool].width"
+      >
+        <ChoiceRow
+          is-untitled
+          :label="text('shape.strokeWidth')"
+          :items="widths"
+          :chosen="stroke[stroke.tool].width"
+          @choose="setWidth"
+        />
+      </LevelOption>
     </template>
   </div>
 </template>

@@ -1,4 +1,11 @@
-import type { BoardObject, CreateOperation, Id, Point, Side } from '@zukumi/model';
+import {
+  withoutAssignees,
+  type BoardObject,
+  type CreateOperation,
+  type Id,
+  type Point,
+  type Side,
+} from '@zukumi/model';
 import { followingPlace } from '../arrange/follow.ts';
 import { templateLike } from '../assembled.ts';
 import type { ObjectTemplate } from '../contract.ts';
@@ -76,7 +83,7 @@ function connectedWith(scene: SceneView, id: Id): SceneObject[] {
 /** The same look for another object, which nobody is in charge of yet. */
 export function lookOf(object: BoardObject): ObjectTemplate {
   if (object.kind === 'hidden_sheet') throw new RangeError('Only the server creates this kind');
-  const look = templateLike(object);
+  const look = withoutAssignees(templateLike(object));
   if ('assignee' in look.props) delete look.props.assignee;
   return look;
 }

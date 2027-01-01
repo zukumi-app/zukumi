@@ -17,6 +17,31 @@ import {
 import { accountOf, createDemoDatabase } from './support/server.ts';
 
 const dayMs = 24 * 60 * 60_000;
+/** Every rule that needs no right to delete sessions. */
+const nothingDeleted = {
+  boards: 0,
+  unused_boards: 0,
+  objects: 0,
+  sign_in_attempts: 0,
+  share_links: 0,
+  left_traces: 0,
+  entries: 0,
+  versions: 0,
+  visits: 0,
+  comments: 0,
+  comment_threads: 0,
+  notifications: 0,
+  sent_mails: 0,
+  audit_events: 0,
+  removed_texts: 0,
+  withheld_texts: 0,
+  access_requests: 0,
+  invitation_counts: 0,
+  admin_visits: 0,
+  creation_keys: 0,
+  recovery_records: 0,
+  unused_pictures: 0,
+};
 let databaseUrl: string;
 let owner: Database;
 let keeper: Database;
@@ -397,31 +422,7 @@ it('VWC-05 AK1: with a finished run should record numbers only', async () => {
   expect(runs).toEqual([
     {
       at: now,
-      counts: {
-        boards: 0,
-        unused_boards: 0,
-        objects: 0,
-        sessions: 2,
-        sign_in_attempts: 0,
-        share_links: 0,
-        guest_sessions: 0,
-        left_traces: 0,
-        entries: 0,
-        versions: 0,
-        visits: 0,
-        comments: 0,
-        comment_threads: 0,
-        notifications: 0,
-        audit_events: 0,
-        removed_texts: 0,
-        withheld_texts: 0,
-        access_requests: 0,
-        invitation_counts: 0,
-        admin_visits: 0,
-        creation_keys: 0,
-        recovery_records: 0,
-        unused_pictures: 0,
-      },
+      counts: { ...nothingDeleted, sessions: 2, guest_sessions: 0 },
     },
   ]);
 });
@@ -457,27 +458,5 @@ it('VWC-05 AK1: with a rule that fails should name it and apply the others', asy
     { rule: 'sessions', error: refused },
     { rule: 'guest_sessions', error: refused },
   ]);
-  expect(result?.counts).toEqual({
-    boards: 0,
-    unused_boards: 0,
-    objects: 0,
-    sign_in_attempts: 0,
-    share_links: 0,
-    left_traces: 0,
-    entries: 0,
-    versions: 0,
-    visits: 0,
-    comments: 0,
-    comment_threads: 0,
-    notifications: 0,
-    audit_events: 1,
-    removed_texts: 0,
-    withheld_texts: 0,
-    access_requests: 0,
-    invitation_counts: 0,
-    admin_visits: 0,
-    creation_keys: 0,
-    recovery_records: 0,
-    unused_pictures: 0,
-  });
+  expect(result?.counts).toEqual({ ...nothingDeleted, audit_events: 1 });
 });

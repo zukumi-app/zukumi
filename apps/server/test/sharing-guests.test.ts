@@ -38,8 +38,8 @@ afterAll(tearDown);
 // Guests
 
 it.each([
-  ['nobody is signed in, perhaps no longer', stranger],
-  ['somebody else is signed in', () => server.signIn('jonas')],
+  ['nobody is signed in, perhaps no longer', () => Promise.resolve(stranger())],
+  ['a guest of another link has been', guestOfAnotherLink],
 ])(
   'ZUG-06: with a guest joining where %s should not keep them waiting until the browser has forgotten pictures',
   async (...[, find]) => {
@@ -52,6 +52,24 @@ it.each([
     expect(headers.get('clear-site-data')).toBeNull();
   },
 );
+
+async function guestOfAnotherLink(): Promise<Client> {
+  const { token } = await createLink(aylin, await aylin.createBoard());
+  return joinedGuest(server.url, token);
+}
+
+it('ZUG-06: with somebody signed in since the link was opened should keep their session', async () => {
+  const { token } = await createLink(aylin, await aylin.createBoard());
+  const jonas = await server.signIn('jonas');
+  const { person } = await jonas.get('/api/me', meSchema);
+
+  const answer = await join(jonas, token, 'Robin Falk');
+
+  expect([answer.status, codeOf(answer)]).toEqual([403, 'forbidden']);
+  expect(answer.headers.get('set-cookie')).toBeNull();
+  expect(await jonas.get('/api/me', meSchema)).toMatchObject({ person });
+  expect(await look(jonas, token)).toMatchObject({ state: 'open', you: 'signed_in' });
+});
 
 it('ZUG-06: with a guest coming back should keep what the browser knows', async () => {
   const { token } = await createLink(aylin, await aylin.createBoard());

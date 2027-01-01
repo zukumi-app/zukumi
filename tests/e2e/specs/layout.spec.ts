@@ -15,6 +15,7 @@ import {
   recordToolbar,
 } from '../support/layout.ts';
 import { openList } from '../support/outline.ts';
+import { toggleInView } from '../support/view-menu.ts';
 
 if (needsServer) {
   for (const toolbarSide of sides) {
@@ -97,12 +98,16 @@ if (needsServer) {
       await expect.poll(() => collisions(page)).toEqual([]);
       const before = await tools(page).boundingBox();
 
-      await page.getByRole('button', { name: 'Overview map' }).click();
+      await toggleInView(page, 'Overview map');
       await expect(page.getByRole('img', { name: /^Overview map/ })).toBeVisible();
       expect(await tools(page).boundingBox()).toEqual(before);
 
-      for (const name of ['Search this board', 'Frames']) {
-        await page.getByRole('button', { name, exact: true }).click();
+      const open = {
+        search: () => page.getByRole('button', { name: 'Search this board', exact: true }).click(),
+        frames: () => toggleInView(page, 'Frames'),
+      };
+      for (const [name, openPanel] of Object.entries(open)) {
+        await openPanel();
         await expect(page.locator('[data-area=panel]')).toBeVisible();
         await expect.poll(() => collisions(page), name).toEqual([]);
         expect(await tools(page).boundingBox(), name).toEqual(before);

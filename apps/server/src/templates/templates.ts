@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { BoardObject, Id, Language } from '@zukumi/model';
+import { directionFor, type BoardObject, type Id, type Language } from '@zukumi/model';
 import type { InsertedTemplate, TemplateOffer } from '@zukumi/model/service';
 import type { Session } from '../identity/sessions.ts';
 import { buildTemplate, readTemplateTexts, type BuiltTemplate } from './build-template.ts';
@@ -28,7 +28,7 @@ export class Templates {
     const templates = [...this.allIn(language).values()].map(
       ({ key, group, name, purpose, words, minutes, people, objects, cover }): TemplateOffer => ({
         ...{ key, group, name, purpose, words, minutes, people },
-        picture: pictureOf(objects, cover),
+        picture: pictureOf(objects, cover, directionFor(language)),
       }),
     );
     const offers = JSON.stringify({ templates });

@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "build": "rolldown -c",
+    "build": "node ../../scripts/quiet-build.ts rolldown -c",
     "start": "node --enable-source-maps dist/main.js",
     "migrate": "node --enable-source-maps dist/migrate.js",
     "test:leak": "vitest run --config leak/vitest.config.ts",

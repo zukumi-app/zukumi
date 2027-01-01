@@ -1,6 +1,7 @@
-import { sides, type Point, type Rect, type Side } from '@zukumi/model';
-import { centerOf, clamp, contains, grow, intersects, rectBetween } from '../geometry.ts';
+import { rectBetween, sides, type Point, type Rect, type Side } from '@zukumi/model';
+import { centerOf, clamp, contains, grow, intersects } from '../geometry.ts';
 import {
+  CORNER_RADIUS,
   between,
   distanceBetween,
   distanceToSegment,
@@ -26,6 +27,16 @@ interface End {
   readonly point: Point;
   readonly side: Side | null;
   readonly rect: Rect | null;
+  /** Length of the straight piece before the first corner. */
+  readonly room: number;
+}
+
+/** Between a tip and the corner before it. */
+const TIP_GAP = 4;
+
+/** A tip needs a straight piece before the line bends. */
+export function roomFor(tip = 0): number {
+  return tip === 0 ? CLEARANCE : Math.max(CLEARANCE, tip + CORNER_RADIUS + TIP_GAP);
 }
 
 /** Start, corners and end before a person has bent anything. */
@@ -33,11 +44,15 @@ export function elbowPoints(input: RouteInput): {
   readonly points: Point[];
   readonly obstacles: readonly Rect[];
 } {
-  const start: End = { point: input.start, side: input.startSide, rect: input.startRect ?? null };
+  const start: End = {
+    ...{ point: input.start, side: input.startSide, rect: input.startRect ?? null },
+    room: roomFor(input.startTip),
+  };
   const end: End = {
     point: levelled(input.end, input.start),
     side: input.endSide,
     rect: input.endRect ?? null,
+    room: roomFor(input.endTip),
   };
   const near = [...nearObstacles(input), ...avoidable(start, end), ...avoidable(end, start)];
   const journey: Journey = {
@@ -70,18 +85,23 @@ function avoidable({ rect }: End, other: End): Rect[] {
 }
 
 /** Moves the middle piece. If it touches an end, the connector leaves there as before. */
-export function bent(points: readonly Point[], bend: number): readonly Point[] {
+export function bent(
+  points: readonly Point[],
+  bend: number,
+  { startTip, endTip }: Pick<RouteInput, 'startTip' | 'endTip'> = {},
+): readonly Point[] {
   const [a, b] = middlePiece(points);
   const length = distanceBetween(a, b);
   if (bend === 0 || length === 0) return points;
   const by = isLevel(a, b) ? { x: 0, y: bend } : { x: bend, y: 0 };
-  const stub = Math.min(CLEARANCE, length / 4);
+  const stubFor = (tip: number | undefined): number => Math.min(roomFor(tip), length / 4);
+  const [first, second] = [stubFor(startTip), stubFor(endTip)];
   const [index, last] = [points.indexOf(a), points.length - 2];
-  const before = index === 0 ? [a, towards(a, b, stub)] : points.slice(0, index);
-  const after = index === last ? [towards(b, a, stub), b] : points.slice(index + 2);
+  const before = index === 0 ? [a, towards(a, b, first)] : points.slice(0, index);
+  const after = index === last ? [towards(b, a, second), b] : points.slice(index + 2);
   const [from, to] = [
-    index === 0 ? towards(a, b, stub) : a,
-    index === last ? towards(b, a, stub) : b,
+    index === 0 ? towards(a, b, first) : a,
+    index === last ? towards(b, a, second) : b,
   ];
   return bendsOf([...before, moved(from, by), moved(to, by), ...after]);
 }
@@ -124,7 +144,11 @@ export function nearObstacles({ start, end, obstacles }: RouteInput): readonly R
 }
 
 /** First point away from the object. With little room ahead it lies in the middle of it. */
-function leave({ point, side, rect }: End, other: End, obstacles: readonly Rect[]): Point {
+function leave(
+  { point, side, rect, room: most }: End,
+  other: End,
+  obstacles: readonly Rect[],
+): Point {
   if (side === null) return point;
   const edge = rect === null ? point : moveOut(point, side, depthIn(rect, point, side));
   const areFacing =
@@ -132,7 +156,7 @@ function leave({ point, side, rect }: End, other: End, obstacles: readonly Rect[
   const ahead = lengthAlong(side, edge, other.point);
   const rooms = obstacles.map((obstacle) => gapAhead(edge, side, obstacle) / 2);
   if (other.side !== side) rooms.push(areFacing ? ahead / 2 : ahead);
-  return moveOut(edge, side, Math.min(CLEARANCE, ...rooms.filter((room) => room > 0)));
+  return moveOut(edge, side, Math.min(most, ...rooms.filter((room) => room > 0)));
 }
 
 /** How far it is out of the rectangle. The outline of a shape may lie well within it. */

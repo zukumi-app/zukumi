@@ -22,9 +22,13 @@ const question = useTemplateRef<HTMLElement>('question');
 const isMe = computed(() => person.id === currentMe.value?.person.id);
 const lost = computed(() => {
   const { boards = [], projects = [] } = leaving.value ?? {};
-  const names = [...boards, ...projects].filter(({ right }) => right !== 'none');
-  return new Intl.ListFormat(formats.value).format(names.map(({ name }) => name));
+  return namesOf([...boards, ...projects].filter(({ right }) => right !== 'none'));
 });
+const kept = computed(() => namesOf(leaving.value?.staying ?? []));
+
+function namesOf(places: TeamLeaving['boards']): string {
+  return new Intl.ListFormat(formats.value).format(places.map(({ name }) => name));
+}
 
 async function attempt(action: () => Promise<void>): Promise<void> {
   if (isBusy.value) return;
@@ -78,6 +82,9 @@ load();
         </p>
         <p v-if="lost !== ''" class="break-words">
           {{ text('teams.members.loses', { names: lost }) }}
+        </p>
+        <p v-if="kept !== ''" class="break-words">
+          {{ text('teams.members.keeps', { names: kept }) }}
         </p>
       </div>
       <div class="flex flex-wrap gap-2">

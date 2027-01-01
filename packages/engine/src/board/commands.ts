@@ -8,16 +8,15 @@ import {
   type CreateOperation,
   type DocumentView,
   type Id,
-  type ObjectKind,
   type Operation,
   type Point,
 } from '@zukumi/model';
 import { creationOf } from '../assembled.ts';
 import type { ObjectTemplate } from '../contract.ts';
-import { intersects, moved, type Size } from '../geometry.ts';
+import type { Size } from '../geometry.ts';
 import type { SceneView } from '../scene/open-scene.ts';
-import type { SceneObject } from '../scene/scene-object.ts';
 import { lineHeightOf } from '../text/index.ts';
+import { raisedOrders } from './raising.ts';
 
 /** The object a template stands for, before the document knows it. */
 export function createObject(
@@ -78,86 +77,10 @@ export function layDownOperations(
   by: Point,
 ): Operation[] {
   const entries = ids.flatMap((id) => scene.get(id) ?? []);
-  const orders = raisedOrders(scene, entries, by);
+  const orders = raisedOrders(scene, document, entries, by);
   return moveOperations(document, ids, by).map((operation) => {
     const order = orders.get(operation.object);
     if (order === undefined) return operation;
     return { ...operation, props: { ...operation.props, order } };
   });
-}
-
-const lyingOnTop: ReadonlySet<ObjectKind> = new Set(['note', 'stack', 'person_figure']);
-
-/**
- * A note or a figure laid down on other objects lies on top of them, as paper does. Strokes stay above the
- * paper they mark. Other kinds keep their layer, because a large shape often is the ground for something
- * else. Only what lies on a held note goes along, or the note would cover it.
- */
-function raisedOrders(
-  scene: SceneView,
-  held: readonly SceneObject[],
-  by: Point,
-): ReadonlyMap<Id, string> {
-  // Asking for the layers also numbers them, which everything below relies on.
-  const { layers } = scene;
-  const heldIds = new Set(held.map(({ object }) => object.id));
-  const sorted = held.toSorted((a, b) => a.layer - b.layer);
-  const notes = sorted.filter(({ object }) => lyingOnTop.has(object.kind));
-  const [lowest] = notes;
-  if (lowest === undefined) return new Map();
-
-  const targets = notes.map(({ rect }) => moved(rect, by));
-  const highest = layers.findLast(
-    ({ object, rect, layer }) =>
-      layer > lowest.layer &&
-      object.kind !== 'stroke' &&
-      !heldIds.has(object.id) &&
-      targets.some((target) => intersects(target, rect)),
-  );
-  if (highest === undefined) return new Map();
-  const liesOnNote = ({ rect, layer }: SceneObject): boolean =>
-    notes.some((note) => note.layer < layer && intersects(note.rect, rect));
-  const top = orderWithHolders(highest, scene);
-  const raised = sorted.filter(
-    (entry) =>
-      entry.layer >= lowest.layer &&
-      entry.object.props.order <= top &&
-      (lyingOnTop.has(entry.object.kind) || liesOnNote(entry)),
-  );
-  const next = nextOrder(top, scene);
-  let below = top;
-  return new Map(
-    raised.map(({ object }) => {
-      below = orderBetween(below, next);
-      return [object.id, below] as const;
-    }),
-  );
-}
-
-/**
- * The highest key of an object and of everything that holds it. Keys only count among objects with the
- * same holder, and nobody knows yet whether a note will belong to the frame it is laid on.
- */
-function orderWithHolders({ object }: SceneObject, scene: SceneView): string {
-  const seen = new Set<Id>();
-  let highest = object.props.order;
-  let holder = object.props.parent;
-  while (holder !== null && !seen.has(holder)) {
-    seen.add(holder);
-    const props = scene.get(holder)?.object.props;
-    if (props === undefined) break;
-    if (props.order > highest) highest = props.order;
-    holder = props.parent;
-  }
-  return highest;
-}
-
-/** The lowest key above another one, wherever its object lies. Null if there is none. */
-function nextOrder(below: string, { layers }: SceneView): string | null {
-  let next: string | null = null;
-  for (const { object } of layers) {
-    const { order } = object.props;
-    if (order > below && (next === null || order < next)) next = order;
-  }
-  return next;
 }

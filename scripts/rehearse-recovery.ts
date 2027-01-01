@@ -58,7 +58,8 @@ addTool(
   'install',
   'n=$#; while [ $n -gt 0 ]; do case "$1" in -o | -g) shift 2; n=$((n - 2)) ;; *) set -- "$@" "$1"; shift; n=$((n - 1)) ;; esac; done; exec /usr/bin/install "$@"',
 );
-addTool('mktemp', `exec /usr/bin/mktemp "$(echo "$1" | sed 's#^/dev/shm#${root}#')"`);
+addTool('mktemp', `exec /usr/bin/mktemp "\${@/#\\/dev\\/shm/${root}}"`);
+addTool('flock', 'exit 0');
 
 function run(words: readonly string[]) {
   return spawnSync(join(copy, 'deploy/zukumi'), words, {
@@ -196,6 +197,17 @@ cpSync(repository, copy, {
   recursive: true,
   filter: (path) => !left.has(path.split('/').at(-1) ?? '') && !/\/\.env[^/]*$/.test(path),
 });
+// The script builds from a commit.
+for (const words of [
+  ['init', '--quiet'],
+  ['add', '.'],
+  ['commit', '--quiet', '--message', 'Rehearsal'],
+]) {
+  const author = ['-c', 'user.name=Rehearsal', '-c', 'user.email=rehearsal@example.org'];
+  execFileSync('git', [...author, '-c', 'commit.gpgsign=false', ...words], {
+    cwd: copy,
+  });
+}
 zukumi('install');
 note('Installed');
 
@@ -220,7 +232,23 @@ await aylin.ask('PUT', `/api/teams/${team}/members/${emilId}`, { role: 'member' 
 const ofTeam = await aylin.createBoard('Team', { type: 'team', team, project: null });
 check('Emil has access', (await emil.ask('GET', `/api/boards/${ofTeam}`)).status === 200);
 
+// Nothing sends mail here, so this stands in for one that waits, one that was sent and a confirmed address.
+const mailed = await aylin.createBoard('Mailed');
+await aylin.ask('POST', `/api/boards/${mailed}/invitations`, { person: emilId, right: 'view' });
+query(
+  'zukumi',
+  `insert into outgoing_mail (id, notification_id, created_at, next_attempt_at)
+     select gen_random_uuid(), id, now(), now() from notification where board_id = '${mailed}';
+   insert into sent_mail (mail_id, person_id, board_id, sent_at)
+     values (gen_random_uuid(), '${emilId}', '${mailed}', now());
+   update account set email_confirmed_at = now()`,
+);
+const mailTables = ['outgoing_mail', 'sent_mail'];
 const rowsAtBackup = countRows('zukumi');
+check(
+  'there are mails at the backup',
+  mailTables.every((table) => rowsAtBackup.get(table) === 1),
+);
 const picturesAtBackup = findPictures();
 zukumi('backup');
 const listed: unknown = JSON.parse(zukumi('backups'));
@@ -244,9 +272,23 @@ check('all pictures are lost', findPictures().length === 0);
 const key = join(copy, 'deploy/secrets/backup-private-key.pem');
 note(zukumi('check-backup', key, set).trim());
 const recoveryBegan = performance.now();
+const rowsLost = countRows('zukumi');
+check(
+  'and still at the recovery',
+  mailTables.every((table) => rowsLost.get(table) === 1),
+);
 note(zukumi('restore', set, key).trim());
 note(`Recovered in ${String(Math.round((performance.now() - recoveryBegan) / 1000))} s`);
-noteRows(rowsAtBackup, countRows('zukumi'));
+const rowsNow = countRows('zukumi');
+noteRows(rowsAtBackup, rowsNow);
+check(
+  'no mail comes back',
+  mailTables.every((table) => rowsNow.get(table) === 0),
+);
+check(
+  'nobody gets mail before signing in again',
+  query('zukumi', 'select count(*) from account where email_confirmed_at is not null') === '0',
+);
 const pictures = [String(picturesAtBackup.length), String(findPictures().length)];
 note(`Pictures: ${pictures.join(' at the backup, ')} now`);
 check('no picture is missing', pictures[0] === pictures[1]);
@@ -256,9 +298,9 @@ const old = query(
   "select datname from pg_database where datname like 'zukumi_before_%'",
 );
 const rowsBefore = countRows(old);
-const secrets = ['session', 'provider_grant', 'sign_in_attempt'];
+const secrets = ['session', 'provider_grant', 'sign_in_attempt', ...mailTables];
 check(
-  'the database from before has lost its sessions',
+  'the database from before has lost its sessions and mails',
   secrets.every((table) => rowsBefore.get(table) === 0),
 );
 check('and nothing else', rowsBefore.get('board') === rowsAtBackup.get('board'));

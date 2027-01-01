@@ -29,11 +29,7 @@ async function load(): Promise<void> {
 }
 void load();
 
-/** The server names the day in UTC. In another zone it would become the one before. */
-const dayOf = (day: string) =>
-  new Intl.DateTimeFormat(formats.value, { dateStyle: 'long', timeZone: 'UTC' }).format(
-    new Date(day),
-  );
+const dayOf = useDayName();
 
 const facts = computed(() => {
   const { place } = board;

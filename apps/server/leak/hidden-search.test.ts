@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { kinds, type Id, type Operation } from '@zukumi/model';
+import { kinds, orderBetween, type Id, type Operation, type SentOperation } from '@zukumi/model';
 import { searchResultsSchema, type SearchResults } from '@zukumi/model/service';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Database } from '../src/database/database.ts';
 import { Documents } from '../src/document/documents.ts';
-import { newNote, newText, transaction } from '../test/support/changes.ts';
+import { newNote, newText } from '../test/support/changes.ts';
 import type { Client } from '../test/support/client.ts';
 import { accountOf, startServer, type TestServer } from '../test/support/server.ts';
 import { saying, startThread } from '../test/support/talk.ts';
+import { sent, WrittenTable } from './support/tables.ts';
 
 const word = 'trundelpfiff';
 /** As many as the search shows for each board. */
@@ -38,6 +39,23 @@ afterEach(async () => {
 interface Counts {
   readonly hidden: number;
   readonly visible: number;
+  /** Notes if nothing is said. */
+  readonly hiddenKind?: 'note' | 'table';
+}
+
+interface Written {
+  readonly id: Id;
+  readonly operations: readonly SentOperation[];
+}
+
+function writtenIn(frame: Id, kind: 'note' | 'table'): Written {
+  if (kind === 'table') {
+    const table = new WrittenTable(2, 2, word);
+    const place = { x: 0, y: 0, order: orderBetween(null, null), parent: frame };
+    return { id: table.id, operations: table.create(place) };
+  }
+  const id = randomUUID();
+  return { id, operations: [newNote(id, { parent: frame }), newText(id, word)] };
 }
 
 interface Prepared {
@@ -50,8 +68,8 @@ async function takeSnapshot(board: Id): Promise<void> {
   await copy.saveSnapshot();
 }
 
-/** The word is in every note and in a comment about each of them. */
-async function prepare({ hidden, visible }: Counts): Promise<Prepared> {
+/** The word is in every object and in a comment about each hidden one. */
+async function prepare({ hidden, visible, hiddenKind = 'note' }: Counts): Promise<Prepared> {
   const board = await mira.createBoard('Garden party');
   await mira.share(board, accountOf('jonas'), 'edit');
   await mira.share(board, accountOf('emil'), 'view');
@@ -63,19 +81,19 @@ async function prepare({ hidden, visible }: Counts): Promise<Prepared> {
     kind: 'frame',
     props: { ...kinds.frame.defaults(), ...place },
   };
-  const inside = Array.from({ length: hidden }, () => randomUUID());
+  const inside = Array.from({ length: hidden }, () => writtenIn(frame, hiddenKind));
   const outside = Array.from({ length: visible }, () => randomUUID());
   // Stays on the board, because leaving it would take a snapshot.
   const { copy } = await server.app.get(Documents).follow(board, () => undefined);
   const results = await copy.submit(accountOf('mira'), [
-    transaction(
+    sent([
       newFrame,
-      ...inside.flatMap((note) => [newNote(note, { parent: frame }), newText(note, word)]),
+      ...inside.flatMap(({ operations }) => operations),
       ...outside.flatMap((note) => [newNote(note, { y: 5_000 }), newText(note, word)]),
-    ),
+    ]),
   ]);
   if (results.some(({ status }) => status !== 'accepted')) throw new Error('A change was refused');
-  for (const object of inside) {
+  for (const { id: object } of inside) {
     await startThread(mira, board, saying(word), { type: 'object', object });
   }
   await takeSnapshot(board);
@@ -165,6 +183,32 @@ it.each(
   'WRK-13 AK2: with visible notes that fill the list, searched %s, should not tell about %i hidden ones',
   async (_moment, hidden, lookAt) => {
     const prepared = await prepare({ hidden, visible: shownPerBoard });
+    const visible = Array.from({ length: shownPerBoard }, () => ({ type: 'object', text: word }));
+
+    const results = await lookAt(prepared, searchAsEverybody);
+
+    const answer = [{ hits: visible, hasMoreHits: false }];
+    expect(hitsIn(results)).toEqual([answer, answer, answer]);
+  },
+);
+
+it.each(moments)(
+  'WRK-13 AK2: with the word only in the cells of a hidden table, searched %s, should not find the board',
+  async (_moment, lookAt) => {
+    const prepared = await prepare({ hidden: 1, visible: 0, hiddenKind: 'table' });
+    const before = await search(emil);
+
+    const results = await lookAt(prepared, searchAsEverybody);
+
+    expect(hitsIn([before])[0]?.[0]?.hits).toHaveLength(2);
+    expect(hitsIn(results)).toEqual([[], [], []]);
+  },
+);
+
+it.each(moments)(
+  'WRK-13 AK2: with visible notes that fill the list, searched %s, should not tell about hidden tables',
+  async (_moment, lookAt) => {
+    const prepared = await prepare({ hidden: 6, visible: shownPerBoard, hiddenKind: 'table' });
     const visible = Array.from({ length: shownPerBoard }, () => ({ type: 'object', text: word }));
 
     const results = await lookAt(prepared, searchAsEverybody);

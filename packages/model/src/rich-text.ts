@@ -1,14 +1,25 @@
 import { z } from 'zod';
 import { base64Schema, idSchema, type Base64, type Id } from './base.ts';
-import { inkColors } from './colors.ts';
+import { anyInkSchema } from './colors.ts';
+import { sizeShareSchema } from './font-size.ts';
 import { storedLinkSchema } from './links.ts';
 
+const switchSchema = z.strictObject({ type: z.enum(['bold', 'italic', 'underline', 'strike']) });
+const colorSchema = z.strictObject({
+  type: z.literal('color'),
+  attrs: z.strictObject({ color: anyInkSchema }),
+});
+const sizeSchema = z.strictObject({
+  type: z.literal('size'),
+  attrs: z.strictObject({ share: sizeShareSchema }),
+});
+/** Marks that make sense before there is any text. */
+export const lookMarkSchema = z.discriminatedUnion('type', [switchSchema, colorSchema, sizeSchema]);
+export type LookMark = z.infer<typeof lookMarkSchema>;
 const markSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.enum(['bold', 'italic', 'underline', 'strike']) }),
-  z.strictObject({
-    type: z.literal('color'),
-    attrs: z.strictObject({ color: z.enum(inkColors) }),
-  }),
+  switchSchema,
+  colorSchema,
+  sizeSchema,
   z.strictObject({ type: z.literal('link'), attrs: z.strictObject({ href: storedLinkSchema }) }),
 ]);
 /** Look of some characters. In a text they always come in the same order, each at most once. */
@@ -26,6 +37,24 @@ const paragraphAttrsSchema = z.strictObject({
 });
 /** Makes a paragraph an item of a list. */
 export type ParagraphAttrs = z.infer<typeof paragraphAttrsSchema>;
+
+/**
+ * Numbers the items of lists one after the other. Every level counts for itself. Anything else on the
+ * same or a higher level starts it anew.
+ */
+export function createListCounter(): (attrs: ParagraphAttrs | undefined) => number | null {
+  let counts: number[] = [];
+  return (attrs) => {
+    if (attrs === undefined) {
+      counts = [];
+      return null;
+    }
+    const { list, level } = attrs;
+    const number = list === 'number' ? (counts[level] ?? 0) + 1 : 0;
+    counts = [...Array.from({ length: level }, (_, above) => counts[above] ?? 0), number];
+    return list === 'number' ? number : null;
+  };
+}
 
 /** A paragraph without one follows its first letter. */
 export const textDirections = ['ltr', 'rtl'] as const;

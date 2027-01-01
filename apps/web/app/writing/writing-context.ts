@@ -2,16 +2,15 @@ import type { BoardObject, Id } from '@zukumi/model';
 import type { ComputedRef, ShallowRef } from 'vue';
 import type { BegunText } from './begun-texts';
 import type { EarlyWriting, WriteIntent } from './early-writing';
-import type { TextFormat } from './text-field';
 import type { WritingDesk } from './writing-desk';
 import type { WritingSurroundings } from './writing-surroundings';
-import type { OpenField, WritingBoard } from './writing-contract';
+import type { OpenField, ShownFormat, WritingBoard } from './writing-contract';
 
 /** What all parts of writing share while a board is open. */
 export interface WritingContext {
   readonly surroundings: WritingSurroundings;
   readonly object: ShallowRef<Id | null>;
-  readonly format: ShallowRef<TextFormat | null>;
+  readonly format: ShallowRef<ShownFormat | null>;
   /** Id of the note that lies ready on an empty board. */
   readonly invitation: ShallowRef<Id | null>;
   /** The one object whose text goes on with the next character. */

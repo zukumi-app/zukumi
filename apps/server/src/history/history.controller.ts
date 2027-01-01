@@ -111,13 +111,13 @@ export class HistoryController {
   @Post('versions/:version/restore')
   @HttpCode(200)
   async restoreVersion(
-    @CurrentSession() { person }: Session,
+    @CurrentSession() session: Session,
     @Param('board', idPipe) board: Id,
     @Param('version', idPipe) version: Id,
     @Body(new SchemaPipe(versionRestoreSchema)) wish: VersionRestore,
   ): Promise<RestoredVersion> {
-    this.countVersion(person.id);
-    return this.versions.restore(board, person.id, version, wish?.ifUnchangedSince);
+    this.countVersion(session.person.id);
+    return this.versions.restore(board, session, version, wish?.ifUnchangedSince);
   }
 
   @Get('deleted')

@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
-import { inBoardMenu, openBoardPage, showBoard, writeNotes } from '../board-page.ts';
+import { inBoardMenu, showBoard, writeNotes } from '../board-page.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 import { dialogOf, download, openExport } from '../support/export.ts';
@@ -30,6 +30,34 @@ async function boardFile(page: Page): Promise<Buffer> {
   return readFile(await (await saved).path());
 }
 
+/** Lets the page keep the files that come back from its workers. */
+function keepFilesOfWorkers(): void {
+  const files: Blob[] = [];
+  Reflect.set(globalThis, 'filesOfWorkers', files);
+  globalThis.Worker = class extends Worker {
+    constructor(address: string | URL, options?: WorkerOptions) {
+      super(address, options);
+      this.addEventListener(
+        'message',
+        ({ data }: MessageEvent<{ content?: unknown; items?: unknown[] }>) => {
+          for (const part of [data.content, ...(data.items ?? [])]) {
+            if (part instanceof Blob) files.push(part);
+          }
+        },
+      );
+    }
+  };
+}
+
+async function filesOfWorkers(page: Page): Promise<Buffer[]> {
+  const files = await page.evaluate(async () => {
+    const kept: unknown = Reflect.get(globalThis, 'filesOfWorkers');
+    const blobs = Array.isArray(kept) ? kept.filter((each) => each instanceof Blob) : [];
+    return Promise.all(blobs.map(async (blob) => [...new Uint8Array(await blob.arrayBuffer())]));
+  });
+  return files.map((bytes) => Buffer.from(bytes));
+}
+
 const picture = (page: Page) => exported(page, 'Picture (PNG)');
 const everything = Object.values(texts).join(' ');
 const cases = [
@@ -48,11 +76,12 @@ if (needsServer) {
     }, testInfo) => {
       const mira = await signIn('mira');
       const board = await createBoard(mira, baseURL, 'Aside');
-      const withWorker = await openBoardPage(mira, board);
+      const withWorker = await mira.newPage();
+      await withWorker.addInitScript(keepFilesOfWorkers);
+      await showBoard(withWorker, board);
       await writeNotes(withWorker, text);
-      const started = withWorker.waitForEvent('worker');
       const theirs = await save(withWorker);
-      await started;
+      const given = await filesOfWorkers(withWorker);
       const alone = await mira.newPage();
       await alone.addInitScript(() => {
         Reflect.deleteProperty(globalThis, 'Worker');
@@ -64,6 +93,7 @@ if (needsServer) {
       // To see what differs.
       await writeFile(testInfo.outputPath('worker'), theirs);
       await writeFile(testInfo.outputPath('page'), own);
+      expect(given.some((file) => file.equals(theirs))).toBe(true);
       expect(theirs.equals(own)).toBe(true);
     });
   }

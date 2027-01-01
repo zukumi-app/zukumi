@@ -1,4 +1,5 @@
 import type { Id, Point, PresentPerson } from '@zukumi/model';
+import type { OthersPointers } from '../contract.ts';
 import type { Size } from '../geometry.ts';
 import type { Palette } from '../render/palette.ts';
 import { plateStyle } from './plate.ts';
@@ -51,14 +52,16 @@ export class ForeignPointers {
 
   /**
    * With a point given, everybody stands there and looks the same, whoever moves. Afterwards people
-   * stay there until they move, already with their name.
+   * stay there until they move, already with their name. With only the laser wanted, everybody is
+   * seen as long as they draw with it.
    */
   update(
     people: readonly PresentPerson[],
     palette: Palette,
     now: number,
-    gatheredAt: Point | null = null,
+    wanted: Exclude<OthersPointers, 'hidden'> = 'moving',
   ): void {
+    const gatheredAt = typeof wanted === 'string' ? null : wanted;
     const before = this.#gatheredAt;
     this.#gatheredAt = gatheredAt;
     this.#gather(gatheredAt === null ? 0 : people.length, palette);
@@ -69,6 +72,11 @@ export class ForeignPointers {
     if (before !== null) {
       this.#waiting = new Map(people.map(({ connection }) => [connection, before]));
     }
+    const chosen = wanted === 'laser' ? this.#drawingAmong(people, now) : people;
+    this.#showOnly(chosen, palette, now);
+  }
+
+  #showOnly(people: readonly PresentPerson[], palette: Palette, now: number): void {
     const seen = new Set<Id>();
     for (const person of people) {
       if (this.#show(person, palette, now)) seen.add(person.connection);
@@ -76,6 +84,17 @@ export class ForeignPointers {
     for (const connection of this.#pointers.keys()) {
       if (!seen.has(connection)) this.#remove(connection, now);
     }
+  }
+
+  /** Whoever has just let go still ends their trail at the right place. */
+  #drawingAmong(people: readonly PresentPerson[], now: number): PresentPerson[] {
+    return people.filter((person) => {
+      if (isDrawing(person)) return true;
+      const { pointer } = person.presence;
+      const known = this.#pointers.get(person.connection);
+      if (known !== undefined && pointer !== null) this.#follow(known, person, pointer, now);
+      return false;
+    });
   }
 
   /** Returns whether the person has a pointer. */

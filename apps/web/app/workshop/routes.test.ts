@@ -76,13 +76,24 @@ it.each([
   async (_case, center, body) => {
     const asked = answerRequests(state);
 
-    await startNextStep(board, step.id, center);
+    await startNextStep(board, { from: step.id }, center);
 
     expect(asked()).toEqual([
       expect.objectContaining({ method: 'POST', path: `${path}/agenda/next`, body }),
     ]);
   },
 );
+
+it.each([
+  ['another step', person],
+  ['the end', null],
+])('WRK-02: with %s chosen should name it beside the step the person sees', async (_case, to) => {
+  const asked = answerRequests(state);
+
+  await startNextStep(board, { from: step.id, to }, null);
+
+  expect(asked()).toMatchObject([{ path: `${path}/agenda/next`, body: { from: step.id, to } }]);
+});
 
 it('WRK-01 AK3: with the moderation wanted should ask whoever moderates', async () => {
   const asked = answerRequests(null);

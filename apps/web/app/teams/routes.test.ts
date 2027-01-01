@@ -115,13 +115,13 @@ it('ZUG-07 AK2, ZUS-06 AK1: with an icon this version cannot draw should still a
   expect(await loadTeams()).toEqual([{ ...team, icon: 'rocket' }]);
 });
 
-it('ZUG-07 AK3: with members to show should unpack them with their roles', async () => {
+it('ZUG-07 AK3: with members to show should name them with their roles', async () => {
   const members = [{ person: mira, role: 'owner' }];
   const fetched = answer(Response.json({ members }));
 
   const loaded = await loadMembers(teamId);
 
-  expect(loaded).toEqual(members);
+  expect(loaded).toEqual({ members, guests: [] });
   expect(sent(fetched)).toEqual(['GET', `/api/teams/${teamId}/members`]);
 });
 
@@ -134,7 +134,8 @@ it('ZUG-07 AK3: with the last owner refused to go should pass the reason on', as
 });
 
 it('ZUG-07 AK4: with somebody about to leave should ask what they lose', async () => {
-  const leaving = { boards: [{ id: boardId, name: 'Tool wall', right: 'edit' }], projects: [] };
+  const boards = [{ id: boardId, name: 'Tool wall', right: 'edit' }];
+  const leaving = { boards, projects: [], staying: [] };
   const fetched = answer(Response.json(leaving));
 
   const loaded = await loadLeaving(teamId, personId);
@@ -212,14 +213,14 @@ it.each([
   {
     id: 'ZUG-10',
     wish: 'a right in a project',
-    act: () => setProjectAccess(projectId, personId, 'none'),
-    expected: ['PUT', accessPath, { right: 'none' }],
+    act: () => setProjectAccess(projectId, personId, 'none', { before: 'no_entry' }),
+    expected: ['PUT', `${accessPath}?before=no_entry`, { right: 'none' }],
   },
   {
     id: 'ZUG-10',
     wish: 'the usual right of the team again',
-    act: () => setProjectAccess(projectId, personId, null),
-    expected: ['DELETE', accessPath],
+    act: () => setProjectAccess(projectId, personId, null, { before: 'edit' }),
+    expected: ['DELETE', `${accessPath}?before=edit`],
   },
 ])('$id: with $wish should send exactly that', async ({ act, expected }) => {
   const fetched = answer(new Response(null, { status: 204 }));
@@ -231,8 +232,8 @@ it.each([
 
 it.each([
   ['a role in a team', () => setMember(teamId, personId, 'guest')],
-  ['a right in a project', () => setProjectAccess(projectId, personId, 'view')],
-  ['the usual right again', () => setProjectAccess(projectId, personId, null)],
+  ['a right in a project', () => setProjectAccess(projectId, personId, 'view', { before: 'edit' })],
+  ['the usual right again', () => setProjectAccess(projectId, personId, null, { before: 'edit' })],
 ])(
   'ZUG-10: with %s changed just before the page closes should still arrive',
   async (_wish, act) => {
@@ -265,6 +266,20 @@ it('BRD-04 AK3: with several boards to consider should ask for all of them at on
     '/api/boards/place/preview',
     { boards: [boardId], place },
   ]);
+});
+
+it('ZUG-08 AK4: with no access where the board is now should still take the move as done', async () => {
+  answer(new Response(null, { status: 204 }));
+
+  const details = await moveBoard(boardId, place);
+
+  expect(details).toBeUndefined();
+});
+
+it('ZUG-08 AK4: with an answer to a move that cannot be read should not take it as done', async () => {
+  answer(new Response('<html>'));
+
+  await expect(moveBoard(boardId, place)).rejects.toThrow('unexpected');
 });
 
 it('ZUG-08 AK5: with another default for members chosen should send it with the move', async () => {

@@ -94,6 +94,39 @@ it('with a revealed version somebody has deleted should keep the own text', () =
   });
 });
 
+const sent = [{ version: 1, content: contentOf('earlier') }];
+
+it.each([
+  ['a text', 'latest', { type: 'keep', cause: 'changed' }],
+  ['a deletion', '', { type: 'nothing' }],
+  ['a new place only', 'earlier', { type: 'nothing' }],
+])(
+  'WRK-06 AK2: with %s too late for a version from another device should not touch that',
+  (_case, text, step) => {
+    const board = boardWith(noteWith('from the other device'));
+
+    expect(lateStep(lateNote({ wasSaved: true, sent }, text), board)).toEqual(step);
+  },
+);
+
+it.each([
+  ['a text', 'latest', 'replace'],
+  ['a deletion', '', 'delete'],
+])('WRK-06 AK2: with %s too late for the own version should still do it', (_case, text, type) => {
+  const board = boardWith(noteWith('earlier'));
+
+  expect(lateStep(lateNote({ wasSaved: true, sent }, text), board)).toMatchObject({ type });
+});
+
+it('WRK-06 AK2: with an answer lost before the reveal should know the revealed text as its own', () => {
+  const unanswered = [...sent, { version: 2, content: contentOf('without an answer') }];
+  const board = boardWith(noteWith('without an answer'));
+
+  const step = lateStep(lateNote({ wasSaved: true, sent: unanswered }), board);
+
+  expect(step).toMatchObject({ type: 'replace' });
+});
+
 it('with a note deleted too late should delete the revealed version', () => {
   const board = boardWith(noteWith('earlier'));
 

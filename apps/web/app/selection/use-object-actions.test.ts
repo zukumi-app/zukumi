@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { boardObject } from '../board/test-support';
+import { boardObject, inCharge } from '../board/test-support';
 import { newId } from '../connection/test-support';
 import {
   clipboard,
@@ -297,8 +297,8 @@ it('OBJ-09 AK4: with the key for assigning used should take all notes that other
   actions.act('assign_me');
 
   expect(performed()).toEqual([
-    { op: 'set', object: free.id, props: { assignee: 'mira' } },
-    { op: 'set', object: taken.id, props: { assignee: 'mira' } },
+    { op: 'set', object: free.id, props: { 'assignees/mira': { rank: 'V00000' } } },
+    { op: 'set', object: taken.id, props: { 'assignees/mira': { rank: 'V00000' } } },
   ]);
 });
 
@@ -312,8 +312,22 @@ it('OBJ-09 AK3, AK4: with 30 objects of all kinds selected should take those tha
   expect(perform).toHaveBeenCalledOnce();
   const assignable = all.filter(({ kind }) => ['note', 'card', 'shape'].includes(kind));
   expect(performed()).toEqual(
-    assignable.map(({ id }) => ({ op: 'set', object: id, props: { assignee: 'mira' } })),
+    assignable.map(({ id }) => ({
+      op: 'set',
+      object: id,
+      props: { 'assignees/mira': { rank: 'V00000' } },
+    })),
   );
+});
+
+it('OBJ-09 AK4: with the key used on a note of several people should only give back the own part', () => {
+  const tom = crypto.randomUUID();
+  const shared = note({ assignee: 'mira', ...inCharge(tom) });
+  open([shared]);
+
+  actions.act('assign_me');
+
+  expect(performed()).toEqual([{ op: 'set', object: shared.id, props: { assignee: null } }]);
 });
 
 it('OBJ-09 AK4: with the key used again on own notes should give them back', () => {

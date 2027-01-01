@@ -4,9 +4,11 @@ import { nextTick } from 'vue';
 import { ApiError } from '../api/request';
 import { boardObject } from '../board/test-support';
 import { newId } from '../connection/test-support';
+import { openBrowserPictures } from './browser-pictures';
 import { chooseFiles } from './choose-files';
 import { PictureError, preparePicture } from './prepare-picture';
 import { uploadPicture } from './upload';
+import { noPictureStorage } from './waiting-picture';
 import {
   file,
   refused,
@@ -196,6 +198,64 @@ it('with the connection back should go on with what waits', async () => {
   await done(pictures);
 
   expect(perform).toHaveBeenCalledOnce();
+});
+
+const signedOut = { type: 'ended', reason: 'signed_out' } as const;
+
+it('ZUG-03 AK2: with the session over should stop sending until the person is back', async () => {
+  vi.useFakeTimers();
+  vi.mocked(uploadPicture).mockImplementationOnce(
+    (_board, _media, _blob, { signal }) =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          reject(new ApiError('offline'));
+        });
+      }),
+  );
+  const pictures = await open();
+  await pictures.add([file], null);
+  await vi.advanceTimersByTimeAsync(0);
+
+  session.value = connected('edit', signedOut);
+  await vi.advanceTimersByTimeAsync(60_000);
+  const whileAway = [vi.mocked(uploadPicture).mock.calls.length, pictures.uploads.value[0]?.status];
+  session.value = connected('edit');
+  await vi.advanceTimersByTimeAsync(0);
+  vi.useRealTimers();
+
+  expect(whileAway).toEqual([1, 'waiting']);
+  expect(pictures.uploads.value).toEqual([]);
+  expect(perform).toHaveBeenCalledOnce();
+});
+
+it('ZUG-03 AK2: with a server that knows the session is over first should not ask it again and again', async () => {
+  vi.useFakeTimers();
+  vi.mocked(uploadPicture).mockRejectedValue(new ApiError('signed_out'));
+  const pictures = await open();
+  await pictures.add([file], null);
+  await vi.advanceTimersByTimeAsync(0);
+
+  session.value = connected('edit', signedOut);
+  await vi.advanceTimersByTimeAsync(60_000);
+  vi.useRealTimers();
+
+  expect(uploadPicture).toHaveBeenCalledOnce();
+  expect(pictures.uploads.value[0]?.status).toBe('waiting');
+});
+
+it('ZUG-03 AK2: with the session over before the queue has begun should send nothing', async () => {
+  vi.mocked(openBrowserPictures).mockImplementationOnce(async () => {
+    session.value = connected('edit', signedOut);
+    await nextTick();
+    return noPictureStorage;
+  });
+  const pictures = await open();
+
+  await pictures.add([file], null);
+  await nextTick();
+
+  expect(uploadPicture).not.toHaveBeenCalled();
+  expect(pictures.uploads.value[0]?.status).toBe('waiting');
 });
 
 it('OBJ-07 AK2: with another picture chosen should replace the content and keep the frame', async () => {

@@ -198,24 +198,6 @@ it('BRD-06 AK2: with a template should let people write in its texts', async () 
   expect(plainText(textOf(changed).content)).toBe('Our question');
 });
 
-it.each([
-  ['full access', () => aylin, true],
-  ['the right to edit', () => jonas, false],
-])(
-  'BRD-06 AK5: with %s should protect the frames or only lock them',
-  async (...[, who, isProtected]) => {
-    const board = await openBoard();
-
-    await insert(who(), board, 'swot');
-
-    const { objects } = await documentOf(board);
-    const frames = objects.filter(({ kind }) => kind === 'frame');
-    expect(frames.length).toBeGreaterThan(0);
-    expect(frames.every(({ props }) => props.locked)).toBe(true);
-    expect(objects.some(({ props }) => props.protected)).toBe(isProtected);
-  },
-);
-
 it('BRD-06 AK5: with the right to edit should be able to take the own template back', async () => {
   const board = await openBoard();
   const { objects } = await inserted(jonas, board, 'swot');
@@ -232,21 +214,20 @@ it('BRD-06 AK5: with the right to edit should be able to take the own template b
   expect((await documentOf(board)).objects).toEqual([]);
 });
 
-it('BRD-06 AK5, ZFL-09 AK2: with somebody who may edit should keep protected frames as they are', async () => {
+it('BRD-06 AK5: with a template from somebody else should let whoever may edit delete all of it', async () => {
   const board = await openBoard();
-  await insert(aylin, board, 'swot');
-  const { objects } = await documentOf(board);
-  const frame = objects.find(({ kind }) => kind === 'frame')?.id ?? '';
+  const { objects } = await inserted(aylin, board, 'swot');
   const connection = await LiveConnection.join(jonas, board);
 
   connection.send({
     type: 'transactions',
-    transactions: [transaction({ op: 'delete', object: frame })],
+    transactions: [transaction(...objects.map((object) => ({ op: 'delete', object }) as const))],
   });
 
   const { results } = await connection.next('results');
   connection.socket.terminate();
-  expect(results).toMatchObject([{ status: 'rejected', reason: 'protected' }]);
+  expect(results).toMatchObject([{ status: 'accepted' }]);
+  expect((await documentOf(board)).objects).toEqual([]);
 });
 
 it('with the same request twice should add the template once and answer the same', async () => {

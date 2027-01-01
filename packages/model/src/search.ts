@@ -1,5 +1,5 @@
 import type { Id } from './base.ts';
-import type { InkColor, PaperColor } from './colors.ts';
+import type { AnyInk, AnyPaper } from './colors.ts';
 import { foldText, type FoldedText } from './fold-text.ts';
 import type { ObjectKind } from './kinds/index.ts';
 import { acceptsField } from './object-changes.ts';
@@ -7,7 +7,7 @@ import { propsOf, type BoardObject, type AnyObjectOf } from './objects.ts';
 import { plainText } from './rich-text.ts';
 import { labelNamesOf, uniqueLabels } from './label-names.ts';
 
-export type SearchColor = PaperColor | InkColor;
+export type SearchColor = AnyPaper | AnyInk;
 
 /** An empty list lets everything through. One match in each of the others is enough. */
 export interface SearchFilter {

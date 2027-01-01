@@ -12,7 +12,7 @@ export async function discardUnusedBoards(
   atMost: number,
 ): Promise<number> {
   await forgetNoticesOfUsedBoards(database);
-  await tellOwners(database, now, atMost);
+  while ((await tellOwners(database, now, atMost)) >= atMost);
   const isDue = sql<boolean>`
     trashed_at is null
       and unused_notice_at <= ${now}::timestamptz - interval '90 days'
@@ -40,9 +40,12 @@ async function forgetNoticesOfUsedBoards(database: Database): Promise<void> {
   `.execute(database);
 }
 
-/** All owners of the team for its boards. One without anybody to tell stays where it is. */
-async function tellOwners(database: Database, now: Date, atMost: number): Promise<void> {
-  await sql`
+/**
+ * All owners of the team for its boards. One without anybody to tell stays where it is. Returns for
+ * how many boards.
+ */
+async function tellOwners(database: Database, now: Date, atMost: number): Promise<number> {
+  const { numAffectedRows } = await sql`
     with due as (
       select id, owner_id, team_id from board
       where trashed_at is null and unused_notice_at is null and ${isUnused(now)}
@@ -65,6 +68,7 @@ async function tellOwners(database: Database, now: Date, atMost: number): Promis
     update board set unused_notice_at = ${now}::timestamptz
     where id in (select id from due)
   `.execute(database);
+  return Number(numAffectedRows);
 }
 
 function isUnused(now: Date): RawBuilder<boolean> {

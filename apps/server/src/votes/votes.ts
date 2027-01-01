@@ -26,7 +26,7 @@ import { refuseDuringRound } from '../rounds/round-store.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { Moderation } from '../workshop/moderation.ts';
 import { changeWorkshop, countWorkshopChange, withoutTimer } from '../workshop/workshop-store.ts';
-import { hiddenIds, isFrameHidden } from '../withheld/withheld-store.ts';
+import { hiddenIds, isFrameHidden, isHidden } from '../withheld/withheld-store.ts';
 import type { VoteTables } from './tables.ts';
 import { needsOf } from '../needs.ts';
 
@@ -79,13 +79,27 @@ export class Votes {
   }
 
   /** Newest first. */
-  async list(board: Id, person: Id, cursor: string | undefined): Promise<Page<VoteInfo>> {
-    await this.access.require(board, person, 'view');
-    const after = decodeCursor(positionSchema, cursor);
+  list(board: Id, person: Id, cursor: string | undefined): Promise<Page<VoteInfo>> {
+    return this.access.answer(board, person, 'view', () =>
+      this.pageAfter(board, decodeCursor(positionSchema, cursor)),
+    );
+  }
+
+  private async pageAfter(
+    board: Id,
+    after: z.infer<typeof positionSchema> | null,
+  ): Promise<Page<VoteInfo>> {
     const rows = await this.database
       .selectFrom('vote')
       .selectAll()
       .where('board_id', '=', board)
+      // Before the page is cut, because the position of the next one names the last vote.
+      .where((builder) =>
+        builder.or([
+          builder('closed_at', 'is', null),
+          builder.not(isHidden('vote.board_id', 'vote.frame_id')),
+        ]),
+      )
       .$if(after !== null, (query) =>
         query.where((builder) =>
           builder.or([
@@ -319,33 +333,32 @@ async function openVoteOf(transaction: Database, board: Id): Promise<StoredVote 
   return vote ?? null;
 }
 
-/** Without votes for objects that have left the board. Nobody learns that there were any. */
+/**
+ * Without votes for objects that have left the board. Nobody learns that there were any. Read at once,
+ * because somebody's account may be erased meanwhile.
+ */
 async function resultOf(
   transaction: Database,
   { id, board_id: board }: StoredVote,
 ): Promise<VoteResult> {
-  const counted = transaction
-    .selectFrom('vote_choice')
-    .where('vote_id', '=', id)
-    .where(
-      'object_id',
-      'not in',
-      sql<Id>`(
+  const { rows } = await sql<VoteResult>`
+    with counted as (
+      select object_id, person_id, votes from vote_choice
+      where vote_id = ${id}::uuid and object_id not in (
         select object_id from deleted_object where board_id = ${board}::uuid
         union all
         select object_id from withheld_object where board_id = ${board}::uuid
-      )`,
-    );
-  const ranking = await counted
-    .select(['object_id as object', sql<number>`sum(votes)::integer`.as('votes')])
-    .groupBy('object_id')
-    .orderBy('votes', 'desc')
-    .orderBy('object_id')
-    .execute();
-  const { voters } = await counted
-    .select(sql<number>`count(distinct person_id)::integer`.as('voters'))
-    .executeTakeFirstOrThrow();
-  return { ranking, voters };
+      )
+    ), ranked as (
+      select object_id, sum(votes)::integer as votes from counted group by object_id
+    )
+    select
+      (select coalesce(
+        json_agg(json_build_object('object', object_id, 'votes', votes)
+          order by votes desc, object_id), '[]') from ranked) as ranking,
+      (select count(distinct person_id)::integer from counted) as voters
+  `.execute(transaction);
+  return rows[0] ?? { ranking: [], voters: 0 };
 }
 
 /** An open vote stays, because otherwise nobody could end it. */

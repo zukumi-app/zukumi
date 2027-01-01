@@ -1,5 +1,5 @@
 import { plainText, type Id, type KeptText, type OwnText } from '@zukumi/model';
-import type { HiddenChange } from '../rounds/hidden-storage';
+import type { HiddenChange, StoredHiddenNote } from '../rounds/hidden-storage';
 import type { QueueChange, StoredText } from './queue-storage';
 import type { SessionPorts } from './session-contract';
 import type { SessionStatus } from './session-status';
@@ -9,6 +9,8 @@ export interface SafeKeepingPorts {
   readonly status: SessionStatus;
   /** Whether a version of the hidden note still has to reach the server. */
   readonly isStillWaiting: (note: Id) => boolean;
+  /** Drafts of hidden notes that had to wait for another one of the same note. */
+  readonly goOnWith: (notes: readonly StoredHiddenNote[]) => void;
   readonly failed: () => void;
 }
 
@@ -37,7 +39,7 @@ export class SafeKeeping {
   }
 
   storeHidden(change: HiddenChange): void {
-    const saved = this.#saveNext(() => this.#ports.session.hiddenStorage.save(change));
+    const saved = this.#saveNext(() => this.#saveHidden(change));
     this.#hiddenStored = Promise.all([this.#hiddenStored, saved]).then((all) => all.every(Boolean));
   }
 
@@ -96,7 +98,11 @@ export class SafeKeeping {
    */
   keep(texts: readonly KeptText[], change: QueueChange = {}): void {
     const { session, status } = this.#ports;
-    const keep = texts.map((text) => ({ ...text, id: session.newId() }));
+    const keep = texts.map((text) => ({
+      ...text,
+      ...(this.#wasUnnamed(text.object) && { wasUnnamed: true as const }),
+      id: session.newId(),
+    }));
     const isReplaced = (old: StoredText): boolean =>
       texts.some(
         ({ object, field, content }) =>
@@ -109,6 +115,14 @@ export class SafeKeeping {
     // Together, so that a refused text is never in neither place.
     this.store({ ...change, keep, forget });
     status.update({ keptTexts: [...rest, ...keep] });
+  }
+
+  /** What was typed last belongs to changes that can no longer appear without a name. */
+  #wasUnnamed(id: Id): boolean {
+    return this.#ports.status.state.undecided.some(
+      ({ transaction: { operations, unnamedBy } }) =>
+        unnamedBy !== undefined && operations.some(({ object }) => object === id),
+    );
   }
 
   forgetText(id: Id): void {
@@ -130,7 +144,7 @@ export class SafeKeeping {
       if (!(await isStored)) return;
       // The person may have gone on writing meanwhile.
       if (this.#ports.isStillWaiting(id)) return;
-      await this.#ports.session.hiddenStorage.save({ remove: [id] });
+      await this.#saveHidden({ remove: [id] });
     });
   }
 
@@ -141,6 +155,14 @@ export class SafeKeeping {
       this.#ports.session.storage.close();
       this.#ports.session.hiddenStorage.close();
     });
+  }
+
+  async #saveHidden(change: HiddenChange): Promise<void> {
+    const { session, goOnWith } = this.#ports;
+    await session.hiddenStorage.save(change);
+    if (this.#isClosed || (change.remove ?? []).length === 0) return;
+    const left = await session.hiddenStorage.left();
+    if (left.length > 0) goOnWith(left);
   }
 
   #stopAsking(id: Id): void {

@@ -3,7 +3,7 @@ import { boardPageSchema } from '@zukumi/model/service';
 import pg from 'pg';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { demoId } from '../src/identity/demo-persons.ts';
-import { createDatabase } from './database.ts';
+import { createDatabase, createMigratedDatabase } from './database.ts';
 import { newNote, transaction } from './support/changes.ts';
 import { LiveConnection } from './support/live.ts';
 import { Processes } from './support/processes.ts';
@@ -20,16 +20,27 @@ afterEach(async () => {
 });
 
 it('with a migrated database should become ready and end cleanly on SIGTERM', async () => {
-  const databaseUrl = await createDatabase();
-  const setup = processes.run('migrate', { DATABASE_URL: databaseUrl });
-  expect(await setup.exited).toBe(0);
-  const server = await processes.startServer(databaseUrl);
+  const server = await processes.startServer(await createMigratedDatabase());
   const ready = await fetch(`${server.url}/health/ready`);
 
   server.child.kill('SIGTERM');
 
   expect(await server.exited).toBe(0);
   expect(ready.status).toBe(200);
+});
+
+it('with a database that lacks a migration later on should no longer be ready', async () => {
+  const databaseUrl = await createMigratedDatabase();
+  const server = await processes.startServer(databaseUrl);
+  const before = await fetch(`${server.url}/health/ready`);
+  const owner = new pg.Client({ connectionString: databaseUrl });
+  await owner.connect();
+
+  await owner.query("delete from kysely_migration where name like '0001%'");
+
+  const after = await fetch(`${server.url}/health/ready`);
+  await owner.end();
+  expect([before.status, after.status]).toEqual([200, 503]);
 });
 
 it('BRD-07 AK1: with the local environment should set up the demo content', async () => {

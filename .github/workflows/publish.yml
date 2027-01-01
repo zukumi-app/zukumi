@@ -23,4 +23,4 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version-file: .nvmrc }
       # Whoever contributes may use any address of their own and only gets a hint.
-      - run: node scripts/check-publish.ts ${{ github.event_name == 'pull_request' && 'contribution' || 'history' }}
+      - run: node --import=./scripts/fail-on-warning.ts scripts/check-publish.ts ${{ github.event_name == 'pull_request' && 'contribution' || 'history' }}

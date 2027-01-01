@@ -11,8 +11,6 @@ import type LineButtonsType from '~/kinds/LineButtons.vue';
 import type TopicButtonsType from '~/kinds/mindmap_node/TopicButtons.vue';
 import type RoundAreaType from '~/rounds/RoundArea.vue';
 import type HiddenPartsType from '~/withheld/HiddenParts.vue';
-import type SlideShadeType from '~/presentation/SlideShade.vue';
-import type SlideSurfaceType from '~/presentation/SlideSurface.vue';
 import type PictureStatusType from '~/media/PictureStatus.vue';
 import type SeveralHintType from '~/selection/SeveralHint.vue';
 import type HeldHintType from '~/people/HeldHint.vue';
@@ -20,6 +18,7 @@ import type GridBarType from '~/arrange/GridBar.vue';
 import type RoomBarType from '~/arrange/RoomBar.vue';
 import type MiniMapType from '~/zoom/MiniMap.vue';
 import type ZoomMenuType from '~/zoom/ZoomMenu.vue';
+import type ToolArrangingType from './ToolArranging.vue';
 import type ListPanelType from '~/insert/ListPanel.vue';
 import type CommandPaletteType from '~/palette/CommandPalette.vue';
 import type BoardSearchType from '~/board-search/BoardSearch.vue';
@@ -36,12 +35,11 @@ interface AreaParts {
   readonly TopicButtons: typeof TopicButtonsType;
   readonly RoundArea: typeof RoundAreaType;
   readonly HiddenParts: typeof HiddenPartsType;
-  readonly SlideShade: typeof SlideShadeType;
-  readonly SlideSurface: typeof SlideSurfaceType;
 }
 
 interface SmallParts {
   readonly ZoomMenu: typeof ZoomMenuType;
+  readonly ToolArranging: typeof ToolArrangingType;
   readonly PictureStatus: typeof PictureStatusType;
   readonly SeveralHint: typeof SeveralHintType;
   readonly HeldHint: typeof HeldHintType;
@@ -81,9 +79,7 @@ function areaParts(
     TopicButtons: rarePart(() => import('~/kinds/mindmap_node/TopicButtons.vue')),
     RoundArea: rarePart(() => import('~/rounds/RoundArea.vue')),
     HiddenParts: part(withTexts(['hiding'], () => import('~/withheld/HiddenParts.vue'))),
-    SlideShade: part(() => import('~/presentation/SlideShade.vue')),
-    SlideSurface: part(() => import('~/presentation/SlideSurface.vue')),
-    ObjectPanels: part(() => import('./ObjectPanels.vue')),
+    ObjectPanels: part(withTexts(['formatting'], () => import('./ObjectPanels.vue'))),
     WritingBars: soonPart(withTexts(['formatting'], () => import('./WritingBars.vue'))),
     BoardWindows: part(withTexts(['formatting'], () => import('./BoardWindows.vue'))),
   };
@@ -94,6 +90,7 @@ function smallParts({ part, partWithField }: LaterParts): SmallParts {
   const withTexts = useAreaLoader();
   return {
     ZoomMenu: part(() => import('~/zoom/ZoomMenu.vue')),
+    ToolArranging: part(() => import('./ToolArranging.vue')),
     PictureStatus: part(() => import('~/media/PictureStatus.vue')),
     SeveralHint: part(() => import('~/selection/SeveralHint.vue')),
     HeldHint: part(() => import('~/people/HeldHint.vue')),

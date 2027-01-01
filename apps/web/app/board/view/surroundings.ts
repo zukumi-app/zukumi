@@ -2,6 +2,7 @@ import type { EngineState } from '@zukumi/engine';
 import type { BoardObject, Id, Point, Rect } from '@zukumi/model';
 import type { SessionState } from '~/connection/session-contract';
 import { usePersonName, useShortName } from '~/people/use-person-name';
+import type { BarAnchor } from '~/selection/bar-place';
 import { usePlaceText } from '~/teams/use-place-text';
 import type { BarWish } from '~/writing/text-field';
 import { useObstacles } from '../use-obstacles';
@@ -16,6 +17,14 @@ export interface BoardTellersPart {
   readonly otherPointers: ReturnType<typeof useOtherPointers>;
   readonly colorMode: ReturnType<typeof useColorMode>;
   readonly placeText: ReturnType<typeof usePlaceText>;
+}
+
+/** Objects the person wants to put somebody in charge of, and where the panel for it opens. */
+export interface Assigning {
+  readonly at: Point;
+  readonly objects: readonly Id[];
+  /** The button of the bar that has asked. */
+  readonly beside?: BarAnchor;
 }
 
 /** What words and habits of the page the board needs. */
@@ -55,6 +64,8 @@ export interface BoardElementsPart {
   readonly writingArea: ComputedRef<HTMLElement | null>;
   readonly strip: ShallowRef<HTMLElement | null>;
   readonly toolbar: ShallowRef<HTMLElement | null>;
+  /** The part of the toolbar that opens beside the bar. */
+  readonly offers: ShallowRef<HTMLElement | null>;
   readonly several: ShallowRef<HTMLElement | null>;
   readonly zoomBar: ShallowRef<HTMLElement | null>;
 }
@@ -64,6 +75,7 @@ export function useBoardElements(): BoardElementsPart {
   const host = shallowRef<HTMLElement | null>(null);
   const page = shallowRef<HTMLElement | null>(null);
   const toolbar = shallowRef<HTMLElement | null>(null);
+  const offers = shallowRef<HTMLElement | null>(null);
   const zoomBar = shallowRef<HTMLElement | null>(null);
   const strip = shallowRef<HTMLElement | null>(null);
   const several = shallowRef<HTMLElement | null>(null);
@@ -92,6 +104,7 @@ export function useBoardElements(): BoardElementsPart {
     writingArea,
     strip,
     toolbar,
+    offers,
     several,
     zoomBar,
   };
@@ -99,13 +112,14 @@ export function useBoardElements(): BoardElementsPart {
 
 export interface BoardStatePart {
   readonly sessionState: ShallowRef<SessionState | null>;
+  readonly isStorageLost: ShallowRef<boolean>;
   readonly engineState: ShallowRef<EngineState | null>;
   readonly revision: ShallowRef<number>;
   readonly isShapePickerOpen: ShallowRef<boolean>;
   readonly menu: ShallowRef<Point | null>;
   readonly measuringAt: ShallowRef<Point | null>;
   readonly informing: ShallowRef<{ readonly at: Point; readonly object: Id } | null>;
-  readonly assigning: ShallowRef<{ readonly at: Point; readonly objects: readonly Id[] } | null>;
+  readonly assigning: ShallowRef<Assigning | null>;
   readonly ownHidden: ShallowRef<ReadonlySet<Id>>;
   readonly reported: ShallowRef<Id | null>;
   readonly hiddenParts: ShallowRef<{
@@ -127,6 +141,9 @@ export function useBoardState(): BoardStatePart {
   const isPaletteOpen = shallowRef(false);
   const isMapOpen = shallowRef(false);
   const sessionState = shallowRef<SessionState | null>(null);
+
+  /** The browser could not store something, so what waits may only be on this page. */
+  const isStorageLost = shallowRef(false);
 
   /** Counts changes of the document, because the view itself always is the same object. */
   const revision = shallowRef(0);
@@ -156,9 +173,7 @@ export function useBoardState(): BoardStatePart {
   const informing = shallowRef<{ readonly at: Point; readonly object: Id } | null>(null);
 
   /** Objects the person wants to put somebody in charge of. */
-  const assigning = shallowRef<{ readonly at: Point; readonly objects: readonly Id[] } | null>(
-    null,
-  );
+  const assigning = shallowRef<Assigning | null>(null);
 
   /** Every click adds an object to the selection or takes it out. */
   const isSelectingSeveral = shallowRef(false);
@@ -171,6 +186,7 @@ export function useBoardState(): BoardStatePart {
 
   return {
     sessionState,
+    isStorageLost,
     engineState,
     revision,
     isShapePickerOpen,

@@ -1,6 +1,7 @@
 import { limits, type Id } from '@zukumi/model';
 import type { BoardSummary } from '@zukumi/model/service';
-import { computed, readonly, shallowRef, type Ref } from 'vue';
+import { computed, readonly, shallowRef, watch, type Ref } from 'vue';
+import type { Boards } from './board-list';
 
 /** How far something has come that is done with one board after the other. */
 export interface Progress {
@@ -24,11 +25,21 @@ export interface PickedBoards {
   readonly keep: (boards: readonly Id[]) => void;
 }
 
-export function usePicked(): PickedBoards {
+/** Follows what the list shows, because place and right of a board can change once it is picked. */
+export function usePicked(shown: () => Boards): PickedBoards {
   const isPicking = shallowRef(false);
   const picked = shallowRef<ReadonlyMap<Id, BoardSummary>>(new Map());
 
   const progress = shallowRef<Progress | null>(null);
+
+  watch(
+    shown,
+    (boards) => {
+      const known = new Map(boards.map((board) => [board.id, board]));
+      picked.value = new Map([...picked.value].map(([id, board]) => [id, known.get(id) ?? board]));
+    },
+    { flush: 'sync' },
+  );
 
   function set(isActive: boolean): void {
     isPicking.value = isActive;

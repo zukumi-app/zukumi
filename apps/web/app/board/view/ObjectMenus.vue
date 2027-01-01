@@ -25,10 +25,10 @@ const { undoOffer, change } = core.undoing;
 const { reactions, presentPeople } = core.arranging;
 const { placing } = core.figures;
 const { counts } = core.assigning;
-const { hold, assign } = core.holding;
+const { hold, assign, release } = core.holding;
 const { ownId } = core.pads;
 const { commandContext } = core.commands;
-const { heightOf, assigned, endAssigning, endDeleting, closeMenu } = useBoardMenuEndings(core);
+const { assigned, endAssigning, endDeleting, closeMenu } = useBoardMenuEndings(core);
 const { areChangesOnTheirWay, endInforming, measured, endMeasuring } = useBoardMeasures(core);
 const { act } = core.act;
 const { noticeMoreUsed } = core.palette;
@@ -59,6 +59,7 @@ const ClearDialog = rarePart(() => import('~/clearing/ClearDialog.vue'));
   <AssignPanel
     v-if="assigning && assigned.length > 0"
     :at="assigning.at"
+    :beside="assigning.beside ?? null"
     :objects="assigned"
     :own="ownId"
     :present="presentPeople"
@@ -67,6 +68,7 @@ const ClearDialog = rarePart(() => import('~/clearing/ClearDialog.vue'));
     :counts="counts ?? new Map()"
     :load-people="loadNamedPeople"
     @assign="assign($event, assigning.objects)"
+    @release="release($event, assigning.objects)"
     @hold="hold"
     @close="endAssigning"
   />
@@ -108,7 +110,6 @@ const ClearDialog = rarePart(() => import('~/clearing/ClearDialog.vue'));
     :chosen="clearing"
     :session="() => core.desk?.session ?? null"
     :reactions="reactions.byNote.value"
-    :height-of="heightOf"
     @done="undoOffer.show($event)"
     @close="clearing = null"
   />

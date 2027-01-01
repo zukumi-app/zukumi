@@ -1,87 +1,89 @@
 <script setup lang="ts">
 import { limits, type Id } from '@zukumi/model';
-import { failureCode } from '~/api/request';
 import AppIcon from '~/look/AppIcon.vue';
 import BarButton from '~/look/BarButton.vue';
 import SidePanel from '~/look/SidePanel.vue';
 import { showNotice } from '~/notice/notices';
+import { useChosenSlide } from './chosen-slide';
 import { loadNote, saveNote, usePresenterNote } from './presenter-notes';
-import { slideAfter, type Slide } from './slides';
+import type { Slide } from './slides';
 
 /** Own notes for every slide, to prepare and to read while presenting. */
-const { board, slides, shown } = defineProps<{
+const { board, slides, shown, first } = defineProps<{
   board: Id;
   slides: readonly Slide[];
   /** The slide everybody is at, `null` while nobody presents. */
   shown: Id | null;
+  /** The slide to begin with, `null` for the first one. */
+  first: string | null;
 }>();
 const emit = defineEmits<{ close: []; turn: [step: 1 | -1] }>();
 const text = useText();
 const problemText = useProblemText();
 
-const chosen = shallowRef<Id | null>(null);
-const index = computed(() => {
-  const place = slides.findIndex(({ id }) => id === (shown ?? chosen.value));
-  return place === -1 ? 0 : place;
+const { slide, index, previous, following, choose } = useChosenSlide({
+  slides: () => slides,
+  shown: () => shown,
+  first,
 });
-const slide = computed(() => slides[index.value] ?? null);
-const following = computed(() => slides[index.value + 1] ?? null);
 
 const {
   text: written,
   write,
   saveNow,
+  leftOver,
 } = usePresenterNote(
+  board,
   computed(() => slide.value?.id ?? null),
   {
     load: (frame) => loadNote(board, frame),
     save: (frame, note) => saveNote(board, frame, note),
     failed: (error) => {
-      // A new frame may not be saved yet. The next attempt comes by itself.
-      if (failureCode(error) !== 'not_found') showNotice({ text: problemText(error) });
+      showNotice({ text: problemText(error) });
     },
   },
 );
 
 function turn(step: 1 | -1): void {
+  const next = step === 1 ? following.value : previous.value;
   if (shown !== null) emit('turn', step);
-  else {
-    const next = slideAfter(slides, slide.value?.id ?? null, step, index.value);
-    if (next !== undefined) chosen.value = next.id;
-  }
+  else if (next !== undefined) choose(next);
 }
 </script>
 
 <template>
   <SidePanel :title="text('presentation.notes.title')" @close="emit('close')">
-    <p v-if="slide === null" class="px-2 pb-2">{{ text('presentation.noFrames') }}</p>
+    <p v-if="slides.length === 0" class="px-2 pb-2">{{ text('presentation.noFrames') }}</p>
     <div v-else class="flex flex-col gap-3 px-2 pb-2">
       <div class="flex items-center gap-1">
         <BarButton
           :label="text('presentation.previous')"
-          :aria-disabled="index === 0"
+          :disabled="previous === undefined"
           @click="turn(-1)"
         >
           <AppIcon name="chevron" class="rotate-90" />
         </BarButton>
         <p role="status" class="min-w-0 flex-1 text-center break-words">
           {{
-            text('presentation.titled', {
-              number: index + 1,
-              count: slides.length,
-              title: slide.name,
-            })
+            slide === null
+              ? text('presentation.gone')
+              : text('presentation.titled', {
+                  number: index + 1,
+                  count: slides.length,
+                  title: slide.name,
+                })
           }}
         </p>
         <BarButton
           :label="text('presentation.next')"
-          :aria-disabled="following === null"
+          :disabled="following === undefined"
           @click="turn(1)"
         >
           <AppIcon name="chevron" class="-rotate-90" />
         </BarButton>
       </div>
       <UFormField
+        v-if="slide !== null"
         :label="text('presentation.notes.label')"
         :help="text('presentation.notes.onlyYou')"
       >
@@ -99,7 +101,7 @@ function turn(step: 1 | -1): void {
         {{ text('presentation.notes.upNext', { title: following.name }) }}
       </p>
       <a
-        :href="`/boards/${board}?notes`"
+        :href="`/boards/${board}?notes=${slide?.id ?? ''}`"
         target="_blank"
         rel="noopener noreferrer"
         class="self-start text-small underline underline-offset-4"
@@ -107,5 +109,13 @@ function turn(step: 1 | -1): void {
         {{ text('presentation.notes.window') }}
       </a>
     </div>
+    <UFormField
+      v-for="(note, place) in leftOver(slides)"
+      :key="place"
+      :label="text('presentation.gone')"
+      class="px-2 pb-2"
+    >
+      <UTextarea :model-value="note" :rows="4" readonly class="w-full" />
+    </UFormField>
   </SidePanel>
 </template>

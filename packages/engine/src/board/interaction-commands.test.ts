@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { testObject } from '../test-support.ts';
+import { leaveSlideGone } from './board-mirror.ts';
 import { setUp } from './test-support.ts';
 
 // The first note reaches from 500, 300 to 700, 500 on the screen, which is 0, 0 to 200, 200.
@@ -12,6 +13,26 @@ it('ZFL-04: with "select all" should select every object', () => {
 
   expect(selection.ids).toEqual(['a', 'b']);
 });
+
+it.each([
+  ['still there', 'slide', ['a']],
+  ['deleted by somebody else', 'gone', []],
+])(
+  'WRK-11 AK5: with the slide shown %s should only delete what can be seen',
+  (_case, slide, deleted) => {
+    const around = { x: -50, y: -50, width: 400, height: 400 };
+    const { interaction, scene, selection, intents } = setUp(testObject('slide', 'frame', around));
+    selection.set(['a'], 'pointer');
+
+    leaveSlideGone({ scene, selection, settings: { slide } });
+    interaction.run({ type: 'delete' });
+
+    const operations = intents.flatMap((intent) =>
+      intent.type === 'commit' ? intent.operations : [],
+    );
+    expect(operations.map(({ object }) => object)).toEqual(deleted);
+  },
+);
 
 it('ZFL-04 AK2: with several being selected should add every clicked object', () => {
   const { interaction, selection, send } = setUp(second);

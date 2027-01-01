@@ -1,8 +1,14 @@
-import { createPrivateKey, generateKeyPairSync, type KeyObject } from 'node:crypto';
+import {
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  type KeyObject,
+} from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { link, open, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { backupSets, databaseFile, settingsKeyFile } from '../backup/backup-set.ts';
+import { exists } from '../backup/dump-request.ts';
 import { ConfigurationError, readSetupConfiguration } from '../config.ts';
 import { connect } from '../database/database.ts';
 import { recover } from './recover.ts';
@@ -15,16 +21,19 @@ type Command = (environment: Environment, given: string) => Promise<unknown>;
 export const commands: Readonly<Record<string, Command>> = {
   /** Two halves. The private one has to leave the server. */
   'create-key': async (_environment, directory) => {
-    const { publicKey, privateKey } = generateKeyPairSync('x25519');
-    const files = [
-      ['backup-public-key.pem', publicKey.export({ type: 'spki', format: 'pem' })],
-      ['backup-private-key.pem', privateKey.export({ type: 'pkcs8', format: 'pem' })],
-    ] as const;
-    // Never replaces a key, because nobody could read the older backups any more.
-    for (const [name, key] of files) {
-      await writeFile(join(directory, name), key, { flag: 'wx', mode: 0o600 });
+    const names = ['backup-public-key.pem', 'backup-private-key.pem'] as const;
+    const [publicPath, privatePath] = [join(directory, names[0]), join(directory, names[1])];
+    // First, because backups begin with the public one, and without this one nobody could read them.
+    if (await exists(privatePath)) {
+      // A second name of the same key would stay when somebody deletes the first one.
+      await rm(`${privatePath}.part`, { force: true });
+    } else {
+      const { privateKey } = generateKeyPairSync('x25519');
+      await addWhole(privatePath, privateKey.export({ type: 'pkcs8', format: 'pem' }));
     }
-    return { created: files.map(([name]) => name) };
+    const publicKey = createPublicKey(readKey(privatePath));
+    await addWhole(publicPath, publicKey.export({ type: 'spki', format: 'pem' }));
+    return { created: names };
   },
   list: async (environment) => {
     const sets = await backupSets(need(environment, 'BACKUP_DIRECTORY'));
@@ -32,18 +41,18 @@ export const commands: Readonly<Record<string, Command>> = {
   },
   check: async (environment, set) => {
     const directory = need(environment, 'BACKUP_DIRECTORY');
-    return checkBackup(directory, await known(directory, set), readKey(environment));
+    return checkBackup(directory, await known(directory, set), readKeyFrom(environment));
   },
   'unpack-database': async (environment, set) => {
     const directory = need(environment, 'BACKUP_DIRECTORY');
     const target = need(environment, 'EXCHANGE_DIRECTORY');
-    await unpackDatabase(directory, await known(directory, set), readKey(environment), target);
+    await unpackDatabase(directory, await known(directory, set), readKeyFrom(environment), target);
     return { unpacked: [databaseFile, settingsKeyFile] };
   },
   'unpack-pictures': async (environment, set) => {
     const directory = need(environment, 'BACKUP_DIRECTORY');
     const target = need(environment, 'MEDIA_DIRECTORY');
-    return unpackPictures(directory, await known(directory, set), readKey(environment), target);
+    return unpackPictures(directory, await known(directory, set), readKeyFrom(environment), target);
   },
   replay: async (environment, set) => {
     const directory = need(environment, 'BACKUP_DIRECTORY');
@@ -70,8 +79,25 @@ async function known(directory: string, given: string): Promise<string> {
   return set.name;
 }
 
-function readKey(environment: Environment): KeyObject {
-  const path = need(environment, 'BACKUP_PRIVATE_KEY_FILE');
+function readKeyFrom(environment: Environment): KeyObject {
+  return readKey(need(environment, 'BACKUP_PRIVATE_KEY_FILE'));
+}
+
+/** Whole or not at all. Never replaces a key, because nobody could read the older backups any more. */
+async function addWhole(path: string, key: string | Buffer): Promise<void> {
+  const unfinished = `${path}.part`;
+  const file = await open(unfinished, 'w', 0o600);
+  try {
+    await file.writeFile(key);
+    await file.sync();
+  } finally {
+    await file.close();
+  }
+  await link(unfinished, path);
+  await rm(unfinished);
+}
+
+function readKey(path: string): KeyObject {
   try {
     const key = createPrivateKey(readFileSync(path));
     if (key.asymmetricKeyType === 'x25519') return key;

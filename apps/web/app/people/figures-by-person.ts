@@ -2,7 +2,7 @@ import type { DocumentView, Id, ObjectOf } from '@zukumi/model';
 
 export type Figure = ObjectOf<'person_figure'>;
 
-/** All figures of the board by the person they stand for. */
+/** One figure of everybody who has some, the one that came last. */
 export function figuresByPerson(view: DocumentView): Map<Id, Figure> {
   const figures = new Map<Id, Figure>();
   for (const id of view.ids()) {

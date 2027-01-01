@@ -1,6 +1,7 @@
 import type { Point } from '@zukumi/model';
+import { contoursOf, directionOf, isClockwise, pairsOf, type Contour } from '../contours.ts';
+import { type DashedStyle, patternNumber, periodLength } from '../dash-patterns.ts';
 import type { Outline, PathCommand } from '../kinds/draw-item.ts';
-import { range } from '../range.ts';
 
 /**
  * One piece of a drawn path, small enough for a single rectangle on the graphics card. Pieces of one
@@ -23,7 +24,9 @@ export interface MeshPiece {
   /** Four pairs of coordinates. */
   readonly numbers: readonly [number, number, number, number, number, number, number, number];
   readonly width: number;
-  /** Length of a dash with its gap, negative for dots, 0 for a line without gaps. */
+  /** Which dashes the line has, 0 for none. */
+  readonly pattern: number;
+  /** Length after which they repeat, 0 for a line without gaps. */
   readonly period: number;
   /** Periods before the edge begins, from 0 to 1. A dash is centred on one half. */
   readonly phase: number;
@@ -34,12 +37,6 @@ export interface MeshOptions {
   readonly stroke: Pick<Outline, 'width' | 'style'> | null;
   /** How far a curve may deviate. A quarter of a device pixel still looks round. */
   readonly tolerance: number;
-}
-
-/** Points without repetition. A closed contour does not name its first point again. */
-interface Contour {
-  readonly points: readonly Point[];
-  readonly isClosed: boolean;
 }
 
 /** One corner of a contour. */
@@ -55,9 +52,6 @@ interface Corner {
 const SHARPEST_TURN = 0.02;
 /** Share of the largest possible distance between an outline and the triangles within. */
 const INSET_SHARE = 0.9;
-/** Lengths of a dash and of a dot with their gaps, in widths of the line. */
-const DASH_LENGTH = 6;
-const DOT_LENGTH = 2.5;
 const LEAST_DASH_WIDTH = 2;
 /** Precise enough for measuring lengths. */
 const FINE_TOLERANCE = 0.1;
@@ -83,6 +77,7 @@ function areaPieces(contour: Contour, stroke: MeshOptions['stroke']): MeshPiece[
     form: 'triangle',
     numbers: [a.x, a.y, b.x, b.y, c.x, c.y, c.x, c.y],
     width: 0,
+    pattern: 0,
     period: 0,
     phase: 0,
   }));
@@ -117,9 +112,9 @@ function dashesOf(
   points: readonly Point[],
   isClosed: boolean,
   stroke: MeshOptions['stroke'],
-): (edge: number) => Pick<MeshPiece, 'width' | 'period' | 'phase'> {
+): (edge: number) => Pick<MeshPiece, 'width' | 'pattern' | 'period' | 'phase'> {
   const { width, style } = stroke ?? { width: 0, style: 'solid' };
-  if (style === 'solid') return () => ({ width, period: 0, phase: 0 });
+  if (style === 'solid') return () => ({ width, pattern: 0, period: 0, phase: 0 });
   const starts = [0];
   for (const [a, b] of pairsOf(points, isClosed)) {
     starts.push((starts.at(-1) ?? 0) + Math.hypot(b.x - a.x, b.y - a.y));
@@ -127,22 +122,22 @@ function dashesOf(
   const period = periodAlong(starts.at(-1) ?? 0, width, style);
   return (edge) => ({
     width,
-    period: style === 'dashed' ? period : -period,
+    pattern: patternNumber[style],
+    period,
     phase: ((starts[edge] ?? 0) / period + (isClosed ? 0 : 0.5)) % 1,
   });
 }
 
-function periodAlong(length: number, width: number, style: 'dashed' | 'dotted'): number {
-  const wanted =
-    Math.max(width, LEAST_DASH_WIDTH) * (style === 'dashed' ? DASH_LENGTH : DOT_LENGTH);
+function periodAlong(length: number, width: number, style: DashedStyle): number {
+  const wanted = Math.max(width, LEAST_DASH_WIDTH) * periodLength[style];
   return length / Math.max(1, Math.round(length / wanted));
 }
 
-/** Length of a dash or dot with its gap, for the first part of a path. */
+/** Length after which the dashes repeat, for the first part of a path. */
 export function dashPeriod(
   path: readonly PathCommand[],
   width: number,
-  style: 'dashed' | 'dotted',
+  style: DashedStyle,
 ): number {
   const [contour] = contoursOf(path, FINE_TOLERANCE);
   if (contour === undefined) return 0;
@@ -172,48 +167,64 @@ function cornersOf({ points, isClosed }: Contour): Corner[] {
 /** Distance at which a parallel line within the area would first touch itself or lose an edge. */
 function largestInset(corners: readonly Corner[]): number {
   const edges = pairsOf(corners, true);
-  const whereEdgesVanish = edges
-    .filter(([a, b]) => a.loss + b.loss > 0)
-    .map(([a, b]) => Math.hypot(b.at.x - a.at.x, b.at.y - a.at.y) / (a.loss + b.loss));
-  const whereCornersMeetEdges = corners
-    .filter(({ loss }) => loss < 0)
-    .flatMap((corner) =>
-      edges
-        .filter(([a, b]) => a !== corner && b !== corner)
-        .map(
-          ([a, b]) =>
-            distanceToEdge(corner.at, a.at, b.at) / (1 + Math.hypot(corner.out.x, corner.out.y)),
-        ),
-    );
-  return Math.min(...whereEdgesVanish, ...whereCornersMeetEdges);
+  let least = Infinity;
+  for (const [a, b] of edges) {
+    const loss = a.loss + b.loss;
+    if (loss > 0) least = Math.min(least, Math.hypot(b.at.x - a.at.x, b.at.y - a.at.y) / loss);
+  }
+  for (const corner of corners) {
+    if (corner.loss >= 0) continue;
+    const reach = 1 + Math.hypot(corner.out.x, corner.out.y);
+    least = Math.min(least, Math.sqrt(squareToNearest(corner, edges)) / reach);
+  }
+  return least;
+}
+
+/** Square of the distance from a corner to the closest edge that does not begin or end there. */
+function squareToNearest(corner: Corner, edges: readonly (readonly [Corner, Corner])[]): number {
+  let least = Infinity;
+  for (const [a, b] of edges) {
+    if (a === corner || b === corner) continue;
+    least = Math.min(least, squareToEdge(corner.at, a.at, b.at));
+  }
+  return least;
 }
 
 /** Cuts off one corner after the other. The points run clockwise and the area has no holes. */
 function trianglesIn(points: readonly Point[]): (readonly [Point, Point, Point])[] {
   const triangles: (readonly [Point, Point, Point])[] = [];
   const rest = [...points];
+  // What is in the way of a corner stays there until it is cut off or the corner gets a new side.
+  const obstacles = new Map<Point, Point>();
   while (rest.length >= 3) {
-    const ear = range(rest.length).find((at) => isEar(rest, at));
-    const index = ear ?? 0;
+    const index = Math.max(
+      0,
+      rest.findIndex((_, at) => isEar(rest, at, obstacles)),
+    );
     const [a, b, c] = neighboursAt(rest, index);
     if (a !== undefined && b !== undefined && c !== undefined) triangles.push([a, b, c]);
     rest.splice(index, 1);
+    for (const [corner, obstacle] of obstacles) {
+      if (corner === a || corner === c || obstacle === b) obstacles.delete(corner);
+    }
   }
   return triangles;
 }
 
-function isEar(points: readonly Point[], index: number): boolean {
+/** Whether a corner can be cut off. Remembers what is in its way. */
+function isEar(points: readonly Point[], index: number, obstacles: Map<Point, Point>): boolean {
   const [a, b, c] = neighboursAt(points, index);
-  if (a === undefined || b === undefined || c === undefined || sideOf(a, b, c) <= 0) return false;
-  return !points.some(
-    (point) =>
-      point !== a &&
-      point !== b &&
-      point !== c &&
-      sideOf(a, b, point) >= 0 &&
-      sideOf(b, c, point) >= 0 &&
-      sideOf(c, a, point) >= 0,
+  if (a === undefined || b === undefined || c === undefined || obstacles.has(b)) return false;
+  if (sideOf(a, b, c) <= 0) return false;
+  const obstacle = points.find(
+    (point) => point !== a && point !== b && point !== c && isWithin(point, [a, b, c]),
   );
+  if (obstacle !== undefined) obstacles.set(b, obstacle);
+  return obstacle === undefined;
+}
+
+function isWithin(point: Point, [a, b, c]: readonly [Point, Point, Point]): boolean {
+  return sideOf(a, b, point) >= 0 && sideOf(b, c, point) >= 0 && sideOf(c, a, point) >= 0;
 }
 
 function neighboursAt(points: readonly Point[], index: number): (Point | undefined)[] {
@@ -225,99 +236,9 @@ function sideOf(a: Point, b: Point, point: Point): number {
   return (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
 }
 
-function isClockwise(points: readonly Point[]): boolean {
-  return pairsOf(points, true).reduce((sum, [a, b]) => sum + a.x * b.y - b.x * a.y, 0) > 0;
-}
-
-function contoursOf(path: readonly PathCommand[], tolerance: number): Contour[] {
-  const contours: { points: Point[]; isClosed: boolean }[] = [];
-  for (const command of path) {
-    if (command[0] === 'M') contours.push({ points: [], isClosed: false });
-    const current = contours.at(-1);
-    if (current === undefined) throw new Error('A path begins with a place to start from');
-    if (command[0] === 'Z') {
-      current.isClosed = true;
-    } else if (command[0] === 'C') {
-      const [, x1, y1, x2, y2, x, y] = command;
-      const start = current.points.at(-1) ?? { x: x1, y: y1 };
-      const [first, second, end] = [
-        { x: x1, y: y1 },
-        { x: x2, y: y2 },
-        { x, y },
-      ];
-      current.points.push(...curvePoints(start, { first, second, end }, tolerance));
-    } else if (command[0] === 'Q') {
-      const [, controlX, controlY, x, y] = command;
-      const start = current.points.at(-1) ?? { x: controlX, y: controlY };
-      // The same curve with two control points.
-      const towardsControl = (from: Point): Point => ({
-        x: from.x + ((controlX - from.x) * 2) / 3,
-        y: from.y + ((controlY - from.y) * 2) / 3,
-      });
-      const end = { x, y };
-      const [first, second] = [towardsControl(start), towardsControl(end)];
-      current.points.push(...curvePoints(start, { first, second, end }, tolerance));
-    } else {
-      current.points.push({ x: command[1], y: command[2] });
-    }
-  }
-  return contours.map(withoutRepetition).filter(({ points }) => points.length >= 2);
-}
-
-/** Points on a curve after its start, just enough for the tolerance. */
-function curvePoints(
-  start: Point,
-  { first, second, end }: { readonly first: Point; readonly second: Point; readonly end: Point },
-  tolerance: number,
-): Point[] {
-  const bend = Math.max(
-    Math.hypot(start.x - 2 * first.x + second.x, start.y - 2 * first.y + second.y),
-    Math.hypot(first.x - 2 * second.x + end.x, first.y - 2 * second.y + end.y),
-  );
-  const count = Math.max(1, Math.ceil(Math.sqrt((6 * bend) / (8 * tolerance))));
-  return range(count).map((index) => {
-    const share = (index + 1) / count;
-    const rest = 1 - share;
-    const [a, b, c, d] = [rest ** 3, 3 * rest ** 2 * share, 3 * rest * share ** 2, share ** 3];
-    return {
-      x: a * start.x + b * first.x + c * second.x + d * end.x,
-      y: a * start.y + b * first.y + c * second.y + d * end.y,
-    };
-  });
-}
-
-function withoutRepetition({ points, isClosed }: Contour): Contour {
-  const distinct = points.filter(
-    (point, index) => index === 0 || !isSame(point, points[index - 1]),
-  );
-  const isRepeated = isClosed && distinct.length > 1 && isSame(distinct.at(-1), distinct[0]);
-  const kept = isRepeated ? distinct.slice(0, -1) : distinct;
-  return { points: kept, isClosed: isClosed && kept.length > 2 };
-}
-
-function isSame(a: Point | undefined, b: Point | undefined): boolean {
-  return a !== undefined && b !== undefined && Math.hypot(a.x - b.x, a.y - b.y) < 1e-6;
-}
-
-function pairsOf<T>(items: readonly T[], isClosed: boolean): (readonly [T, T])[] {
-  const [first] = items;
-  const followers = isClosed && first !== undefined ? [...items.slice(1), first] : items.slice(1);
-  return followers.flatMap((follower, index) => {
-    const item = items[index];
-    return item === undefined ? [] : [[item, follower] as const];
-  });
-}
-
-function directionOf(from: Point, to: Point): Point {
-  const length = Math.hypot(to.x - from.x, to.y - from.y);
-  return length === 0
-    ? { x: 0, y: 0 }
-    : { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
-}
-
-function distanceToEdge(point: Point, a: Point, b: Point): number {
+function squareToEdge(point: Point, a: Point, b: Point): number {
   const [x, y] = [b.x - a.x, b.y - a.y];
   const share = ((point.x - a.x) * x + (point.y - a.y) * y) / (x ** 2 + y ** 2);
   const nearest = Math.min(1, Math.max(0, share));
-  return Math.hypot(a.x + x * nearest - point.x, a.y + y * nearest - point.y);
+  return (a.x + x * nearest - point.x) ** 2 + (a.y + y * nearest - point.y) ** 2;
 }

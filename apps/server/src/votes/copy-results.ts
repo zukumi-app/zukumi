@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Id } from '@zukumi/model';
 import type { Database } from '../database/database.ts';
+import { portionsOf } from '../database/portions.ts';
 import { withoutHiddenFrames } from './votes.ts';
 
 /**
@@ -36,5 +37,7 @@ export async function copyVoteResults(
       },
     ];
   });
-  if (copies.length > 0) await transaction.insertInto('vote').values(copies).execute();
+  for (const some of portionsOf(copies)) {
+    await transaction.insertInto('vote').values(some).execute();
+  }
 }

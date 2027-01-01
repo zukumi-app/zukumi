@@ -1,4 +1,5 @@
 import type { TextsByKey } from '../apps/web/i18n/text-tree.ts';
+import { pluralForms } from '../apps/web/i18n/plural-forms.ts';
 import { compareText } from './compare-text.ts';
 import { hasWords } from './language-findings.ts';
 import { limitFor, type Context } from './translation-exchange.ts';
@@ -65,8 +66,13 @@ function findInText(unit: Unit, text: string, context: Context): string[] {
   const limit = limitFor(unit, context);
   const forms = text.split(' | ');
   const last = unit.text.split(' | ').at(-1) ?? '';
+  const zero = forms.length === 1 ? -1 : pluralForms(language).indexOf('zero');
   return [
-    ...new Set(isFree ? [] : forms.flatMap((form) => findSlips(last, form, language))),
+    ...new Set(
+      isFree
+        ? []
+        : forms.flatMap((form, index) => findSlips(index === zero ? null : last, form, language)),
+    ),
     ...forms
       .filter((form) => limit !== null && visibleLength(form) > limit)
       .map(

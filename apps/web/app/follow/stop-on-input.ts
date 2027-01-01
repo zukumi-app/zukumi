@@ -10,7 +10,7 @@ export function useStopOnInput({ isLed, stop }: Pick<Gathering, 'isLed' | 'stop'
       else globalThis.removeEventListener(input, stop, { capture: true });
     }
   }
-  watch(isLed, listen);
+  watch(isLed, listen, { immediate: true });
   onBeforeUnmount(() => {
     listen(false);
   });

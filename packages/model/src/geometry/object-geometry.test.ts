@@ -43,6 +43,12 @@ it('OBJ-04 AK2: with a triangle should end at its slanted side, not at the box a
   expect(connectorEnds(connector(to(left), to(right)), get).start).toMatchObject({ x: 150, y: 50 });
 });
 
+it('OBJ-08 AK5: with a table higher than its rows were made should be as high as it is shown', () => {
+  const table = objectOf('table', left, {});
+
+  expect(objectRect(table, among(), () => 300).height).toBe(300);
+});
+
 it('OBJ-04 AK2: with a chosen place should keep it however far away the other end is', () => {
   const get = among(noteObject(left), noteObject(right, { x: 500 }));
   const start = to(left, { anchor: { x: 0, y: 0.5 } });
@@ -97,6 +103,12 @@ it('with text nobody has measured should estimate the height from its lines', ()
 
   expect(objectRect(object, among()).height).toBe(52);
   expect(objectRect(object, among(), () => 99).height).toBe(99);
+});
+
+it('with a frame that grows in the same step should not take the height from before', () => {
+  const frame = objectOf('frame', left, { width: 240, height: 460 });
+
+  expect(objectRect(frame, among(), () => 240).height).toBe(460);
 });
 
 it('ZFL-06: with a turned shape should return the upright area around it', () => {

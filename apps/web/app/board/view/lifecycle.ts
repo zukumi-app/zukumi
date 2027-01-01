@@ -16,7 +16,9 @@ export function useBoardLifecycle(core: BoardCore): void {
     globalThis.addEventListener('keydown', core.keyPresses.onKeydown);
     globalThis.addEventListener('keyup', core.presses.onKeyup);
     globalThis.addEventListener('blur', core.presses.onBlur);
-    globalThis.addEventListener('pointerdown', core.presses.onPointerdown);
+    // The canvas or a menu can keep the event to itself on its way back.
+    globalThis.addEventListener('pointerdown', core.presses.onPointerdown, { capture: true });
+    globalThis.addEventListener('focusin', core.presses.onFocusin);
     globalThis.addEventListener('online', core.connection.reconnect);
     document.addEventListener('visibilitychange', core.connection.onVisibilityChange);
   });
@@ -26,7 +28,8 @@ export function useBoardLifecycle(core: BoardCore): void {
     globalThis.removeEventListener('keydown', core.keyPresses.onKeydown);
     globalThis.removeEventListener('keyup', core.presses.onKeyup);
     globalThis.removeEventListener('blur', core.presses.onBlur);
-    globalThis.removeEventListener('pointerdown', core.presses.onPointerdown);
+    globalThis.removeEventListener('pointerdown', core.presses.onPointerdown, { capture: true });
+    globalThis.removeEventListener('focusin', core.presses.onFocusin);
     globalThis.removeEventListener('online', core.connection.reconnect);
     document.removeEventListener('visibilitychange', core.connection.onVisibilityChange);
     core.confirming.bundle.stop();

@@ -1,18 +1,35 @@
 <script setup lang="ts">
-import type { Id, Point, Assignable } from '@zukumi/model';
+import { assigneesOf, limits, type Assignable, type Id, type Point } from '@zukumi/model';
 import type { PeopleOnBoard, PersonRef } from '@zukumi/model/service';
 import AppIcon from '~/look/AppIcon.vue';
+import type { BarAnchor } from '~/selection/bar-place';
+import { panelOffset, useRoomySide } from '~/selection/roomy-side';
 import { useRovingFocus } from '~/look/roving-focus';
 import { vTip } from '~/look/tip';
-import { isInCharge, isMixed, peopleToChoose, suggestedPeople } from './changing-assignee';
+import {
+  areFree,
+  eachOnce,
+  isInCharge,
+  isMixed,
+  isRefused,
+  peopleToChoose,
+  shareOf,
+  suggestedPeople,
+  type Share,
+} from './changing-assignee';
 import PeopleFinder from './PeopleFinder.vue';
 import PersonFigure from './PersonFigure.vue';
 import { mostAtOnce, ownFirst } from './present';
 import { usePersonName, useShortName } from './use-person-name';
 
-/** Who takes care of notes and cards. One click gives them to somebody, a second one takes them back. */
-const { at, objects, own, present, known, recent, counts, loadPeople } = defineProps<{
+/**
+ * Who takes care of notes and cards. One click adds somebody, a second one takes them off. It stays
+ * open, because there can be several.
+ */
+const { at, beside, objects, own, present, known, recent, counts, loadPeople } = defineProps<{
   at: Point;
+  /** The button that has asked for it, if there is one. */
+  beside: BarAnchor | null;
   objects: readonly Assignable[];
   own: Id;
   /** Everybody who is here, the own person first. */
@@ -26,13 +43,45 @@ const { at, objects, own, present, known, recent, counts, loadPeople } = defineP
   loadPeople: () => Promise<PeopleOnBoard>;
 }>();
 const emit = defineEmits<{
-  assign: [person: Id | null];
+  assign: [person: Id];
+  /** Everybody without a person. */
+  release: [person: Id | null];
   /** The person goes on with more notes. */
   hold: [person: Id];
   close: [];
 }>();
 const text = useText();
 const formats = useFormats();
+const panel = useTemplateRef<HTMLElement>('panel');
+const side = useRoomySide(
+  () => panel.value,
+  () => beside?.button ?? null,
+  () => beside?.side ?? 'bottom',
+);
+/** At its button like all panels of the bar, never over the header. */
+const content = computed(() => ({
+  onCloseAutoFocus: (event: Event) => {
+    event.preventDefault();
+  },
+  ...(beside === null
+    ? { align: 'start' as const, side: 'bottom' as const, sideOffset: 8 }
+    : {
+        side: side.value,
+        sideOffset: panelOffset,
+        collisionBoundary: document.querySelector('[data-area="canvas"]'),
+        updatePositionStrategy: 'always' as const,
+      }),
+}));
+/** The bar goes when its object leaves the view or is locked. The panel would stand nowhere then. */
+const withoutButton = new MutationObserver(() => {
+  if (beside?.button.isConnected === false) emit('close');
+});
+onMounted(() => {
+  if (beside !== null) withoutButton.observe(document.body, { childList: true, subtree: true });
+});
+onBeforeUnmount(() => {
+  withoutButton.disconnect();
+});
 const personName = usePersonName();
 const shortName = useShortName();
 const row = useTemplateRef<HTMLElement>('row');
@@ -46,6 +95,7 @@ const people = computed(() => peopleToChoose(objects, present, onBoard.value));
 const everybody = computed(() =>
   ownFirst([...people.value.here, ...people.value.away], own, personName, formats.value),
 );
+const away = computed(() => new Set(people.value.away.map(({ id }) => id)));
 const hasMany = computed(() => everybody.value.length > mostAtOnce);
 
 /** Stay where they are for as long as the row is open. */
@@ -69,17 +119,31 @@ void loadPeople()
   .catch(() => undefined);
 
 const choiceClass =
-  'flex min-h-15 w-16 flex-col items-center gap-0.5 rounded-sm px-0.5 py-1 hover:bg-hover aria-pressed:bg-active aria-pressed:text-on-active';
+  'flex min-h-15 w-16 flex-col items-center gap-0.5 rounded-sm border border-transparent px-0.5 py-1 hover:bg-hover aria-disabled:opacity-50 aria-pressed:bg-active aria-pressed:text-on-active aria-[pressed=mixed]:border-dashed aria-[pressed=mixed]:border-edge';
+const pressed = { all: true, some: 'mixed', none: false } as const satisfies Record<Share, unknown>;
 
-const inCharge = computed(() => everybody.value.find(({ id }) => isInCharge(id, objects)) ?? null);
+/** Of how many of the objects each person takes care. */
+const shares = computed(
+  () => new Map(everybody.value.map(({ id }) => [id, shareOf(id, objects)] as const)),
+);
+const isFull = computed(() =>
+  objects.some((object) => assigneesOf(object).length >= limits.assigneesPerObject),
+);
+/** Whoever was taken off stays in reach, so that nothing moves under the pointer. */
+const everInCharge = shallowRef<ReadonlySet<Id>>(new Set());
+watch(
+  () => objects.flatMap(assigneesOf),
+  (ids) => {
+    everInCharge.value = new Set([...everInCharge.value, ...ids]);
+  },
+  { immediate: true },
+);
 const shown = computed(() => {
   if (!hasMany.value) return everybody.value;
   const self = everybody.value.filter(({ id }) => id === own);
-  const isShown = [...self, ...suggested.value].some(({ id }) => id === inCharge.value?.id);
   // A click has to be able to take back what is given.
-  return inCharge.value === null || isShown
-    ? [...self, ...suggested.value]
-    : [...self, ...suggested.value.slice(0, -1), inCharge.value];
+  const inCharge = everybody.value.filter(({ id }) => everInCharge.value.has(id));
+  return eachOnce([...self, ...suggested.value, ...inCharge]);
 });
 
 /** Null while the row is shown. */
@@ -102,11 +166,13 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 function choose(person: Id | null, { shiftKey }: KeyboardEvent | MouseEvent): void {
-  if (person !== null && shiftKey) {
+  if (person === null) emit('release', null);
+  else if (shiftKey) {
     emit('assign', person);
     emit('hold', person);
-  } else emit('assign', person !== null && isInCharge(person, objects) ? null : person);
-  emit('close');
+    emit('close');
+  } else if (isInCharge(person, objects)) emit('release', person);
+  else if (!isRefused(person, objects)) emit('assign', person);
 }
 
 function shownName(person: PersonRef): string {
@@ -122,16 +188,7 @@ function spokenName(person: PersonRef): string {
 </script>
 
 <template>
-  <UPopover
-    open
-    :content="{
-      align: 'start',
-      side: 'bottom',
-      sideOffset: 8,
-      onCloseAutoFocus: (event: Event) => event.preventDefault(),
-    }"
-    @update:open="emit('close')"
-  >
+  <UPopover open :reference="beside?.button" :content="content" @update:open="emit('close')">
     <!-- Gives the panel its place and its name. -->
     <span
       class="absolute size-px overflow-hidden"
@@ -140,7 +197,11 @@ function spokenName(person: PersonRef): string {
       >{{ text('assign.label') }}</span
     >
     <template #content>
-      <div class="flex max-w-[min(44rem,calc(100vw-30px))] flex-col gap-3 p-3" @keydown="onKeydown">
+      <div
+        ref="panel"
+        class="flex max-h-(--reka-popover-content-available-height) w-70 flex-col gap-2 overflow-y-auto p-2"
+        @keydown="onKeydown"
+      >
         <p v-if="isMixed(objects)" class="px-1 text-small text-ink-soft">
           {{ text('assign.mixed') }}
         </p>
@@ -149,8 +210,8 @@ function spokenName(person: PersonRef): string {
           :people="people"
           :own="own"
           :counts="counts"
-          :in-charge="inCharge?.id ?? null"
-          :is-free="isInCharge(null, objects)"
+          :shares="shares"
+          :is-free="areFree(objects)"
           :begun="begun"
           @choose="choose"
         />
@@ -159,7 +220,7 @@ function spokenName(person: PersonRef): string {
           ref="row"
           role="group"
           :aria-label="text('assign.label')"
-          class="flex flex-wrap gap-1"
+          class="flex flex-wrap gap-0.5"
           @keydown="roving.onKeydown"
           @focusin="roving.onFocusin"
         >
@@ -170,13 +231,16 @@ function spokenName(person: PersonRef): string {
             type="button"
             :class="choiceClass"
             :aria-label="spokenName(person)"
-            :aria-pressed="isInCharge(person.id, objects)"
+            :aria-pressed="pressed[shareOf(person.id, objects)]"
+            :aria-disabled="isRefused(person.id, objects) || undefined"
             @click="choose(person.id, $event)"
           >
             <PersonFigure
               :id="person.id"
+              :name="person.name"
               :color="person.color"
               :picture="person.picture"
+              :is-away="away.has(person.id)"
               class="h-8"
             />
             <span class="line-clamp-2 max-w-full text-small break-words">{{
@@ -186,7 +250,7 @@ function spokenName(person: PersonRef): string {
           <button
             type="button"
             :class="choiceClass"
-            :aria-pressed="isInCharge(null, objects)"
+            :aria-pressed="areFree(objects)"
             @click="choose(null, $event)"
           >
             <span class="grid h-8 place-items-center"><AppIcon name="close" /></span>
@@ -197,6 +261,9 @@ function spokenName(person: PersonRef): string {
             <span class="text-small">{{ text('assign.all') }}</span>
           </button>
         </div>
+        <p role="status" class="px-1 text-small text-ink-soft empty:sr-only">
+          {{ isFull ? text('assign.full', { count: limits.assigneesPerObject }) : '' }}
+        </p>
         <p class="px-1 text-small text-ink-soft pointer-coarse:hidden">{{ text('assign.keep') }}</p>
       </div>
     </template>

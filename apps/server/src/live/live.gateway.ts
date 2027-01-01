@@ -6,6 +6,7 @@ import { HttpAdapterHost } from '@nestjs/core';
 import { can, idSchema, type Id, type Right } from '@zukumi/model';
 import { BoardAccess } from '../access/board-access.ts';
 import { PresentPeople } from '../bus/present-people.ts';
+import { Documents } from '../document/documents.ts';
 import { Readiness } from '../health/readiness.ts';
 import { isOwnHost, isSameOrigin } from '../http/origin.ts';
 import { windowSeconds } from '../http/rate-limiter.ts';
@@ -24,6 +25,7 @@ interface LiveGatewayNeeds {
   readonly adapterHost: HttpAdapterHost;
   readonly access: BoardAccess;
   readonly boards: LiveBoards;
+  readonly documents: Documents;
   readonly presentPeople: PresentPeople;
   readonly readiness: Readiness;
   readonly requestLimits: RequestLimits;
@@ -35,6 +37,7 @@ export const liveGatewayNeeds = needsOf<LiveGatewayNeeds>('LiveGateway', {
   adapterHost: HttpAdapterHost,
   access: BoardAccess,
   boards: LiveBoards,
+  documents: Documents,
   presentPeople: PresentPeople,
   readiness: Readiness,
   requestLimits: RequestLimits,
@@ -52,6 +55,7 @@ export class LiveGateway implements OnApplicationBootstrap {
   private readonly adapterHost: HttpAdapterHost;
   private readonly access: BoardAccess;
   private readonly boards: LiveBoards;
+  private readonly documents: Documents;
   private readonly presentPeople: PresentPeople;
   private readonly readiness: Readiness;
   private readonly requestLimits: RequestLimits;
@@ -65,6 +69,7 @@ export class LiveGateway implements OnApplicationBootstrap {
       adapterHost,
       access,
       boards,
+      documents,
       presentPeople,
       readiness,
       requestLimits,
@@ -76,6 +81,7 @@ export class LiveGateway implements OnApplicationBootstrap {
     this.adapterHost = adapterHost;
     this.access = access;
     this.boards = boards;
+    this.documents = documents;
     this.presentPeople = presentPeople;
     this.readiness = readiness;
     this.requestLimits = requestLimits;
@@ -112,10 +118,17 @@ export class LiveGateway implements OnApplicationBootstrap {
       return;
     }
     const { board, session, right } = admission;
+    const numbers = (await this.documents.numbersOf([board])).get(board);
+    if (numbers === undefined) {
+      refuse(socket, 404, requestId);
+      return;
+    }
     const isGuest = session.role === 'link_guest';
     const guests = isGuest ? await this.presentPeople.guestsOn(board) : new Set<Id>();
+    const hasPlace = !isGuest || (await this.presentPeople.hasPlaceFor(board, session.person.id));
     this.sockets.handleUpgrade(request, socket, head, (connection) => {
-      this.boards.connect(board, connection, { session, right, reportedGuests: guests });
+      const admitted = { session, right, numbers, reportedGuests: guests, hasPlace };
+      this.boards.connect(board, connection, admitted);
     });
   }
 

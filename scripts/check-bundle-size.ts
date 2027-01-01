@@ -36,9 +36,10 @@ const budgets: Readonly<Record<string, Budget>> = {
   },
   board: {
     needs: [
-      // Holds the page, the canvas and the engine. The field for the first characters is part of it, the
-      // full one takes over later.
+      // Holds the page and the canvas. The field for the first characters is part of it, the full one
+      // takes over later.
       'board-page',
+      'board-engine',
       '../.data/locales/de/index.js',
       '../.data/locales/de/common.json',
       '../.data/locales/de/overview.json',

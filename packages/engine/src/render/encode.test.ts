@@ -187,6 +187,7 @@ function textItem(place: Partial<TextItem> = {}): TextItem {
   const line: LaidOutText['layout']['lines'][number] = {
     ...{ paragraph: 0, start: 0, end: 5, next: 5, hyphen: false, inset: 0, width: 30 },
     ...{ direction: 'ltr', pictures: [], parts: [], marker: null },
+    ...{ top: 0, height: 16, fontSize: 12 },
   };
   const layout = { fontSize: 12, lineHeight: 16, offsetTop: 0, width: 30, overflows: false };
   const text = { paragraphs: ['Hallo'], boxWidth: 30, layout: { ...layout, lines: [line] } };

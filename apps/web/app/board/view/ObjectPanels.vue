@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import type { Id } from '@zukumi/model';
 import FrameList from '~/frames/FrameList.vue';
 import DealPanel from '~/notes/DealPanel.vue';
 import SortPanel from '~/notes/SortPanel.vue';
 import OutlinePanel from '~/outline/OutlinePanel.vue';
 import { useBoardFrameGoals } from './frame-goals';
 import { useBoardListing, useBoardOutlineAdding } from './listing';
-import { isFixed } from '~/selection/fixed';
+import { isTextFixed } from '~/selection/fixed';
 import type { BoardCore } from './core';
 
 /** The panels for what is on the board, at most one at a time. */
@@ -28,6 +29,12 @@ const { commandContext } = core.commands;
 const { actInOutline, selectInOutline, visibleOrder, showFrame, closeFrameList } =
   useBoardListing(core);
 const { addInOutline } = useBoardOutlineAdding(core);
+
+/** Names arrive later than the board, and then the list has to ask again. */
+const personName = computed(() => {
+  toValue(core.naming.peopleRevision);
+  return (account: Id) => core.labels.describing.personName(account);
+});
 </script>
 
 <template>
@@ -66,9 +73,11 @@ const { addInOutline } = useBoardOutlineAdding(core);
     v-else-if="isOutlineOpen && boardView"
     :ref="core.outline.outlinePanel"
     :view="boardView"
+    :language="board.language"
     :order="visibleOrder"
     :author-of="authors.authorOf"
-    :is-fixed="(object) => isFixed(object, mayProtect)"
+    :person-name="personName"
+    :is-fixed="(object) => isTextFixed(object, mayProtect)"
     :selected="engineState?.selection ?? []"
     :context="commandContext"
     :written="writing.object.value"
@@ -80,6 +89,7 @@ const { addInOutline } = useBoardOutlineAdding(core);
     @act="actInOutline"
     @vote="(object, change) => ballot.give(change, object)"
     @write="writing.writeAt"
+    @run="writing.run"
     @refocus="writing.refocus"
     @stop-writing="writing.end"
     @add="addInOutline"

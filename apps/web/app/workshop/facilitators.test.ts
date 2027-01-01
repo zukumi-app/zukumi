@@ -11,6 +11,7 @@ const entry = (name: string, right: Right): AccessList['entries'][number] => ({
   entry: right,
   canReturn: true,
   staysWithoutEntry: false,
+  linkRight: null,
 });
 const access = (memberDefault: Right | null, ...entries: AccessList['entries']): AccessList => ({
   memberDefault,

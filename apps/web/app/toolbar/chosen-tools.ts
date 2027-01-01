@@ -2,7 +2,6 @@ import { keysOf } from '@zukumi/model';
 import type { Level, Preferences, ToolName } from '@zukumi/model/service';
 import { commands, type Command, type CommandName } from '../commands';
 import type { BoardAction } from '../commands/command';
-import { isWithin } from '../settings/level';
 
 type ToolAction = Extract<BoardAction, { type: 'tool' }>;
 
@@ -12,9 +11,9 @@ const isTool = (command: Command): command is ToolCommand => command.action.type
 
 export const toolCommands = commands.filter(isTool);
 
-/** The tools of the level, or those a person has chosen. The way back to selecting always stays. */
-export function toolsFor(level: Level, chosen: readonly string[] | null): readonly ToolCommand[] {
-  if (chosen === null) return toolCommands.filter((tool) => isWithin(tool.level, level));
+/** All tools, or those a person has chosen. The way back to selecting always stays. */
+export function toolsFor(chosen: readonly string[] | null): readonly ToolCommand[] {
+  if (chosen === null) return toolCommands;
   const names = chosen.includes('select') ? chosen : ['select', ...chosen];
   return names.flatMap((name) => toolCommands.find((tool) => tool.name === name) ?? []);
 }

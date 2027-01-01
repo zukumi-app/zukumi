@@ -18,11 +18,16 @@ export interface AdministrationTables {
     board_objects: Generated<number>;
     board_megabytes: Generated<number>;
     organization_megabytes: Generated<number>;
+    allows_hiding_pointer: Generated<boolean>;
+    /** Those that are on. It may hold some that this version no longer knows. */
+    plugins: Generated<string[]>;
     /** Who becomes the first owner. Gone as soon as there is one. */
     first_owner_email: ColumnType<string | null, string | null | undefined, string | null>;
   };
   account: {
     email: string | null;
+    /** When the provider has last said that the address belongs to the person. */
+    email_confirmed_at: Date | null;
     blocked_at: Date | null;
     /** From then on the deletion cannot be taken back. */
     deletion_at: Date | null;

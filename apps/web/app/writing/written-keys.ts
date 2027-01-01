@@ -1,16 +1,9 @@
+import type { ResolvedPos } from 'prosemirror-model';
 import type { EditorState, Transaction } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { isViewKey } from '../keyboard/shortcuts';
 import type { TextCommand } from './text-commands';
-import {
-  edges,
-  type EdgeKey,
-  type WritingKey,
-  type Key,
-  plainArrow,
-  leadsBack,
-  hasMod,
-} from './writing-keys';
+import { edges, type EdgeKey, type WritingKey, type Key, plainArrow, hasMod } from './writing-keys';
 
 /** An arrow that would lead out of the text. */
 export function edgeKey(
@@ -20,9 +13,17 @@ export function edgeKey(
   const key = plainArrow(event);
   if (key === null) return null;
   const { selection, doc } = view.state;
-  const line = selection.$from.index(0);
-  const isInLastLine = line === (leadsBack(key) ? 0 : doc.childCount - 1);
-  return selection.empty && isInLastLine && view.endOfTextblock(key) ? key : null;
+  if (!selection.empty || !view.endOfTextblock(key)) return null;
+  const outermost = leadsBack(key, selection.$from) ? 0 : doc.childCount - 1;
+  return selection.$from.index(0) === outermost ? key : null;
+}
+
+/** At the side of a line, the end the caret stands at tells which way the text runs. */
+function leadsBack(key: EdgeKey, { parent, parentOffset }: ResolvedPos): boolean {
+  if (key === 'up' || key === 'down') return key === 'up';
+  const { size } = parent.content;
+  if (size > 0 && (parentOffset === 0 || parentOffset === size)) return parentOffset === 0;
+  return key === 'left';
 }
 
 export function isEdgeKey(key: WritingKey): key is EdgeKey {

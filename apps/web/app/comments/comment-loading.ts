@@ -5,12 +5,20 @@ import type { Comments } from './use-comments';
 
 const secondAttempt = 2_000;
 
+export interface CommentLoading {
+  receive: (message: TalkMessage) => void;
+  /** Why the last attempt failed. */
+  readonly problem: Readonly<Ref<string | null>>;
+  retry: () => void;
+}
+
 /** Whoever loads after the first message of a connection misses no change. */
 export function useCommentLoading(
   comments: Pick<Comments, 'load' | 'receive'>,
   session: Readonly<Ref<Pick<SessionState, 'connection'> | null>>,
-): (message: TalkMessage) => void {
+): CommentLoading {
   const problemText = useProblemText();
+  const problem = shallowRef<string | null>(null);
   let isCurrent = false;
   watch(
     () => session.value?.connection.type,
@@ -30,17 +38,29 @@ export function useCommentLoading(
     });
   }
 
-  return (message) => {
-    if (message.type === 'threads') {
-      comments.receive(message);
-      return;
-    }
-    setUnread(message.unread);
+  async function start(): Promise<void> {
     if (isCurrent) return;
     isCurrent = true;
-    load().catch((error: unknown) => {
+    problem.value = null;
+    try {
+      await load();
+    } catch (error) {
       isCurrent = false;
-      showNotice({ text: problemText(error) });
-    });
+      problem.value = problemText(error);
+      showNotice({ text: problem.value });
+    }
+  }
+
+  return {
+    receive: (message) => {
+      if (message.type === 'threads') {
+        comments.receive(message);
+        return;
+      }
+      setUnread(message.unread);
+      void start();
+    },
+    problem,
+    retry: () => void start(),
   };
 }

@@ -1,5 +1,6 @@
 import type { BoardSummary } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { shallowRef } from 'vue';
 import { ApiError } from '../api/request';
 import { dismissNotice, notices } from '../notice/notices';
 import type { Boards } from './board-list';
@@ -35,10 +36,11 @@ const state = {
   trashAll: vi.fn<(boards: Boards, tell?: Tell) => Promise<Outcome>>(),
   restoreAll: vi.fn<(boards: Boards) => Promise<Outcome>>(),
 };
+const shown = shallowRef<Boards>([]);
 const onGone = vi.fn<() => void>();
 
 function pick(...boards: BoardSummary[]): PickedBoards {
-  const picked = usePicked();
+  const picked = usePicked(() => shown.value);
   picked.start();
   for (const each of boards) picked.toggle(each);
   return picked;
@@ -49,6 +51,7 @@ const said = (): string[] => notices.value.map(({ text }) => text);
 beforeEach(() => {
   vi.resetAllMocks();
   signedIn.value = somebody('mira');
+  shown.value = [];
   const body = {};
   vi.stubGlobal('document', { body, activeElement: body });
   vi.stubGlobal('useProblemText', () => (error: ApiError) => `problem.${error.code}`);
@@ -120,6 +123,19 @@ it('BRD-04 AK5: with a board the person may not trash should leave it out and ke
   expect(state.trashAll.mock.calls[0]?.[0]).toEqual([tools]);
   expect(said()).toEqual(['overview.trashedSome 1 2']);
   expect(picked.boards.value).toEqual([foreign]);
+});
+
+it('BRD-04 AK5: with the list loaded anew meanwhile should pick only the rest, as it is now', async () => {
+  const picked = pick(tools, garden);
+  const changed = board('garden', 'view');
+  state.moveAll.mockImplementation((boards) => {
+    shown.value = [{ ...tools }, changed];
+    return Promise.resolve({ left: boards.filter(({ id }) => id === garden.id), reason: null });
+  });
+
+  await useManyBoards(state, onGone).moveAll(picked, [tools, garden], { type: 'personal' });
+
+  expect(picked.boards.value).toEqual([changed]);
 });
 
 it('BRD-04 AK4: with the trash undone should say that the boards come back', async () => {

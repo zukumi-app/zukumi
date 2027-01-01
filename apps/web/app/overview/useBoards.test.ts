@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/request';
 import * as routes from '../api/routes';
 import { useBoards } from './useBoards';
+import { usualChoice } from './choice';
 import { boardDetailsOf } from '../session/test-support';
 import {
   board,
@@ -26,19 +27,134 @@ vi.mock('../teams/routes');
 
 beforeEach(forgetAnswers);
 
-it('BRD-01 AK5: with twelve boards should ask only once', async () => {
-  const state = await loaded({ visited: page(boards(12)) });
+it('BRD-01 AK5: with nothing chosen should ask only once and show what has arrived', async () => {
+  const state = await loaded({ visited: page([tools, garden]) }, () => usualChoice);
 
   expect(routes.loadBoards).toHaveBeenCalledExactlyOnceWith({ sort: 'visited' }, null);
-  expect(readyList(state)).toMatchObject({ favorites: [], chosen: null });
+  expect(chosenIn(state)).toEqual({ state: 'ready', boards: [tools, garden], next: null });
 });
 
-it('BRD-01 AK3: with thirteen boards should ask for favourites and the list as well', async () => {
+it('BRD-10 AK4: with nothing chosen should go on behind the first page, also after a refresh', async () => {
+  const [first, second] = [boards(100, 'first'), [board('zoo')]];
+  const all = { '': page(first, 'further'), further: page(second) };
+  const state = await loaded({ visited: all[''], chosen: all }, () => usualChoice);
+
+  await state.loadMore();
+  const before = chosenIn(state).boards;
+  await state.refresh();
+
+  expect(before).toEqual([...first, ...second]);
+  expect(chosenIn(state)).toEqual({ state: 'ready', boards: before, next: null });
+});
+
+it('BRD-10 AK4: with a board moving to the next page during a refresh should show it once', async () => {
+  const [moving, zoo] = [board('moving'), board('zoo')];
+  const first = [...boards(99), moving];
+  const state = await loaded({
+    ...long,
+    chosen: { '': page(first, 'second'), second: page([zoo]) },
+  });
+  await state.loadMore();
+  const renamed = { ...moving, name: 'yard' };
+  answer({ ...long, chosen: { '': page(first, 'second'), second: page([renamed, zoo]) } });
+
+  await state.refresh();
+
+  expect(chosenIn(state).boards).toEqual([...boards(99), renamed, zoo]);
+});
+
+it('BRD-01 AK3: with more boards than a page should ask for favourites and the list as well', async () => {
   const state = await loaded(long);
 
   expect(routes.loadBoards).toHaveBeenCalledTimes(3);
+  expect(routes.loadBoards).toHaveBeenCalledWith(
+    { show: 'favorites', sort: 'visited', people: 'none' },
+    null,
+  );
   expect(readyList(state).favorites).toEqual([garden]);
   expect(chosenIn(state)).toEqual({ state: 'ready', boards: [garden, tools], next: 'second' });
+});
+
+it('BRD-01 AK5: with thirteen boards should take the favourites from them', async () => {
+  const [zoo, attic] = [board('zoo', { isFavorite: true }), board('attic', { isFavorite: true })];
+
+  const state = await loaded({ visited: page([zoo, attic, ...boards(11)]) });
+
+  expect(routes.loadBoards).toHaveBeenCalledTimes(2);
+  expect(readyList(state).favorites).toEqual([zoo, attic]);
+});
+
+it('BRD-01 AK5: with a favourite on the first of several pages should not ask for others', async () => {
+  const favorite = board('zoo', { isFavorite: true });
+
+  const state = await loaded({ ...long, visited: page([favorite, ...boards(12)], 'further') });
+
+  expect(routes.loadBoards).toHaveBeenCalledTimes(2);
+  expect(readyList(state).favorites).toEqual([favorite]);
+});
+
+it('BRD-04: with the last known favourite taken back should find out about those on later pages', async () => {
+  const favorite = board('zoo', { isFavorite: true });
+  const state = await loaded({ ...long, visited: page([favorite, tools], 'further') });
+  answer({ ...long, visited: page([board('zoo'), tools], 'further') });
+
+  await state.setFavorite(favorite, false);
+
+  await vi.waitFor(() => {
+    expect(readyList(state).favorites).toEqual([garden]);
+  });
+});
+
+it('BRD-04: with the last known favourite in the trash should find out about those on later pages', async () => {
+  const favorite = board('zoo', { isFavorite: true });
+  const state = await loaded({ ...long, visited: page([favorite, tools], 'further') });
+  answer({ ...long, visited: page([tools], 'further') });
+
+  await state.trash(favorite);
+
+  await vi.waitFor(() => {
+    expect(readyList(state).favorites).toEqual([garden]);
+  });
+});
+
+it('BRD-04: with a saved favourite and no answer about others should keep the list', async () => {
+  const favorite = board('zoo', { isFavorite: true });
+  const state = await loaded({ ...long, visited: page([favorite, tools], 'further') });
+  vi.mocked(routes.loadBoards).mockClear().mockRejectedValue(new ApiError('offline'));
+
+  await state.setFavorite(favorite, false);
+  await vi.waitFor(() => {
+    expect(routes.loadBoards).toHaveBeenCalledOnce();
+  });
+  await new Promise((resolve) => {
+    setTimeout(resolve);
+  });
+
+  expect(chosenIn(state).boards).toEqual([garden, tools]);
+});
+
+it('BRD-01 AK5: with favourites still on their way should wait, so that nothing moves later', async () => {
+  const { promise, resolve } = Promise.withResolvers<Page<BoardSummary>>();
+  answer(long);
+  const known = vi.mocked(routes.loadBoards).getMockImplementation();
+  vi.mocked(routes.loadBoards).mockImplementation((wanted, cursor) =>
+    wanted.show === 'favorites' ? promise : (known?.(wanted, cursor) ?? Promise.resolve(page([]))),
+  );
+  const state = useBoards(
+    () => ({}),
+    () => choice,
+  );
+  const loading = state.load();
+  await vi.waitFor(() => {
+    expect(routes.loadBoards).toHaveBeenCalledTimes(3);
+  });
+  const before = state.list.value.state;
+
+  resolve(page([garden]));
+  await loading;
+
+  expect(before).toBe('loading');
+  expect(readyList(state).favorites).toEqual([garden]);
 });
 
 it('BRD-01 AK5: with a long list should show the boards visited last before the rest has arrived', async () => {
@@ -101,7 +217,7 @@ it('BRD-10 AK4: with a board renamed behind the next page should list it once, i
       second: page([board('yard'), { ...garden, name: 'zoo' }]),
     },
   });
-  vi.mocked(routes.loadBoard).mockResolvedValue(boardDetailsOf({ version: 7 }));
+  vi.mocked(routes.loadBoard).mockResolvedValue(boardDetailsOf({ name: garden.name, version: 7 }));
   await state.rename(garden, 'zoo');
   const renamed = chosenIn(state).boards.map(({ id }) => id);
 
@@ -187,6 +303,17 @@ it('BRD-10 AK3: with a late answer to an older choice should ignore it', async (
   expect(chosenIn(state).boards).toEqual([tools]);
 });
 
+it('BRD-10 AK3: with another choice loading later should not count as the page arriving again', async () => {
+  const state = await loaded(long);
+  vi.mocked(routes.loadBoards).mockReturnValue(Promise.withResolvers<never>().promise);
+
+  void state.loadChosen();
+  const isArrivingWithChoice = state.isArriving.value;
+  void state.load();
+
+  expect([isArrivingWithChoice, state.isArriving.value]).toEqual([false, true]);
+});
+
 it('BRD-10 AK3: with a choice that cannot be loaded should keep the rest of the page', async () => {
   const state = await loaded(long);
   const error = new ApiError('offline');
@@ -237,7 +364,7 @@ it('BRD-04: with a new favourite should show it before it is saved', async () =>
   expect(routes.changeFavorite).toHaveBeenCalledExactlyOnceWith(tools.id, true);
 });
 
-it('BRD-04: with a favourite changed in a long list should show it in every section, by name', async () => {
+it('BRD-04: with a favourite changed in a long list should show it in every section', async () => {
   const state = await loaded(long);
 
   await state.setFavorite(tools, true);
@@ -271,31 +398,6 @@ it('BRD-04: with a favourite that cannot be saved should show the sections as be
   expect(chosenIn(state).boards).toEqual([garden, tools]);
 });
 
-it('BRD-10 AK2: with a few boards and the filter asked for should offer them to choose from, and take it back', async () => {
-  const few = page([tools, garden]);
-  const state = await loaded({ visited: few, chosen: { '': few } });
-
-  await state.offerChoice(true);
-  const offered = readyList(state);
-  await state.offerChoice(false);
-
-  expect(offered).toMatchObject({ isLong: false, chosen: { boards: [tools, garden] } });
-  expect(readyList(state).chosen).toBeNull();
-});
-
-it('BRD-10 AK2: with the filter taken back while it loads should not bring it back', async () => {
-  const state = await loaded();
-  const { promise, resolve } = Promise.withResolvers<Page<BoardSummary>>();
-  vi.mocked(routes.loadBoards).mockReturnValue(promise);
-  const offering = state.offerChoice(true);
-
-  await state.offerChoice(false);
-  resolve(page([garden]));
-  await offering;
-
-  expect(readyList(state).chosen).toBeNull();
-});
-
 it('BRD-10 AK3: with a choice in the address should show it for a few boards as well', async () => {
   const visited = page([tools, garden]);
   const state = await loaded({ visited, chosen: { '': page([garden]) } }, () => ({
@@ -303,6 +405,21 @@ it('BRD-10 AK3: with a choice in the address should show it for a few boards as 
     text: 'gar',
   }));
 
+  expect(chosenIn(state).boards).toEqual([garden]);
+});
+
+it('BRD-10 AK3: with a choice among a few boards should not wait for favourites nobody sees', async () => {
+  answer({ visited: page([tools, garden]), chosen: { '': page([garden]) } });
+  const wanted = { ...choice, text: 'gar' };
+  const state = useBoards(
+    () => ({}),
+    () => wanted,
+  );
+
+  await state.load();
+
+  const filters = vi.mocked(routes.loadBoards).mock.calls.map(([{ show }]) => show);
+  expect(filters).toEqual([undefined, 'all']);
   expect(chosenIn(state).boards).toEqual([garden]);
 });
 
@@ -316,6 +433,21 @@ it.each([
     const state = await loaded({ visited: page(boards(count), next) });
 
     expect(readyList(state).isVast).toBe(isVast);
+  },
+);
+
+it.each([
+  ['rows', 51, 'none'],
+  ['tiles', 13, undefined],
+] as const)(
+  'BRD-10 AK7: with a long list in %s should ask for the people on its boards only if they show',
+  async (_, count, people) => {
+    const state = await loaded({ ...long, visited: page(boards(count)) });
+    await state.loadMore();
+
+    const calls = vi.mocked(routes.loadBoards).mock.calls;
+    const chosen = calls.filter(([{ show }]) => show === 'all').map(([wanted]) => wanted.people);
+    expect(chosen).toEqual([people, people]);
   },
 );
 

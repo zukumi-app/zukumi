@@ -253,6 +253,18 @@ export const cases: readonly TextCase[] = [
     paragraphs: ['Пожалуйста, проверьте инструменты перед возвратом в мастерскую'],
   },
   {
+    name: 'Russian in large letters',
+    box: 'note',
+    language: 'de',
+    paragraphs: ['Клей и дерево'],
+  },
+  {
+    name: 'Greek in large letters',
+    box: 'note',
+    language: 'de',
+    paragraphs: ['αβγδ λπω και ξύλο'],
+  },
+  {
     name: 'Polish',
     box: 'note',
     language: 'de',
@@ -335,6 +347,24 @@ export const cases: readonly TextCase[] = [
     box: 'note',
     language: 'de',
     paragraphs: ['شكرا 🎉 جزيلا 👍🏽 للجميع في الحي'],
+  },
+  {
+    name: 'Arabic with Russian and emoji',
+    box: 'wide note',
+    language: 'de',
+    paragraphs: ['شكرا Клей и дерево 🎉 дом جزيلا 👍🏽 ★ للجميع'],
+  },
+  {
+    name: 'Hebrew with Greek and emoji',
+    box: 'note',
+    language: 'de',
+    paragraphs: ['תודה 🎉 αβγδ λπω 👍🏽'],
+  },
+  {
+    name: 'Arabic and Russian with emoji within German',
+    box: 'wide note',
+    language: 'de',
+    paragraphs: ['Danke 🎉 Пожалуйста, مرحبا 👍🏽 بكم 🇩🇪 спасибо'],
   },
   {
     name: 'Arabic within German',

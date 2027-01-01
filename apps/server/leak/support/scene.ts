@@ -306,16 +306,6 @@ export class Scene {
     }
   }
 
-  /**
-   * Keeps a round that is only announced from beginning. Otherwise it would depend on the speed of the
-   * machine what is still allowed while people ask for everything.
-   */
-  async holdNextRound(): Promise<void> {
-    await sql`
-      update round set starts_at = now() + interval '1 hour' where starts_at > now()
-    `.execute(this.database);
-  }
-
   /** Asking for everything has started another round. Resolves when that one is over as well. */
   async endOtherRound(): Promise<void> {
     const { rows } = await sql<{ id: Id }>`
@@ -361,16 +351,18 @@ export class Scene {
     );
   }
 
-  /**
-   * Waits until everybody may see the board as it is after the reveal. The search would learn of it with
-   * the next snapshot of a server, which is up to a minute later.
-   */
+  /** The search would learn of a change with the next snapshot of a server, up to a minute later. */
+  async updateSearch(): Promise<void> {
+    await indexMissing(this.database, createClock());
+  }
+
+  /** Waits until everybody may see the board as it is after the reveal, and finds what is on it. */
   async revealedNote(): Promise<Id> {
     const { body } = await this.owner.request('GET', `/api/boards/${this.board}/document`);
     const { objects } = boardDocumentSchema.parse(body);
     const note = objects.find(({ id, kind }) => kind === 'note' && id !== this.openNote);
     if (note === undefined) throw new Error('The round has revealed no note');
-    await indexMissing(this.database, createClock());
+    await this.updateSearch();
     return note.id;
   }
 
@@ -409,7 +401,8 @@ export class Scene {
     }
   }
 
-  private async countWorkshopChange(): Promise<void> {
+  /** Lets the instances read the workshop again. */
+  async countWorkshopChange(): Promise<void> {
     await this.database
       .updateTable('board')
       .set((builder) => ({ workshop_version: builder('workshop_version', '+', 1) }))
@@ -451,11 +444,14 @@ export class Scene {
       { op: 'create', object: this.frame, kind: 'frame', props: frame },
     );
     const deletion = transaction({ op: 'delete', object: thrownAway });
-    socket.send(JSON.stringify({ type: 'transactions', transactions: [change, deletion] }));
-    await this.until('The board was not prepared in time', async () => {
-      const { seq } = await this.stand();
-      return seq >= before + 2;
-    });
+    // One after the other, because a busy server would save and report them apart only sometimes.
+    for (const [index, each] of [change, deletion].entries()) {
+      socket.send(JSON.stringify({ type: 'transactions', transactions: [each] }));
+      await this.until('The board was not prepared in time', async () => {
+        const { seq } = await this.stand();
+        return seq > before + index;
+      });
+    }
     const { items } = await observer.client.get(
       `/api/boards/${this.board}/deleted`,
       deletedPageSchema,

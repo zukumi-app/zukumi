@@ -1,8 +1,9 @@
 import { tokens } from '@zukumi/design';
 import { z } from 'zod';
 import { idSchema, lineSchema, type Id } from '../base.ts';
-import { paperColors, type PaperColor } from '../colors.ts';
+import { anyPaperSchema, type AnyPaper } from '../colors.ts';
 import { limits } from '../limits.ts';
+import { assigneeEntries, type AssignedProps } from './assignees.ts';
 import { densitySchema, silentDensity, storedDensity, type Density } from './density.ts';
 import type { NoteProps } from './note.ts';
 import {
@@ -20,17 +21,22 @@ import {
   type Ranked,
 } from './definition.ts';
 
+/** Sizes of the letters in the title and in the description. */
+export const cardLetters = {
+  compact: { text: 16, description: 14 },
+  regular: { text: 26, description: 20 },
+} as const;
+
 /** Place of a card on a kanban board. */
 export interface CardSlot extends Ranked {
   column: Id;
 }
-export interface CardProps extends BaseProps {
+export interface CardProps extends BaseProps, AssignedProps {
   width: number;
   density: Density;
-  color: PaperColor;
+  color: AnyPaper;
   /** Day as YYYY-MM-DD. */
   due: string | null;
-  assignee: Id | null;
   done: boolean;
   /** Only counts while a kanban board holds the card. */
   slot: CardSlot | null;
@@ -41,7 +47,7 @@ const schema = z.strictObject({
   ...baseShape,
   width: lengthSchema,
   density: densitySchema,
-  color: z.enum(paperColors),
+  color: anyPaperSchema,
   due: z.iso.date().nullable(),
   assignee: idSchema.nullable(),
   done: z.boolean(),
@@ -49,6 +55,7 @@ const schema = z.strictObject({
 });
 const collections = {
   labels: { entry: lineSchema(limits.labelCharacters).min(1), most: 10 },
+  ...assigneeEntries,
 };
 const complete: z.ZodType<CardProps> = withEntries(schema, collections);
 const stored: z.ZodType<CardProps> = withStoredEntries(schema.extend(storedDensity), collections);

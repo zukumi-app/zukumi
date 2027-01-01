@@ -1,8 +1,10 @@
 import {
-  connectorEnds,
+  connectorEndsAt,
   distanceToShape,
   isInTurnedRect,
   nearestOnShape,
+  objectRect,
+  type BoardObject,
   type ConnectorEnd,
   type Id,
   type Point,
@@ -19,24 +21,15 @@ import {
   untransformed,
   rounded,
 } from '../geometry.ts';
-import {
-  anchorOf,
-  canConnect,
-  contactOf,
-  outlineOf,
-  placeBeside,
-  SIDES,
-} from '../kinds/connecting.ts';
+import { anchorOf, canConnect, contactOf, outlineOf, SIDES } from '../kinds/connecting.ts';
 import { holdsAnything } from '../kinds/holding.ts';
 import type { SceneView } from '../scene/open-scene.ts';
-import type { SceneObject } from '../scene/scene-object.ts';
+import { shownRect, type SceneObject } from '../scene/scene-object.ts';
 import { createObject } from './commands.ts';
 
 export type ConnectorTemplate = ObjectTemplate<'connector'>;
 
 /** CSS pixels. */
-const POINT_DISTANCE = 20;
-const SMALLEST_OBJECT = 24;
 const CONTACT_REACH = 14;
 const EDGE_REACH = 10;
 const SNAP = 5;
@@ -49,23 +42,6 @@ const CORNERS: readonly Point[] = [
   { x: 1, y: 1 },
   { x: 0, y: 1 },
 ];
-
-export interface ConnectionPoint {
-  readonly object: Id;
-  readonly side: Side;
-  readonly at: Point;
-}
-
-/** Where connectors can be drawn from an object, as long as it is large enough on the screen. */
-export function connectionPointsOf(entry: SceneObject, zoom: number): ConnectionPoint[] {
-  const { object, box } = entry;
-  if (!canConnect(object) || Math.min(box.width, box.height) * zoom < SMALLEST_OBJECT) return [];
-  return SIDES.map((side) => ({
-    object: object.id,
-    side,
-    at: placeBeside(entry, side, POINT_DISTANCE / zoom),
-  }));
-}
 
 /** The end of a connector at an object. Without a chosen side it takes the closest one. */
 export function endAt(entry: SceneObject, side: Side | null): ConnectorEnd {
@@ -195,11 +171,11 @@ export function connectorBetween(
   const linked = { ...template, props: { ...template.props, start, end } };
   const { object } = createObject(linked, '', { x: 0, y: 0 }, '');
   if (object.kind !== 'connector') return linked;
-  const touching = connectorEnds(
-    object,
-    (id) => scene.get(id)?.object,
-    (id) => scene.get(id)?.box.height,
-  );
+  const get = (id: Id): BoardObject | undefined => scene.get(id)?.object;
+  const touching = connectorEndsAt(object, get, (target) => {
+    const entry = scene.get(target.id);
+    return entry === undefined ? objectRect(target, get) : shownRect(entry, target.props);
+  });
   return {
     ...template,
     props: {

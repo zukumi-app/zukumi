@@ -8,7 +8,9 @@ import {
 } from './board-file.ts';
 import { kinds } from './kinds/index.ts';
 import { limits } from './limits.ts';
+import { withProps } from './object-changes.ts';
 import { boardObjectSchema, type BoardObject } from './objects.ts';
+import type { Mark, RichText } from './rich-text.ts';
 import {
   alice,
   boardState,
@@ -59,6 +61,67 @@ it('SVE-07 AK2: with a board written and read should have the same contents', ()
     objects.map(({ texts }) => texts['text']?.content),
   );
 });
+
+/** The objects of a file as a board has them that takes them over. */
+function takenOver(objects: readonly BoardObject[]): BoardObject[] {
+  const { operations } = cloneOperations(objects, {
+    newId: idSource(),
+    by: { x: 0, y: 0 },
+    order: { below: null, above: null },
+    origin: 'import',
+  });
+  const applied = applyTransaction(
+    boardState(),
+    { id: testId(0x101), operations },
+    {
+      right: 'edit',
+      actor: alice,
+      text: yjsTextMerger,
+      deleted: new Map(),
+      removedTexts: new Map(),
+      media: new Set(),
+      accounts: new Set(),
+      chain: new Map(),
+      rules: [],
+      objectLimit: limits.objectsPerBoard,
+    },
+  );
+  if (!('state' in applied)) throw new Error('The import was refused');
+  return [...applied.state.objects.values()];
+}
+
+it('OBJ-01, SVE-07 AK2: with mixed colours and sizes of characters should keep both, also in a copy', () => {
+  const marks: Mark[] = [
+    { type: 'color', attrs: { color: '#1a2b3c' } },
+    { type: 'size', attrs: { share: 1.5 } },
+  ];
+  const content: RichText = {
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'One', marks }] }],
+  };
+  const object = {
+    ...noteObject(note, { color: '#fa8072' }),
+    texts: { text: newTextField(note, content) },
+  };
+
+  const { objects } = read(reopened(fileWith([object])));
+  const copies = takenOver(objects);
+
+  const looks = [{ props: { color: '#fa8072' }, texts: { text: { content } } }];
+  expect(objects).toMatchObject(looks);
+  expect(copies).toMatchObject(looks);
+});
+
+it.each(['#fa80', 'glitter', '#fa8072; x'])(
+  'OBJ-01: with "%s" as a colour in the file should not take the object over',
+  (color) => {
+    const file = JSON.stringify(fileWith([noteObject(note, { color: '#fa8072' })]));
+
+    const result = read(JSON.parse(file.replace('#fa8072', color)));
+
+    expect(result).toMatchObject({ objects: [], damaged: [{ kind: 'note', count: 1 }] });
+  },
+);
 
 /** One of each kind that goes into a file, with another text in every field. */
 function everyKind(): BoardObject[] {
@@ -126,6 +189,17 @@ it('SVE-07 AK2: with the figure of a person should leave it out, because it says
   expect(file.objects.map(({ kind }) => kind)).toEqual(['note']);
 });
 
+it('SVE-07 AK2: with a figure written into a file by hand should not bring it in', () => {
+  const file = fileWith([noteObject(note)]);
+  const { id, kind, props } = objectOf('person_figure', other, { person: alice });
+  const changed = { ...file, objects: [...file.objects, { id, kind, props, texts: {} }] };
+
+  const { unknown, objects } = read(changed);
+
+  expect(unknown).toMatchObject([{ kind: 'person_figure', count: 1 }]);
+  expect(objects.map((each) => each.kind)).toEqual(['note']);
+});
+
 it('SVE-07 AK2: with people on the board should name none of them', () => {
   const card = boardObjectSchema.parse({
     id: other,
@@ -136,11 +210,25 @@ it('SVE-07 AK2: with people on the board should name none of them', () => {
     changedSeqs: {},
   });
   const retained = { ...noteObject(note), retained: { author: alice } };
-  const shape = objectOf('shape', testId(3), { assignee: alice });
+  const shape = withProps(objectOf('shape', testId(3), { assignee: alice }), {
+    [`assignees/${alice}`]: { rank: 'V00000' },
+  });
 
   const file = JSON.stringify(fileWith([retained, card, shape]));
 
   expect(file).not.toContain(alice);
+});
+
+it('SVE-07 AK2: with a file that names people by their ids should read the notes without them', () => {
+  const file = fileWith([noteObject(note)]);
+  const [saved] = file.objects;
+  const props = { ...saved?.props, [`assignees/${alice}`]: { rank: 'V00000' } };
+
+  const { objects, damaged } = read({ ...file, objects: [{ ...saved, props }] });
+
+  expect(objects.map(({ id }) => id)).toEqual([note]);
+  expect(JSON.stringify(objects)).not.toContain(alice);
+  expect(damaged).toEqual([]);
 });
 
 it('SVE-07 AK2: with a file saved by version 1 should still read it', () => {
@@ -255,35 +343,8 @@ it.each([
 
 it('SVE-07 AK3: with objects taken over should give them new ids and nobody as author', () => {
   const { objects } = read(savedFile);
-  const { operations } = cloneOperations(
-    objects.filter(({ kind }) => kind !== 'image'),
-    {
-      newId: idSource(),
-      by: { x: 0, y: 0 },
-      order: { below: null, above: null },
-      origin: 'import',
-    },
-  );
+  const taken = takenOver(objects.filter(({ kind }) => kind !== 'image'));
 
-  const applied = applyTransaction(
-    boardState(),
-    { id: testId(0x101), operations },
-    {
-      right: 'edit',
-      actor: alice,
-      text: yjsTextMerger,
-      deleted: new Map(),
-      removedTexts: new Map(),
-      media: new Set(),
-      accounts: new Set(),
-      chain: new Map(),
-      rules: [],
-      objectLimit: limits.objectsPerBoard,
-    },
-  );
-
-  if (!('state' in applied)) throw new Error('The import was refused');
-  const taken = [...applied.state.objects.values()];
   expect(taken.map(({ id }) => id)).not.toContain(objects[1]?.id);
   expect(taken.find(({ kind }) => kind === 'note')?.props).toMatchObject({
     author: null,

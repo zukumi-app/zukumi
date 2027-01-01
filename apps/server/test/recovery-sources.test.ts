@@ -54,6 +54,15 @@ it('with every source should have triggers for the same columns', async () => {
   expect(order(rows)).toEqual(order(expected));
 });
 
+it('with a period nobody can change should be the only case where the keeper notes no deletion', async () => {
+  const { rows } = await sql<{ table: string }>`
+    select tgrelid::regclass::text as table from pg_trigger
+    where tgname = 'record_deletion' and pg_get_triggerdef(oid) like '%zukumi_keeper%'
+  `.execute(owner);
+
+  expect(rows.map(({ table }) => table).toSorted()).toEqual(['guest', 'share_link']);
+});
+
 it('with a board deleted should note the board alone and not what goes with it', async () => {
   await sql`delete from recovery_record`.execute(owner);
   const board = await owner.selectFrom('board').select('id').limit(1).executeTakeFirstOrThrow();

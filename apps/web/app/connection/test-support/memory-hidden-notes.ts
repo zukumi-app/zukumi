@@ -8,6 +8,10 @@ export class MemoryHiddenNotes implements HiddenStorage {
     return Promise.resolve([...this.notes.values()]);
   }
 
+  left(): Promise<StoredHiddenNote[]> {
+    return Promise.resolve([]);
+  }
+
   save({ put = [], remove = [] }: Parameters<HiddenStorage['save']>[0]): Promise<void> {
     for (const note of put) this.notes.set(note.draft.id, structuredClone(note));
     for (const id of remove) this.notes.delete(id);

@@ -1,4 +1,4 @@
-import type { RoundInfo } from '@zukumi/model/service';
+import { longestRoundMs, type RoundInfo } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { roundMoment, untilNextMoment } from './round-moment';
 import { openRound } from './test-support';
@@ -57,5 +57,22 @@ it('with the reveal announced should look again at that moment', () => {
 
 it('with nothing announced should wait for the server', () => {
   expect(waitAt(round({ endsAt: null }), 5_000)).toBeNull();
-  expect(waitAt(round(), 65_500)).toBeNull();
+});
+
+it('with the reveal missing should look again once it is overdue', () => {
+  expect(waitAt(round(), 65_500)).toBe(59_500);
+  expect(waitAt(round(), 125_000)).toBeNull();
+});
+
+it.each([
+  ['a limit', round(), 125_000],
+  ['no limit', round({ endsAt: null }), longestRoundMs + 65_000],
+])('with %s should be overdue a minute after the countdown', (_, info, overdue) => {
+  expect(roundMoment(info, start + overdue - 1)).toMatchObject({ isOverdue: false });
+  expect(roundMoment(info, start + overdue)).toMatchObject({ phase: 'revealing', isOverdue: true });
+});
+
+it('with the reveal announced should not be overdue, however late it comes', () => {
+  const late = round({ shownAt: at(300_000) });
+  expect(roundMoment(late, start + 299_000)).toMatchObject({ isOverdue: false });
 });

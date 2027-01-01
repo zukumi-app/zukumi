@@ -66,6 +66,13 @@ it.each<[WritingKey, string, string]>([
   expect(nextField(table(), from, key, newId)).toEqual({ field: to, operations: [] });
 });
 
+it('OBJ-08 AK2, OBJ-10: with Tab in a locked table should go through its cells and add no row', () => {
+  const locked = { ...table(), props: { ...table().props, locked: true } };
+
+  expect(nextField(locked, cell(1, 4), 'next_right', newId)?.field).toBe(cell(2, 3));
+  expect(nextField(locked, cell(2, 4), 'next_right', newId)).toBeNull();
+});
+
 it('OBJ-08 AK2: with Tab in the last cell should add a row and go on there', () => {
   const next = nextField(table(), cell(2, 4), 'next_right', newId);
 

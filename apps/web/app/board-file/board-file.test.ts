@@ -1,8 +1,8 @@
-import { limits, readBoardFile } from '@zukumi/model';
+import { limits, readBoardFile, type BoardObject } from '@zukumi/model';
 import { describe, expect, it, vi } from 'vitest';
 import { boardObject, viewOf } from '../board/test-support';
 import { areaOf, arrangementOf, offsetTo, openBoardFile, withStoredPictures } from './bring-in';
-import { boardFileBlob, fileName } from './take-out';
+import { boardFileBlob, fileName, withoutLost } from './take-out';
 
 const board = { name: 'Tool wall', language: 'en' } as const;
 const media = '00000000-0000-4000-8000-000000000001';
@@ -51,6 +51,35 @@ describe('taking a board out', () => {
     ['???', 'board.zukumi.json'],
   ])('with a board called "%s" should name the file "%s"', (name, expected) => {
     expect(fileName(name)).toBe(expected);
+  });
+});
+
+describe('taking a board out that changes meanwhile', () => {
+  it.each([
+    ['nothing gone meanwhile', [2, 2], 2],
+    ['something new meanwhile', [1, 2], 1],
+    ['something gone meanwhile', [2, 1], 1],
+  ])(
+    'WRK-13 AK2: with %s should hand over what is still there of it',
+    async (_case, there, left) => {
+      const all = [boardObject('note', {}), boardObject('note', {})];
+      let isMade = false;
+      const objects = () => all.slice(0, there[isMade ? 1 : 0]);
+      const make = async (taken: readonly BoardObject[]): Promise<number> => {
+        isMade = true;
+        return Promise.resolve(taken.length);
+      };
+
+      expect(await withoutLost(objects, make)).toBe(left);
+    },
+  );
+
+  it('WRK-13 AK2: with something gone each time should hand over nothing', async () => {
+    const all = Array.from({ length: 3 }, () => boardObject('note', {}));
+    const make = vi.fn(async () => Promise.resolve(all.pop()));
+
+    await expect(withoutLost(() => [...all], make)).rejects.toThrow('changed once more');
+    expect(make).toHaveBeenCalledTimes(2);
   });
 });
 

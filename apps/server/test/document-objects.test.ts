@@ -101,6 +101,23 @@ it('with a deleted object restored should bring back its text', async () => {
   expect(rows).toEqual([]);
 });
 
+it('ZFL-13 AK2: with an object deleted once more since should not restore it for the first deletion', async () => {
+  const { board, note } = await boardWithNote();
+  await write(board, [transaction({ op: 'delete', object: note })]);
+  const { seq } = await read(board);
+  await write(board, [transaction({ op: 'restore', object: note })], { instance: other });
+  await write(board, [transaction({ op: 'delete', object: note })], { instance: other });
+  const restoreAfter = (ifUnchangedSince: number) =>
+    write(board, [transaction({ op: 'restore', object: note, ifUnchangedSince })]);
+
+  const late = await restoreAfter(seq);
+  const last = await restoreAfter(seq + 2);
+
+  expect(late).toMatchObject([{ status: 'accepted', overruled: [{ object: note }] }]);
+  expect(last).toMatchObject([{ status: 'accepted', overruled: [] }]);
+  expect(find(await read(board), note)).toBeDefined();
+});
+
 it('with objects deleted, restored and deleted in one go should keep the last version', async () => {
   const { board, note } = await boardWithNote();
 

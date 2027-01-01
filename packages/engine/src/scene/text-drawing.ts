@@ -1,4 +1,4 @@
-import { isAssignable, type BoardObject, type Id, type Rect } from '@zukumi/model';
+import { assigneesOf, type BoardObject, type Rect } from '@zukumi/model';
 import { type Matrix, placedAt, transformed, union } from '../geometry.ts';
 import type { DrawItem, LaidOutText } from '../kinds/draw-item.ts';
 import { viewOf } from '../kinds/index.ts';
@@ -7,25 +7,18 @@ import { rectanglePath } from '../kinds/paths.ts';
 import { hasItalic, layoutText, type StyledParagraph } from '../text/index.ts';
 import { type TextTools, type SceneObject, ON_THE_BOARD } from './scene-object.ts';
 
-/** Whose figure belongs to the drawing of an object. */
-export function shownPersonOf(object: BoardObject): Id | null {
-  if (object.kind === 'person_figure') return object.props.person;
-  return isAssignable(object) ? object.props.assignee : null;
-}
+/** No text is wider than this. */
+const ENDLESS = 1_000_000;
 
 /** Whether some of its words follow from properties. Most shapes would only cost time. */
 export function hasCaptions(object: BoardObject): boolean {
-  if (object.kind === 'shape') return object.props.assignee !== null;
+  if (object.kind === 'shape') return assigneesOf(object).length > 0;
   return viewOf(object).captions !== undefined;
 }
 
 /** From the letters of a text to the coordinates of its object, without the scale. */
 export function matrixOfText({ x, y, scale, turn = 0 }: TextPlace): Matrix {
   return placedAt(ON_THE_BOARD, { x: x * scale, y: y * scale, turn });
-}
-
-export function heightOf({ lines, lineHeight }: LaidOutText['layout']): number {
-  return lines.length * lineHeight;
 }
 
 export function extentOf(
@@ -68,9 +61,10 @@ export function withoutLetters(text: LaidOutText): LaidOutText | null {
 export function layOutText(
   paragraphs: readonly StyledParagraph[],
   place: TextPlace,
-  { measure, splitWord, onItalic }: TextTools,
+  { measure, splitWord, onLaterFace }: TextTools,
 ): LaidOutText {
-  if (hasItalic(paragraphs)) onItalic?.();
+  if (place.isCode === true) onLaterFace?.('mono');
+  else if (hasItalic(paragraphs)) onLaterFace?.('italic');
   return {
     paragraphs: paragraphs.map(({ text }) => text),
     layout: layoutText(paragraphs, place, measure, splitWord),
@@ -78,9 +72,18 @@ export function layOutText(
   };
 }
 
+/** How wide a text would be if no line had to break. */
+export function wholeWidth(
+  paragraphs: readonly StyledParagraph[],
+  place: TextPlace,
+  tools: TextTools,
+): number {
+  return layOutText(paragraphs, { ...place, width: ENDLESS }, tools).layout.width;
+}
+
 export function keyOf(place: TextPlace, paragraphs: readonly StyledParagraph[]): string {
-  const { width, height, align, verticalAlign, attempts } = place;
+  const { width, height, align, verticalAlign, attempts, isCode } = place;
   const [first] = attempts;
-  const box = [width, height, align, verticalAlign, attempts.length, first?.fontSize];
+  const box = [width, height, align, verticalAlign, attempts.length, first?.fontSize, isCode];
   return JSON.stringify([box, paragraphs]);
 }

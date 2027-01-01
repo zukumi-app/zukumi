@@ -29,6 +29,9 @@ export interface PageMenuActionsPart {
 /** What the menu of the board opens. */
 export function usePageMenuActions(core: PageCore): PageMenuActionsPart {
   const menuActions = {
+    commands: () => {
+      core.view.boardView.value?.searchCommands();
+    },
     export: () => {
       core.opened.exporting.value = 'save';
     },

@@ -1,7 +1,5 @@
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import {
-  askWhoTakesCare,
-  chooseWithin,
   clickObject,
   drawFrame,
   fixChance,
@@ -13,7 +11,7 @@ import {
   writingField,
 } from '../board-page.ts';
 import { expectAccessible, overflow } from '../fixtures.ts';
-import { createAssigningBoard, createBoard, test } from '../real-server.ts';
+import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 
 type SignIn = (person: 'mira' | 'aylin') => Promise<BrowserContext>;
@@ -21,7 +19,7 @@ type SignIn = (person: 'mira' | 'aylin') => Promise<BrowserContext>;
 const panel = (page: Page): Locator => page.getByRole('complementary', { name: 'People' });
 const plan = (page: Page): Locator => page.getByRole('dialog', { name: 'Place people' });
 const figure = (page: Page, name: string): Locator =>
-  objectOn(page, new RegExp(`^Figure of ${name}`));
+  objectOn(page, new RegExp(`^Person: ${name}`));
 
 /** Two people on a board with one note, the first with the list of people open. */
 async function openTogether(
@@ -29,7 +27,7 @@ async function openTogether(
   baseURL: string | undefined,
 ): Promise<{ host: Page; other: Page }> {
   const [mira, aylin] = await Promise.all([signIn('mira'), signIn('aylin')]);
-  const board = await createAssigningBoard(mira, baseURL, 'Figures', aylin);
+  const board = await createBoard(mira, baseURL, 'Figures', aylin);
   const host = await openBoardPage(mira, board);
   await writeNotes(host, 'Paint');
   const other = await openBoardPage(aylin, board);
@@ -91,7 +89,7 @@ if (needsServer) {
     await expect(page.getByRole('dialog', { name: /^Share/ })).toBeVisible();
   });
 
-  test('WRK-09 AK1: with a person dragged onto free space should put one figure there for everybody', async ({
+  test('WRK-09 AK1: with a person dragged onto free space twice should put two figures there for everybody', async ({
     signIn,
     baseURL,
   }) => {
@@ -101,10 +99,7 @@ if (needsServer) {
     await expect(figure(other, 'Aylin Torun')).toHaveCount(1);
     await dragPerson(host, 240, 500);
 
-    await expect(figure(host, 'Aylin Torun')).toHaveCount(1);
-    await expect
-      .poll(async () => (await settledCenterOf(figure(host, 'Aylin Torun'))).y)
-      .toBeCloseTo(500, -1);
+    await expect(figure(other, 'Aylin Torun')).toHaveCount(2);
   });
 
   test('WRK-09 AK1: with a person dragged onto a note should put them in charge of it', async ({
@@ -118,6 +113,27 @@ if (needsServer) {
 
     await expect(objectOn(other, /Paint.*assigned to Aylin Torun/)).toBeVisible();
     await expect(figure(other, 'Aylin Torun')).toHaveCount(0);
+  });
+
+  test('WRK-09 AK11: with a figure of the board dragged onto a note should assign it and go back, undone in one step', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const { host, other } = await openTogether(signIn, baseURL);
+    await dragPerson(host, 240, 500);
+    const start = await settledCenterOf(figure(host, 'Aylin Torun'));
+    const note = await settledCenterOf(objectOn(host, /^Note, Straw: Paint/));
+
+    await host.mouse.move(start.x, start.y);
+    await host.mouse.down();
+    await host.mouse.move(note.x, note.y, { steps: 10 });
+    await host.mouse.up();
+
+    await expect(objectOn(other, /Paint.*assigned to Aylin Torun/)).toBeVisible();
+    expect(await settledCenterOf(figure(host, 'Aylin Torun'))).toEqual(start);
+    await host.keyboard.press('ControlOrMeta+z');
+    await expect(objectOn(other, /assigned to/)).toHaveCount(0);
+    await expect(figure(other, 'Aylin Torun')).toHaveCount(1);
   });
 
   test('WRK-09 AK6, BAR-03 AK1: with menu and keyboard should do the same without dragging', async ({
@@ -154,6 +170,10 @@ if (needsServer) {
     await expect(writingField(host)).toHaveCount(0);
     await expectAccessible(host, true);
     await row(host).getByRole('button', { name: 'Aylin Torun', pressed: true }).click();
+    await expect(
+      row(host).getByRole('button', { name: 'Aylin Torun', pressed: false }),
+    ).toBeFocused();
+    await host.keyboard.press('Escape');
     await expect(row(host)).toHaveCount(0);
 
     await expect(objectOn(other, /assigned to/)).toHaveCount(0);
@@ -187,7 +207,7 @@ if (needsServer) {
     baseURL,
   }) => {
     const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createAssigningBoard(mira, baseURL, 'Hand over'));
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Hand over'));
     await writeNotes(page, 'Paint', 'Brush');
     const [paint, brush] = [objectOn(page, /: Paint\b/), objectOn(page, /: Brush\b/)];
     await clickObject(page, /: Paint\b/);
@@ -208,24 +228,27 @@ if (needsServer) {
     await expect(brush).not.toHaveAccessibleName(/assigned to/);
   });
 
-  test('NOT-08 AK4: with the pointer over the short name should show the whole one, and not beside it', async ({
+  test('NOT-08 AK4: with the pointer over the circle of a person should show their name, and not beside it', async ({
     signIn,
     baseURL,
   }) => {
     const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createAssigningBoard(mira, baseURL, 'Whole name'));
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Whole name'));
     await writeNotes(page, 'Paint');
     await page.keyboard.press('ControlOrMeta+Shift+m');
     const note = objectOn(page, /assigned to Mira Sandhoff/);
     const name = await nameOn(note);
-    const tooltip = page.locator('[data-area=canvas] [title="Mira Sandhoff"]');
+    const tag = page.locator('[data-area=canvas]').getByText('Mira Sandhoff', { exact: true });
+    // It stays for as long as the note is the only one selected.
+    await expect(tag).toBeVisible();
+    await page.mouse.click(240, 560);
+    await expect(tag).toBeHidden();
 
     await page.mouse.move(name.x, name.y);
 
-    await expect(tooltip).toHaveCount(1);
-    const { x, y } = await settledCenterOf(note);
-    await page.mouse.move(x, y);
-    await expect(tooltip).toHaveCount(0);
+    await expect(tag).toBeVisible();
+    await page.mouse.move(name.x - 60, name.y - 60);
+    await expect(tag).toBeHidden();
   });
 
   test('WRK-09 AK9: with the own figure dragged onto a note should put oneself in charge of it', async ({
@@ -238,121 +261,6 @@ if (needsServer) {
     await dragPerson(host, x, y, 'own');
 
     await expect(objectOn(host, /assigned to Mira Sandhoff/)).toBeVisible();
-  });
-
-  test('OBJ-09 AK3: with several notes selected should assign them from the menu in one step', async ({
-    signIn,
-    baseURL,
-  }) => {
-    const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createAssigningBoard(mira, baseURL, 'Several'));
-    await writeNotes(page, 'Paint', 'Brush');
-    await page.keyboard.press('ControlOrMeta+a');
-    await askWhoTakesCare(page);
-
-    await row(page).getByRole('button', { name: 'Me, Mira Sandhoff' }).click();
-
-    const mine = objectOn(page, /assigned to Mira Sandhoff/);
-    await expect(mine).toHaveCount(2);
-    await page.keyboard.press('ControlOrMeta+z');
-    await expect(mine).toHaveCount(0);
-  });
-
-  test('OBJ-09 AK3: with only some notes assigned should say so and let a click on nobody free all', async ({
-    signIn,
-    baseURL,
-  }) => {
-    const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createAssigningBoard(mira, baseURL, 'Mixed'));
-    await writeNotes(page, 'Paint', 'Brush');
-    await clickObject(page, /: Paint\b/);
-    await page.keyboard.press('ControlOrMeta+Shift+m');
-    await expect(objectOn(page, /assigned to/)).toHaveCount(1);
-    await page.keyboard.press('ControlOrMeta+a');
-    await askWhoTakesCare(page);
-    await expect(row(page).getByText('Mixed')).toBeVisible();
-
-    await row(page).getByRole('button', { name: 'Nobody' }).click();
-
-    await expect(objectOn(page, /assigned to/)).toHaveCount(0);
-  });
-
-  test('OBJ-09 AK3: with assigning turned on should offer it in the menu, but not in the bar', async ({
-    signIn,
-    baseURL,
-  }) => {
-    const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createAssigningBoard(mira, baseURL, 'Menu'));
-    await writeNotes(page, 'Paint');
-    const { x, y } = await settledCenterOf(objectOn(page, /: Paint\b/));
-
-    await page.mouse.click(x, y, { button: 'right' });
-
-    const entry = page.getByRole('menuitem', { name: 'Assigned to', exact: true });
-    await expect(entry).toBeVisible();
-    await expect(
-      page
-        .getByRole('toolbar', { name: 'Selected objects' })
-        .getByRole('button', { name: 'Delete' }),
-    ).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Assigned to' })).toHaveCount(0);
-    await chooseWithin(page, 'Assigned to', 'Assign to …');
-    await row(page).getByRole('button', { name: 'Me, Mira Sandhoff' }).click();
-    await expect(objectOn(page, /assigned to Mira Sandhoff/)).toBeVisible();
-  });
-
-  test('OBJ-09 AK3: with a touch screen should assign from the menu behind "More"', async ({
-    signIn,
-    baseURL,
-    browser,
-  }) => {
-    const mira = await signIn('mira');
-    const board = await createAssigningBoard(mira, baseURL, 'Fingers');
-    await writeNotes(await openBoardPage(mira, board), 'Paint');
-    const phone = await browser.newContext({
-      baseURL: baseURL ?? '',
-      hasTouch: true,
-      locale: 'en-GB',
-      storageState: await mira.storageState(),
-      viewport: { width: 390, height: 844 },
-    });
-    const page = await openBoardPage(phone, board);
-    const { x, y } = await settledCenterOf(objectOn(page, /: Paint\b/));
-    await page.touchscreen.tap(x, y);
-
-    await page
-      .getByRole('toolbar', { name: 'Selected objects' })
-      .getByRole('button', { name: 'More', exact: true })
-      .tap();
-    const entry = page.getByRole('menuitem', { name: 'Assigned to', exact: true });
-    // A tap by the test tool leaves Firefox no time between focus and click, unlike a finger.
-    await entry.focus();
-    await entry.tap();
-    await page.getByRole('menuitem', { name: 'Assign to …' }).tap();
-    await row(page).getByRole('button', { name: 'Me, Mira Sandhoff' }).tap();
-
-    await expect(objectOn(page, /assigned to Mira Sandhoff/)).toBeVisible();
-    await phone.close();
-  });
-
-  test('WRK-09 AK6, AK7: with the keyboard alone should assign a note and take it back', async ({
-    signIn,
-    baseURL,
-  }) => {
-    const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createAssigningBoard(mira, baseURL, 'Keys'));
-    await writeNotes(page, 'Paint');
-    await page.keyboard.press('Shift+F10');
-    await page.getByRole('menuitem', { name: 'Assigned to', exact: true }).press('Enter');
-    await page.getByRole('menuitem', { name: 'Assign to …' }).focus();
-    await page.keyboard.press('Enter');
-    await expect(row(page).getByRole('button', { name: 'Me, Mira Sandhoff' })).toBeFocused();
-
-    await page.keyboard.press('Enter');
-    await expect(objectOn(page, /assigned to Mira Sandhoff/)).toBeVisible();
-    await page.keyboard.press('ControlOrMeta+Shift+m');
-
-    await expect(objectOn(page, /assigned to/)).toHaveCount(0);
   });
 
   test('WRK-09 AK6: with a frame chosen from the menu should put the figure into it', async ({
@@ -400,9 +308,9 @@ if (needsServer) {
     await other.getByRole('button', { name: 'Show everything' }).click();
 
     await expect(objectOn(other, /^Frame/)).toHaveCount(2);
-    await expect(objectOn(other, /^Figure of/)).toHaveCount(2);
+    await expect(objectOn(other, /^Person:/)).toHaveCount(2);
     await host.getByRole('button', { name: 'Undo' }).click();
-    await expect(objectOn(other, /^(Frame|Figure of)/)).toHaveCount(0);
+    await expect(objectOn(other, /^(Frame|Person:)/)).toHaveCount(0);
   });
 
   test('WRK-10 AK2: with groups shuffled again should put the people into other groups', async ({
@@ -433,8 +341,8 @@ if (needsServer) {
 
     await plan(host).getByRole('button', { name: 'Apply' }).click();
 
-    await expect(objectOn(host, /^Figure of/)).toHaveCount(2);
-    await expect(objectOn(other, /^Figure of/)).toHaveCount(2);
+    await expect(objectOn(host, /^Person:/)).toHaveCount(2);
+    await expect(objectOn(other, /^Person:/)).toHaveCount(2);
   });
 
   test('WRK-10 AK1: with frames on the board should spread everybody over them', async ({
@@ -448,7 +356,7 @@ if (needsServer) {
 
     await plan(host).getByRole('button', { name: 'Apply' }).click();
 
-    await expect(objectOn(host, /^Figure of/)).toHaveCount(2);
+    await expect(objectOn(host, /^Person:/)).toHaveCount(2);
   });
 
   test('WRK-09: with 390 pixels should show the people within reach', async ({

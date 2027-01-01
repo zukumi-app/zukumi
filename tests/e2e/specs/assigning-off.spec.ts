@@ -8,15 +8,14 @@ import {
   writeNotes,
 } from '../board-page.ts';
 import { expectAccessible } from '../fixtures.ts';
-import { createAssigningBoard, createBoard, test } from '../real-server.ts';
+import { createBoard, setAssigning, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
-import { numberIn } from '../answers.ts';
 
 const bar = (page: Page): Locator => page.getByRole('toolbar', { name: 'Selected objects' });
 const entry = (page: Page): Locator =>
   page.getByRole('menuitem', { name: 'Assigned to', exact: true });
 const given = (page: Page): Locator => objectOn(page, /assigned to/);
-const figure = (page: Page): Locator => objectOn(page, /^Figure of/);
+const figure = (page: Page): Locator => objectOn(page, /^Person:/);
 
 /** Drags the own figure, which is the first in the header, onto a note. */
 async function dragOwnFigure(page: Page, note: RegExp): Promise<void> {
@@ -31,33 +30,30 @@ async function dragOwnFigure(page: Page, note: RegExp): Promise<void> {
 
 /** A note Mira takes care of, on a board that has been told to stop offering it. */
 async function openTurnedOff(mira: BrowserContext, baseURL: string | undefined): Promise<Page> {
-  const board = await createAssigningBoard(mira, baseURL, 'No longer');
+  const board = await createBoard(mira, baseURL, 'No longer');
   const page = await openBoardPage(mira, board);
   await writeNotes(page, 'Paint');
   await page.keyboard.press('ControlOrMeta+Shift+m');
   await expect(given(page)).toHaveCount(1);
-  const details = await mira.request.get(`/api/boards/${board}`);
-  const version = await numberIn(details, 'version');
-  const response = await mira.request.patch(`/api/boards/${board}`, {
-    data: { allowsAssigning: false },
-    headers: { origin: baseURL ?? '', 'if-match': `"${String(version)}"` },
-  });
-  expect(response.ok()).toBe(true);
+  await setAssigning(mira, baseURL, board, false);
   await page.reload();
   await expect(given(page)).toHaveCount(1);
   return page;
 }
 
 if (needsServer) {
-  test('OBJ-09 AK7: with a new board should offer nothing to assign until somebody turns it on in the settings', async ({
+  test('OBJ-09 AK7: with assigning turned off should offer nothing to assign until somebody turns it on in the settings', async ({
     signIn,
     baseURL,
   }) => {
     const mira = await signIn('mira');
-    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Quiet'));
+    const board = await createBoard(mira, baseURL, 'Quiet');
+    await setAssigning(mira, baseURL, board, false);
+    const page = await openBoardPage(mira, board);
     await writeNotes(page, 'Paint');
     await clickObject(page, /: Paint\b/);
     await expect(bar(page)).toBeVisible();
+    await expect(bar(page).getByRole('button', { name: 'Assign to …' })).toHaveCount(0);
     await page.keyboard.press('ControlOrMeta+Shift+m');
     await page.keyboard.press('Shift+F10');
     await expect(page.getByRole('menuitem', { name: 'Duplicate' })).toBeVisible();
@@ -87,12 +83,13 @@ if (needsServer) {
     await expect(given(page)).toHaveCount(1);
   });
 
-  test('OBJ-09 AK7: with somebody who may only edit should put the figure on the board and assign nothing', async ({
+  test('OBJ-09 AK7: with assigning turned off and somebody who may only edit should put the figure on the board and assign nothing', async ({
     signIn,
     baseURL,
   }) => {
     const [mira, aylin] = [await signIn('mira'), await signIn('aylin')];
     const board = await createBoard(mira, baseURL, 'Quiet', aylin);
+    await setAssigning(mira, baseURL, board, false);
     await writeNotes(await openBoardPage(mira, board), 'Paint');
     const page = await openBoardPage(aylin, board);
 

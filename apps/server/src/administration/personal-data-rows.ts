@@ -3,6 +3,7 @@ import type { Database, Tables } from '../database/database.ts';
 import type { SettingsSeal } from '../identity/settings-seal.ts';
 import { sql, type Expression, type ExpressionBuilder, type SqlBool } from 'kysely';
 import type { RecordedValue } from '../audit/audit-event.ts';
+import { deletedAmongHidden, hiddenIds } from '../withheld/withheld-store.ts';
 import { objectsNaming } from './named-objects.ts';
 
 /** Boards of a query that the person may look at right now. */
@@ -114,12 +115,29 @@ export async function objectInfoOf(
     .orderBy('board_id')
     .orderBy('object_id')
     .execute();
-  const byBoard = Map.groupBy(rows, ({ board }) => board);
+  const byBoard = new Map<Id, readonly object[]>();
+  for (const [board, objects] of Map.groupBy(rows, (row) => row.board)) {
+    const shown = await withoutTiedToHidden(database, board, objects);
+    if (shown.length > 0) byBoard.set(board, shown);
+  }
   if (byBoard.size === 0) return [];
   const open = await openAmong(database, [...byBoard.keys()], isVisible);
   return [...byBoard].flatMap(([board, objects]): object[] =>
-    open.has(board) ? objects : [{ board, objects: objects.length }],
+    open.has(board) ? [...objects] : [{ board, objects: objects.length }],
   );
+}
+
+/** Without deleted objects that were part of something hidden. Its frame itself stays, empty. */
+async function withoutTiedToHidden<Row extends { readonly object: Id }>(
+  database: Database,
+  board: Id,
+  rows: readonly Row[],
+): Promise<readonly Row[]> {
+  const ids = rows.map(({ object }) => object);
+  const tied = await deletedAmongHidden(database, board, ids);
+  if (tied.size === 0) return rows;
+  const hidden = await hiddenIds(database, board);
+  return rows.filter(({ object }) => !tied.has(object) || hidden.has(object));
 }
 
 async function openAmong(

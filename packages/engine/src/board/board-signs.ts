@@ -108,10 +108,10 @@ export class BoardSigns {
 
   updatePointers(): void {
     const { pointers = 'moving' } = this.#board.settings;
-    const people = pointers === 'hidden' ? [] : this.#board.people;
-    const gatheredAt = typeof pointers === 'string' ? null : pointers;
-    this.#decorations?.pointers.update(people, this.#board.palette, performance.now(), gatheredAt);
-    if (pointers !== 'moving') this.#trails?.clear('others');
+    const [people, shown] =
+      pointers === 'hidden' ? [[], 'moving' as const] : [this.#board.people, pointers];
+    this.#decorations?.pointers.update(people, this.#board.palette, performance.now(), shown);
+    if (pointers !== 'moving' && pointers !== 'laser') this.#trails?.clear('others');
   }
 
   prepareTrails(): void {
@@ -154,7 +154,7 @@ export class BoardSigns {
       return rect !== null && isUncovered(rect) ? rect : null;
     };
     tags.place(rectOf, toScreen);
-    pins.place(rectOf, toScreen, size, isUncovered);
+    pins.place(rectOf, toScreen, { size, zoom: view.zoom }, isUncovered);
     badges.place(rectOf, toScreen, { size, zoom: view.zoom }, (id) => {
       const entry = this.#board.scene.get(id);
       return entry === undefined ? 0 : insetOn(entry.object);

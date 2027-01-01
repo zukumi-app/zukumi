@@ -1,5 +1,7 @@
-import type { BoardObject, Id, Rect } from '@zukumi/model';
+import type { BoardObject, Id, Language, Rect } from '@zukumi/model';
 import type { EngineLabels } from '../contract.ts';
+import type { TextPart } from '../kinds/kind-view.ts';
+import { later } from '../later/index.ts';
 import { inReadingOrder, type Placed } from '../scene/reading-order.ts';
 import type { MovableSign, Sign, SignElement } from './sign.ts';
 
@@ -10,7 +12,11 @@ export interface MirroredObject extends Placed {
 /** What an element says about its object, and where it lies. */
 export interface MirrorLook {
   readonly labels: EngineLabels;
+  /** Of the words on the board. */
+  readonly language: Language;
   readonly toScreen: (rect: Rect) => Rect;
+  /** What a text consists of, null if its name says enough. */
+  readonly partsOf: (object: BoardObject) => readonly TextPart[] | null;
 }
 
 /** Up to here every visible object has an element. */
@@ -27,6 +33,7 @@ export class Mirror {
   readonly #list: Sign;
   readonly #total: SignElement;
   readonly #signs = new Map<Id, MovableSign>();
+  readonly #told = new WeakMap<MovableSign, readonly TextPart[]>();
   /** As they lie in the list. */
   #order: MovableSign[] = [];
 
@@ -105,7 +112,7 @@ export class Mirror {
   #describe(
     entry: MirroredObject,
     isSelected: boolean,
-    { labels, toScreen }: MirrorLook,
+    { labels, language, toScreen, partsOf }: MirrorLook,
   ): MovableSign {
     const sign =
       this.#signs.get(entry.id) ??
@@ -120,8 +127,19 @@ export class Mirror {
     if (element.getAttribute('aria-label') !== label) element.setAttribute('aria-label', label);
     if (isSelected) element.setAttribute('aria-current', 'true');
     else element.removeAttribute('aria-current');
+    this.#tell(sign, isSelected ? partsOf(entry.object) : null, language);
     place(element, toScreen(entry.rect));
     return sign;
+  }
+
+  /** Only of a chosen text, because people pass by most of the others. */
+  #tell(sign: MovableSign, parts: readonly TextPart[] | null, language: Language): void {
+    if ((this.#told.get(sign) ?? null) === parts) return;
+    sign.clear();
+    this.#told.delete(sign);
+    if (parts === null) return;
+    later().tellParts(sign, parts, language);
+    this.#told.set(sign, parts);
   }
 }
 

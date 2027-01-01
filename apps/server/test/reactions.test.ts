@@ -73,6 +73,11 @@ async function clear(board: Id, ...objects: Id[]): Promise<Id> {
   return clearedReactionsSchema.parse(body).id;
 }
 
+function repeat(board: Id, repeated: Id, ...objects: Id[]) {
+  const path = `/api/boards/${board}/reactions/clear`;
+  return jonas.request('POST', path, { body: { objects, repeated } });
+}
+
 function restore(board: Id, step: Id) {
   return jonas.request('DELETE', `/api/boards/${board}/reactions/clear/${step}`);
 }
@@ -208,6 +213,24 @@ it('WRK-14 AK2: with a new reaction since the clearing should keep it', async ()
 
   expect((await reactionsFor(mira, board)).notes).toEqual([
     { object: note, counts: { heart: 1, laugh: 1 }, own: 'laugh' },
+  ]);
+});
+
+it('WRK-14 AK2: with the clearing repeated should leave the reactions given since the undoing', async () => {
+  const { board, note } = await boardWithNote();
+  await react(mira, board, note, 'heart');
+  await react(aylin, board, note, 'heart');
+  const step = await clear(board, note);
+  await restore(board, step);
+  await react(mira, board, note, 'laugh');
+
+  await repeat(board, step, note);
+  const repeated = await reactionsFor(jonas, board);
+  await restore(board, step);
+
+  expect(repeated.notes).toMatchObject([{ counts: { laugh: 1 } }]);
+  expect((await reactionsFor(jonas, board)).notes).toMatchObject([
+    { counts: { heart: 1, laugh: 1 } },
   ]);
 });
 

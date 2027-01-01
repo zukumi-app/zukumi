@@ -3,9 +3,10 @@ import type { Id } from './base.ts';
 import { contentRows, type ContentRow } from './content-rows.ts';
 import { cellField, columnsOf, rowsOf, tableOf } from './kinds/table.ts';
 import { kinds } from './kinds/index.ts';
+import { withProps } from './object-changes.ts';
 import type { BoardObject } from './objects.ts';
 import { emptyTextField } from './rich-text.ts';
-import { alice, idSource, objectOf, richText, testId } from './test-support/factories.ts';
+import { alice, bob, idSource, objectOf, richText, testId } from './test-support/factories.ts';
 
 const [a, b, c] = [testId(1), testId(2), testId(3)];
 
@@ -33,7 +34,7 @@ describe('columns', () => {
     const rows = rowsIn(
       [
         written(objectOf('frame', a), { text: 'Halle' }),
-        written(objectOf('note', b, { parent: a, color: 'mint', [label]: 'Dach' }), {
+        written(withProps(objectOf('note', b, { parent: a, color: 'mint' }), { [label]: 'Dach' }), {
           text: 'Holz\nLeim',
         }),
       ],
@@ -50,7 +51,7 @@ describe('columns', () => {
         color: 'mint',
         labels: ['Dach'],
         votes: 3,
-        assignee: null,
+        assignees: [],
         due: null,
         done: null,
       },
@@ -58,14 +59,18 @@ describe('columns', () => {
   });
 
   it('SVE-07 AK1: with a card should name who takes care of it, and until when', () => {
-    const card = objectOf('card', a, { assignee: alice, due: '2027-01-31', done: true });
+    const card = objectOf('card', a, {
+      ...{ assignee: alice, [`assignees/${bob}`]: { rank: 'V00000' } },
+      due: '2027-01-31',
+      done: true,
+    });
 
     const [row] = rowsIn([written(card, { text: 'Dach decken', description: 'Vor dem Winter' })]);
 
     expect(row).toMatchObject({
       text: 'Dach decken',
       description: 'Vor dem Winter',
-      assignee: alice,
+      assignees: [alice, bob],
       due: '2027-01-31',
       done: true,
     });
@@ -78,7 +83,7 @@ describe('columns', () => {
     (kind) => {
       const [row] = rowsIn([written(objectOf(kind, a, { assignee: alice }), { text: 'Dach' })]);
 
-      expect(row).toMatchObject({ kind, text: 'Dach', assignee: alice, due: null, done: null });
+      expect(row).toMatchObject({ kind, text: 'Dach', assignees: [alice], due: null, done: null });
     },
   );
 

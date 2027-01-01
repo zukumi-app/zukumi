@@ -8,8 +8,10 @@ export interface SavedEntries {
   readonly board: Id;
   readonly entries: readonly Entry[];
   readonly before: BoardState;
-  /** Who has made the change, by entry. Nobody for changes by the server and for late ones without a name. */
+  /** Who has made the change, by entry. Nobody for changes by the server. */
   readonly actors: ReadonlyMap<Seq, Id>;
+  /** Made in a round without names, however late. Nothing that is kept may name who has made them. */
+  readonly unnamed: ReadonlySet<Seq>;
 }
 
 /**

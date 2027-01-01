@@ -38,7 +38,7 @@ const { board, own, mayName, shared, view, canvas, turn, mayHide, maySeeAll, isP
     mayHide: boolean;
     /** With full access the person sees what anybody has hidden. */
     maySeeAll: boolean;
-    /** Others may see the screen, so nothing hidden appears on it. */
+    /** Others may see the screen now or as far as anybody knows, so nothing hidden appears on it. */
     isPresenting: boolean;
   }>();
 const emit = defineEmits<{

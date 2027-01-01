@@ -52,6 +52,8 @@ export const restoredVersionSchema = z.object({
   before: idSchema.nullable(),
   /** Number of the board afterwards. Missing in answers of servers that cannot compare it yet. */
   seq: seqSchema.exactOptional(),
+  /** Pictures of the version are only part of something hidden now. Only for people who may see it. */
+  lacksPictures: z.literal(true).exactOptional(),
 });
 export type RestoredVersion = z.infer<typeof restoredVersionSchema>;
 

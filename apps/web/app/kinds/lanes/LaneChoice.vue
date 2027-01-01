@@ -4,6 +4,7 @@ import {
   type BoardObject,
   type DocumentView,
   type Id,
+  type MeasuredHeight,
   type ObjectOf,
   type Operation,
 } from '@zukumi/model';
@@ -14,9 +15,11 @@ import { toLane } from './lane-operations';
 import { namedLanes } from './lane-names';
 
 /** Moves an object to another swimlane without dragging. */
-const { object, view, mayProtect, side } = defineProps<{
+const { object, view, heightOf, mayProtect, side } = defineProps<{
   object: BoardObject;
   view: DocumentView;
+  /** As the canvas shows it. */
+  heightOf: MeasuredHeight;
   mayProtect: boolean;
   side: 'top' | 'bottom';
 }>();
@@ -30,7 +33,7 @@ const lanes = computed<ObjectOf<'lanes'> | null>(() => {
   return holder?.kind === 'lanes' ? holder : null;
 });
 const current = computed(() =>
-  lanes.value === null ? undefined : (laneOf(object, lanes.value, view) ?? undefined),
+  lanes.value === null ? undefined : (laneOf(object, lanes.value, view, heightOf) ?? undefined),
 );
 const items = computed(() =>
   (lanes.value === null ? [] : namedLanes(lanes.value)).map(({ id, name }, index) => ({
@@ -41,7 +44,7 @@ const items = computed(() =>
 );
 
 function movedTo(lane: Id): Operation[] {
-  return lanes.value === null ? [] : toLane(object.id, lanes.value, lane, view);
+  return lanes.value === null ? [] : toLane(object.id, lanes.value, lane, { view, heightOf });
 }
 
 function move(lane: Id): void {

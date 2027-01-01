@@ -26,6 +26,7 @@ import {
   textsOn,
   versionsOf,
   whileVersionsWait,
+  workOn,
   write,
 } from './history-setup.ts';
 
@@ -85,6 +86,21 @@ it('SVE-03 AK1: with writing on two instances at once should make one version on
 
   for (const { leave } of copies) leave();
   expect(await automaticVersionsOf(board)).toHaveLength(1);
+});
+
+it('SVE-03 AK1: with another instance busy just before the ten minutes are over should make the version in time', async () => {
+  const board = await sharedBoard();
+  await write(board, 'First');
+  advance(10 * minuteMs);
+  await write(board, 'Second');
+  await automaticVersionsOf(board);
+  advance(9.5 * minuteMs);
+  await workOn(other, board, newNote(randomUUID()));
+  advance(0.6 * minuteMs);
+
+  await workOn(other, board, newNote(randomUUID()));
+
+  await expect.poll(async () => (await automaticVersionsOf(board)).length).toBe(2);
 });
 
 it('Q-10: with a version that takes long to save should let others write meanwhile', async () => {

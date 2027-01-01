@@ -3,11 +3,12 @@ import { takeCarried } from '~/first-sentence/carried';
 import { KeyMute } from '~/keyboard/key-mute';
 import { useAskAgain } from '~/loading/use-ask-again';
 import { showNotice } from '~/notice/notices';
-import { isFixed } from '~/selection/fixed';
+import { isTextFixed } from '~/selection/fixed';
 import { isHiding } from '~/rounds/use-open-objects';
 import { currentMe } from '~/session/session';
 import { templatesFrom } from '~/toolbar/templates';
 import { begunInTab } from '~/writing/begun-texts';
+import { useFullNotice } from '~/writing/use-full-notice';
 import { useWriting } from '~/writing/use-writing';
 import type { BarWish } from '~/writing/text-field';
 import { engineLabels } from '../labels';
@@ -65,7 +66,7 @@ export function useBoardWriting(core: BoardCore): BoardWritingPart {
     ),
     templates: () => templatesFrom(core.connection.requiredDefaults()),
     nameOf: (object) => engineLabels(text, core.labels.describing).describe(object),
-    isFixed: (object) => isFixed(object, core.habits.mayProtect.value),
+    isFixed: (object) => isTextFixed(object, core.habits.mayProtect.value),
     staysEmpty: ({ id, kind }) =>
       kind === 'note' && isHiding(props.round) && !core.objects.isHidden(id),
     divertedFromEmpty: () => {
@@ -82,6 +83,7 @@ export function useBoardWriting(core: BoardCore): BoardWritingPart {
     checked: (isDone) => {
       announce(text(isDone ? 'writing.ticked' : 'writing.unticked'));
     },
+    full: useFullNotice(),
     asked: (wish) => {
       core.wishes.barWish.value = wish;
     },

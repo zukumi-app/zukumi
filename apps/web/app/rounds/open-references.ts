@@ -26,6 +26,10 @@ export function withoutLoneGroups(
   operations: readonly SentOperation[],
   board: DocumentView,
 ): readonly SentOperation[] {
+  // Most changes name no group, and the walk through a large board takes time.
+  if (!operations.some((each) => hasProps(each) && groupsIn(each.props).length > 0)) {
+    return operations;
+  }
   const groupsOf = new Map([...board.ids()].map((id) => [id, groupsIn(board.get(id)?.props)]));
   for (const operation of operations) {
     if ('props' in operation && 'groups' in operation.props) {

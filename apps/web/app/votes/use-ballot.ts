@@ -1,6 +1,6 @@
 import type { Badge, EngineState } from '@zukumi/engine';
 import type { BoardObject, Id, Rect } from '@zukumi/model';
-import { isVotable } from '@zukumi/model/service';
+import { isVotable, type OwnVotes } from '@zukumi/model/service';
 import { announce } from '~/announce/announcer';
 import { failureCode } from '~/api/request';
 import { showNotice } from '~/notice/notices';
@@ -130,7 +130,7 @@ function useBadges({
   };
 }
 
-/** Gives a vote or takes one back, and says what has come of it. */
+/** Gives a vote or takes one back, and says what has come of it, in the order of the presses. */
 function useGiving(
   { own, vote, give }: BallotOptions['voting'],
   canGetMore: (object: Id) => boolean,
@@ -138,10 +138,11 @@ function useGiving(
   const text = useText();
   const explain = useWorkshopProblemText();
 
-  function tell(refusal: Refusal | null, change: 1 | -1, asked: Id | undefined): void {
-    if (refusal !== null) {
+  function tell(answer: OwnVotes | Refusal | null, change: 1 | -1, asked: Id | undefined): void {
+    if (answer === null) return;
+    if (typeof answer === 'string') {
       // Only keys get here, and the button shows the reason as well.
-      announce(text(`vote.refused.${refusal}`));
+      announce(text(`vote.refused.${answer}`));
       return;
     }
     const now = vote.value;
@@ -151,7 +152,8 @@ function useGiving(
       return;
     }
     if (own.value === null) return;
-    const values = { left: own.value.left, total: now.perPerson };
+    // What is on the board can already include the next press.
+    const values = { left: answer.left, total: now.perPerson };
     announce(text(change === 1 ? 'vote.said.given' : 'vote.said.taken', values));
   }
 
@@ -163,13 +165,28 @@ function useGiving(
     showNotice({ text: isLate ? text(words) : explain(error) });
   }
 
-  return async (object, change) => {
+  async function attempt(object: Id, change: 1 | -1): Promise<() => void> {
     const asked = vote.value?.id;
     try {
       const isRefused = change === 1 && !canGetMore(object);
-      tell(isRefused ? 'object_full' : await give(object, change), change, asked);
+      const answer = isRefused ? 'object_full' : await give(object, change);
+      return () => {
+        tell(answer, change, asked);
+      };
     } catch (error) {
-      tellFailure(error, change);
+      return () => {
+        tellFailure(error, change);
+      };
     }
+  }
+
+  let told: Promise<unknown> = Promise.resolve();
+  return async (object, change) => {
+    // A refusal is known at once, but the presses before it may still wait for the server.
+    const turn = Promise.all([attempt(object, change), told]).then(([say]) => {
+      say();
+    });
+    told = turn;
+    await turn;
   };
 }

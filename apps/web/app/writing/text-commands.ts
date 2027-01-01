@@ -1,16 +1,17 @@
-import { hasRightToLeft } from '@zukumi/engine';
+import { hasRightToLeft } from '@zukumi/engine/characters';
 import {
-  inkColors,
   limits,
   listLevels,
-  type InkColor,
+  shareForSize,
+  sizeWithShare,
+  type AnyInk,
   type ParagraphAttrs,
   type TextDirection,
 } from '@zukumi/model';
-import { toggleMark } from 'prosemirror-commands';
 import type { Mark, Node } from 'prosemirror-model';
 import { TextSelection, type EditorState, type Transaction } from 'prosemirror-state';
-import { directionIn, editorMark, editorSchema, listOf } from './editor-schema';
+import { nextListedSize, type LargestListed } from '../selection/text-sizes';
+import { directionIn, editorMark, editorSchema, inkFrom, listOf } from './editor-schema';
 
 export const switches = ['bold', 'italic', 'underline', 'strike'] as const;
 export type Switch = (typeof switches)[number];
@@ -19,7 +20,16 @@ export type List = ParagraphAttrs['list'];
 export type TextCommand =
   | { readonly type: Switch }
   /** `null` goes back to the colour of the whole text. */
-  | { readonly type: 'color'; readonly color: InkColor | null }
+  | { readonly type: 'color'; readonly color: AnyInk | null }
+  /** Size of the characters as a share of that of the whole text, `null` for the same. */
+  | { readonly type: 'share'; readonly share: number | null }
+  /** Each size goes to its next one, for characters that have several. */
+  | {
+      readonly type: 'step';
+      readonly by: 1 | -1;
+      readonly textSize: number;
+      readonly largest: LargestListed;
+    }
   | { readonly type: 'link'; readonly href: string | null }
   /** Ends the list if all the lines belong to one of this type already. */
   | { readonly type: 'list'; readonly list: List }
@@ -27,11 +37,13 @@ export type TextCommand =
   | { readonly type: 'direction'; readonly direction: TextDirection | null }
   | { readonly type: 'indent' | 'outdent' | 'tick' };
 
-/** What the marked text has in common, or what the next character will look like. */
+/** What the marked text has in common, or all of it while nothing is marked. */
 export interface TextLook {
   readonly switches: readonly Switch[];
   /** `undefined` for several. */
-  readonly color: InkColor | null | undefined;
+  readonly color: AnyInk | null | undefined;
+  /** Of the size of the whole text. `undefined` for several. */
+  readonly share: number | null | undefined;
   readonly link: string | null;
   readonly list: List | null | undefined;
   readonly direction: TextDirection | null | undefined;
@@ -39,17 +51,20 @@ export interface TextLook {
   readonly asksForDirection: boolean;
 }
 
-export function lookOf({ doc, selection, storedMarks }: EditorState): TextLook {
+export function lookOf(state: EditorState): TextLook {
+  const { doc, selection } = state;
   const { $from, from, to, empty } = selection;
+  const reach = reachOf(state);
   const texts: (readonly Mark[])[] = [];
-  doc.nodesBetween(from, to, (node) => {
+  doc.nodesBetween(reach.from, reach.to, (node) => {
     if (node.isText) texts.push(node.marks);
   });
-  const looks = empty || texts.length === 0 ? [storedMarks ?? $from.marks()] : texts;
+  const looks = texts.length === 0 ? [nextMarks(state)] : texts;
   const lines = linesIn(doc, from, to);
   return {
     switches: switches.filter((name) => looks.every((marks) => has(marks, name))),
     color: common(looks.map(inkIn)),
+    share: common(looks.map(shareIn)),
     link: empty
       ? (linkAt($from.parent, $from.parentOffset)?.href ?? null)
       : (common(looks.map((marks) => valueOf(marks, 'link', 'href'))) ?? null),
@@ -60,25 +75,49 @@ export function lookOf({ doc, selection, storedMarks }: EditorState): TextLook {
   };
 }
 
+/** The look of the next character. */
+function nextMarks({ selection, storedMarks }: EditorState): readonly Mark[] {
+  return storedMarks ?? selection.$from.marks();
+}
+
 function isSwitch(command: TextCommand): command is Extract<TextCommand, { type: Switch }> {
   return switches.some((name) => name === command.type);
+}
+
+/** They count for whole lines, however little of them is marked. */
+const forLines = ['list', 'direction', 'indent', 'outdent', 'tick'] as const;
+type LineCommand = Extract<TextCommand, { type: (typeof forLines)[number] }>;
+
+function isForLines(command: TextCommand): command is LineCommand {
+  return forLines.some((name) => name === command.type);
 }
 
 /** `null` if there is nothing to do. */
 export function commanded(state: EditorState, command: TextCommand): Transaction | null {
   if (isSwitch(command)) return switched(state, command.type);
+  if (isForLines(command)) return commandedLines(state, command);
   switch (command.type) {
     case 'color':
       return colored(state, command.color);
+    case 'share':
+      return sized(state, command.share);
+    case 'step':
+      return stepped(state, command);
     case 'link':
       return linked(state, command.href);
+  }
+}
+
+function commandedLines(state: EditorState, command: LineCommand): Transaction | null {
+  switch (command.type) {
     case 'list':
       return listed(state, command.list);
     case 'direction':
       return directed(state, command.direction);
     case 'indent':
+      return indented(state, 1);
     case 'outdent':
-      return indented(state, command.type === 'indent' ? 1 : -1);
+      return indented(state, -1);
     case 'tick':
       return ticked(state);
   }
@@ -160,12 +199,20 @@ export function deleteMarked({ tr, selection, storedMarks }: EditorState): Trans
   return (marks === null ? tr : tr.ensureMarks(marks)).scrollIntoView();
 }
 
+/** More than anybody composes at once. */
+const longestComposition = 100;
+
 /**
- * The same ahead of a character that is about to come. In a text that others have made too long, the
- * character is only taken in one step with what it replaces.
+ * The same ahead of a key that is about to write. Where that may have no room, what is marked stays
+ * until it is replaced in one step, so that it is not lost alone.
  */
-export function deleteAhead(state: EditorState): Transaction | null {
-  return lengthOf(state.doc) > limits.textCharactersWhileWriting ? null : deleteMarked(state);
+export function deleteAhead(state: EditorState, key: string): Transaction | null {
+  const { doc, selection } = state;
+  const isComposed = key === 'Dead' || key === 'Process';
+  const coming = isComposed ? longestComposition : key.length;
+  const marked = doc.textBetween(selection.from, selection.to, '\n').length;
+  const length = lengthOf(doc) - marked + coming;
+  return length > limits.textCharactersWhileWriting ? null : deleteMarked(state);
 }
 
 /** Line breaks count, as they do on the server. */
@@ -197,22 +244,60 @@ export function setList(tr: Transaction, at: number, list: ParagraphAttrs | null
   }
 }
 
-function switched(state: EditorState, name: Switch): Transaction | null {
-  const type = editorSchema.marks[name];
-  let result: Transaction | null = null;
-  // Text that only partly has the look gets all of it first.
-  toggleMark(type, null, { removeWhenPresent: false })(state, (transaction) => {
-    result = transaction;
-  });
-  return result;
+/** Text that only partly has the look gets all of it first. */
+function switched(state: EditorState, name: Switch): Transaction {
+  const isOn = lookOf(state).switches.includes(name);
+  return withMark(state, name, isOn ? null : editorSchema.marks[name].create());
 }
 
-function colored({ tr, selection }: EditorState, color: InkColor | null): Transaction {
+function colored(state: EditorState, color: AnyInk | null): Transaction {
   const mark = color === null ? null : editorMark({ type: 'color', attrs: { color } });
-  const { type } = mark ?? editorMark({ type: 'color', attrs: { color: 'ink' } });
-  const { from, to, empty } = selection;
-  if (empty) return mark === null ? tr.removeStoredMark(type) : tr.addStoredMark(mark);
-  return mark === null ? tr.removeMark(from, to, type) : tr.addMark(from, to, mark);
+  return withMark(state, 'color', mark);
+}
+
+function sized(state: EditorState, share: number | null): Transaction {
+  const mark = share === null ? null : editorMark({ type: 'size', attrs: { share } });
+  return withMark(state, 'size', mark);
+}
+
+function stepped(
+  state: EditorState,
+  { by, textSize, largest }: Extract<TextCommand, { type: 'step' }>,
+): Transaction {
+  const { tr, doc } = state;
+  const { from, to } = reachOf(state);
+  doc.nodesBetween(from, to, (node, at) => {
+    if (!node.isText) return;
+    const size = Math.round(sizeWithShare(textSize, shareIn(node.marks)));
+    const next = nextListedSize(size, by, largest);
+    if (next === null) return;
+    const [start, end] = [Math.max(from, at), Math.min(to, at + node.nodeSize)];
+    const attrs = { share: shareForSize(next, textSize) };
+    if (next === textSize) tr.removeMark(start, end, editorSchema.marks.size);
+    else tr.addMark(start, end, editorMark({ type: 'size', attrs }));
+  });
+  return tr;
+}
+
+/** What a look counts for: the marked characters, or all of them while none are marked. */
+function reachOf({ doc, selection }: EditorState): { readonly from: number; readonly to: number } {
+  return selection.empty ? { from: 0, to: doc.content.size } : selection;
+}
+
+/** Without marked text it also counts for what is written next. `null` takes the mark away. */
+function withMark(
+  state: EditorState,
+  name: Switch | 'color' | 'size',
+  mark: Mark | null,
+): Transaction {
+  const { tr, selection } = state;
+  const type = editorSchema.marks[name];
+  const { from, to } = reachOf(state);
+  if (mark === null) tr.removeMark(from, to, type);
+  else tr.addMark(from, to, mark);
+  if (!selection.empty) return tr;
+  const next = nextMarks(state);
+  return tr.setStoredMarks(mark === null ? type.removeFromSet(next) : mark.addToSet(next));
 }
 
 /** Without marked text it changes the link around the caret, or writes the address. */
@@ -271,9 +356,13 @@ function valueOf(marks: readonly Mark[], name: string, value: string): string | 
   return mark === undefined ? null : String(mark.attrs[value]);
 }
 
-function inkIn(marks: readonly Mark[]): InkColor | null {
-  const name = valueOf(marks, 'color', 'color');
-  return inkColors.find((ink) => ink === name) ?? null;
+function inkIn(marks: readonly Mark[]): AnyInk | null {
+  return inkFrom(valueOf(marks, 'color', 'color'));
+}
+
+function shareIn(marks: readonly Mark[]): number | null {
+  const share = valueOf(marks, 'size', 'share');
+  return share === null ? null : Number(share);
 }
 
 function has(marks: readonly Mark[], name: string): boolean {

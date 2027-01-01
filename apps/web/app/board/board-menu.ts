@@ -29,12 +29,14 @@ export interface BoardMenuContext {
   readonly header: 'narrow' | 'medium' | 'wide';
   /** Phones know no full screen for pages. */
   readonly canFillScreen: boolean;
+  /** Whether people use their fingers, so that there may be no keyboard to call something with. */
+  readonly isTouch: boolean;
 }
 
 type Offers = Readonly<Partial<Record<MenuAction, boolean>>>;
 
 function offersFor(context: BoardMenuContext): Offers {
-  const { board, right, role, person, mayShare, unread, header, canFillScreen } = context;
+  const { board, right, role, person, mayShare, unread, header, canFillScreen, isTouch } = context;
   const isNarrow = header === 'narrow';
   const mayChange = can(right, 'change_settings');
   const mayTake = isExportOffered(right, board);
@@ -72,6 +74,7 @@ function offersFor(context: BoardMenuContext): Offers {
     file: mayTake,
     template: mayKeepAsTemplate(board, right),
 
+    commands: isTouch,
     my_space: true,
     help: true,
   };
@@ -97,7 +100,7 @@ const outline: readonly (readonly BoardMenuEntry[])[] = [
       ],
     },
   ],
-  ['my_space', 'help'],
+  ['commands', 'my_space', 'help'],
 ];
 
 const hasContent = ({ length }: { readonly length: number }) => length > 0;

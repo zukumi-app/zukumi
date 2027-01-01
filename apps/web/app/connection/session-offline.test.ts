@@ -5,6 +5,7 @@ import {
   MemoryQueue,
   mira,
   newId,
+  noteProps,
   openTab,
   pass,
   TestServer,
@@ -169,6 +170,22 @@ it('WRK-04 AK15: with a note made without a connection during a round without na
   const waiting = [...queue.queued.values()].map(({ transaction }) => transaction.unnamedBy);
 
   expect(waiting).toEqual([round, undefined]);
+});
+
+it('WRK-04 AK15: with a change that had to wait should tell the round it was made in and not the one of now', async () => {
+  const [round, later] = [newId(), newId()];
+  const { session, queue } = await openTab(server);
+  await pass();
+  server.disconnect();
+  const create = { op: 'create', kind: 'note', props: noteProps() } as const;
+
+  session.perform({ operations: [{ ...create, object: newId() }], unnamedBy: round });
+  session.setIncognito({ unnamedBy: later });
+  session.perform({ operations: [{ ...create, object: newId() }], unnamedBy: round });
+  await pass();
+
+  const waiting = [...queue.queued.values()].map(({ transaction }) => transaction.unnamedBy);
+  expect(waiting).toEqual([round, round]);
 });
 
 it('WRK-04 AK15: with a note from a round without names waiting for a day should ask first, also after a reload, and lose no text', async () => {

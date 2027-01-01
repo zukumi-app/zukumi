@@ -4,6 +4,7 @@ import type { DrawGroup, DrawItem, LaidOutText } from '../kinds/draw-item.ts';
 import { graphemes, hasRightToLeft } from '../text/characters.ts';
 import type { PlacedPart, TextLine } from '../text/layout.ts';
 import type { TextMeasure } from '../text/measure.ts';
+import { sizeOfRun } from '../text/styled.ts';
 
 type Item<T extends DrawItem['type']> = Extract<DrawItem, { type: T }>;
 
@@ -53,9 +54,8 @@ function clippedText(
 ): Item<'text'>[] {
   const { text } = item;
   const { layout } = text;
-  // Every line keeps its place in the list, because that says how far down it stands.
-  const lines = layout.lines.map((line, index) => {
-    const y = layout.offsetTop + index * layout.lineHeight;
+  const lines = layout.lines.map((line) => {
+    const y = layout.offsetTop + line.top;
     return clippedLine(line, { text, view, y, measure });
   });
   const isEmpty = lines.every(({ parts, marker }) => parts.length === 0 && marker === null);
@@ -76,7 +76,7 @@ function clippedLine(line: TextLine, { text, view, y, measure }: LineSurrounding
   /** How far something is to be seen, from the side where the paragraph starts reading. */
   const seenFrom = (start: number, width: number): readonly [number, number] | null => {
     const x = isLeftToRight ? start : boxWidth - start - width;
-    const seen = seenOf({ x, y, width, height: layout.lineHeight }, view);
+    const seen = seenOf({ x, y, width, height: line.height }, view);
     if (seen === null) return null;
     const near = isLeftToRight ? seen.x : boxWidth - seen.x - seen.width;
     return [near, near + seen.width];
@@ -121,8 +121,9 @@ function piecesOf(
     const whole = { part, from: part.start, to, x: start, end: reached };
     if (divide === null) return [{ ...whole, x: line.inset, end: line.inset + line.width }];
     if (part.isPicture) return [whole];
+    const size = sizeOfRun(part.look, fontSize);
     const placeOf = (offset: number): number =>
-      start + measure.width(paragraph.slice(part.start, offset), fontSize, part.look.face);
+      start + measure.width(paragraph.slice(part.start, offset), size, part.look.face);
     let from = part.start;
     return divide(paragraph.slice(part.start, to)).map((content) => {
       const piece = { part, from, to: from + content.length, x: placeOf(from) };

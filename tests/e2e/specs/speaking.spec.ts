@@ -1,8 +1,16 @@
 import { expect, type Page } from '@playwright/test';
-import { loseNote, objectOn, openBoardPage, showBoard, writeNotes } from '../board-page.ts';
+import {
+  loseNote,
+  objectOn,
+  openBoardPage,
+  showBoard,
+  untilCaughtUp,
+  writeNotes,
+} from '../board-page.ts';
 import { ownPreferences } from '../preferences.ts';
 import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
+import { chooseColor } from '../support/colors.ts';
 
 /** Collects from now on what the page says to screen readers. */
 async function listen(page: Page): Promise<string[]> {
@@ -16,14 +24,6 @@ async function listen(page: Page): Promise<string[]> {
     }).observe(region, { childList: true, characterData: true, subtree: true });
   });
   return said;
-}
-
-/** What others change before the page has caught up comes with the board and is not told on its own. */
-async function untilCaughtUp(page: Page): Promise<void> {
-  const connection = await page.waitForEvent('websocket');
-  await connection.waitForEvent('framereceived', ({ payload }) =>
-    payload.toString().includes('"type":"catch_up"'),
-  );
 }
 
 if (needsServer) {
@@ -60,10 +60,7 @@ if (needsServer) {
       await expect(objectOn(page, 'Note, Straw: One')).toBeVisible();
       const said = await listen(page);
 
-      await other
-        .getByRole('toolbar', { name: 'Selected objects' })
-        .getByRole('button', { name: 'Mint' })
-        .click();
+      await chooseColor(other.getByRole('toolbar', { name: 'Selected objects' }), 'Mint');
       await expect(objectOn(page, 'Note, Mint: One')).toBeVisible();
       await page.clock.fastForward(10_000);
 
@@ -125,6 +122,11 @@ if (needsServer) {
       const mira = await signIn('mira');
       const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Arrows'));
       await writeNotes(page, 'One');
+      const selected = page.getByRole('toolbar', { name: 'Selected objects' });
+      // These load later than the others and would come after the count.
+      for (const name of [/^Text size/, 'Text style']) {
+        await expect(selected.getByRole('button', { name })).toBeAttached();
+      }
       const buttons = page.getByRole('toolbar', { name: toolbar }).getByRole('button');
       const names = await buttons.evaluateAll((all) =>
         all.map((button) => button.getAttribute('aria-label') ?? button.textContent.trim()),
@@ -146,3 +148,24 @@ if (needsServer) {
     });
   }
 }
+
+test('BAR-04 AK2: with a button that comes later should stay one stop from the first moment on', async ({
+  signIn,
+  baseURL,
+}) => {
+  const mira = await signIn('mira');
+  const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Later button'));
+  await writeNotes(page, 'One');
+
+  // Read before the next picture, because by then the new width alone leads to another look.
+  const order = await page
+    .getByRole('toolbar', { name: 'Selected objects' })
+    .evaluate(async (bar) => {
+      const later = document.createElement('button');
+      bar.append(later);
+      await Promise.resolve();
+      return later.tabIndex;
+    });
+
+  expect(order).toBe(-1);
+});

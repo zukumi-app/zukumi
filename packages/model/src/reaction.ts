@@ -39,6 +39,8 @@ export type ReactingPeople = z.infer<typeof reactingPeopleSchema>;
 export const reactionsClearSchema = z.strictObject({
   /** Can be empty. The answer still tells whether anything can be cleared right now. */
   objects: z.array(idSchema).max(limits.clearedNotes),
+  /** An undone step. Only the reactions it brought back are cleared again. */
+  repeated: idSchema.optional(),
 });
 export type ReactionsClear = z.infer<typeof reactionsClearSchema>;
 

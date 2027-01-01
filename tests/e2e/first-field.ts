@@ -44,3 +44,15 @@ export async function holdBoardBack(page: Page): Promise<() => void> {
     resolve(undefined);
   };
 }
+
+/** Pastes more than a text can hold into a plain field that has some text already. */
+export async function pasteTooMuch(field: Locator): Promise<void> {
+  await field.evaluate((element) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', 'a'.repeat(10_000));
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    // Firefox drops the data of a constructed clipboard event.
+    Object.defineProperty(event, 'clipboardData', { value: clipboardData });
+    element.dispatchEvent(event);
+  });
+}

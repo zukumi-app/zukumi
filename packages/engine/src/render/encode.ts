@@ -1,4 +1,5 @@
 import type { Point, Rect } from '@zukumi/model';
+import { patternNumber } from '../dash-patterns.ts';
 import { placedAt, transformed } from '../geometry.ts';
 import { curlOf } from '../kinds/curl.ts';
 import type {
@@ -11,6 +12,7 @@ import type {
 } from '../kinds/draw-item.ts';
 import { form, type InstanceList } from './instances.ts';
 import { toneOnPaper } from './marker-look.ts';
+import { largestSizeIn } from '../text/index.ts';
 import type { Palette } from './palette.ts';
 import { type MeshPiece, pathMesh } from './path-mesh.ts';
 import { jointOf, NOWHERE, visiblePoints } from './ribbon-points.ts';
@@ -39,6 +41,7 @@ export type Mark =
       readonly isRound: boolean;
       readonly turn: number;
       readonly fill: ColorName;
+      readonly opacity?: number;
     }
   | { readonly type: 'area'; readonly rect: Rect }
   /** Something drawn once more on top of itself. */
@@ -52,7 +55,6 @@ export interface EncodeContext {
   readonly tolerance: number;
 }
 
-const strokeStyles = { solid: 0, dashed: 1, dotted: 2 } as const;
 /** Height and strength of the bars that stand for text too small to read. */
 const BAR_HEIGHT = 0.42;
 const BAR_OPACITY = 0.4;
@@ -70,7 +72,7 @@ export function encodeGroup(group: DrawGroup, list: InstanceList, context: Encod
     else if (item.type === 'ribbon') {
       encodeRibbon(item, group, list, context);
       hasPieces = true;
-    } else if (item.type === 'image' || item.type === 'emoji') {
+    } else if (item.type === 'image' || item.type === 'emoji' || item.type === 'portrait') {
       encodePicture(item, group, list, context);
     } else if (encodePath(item, group, list, context)) hasPieces = true;
   }
@@ -130,8 +132,8 @@ function encodePath(
   const { path, stroke } = item;
   const look = pathLookOf(item, group, palette);
   const known = simpleOutline(path);
-  if (known !== null && !hasBentDashes(known, stroke)) {
-    const style = strokeStyles[stroke?.style ?? 'solid'];
+  if (known !== null && !needsPieces(known, stroke)) {
+    const style = stroke === null || stroke.style === 'solid' ? 0 : patternNumber[stroke.style];
     list.add(
       {
         form: known.form,
@@ -162,13 +164,17 @@ function pathLookOf(
   };
 }
 
-/** The shader measures dashes along straight sides, so at round corners they would be bent. */
-function hasBentDashes({ radius }: SimpleOutline, stroke: PathItem['stroke']): boolean {
-  return radius > 0 && stroke !== null && stroke.style !== 'solid';
+/**
+ * The shader measures dashes along straight sides, so at round corners they would be bent. Around
+ * an outline in one piece it only knows the two usual patterns.
+ */
+function needsPieces({ radius }: SimpleOutline, stroke: PathItem['stroke']): boolean {
+  if (stroke === null || stroke.style === 'solid') return false;
+  return radius > 0 || (stroke.style !== 'dashed' && stroke.style !== 'dotted');
 }
 
 function encodePiece(
-  { form: name, numbers, width, period, phase }: MeshPiece,
+  { form: name, numbers, width, pattern, period, phase }: MeshPiece,
   {
     matrix,
     origin,
@@ -197,7 +203,7 @@ function encodePiece(
   list.add(
     {
       form: form[name],
-      values: [width, period, 0],
+      values: [width, period, pattern],
       x: a.x,
       y: a.y,
       width: b.x,
@@ -212,7 +218,7 @@ function encodePiece(
 
 const WHOLE = { x: 0, y: 0, width: 1, height: 1 };
 
-/** Nobody sees the place of an emoji before it is there, that of an image shows as an area. */
+/** Only the place of an image shows as an area before it is there. */
 function encodePicture(
   item: PictureItem,
   group: DrawGroup,
@@ -222,11 +228,12 @@ function encodePicture(
   const [width, height] =
     item.type === 'image' ? [item.width, item.height] : [item.size, item.size];
   const crop = item.type === 'image' ? item.crop : WHOLE;
+  const corner = item.type === 'portrait' ? { x: item.x, y: item.y } : NOWHERE;
   list.beginRun({ picture: pictureKey(item) });
   list.add(
     {
       form: form.picture,
-      ...placeOn(group, { ...NOWHERE, width, height }),
+      ...placeOn(group, { ...corner, width, height }),
       texture: [crop.x, crop.y, crop.width, crop.height],
       opacity: group.opacity,
       fill: item.type === 'image' ? palette.packed('line') : 0,
@@ -286,11 +293,11 @@ function encodeText(
   { palette, origin, tilesOf }: EncodeContext,
 ): void {
   const { text, color, scale, isExtra = false } = item;
-  const { fontSize, lineHeight, offsetTop, lines } = text.layout;
+  const { fontSize, offsetTop, lines } = text.layout;
   const corner = { matrix: placedAt(matrix, item) };
-  const size = fontSize * scale;
+  const size = largestSizeIn(text.layout) * scale;
   const tiles = [...tilesOf(text)];
-  lines.forEach((line, index) => {
+  lines.forEach((line) => {
     if (line.width === 0 || isExtra) return;
     const start = line.direction === 'rtl' ? text.boxWidth - line.inset - line.width : line.inset;
     list.add(
@@ -299,9 +306,9 @@ function encodeText(
         values: [size, tiles.length === 0 ? 0 : 1, 0],
         ...placeOn(corner, {
           x: start * scale,
-          y: (offsetTop + (index + BASELINE) * lineHeight - BAR_HEIGHT * fontSize) * scale,
+          y: (offsetTop + line.top + BASELINE * line.height - BAR_HEIGHT * fontSize) * scale,
           width: line.width * scale,
-          height: BAR_HEIGHT * size,
+          height: BAR_HEIGHT * fontSize * scale,
         }),
         opacity,
         fill: palette.packed(color, BAR_OPACITY),
@@ -354,8 +361,8 @@ export function encodeMark(mark: Mark, list: InstanceList, context: EncodeContex
           turn: mark.turn,
           width: 0,
           height: 0,
-          fill: palette.packed(mark.fill),
-          line: palette.packed('selection'),
+          fill: palette.packed(mark.fill, mark.opacity),
+          line: palette.packed('selection', mark.opacity),
         },
         origin,
       );

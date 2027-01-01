@@ -29,7 +29,10 @@ async function openPalette(page: Page): Promise<void> {
   await expect(searchField(page)).toBeFocused();
 }
 
-/** Everything the bar and the menu have for an object, whether or not it stands behind "More". */
+/** What the bar can do with an object on every level. The options for its look depend on the level. */
+const inEveryBar = new Set(['Assign to …', 'Connect', 'Lock', 'Delete', 'More']);
+
+/** All commands of the bar and the menu for an object, whether or not they stand behind "More". */
 async function offersFor(page: Page, name: RegExp): Promise<string[]> {
   await page.bringToFront();
   await objectOn(page, name).focus();
@@ -57,7 +60,10 @@ async function offersFor(page: Page, name: RegExp): Promise<string[]> {
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  return [...buttons, ...names.map((item) => item.trim())].toSorted();
+  return [
+    ...buttons.filter((button) => inEveryBar.has(button)),
+    ...names.map((item) => item.trim()),
+  ].toSorted();
 }
 
 if (needsServer) {
@@ -269,7 +275,7 @@ if (needsServer) {
   });
 
   for (const level of ['simple', 'advanced']) {
-    test(`PER-03 AK3, OBJ-14 AK5: with the level "${level}" should offer everything for what is on the board`, async ({
+    test(`PER-03 AK3, OBJ-14 AK5: with the level "${level}" should offer every command for what is on the board`, async ({
       signIn,
       baseURL,
     }) => {

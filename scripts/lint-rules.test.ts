@@ -15,6 +15,7 @@ const eslint = new ESLint({
         projectService: {
           allowDefaultProject: [
             'packages/engine/src/example*.ts',
+            'packages/plugins/src/example.ts',
             'apps/web/app/example.ts',
             'apps/web/app/components/ExampleText.vue',
           ],
@@ -51,6 +52,18 @@ it.each([
 });
 
 it.each([
+  ['no-undef', "export const answer = fetch('/api/me');\n"],
+  ['no-undef', "export const kept = indexedDB.open('zukumi');\n"],
+  ['no-undef', "export const others = new BroadcastChannel('zukumi');\n"],
+  ['no-restricted-globals', 'export const everything = globalThis;\n'],
+  ['no-restricted-globals', 'export const now = Date.now();\n'],
+  ['no-restricted-properties', 'export const chance = Math.random();\n'],
+  ['no-restricted-syntax', "export const more = import('./more.ts');\n"],
+])('with a plugin that knows more than its text should break %s: %s', async (rule, source) => {
+  expect(await rulesBrokenBy('packages/plugins/src/example.ts', source)).toContain(rule);
+});
+
+it.each([
   ['apps/web/app/example.ts', 'Promise.resolve(1);\nexport {};\n'],
   [
     'apps/web/app/components/ExampleText.vue',
@@ -78,6 +91,34 @@ it.each([
   expect(await rulesBrokenBy('packages/engine/src/example.ts', source)).toContain(
     'no-restricted-syntax',
   );
+});
+
+it.each([
+  ['regexp/no-super-linear-backtracking', 'export const isLong = /^a+a+$/.test(name);\n'],
+  ['unicorn/no-thenable', 'export const answer = { then: 1 };\n'],
+  [
+    'no-unsafe-finally',
+    'export function run(): number {\n  try {\n    return 1;\n  } finally {\n    return 2;\n  }\n}\n',
+  ],
+])('with a mistake that %s knows should report it', async (rule, source) => {
+  expect(await rulesBrokenBy('packages/engine/src/example.ts', source)).toContain(rule);
+});
+
+it('with a test that expects nothing should report it', async () => {
+  const source = "import { it } from 'vitest';\nit('with a should b', () => undefined);\n";
+
+  const rules = await rulesBrokenBy('packages/engine/src/example.test.ts', source);
+
+  expect(rules).toContain('vitest/expect-expect');
+});
+
+it('with a picture without a description should report it', async () => {
+  const rules = await rulesBrokenBy(
+    'apps/web/app/components/ExampleText.vue',
+    component('<img src="/a.png">'),
+  );
+
+  expect(rules).toContain('vuejs-accessibility/alt-text');
 });
 
 it('with WebGPU in its place should report nothing', async () => {

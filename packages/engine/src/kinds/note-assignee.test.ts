@@ -15,10 +15,15 @@ const names: Readonly<Record<string, string>> = {
 const shortNames: Readonly<Record<string, string>> = { p4: 'Aylin' };
 const long = Array.from({ length: 60 }, () => 'Reparaturcafé').join(' ');
 
+const personB: Figure = {
+  ...{ label: 'Person B', initials: 'PB', picture: null },
+  ...{ color: 'ocean', isHere: true },
+};
+
 function draw(
   note: BoardObject,
   showsAuthor = true,
-  figure: Figure | null = null,
+  figure: Figure | null = personB,
 ): readonly DrawItem[] {
   const scene = new Scene((error) => {
     throw error;
@@ -52,30 +57,33 @@ const signsIn = (items: readonly DrawItem[]) => items.filter(({ type }) => type 
 const note = (props: object, text = 'Kasse'): BoardObject => testObject('n', 'note', props, text);
 
 describe('the person in charge at the foot of a note', () => {
-  it('WRK-09 AK1, NOT-08 AK4: with somebody in charge should name them on the right, with a figure', () => {
+  it('WRK-09 AK1, NOT-08 AK4: with somebody in charge should show their circle on the right, without a name', () => {
     const items = draw(note({ assignee: 'p2' }));
 
-    expect(footerOf(items)).toMatchObject([{ text: 'Person B', right: 184 }]);
-    // Coat with its edge and fold, face with two eyes. Nobody has said which hat.
-    expect(signsIn(items)).toHaveLength(6);
+    const [initials] = footerOf(items);
+    expect(initials?.text).toBe('PB');
+    expect(initials?.left).toBeGreaterThan(162);
+    expect(initials?.right).toBeLessThan(184);
   });
 
-  it('WRK-09 AK1: with an author as well should name both without letting them touch', () => {
+  it('WRK-09 AK1: with an author as well should show both without letting them touch', () => {
     const words = footerOf(draw(note({ author: 'p3', assignee: 'p2' })));
 
     // The longer name goes on behind three dots.
-    expect(words.map(({ text }) => text)).toEqual(['Person', '…', 'Person B']);
+    expect(words.map(({ text }) => text)).toEqual(['Person', '…', 'PB']);
     expect(words[0]?.left).toBe(16);
-    // The sign for a person stands in between.
-    expect(words[2]?.left).toBeGreaterThan((words[1]?.right ?? Infinity) + 9);
+    // The circle begins at 162.
+    expect(words[1]?.right).toBeLessThan(160);
   });
 
   it('NOT-08 AK4: with somebody in charge should shorten the name of the author as well', () => {
     const words = footerOf(draw(note({ author: 'p4', assignee: 'p2' })));
 
-    expect(words.map(({ text }) => text)).toEqual(['Aylin', 'Person B']);
+    expect(words.map(({ text }) => text)).toEqual(['Aylin', 'PB']);
   });
+});
 
+describe('what stands beside the person in charge', () => {
   it('NOT-08 AK4: with nobody in charge should name the author in full', () => {
     const words = footerOf(draw(note({ author: 'p4' })));
 
@@ -85,13 +93,13 @@ describe('the person in charge at the foot of a note', () => {
   it('NOT-07 AK1, NOT-08 AK4: with authors hidden should not name them beside somebody in charge either', () => {
     const words = footerOf(draw(note({ author: 'p4', assignee: 'p2' }), false));
 
-    expect(words.map(({ text }) => text)).toEqual(['Person B']);
+    expect(words.map(({ text }) => text)).toEqual(['PB']);
   });
 
   it('with nobody in charge should leave the footer as it was', () => {
     const items = draw(note({ author: 'p1' }));
 
-    expect(footerOf(items)).toMatchObject([{ text: 'Person A', left: 76 }]);
+    expect(footerOf(items)).toMatchObject([{ text: 'Person A', left: 68 }]);
     expect(signsIn(items)).toEqual([]);
   });
 
@@ -102,17 +110,24 @@ describe('the person in charge at the foot of a note', () => {
   it('NOT-04 AK6: with more text than fits should show the sign for it instead of the author', () => {
     const items = draw(note({ author: 'p1', assignee: 'p2' }, long));
 
-    expect(footerOf(items)).toMatchObject([{ text: 'Person B' }]);
-    // Three dots and the figure.
-    expect(signsIn(items)).toHaveLength(9);
+    expect(footerOf(items)).toMatchObject([{ text: 'PB' }]);
+    // Three dots and the circle: its edge, ring, gap and face.
+    expect(signsIn(items)).toHaveLength(7);
   });
 
-  it('NOT-08 AK4: with the person known should draw their figure in their colour', () => {
-    const figure = { label: 'Person B', remark: '', color: 'ocean', isHere: false } as const;
-
-    const items = draw(note({ assignee: 'p2' }), true, figure);
+  it.each([
+    [true, true],
+    [false, false],
+  ])('NOT-08 AK4: with the person here (%s) should draw their ring (%s)', (isHere, hasRing) => {
+    const items = draw(note({ assignee: 'p2' }), true, { ...personB, isHere });
 
     const fills = signsIn(items).map((item) => (item.type === 'path' ? item.fill : null));
-    expect(fills).toContain('person-ocean');
+    expect(fills.includes('person-ocean')).toBe(hasRing);
+  });
+
+  it('WRK-04 AK13: with nobody to be named should show no circle at all', () => {
+    const items = draw(note({ assignee: 'p9' }), true, null);
+
+    expect(signsIn(items)).toEqual([]);
   });
 });

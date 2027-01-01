@@ -35,6 +35,8 @@ export interface BoardNumbers {
   readonly version: number;
   readonly workshopVersion: number;
   readonly talkVersion: number;
+  /** Of the settings of the organization. */
+  readonly settingsVersion: number;
 }
 
 interface DocumentsNeeds {
@@ -182,15 +184,17 @@ export class Documents implements OnApplicationBootstrap {
     if (boards.length === 0) return new Map();
     const rows = await this.database
       .selectFrom('board')
+      .innerJoin('organization', 'organization.id', 'board.organization_id')
       .select([
-        'id',
-        'seq',
-        'access_version as accessVersion',
-        'version',
-        'workshop_version as workshopVersion',
-        'talk_version as talkVersion',
+        'board.id',
+        'board.seq',
+        'board.access_version as accessVersion',
+        'board.version',
+        'board.workshop_version as workshopVersion',
+        'board.talk_version as talkVersion',
+        'organization.version as settingsVersion',
       ])
-      .where('id', 'in', boards)
+      .where('board.id', 'in', boards)
       .execute();
     return new Map(rows.map(({ id, ...numbers }) => [id, numbers]));
   }

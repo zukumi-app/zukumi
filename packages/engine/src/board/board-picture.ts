@@ -2,8 +2,11 @@ import { limits, type Id, type Point } from '@zukumi/model';
 import { clamp, rounded } from '../geometry.ts';
 import type { SceneObject } from '../scene/scene-object.ts';
 import { LayerStack } from './layers.ts';
+import { listedNames, NameTag, type NamedPeople, type NamedPerson } from './name-tag.ts';
 import type { Overview } from './overview.ts';
 import { directionOfContent, type Reports } from './reports.ts';
+import { signOn } from './sign.ts';
+import { shownAt } from './viewport.ts';
 import type { Writing } from './writing.ts';
 import type { BoardParts } from './board-parts.ts';
 import type { BoardMarks } from './board-marks.ts';
@@ -41,12 +44,14 @@ export class BoardPicture {
   readonly #layers = new LayerStack();
   /** Never two in a row, as such changes can come faster than pictures. */
   #hasLeftOut = false;
+  readonly #nameTag: NameTag;
   #lastFrame = 0;
 
   constructor(board: BoardParts, painters: Painters, reports: Reports) {
     this.#board = board;
     this.#painters = painters;
     this.#reports = reports;
+    this.#nameTag = new NameTag(signOn(board.overlay));
   }
 
   /** Once for each picture of the screen. */
@@ -101,6 +106,7 @@ export class BoardPicture {
     const isLayingOut = texts.layOut(visible, budget);
     const isTextWaiting = this.#paint(budget);
     const isGliding = signs.show(elapsed, now);
+    this.#showName();
     this.writing?.follow();
     this.overview?.draw(people, palette);
     this.report(visible);
@@ -165,13 +171,43 @@ export class BoardPicture {
     return this.#board.interaction.padBelow !== null;
   }
 
-  /** The foot of an object only has room for a short name, and a pad has no words at all. */
+  /** A pad has no words. */
   #showHint(): void {
-    const { interaction, settings, root } = this.#board;
-    const person = interaction.assigneeBelow;
-    const name = person === null ? '' : (settings.labels.fullName?.(person) ?? '');
-    const hint = this.#offersNote ? (settings.labels.takeNote?.() ?? '') : name;
+    const { settings, root } = this.#board;
+    const hint = this.#offersNote ? (settings.labels.takeNote?.() ?? '') : '';
     if (root.title !== hint) root.title = hint;
+  }
+
+  /** A circle has no room for a name. */
+  #showName(): void {
+    const { interaction, palette, viewport } = this.#board;
+    const { named } = interaction;
+    const isBusy = named === null || this.#isBusyWith(named.object);
+    this.#nameTag.show(isBusy ? null : this.#nameOn(named), palette.theme, viewport.camera.size);
+  }
+
+  /** At the middle of the circles of these people, or of all circles of the object. */
+  #nameOn({ object, people }: NamedPeople): NamedPerson | null {
+    const { scene, settings, viewport } = this.#board;
+    const entry = scene.get(object);
+    const all = entry === undefined ? [] : scene.assigneesOn(entry);
+    const circles = people === null ? all : all.filter((each) => each.people[0] === people[0]);
+    const names = circles
+      .flatMap((each) => each.people)
+      .flatMap((person) => settings.labels.fullName?.(person) ?? []);
+    const [first, last] = [circles.at(0), circles.at(-1)];
+    if (first === undefined || last === undefined || names.length === 0) return null;
+    const center = {
+      x: (first.center.x + last.center.x) / 2,
+      y: (first.center.y + last.center.y) / 2,
+    };
+    const { x, y } = shownAt(viewport.pixels, center);
+    return {
+      parts: listedNames(names, settings.boardLanguage),
+      at: { x, y },
+      radius: first.radius * viewport.camera.view.zoom,
+      isBelow: people === null,
+    };
   }
 
   report(visible: readonly SceneObject[]): void {

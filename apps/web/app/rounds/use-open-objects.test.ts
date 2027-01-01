@@ -10,7 +10,7 @@ let scope: EffectScope | undefined;
 afterEach(() => scope?.stop());
 
 function inPhase(phase: RoundMoment['phase'], id = 'round'): RoundMoment {
-  return { round: openRound({ id }), phase, count: null };
+  return { round: openRound({ id }), phase, count: null, isOverdue: false };
 }
 
 function open(first: RoundMoment | null) {

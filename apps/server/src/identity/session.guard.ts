@@ -6,7 +6,6 @@ import {
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 import { ProblemException } from '../http/problem.ts';
-import { readingMethods } from '../http/request-hooks.ts';
 import { RequestLimits } from '../http/request-limits.ts';
 import { isOpenToLinkGuests } from './link-guest-routes.ts';
 import { SessionCookie } from './session-cookie.ts';
@@ -22,6 +21,8 @@ interface PersonLimits {
 }
 
 const pictureOfPerson = '/api/accounts/:account/picture/:picture';
+/** Tells a tab who is signed in by now, so it answers whoever asks. */
+const whoIsSignedIn = '/api/me';
 
 /** Lets only people with a session through and counts their requests. */
 @Injectable()
@@ -44,10 +45,11 @@ export class SessionGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<FastifyRequest>();
     const token = this.cookie.read(request.headers);
     const session = token === null ? null : await this.sessions.resolve(token);
-    if (session === null || isFromTabOfAnother(request, session)) {
+    const { method, routeOptions } = request;
+    const mayBeAnother = routeOptions.url === whoIsSignedIn;
+    if (session === null || (!mayBeAnother && isFromTabOfAnother(request, session))) {
       throw new ProblemException('signed_out');
     }
-    const { method, routeOptions } = request;
     const { perPerson, peoplePicturesPerPerson } = this.limits;
     const limit = routeOptions.url === pictureOfPerson ? peoplePicturesPerPerson : perPerson;
     if (!limit.take(session.person.id)) throw new ProblemException('rate_limited');
@@ -59,13 +61,16 @@ export class SessionGuard implements CanActivate {
   }
 }
 
-/** Somebody else has signed in since the tab was loaded. What it changes would count as theirs. */
+/**
+ * Somebody else has signed in since the tab was loaded. What it changes would count as theirs, and what
+ * it reads would show their data to the person before.
+ */
 export function isFromTabOfAnother(
-  { method, headers }: Pick<FastifyRequest, 'method' | 'headers'>,
+  { headers }: Pick<FastifyRequest, 'headers'>,
   { person }: Session,
 ): boolean {
   const sender = headers['x-zukumi-person'];
-  return sender !== undefined && sender !== person.id && !readingMethods.has(method);
+  return sender !== undefined && sender !== person.id;
 }
 
 /** Session of a request that has passed the guard. */

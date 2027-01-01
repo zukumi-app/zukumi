@@ -15,6 +15,7 @@ import type { PageCore } from './core';
 /** What stands above the board while others are led. */
 const { core, laser } = defineProps<{ core: PageCore; laser: LaserSwitch | null }>();
 const { right, isVisit } = core.access;
+const { session } = core.opened;
 const { boardView } = core.view;
 const {
   workshop,
@@ -66,6 +67,7 @@ const TurnsBar = rarePart(withTexts(['turns'], () => import('~/turns/TurnsBar.vu
     :is-led="isLed || presenter !== null"
     :may-control="powers.mayControl"
     :is-busy="round.isBusy.value"
+    :is-live="session?.connection.type === 'live'"
     @continue="round.goOn"
   />
   <!-- Stays there unseen, because the end of the time still has to sound. -->

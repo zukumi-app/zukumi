@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   leastKanbanColumn,
+  type Direction,
   type DocumentView,
   type Id,
   type ObjectOf,
@@ -14,8 +15,10 @@ import { columnNames } from './column-names';
 import { addCard, insertColumn, moveColumn, removeColumn, resizeColumn } from './kanban-operations';
 
 /** Columns of a kanban board, to order, add and remove them without dragging. */
-const { kanban, view, mayProtect, side } = defineProps<{
+const { kanban, direction, view, mayProtect, side } = defineProps<{
   kanban: ObjectOf<'kanban'>;
+  /** Of the language of the board. */
+  direction: Direction;
   view: DocumentView;
   mayProtect: boolean;
   side: 'top' | 'bottom';
@@ -33,12 +36,20 @@ const columns = computed(() => {
     id,
     name,
     width: kanban.props[`columns/${id}`]?.width,
+    before: all[index - 1]?.id ?? null,
     isFirst: index === 0,
     isLast: index === all.length - 1,
     /** Its cards would move to another column. */
     isKept: !mayProtect && touchesProtected(removeColumn(kanban, id, view), view),
   }));
 });
+
+/** Whether the first column stands on the right. */
+const isTurned = computed(() => direction === 'rtl');
+
+function insertOnTheRight(id: Id, before: Id | null): void {
+  change(insertColumn(kanban, isTurned.value ? before : id, newId()));
+}
 
 function add(): void {
   const [first] = columns.value;
@@ -66,7 +77,7 @@ const newId = () => crypto.randomUUID();
   <BarPopover :side="side" :label="text('kanban.columns')">
     <template #button><AppIcon name="columns" /></template>
     <ul class="-m-1 flex max-h-[40dvh] flex-col gap-1 overflow-y-auto p-1">
-      <li v-for="{ id, name, width, isFirst, isLast, isKept } in columns" :key="id">
+      <li v-for="{ id, name, width, before, isFirst, isLast, isKept } in columns" :key="id">
         <div role="group" :aria-label="name" class="flex items-center gap-1">
           <span class="w-28 truncate text-small">{{ name }}</span>
           <UInput
@@ -79,22 +90,19 @@ const newId = () => crypto.randomUUID();
           />
           <BarButton
             :label="text('table.columns.back')"
-            :disabled="isFirst"
-            @click="change(moveColumn(kanban, id, -1))"
+            :disabled="isTurned ? isLast : isFirst"
+            @click="change(moveColumn(kanban, id, isTurned ? 1 : -1))"
           >
             <AppIcon name="arrow" class="rotate-180" />
           </BarButton>
           <BarButton
             :label="text('table.columns.forth')"
-            :disabled="isLast"
-            @click="change(moveColumn(kanban, id, 1))"
+            :disabled="isTurned ? isFirst : isLast"
+            @click="change(moveColumn(kanban, id, isTurned ? -1 : 1))"
           >
             <AppIcon name="arrow" />
           </BarButton>
-          <BarButton
-            :label="text('table.columns.insert')"
-            @click="change(insertColumn(kanban, id, newId()))"
-          >
+          <BarButton :label="text('table.columns.insert')" @click="insertOnTheRight(id, before)">
             <AppIcon name="add" />
           </BarButton>
           <BarButton

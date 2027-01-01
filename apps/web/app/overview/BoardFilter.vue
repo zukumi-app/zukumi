@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '~/look/AppIcon.vue';
 import { longestText } from './choice';
 
 /** Finds boards by their names while somebody is typing. */
@@ -7,6 +8,8 @@ const emit = defineEmits<{
   search: [text: string];
   /** Somebody has finished and wants to go on with the matches. */
   leave: [text: string];
+  /** Somebody types on, or goes elsewhere by themselves. */
+  stay: [];
 }>();
 const text = useText();
 
@@ -23,6 +26,7 @@ function search(): void {
 
 function type(): void {
   clearTimeout(timer);
+  emit('stay');
   timer = setTimeout(search, restMs);
 }
 
@@ -44,16 +48,18 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <form role="search" class="max-w-[420px]" @submit.prevent="finish">
-    <UFormField :label="text('overview.filter')">
-      <UInput
-        v-model="entered"
-        type="search"
-        autocomplete="off"
-        :maxlength="longestText"
-        class="w-full"
-        @update:model-value="type"
-      />
-    </UFormField>
+  <form role="search" class="max-w-[420px]" @submit.prevent="finish" @focusout="emit('stay')">
+    <UInput
+      v-model="entered"
+      type="search"
+      autocomplete="off"
+      :aria-label="text('overview.search')"
+      :placeholder="text('overview.search')"
+      :maxlength="longestText"
+      class="w-full"
+      @update:model-value="type"
+    >
+      <template #leading><AppIcon name="search" /></template>
+    </UInput>
   </form>
 </template>

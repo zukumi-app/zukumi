@@ -4,6 +4,7 @@ import type { OwnText } from './client/queue.ts';
 import { propsOf, type BoardObject } from './objects.ts';
 import type { HistoryOperation } from './operations.ts';
 import type { RichText } from './rich-text.ts';
+import type { PendingStep, Unsaved } from './values-before.ts';
 
 /** Characters typed without leaving the field. The editor takes them back itself. */
 export interface WritingPhase {
@@ -35,6 +36,7 @@ export interface HistoryStep {
   /** Steps of the same phase become one. */
   text?: WritingPhase;
   contents?: TextChange[];
+  unsaved?: Unsaved;
   aside?: Aside;
 }
 
@@ -46,6 +48,8 @@ export type HistoryAction =
       /** What some texts shall contain. The update for that depends on the text format. */
       texts: OwnText[];
       select: Id[];
+      /** What of it has no result yet. The board client waits for that and corrects the operations. */
+      step?: PendingStep;
       /** Own objects that stay because someone else has worked on them. */
       keptObjects: Id[];
       /** Has to go the same way. */

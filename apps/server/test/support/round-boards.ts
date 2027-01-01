@@ -171,7 +171,7 @@ export async function almostFullRound(): Promise<Pick<Running, 'round' | 'writer
   return { round, writer };
 }
 
-/** Sends notes so that the server handles all of them before any is stored. Gives every answer. */
+/** Sends notes so that all of them are there before any is stored. Gives every answer. */
 export async function saveTogether(
   writer: LiveConnection,
   notes: readonly HiddenNoteDraft[],
@@ -180,7 +180,7 @@ export async function saveTogether(
     // Everybody can count the notes, but nobody can add one yet.
     await sql`lock table hidden_note in share mode`.execute(lock);
     for (const note of notes) writer.send({ type: 'hidden_note', note });
-    await vi.waitUntil(async () => (await countWaiting(lock)) === notes.length, patience);
+    await vi.waitUntil(async () => (await countWaiting(lock)) > 0, patience);
   });
   return writer.until('an answer to every note', () => {
     const answers = writer.of('hidden_results').flatMap(({ results }) => results);

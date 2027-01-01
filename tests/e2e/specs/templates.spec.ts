@@ -114,7 +114,7 @@ if (needsServer) {
     await expect(saving).toHaveCount(0);
     await expect(page.getByText(`Saving the template “${name}” …`)).toBeVisible();
     letFail(undefined);
-    await expect(page.getByText('There is no connection to the server.')).toBeVisible();
+    await expect(page.getByText('No connection to the server.')).toBeVisible();
     await page.unroute('**/api/own-templates');
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByText(`Template “${name}” saved.`)).toBeVisible();
@@ -203,14 +203,16 @@ if (needsServer) {
     await page.setViewportSize({ width: 390, height: 844 });
     const offer = page.getByRole('button', { name: 'Choose a template' });
     await expect(offer).toBeInViewport({ ratio: 1 });
-    await expect(page.getByRole('button', { name: 'Insert a list' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Notes from a list' })).toBeInViewport({
+      ratio: 1,
+    });
     await offer.click();
 
     await useTemplate(page, 'SWOT analysis');
 
     await expect(page.getByText('“SWOT analysis” is now on the board.')).toBeVisible();
     await expect(offer).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Insert a list' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Notes from a list' })).toHaveCount(0);
   });
 
   test('BRD-06 AK1: with a server that takes long should name the template that is being prepared', async ({

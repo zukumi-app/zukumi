@@ -60,6 +60,20 @@ import { accountPictures } from './migrations/0130_account_pictures.ts';
 import { formerLanguage } from './migrations/0131_former_language.ts';
 import { withdrawnNotes } from './migrations/0132_withdrawn_notes.ts';
 import { givenRights } from './migrations/0133_given_rights.ts';
+import { noteWriters } from './migrations/0134_note_writers.ts';
+import { pointerChoice } from './migrations/0135_pointer_choice.ts';
+import { keptRequests } from './migrations/0136_kept_requests.ts';
+import { roundHistory } from './migrations/0137_round_history.ts';
+import { keeperLimits } from './migrations/0138_keeper_limits.ts';
+import { unusedLinks } from './migrations/0139_unused_links.ts';
+import { earlyOrders } from './migrations/0140_early_orders.ts';
+import { endedPeriods } from './migrations/0141_ended_periods.ts';
+import { overdueDeletions } from './migrations/0142_overdue_deletions.ts';
+import { confirmedAddress } from './migrations/0143_confirmed_address.ts';
+import { outgoingMail } from './migrations/0144_outgoing_mail.ts';
+import { plugins } from './migrations/0145_plugins.ts';
+import { restoredReactions } from './migrations/0146_restored_reactions.ts';
+import { assigningFromTheStart } from './migrations/0147_assigning_from_the_start.ts';
 
 export type Migrations = Readonly<Record<string, Migration>>;
 
@@ -126,4 +140,18 @@ export const migrations: Migrations = {
   '0131_former_language': formerLanguage,
   '0132_withdrawn_notes': withdrawnNotes,
   '0133_given_rights': givenRights,
+  '0134_note_writers': noteWriters,
+  '0135_pointer_choice': pointerChoice,
+  '0136_kept_requests': keptRequests,
+  '0137_round_history': roundHistory,
+  '0138_keeper_limits': keeperLimits,
+  '0139_unused_links': unusedLinks,
+  '0140_early_orders': earlyOrders,
+  '0141_ended_periods': endedPeriods,
+  '0142_overdue_deletions': overdueDeletions,
+  '0143_confirmed_address': confirmedAddress,
+  '0144_outgoing_mail': outgoingMail,
+  '0145_plugins': plugins,
+  '0146_restored_reactions': restoredReactions,
+  '0147_assigning_from_the_start': assigningFromTheStart,
 };

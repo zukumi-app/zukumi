@@ -22,6 +22,15 @@ export function useRovingFocus(
 
   let stop: Element | undefined;
 
+  /** Where to begin, if possible at a control that has an effect. */
+  function firstIn(all: readonly HTMLElement[]): HTMLElement | undefined {
+    return (
+      all.find((item) => start !== undefined && item.matches(start)) ??
+      all.find((item) => item.ariaDisabled !== 'true') ??
+      all[0]
+    );
+  }
+
   function makeStop(chosen: Element | undefined): void {
     stop = chosen;
     for (const control of controls()) control.tabIndex = control === chosen ? 0 : -1;
@@ -30,7 +39,7 @@ export function useRovingFocus(
   function refresh(): void {
     const all = items();
     const known = firstOf([document.activeElement, stop], all);
-    makeStop(known ?? all.find((item) => start !== undefined && item.matches(start)) ?? all[0]);
+    makeStop(known ?? firstIn(all));
   }
 
   useRefresh(root, refresh);
@@ -57,6 +66,8 @@ export function useRovingFocus(
 /** Looks again whenever the toolbar may show other controls. */
 function useRefresh(root: Readonly<Ref<HTMLElement | null>>, refresh: () => void): void {
   const observer = new ResizeObserver(refresh);
+  // A control can come later, or have an effect only now, without any change of the toolbar itself.
+  const controls = new MutationObserver(refresh);
   // Whoever uses it may want to focus the stop as soon as it is mounted.
   onMounted(refresh);
   // In a dialog, the toolbar appears after the component that uses it.
@@ -64,13 +75,17 @@ function useRefresh(root: Readonly<Ref<HTMLElement | null>>, refresh: () => void
     root,
     (shown) => {
       refresh();
-      if (shown !== null) observer.observe(shown);
+      controls.disconnect();
+      if (shown === null) return;
+      observer.observe(shown);
+      controls.observe(shown, { childList: true, subtree: true, attributeFilter: ['disabled'] });
     },
     { flush: 'post' },
   );
   onUpdated(refresh);
   onBeforeUnmount(() => {
     observer.disconnect();
+    controls.disconnect();
   });
 }
 

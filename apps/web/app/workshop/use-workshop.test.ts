@@ -101,9 +101,9 @@ it('WRK-04 AK12: with the next step should send the middle of the view with it',
   server.startNextStep.mockResolvedValue(workshopState());
   const workshop = useWorkshop('board', () => middle);
 
-  await workshop.startNextStep('first');
+  await workshop.startNextStep({ from: 'first' });
 
-  expect(server.startNextStep).toHaveBeenCalledExactlyOnceWith('board', 'first', middle);
+  expect(server.startNextStep).toHaveBeenCalledExactlyOnceWith('board', { from: 'first' }, middle);
 });
 
 const step = agendaStep('first', { type: 'open' });

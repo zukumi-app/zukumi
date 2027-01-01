@@ -14,6 +14,7 @@ export const focusedOn: { page: Focus | null } = { page: null };
 export class FakeElement extends EventTarget {
   #value = '';
   className = '';
+  isConnected = false;
   selectionStart = 0;
   selectionEnd = 0;
   selectionDirection = 'none';
@@ -67,6 +68,7 @@ export class FakeElement extends EventTarget {
   }
 
   remove(): void {
+    this.isConnected = false;
     const { page } = focusedOn;
     if (page?.activeElement === this) page.activeElement = page.body;
   }

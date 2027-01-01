@@ -7,6 +7,7 @@ import {
   checkProvider,
   checkRequests,
   checkServers,
+  checkUpdate,
   type ServerState,
 } from './checks.ts';
 
@@ -20,6 +21,7 @@ const well: ServerState = {
   admission: null,
   isBusUp: true,
   oldestDeletionMs: 0,
+  oldestMailMs: 0,
 };
 
 const codes = (findings: readonly { code: string }[]) => findings.map(({ code }) => code);
@@ -41,6 +43,12 @@ it.each([
     'a deletion due for two days',
     [well, { ...well, oldestDeletionMs: 48 * 3_600_000 }],
     ['deletion_stalled'],
+  ],
+  ['a mail that waits for one hour', [well, { ...well, oldestMailMs: 3_600_000 }], []],
+  [
+    'a mail that waits for three hours',
+    [well, { ...well, oldestMailMs: 3 * 3_600_000 }],
+    ['mail_stalled'],
   ],
 ])('with %s should report %j', (_case, servers, expected) => {
   expect(codes(checkServers(servers))).toEqual(expected);
@@ -85,6 +93,10 @@ it.each([
   };
 
   expect(codes(checkBackups({ ...status, ...changes }, now))).toEqual(expected);
+});
+
+it('with every update ended should report nothing', () => {
+  expect(checkUpdate(false)).toEqual([]);
 });
 
 it.each([

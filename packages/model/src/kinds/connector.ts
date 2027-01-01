@@ -1,18 +1,17 @@
 import { z } from 'zod';
 import { entryFieldPattern, idSchema, isRecord, type Id } from '../base.ts';
-import { inkColors } from '../colors.ts';
+import { anyInkSchema } from '../colors.ts';
+import { fontSizeSchema, usualFontSize } from '../font-size.ts';
 import {
   baseDefaults,
   baseShape,
   completing,
   coordinateSchema,
-  fontSizeSchema,
   parentReference,
   plainKind,
   toCoordinate,
   withEntries,
   withStoredEntries,
-  usualFontSize,
   type KindDefinition,
   type ReferenceDefinition,
 } from './definition.ts';
@@ -20,9 +19,11 @@ import { strokeStyleSchema, strokeWidthSchema } from './shape.ts';
 
 export const connectorRoutes = ['straight', 'curved', 'elbow'] as const;
 export const connectorTips = ['none', 'arrow', 'triangle', 'dot'] as const;
-export const captionDirections = ['level', 'along'] as const;
+export const captionDirections = ['level', 'along', 'across'] as const;
 /** As many as anybody can still tell apart on a long way. */
 export const mostCaptions = 20;
+/** More of them would lie on top of each other on most lines. */
+export const mostLinePoints = 10;
 
 const shareSchema = z.number().min(0).max(1);
 const endSchema = z.strictObject({
@@ -42,8 +43,28 @@ const captionPlaceSchema = z.strictObject({
    * follows the way from its start.
    */
   offset: coordinateSchema,
+  /** Where a text on the line itself was last. One across the line keeps its reading direction. */
+  side: z.enum(['left', 'right']).exactOptional(),
+  /** How this text looks by itself. Without them it follows the connector. */
+  textDirection: z.enum(captionDirections).exactOptional(),
+  fontSize: fontSizeSchema.exactOptional(),
+  /**
+   * Whether somebody has chosen a colour or style for all of this text. Its characters keep them, and
+   * a choice for the whole connector leaves them out.
+   */
+  ownLook: z.literal(true).exactOptional(),
 });
 export type CaptionPlace = z.infer<typeof captionPlaceSchema>;
+
+/** A point the way leads through. It moves along with both ends, more with the closer one. */
+const linePointSchema = z.strictObject({
+  /** Share of the straight way between both ends. */
+  at: shareSchema,
+  /** How far it is from there. */
+  x: coordinateSchema,
+  y: coordinateSchema,
+});
+export type LinePoint = z.infer<typeof linePointSchema>;
 
 const schema = z.strictObject({
   ...baseShape,
@@ -55,14 +76,20 @@ const schema = z.strictObject({
   route: z.enum(connectorRoutes),
   /** How far the middle of the way is moved across its direction, 0 for the automatic way. */
   bend: coordinateSchema,
+  /** In their order from the start. With any of them the bend does not count. */
+  points: z.array(linePointSchema).max(mostLinePoints).readonly(),
+  /** Whether a way with right angles runs around objects. Otherwise it takes the direct way. */
+  avoidsObjects: z.boolean(),
+  /** Whether it makes a small bow where it runs across a connector below it. */
+  jumpsLines: z.boolean(),
   startTip: z.enum(connectorTips),
   endTip: z.enum(connectorTips),
-  color: z.enum(inkColors),
+  color: anyInkSchema,
   strokeWidth: strokeWidthSchema,
   strokeStyle: strokeStyleSchema,
   /** Where the text stands that every connector has. */
   textPlace: captionPlaceSchema,
-  /** Whether all of its texts are level or follow the line. */
+  /** Whether all of its texts are level, follow the line or stand across it. */
   textDirection: z.enum(captionDirections),
   fontSize: fontSizeSchema,
 });
@@ -72,6 +99,9 @@ const collections = { captions: { entry: captionPlaceSchema, most: mostCaptions 
 const added = {
   ...baseDefaults,
   bend: 0,
+  points: [],
+  avoidsObjects: true,
+  jumpsLines: true,
   textPlace: { at: 0.5, offset: 0 },
   textDirection: 'level',
   fontSize: 16,
@@ -86,6 +116,8 @@ export type ConnectorEnd = ConnectorProps['start'];
 /** Choices the connector tool remembers. */
 export const connectorToolSchema = schema.pick({
   route: true,
+  avoidsObjects: true,
+  jumpsLines: true,
   startTip: true,
   endTip: true,
   color: true,

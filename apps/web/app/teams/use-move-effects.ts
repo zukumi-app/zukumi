@@ -1,9 +1,10 @@
 import type { PlacePreview } from '@zukumi/model/service';
 import { usePersonName } from '~/people/use-person-name';
+import { changesAccess } from './changes-access';
 
 const namedPeople = 10;
 
-/** Says in sentences who gains access by a move and who loses it. */
+/** Says in sentences whose access changes by a move, and how. */
 export function useMoveEffects(): (preview: PlacePreview) => string[] {
   const text = useText();
   const formats = useFormats();
@@ -16,8 +17,9 @@ export function useMoveEffects(): (preview: PlacePreview) => string[] {
     return new Intl.ListFormat(formats.value).format(names);
   }
 
-  return ({ gain, gainCount, lose, loseCount }) => {
-    if (gainCount + loseCount === 0) return [text('teams.move.same')];
+  return (preview) => {
+    if (!changesAccess(preview)) return [text('teams.move.same')];
+    const { gain, gainCount, lose, loseCount, shifts = [] } = preview;
     return [
       ...(gainCount > 0
         ? [text('teams.move.gain', { count: gainCount, names: namesOf(gain, gainCount) })]
@@ -25,6 +27,14 @@ export function useMoveEffects(): (preview: PlacePreview) => string[] {
       ...(loseCount > 0
         ? [text('teams.move.lose', { count: loseCount, names: namesOf(lose, loseCount) })]
         : []),
+      ...shifts.map(({ before, after, people, count }) =>
+        text('teams.move.shift', {
+          count,
+          before: text(`share.rights.${before}`),
+          after: text(`share.rights.${after}`),
+          names: namesOf(people, count),
+        }),
+      ),
     ];
   };
 }

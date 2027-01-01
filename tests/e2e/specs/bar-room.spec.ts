@@ -1,5 +1,12 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { leaveFirstNote, objectOn, openBoardPage, writeNotes } from '../board-page.ts';
+import {
+  leaveFirstNote,
+  objectOn,
+  openBoardPage,
+  openWithUsualTools,
+  writeNotes,
+  writingField,
+} from '../board-page.ts';
 import { createBoard, test } from '../real-server.ts';
 
 interface Area {
@@ -85,13 +92,33 @@ test('OBJ-13 AK1: with an object that fills the view should leave its title free
   expect(overlap(placed, await areaOf(page.getByRole('toolbar', { name: 'Tools' })))).toBe(false);
 });
 
+test('OBJ-13 AK1: with a frame that fills the view should open the panels of its bar below the header', async ({
+  signIn,
+  baseURL,
+}) => {
+  const mira = await signIn('mira');
+  const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Filled'));
+  await leaveFirstNote(page);
+  await page.keyboard.press('f');
+  await page.mouse.move(20, 70);
+  await page.mouse.down();
+  await page.mouse.move(1260, 620, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.press('Escape');
+
+  await bar(page).locator('[aria-haspopup="dialog"]').first().click();
+
+  const board = await areaOf(page.locator('[data-area="canvas"]'));
+  expect((await areaOf(page.getByRole('dialog'))).y).toBeGreaterThanOrEqual(board.y);
+});
+
 test('PER-02 AK2: with a text beside the toolbar at the lower edge should stand close above it', async ({
   signIn,
   baseURL,
 }) => {
   const mira = await signIn('mira');
   const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Corner'));
-  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.setViewportSize({ width: 1600, height: 820 });
   await leaveFirstNote(page);
   await page.getByRole('button', { name: 'Text', exact: true }).click();
   await page.mouse.click(40, 780);
@@ -136,3 +163,62 @@ test('PER-02 AK2: with several notes selected that fill the height should stand 
   }
   expect(covered).toEqual([]);
 });
+
+for (const { chosen, choose, opener, leave } of [
+  { chosen: 'the text itself', choose: [], opener: 'Direction', leave: [] },
+  // From the text that was just written to its line, whose window holds several choices and stays.
+  { chosen: 'its line', choose: ['Escape'], opener: 'Text on the line', leave: ['Escape'] },
+] as const) {
+  test(`OBJ-04 AK5: with a text on a level line and ${chosen} chosen should keep the bar clear of it, whichever way it stands`, async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openWithUsualTools(
+      mira,
+      await createBoard(mira, baseURL, 'Clear of the text'),
+      'advanced',
+    );
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await leaveFirstNote(page);
+    for (const [text, x] of [['One', 240] as const, ['Two', 1040] as const]) {
+      await page.getByRole('button', { name: 'Note', exact: true }).click();
+      await page.mouse.click(x, 400);
+      await page.keyboard.type(text);
+      await page.keyboard.press('Escape');
+    }
+    const [from, to] = [
+      await areaOf(objectOn(page, /: One/)),
+      await areaOf(objectOn(page, /: Two/)),
+    ];
+    const level = from.y + from.height / 2;
+    const middle = (from.x + from.width + to.x) / 2;
+    await page.keyboard.press('l');
+    await page.mouse.move(from.x + from.width / 2, level);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, level, { steps: 8 });
+    await page.mouse.up();
+    await expect(objectOn(page, /^Connector/)).toHaveCount(1);
+    await page.mouse.dblclick(middle, level);
+    await expect(writingField(page)).toBeFocused();
+    await page.keyboard.type('Right across');
+    await page.keyboard.press('Escape');
+
+    for (const key of choose) await page.keyboard.press(key);
+    const open = bar(page).getByRole('button', { name: opener, exact: true });
+    await expect(open).toBeVisible();
+
+    // One line of text with half of the usual gap, too close for a bar that only knows the line.
+    const text = { x: middle - 40, y: level - 16, width: 80, height: 32 };
+    await expect.poll(async () => overlap(await areaOf(bar(page)), text)).toBe(false);
+
+    await open.click();
+    await page.getByRole('button', { name: 'Across the line' }).click();
+    for (const key of leave) await page.keyboard.press(key);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(open).toBeVisible();
+
+    const turned = { x: middle - 16, y: level - 40, width: 32, height: 80 };
+    await expect.poll(async () => overlap(await areaOf(bar(page)), turned)).toBe(false);
+  });
+}

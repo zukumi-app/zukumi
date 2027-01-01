@@ -7,6 +7,7 @@ import { useRoundWriting } from '~/rounds/use-round-writing';
 import { currentMe } from '~/session/session';
 import { useReducedMotion } from '~/settings/motion';
 import type { ToolDefaults } from '~/toolbar/templates';
+import { useCutOff } from '~/connection/cut-off';
 import { isFieldInUse, useEndNotice } from '~/connection/use-end-notice';
 import type { FinalReason } from '~/connection/live-connection';
 import type { BoardCore } from './core';
@@ -46,6 +47,9 @@ export function useBoardHabits(core: BoardCore): BoardHabitsPart {
 export interface BoardPhasePart {
   readonly mayEdit: ComputedRef<boolean>;
   readonly ended: ComputedRef<FinalReason | null>;
+  /** Whether the message about it covers the board already. Until then the focus stays where it was. */
+  readonly isEndShown: ComputedRef<boolean>;
+  readonly endShown: () => void;
   readonly openObjects: ReturnType<typeof useOpenObjects>;
   readonly postpone: () => void;
 }
@@ -53,7 +57,7 @@ export interface BoardPhasePart {
 /** What the present phase of a workshop allows. */
 export function useBoardPhase(core: BoardCore): BoardPhasePart {
   const { props } = core;
-  const { mayEdit } = useRoundWriting({
+  const { mayEdit: mayWrite } = useRoundWriting({
     moment: () => props.round,
     leads: () => props.leadsRound,
     hasRight: () => core.habits.hasRight.value && !core.habits.isWaiting.value,
@@ -70,6 +74,8 @@ export function useBoardPhase(core: BoardCore): BoardPhasePart {
       core.pointing.letGoOfNote();
     },
   });
+  // Whoever shows the slides to others on the full screen changes nothing by mistake.
+  const mayEdit = computed(() => mayWrite.value && !props.isFull);
   const openObjects = useOpenObjects({
     moment: () => props.round,
     tool: () => core.state.engineState.value?.tool ?? null,
@@ -77,6 +83,7 @@ export function useBoardPhase(core: BoardCore): BoardPhasePart {
       showNotice({ text: core.tellers.text('rounds.openObjects') });
     },
   });
+  useCutOff(() => core.state.sessionState.value?.connection.type);
   const { ended, postpone } = useEndNotice(
     () => {
       const connection = core.state.sessionState.value?.connection;
@@ -85,12 +92,19 @@ export function useBoardPhase(core: BoardCore): BoardPhasePart {
     () => isFieldInUse(document),
   );
 
+  const hasMessage = shallowRef(false);
+  const isEndShown = computed(() => ended.value !== null && hasMessage.value);
+  function endShown(): void {
+    hasMessage.value = true;
+  }
+
   watch(ended, (reason) => {
+    if (reason === null) hasMessage.value = false;
     // The session of a guest ends together with the access. Everybody else stays signed in.
     const isOver = reason === 'signed_out' || (reason === 'no_access' && isLinkGuest.value);
     // The end says more than the warning before it.
     if (isOver) dismissTopic('session');
   });
 
-  return { mayEdit, ended, openObjects, postpone };
+  return { mayEdit, ended, isEndShown, endShown, openObjects, postpone };
 }

@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from '../fixtures.ts';
 import { team, type MockApi } from '../mock-api.ts';
-import { answerTeams, listIn, many } from '../support/many-boards.ts';
+import { answerTeams, listIn, many, startPicking } from '../support/many-boards.ts';
 
 const scrolled = (page: Page): Promise<number> => page.evaluate(() => globalThis.scrollY);
 
@@ -30,13 +30,13 @@ for (const overviewLayout of ['tiles', 'list'] as const) {
     api.prefers({ overviewLayout });
     await quietPage.goto('/');
     const list = listIn(quietPage);
-    await list.getByRole('button', { name: 'More actions for Board 25' }).click();
+    await list.getByRole('button', { name: 'More actions for Board 20' }).click();
     const before = await scrolled(quietPage);
 
     await quietPage.getByRole('menuitem', { name: 'Move to trash' }).click();
 
-    await expect(list.getByRole('link', { name: 'Board 25', exact: true })).toHaveCount(0);
-    await expect(list.getByRole('link', { name: 'Board 26', exact: true })).toBeFocused();
+    await expect(list.getByRole('link', { name: 'Board 20', exact: true })).toHaveCount(0);
+    await expect(list.getByRole('link', { name: 'Board 21', exact: true })).toBeFocused();
     expect(before).toBeGreaterThan(0);
     expect(await scrolled(quietPage)).toBe(before);
   });
@@ -49,7 +49,7 @@ for (const overviewLayout of ['tiles', 'list'] as const) {
     api.prefers({ overviewLayout });
     await quietPage.goto('/');
     const list = listIn(quietPage);
-    await list.getByRole('button', { name: 'Select', exact: true }).click();
+    await startPicking(quietPage);
     await list.getByRole('checkbox', { name: 'Board 20' }).click();
     await list.getByRole('checkbox', { name: 'Board 21' }).click();
     const neighbour = list.getByText('Board 19', { exact: true });
@@ -57,7 +57,7 @@ for (const overviewLayout of ['tiles', 'list'] as const) {
 
     await quietPage.getByRole('button', { name: 'Move to trash' }).click();
 
-    await expect(quietPage.getByText('2 boards are in the trash.')).toBeVisible();
+    await expect(quietPage.getByText('2 boards in the trash.')).toBeVisible();
     await expect(list.getByRole('link', { name: 'Board 22', exact: true })).toBeFocused();
     expect(await scrolled(quietPage)).toBeGreaterThan(0);
     // Without its checkbox an entry is a little higher or lower, but never by half a row.

@@ -148,6 +148,16 @@ it.each([
   },
 );
 
+// Positions: the first line ends at 5, the second begins at 7 and ends at 11.
+it.each([
+  ['left behind the last line', 'ArrowLeft', 11, 'left'],
+  ['right before the first line', 'ArrowRight', 1, 'right'],
+  ['left behind the first line', 'ArrowLeft', 5, null],
+  ['right before the last line', 'ArrowRight', 7, null],
+])('OBJ-08 AK2: with an arrow %s in Arabic should know the way out', (_name, key, at, edge) => {
+  expect(edgeKey(press(key), viewAt(stateAt('سلام\nسلام', at)))).toBe(edge);
+});
+
 it.each([
   ['another line that way', press('ArrowDown'), viewAt(stateAt('one\ntwo', 2))],
   ['a wrapped line that way', press('ArrowDown'), viewAt(stateAt('one\ntwo', 9), false)],
@@ -161,9 +171,9 @@ it.each([
 it.each([
   ['End', press('End'), 'move forward lineboundary'],
   ['Shift and Home', press('Home', { shiftKey: true }), 'extend backward lineboundary'],
-  ['the left arrow', press('ArrowLeft'), 'move backward character'],
-  ['Ctrl and the right arrow', press('ArrowRight', { ctrlKey: true }), 'move forward word'],
-  ['⌘ and the right arrow', press('ArrowRight', { metaKey: true }), 'move forward lineboundary'],
+  ['the left arrow', press('ArrowLeft'), 'move left character'],
+  ['Ctrl and the right arrow', press('ArrowRight', { ctrlKey: true }), 'move right word'],
+  ['⌘ and the right arrow', press('ArrowRight', { metaKey: true }), 'move right lineboundary'],
   ['the up arrow', press('ArrowUp'), 'move backward line'],
   ['Backspace', press('Backspace'), 'move backward character erases'],
   ['Alt and Delete', press('Delete', { altKey: true }), 'move forward word erases'],
@@ -204,9 +214,20 @@ it.each([
   (_case, key, { value, at }, edge) => {
     const field = { value, selectionStart: at, selectionEnd: at };
 
-    expect(plainEdgeKey(press(key), field)).toBe(edge);
+    expect(plainEdgeKey(press(key), field, 'ltr')).toBe(edge);
   },
 );
+
+it.each([
+  ['left behind the last character', 'ArrowLeft', 4, 'left'],
+  ['left before the first character', 'ArrowLeft', 0, null],
+  ['right before the first character', 'ArrowRight', 0, 'right'],
+  ['right behind the last character', 'ArrowRight', 4, null],
+])('OBJ-08: with an arrow %s in Arabic should know the edge', (_case, key, at, edge) => {
+  const field = { value: 'سلام', selectionStart: at, selectionEnd: at };
+
+  expect(plainEdgeKey(press(key), field, 'rtl')).toBe(edge);
+});
 
 it.each([
   ['Ctrl and B', press('b', { ctrlKey: true }), { type: 'bold' }],

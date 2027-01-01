@@ -162,6 +162,12 @@ void load();
         >
           <USelect v-model="draft.defaultLanguage" :items="languageItems" class="w-full" />
         </UFormField>
+        <USwitch
+          v-model="draft.allowsHidingPointer"
+          :ui="{ label: 'min-h-0 pointer-coarse:min-h-0' }"
+          :label="text('administration.settings.allowsHidingPointer.label')"
+          :description="text('administration.settings.allowsHidingPointer.hint')"
+        />
       </fieldset>
 
       <fieldset class="flex max-w-xl flex-col gap-6">

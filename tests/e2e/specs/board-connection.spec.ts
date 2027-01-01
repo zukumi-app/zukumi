@@ -1,10 +1,11 @@
 import { expect } from '@playwright/test';
 import {
-  objectOn,
   networkOf,
+  objectOn,
   openBoardPage,
   showBoard,
   statusLine,
+  untilCaughtUp,
   writeNotes,
   writingField,
 } from '../board-page.ts';
@@ -19,7 +20,8 @@ if (needsServer) {
     const mira = await signIn('mira');
     const page = await mira.newPage();
     const network = await networkOf(page);
-    await showBoard(page, await createBoard(mira, baseURL, 'Offline'));
+    const board = await createBoard(mira, baseURL, 'Offline');
+    await Promise.all([untilCaughtUp(page), showBoard(page, board)]);
     await expect(writingField(page)).toBeFocused();
     network.cut();
 
@@ -41,7 +43,8 @@ if (needsServer) {
     const mira = await signIn('mira');
     const page = await mira.newPage();
     const network = await networkOf(page);
-    await showBoard(page, await createBoard(mira, baseURL, 'Unplugged'));
+    const board = await createBoard(mira, baseURL, 'Unplugged');
+    await Promise.all([untilCaughtUp(page), showBoard(page, board)]);
 
     network.cut();
 
@@ -57,7 +60,7 @@ if (needsServer) {
     const board = await createBoard(mira, baseURL, 'Before');
     const page = await mira.newPage();
     const network = await networkOf(page);
-    await showBoard(page, board);
+    await Promise.all([untilCaughtUp(page), showBoard(page, board)]);
     network.cut();
     await expect(statusLine(page, /^Offline/)).toBeVisible();
     const other = await openBoardPage(mira, board);

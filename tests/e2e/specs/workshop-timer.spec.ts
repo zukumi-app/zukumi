@@ -66,6 +66,30 @@ if (needsServer) {
     await expect(strip(page).getByRole('button', { name: 'Resume' })).toBeVisible();
   });
 
+  test('BAR-04 AK2: with the timer paused by keyboard should keep the focus on the button', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const board = await createBoard(mira, baseURL, 'Pause by key');
+    await put(mira, { baseURL, board }, 'timer', { durationMs: 300_000 });
+    const page = await openBoardPage(mira, board);
+    const { promise: isAllowed, resolve: allow } = Promise.withResolvers<undefined>();
+    await page.route('**/workshop/time', async (route) => {
+      await isAllowed;
+      await route.continue();
+    });
+    await strip(page).getByRole('button', { name: 'Pause' }).focus();
+
+    await page.keyboard.press('Enter');
+
+    await expect(strip(page).getByRole('button', { name: 'Pause' })).toBeDisabled();
+    allow(undefined);
+    const resume = strip(page).getByRole('button', { name: 'Resume' });
+    await expect(resume).toBeEnabled();
+    await expect(resume).toBeFocused();
+  });
+
   test('WRK-03 AK1: with one more minute should count from there', async ({ signIn, baseURL }) => {
     const mira = await signIn('mira');
     const board = await createBoard(mira, baseURL, 'One more');

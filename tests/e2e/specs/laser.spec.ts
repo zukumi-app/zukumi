@@ -16,7 +16,7 @@ async function press(page: Page): Promise<void> {
 }
 
 if (needsServer) {
-  test('ZUS-12 AK1, AK2: with the laser pointer from "More" should show everybody a trail that goes again', async ({
+  test('ZUS-12 AK1, AK2: with the laser pointer should show everybody a trail that goes again', async ({
     signIn,
     baseURL,
   }) => {
@@ -25,11 +25,7 @@ if (needsServer) {
     const page = await openBoardPage(mira, board);
     await writeNotes(page, 'One');
     const other = await openBoardPage(aylin, board);
-    await tools(page).getByRole('button', { name: 'Insert more' }).click();
-    await page
-      .getByRole('group', { name: 'Insert more' })
-      .getByRole('button', { name: 'Laser pointer' })
-      .click();
+    await tools(page).getByRole('button', { name: 'Laser pointer' }).click();
 
     await press(page);
 
@@ -48,48 +44,50 @@ if (needsServer) {
     );
   });
 
-  test('ZUS-12 AK3: with the pointers of others hidden should show no trail either', async ({
+  test('ZUS-12 AK3: with the pointers of others hidden should show who draws, and only as long as they do', async ({
     signIn,
     baseURL,
   }) => {
-    const [mira, aylin, jonas] = [
-      await signIn('mira'),
-      await signIn('aylin'),
-      await signIn('jonas'),
-    ];
-    const board = await createBoard(mira, baseURL, 'Laser', aylin, jonas);
+    const [mira, aylin] = [await signIn('mira'), await signIn('aylin')];
+    const board = await createBoard(mira, baseURL, 'Laser', aylin);
     const page = await openBoardPage(mira, board);
     await writeNotes(page, 'One');
-    const seeing = await openBoardPage(jonas, board);
     const other = await aylin.newPage();
     await ownPreferences(other, { showOtherPointers: false });
     await showBoard(other, board);
+    const name = other.getByText('Mira', { exact: false }).and(other.locator('[data-look] > *'));
     await page.keyboard.press('Shift+l');
 
     await press(page);
 
     await page.mouse.move(600, 380, { steps: 8 });
-    await expect(trail(seeing)).toHaveCount(1);
+    await expect(trail(other)).toHaveCount(1);
+    await expect(name).toHaveCount(1);
+    await page.mouse.up();
+    await page.mouse.move(400, 300, { steps: 8 });
+    await expect(name).toHaveCount(0);
     await expect(trail(other)).toHaveCount(0);
   });
 
-  test('ZUS-12 AK3: with the own pointer hidden should say why there is no laser pointer', async ({
+  test('ZUS-12 AK3: with the own pointer hidden should show others the laser pointer all the same', async ({
     signIn,
     baseURL,
   }) => {
-    const mira = await signIn('mira');
+    const [mira, aylin] = [await signIn('mira'), await signIn('aylin')];
+    const board = await createBoard(mira, baseURL, 'Laser', aylin);
     const page = await mira.newPage();
     await ownPreferences(page, { showOwnPointer: false });
-    await showBoard(page, await createBoard(mira, baseURL, 'Laser'));
+    await showBoard(page, board);
     await writeNotes(page, 'One');
+    const other = await openBoardPage(aylin, board);
     await page.keyboard.press('Shift+l');
 
-    await page.getByRole('button', { name: 'Show my pointer' }).click();
-
-    await page.keyboard.press('Shift+l');
     await press(page);
+
     await page.mouse.move(600, 380, { steps: 8 });
-    await expect(trail(page)).toHaveCount(1);
+    await expect(trail(other)).toHaveCount(1);
+    await page.mouse.up();
+    await expect(trail(other)).toHaveCount(0);
   });
 
   test('ZUS-12 AK4: with Incognito beginning should take the laser pointer away from everybody', async ({
@@ -123,7 +121,7 @@ if (needsServer) {
     await tools(page).getByRole('button', { name: 'Insert more' }).click();
     const list = page.getByRole('group', { name: 'Insert more' });
     await expect(list.getByRole('button', { name: 'Table' })).toBeVisible();
-    await expect(list.getByRole('button', { name: 'Laser pointer' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Laser pointer' })).toHaveCount(0);
   });
 
   test('ZUS-12 AK5: with the laser pointer on the full screen should draw on the slide instead of turning it', async ({

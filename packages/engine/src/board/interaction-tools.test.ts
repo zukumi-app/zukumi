@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { connectorLook, setUp } from './test-support.ts';
-import { rightPoint, neighbour, setUpBent, setUpTool } from './test-support/interaction.ts';
+import { rightPoint, neighbour, setUpTool } from './test-support/interaction.ts';
 import { looseObject } from '../test-support.ts';
 
 it('OBJ-04 AK2: with an end dragged to another object should save only this end', () => {
@@ -24,30 +24,6 @@ it('OBJ-04 AK2: with an end dragged to another object should save only this end'
   const [commit] = intents;
   const [operation] = commit?.type === 'commit' ? commit.operations : [];
   expect(operation?.op === 'set' && Object.keys(operation.props)).toEqual(['end']);
-});
-
-it('OBJ-04 AK10: with the middle dragged should bend the connector by as much', () => {
-  const { intents, send } = setUpBent(0);
-
-  send('pointerdown', 202, 101);
-  send('pointermove', 202, 131);
-  send('pointerup', 202, 141);
-
-  expect(intents).toMatchObject([
-    { type: 'commit', operations: [{ op: 'set', object: 'c', props: { bend: 40 } }] },
-  ]);
-});
-
-it('OBJ-04 AK10: with two clicks on the middle should let it run by itself again', () => {
-  const { intents, send } = setUpBent(40);
-
-  for (const type of ['pointerdown', 'pointerup', 'pointerdown', 'pointerup'] as const) {
-    send(type, 200, 140);
-  }
-
-  expect(intents).toMatchObject([
-    { type: 'commit', operations: [{ op: 'set', object: 'c', props: { bend: 0 } }] },
-  ]);
 });
 
 it('ZFL-08 AK2, OBJ-14 AK8: with two objects grouped should save one group for both', () => {

@@ -24,7 +24,8 @@ export const tokens = {
     "label": { "fontFamily": "Figtree", "fontSize": 15, "fontWeight": 600, "lineHeight": 1.2 },
     "small": { "fontFamily": "Figtree", "fontSize": 13, "fontWeight": 500, "lineHeight": 1.35 },
     "tiny": { "fontFamily": "Figtree", "fontSize": 12, "fontWeight": 600, "lineHeight": 1.3 },
-    "board": { "fontFamily": "Figtree", "fontWeight": 450, "boldWeight": 700, "lineHeight": 1.3, "underlineWidth": "0.0625em", "underlineOffset": "0.125em", "listIndent": "1.25em" }
+    "board": { "fontFamily": "Figtree", "fontWeight": 450, "boldWeight": 700, "lineHeight": 1.3, "underlineWidth": "0.0625em", "underlineOffset": "0.125em", "listIndent": "1.25em" },
+    "code": { "fontFamily": "Source Code Pro", "fontSize": "0.85em", "fontWeight": 400, "letterWidth": "0.6em" }
   },
   "rounded": { "note": 3, "frame": 6, "sm": 8, "md": 12, "lg": 20, "full": 999 },
   "spacing": { "1": 4, "2": 8, "3": 12, "4": 16, "5": 24, "6": 40 },

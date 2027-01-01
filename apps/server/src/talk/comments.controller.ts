@@ -103,9 +103,9 @@ export class CommentsController {
     @CurrentSession() { person }: Session,
     @Param(idsPipe('board', 'thread', 'comment'))
     { board, thread, comment }: Record<'board' | 'thread' | 'comment', Id>,
-    @Body(new SchemaPipe(commentPatchSchema)) { body }: CommentPatch,
+    @Body(new SchemaPipe(commentPatchSchema)) change: CommentPatch,
   ): Promise<Thread> {
-    return this.comments.edit({ board, thread, comment }, person.id, body);
+    return this.comments.edit({ board, thread, comment }, person.id, change);
   }
 
   @Delete(':thread/:comment')

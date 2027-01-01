@@ -42,6 +42,15 @@ describe('selection and focus', () => {
     },
   );
 
+  it('WRK-11 AK3: with a part of the board covered should select only what is still seen', () => {
+    const { selection } = setUp();
+    selection.set(['a', 'c'], 'pointer');
+
+    selection.leaveOut(({ x }) => x < 300);
+
+    expect(selection).toMatchObject({ ids: ['a'], focus: null });
+  });
+
   it('with no focus yet should begin where the person is looking', () => {
     const { selection } = setUp();
 
@@ -68,6 +77,47 @@ describe('selection and focus', () => {
     selection.toggleFocus(true);
 
     expect([added, selection.ids]).toEqual([['c', 'b'], ['c']]);
+  });
+});
+
+describe('walking on from an object that is gone', () => {
+  it.each([
+    { step: 1, next: 'c' },
+    { step: -1, next: 'a' },
+  ] as const)('BAR-01 AK5: with step $step should go to its neighbour', ({ step, next }) => {
+    const { selection, document, scene } = setUp();
+    selection.set(['b'], 'pointer');
+
+    document.remove('b');
+    scene.refresh(['b']);
+    selection.forgetMissing();
+
+    expect(selection.moveFocus(step, everything)).toBe(next);
+  });
+
+  it('BAR-01 AK5: with the object moved before should go on from its last place', () => {
+    const { selection, document, scene } = setUp();
+    selection.set(['a'], 'pointer');
+    document.put(testObject('a', 'note', { x: 450 }));
+    scene.refresh(['a']);
+    selection.forgetMissing();
+
+    document.remove('a');
+    scene.refresh(['a']);
+    selection.forgetMissing();
+
+    expect(selection.moveFocus(1, everything)).toBe('c');
+  });
+
+  it('with the person looking elsewhere by now should begin there', () => {
+    const { selection, document, scene } = setUp();
+    selection.set(['c'], 'pointer');
+
+    document.remove('c');
+    scene.refresh(['c']);
+    selection.forgetMissing();
+
+    expect(selection.moveFocus(1, { x: -100, y: -100, width: 400, height: 400 })).toBe('a');
   });
 });
 

@@ -6,12 +6,15 @@ import {
   type PathCommand,
 } from '@zukumi/model';
 import { describe, expect, it } from 'vitest';
+import { loadLaterParts } from '../later/index.ts';
 import { nothingLaidOut, richText, testMeasure, testObject } from '../test-support.ts';
 import { distanceToRoute } from '../connectors/route.ts';
 import { Scene } from '../scene/scene.ts';
 import { layoutText, plainParagraph } from '../text/index.ts';
 import { connectorView } from './connector.ts';
 import type { DrawItem, LaidOutText } from './draw-item.ts';
+
+await loadLaterParts();
 
 const level: PathCommand[] = [
   ['M', 0, 0],
@@ -67,6 +70,26 @@ describe('line', () => {
         stroke: { color: 'line-brick', width: 4, style: 'dashed' },
       },
     ]);
+  });
+
+  it('OBJ-04 AK5: with a double line and an arrow should end both lines at the sides of the tip', () => {
+    const object = connector({ strokeWidth: 2, strokeStyle: 'double', endTip: 'arrow' });
+
+    const [left, right, tip] = pathsOf(draw(object, level));
+
+    const ends = [left, right].map((line) => line?.path.at(-1));
+    expect(ends).toEqual([
+      ['L', expect.closeTo(294.6, 1), -2],
+      ['L', expect.closeTo(294.6, 1), 2],
+    ]);
+    // Its point lies in the middle between them.
+    expect(tip?.path[1]).toEqual(['L', 299, 0]);
+  });
+
+  it('OBJ-04 AK5: with a double line should be caught at both of its lines', () => {
+    const object = connector({ strokeWidth: 4, strokeStyle: 'double' });
+
+    expect([-11, 11, 13].map((y) => hits(object, level, 150, y))).toEqual([true, true, false]);
   });
 
   it('with both ends at the same place should draw nothing', () => {

@@ -32,7 +32,6 @@ import {
   type WorkshopState,
 } from '@zukumi/model/service';
 import { z } from 'zod';
-import { BoardAccess } from '../access/board-access.ts';
 import { idPipe, SchemaPipe } from '../http/schema.pipe.ts';
 import { CurrentSession, SessionGuard } from '../identity/session.guard.ts';
 import type { Session } from '../identity/sessions.ts';
@@ -52,25 +51,21 @@ const versionTagSchema = z
 export class WorkshopController {
   private readonly workshops: Workshops;
   private readonly notes: PresenterNotes;
-  private readonly access: BoardAccess;
 
   constructor(
     @Inject(Workshops) workshops: Workshops,
     @Inject(PresenterNotes) notes: PresenterNotes,
-    @Inject(BoardAccess) access: BoardAccess,
   ) {
     this.workshops = workshops;
     this.notes = notes;
-    this.access = access;
   }
 
   @Get()
-  async state(
-    @CurrentSession() { person }: Session,
+  state(
+    @CurrentSession() session: Session,
     @Param('board', idPipe) board: Id,
   ): Promise<WorkshopState> {
-    await this.access.require(board, person.id, 'view');
-    return this.workshops.stateOf(board);
+    return this.workshops.stateFor(board, session);
   }
 
   @Patch()
@@ -80,7 +75,7 @@ export class WorkshopController {
     @Body(new SchemaPipe(workshopPatchSchema)) patch: WorkshopPatch,
   ): Promise<WorkshopState> {
     await this.workshops.change(board, session, patch);
-    return this.workshops.stateOf(board);
+    return this.workshops.stateFor(board, session);
   }
 
   @Put('timer')
@@ -90,7 +85,7 @@ export class WorkshopController {
     @Body(new SchemaPipe(timerStartSchema)) { durationMs }: TimerStart,
   ): Promise<WorkshopState> {
     await this.workshops.startTimer(board, session, durationMs);
-    return this.workshops.stateOf(board);
+    return this.workshops.stateFor(board, session);
   }
 
   @Delete('timer')
@@ -99,7 +94,7 @@ export class WorkshopController {
     @Param('board', idPipe) board: Id,
   ): Promise<WorkshopState> {
     await this.workshops.removeTimer(board, session);
-    return this.workshops.stateOf(board);
+    return this.workshops.stateFor(board, session);
   }
 
   @Post('time')
@@ -110,7 +105,7 @@ export class WorkshopController {
     @Body(new SchemaPipe(timeChangeRequestSchema)) { change }: TimeChangeRequest,
   ): Promise<WorkshopState> {
     await this.workshops.changeTime(board, session, change);
-    return this.workshops.stateOf(board);
+    return this.workshops.stateFor(board, session);
   }
 
   @Put('agenda')
@@ -122,7 +117,7 @@ export class WorkshopController {
   ): Promise<WorkshopState> {
     const version = new SchemaPipe(versionTagSchema).transform(tag);
     await this.workshops.replaceAgenda(board, session, version, steps);
-    return this.workshops.stateOf(board);
+    return this.workshops.stateFor(board, session);
   }
 
   @Post('agenda/next')
@@ -133,7 +128,7 @@ export class WorkshopController {
     @Body(new SchemaPipe(nextStepSchema)) step: NextStep,
   ): Promise<WorkshopState> {
     await this.workshops.startNextStep(board, session, step);
-    return this.workshops.stateOf(board);
+    return this.workshops.stateFor(board, session);
   }
 
   @Put('moderator')
@@ -143,7 +138,7 @@ export class WorkshopController {
     @Body(new SchemaPipe(moderatorChangeSchema)) { person }: ModeratorChange,
   ): Promise<WorkshopState> {
     await this.workshops.changeModerator(board, session, person);
-    return this.workshops.stateOf(board);
+    return this.workshops.stateFor(board, session);
   }
 
   @Post('moderator/request')
@@ -162,7 +157,7 @@ export class WorkshopController {
     @Body(new SchemaPipe(facilitatorsChangeSchema)) change: FacilitatorsChange,
   ): Promise<WorkshopState> {
     await this.workshops.changeFacilitators(board, session, change);
-    return this.workshops.stateOf(board);
+    return this.workshops.stateFor(board, session);
   }
 
   @Post('finish')
@@ -172,7 +167,7 @@ export class WorkshopController {
     @Param('board', idPipe) board: Id,
   ): Promise<WorkshopState> {
     await this.workshops.finish(board, session);
-    return this.workshops.stateOf(board);
+    return this.workshops.stateFor(board, session);
   }
 
   @Get('presenter-notes/:frame')

@@ -12,6 +12,7 @@ const look: Look = { scale: 1, scheme: 'light', background: true, notePaper: 'fl
 const printed = vi.mocked(printSheets);
 const drawSheets = vi.fn<BoardExport['drawSheets']>();
 const reported = vi.fn();
+const mayTake = vi.fn<() => boolean>();
 
 const view = { x: 0, y: 0, width: 1, height: 1 };
 const drawing: Drawing = { title: null, view, groups: [], reading: [], order: [] };
@@ -30,7 +31,11 @@ function open(count: number) {
     all.flatMap(() => Array.from({ length: isSpread ? count : 1 }, (_, i) => sheetOf(paper, i)));
   const source = shallowRef<Parameters<typeof usePrinting>[0]['value']>({ sheetsOf, drawSheets });
   const drawings = shallowRef<readonly Drawing[] | null>([drawing]);
-  return { source, drawings, ...usePrinting(source, drawings, { paper: 'a4', isSpread: true }) };
+  return {
+    source,
+    drawings,
+    ...usePrinting(source, drawings, { paper: 'a4', isSpread: true }, mayTake),
+  };
 }
 
 beforeEach(() => {
@@ -39,6 +44,7 @@ beforeEach(() => {
     .mockReset()
     .mockImplementation((sheets) => Promise.resolve(sheets.map(() => new Blob())));
   reported.mockReset();
+  mayTake.mockReset().mockReturnValue(true);
   for (const [name, value] of Object.entries({
     computed,
     nextTick,
@@ -122,3 +128,21 @@ it('SVE-09 AK1: with a sheet that cannot be drawn should say so and allow anothe
   expect([second, hasFailed.value]).toEqual([true, false]);
   expect(reported).toHaveBeenCalledOnce();
 });
+
+it.each([
+  ['nothing different', true, true, true],
+  ['something hidden', false, true, false],
+  ['the board opened again', true, false, false],
+])(
+  'WRK-13 AK2: with %s by the time the sheets go to the printer should tell whether they may',
+  async (_event, isAllowed, isSame, expected) => {
+    const { print, source } = open(1);
+    await print(look);
+    const mayPrint = printed.mock.lastCall?.[1];
+
+    mayTake.mockReturnValue(isAllowed);
+    source.value = isSame ? source.value : null;
+
+    expect(mayPrint?.()).toBe(expected);
+  },
+);

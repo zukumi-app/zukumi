@@ -16,7 +16,7 @@ function options(view: DocumentView, by = { x: 0, y: 0 }): CopyOptions {
     next += 1;
     return id(next);
   };
-  return { view, by, above: 'V00000', newId };
+  return { view, by, above: 'V00000', newId, heightOf: () => undefined };
 }
 
 const from = boardObject('shape', {}, { id: id(1), text: 'From' });
@@ -66,6 +66,20 @@ it('OBJ-05 AK1: with a copy placed in a frame should belong to it', () => {
   const { operations } = copiesOf([from], options(viewOf(from, frame), { x: 1100, y: 100 }));
 
   expect(operations[0]).toMatchObject({ props: { parent: frame.id } });
+});
+
+it('OBJ-05 AK1: with a copy shown higher than its frame should belong to nothing', () => {
+  const frame = boardObject('frame', { x: 1000, y: 0, height: 300 }, { id: id(9) });
+  const text = boardObject('text', { x: 0, y: 0, width: 100 }, { id: id(10), text: 'Many words' });
+  const person = boardObject('person_figure', { order: 'V00000' }, { id: id(11) });
+  const heightOf = ({ id: shown }: BoardObject) => (shown === text.id ? 400 : 50);
+
+  const { operations } = copiesOf([person, text], {
+    ...options(viewOf(person, text, frame), { x: 1100, y: 100 }),
+    heightOf,
+  });
+
+  expect(operations[0]).toMatchObject({ kind: 'text', props: { parent: null } });
 });
 
 it('Q-05: with many objects copied should go through the board no more often than with one', () => {

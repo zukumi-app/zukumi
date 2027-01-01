@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import {
   clickObject,
   inBoardMenu,
+  leaveFirstNote,
   objectOn,
   openBoardPage,
   outOfReach,
@@ -10,6 +11,7 @@ import {
 } from '../board-page.ts';
 import { expectAccessible, overflow } from '../fixtures.ts';
 import { createBoard, giveRight, idOf, test } from '../real-server.ts';
+import { toggleInView } from '../support/view-menu.ts';
 
 const panel = (page: Page): Locator => page.getByRole('search', { name: 'Search this board' });
 const field = (page: Page): Locator => panel(page).getByRole('searchbox');
@@ -56,26 +58,30 @@ test('SVE-01: with the button in the header clicked twice should open the search
   await expect(button).toHaveAttribute('aria-expanded', 'false');
 });
 
-for (const { name, bar, role } of [
-  { name: 'List', bar: 'banner', role: 'complementary' },
-  { name: 'Frames', bar: 'toolbar', role: 'region' },
+for (const { name, role, open } of [
+  {
+    name: 'List',
+    role: 'complementary',
+    open: (page: Page) =>
+      page.getByRole('banner').getByRole('button', { name: 'List', exact: true }).click(),
+  },
+  { name: 'Frames', role: 'region', open: (page: Page) => toggleInView(page, 'Frames') },
 ] as const) {
-  test(`SVE-01: with the search over the open panel "${name}" should show the panel at its button`, async ({
+  test(`SVE-01: with the search over the open panel "${name}" should show the panel when it is chosen again`, async ({
     signIn,
     baseURL,
   }) => {
     const mira = await signIn('mira');
     const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Below'));
     await writeNotes(page, 'Glue');
-    const button = page.getByRole(bar).getByRole('button', { name, exact: true });
     const below = page.getByRole(role, { name, exact: true });
-    await button.click();
+    await open(page);
     await expect(below).toBeVisible();
     await page.getByRole('banner').getByRole('button', { name: 'Search this board' }).click();
     await expect(panel(page)).toBeVisible();
     await expect(below).toHaveCount(0);
 
-    await button.click();
+    await open(page);
 
     await expect(below).toBeVisible();
     await expect(panel(page)).toHaveCount(0);
@@ -228,6 +234,27 @@ test('SVE-01 AK2: with a page of 390 px should show the hit above the panel', as
   await expect.poll(() => isInTheOpen(page, 'Note, Straw: Second till')).toBe(true);
   expect(await outOfReach(panel(page))).toEqual([]);
   expect(await overflow(page)).toBe(0);
+});
+
+test('SVE-01 AK2, BAR-06 AK3: with something brought into sight beyond the edge should keep the board and its bars in place', async ({
+  signIn,
+  baseURL,
+}) => {
+  const mira = await signIn('mira');
+  const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'In place'));
+  await leaveFirstNote(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await (await inBoardMenu(page, 'Search this board')).click();
+  await expect(field(page)).toBeFocused();
+
+  await page.locator('[data-area="canvas"]').evaluate((canvas) => {
+    const beyond = document.createElement('div');
+    beyond.style.cssText = 'position: absolute; left: 600px; width: 40px; height: 40px';
+    canvas.after(beyond);
+    beyond.scrollIntoView();
+  });
+
+  expect(await outOfReach(panel(page))).toEqual([]);
 });
 
 test('SVE-01 AK2: with a person who may only read should search as well', async ({

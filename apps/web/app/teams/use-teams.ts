@@ -43,8 +43,10 @@ export function dropTeam(team: Id): void {
 }
 
 export interface Standing {
-  /** Adds boards and projects. Guests of a team work on single boards. */
+  /** Adds projects. */
   readonly mayWork: boolean;
+  /** Creates boards there and brings some along, which needs more than a guest of the team. */
+  readonly mayAddBoards: boolean;
   readonly mayManage: boolean;
   /** Decides about owners. */
   readonly mayDecide: boolean;
@@ -55,8 +57,10 @@ export interface Standing {
 /** What somebody may do in a team, by the role there and the one in the organisation. */
 export function standingIn({ role }: Pick<Team, 'role'>, ownRole: PersonRole): Standing {
   const isAdministrator = mayAdminister(ownRole);
+  const worksThere = role !== null && role !== 'guest';
   return {
-    mayWork: isAdministrator || (role !== null && role !== 'guest'),
+    mayWork: isAdministrator || worksThere,
+    mayAddBoards: worksThere,
     mayManage: isAdministrator || role === 'owner' || role === 'admin',
     mayDecide: isAdministrator || role === 'owner',
     seesInside: ownRole !== 'guest',

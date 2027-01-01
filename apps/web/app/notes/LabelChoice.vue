@@ -1,20 +1,22 @@
 <script setup lang="ts">
 import { limits, type DocumentView, type Operation } from '@zukumi/model';
 import AppIcon from '~/look/AppIcon.vue';
+import MeantPeople from '~/people/MeantPeople.vue';
 import BarPopover from '~/selection/BarPopover.vue';
-import type { Note } from './column-plan';
 import {
   addLabel,
+  hasLabel,
   labelsOnBoard,
   mostLabels,
   removeLabel,
   sharedLabels,
   suggestedLabels,
+  type Labelled,
 } from './labels';
 
-/** Labels of the selected notes. Those of the board are offered while typing. */
-const { notes, view, side } = defineProps<{
-  notes: readonly Note[];
+/** Labels of the selected notes and cards. Those of the board are offered while typing. */
+const { objects, view, side } = defineProps<{
+  objects: readonly Labelled[];
   view: DocumentView;
   side: 'top' | 'bottom';
 }>();
@@ -25,10 +27,10 @@ const shownSuggestions = 6;
 const typed = shallowRef('');
 const isFull = shallowRef(false);
 
-const present = computed(() => sharedLabels(notes));
-/** Depends on the notes, because they change with every label that is added. */
+const present = computed(() => sharedLabels(objects));
+/** Depends on the objects, because they change with every label that is added. */
 const known = computed(() => {
-  toValue(() => notes);
+  toValue(() => objects);
   return labelsOnBoard(view);
 });
 const suggestions = computed(() =>
@@ -37,15 +39,15 @@ const suggestions = computed(() =>
 
 function add(label: string): void {
   if (label.trim() === '') return;
-  const operations = addLabel(notes, label, known.value, () => crypto.randomUUID());
-  isFull.value = operations.length === 0 && !present.value.includes(label.trim());
+  const operations = addLabel(objects, label, known.value, () => crypto.randomUUID());
+  isFull.value = operations.length === 0 && !hasLabel(present.value, label);
   typed.value = '';
   if (operations.length > 0) emit('change', operations);
 }
 </script>
 
 <template>
-  <BarPopover :label="text('notes.label.button')" :side="side">
+  <BarPopover :label="text('notes.label.button')" :side="side" starts-in-field>
     <template #button><AppIcon name="label" /></template>
     <ul v-if="present.length > 0" class="flex flex-wrap gap-2">
       <li v-for="label in present" :key="label" class="label">
@@ -56,7 +58,7 @@ function add(label: string): void {
           type="button"
           class="remove"
           :aria-label="text('notes.label.remove', { label })"
-          @click="emit('change', removeLabel(notes, label))"
+          @click="emit('change', removeLabel(objects, label))"
         >
           <AppIcon name="close" />
         </button>
@@ -71,6 +73,7 @@ function add(label: string): void {
         <UInput v-model="typed" :maxlength="limits.labelCharacters" class="w-full" />
       </UFormField>
     </form>
+    <MeantPeople :typed="typed" :objects="objects" @assigned="typed = ''" />
     <div
       v-if="suggestions.length > 0"
       role="group"

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { currentMe } from '~/session/session';
+import { openMySpace } from '~/settings/my-space';
 import BoardToolbar from '~/toolbar/BoardToolbar.vue';
 import type { ToolbarSide } from '~/layout/slots';
 import type { BoardCore } from './core';
@@ -24,12 +25,28 @@ const { saveDefaults, savePreference } = core.choices;
 const { chooseShape, choosePen, placeShape } = core.tools;
 const { chooseFromToolbar, toggleInserting } = core.pointing;
 const { cancelTool, dragFromToolbar } = core.several;
+const { ToolArranging } = core.parts;
 const { placeAtCenter } = core.placing;
 const { commandContext } = core.commands;
 const { act } = core.act;
 const { isAreaOpen } = core.exports;
 const { commentHere } = core.comments;
 const { barFocus, holdBar } = core.room;
+const { offers, canvasSize } = core.elements;
+const { leaveOffers } = core.offers;
+
+const toolbar = useTemplateRef<{ offers: HTMLElement | null }>('toolbar');
+watchEffect(
+  () => {
+    offers.value = toolbar.value?.offers ?? null;
+  },
+  { flush: 'post' },
+);
+
+function adjustTools(): void {
+  leaveOffers();
+  openMySpace('toolbar');
+}
 </script>
 
 <template>
@@ -44,6 +61,7 @@ const { barFocus, holdBar } = core.room;
   >
     <BoardToolbar
       v-if="(mayEdit || mayComment) && engineState && defaults"
+      ref="toolbar"
       v-model:picker="isShapePickerOpen"
       :state="engineState"
       :level="level"
@@ -54,6 +72,7 @@ const { barFocus, holdBar } = core.room;
       :phase-tools="leadsRound || showsAllTools ? null : phaseTools"
       :toolsets="toolsets"
       :can-move="canMove"
+      :room="canvasSize.width"
       :defaults="defaults"
       :recent-shapes="currentMe?.preferences.recentShapes ?? []"
       :context="commandContext"
@@ -79,8 +98,10 @@ const { barFocus, holdBar } = core.room;
       @help="isHelpOpen = true"
       @grab="grab"
       @all-tools="showsAllTools = true"
+      @adjust="adjustTools"
       @tools="savePreference({ tools: [...$event] })"
       @dock="savePreference({ toolbarSide: $event })"
     />
+    <ToolArranging :core />
   </div>
 </template>

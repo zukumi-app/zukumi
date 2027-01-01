@@ -132,9 +132,10 @@ export class BoardDrawing {
     }: { readonly frame: SceneObject | undefined; readonly view: Rect; readonly turns: Turns },
   ): Promise<DrawGroup[]> {
     const groups: DrawGroup[] = [];
+    const ids = idsOf(entries);
     for (const entry of entries) {
       this.#scene.layOut(entry);
-      const group = this.#scene.groupOf(entry);
+      const group = this.#scene.groupAmong(entry, (id) => ids.has(id));
       const shown = entry === frame ? withoutText(group) : group;
       groups.push(clippedTo(view, shown, this.#tools.text.measure));
       if (turns.isOver) await turns.pass();
@@ -185,7 +186,8 @@ export class BoardDrawing {
         return [{ object: id, role, alternative: null }];
       }
       const isTold = object.kind !== 'frame' && leadsOnlyTo(whole, object);
-      const alternative = isTold ? this.#tools.describe(object) : null;
+      const told = whole.has(id) ? object : withoutDescription(object);
+      const alternative = isTold ? this.#tools.describe(told) : null;
       return alternative === null ? [] : [{ object: id, role: 'figure', alternative }];
     });
   }
@@ -217,6 +219,12 @@ function leadsOnlyTo(whole: ReadonlySet<Id>, object: BoardObject): boolean {
   if (object.kind !== 'connector') return true;
   const { start, end } = object.props;
   return [start, end].every((each) => each.object === null || whole.has(each.object));
+}
+
+/** Its author has described the whole picture, also what lies beyond the edge. */
+function withoutDescription(object: BoardObject): BoardObject {
+  if (object.kind !== 'image') return object;
+  return { ...object, props: { ...object.props, alternative: '' } };
 }
 
 /** The characters to be seen, null if there are none. */

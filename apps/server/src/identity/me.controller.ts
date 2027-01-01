@@ -10,6 +10,8 @@ import {
 import { cursorSchema } from '../http/cursor.ts';
 import { ProblemException } from '../http/problem.ts';
 import { SchemaPipe } from '../http/schema.pipe.ts';
+import type { MailConfiguration } from '../config.ts';
+import { MAIL } from '../tokens.ts';
 import { Accounts } from './accounts.ts';
 import { FormerLanguage } from './former-language.ts';
 import { PreferencesStore } from './preferences.ts';
@@ -23,15 +25,18 @@ export class MeController {
   private readonly preferences: PreferencesStore;
   private readonly accounts: Accounts;
   private readonly formerLanguage: FormerLanguage;
+  private readonly sendsMail: boolean;
 
   constructor(
     @Inject(PreferencesStore) preferences: PreferencesStore,
     @Inject(Accounts) accounts: Accounts,
     @Inject(FormerLanguage) formerLanguage: FormerLanguage,
+    @Inject(MAIL) mail: MailConfiguration | null,
   ) {
     this.preferences = preferences;
     this.accounts = accounts;
     this.formerLanguage = formerLanguage;
+    this.sendsMail = mail !== null;
   }
 
   @Get('me')
@@ -42,13 +47,17 @@ export class MeController {
     const { person, role, board, expiresAt } = session;
     // Before the preferences are read, so that the page never starts in another language.
     if (session.awaitsLanguage) await this.formerLanguage.keep(session, cookies);
-    const [preferences, organization, picture] = await Promise.all([
+    const [preferences, organization, picture, rules] = await Promise.all([
       this.preferences.of(session),
       role === 'link_guest' ? null : this.accounts.organization(session.organization),
       role === 'link_guest' ? null : this.accounts.pictureOf(person.id),
+      this.accounts.rulesOf(session.organization),
     ]);
     const sessionExpiresAt = expiresAt.toISOString();
-    return { person, picture, role, board, sessionExpiresAt, organization, preferences };
+    return {
+      ...{ person, picture, role, board, sessionExpiresAt },
+      ...{ organization, ...rules, sendsMail: this.sendsMail, preferences },
+    };
   }
 
   @Patch('me/preferences')

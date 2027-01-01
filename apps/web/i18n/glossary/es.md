@@ -15,11 +15,11 @@ A term counts as used if the text contains it or one of its stems.
 | command palette | paleta de comandos    |                                               |
 | connector       | conector              | conector                                      |
 | facilitator     | moderación            | moder                                         |
-| frame           | marco                 |                                               |
+| frame           | marco                 | marco, enmarcar                               |
 | guest           | visitante             |                                               |
 | Incognito       | Incógnito             |                                               |
 | note            | nota                  |                                               |
-| outline         | lista                 |                                               |
+| outline         | contorno              |                                               |
 | owner           | titular               |                                               |
 | round           | ronda                 |                                               |
 | sticky note     | nota adhesiva         | nota adhesiva, notas adhesivas                |

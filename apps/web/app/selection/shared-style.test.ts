@@ -1,6 +1,18 @@
+import { completePreferences } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { boardObject } from '../board/test-support';
-import { fillsFor, sharedStyle, strokesFor, styleOperations } from './shared-style';
+import { edgeFor } from './frame-looks';
+import {
+  fillsFor,
+  hasFillAndBorder,
+  isStyled,
+  sharedStyle,
+  steppedSizes,
+  strokesFor,
+  strokeWidthsFor,
+  styleOperations,
+  usualColors,
+} from './shared-style';
 
 const shape = boardObject('shape', { fill: 'mint', stroke: 'brick', fontSize: 18 }, { id: 'a' });
 const other = boardObject('shape', { fill: 'mint', stroke: 'ink', fontSize: 18 }, { id: 'b' });
@@ -73,3 +85,86 @@ it.each(['mindmap_node', 'stroke'] as const)(
     expect(strokesFor([boardObject(kind)])).not.toContain('none');
   },
 );
+
+const pen = boardObject('stroke', { tool: 'pen', width: 8 }, { id: 'g' });
+const marker = boardObject('stroke', { tool: 'marker', color: 'yellow', width: 16 }, { id: 'h' });
+
+it('OBJ-06: with a marker should offer its own colour and width, and change them', () => {
+  expect(sharedStyle([marker])).toEqual({ marker: 'yellow', markerWidth: 16 });
+  expect(styleOperations([marker], { marker: 'blue' })).toEqual([
+    { op: 'set', object: 'h', props: { color: 'blue' } },
+  ]);
+  expect(styleOperations([marker], { markerWidth: 24 })).toEqual([
+    { op: 'set', object: 'h', props: { width: 24 } },
+  ]);
+});
+
+it('OBJ-06: with a pen and a marker should offer nothing that suits only one of them', () => {
+  expect(sharedStyle([pen, marker])).toEqual({});
+});
+
+it('OBJ-06: with drawn lines should offer the widths of the pen, including the present one', () => {
+  expect(strokeWidthsFor([pen])).toContain(8);
+  expect(strokeWidthsFor([pen, shape])).toEqual(strokeWidthsFor([shape]));
+});
+
+it.each([
+  ['shape', true],
+  ['frame', true],
+  ['card', false],
+  ['stack', false],
+  ['pad', false],
+  ['mindmap_node', false],
+  ['stroke', false],
+] as const)('with a %s should tell filling and border apart: %s', (kind, expected) => {
+  expect(hasFillAndBorder([boardObject(kind)])).toBe(expected);
+});
+
+const plain = boardObject('frame', {}, { id: 'e' });
+const torn = boardObject('frame', { ...edgeFor('torn', 'all'), lineColor: 'blue' }, { id: 'f' });
+
+it('OBJ-05: with frames alone should offer their usual line, and never none', () => {
+  expect(strokesFor([plain, torn])).toContain('usual');
+  expect(strokesFor([plain, shape])).not.toContain('usual');
+  expect(strokesFor([plain])).not.toContain('none');
+});
+
+it('OBJ-05: with an edge chosen should give it to all sides of every frame that differs', () => {
+  expect(styleOperations([plain, torn], edgeFor('torn', 'all'))).toEqual([
+    { op: 'set', object: 'e', props: edgeFor('torn', 'all') },
+  ]);
+});
+
+it('OBJ-05: with the usual line of a frame copied to a shape should leave the shape alone', () => {
+  expect(styleOperations([shape], { stroke: 'usual' })).toEqual([]);
+});
+
+it('with colours changed should still know those of new objects', () => {
+  expect(usualColors([shape])).toEqual({ fill: 'white', stroke: 'ink' });
+  expect(usualColors([shape, note]).fill).toBeUndefined();
+});
+
+it('PER-03 AK3: with a value nobody has chosen should not count it as in use', () => {
+  expect(isStyled([boardObject('shape', {}), boardObject('note', {})], 'opacity')).toBe(false);
+  expect(isStyled([boardObject('shape', { opacity: 0.5 })], 'opacity')).toBe(true);
+  expect(
+    isStyled([boardObject('shape', {}), boardObject('shape', { align: 'end' })], 'align'),
+  ).toBe(true);
+});
+
+it('PER-03 AK3: with a marker should compare with a new marker and not with a pen', () => {
+  const width = completePreferences().toolDefaults.stroke.marker.width;
+
+  expect(isStyled([boardObject('stroke', { tool: 'marker', width })], 'markerWidth')).toBe(false);
+  expect(isStyled([boardObject('stroke', { tool: 'marker', width: 1 })], 'markerWidth')).toBe(true);
+});
+
+it('with texts of several sizes should take each to its next one, up to the last', () => {
+  const large = boardObject('shape', { fontSize: 96 }, { id: 'g' });
+  const small = boardObject('shape', { fontSize: 14 }, { id: 'h' });
+
+  expect(steppedSizes([shape, small, large, connector], 1)).toMatchObject([
+    { object: 'a', props: { fontSize: 20 } },
+    { object: 'h', props: { fontSize: 16 } },
+  ]);
+});

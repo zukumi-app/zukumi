@@ -1,11 +1,11 @@
-import { textOf, type Id } from '@zukumi/model';
+import { acceptsField, textOf, type Id } from '@zukumi/model';
 import { watch } from 'vue';
 import { isFree, isNowhere } from '../keyboard/free-focus';
 import { targetOf } from './begun-drafts';
-import { restored, type BegunText } from './begun-texts';
+import { charactersOf, restored, type BegunText } from './begun-texts';
 import type { EarlyText, EarlyWriting, WriteIntent } from './early-writing';
 import { plainContent } from './start-text';
-import type { WritingContext } from './writing-context';
+import { objectOnBoard, type WritingContext } from './writing-context';
 import type { WritingDesk } from './writing-desk';
 import { hasWritten } from './writing-document';
 import type { WritingStarts } from './writing-starts';
@@ -84,10 +84,10 @@ export class WritingHandover {
     return goesBeside;
   }
 
-  /** The full field takes over as soon as it is there and nobody is in the middle of a character. */
+  /** The full field takes over as soon as it is there and no text is held. */
   handOver(): void {
     const { writing, early, surroundings } = this.#context;
-    if (writing === null || early === null || early.isComposing) return;
+    if (writing === null || early === null || early.isHeld) return;
     if (this.#waitsForGesture()) return;
     const keys = early.takeKeys();
     const { activeElement } = document;
@@ -124,6 +124,10 @@ export class WritingHandover {
     const goesOn = early.hasFocus || this.#hasLostFocus();
     const left: WriteIntent[] = [];
     early.handOver((text) => {
+      if (this.#isGone(text.intent)) {
+        this.#keepAside(text);
+        return;
+      }
       const goesBeside = this.#take(text, text.isLeft || !goesOn);
       if (!text.isLeft) return;
       full.end();
@@ -131,6 +135,19 @@ export class WritingHandover {
       left.push({ ...text.intent, draft: text.intent.draft || goesBeside });
     }, goesOn);
     return left;
+  }
+
+  /** Somebody else has deleted the object or the part of it that had the text. */
+  #isGone({ object, field, draft }: WriteIntent): boolean {
+    const known = objectOnBoard(this.#context, object.id);
+    return !draft && (known === undefined || !acceptsField(known, field));
+  }
+
+  #keepAside({ intent: { object, field }, typed }: EarlyText): void {
+    const text = charactersOf(typed);
+    if (text === '') return;
+    const content = plainContent(text);
+    this.#context.desk?.session?.keepText({ object: object.id, field, content }, 'deleted');
   }
 
   /** The person has not turned to anything else, so the full field takes the focus. */

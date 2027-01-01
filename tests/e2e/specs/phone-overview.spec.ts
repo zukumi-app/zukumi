@@ -1,12 +1,16 @@
-import { expect, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { tooSmall } from '../board-page.ts';
 import { expectAccessible, overflow, test } from '../fixtures.ts';
 import { team } from '../mock-api.ts';
-import { answerTeams, bodiesOf, listIn, phoneChoice, pickTwo } from '../support/many-boards.ts';
-
-const menu = (page: Page) => page.getByRole('menu', { name: 'Filter, sort and select' });
-const option = (page: Page, name: string) =>
-  menu(page).getByRole('menuitemcheckbox', { name, exact: true });
+import {
+  answerTeams,
+  bodiesOf,
+  listIn,
+  pickTwo,
+  viewButton,
+  viewMenu,
+  viewOption,
+} from '../support/many-boards.ts';
 
 test.beforeEach(async ({ quietPage, api }) => {
   answerTeams(api, [team]);
@@ -19,16 +23,16 @@ for (const width of [390, 360]) {
     quietPage,
   }) => {
     await quietPage.setViewportSize({ width, height: 740 });
-    await expect(phoneChoice(quietPage)).toBeVisible();
+    await expect(viewButton(quietPage)).toBeVisible();
     await expect(listIn(quietPage).getByRole('combobox')).toHaveCount(0);
     await expect(listIn(quietPage).getByRole('group', { name: 'View' })).toHaveCount(0);
 
-    await phoneChoice(quietPage).click();
+    await viewButton(quietPage).click();
 
-    await expect(option(quietPage, 'All boards')).toBeChecked();
-    await expect(option(quietPage, 'Name')).toBeChecked();
-    await expect(option(quietPage, 'Tiles')).toBeChecked();
-    await expect(menu(quietPage)).toBeInViewport({ ratio: 1 });
+    await expect(viewOption(quietPage, 'All boards')).toBeChecked();
+    await expect(viewOption(quietPage, 'Last opened')).toBeChecked();
+    await expect(viewOption(quietPage, 'Tiles')).toBeChecked();
+    await expect(viewMenu(quietPage)).toBeInViewport({ ratio: 1 });
     expect(await tooSmall(quietPage, 24)).toEqual([]);
     expect(await overflow(quietPage)).toBe(0);
     await expectAccessible(quietPage, true);
@@ -38,22 +42,22 @@ for (const width of [390, 360]) {
 test('BRD-10 AK2: with an order chosen on a phone should keep it in the address', async ({
   quietPage,
 }) => {
-  await phoneChoice(quietPage).click();
+  await viewButton(quietPage).click();
 
-  await option(quietPage, 'Last opened').click();
+  await viewOption(quietPage, 'Name').click();
 
-  await expect(quietPage).toHaveURL(/sort=visited/);
-  await expect(menu(quietPage)).toHaveCount(0);
-  await expect(phoneChoice(quietPage)).toBeFocused();
+  await expect(quietPage).toHaveURL(/sort=name/);
+  await expect(viewMenu(quietPage)).toHaveCount(0);
+  await expect(viewButton(quietPage)).toBeFocused();
 });
 
 test('BRD-10 AK7: with the list chosen on a phone should show and remember it', async ({
   quietPage,
   api,
 }) => {
-  await phoneChoice(quietPage).click();
+  await viewButton(quietPage).click();
 
-  await option(quietPage, 'List').click();
+  await viewOption(quietPage, 'List').click();
 
   await expect(listIn(quietPage).getByRole('article')).toHaveCount(0);
   expect(bodiesOf(api, 'PATCH', '/preferences').at(-1)?.body).toEqual({ overviewLayout: 'list' });
@@ -66,6 +70,6 @@ test('BRD-04 AK3: with picking ended on a phone should lead the focus back to wh
 
   await quietPage.getByRole('button', { name: 'Done selecting' }).click();
 
-  await expect(phoneChoice(quietPage)).toBeFocused();
+  await expect(viewButton(quietPage)).toBeFocused();
   await expect(quietPage.getByRole('checkbox')).toHaveCount(0);
 });

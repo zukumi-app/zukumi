@@ -72,6 +72,43 @@ it('OBJ-02 AK2: with a deletion meant for a blank object should keep that condit
   expect(operations).toEqual([{ op: 'delete', object: note.id, onlyIfBlank: true }]);
 });
 
+it.each([
+  ['words of somebody else', 'Ladder', 0],
+  ['nothing', '', 1],
+])(
+  'OBJ-04 AK22: with a text on a connector left empty and %s in it by now should clear away only an empty one',
+  (_case, text, count) => {
+    const [field, entry] = [`caption/${note.id}`, `captions/${note.id}`];
+    const words = text === '' ? [] : content.content;
+    const line = boardObject('connector', { [entry]: { at: 0.25, offset: 0 } }, { id: newId() });
+    const written = { ...emptyTextField(line.id), content: { ...content, content: words } };
+    objects.set(line.id, { ...line, texts: { [field]: written } });
+
+    const { operations } = adopt(
+      waiting([
+        {
+          op: 'set',
+          object: line.id,
+          props: { [entry]: null },
+          ifUnchangedSince: { [`text:${field}`]: 1 },
+        },
+      ]),
+      options,
+    );
+
+    expect(operations).toHaveLength(count);
+  },
+);
+
+it('ZFL-13 AK2: with a creation taken back should keep it from taking comments along', () => {
+  const { operations } = adopt(
+    waiting([{ op: 'delete', object: note.id, ifUnchangedSince: 3, unlessDiscussed: true }]),
+    options,
+  );
+
+  expect(operations).toEqual([{ op: 'delete', object: note.id, unlessDiscussed: true }]);
+});
+
 it('ZUS-04 AK3: with an object converted should convert it instead of deleting it', () => {
   const { operations } = adopt(
     waiting([{ op: 'convert', object: note.id, kind: 'shape', ifUnchangedSince: 3 }]),

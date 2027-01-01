@@ -4,8 +4,8 @@ import {
   boardPeopleSchema,
   threadSchema,
   type BoardComments,
-  type CommentBody,
   type CommentCreate,
+  type CommentPatch,
   type PersonRef,
   type Thread,
   type ThreadCreate,
@@ -42,9 +42,9 @@ export function editComment(
   board: Id,
   thread: Id,
   comment: Id,
-  body: CommentBody,
+  body: CommentPatch,
 ): Promise<Thread> {
-  return send(board, `/${thread}/${comment}`, { method: 'PATCH', body: { body } });
+  return send(board, `/${thread}/${comment}`, { method: 'PATCH', body });
 }
 
 export function removeComment(board: Id, thread: Id, comment: Id): Promise<void> {

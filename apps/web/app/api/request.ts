@@ -48,7 +48,7 @@ export function actFor(me: Sender | null): void {
   sender = me;
 }
 
-/** All tabs share one cookie. With this, the server refuses changes that belong to somebody else. */
+/** All tabs share one cookie. With this, the server refuses a tab from before somebody else signed in. */
 export function senderHeaders(): Record<string, string> {
   return sender === null ? {} : { 'x-zukumi-person': sender.person.id };
 }

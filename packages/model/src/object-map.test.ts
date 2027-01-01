@@ -285,7 +285,7 @@ function takingAndGivingBack(pad: Id, times: number): Operation[] {
   );
 }
 
-const pad = testId(0x40_000);
+const [pad, known] = [testId(0x40_000), testId(0x40_001)];
 const figureOf = (id: Id, person: Id): Operation => ({
   op: 'create',
   object: id,
@@ -295,7 +295,7 @@ const figureOf = (id: Id, person: Id): Operation => ({
 
 it.each<[string, Operation[]]>([
   [
-    'figures of the same person',
+    'figures of somebody who has left',
     Array.from({ length: 200 }, (_, index) => figureOf(testId(0x50_000 + index), alice)),
   ],
   ['notes from a pad with a limit', takingAndGivingBack(pad, 100)],
@@ -304,11 +304,12 @@ it.each<[string, Operation[]]>([
   (_, operations) => {
     const { state, objects } = largeBoard();
     objects.set(pad, objectOf('pad', pad, { limit: 1 }));
+    objects.set(known, objectOf('person_figure', known, { person: alice }));
 
     const { result } = applyTransaction(
       state,
       transaction(first, ...operations),
-      context({ accounts: new Set([alice]) }),
+      context({ accounts: new Set() }),
     );
 
     expect(result.status).toBe('accepted');
@@ -317,26 +318,25 @@ it.each<[string, Operation[]]>([
   },
 );
 
-it('WRK-09: with a figure deleted, created and created again in one transaction should keep one', () => {
-  const [old, next, surplus] = [testId(31), testId(32), testId(33)];
+it('WRK-09: with a figure deleted, created and brought back in one transaction should keep all', () => {
+  const [old, next, last] = [testId(31), testId(32), testId(33)];
   const state = boardState([objectOf('person_figure', old, { person: alice })]);
 
   const outcome = applyTransaction(
     state,
     transaction(
       first,
-      figureOf(surplus, alice),
-      { op: 'delete', object: old },
       figureOf(next, alice),
-      figureOf(testId(34), alice),
+      { op: 'delete', object: old },
+      figureOf(last, alice),
       { op: 'restore', object: old },
     ),
     context({ accounts: new Set([alice]) }),
   );
 
   if (!('state' in outcome)) throw new Error('The transaction was rejected');
-  expect([...outcome.state.objects.keys()]).toEqual([next]);
-  expect(outcome.result.overruled.map(({ object }) => object)).toEqual([surplus, testId(34), old]);
+  expect([...outcome.state.objects.keys()].toSorted()).toEqual([old, next, last]);
+  expect(outcome.result.overruled).toEqual([]);
 });
 
 it('with objects changed at random should count the same as a walk through all of them', async () => {

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { without } from '../typed-object.ts';
 import { expect, it } from 'vitest';
 import type { Id } from '../base.ts';
@@ -25,6 +26,8 @@ const round = testId(0x501);
 const note = testId(1);
 const other = testId(2);
 const frame = testId(3);
+
+const anyId: unknown = expect.any(String);
 
 const surroundings: HiddenNoteSurroundings = {
   order: 'W00000',
@@ -73,7 +76,7 @@ function ownText(content: string): OwnText {
 }
 
 function withNewNote(): HiddenNotes {
-  const notes = createHiddenNotes();
+  const notes = createHiddenNotes(randomUUID);
   notes.apply(round, [createNote(note, { x: 5, color: 'straw' }), typing], [ownText('first')]);
   return notes;
 }
@@ -84,7 +87,7 @@ function textIn(notes: HiddenNotes): string {
 }
 
 it('WRK-04 AK8: with a new note should make one version with its place, look and text', () => {
-  const notes = createHiddenNotes();
+  const notes = createHiddenNotes(randomUUID);
 
   const versions = notes.apply(
     round,
@@ -103,12 +106,18 @@ it('WRK-04 AK8: with a new note should make one version with its place, look and
         content: richText('first'),
       },
       wasSaved: false,
+      sent: [{ version: 1, content: richText('first') }],
+      origin: { writer: anyId, base: 0 },
     },
   ]);
 });
 
 it('WRK-04 AK2: with a hidden note should name neither its layer nor its frame to the server', () => {
-  const [version] = createHiddenNotes().apply(round, [createNote(note, { parent: frame })], []);
+  const [version] = createHiddenNotes(randomUUID).apply(
+    round,
+    [createNote(note, { parent: frame })],
+    [],
+  );
 
   expect(Object.keys(version?.draft ?? {}).toSorted()).toEqual([
     'content',
@@ -175,13 +184,13 @@ it('with a conversion should leave the note as it is', () => {
 it('with an unknown note or invalid properties should make no version', () => {
   const invalid = createKindOf(other, 'note', { x: Number.NaN });
 
-  const versions = createHiddenNotes().apply(round, [move, invalid], []);
+  const versions = createHiddenNotes(randomUUID).apply(round, [move, invalid], []);
 
   expect(versions).toEqual([]);
 });
 
 it('WRK-04 AK7: with notes saved before a reload should show them again', () => {
-  const notes = createHiddenNotes();
+  const notes = createHiddenNotes(randomUUID);
 
   const changed = notes.receiveSaved(round, [savedNote()], surroundings);
 
@@ -198,7 +207,7 @@ it('WRK-04 AK7: with notes saved before a reload should show them again', () => 
 });
 
 it('WRK-04 AK7: with a newer version waiting should keep it instead of the saved one', () => {
-  const notes = createHiddenNotes();
+  const notes = createHiddenNotes(randomUUID);
   const draft = without(savedNote({ version: 2, content: richText('newer') }), 'frame');
   notes.receiveWaiting([{ draft, wasSaved: false }], surroundings);
 
@@ -209,7 +218,7 @@ it('WRK-04 AK7: with a newer version waiting should keep it instead of the saved
 });
 
 it('with a newer version from another tab should show that one', () => {
-  const notes = createHiddenNotes();
+  const notes = createHiddenNotes(randomUUID);
   notes.receiveSaved(round, [savedNote()], surroundings);
 
   notes.receiveSaved(round, [savedNote({ version: 4, content: richText('later') })], surroundings);
@@ -218,7 +227,7 @@ it('with a newer version from another tab should show that one', () => {
 });
 
 it('with a saved note missing in the list should take it away', () => {
-  const notes = createHiddenNotes();
+  const notes = createHiddenNotes(randomUUID);
   notes.receiveSaved(round, [savedNote()], surroundings);
 
   const changed = notes.receiveSaved(round, [], surroundings);
@@ -228,7 +237,7 @@ it('with a saved note missing in the list should take it away', () => {
 });
 
 it('with a waiting deletion from before a reload should keep the note away', () => {
-  const notes = createHiddenNotes();
+  const notes = createHiddenNotes(randomUUID);
   const draft = without(savedNote({ version: 2, content: null }), 'frame');
 
   notes.receiveWaiting([{ draft, wasSaved: true }], surroundings);
@@ -238,7 +247,7 @@ it('with a waiting deletion from before a reload should keep the note away', () 
 });
 
 it('with a note the server did not show to everybody should hide it with all it contains', () => {
-  const notes = createHiddenNotes();
+  const notes = createHiddenNotes(randomUUID);
   const refused = noteAt(7);
 
   const [version] = notes.adopt(round, [refused]);
@@ -313,14 +322,14 @@ it('with a repeated version that is outdated should count it as done', () => {
 });
 
 it('with an answer for an unknown note should do nothing', () => {
-  const { changed, refused } = createHiddenNotes().receiveResults([answer()]);
+  const { changed, refused } = createHiddenNotes(randomUUID).receiveResults([answer()]);
 
   expect(changed.size).toBe(0);
   expect(refused).toEqual([]);
 });
 
 it('WRK-06 AK3: with the round over should forget what is saved and keep what waits', () => {
-  const notes = createHiddenNotes();
+  const notes = createHiddenNotes(randomUUID);
   notes.receiveSaved(round, [savedNote({ id: other })], surroundings);
   notes.apply(round, [createNote(note)], []);
 
@@ -331,7 +340,7 @@ it('WRK-06 AK3: with the round over should forget what is saved and keep what wa
 });
 
 it('WRK-04 AK7: with the round going on should forget only the notes of others', () => {
-  const notes = createHiddenNotes();
+  const notes = createHiddenNotes(randomUUID);
   notes.receiveSaved(round, [savedNote()], surroundings);
   const before = notes.forget(round);
 
@@ -342,7 +351,7 @@ it('WRK-04 AK7: with the round going on should forget only the notes of others',
 });
 
 it('WRK-04 AK7: with a note confirmed while the list was on its way should keep the note', () => {
-  const notes = createHiddenNotes();
+  const notes = createHiddenNotes(randomUUID);
   notes.receiveSaved(round, [savedNote(), savedNote({ id: other })], surroundings);
 
   const changed = notes.receiveSaved(round, [], surroundings, new Set([note]));
@@ -379,7 +388,7 @@ it('with text should not count as empty', () => {
 
 /** Two tabs have written under the same number, and the other one was faster. */
 function beaten(own: string): HiddenNotes {
-  const notes = createHiddenNotes();
+  const notes = createHiddenNotes(randomUUID);
   notes.receiveSaved(round, [savedNote({ version: 4 })], surroundings);
   notes.apply(round, [typing], [ownText(own)]);
   notes.receiveResults([answer({ version: 5, status: 'outdated' })]);
@@ -387,6 +396,13 @@ function beaten(own: string): HiddenNotes {
 }
 
 const theirs = savedNote({ version: 5, content: richText('theirs') });
+
+/** The list arrives before the answer, and once more with it. */
+function refuse(notes: HiddenNotes, saved: HiddenNote, version: number): void {
+  notes.receiveSaved(round, [saved], surroundings);
+  notes.receiveResults([answer({ version, status: 'outdated' })]);
+  notes.receiveSaved(round, [saved], surroundings);
+}
 
 it('WRK-04 AK7: with another text saved under the same number should show that one and hand out the own', () => {
   const notes = beaten('mine and more');
@@ -413,22 +429,22 @@ it('WRK-04 AK7: with the same text saved under the same number should lose nothi
   expect(notes.isBeaten(note)).toBe(false);
 });
 
-it('WRK-04 AK7: with the person writing on after another tab was faster should hand out the other text', () => {
+it('WRK-04 AK7: with the person writing on after another tab was faster should show the other text and hand out the own', () => {
   const notes = beaten('mine');
   notes.apply(round, [typing], [ownText('mine and more')]);
 
-  notes.receiveSaved(round, [theirs], surroundings);
+  refuse(notes, theirs, 6);
 
-  expect(textIn(notes)).toBe('mine and more');
-  expect(notes.waiting()).toHaveLength(1);
+  expect(textIn(notes)).toBe('theirs');
+  expect(notes.waiting()).toEqual([]);
   expect(
     notes.takeLost().map(({ texts }) => plainText(texts['text']?.content ?? richText(''))),
-  ).toEqual(['theirs']);
+  ).toEqual(['mine and more']);
 });
 
 /** Written without a connection, while another device has saved more versions. */
 function overtaken(...changes: Parameters<HiddenNotes['apply']>[1]): HiddenNotes {
-  const notes = createHiddenNotes();
+  const notes = createHiddenNotes(randomUUID);
   notes.receiveSaved(round, [savedNote({ version: 4 })], surroundings);
   notes.apply(round, changes, [ownText('written offline')]);
   return notes;
@@ -437,7 +453,7 @@ function overtaken(...changes: Parameters<HiddenNotes['apply']>[1]): HiddenNotes
 it('WRK-04 AK7: with a higher version saved while the own one waits should show that one and hand out the own', () => {
   const notes = overtaken(typing);
 
-  notes.receiveSaved(round, [{ ...theirs, version: 6 }], surroundings);
+  refuse(notes, { ...theirs, version: 6 }, 5);
 
   expect(textIn(notes)).toBe('theirs');
   expect(notes.waiting()).toEqual([]);
@@ -450,7 +466,7 @@ it('WRK-04 AK7: with a higher version that goes on from the waiting one should h
   const notes = overtaken(typing);
   const more = savedNote({ version: 6, content: richText('written offline and online') });
 
-  notes.receiveSaved(round, [more], surroundings);
+  refuse(notes, more, 5);
 
   expect(notes.takeLost()).toEqual([]);
 });
@@ -458,7 +474,7 @@ it('WRK-04 AK7: with a higher version that goes on from the waiting one should h
 it('WRK-04 AK7: with a higher version saved while the own deletion waits should show that one', () => {
   const notes = overtaken({ op: 'delete', object: note });
 
-  notes.receiveSaved(round, [{ ...theirs, version: 6 }], surroundings);
+  refuse(notes, { ...theirs, version: 6 }, 5);
 
   expect(textIn(notes)).toBe('theirs');
   expect(notes.takeLost()).toEqual([]);
@@ -470,12 +486,14 @@ it.each([
 ])(
   'WRK-04 AK7: with a note only moved while its text was replaced elsewhere should not hand out the old text, with %s',
   (_case, isAnswered) => {
-    const notes = createHiddenNotes();
+    const notes = createHiddenNotes(randomUUID);
     notes.receiveSaved(round, [savedNote({ version: 4 })], surroundings);
     notes.apply(round, [move], []);
-    if (isAnswered) notes.receiveResults([answer({ version: 5, status: 'outdated' })]);
+    const saved = { ...theirs, version: 6 };
+    if (!isAnswered) notes.receiveSaved(round, [saved], surroundings);
+    notes.receiveResults([answer({ version: 5, status: 'outdated' })]);
 
-    notes.receiveSaved(round, [{ ...theirs, version: 6 }], surroundings);
+    notes.receiveSaved(round, [saved], surroundings);
 
     expect(textIn(notes)).toBe('theirs');
     expect(notes.takeLost()).toEqual([]);
@@ -486,7 +504,7 @@ it('WRK-04 AK7: with a note moved after its text was changed should still hand o
   const notes = overtaken(typing);
   notes.apply(round, [move], []);
 
-  notes.receiveSaved(round, [{ ...theirs, version: 7 }], surroundings);
+  refuse(notes, { ...theirs, version: 7 }, 6);
 
   expect(notes.takeLost()).toHaveLength(1);
 });
@@ -494,11 +512,11 @@ it('WRK-04 AK7: with a note moved after its text was changed should still hand o
 it('WRK-04 AK7: with a note moved after a reload should hand out its text, because it may be new', () => {
   const [waiting] = overtaken(typing).waiting();
   if (waiting === undefined) throw new Error('Nothing waits');
-  const notes = createHiddenNotes();
+  const notes = createHiddenNotes(randomUUID);
   notes.receiveWaiting([waiting], surroundings);
   notes.apply(round, [move], []);
 
-  notes.receiveSaved(round, [{ ...theirs, version: 7 }], surroundings);
+  refuse(notes, { ...theirs, version: 7 }, 6);
 
   expect(notes.takeLost()).toHaveLength(1);
 });

@@ -3,8 +3,10 @@ import type { Id } from '@zukumi/model';
 import type { Belongings } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
+import { isAllowed } from '../access/allowed-domains.ts';
 import type { Database } from '../database/database.ts';
 import { accountRef, shownPicture } from '../identity/people.ts';
+import { endOf } from '../sharing/link-state.ts';
 
 /** Boards of an account, each with everybody who could take it over. */
 export async function personalBoards(
@@ -67,7 +69,7 @@ export async function countBoardsUsedByOthers(
             .select('share_link.id')
             .whereRef('share_link.board_id', '=', 'board.id')
             .where('revoked_at', 'is', null)
-            .where('expires_at', '>', now),
+            .where(endOf('share_link'), '>', now),
         ),
       ]),
     )
@@ -90,6 +92,7 @@ export async function teamsOwnedAlone(
         team
           .selectFrom('team_member as member')
           .innerJoin('account', 'account.id', 'member.account_id')
+          .innerJoin('organization', 'organization.id', 'account.organization_id')
           .select([
             'account.id',
             'account.display_name as name',
@@ -98,8 +101,7 @@ export async function teamsOwnedAlone(
           ])
           .whereRef('member.team_id', '=', 'team.id')
           .where('member.account_id', '<>', account)
-          .where('account.blocked_at', 'is', null)
-          .where('account.role', '<>', 'guest')
+          .where(mayOwnTeam)
           .orderBy(byName)
           .orderBy('account.id'),
       ).as('people'),
@@ -126,6 +128,13 @@ export async function teamsOwnedAlone(
     people: people.map(accountRef),
   }));
 }
+
+/** Guests of the team have no access through it yet, so their domain has to be allowed. */
+const mayOwnTeam = sql<boolean>`(
+  account.blocked_at is null
+  and account.role <> 'guest'
+  and (member.role <> 'guest' or ${isAllowed(sql.ref('account.email'))})
+)`;
 
 /** Same order for every language, so that the pages of a list fit together. */
 export const byName = inNameOrder('account.display_name');

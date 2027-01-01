@@ -1,4 +1,5 @@
 import { can, type ClientMessage, type ServerMessage } from '@zukumi/model';
+import { lockBoard } from '../access/board-access.ts';
 import type { Clock } from '../clock.ts';
 import type { Database } from '../database/database.ts';
 import type { BoardNumbers } from '../document/documents.ts';
@@ -7,7 +8,7 @@ import type { ExtendedRoom, RoomExtension } from '../live/room-extension.ts';
 import type { BoardHint } from '../bus/hints.ts';
 import { settingsOf } from '../workshop/workshop-store.ts';
 import { refused, type HiddenNotes } from './hidden-notes.ts';
-import { ownerIn } from './owner.ts';
+import { othersOf, OwnNotes } from './own-notes.ts';
 import {
   endOfIncognito,
   incognitoMode,
@@ -18,6 +19,8 @@ import {
 
 /** Rare enough that nobody can tell from the numbers who has just written. */
 const progressMs = 5_000;
+/** Together with the time until the next comparison shorter than an announcement. */
+const longestReadMs = 2_000;
 
 type Progress = Extract<ServerMessage, { type: 'round_progress' }>;
 
@@ -39,15 +42,21 @@ export class RoundRoom implements RoomExtension {
   private lane: Promise<void> = Promise.resolve();
   private queued: Promise<void> | null = null;
   private quietTimer: NodeJS.Timeout | undefined;
+  /** One for each look that has been asked for and is not over. */
+  private readonly lookTimers = new Set<NodeJS.Timeout>();
+  /** Those of them that have run out. */
+  private readonly lateLooks = new Set<NodeJS.Timeout>();
   private isClosed = false;
   private progress: { readonly message: Progress; readonly at: number } | null = null;
 
   private readonly room: ExtendedRoom;
   private readonly context: RoundRoomContext;
+  private readonly own: OwnNotes;
 
   constructor(room: ExtendedRoom, context: RoundRoomContext) {
     this.room = room;
     this.context = context;
+    this.own = new OwnNotes(context);
 
     // Until it is known whether a round is running, nothing may leave the board.
     room.setQuiet(true);
@@ -62,9 +71,9 @@ export class RoundRoom implements RoomExtension {
 
   async greeted(connection: Connection): Promise<void> {
     const { round } = this;
-    if (round?.shown_at !== null) return;
-    connection.send(await this.ownNotes(round, connection));
-    if (this.progress !== null) connection.send(this.progress.message);
+    const isHiding = round?.shown_at === null;
+    await this.own.greet(connection, isHiding ? round : null);
+    if (isHiding && this.progress !== null) connection.send(this.progress.message);
   }
 
   /**
@@ -74,26 +83,18 @@ export class RoundRoom implements RoomExtension {
   async receive(connection: Connection, message: ClientMessage): Promise<void> {
     if (message.type !== 'hidden_note') return;
     const { board, connections } = this.room;
-    const { note } = message;
+    const { note, origin } = message;
     const result = can(connection.right, 'edit_objects')
-      ? await this.context.notes.save(board, connection.session, note)
+      ? await this.context.notes.save(board, connection.session, note, origin)
       : refused(note, 'forbidden');
+    this.own.answered(connection, note.round, result, note.content === null);
     connection.send({ type: 'hidden_results', results: [result] });
     const { round } = this;
     if (round?.id !== note.round) return;
     // An older version than the saved one means that another tab was faster.
-    if (result.status === 'outdated') connection.send(await this.ownNotes(round, connection));
+    if (result.status === 'outdated') await this.own.tell(round, [connection]);
     if (result.status !== 'saved') return;
-    const owner = ownerIn(round, connection.session);
-    const others = [...connections].filter(
-      (other) =>
-        other !== connection &&
-        other.phase === 'live' &&
-        ownerIn(round, other.session).equals(owner),
-    );
-    if (others.length === 0) return;
-    const news = await this.ownNotes(round, connection);
-    for (const other of others) other.send(news);
+    await this.own.tell(round, othersOf(round, connection, connections));
   }
 
   hint({ type }: BoardHint): void {
@@ -104,6 +105,8 @@ export class RoundRoom implements RoomExtension {
     if (workshopVersion !== this.version) await this.refresh();
     // Timers may be late, and clocks may be set.
     this.keepQuiet();
+    const { round } = this;
+    if (round?.shown_at === null) await this.own.compare(round, this.room.connections);
     await this.reportProgress(this.context.clock.now());
   }
 
@@ -111,49 +114,76 @@ export class RoundRoom implements RoomExtension {
     // Rights are checked with every note.
   }
 
-  left(): void {
-    // Notes belong to people, not to connections.
+  left(connection: Connection): void {
+    this.own.left(connection);
   }
 
   close(): void {
     this.isClosed = true;
     clearTimeout(this.quietTimer);
+    for (const timer of this.lookTimers) clearTimeout(timer);
+    this.own.close();
   }
 
   private get round(): StoredRound | null {
     return this.mode?.round ?? null;
   }
 
-  private async ownNotes(round: StoredRound, { session }: Connection): Promise<ServerMessage> {
-    const { notes } = this.context;
-    return {
-      type: 'own_hidden_notes',
-      round: round.id,
-      notes: await notes.ownOf(round, session),
-      isDone: await notes.isDone(round, session),
-    };
-  }
-
   /** A read that has already begun may miss the change, so another one follows. */
   private refresh(): Promise<void> {
-    this.queued ??= this.lane.then(() => {
+    if (this.queued !== null) return this.queued;
+    // Counts from here, because an earlier read may hold this one up.
+    const patience = setTimeout(() => {
+      this.lateLooks.add(patience);
+      this.quietUntilRead();
+    }, longestReadMs);
+    this.lookTimers.add(patience);
+    this.queued = this.lane.then(async () => {
       this.queued = null;
-      return this.read();
+      try {
+        await this.read();
+      } catch (error) {
+        this.quietUntilRead();
+        throw error;
+      } finally {
+        clearTimeout(patience);
+        this.lookTimers.delete(patience);
+        this.lateLooks.delete(patience);
+      }
+      this.keepQuiet();
     });
     this.lane = this.queued.catch(() => undefined);
     return this.queued;
   }
 
+  /** A round nobody knows of yet may begin before the next look. */
+  private quietUntilRead(): void {
+    if (!this.isClosed) this.room.setQuiet(true);
+  }
+
   private async read(): Promise<void> {
-    const { clock, database } = this.context;
-    const { board } = this.room;
-    // Read first, so that a change in between shows up with the next comparison.
-    const { version } = await settingsOf(database, board);
-    const mode = await incognitoMode(database, board, clock.now());
+    const { database } = this.context;
+    let look = await this.look(database);
+    if (this.mode !== null && look.mode === null) {
+      // The next round may be about to be saved, with a start from before the end of this one.
+      look = await database.transaction().execute(async (transaction) => {
+        await lockBoard(transaction, this.room.board);
+        return this.look(transaction);
+      });
+    }
+    const { version, mode } = look;
     if (mode?.round.id !== this.round?.id) this.progress = null;
     this.mode = mode;
     this.version = version;
-    this.keepQuiet();
+  }
+
+  private async look(
+    database: Database,
+  ): Promise<{ readonly version: number; readonly mode: IncognitoMode | null }> {
+    const { board } = this.room;
+    // Read first, so that a change in between shows up with the next comparison.
+    const { version } = await settingsOf(database, board);
+    return { version, mode: await incognitoMode(database, board, this.context.clock.now()) };
   }
 
   /**
@@ -169,7 +199,8 @@ export class RoundRoom implements RoomExtension {
       this.context.inBackground(() => this.refresh());
       return;
     }
-    this.room.setQuiet(now >= begins);
+    // A look that is over may have begun before the round that a late one is about to find.
+    this.room.setQuiet(now >= begins || this.lateLooks.size > 0);
     const next = [begins, ends].find((time) => time > now);
     if (next === undefined || next === Infinity) return;
     this.quietTimer = setTimeout(() => {

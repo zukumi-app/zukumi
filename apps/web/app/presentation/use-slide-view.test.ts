@@ -1,4 +1,4 @@
-import type { Id } from '@zukumi/model';
+import type { Id, Rect } from '@zukumi/model';
 import type { BoardView } from '@zukumi/model/service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, shallowRef, type EffectScope } from 'vue';
@@ -6,7 +6,9 @@ import { useSlideView } from './use-slide-view';
 
 const viewAt = (x: number): BoardView => ({ center: { x, y: 0 }, zoom: 1 });
 const places: Readonly<Record<Id, BoardView>> = { a: viewAt(100), b: viewAt(200) };
+const areaAt = (x: number): Rect => ({ x, y: 0, width: 400, height: 300 });
 const slide = shallowRef<Id | null>(null);
+const area = shallowRef<Rect | null>(null);
 const width = shallowRef(1000);
 const barHeight = shallowRef(0);
 const view = shallowRef<BoardView | null>(null);
@@ -21,6 +23,7 @@ let scope: EffectScope;
 beforeEach(() => {
   isLayingOut = false;
   slide.value = 'a';
+  area.value = areaAt(0);
   width.value = 1000;
   barHeight.value = 0;
   view.value = viewAt(0);
@@ -39,7 +42,7 @@ beforeEach(() => {
       room: () => barHeight.value,
       current: () => view.value,
       view,
-      isThere: (id) => id in places,
+      area: () => area.value,
       isWriting: () => isWriting.value,
       isBusy: () => isWriting.value || isDragging.value,
       fill,
@@ -61,6 +64,27 @@ it('WRK-11 AK1: with the next slide should show it', async () => {
 
   expect(fill).toHaveBeenLastCalledWith('b');
   expect(strayed).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['moved', areaAt(5_000)],
+  ['made larger', { ...areaAt(0), width: 900 }],
+])('WRK-11 AK1: with the slide %s should fit it again', async (_case, changed) => {
+  area.value = changed;
+  await nextTick();
+
+  expect(fill).toHaveBeenCalledTimes(2);
+  expect(strayed).not.toHaveBeenCalled();
+});
+
+it('WRK-11 AK1: with the slide gone should leave the view alone until it is back', async () => {
+  area.value = null;
+  await nextTick();
+  const whileGone = fill.mock.calls.length;
+  area.value = areaAt(0);
+  await nextTick();
+
+  expect([whileGone, fill.mock.calls.length]).toEqual([1, 2]);
 });
 
 it('WRK-11 AK5: with more room should fit the slide again', async () => {

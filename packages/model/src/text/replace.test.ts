@@ -20,6 +20,7 @@ import {
   replaceRanges,
   textFragment,
   textUpdateFrom,
+  withLook,
   yjsTextMerger,
   type FoundRange,
 } from './index.ts';
@@ -300,4 +301,27 @@ it('with the same content should change nothing', () => {
 
 it('with a text that has never been written in should begin it', () => {
   expect(plainText(merged(empty, contentUpdate(empty, richText('Kasse'))).content)).toBe('Kasse');
+});
+
+it('OBJ-08 AK7: with a look for the whole text should keep the words, the lines and what others type', () => {
+  const field = written(richText('Wood', 'Glue'));
+
+  const { update, after } = withLook(field, { bold: true });
+  const together = merged(field, typed(field, 'Oak ', 0), update).content;
+
+  expect(plainText(after)).toBe('Wood\nGlue');
+  const marks = [{ type: 'bold' }];
+  expect(after.content.map(({ content }) => content)).toEqual([
+    [{ type: 'text', text: 'Wood', marks }],
+    [{ type: 'text', text: 'Glue', marks }],
+  ]);
+  expect(plainText(together)).toBe('Oak Wood\nGlue');
+});
+
+it('OBJ-08 AK7: with a look taken away should keep the others', () => {
+  const { after: before } = withLook(written(richText('Wood')), { bold: true, italic: true });
+
+  const { after } = withLook(written(before), { bold: null });
+
+  expect(after.content[0]?.content?.[0]?.marks).toEqual([{ type: 'italic' }]);
 });

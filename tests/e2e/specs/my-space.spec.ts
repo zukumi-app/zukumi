@@ -53,6 +53,24 @@ test('PER-03 AK4: with a search should find a setting of another level and name 
   await expect(quietPage.getByText('From level Expert')).toBeVisible();
 });
 
+test('PER-03: with a level that lets arrange the toolbar should name the key for it', async ({
+  quietPage,
+  api,
+}) => {
+  api.boards(board(1));
+  await quietPage.goto('/');
+  await openMySpace(quietPage);
+  const hint = quietPage.getByText(/right in the toolbar: hold (Alt|Option) and drag/);
+  await quietPage.getByRole('searchbox', { name: 'Search settings' }).fill('Tools in the toolbar');
+  await expect(quietPage.getByRole('checkbox', { name: 'Select' })).toBeVisible();
+  await expect(hint).toHaveCount(0);
+
+  await quietPage.getByRole('searchbox', { name: 'Search settings' }).fill('');
+  await quietPage.getByRole('radio', { name: 'Advanced' }).click();
+
+  await expect(hint).toBeVisible();
+});
+
 test('PER-01 AK2: with a change undone should show the former value', async ({
   quietPage,
   api,
@@ -115,7 +133,7 @@ test('PER-01 AK2: with everything reset should return to the start, and back wit
 
   await quietPage.getByRole('button', { name: 'Reset everything' }).click();
 
-  await expect(schemeOf(quietPage).getByRole('radio', { name: 'Same as device' })).toBeChecked();
+  await expect(schemeOf(quietPage).getByRole('radio', { name: 'Light' })).toBeChecked();
   await expect(quietPage.getByRole('radio', { name: 'Bottom' })).toBeChecked();
   await expect(quietPage.getByRole('switch', { name: 'Show my pointer to others' })).toBeChecked();
   await expect(quietPage.getByRole('button', { name: 'Reset everything' })).toBeDisabled();

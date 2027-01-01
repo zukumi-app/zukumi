@@ -250,21 +250,40 @@ it('ZUS-02 AK3: with the own pointer hidden should not send it', async () => {
 });
 
 it.each([
-  [true, true],
-  [false, undefined],
+  ['shown', true, { x: 3, y: 4 }],
+  ['hidden', false, null],
 ])(
-  'ZUS-12 AK1, AK3: with the own pointer shown: %s should tell the laser pointer: %s',
-  async (showOwn, expected) => {
+  'ZUS-12 AK1, AK3: with the own pointer %s should tell the laser pointer only while the person draws',
+  async (_case, showOwn, afterwards) => {
     const other = await openTab(server, { person: jonas, instance: 1 });
     const { desk, engine } = await openDesk();
     desk.choosePointers({ showOwn, others: 'moving' });
+    const told = () => other.session.state.people[0]?.presence;
 
     engine.intend({ type: 'presence', pointer: { x: 1, y: 2 }, moving: null, isPointing: true });
     await pass();
+    const drawing = told();
+    engine.intend({ type: 'presence', pointer: { x: 3, y: 4 }, moving: null, isPointing: false });
+    await pass();
 
-    expect(other.session.state.people[0]?.presence.laser).toBe(expected);
+    expect(drawing).toMatchObject({ pointer: { x: 1, y: 2 }, laser: true });
+    expect(told()?.pointer).toEqual(afterwards);
+    expect(told()).not.toHaveProperty('laser');
   },
 );
+
+it('ZUS-12 AK4: with the own pointer hidden should tell nobody about the laser pointer during Incognito', async () => {
+  const other = await openTab(server, { person: jonas, instance: 1 });
+  const { desk, engine } = await openDesk();
+  desk.choosePointers({ showOwn: false, others: 'hidden' });
+  desk.setIncognito({});
+
+  engine.intend({ type: 'presence', pointer: { x: 1, y: 2 }, moving: null, isPointing: true });
+  await pass();
+
+  expect(other.session.state.people[0]?.presence.pointer).toBeNull();
+  expect(other.session.state.people[0]?.presence).not.toHaveProperty('laser');
+});
 
 it('ZUS-02 AK3: with the pointers of others hidden should still show their selection', async () => {
   const { desk, engine } = await openDesk();

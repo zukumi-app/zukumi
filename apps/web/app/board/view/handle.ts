@@ -22,6 +22,7 @@ export function useBoardHandle(core: BoardCore): BoardHandlePart {
     counts: () => core.assigning.counts.value,
     hold: core.holding.hold,
     assign: core.holding.assign,
+    release: core.holding.release,
     place: (person, frame) => {
       core.figures.whenPlacing((placing) => {
         placing.place(person, frame);
@@ -43,6 +44,9 @@ export function useBoardHandle(core: BoardCore): BoardHandlePart {
     insertFromFile: core.files.insertFromFile,
     allObjects: core.files.allObjects,
     changeStart: core.acting.changeStart,
+    searchCommands: () => {
+      core.state.isPaletteOpen.value = true;
+    },
     view: () => core.state.engineState.value?.goal ?? null,
     show: (view: BoardDetails['view']) => {
       if (view !== null) core.desk?.engine.camera.glideTo(view);

@@ -2,6 +2,7 @@ import type { Point } from '@zukumi/model';
 import { intersects, moved, placedAt } from '../geometry.ts';
 import type { DrawGroup, DrawItem, LaidOutText, Matrix } from '../kinds/draw-item.ts';
 import { inkWithin } from '../kinds/ink-name.ts';
+import { largestSizeIn } from '../text/index.ts';
 import { originOf } from '../kinds/moved-group.ts';
 import { type EncodeContext, encodeGroup, encodeMark, type Mark } from './encode.ts';
 import { InstanceList, movedInstances, type Run } from './instances.ts';
@@ -190,11 +191,11 @@ export class Painter {
   #askForPictures({ view, sharpen }: Picture, visible: readonly VisibleGroup[]): void {
     this.#pictures.beginFrame();
     for (const { item } of itemsOf(visible)) {
-      if (item.type !== 'image' && item.type !== 'emoji') continue;
+      if (item.type !== 'image' && item.type !== 'emoji' && item.type !== 'portrait') continue;
       const side =
-        item.type === 'emoji'
-          ? item.size
-          : Math.max(item.width / item.crop.width, item.height / item.crop.height);
+        item.type === 'image'
+          ? Math.max(item.width / item.crop.width, item.height / item.crop.height)
+          : item.size;
       // While the zoom still changes, whatever is there is good enough.
       this.#pictures.ask(item, sharpen ? side * view.scale : 1);
     }
@@ -394,7 +395,7 @@ function* textsIn(
   const zoom = view.scale / view.pixelRatio;
   for (const { item, matrix, offset } of itemsOf(visible)) {
     if (item.type !== 'text' || item.text.layout.lines.length === 0) continue;
-    if (item.text.layout.fontSize * item.scale * zoom < SMALLEST_READABLE) continue;
+    if (largestSizeIn(item.text.layout) * item.scale * zoom < SMALLEST_READABLE) continue;
     const [, slope, , , x, y] = placedAt(matrix, item);
     const at = { x: x + offset.x, y: y + offset.y };
     const isTurned = slope !== 0;

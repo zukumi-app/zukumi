@@ -15,6 +15,7 @@ import {
   anchorAt,
   changeBetween,
   indexOf,
+  joinLines,
   typing,
   writeContent,
   type Replaced,
@@ -83,12 +84,15 @@ interface Following {
 }
 
 /** Keeps the editor and the shared text equal. Only what differs is touched on either side. */
-export function sharedTextPlugin(fragment: Y.XmlFragment): Plugin<Replaced | null> {
+export function sharedTextPlugin(
+  fragment: Y.XmlFragment,
+  isOneLine = false,
+): Plugin<Replaced | null> {
   return new Plugin<Replaced | null>({
     key: fromShared,
     state: { init: () => null, apply: replacedBy },
     view(view) {
-      const { update, destroy } = followShared(fragment, caretEditorOf(view));
+      const { update, destroy } = followShared(fragment, caretEditorOf(view), isOneLine);
       return {
         update: (_view, before) => {
           update(before);
@@ -100,7 +104,11 @@ export function sharedTextPlugin(fragment: Y.XmlFragment): Plugin<Replaced | nul
 }
 
 /** What the plugin does once an editor is there. */
-export function followShared(fragment: Y.XmlFragment, view: CaretEditor): Following {
+export function followShared(
+  fragment: Y.XmlFragment,
+  view: CaretEditor,
+  isOneLine = false,
+): Following {
   let isShowing = false;
   let anchors: (Y.RelativePosition | null)[] = [];
 
@@ -128,7 +136,9 @@ export function followShared(fragment: Y.XmlFragment, view: CaretEditor): Follow
       const { doc, selection } = view.state;
       const caret = indexAt(doc, selection.head);
       fragment.doc?.transact(() => {
-        writeContent(fragment, contentOf(doc), caret, fromShared.getState(view.state));
+        const hasJoined = isOneLine && doc.childCount === 1 && joinLines(fragment);
+        const replaced = hasJoined ? null : fromShared.getState(view.state);
+        writeContent(fragment, contentOf(doc), caret, replaced);
       }, typing);
     },
     destroy: () => {

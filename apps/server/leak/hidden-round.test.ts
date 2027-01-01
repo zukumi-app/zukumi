@@ -1,4 +1,6 @@
+import type { Id } from '@zukumi/model';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { accountOf } from '../test/support/server.ts';
 import { routesToThings, type Exercise } from './channels.ts';
 import {
@@ -24,7 +26,7 @@ import { Scene, writingPerson, type HiddenRound } from './support/scene.ts';
 import { everythingStored } from './support/storage.ts';
 import { numbersOf, shapesOf } from './support/shapes.ts';
 import { tracesOf, type Heard } from './support/traces.ts';
-import { afterReveal } from './support/exercises.ts';
+import { afterReveal, foreignChanges } from './support/exercises.ts';
 
 /** Only status 200 comes with contents. */
 const waysToVersions = [
@@ -37,12 +39,16 @@ function everybody(scene: Scene, exercise: Exercise): Promise<unknown> {
   return Promise.all(scene.observers.map((observer) => exercise(observer, scene)));
 }
 
+interface PlayedRound {
+  /** Hidden by the person who writes. */
+  readonly notes: readonly Id[];
+  readonly duringRound: readonly Heard[];
+  readonly shownAt: number;
+}
+
 /** From the first hidden note until everybody has signed out. */
-async function playRound(
-  scene: Scene,
-  round: HiddenRound,
-): Promise<{ readonly duringRound: readonly Heard[]; readonly shownAt: number }> {
-  await writeHidden(scene, round, secret, async (step) => {
+async function playRound(scene: Scene, round: HiddenRound): Promise<PlayedRound> {
+  const notes = await writeHidden(scene, round, secret, async (step) => {
     await step();
     await readEverything(scene);
   });
@@ -56,7 +62,20 @@ async function playRound(
   // Comments, reactions and more rest until now.
   await readEverything(scene, silentWays(scene));
   await endEverything(scene);
-  return { duringRound, shownAt };
+  return { notes, duringRound, shownAt };
+}
+
+const entriesSchema = z.looseObject({
+  type: z.literal('entries'),
+  entries: z.array(z.looseObject({ shownAt: z.string().optional() })),
+});
+
+/** The message without the entries that say they are shown at exactly this time. */
+function withoutEntriesFor(shownAt: number, heard: Heard): Heard {
+  if (!/(^|: )entries$/.test(heard.channel)) return heard;
+  const message = entriesSchema.parse(JSON.parse(heard.text));
+  const entries = message.entries.filter((entry) => Date.parse(entry.shownAt ?? '') !== shownAt);
+  return { ...heard, text: JSON.stringify({ ...message, entries }) };
 }
 
 const signsOfTheWriter = ['Aylin Torun', accountOf(writingPerson), writersPicture];
@@ -78,7 +97,22 @@ const wasAnswered = (heard: readonly Heard[], name: string, route: string): bool
 
 interface HeardRound {
   readonly scene: Scene;
-  readonly played: Awaited<ReturnType<typeof playRound>>;
+  readonly played: PlayedRound;
+}
+
+const hiddenResultsSchema = z.object({
+  results: z.array(z.object({ id: z.string(), version: z.number(), status: z.string() })),
+});
+
+/** What the server has answered somebody about the notes, each answer once. */
+function answersAbout({ notes, duringRound }: PlayedRound, name: string): string[] {
+  const results = duringRound
+    .filter(({ channel }) => channel === `${name}: hidden_results`)
+    .flatMap(({ text }) => hiddenResultsSchema.parse(JSON.parse(text)).results)
+    .filter(({ id }) => notes.includes(id));
+  return [
+    ...new Set(results.map(({ id, version, status }) => [id, version, status].join(' '))),
+  ].toSorted();
 }
 
 /** Otherwise the silence of the others would prove nothing. */
@@ -108,6 +142,19 @@ function checkAnswers(heard: () => HeardRound): void {
     expect(silentWays(heard().scene)).toEqual([]);
   });
 
+  // Both may write on the board, so only the owner of the note is a reason to refuse.
+  it.each(['mira', 'jonas'])(
+    'WRK-04 AK2, AK6: should have refused every change %s has tried with the hidden notes',
+    (name) => {
+      const { played } = heard();
+      const refusals = played.notes.flatMap((id) =>
+        foreignChanges.map(({ version }) => `${id} ${String(version)} forbidden`),
+      );
+
+      expect(answersAbout(played, name)).toEqual(refusals.toSorted());
+    },
+  );
+
   it.each(waysToVersions)('WRK-04 AK2: should really have answered %s', (route) => {
     const answers = heard().scene.heard.filter(({ channel }) => channel.endsWith(`: ${route}`));
 
@@ -117,7 +164,7 @@ function checkAnswers(heard: () => HeardRound): void {
 
 describe.each(kindsOfRounds)('with names $names and $others on the $where', (round) => {
   let scene: Scene;
-  let played: Awaited<ReturnType<typeof playRound>>;
+  let played: PlayedRound;
 
   beforeAll(async () => {
     scene = await Scene.create();
@@ -133,11 +180,23 @@ describe.each(kindsOfRounds)('with names $names and $others on the $where', (rou
   });
 
   it('WRK-06 AK3: should send a revealed note before its time only with that time', () => {
-    const early = scene.heard.filter(
-      ({ at, text }) => at < played.shownAt && !text.includes('"shownAt"'),
-    );
+    const early = scene.heard
+      .filter(({ at }) => at < played.shownAt)
+      .map((each) => withoutEntriesFor(played.shownAt, each));
 
     expect(tracesOf(secret, early)).toEqual([]);
+  });
+
+  it('WRK-06 AK3: should send the revealed note with the time of the round to everybody', () => {
+    const timed = scene.observers.filter(({ heard }) =>
+      heard.some(
+        (each) =>
+          tracesOf(secret, [each]).length > 0 &&
+          tracesOf(secret, [withoutEntriesFor(played.shownAt, each)]).length === 0,
+      ),
+    );
+
+    expect(timed.map(({ name }) => name)).toEqual(scene.observers.map(({ name }) => name));
   });
 
   it('WRK-06 AK3: should answer whoever reveals the round without the note and its writer', () => {

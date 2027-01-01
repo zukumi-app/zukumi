@@ -6,6 +6,7 @@ import { readRecords } from './recovery-list.ts';
 import {
   endOpenings,
   endSessions,
+  forgetConfirmations,
   renewHistories,
   replayRecords,
   type Replayed,
@@ -38,6 +39,7 @@ export async function recover(
   const replayed = await replayRecords(database, records);
   await endOpenings(database);
   const endedSessions = await endSessions(database);
+  await forgetConfirmations(database);
   const unreadableBoards = await renewHistories(database);
   return {
     backup: set,

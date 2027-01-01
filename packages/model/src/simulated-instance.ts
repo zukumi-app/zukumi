@@ -128,6 +128,7 @@ export class Instance implements ConnectionOwner {
       people: this.#board.connections
         .filter(({ phase }) => phase !== 'new')
         .map((each) => each.asPresent()),
+      knowsSeen: true,
     });
     this.#bringUpToDate(connection, stand);
     this.#tellEveryone({
@@ -174,6 +175,7 @@ export class Instance implements ConnectionOwner {
         deleted: new Map(
           [...this.#board.deleted].map(([id, { object }]): [Id, BoardObject] => [id, object]),
         ),
+        deletedSeqs: new Map([...this.#board.deleted].map(([id, { seq }]) => [id, seq])),
         chain,
         rules: this.#board.rulesFor(connection.person.account),
         media: this.#board.media,

@@ -1,6 +1,7 @@
 import {
   createHiddenNotes,
   orderBetween,
+  without,
   type DocumentView,
   type HiddenNoteSurroundings,
   type Id,
@@ -62,19 +63,20 @@ export interface Adopted {
   };
 }
 
-type Refusal = ReturnType<
-  ReturnType<typeof createHiddenNotes>['receiveResults']
->['refused'][number];
+type HiddenNotes = ReturnType<typeof createHiddenNotes>;
+type Refusal = ReturnType<HiddenNotes['receiveResults']>['refused'][number];
 type OwnHiddenNotes = Extract<ServerMessage, { type: 'own_hidden_notes' }>;
 
 export interface HiddenWritingPorts {
   /** The board everybody shares, with the own waiting changes. */
   readonly board: DocumentView;
   readonly clock: Pick<ServerClock, 'at'>;
-  send: (note: HiddenNoteDraft) => void;
+  send: (note: WaitingHiddenNote) => void;
   store: (change: HiddenChange) => void;
   /** Own hidden notes look different. */
   changed: (ids: ReadonlySet<Id>) => void;
+  /** Whether the person has the note open for writing. */
+  isWriting: (note: Id) => boolean;
   /** The server has found another place for the notes. */
   placed: (ids: ReadonlySet<Id>) => void;
   /** The server refuses the text for another reason than the end of the round. */
@@ -96,8 +98,10 @@ export class HiddenWriting {
   /** The board with the own hidden notes on it. */
   readonly view: DocumentView;
   readonly #ports: HiddenWritingPorts;
-  readonly #notes = createHiddenNotes();
+  readonly #notes: HiddenNotes;
   readonly #waiting = new Map<Id, StoredHiddenNote>();
+  /** Drafts of closed tabs in notes the person is writing in. */
+  readonly #postponed = new Map<Id, StoredHiddenNote>();
   /** Waits until the notes of the others are in view. */
   #late: StoredHiddenNote[] = [];
   /** Not known until the server has told about it. */
@@ -111,17 +115,20 @@ export class HiddenWriting {
 
   constructor(ports: HiddenWritingPorts) {
     this.#ports = ports;
+    this.#notes = createHiddenNotes(ports.newId);
     this.view = this.#notes.over(ports.board);
   }
 
   /** The board without the own hidden notes. Open changes may only depend on this. */
   get openView(): DocumentView {
     const { board } = this.#ports;
-    const ids = [...board.ids()].filter((id) => !this.has(id));
+    const ids = (): Id[] => [...board.ids()].filter((id) => !this.has(id));
     return {
-      size: ids.length,
+      get size() {
+        return ids().length;
+      },
       get: (id) => (this.has(id) ? undefined : board.get(id)),
-      ids: () => ids,
+      ids,
     };
   }
 
@@ -153,9 +160,34 @@ export class HiddenWriting {
   /** What this browser has kept from an earlier visit. */
   async open(stored: readonly StoredHiddenNote[]): Promise<void> {
     if (stored.length === 0) return;
-    const surroundings = await this.#surroundings(importTextField);
+    this.#takeUp(stored, await this.#surroundings(importTextField));
+  }
+
+  #takeUp(stored: readonly StoredHiddenNote[], surroundings: HiddenNoteSurroundings): void {
     for (const note of stored) this.#waiting.set(note.draft.id, note);
     this.#ports.changed(this.#notes.receiveWaiting(stored, surroundings));
+  }
+
+  /**
+   * Drafts of closed tabs, now that the server has decided about the ones before them. A note the
+   * person is writing in keeps its text until they have left it.
+   */
+  async goOnWith(stored: readonly StoredHiddenNote[]): Promise<void> {
+    const surroundings = await this.#surroundings(importTextField);
+    // Whatever waits already comes up again once it is confirmed.
+    const free = stored.filter(({ draft }) => !this.#waiting.has(draft.id));
+    for (const note of free) this.#postponed.set(note.draft.id, note);
+    const next = [...this.#postponed.values()].filter(
+      ({ draft }) => !this.#ports.isWriting(draft.id),
+    );
+    for (const { draft } of next) this.#postponed.delete(draft.id);
+    this.#takeUp(next, surroundings);
+    for (const note of next) this.#ports.send(note);
+  }
+
+  /** The person has begun to write somewhere or has left a note. */
+  writingChanged(): void {
+    if (this.#postponed.size > 0) void this.goOnWith([]);
   }
 
   setRound(round: RoundInfo | null): void {
@@ -206,7 +238,7 @@ export class HiddenWriting {
   /** After connecting again. The server recognises versions it has already saved. */
   sendWaiting(): void {
     this.#confirmed = new Set();
-    for (const { draft } of this.#waiting.values()) this.#ports.send(draft);
+    for (const note of this.#waiting.values()) this.#ports.send(note);
   }
 
   /** Does what concerns hidden notes. The open rest is for the board and tells nothing about them. */
@@ -400,18 +432,26 @@ export class HiddenWriting {
   #save(notes: readonly WaitingHiddenNote[]): void {
     const now = Date.now();
     const put = notes.map((note): StoredHiddenNote => {
-      const { createdAt, names, addedAs } = this.#waiting.get(note.draft.id) ?? {
+      const known = this.#waiting.get(note.draft.id);
+      const { createdAt, names } = known ?? {
         createdAt: now,
         names: (this.#round ?? strictest).names,
-        // From the start, so that every tab adds the note under the same id if it comes too late.
-        addedAs: this.#ports.newId(),
       };
-      return { ...note, names, createdAt, addedAs };
+      // From the start, so that every tab adds the note under the same id if it comes too late. Two
+      // tabs that go on from the same draft write different texts, so each needs an id of its own.
+      const isSameWriter = known?.origin?.writer === note.origin?.writer;
+      const addedAs = known !== undefined && isSameWriter ? known.addedAs : this.#ports.newId();
+      // Only a round with names compares them after the reveal, so no other one keeps earlier texts.
+      const kept = names === 'shown' ? note : without(note, 'sent');
+      return { ...kept, names, createdAt, addedAs };
     });
     if (put.length === 0) return;
-    for (const note of put) this.#waiting.set(note.draft.id, note);
+    for (const note of put) {
+      this.#waiting.set(note.draft.id, note);
+      this.#postponed.delete(note.draft.id);
+    }
     this.#ports.store({ put });
-    for (const { draft } of put) this.#ports.send(draft);
+    for (const note of put) this.#ports.send(note);
   }
 
   /** Sends the note once more under a new id, because its own may belong to something else. */

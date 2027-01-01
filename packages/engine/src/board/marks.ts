@@ -8,27 +8,30 @@ import {
   type PresentPerson,
   type Rect,
   type TurnedRect,
+  mostLinePoints,
 } from '@zukumi/model';
 import type { Theme } from '../contract.ts';
 import { CAPTION_GAP } from '../connectors/captions.ts';
 import { centerOf, grow } from '../geometry.ts';
 import { captionsOn, type PlacedCaption } from '../kinds/connector.ts';
 import type { DrawGroup, DrawItem } from '../kinds/draw-item.ts';
-import type { SizeOf, Way } from '../kinds/kind-view.ts';
+import type { LineSurroundings, SizeOf, Way } from '../kinds/kind-view.ts';
 import { later } from '../later/index.ts';
 import { canTurn, handlesOf, placeOfHandle } from '../kinds/reshaping.ts';
 import type { Mark } from '../render/encode.ts';
+import type { LineGrips } from '../connectors/route-points.ts';
 import type { SceneObject } from '../scene/scene-object.ts';
 import type { Guide } from '../snapping/snap.ts';
 import {
   isLineGrip,
-  type ConnectorEndGrip,
+  isLinePointGrip,
+  linePointOf,
   type ConnectorGrip,
   type Grip,
   type LineGrip,
 } from '../tools/tool.ts';
 import { isLined, type Lined } from './lined.ts';
-import type { ConnectionPoint } from './linking.ts';
+import type { ConnectionPoint } from './connection-points.ts';
 
 const LINE = 2;
 const TARGET_LINE = 4;
@@ -38,7 +41,12 @@ const SELECTION_GAP = 2;
 const FOCUS_GAP = 2;
 const HANDLE_SIZE = 9;
 const ROUND_GRIP_SIZE = 12;
-const BEND_GRIP_SIZE = 9;
+const POINT_GRIP_SIZE = 9;
+/** Small and pale, because it only offers something. */
+const GAP_GRIP_SIZE = 8;
+const GAP_OPACITY = 0.45;
+/** Closer to each other than this, points leave no room to take hold of the line between them. */
+const LEAST_GAP = 24;
 const LABEL_DISTANCE = 8;
 const SHARED_DISTANCE = 8;
 export const CONNECTION_POINT_SIZE = 9;
@@ -50,6 +58,8 @@ const GUIDE_STOP = 4;
 const TURN_GRIP_DISTANCE = 16;
 /** On shorter sides the handles of the corners need all the room. */
 const SHORTEST_SIDE = 40;
+/** On a narrower pad two fingertips would leave nothing to move it by. */
+const NARROWEST_PAD = 88;
 /** From the upper to the lower grips of a low text, so that the one in between can be hit too. */
 const LEAST_GRIP_SPAN = 34;
 /** The letters of a text reach its edges, so its grips lie on the line of the frame around it. */
@@ -63,10 +73,10 @@ export interface Marked {
   /** The chosen place where the end of a connector is about to touch an object. */
   readonly dock: Point | null;
   readonly resizable: SceneObject | null;
-  /** Where the resizable object is bent if it is a connector. */
-  readonly middle: Point | null;
-  /** The end of it that the keyboard moves. */
-  readonly chosenEnd: ConnectorEndGrip | null;
+  /** Where the resizable object can be led elsewhere if it is a connector. */
+  readonly line: LineGrips | null;
+  /** The end or the point of it that the keyboard moves. */
+  readonly chosenGrip: ConnectorGrip | null;
   /** The text on it that the keyboard moves if it is a connector. */
   readonly chosenCaption: string | null;
   /** Around several objects that can be scaled together. */
@@ -77,8 +87,8 @@ export interface Marked {
   readonly zoom: number;
   /** Null for objects that are not lying on the board right now. */
   readonly entryOf: (id: Id) => SceneObject | null;
-  /** How much room the texts of an object take. */
-  readonly sizesOf: (entry: SceneObject) => SizeOf;
+  /** How much room the texts of an object take, and from which side its columns run. */
+  readonly surroundingsOf: (entry: SceneObject) => LineSurroundings;
 }
 
 /** Frames and handles around objects at rest. What comes later covers what lies below it. */
@@ -118,15 +128,15 @@ function foreignMarks({ people, theme, entryOf }: Marked, own: ReadonlySet<Id>):
 /** Around the chosen text of a connector, and wherever the object can be taken. */
 function resizableMarks(
   entry: SceneObject,
-  { middle, chosenEnd, chosenCaption, zoom, sizesOf }: Marked,
+  { line, chosenGrip, chosenCaption, zoom, surroundingsOf }: Marked,
 ): Mark[] {
   const { object, box } = entry;
-  const sizeOf = sizesOf(entry);
-  const captions = chosenCaption === null ? [] : captionsAt(entry, sizeOf);
+  const surroundings = surroundingsOf(entry);
+  const captions = chosenCaption === null ? [] : captionsAt(entry, surroundings.sizeOf);
   return [
     ...captions.filter(({ field }) => field === chosenCaption).map(captionFrame),
-    ...gripsOf(entry, { zoom, sizeOf }, middle).map(({ grip, at }) => {
-      if (grip === chosenEnd) return { ...dockMark(at), size: CHOSEN_GRIP_SIZE };
+    ...gripsOf(entry, { zoom, ...surroundings }, line).map(({ grip, at }) => {
+      if (grip === chosenGrip) return { ...dockMark(at), size: CHOSEN_GRIP_SIZE };
       const mark = isLined(object) && isLineGrip(grip) ? orderMark(object, grip, at, zoom) : null;
       return mark ?? gripMark(grip, at, box.rotation);
     }),
@@ -135,7 +145,8 @@ function resizableMarks(
 
 /** What a line is taken by to put it elsewhere. Null for a grip that only changes its size. */
 function orderMark(object: Lined, grip: LineGrip, at: Point, zoom: number): Mark | null {
-  const { axisOf, isOrderGrip, orderGripMark } = later().lineGrips;
+  const { axisOf, isOrderGrip } = later().lineGrips;
+  const { orderGripMark } = later().lineMarks;
   return isOrderGrip(grip) ? orderGripMark(at, axisOf(object, grip), zoom) : null;
 }
 
@@ -247,8 +258,11 @@ function focusMarks(entry: SceneObject, isSelected: boolean): Mark[] {
 
 function gripMark(grip: Grip, at: Point, rotation: number): Mark {
   const turn = radiansOf(rotation);
-  if (grip === 'middle') {
-    return { type: 'handle', at, size: BEND_GRIP_SIZE, isRound: true, turn, fill: 'selection' };
+  if (isLinePointGrip(grip)) {
+    const mark = { type: 'handle', at, isRound: true, turn, fill: 'selection' } as const;
+    return linePointOf(grip).isNew
+      ? { ...mark, size: GAP_GRIP_SIZE, opacity: GAP_OPACITY }
+      : { ...mark, size: POINT_GRIP_SIZE };
   }
   const isRound = grip === 'turn' || grip === 'start' || grip === 'end';
   const size = isRound ? ROUND_GRIP_SIZE : HANDLE_SIZE;
@@ -264,6 +278,26 @@ function endsOf({ way }: SceneObject): PlaceOnWay[] {
   return [
     { grip: 'start', at: placeOf(way[0]) },
     { grip: 'end', at: placeOf(way.at(-1)) },
+  ];
+}
+
+/** The points of a line, and what can become another one wherever there is room. */
+function alongLine(
+  { points, gaps }: LineGrips,
+  ends: readonly PlaceOnWay[],
+  zoom: number,
+): PlaceOnWay[] {
+  const [start, end] = ends.map(({ at }) => at);
+  const isFree = (gap: Point, beside: Point | undefined): boolean =>
+    beside === undefined || Math.hypot(gap.x - beside.x, gap.y - beside.y) * zoom >= LEAST_GAP;
+  const offered = points.length < mostLinePoints ? gaps : [];
+  return [
+    ...points.map((at, index): PlaceOnWay => ({ grip: `point-${String(index)}`, at })),
+    ...offered.flatMap((at, index): PlaceOnWay[] =>
+      isFree(at, points[index - 1] ?? start) && isFree(at, points[index] ?? end)
+        ? [{ grip: `gap-${String(index)}`, at }]
+        : [],
+    ),
   ];
 }
 
@@ -347,22 +381,26 @@ function besideText(box: TurnedRect, handle: Handle, zoom: number): Point {
 /** Where an object can be taken to change its size or angle. The zoom keeps distances on the screen. */
 export function gripsOf(
   entry: SceneObject,
-  { zoom, sizeOf }: { readonly zoom: number; readonly sizeOf: SizeOf },
-  /** Where a connector is bent, null if it cannot be. */
-  middle: Point | null = null,
+  { zoom, ...surroundings }: LineSurroundings & { readonly zoom: number },
+  /** Where a connector can be led elsewhere, null if it cannot be. */
+  line: LineGrips | null = null,
 ): PlacedGrip[] {
   const { object, box } = entry;
   if (object.kind === 'connector') {
-    if (middle === null) return endsOf(entry);
+    const captions = captionsAt(entry, surroundings.sizeOf);
     return [
       ...endsOf(entry),
-      { grip: 'middle', at: clearOfCaptions(captionsAt(entry, sizeOf), middle, zoom) },
+      ...(line === null ? [] : alongLine(line, endsOf(entry), zoom)).map(({ grip, at }) => ({
+        grip,
+        at: clearOfCaptions(captions, at, zoom),
+      })),
     ];
   }
-  const lines = isLined(object) ? later().lineGrips.gripsOfLines(object, zoom, sizeOf) : [];
+  const lines = isLined(object) ? later().lineGrips.gripsOfLines(object, zoom, surroundings) : [];
   const handles = handlesOf(object);
   const hasCorners = handles.includes('top-left');
   const hasRoom = (handle: Handle): boolean => {
+    if (object.kind === 'pad') return box.width * zoom >= NARROWEST_PAD;
     if (!hasCorners || handle.includes('-') || object.kind === 'text') return true;
     const side = handle === 'top' || handle === 'bottom' ? box.width : box.height;
     return side * zoom >= SHORTEST_SIDE;

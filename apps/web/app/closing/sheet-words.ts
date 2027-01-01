@@ -1,4 +1,4 @@
-import type { Id, PaperColor } from '@zukumi/model';
+import type { AnyPaper, Id } from '@zukumi/model';
 import type { PersonRef } from '@zukumi/model/service';
 import type { TextKey } from '~/composables/useText';
 import type { ResultSheet } from './result-sheet';
@@ -14,7 +14,8 @@ export interface WordsForStep {
   readonly id: Id;
   readonly text: string;
   /** In charge, `null` for nobody and while nobody may be named. */
-  readonly person: (NamedPerson & { readonly id: Id }) | null;
+  /** As far as their names are known. */
+  readonly people: readonly (NamedPerson & { readonly id: Id })[];
   /** Says that nobody is in charge, otherwise empty. */
   readonly nobody: string;
   readonly due: string;
@@ -31,7 +32,7 @@ export interface SheetWords {
     readonly notes: readonly {
       readonly id: Id;
       readonly text: string;
-      readonly color: PaperColor;
+      readonly color: AnyPaper;
       readonly votes: string;
     }[];
     readonly more: string;
@@ -44,6 +45,7 @@ export interface SheetWords {
   readonly frames: {
     readonly heading: string;
     readonly lines: readonly { readonly id: Id; readonly line: string }[];
+    readonly more: string;
   };
   /** Where everything else can be found, or empty. */
   readonly closing: string;
@@ -68,7 +70,7 @@ export function wordsOf(
   { board, today, people }: Occasion,
 ): SheetWords {
   const { text } = language;
-  const { frame, moreChosen, moreSteps } = sheet;
+  const { frame, moreChosen, moreSteps, moreFrames } = sheet;
   return {
     title: text('closing.sheet.title'),
     topic: sheet.question ?? board,
@@ -95,6 +97,7 @@ export function wordsOf(
           count: texts,
         }),
       })),
+      more: moreFrames === 0 ? '' : text('closing.sheet.moreFrames', { count: moreFrames }),
     },
     closing:
       frame === null ? '' : text('closing.sheet.where', { count: frame.notes, frame: frame.title }),
@@ -114,17 +117,19 @@ function factsOf(
 }
 
 function wordsForStep(
-  { id, text: task, assignee, due }: ResultSheet['steps'][number],
+  { id, text: task, assignees, due }: ResultSheet['steps'][number],
   { text, day }: SheetLanguage,
   people: Occasion['people'],
 ): WordsForStep {
-  // Somebody whose name is not known here is still somebody.
-  const person = assignee === null ? undefined : people.get(assignee);
   return {
     id,
     text: task,
-    person: assignee === null || person === undefined ? null : { id: assignee, ...person },
-    nobody: assignee === null ? text('closing.sheet.nobody') : '',
+    people: assignees.flatMap((account) => {
+      const person = people.get(account);
+      return person === undefined ? [] : [{ id: account, ...person }];
+    }),
+    // Somebody whose name is not known here is still somebody.
+    nobody: assignees.length === 0 ? text('closing.sheet.nobody') : '',
     due:
       due === null
         ? text('closing.sheet.noDay')
@@ -133,6 +138,7 @@ function wordsForStep(
 }
 
 /** Who takes care of it and until when, as far as it is known. */
-export function detailsOf({ person, nobody, due }: WordsForStep): string[] {
-  return [person?.name ?? nobody, due].filter((part) => part !== '');
+export function detailsOf({ people, nobody, due }: WordsForStep): string[] {
+  const names = people.map(({ name }) => name).join(', ');
+  return [names, nobody, due].filter((part) => part !== '');
 }

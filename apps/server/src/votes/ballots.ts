@@ -25,6 +25,18 @@ interface Ballot {
   readonly choices: readonly Choice[];
 }
 
+interface Asked {
+  readonly board: Id;
+  readonly vote: Id;
+  readonly session: Session;
+  readonly write: (ballot: Ballot) => Promise<readonly Choice[]>;
+}
+
+/** Objects with own votes that are missing in the contents read before. */
+interface Unknown {
+  readonly unknown: ReadonlySet<Id>;
+}
+
 interface BallotsNeeds {
   readonly database: Database;
   readonly clock: Clock;
@@ -168,10 +180,25 @@ export class Ballots {
   private async withBallot(
     board: Id,
     vote: Id,
-    { person: { id: person }, role }: Session,
-    write: (ballot: Ballot) => Promise<readonly Choice[]>,
+    session: Session,
+    write: Asked['write'],
   ): Promise<OwnVotes> {
-    await this.access.requireLasting(board, person, 'vote');
+    await this.access.requireLasting(board, session.person.id, 'vote');
+    const asked = { board, vote, session, write };
+    let answer = await this.attempt(asked, new Set());
+    while ('unknown' in answer) answer = await this.attempt(asked, answer.unknown);
+    return answer;
+  }
+
+  /**
+   * The contents are read before the lock, so another tab may have voted for something newer by then.
+   * What is still missing after reading them again is gone.
+   */
+  private async attempt(
+    { board, vote, session, write }: Asked,
+    gone: ReadonlySet<Id>,
+  ): Promise<OwnVotes | Unknown> {
+    const { id: person } = session.person;
     const document = await this.documents.open(board);
     const objects = new Map(document.objects.map((object) => [object.id, object]));
     return this.database.transaction().execute(async (transaction) => {
@@ -187,12 +214,14 @@ export class Ballots {
         select pg_advisory_xact_lock(hashtextextended(${`${vote}/${person}`}, 0))
       `.execute(transaction);
       await this.access.requireLasting(board, person, 'vote', transaction);
-      if (!stored.guests_may_vote && hasNoAccount(role)) throw new ProblemException('forbidden');
+      if (!stored.guests_may_vote && hasNoAccount(session.role))
+        throw new ProblemException('forbidden');
       if (isOver(stored, this.clock.now())) throw new ProblemException('vote_over');
 
-      const choices = (await choicesOf(transaction, vote, person)).filter(({ object }) =>
-        objects.has(object),
-      );
+      const saved = await choicesOf(transaction, vote, person);
+      const missing = saved.map(({ object }) => object).filter((object) => !objects.has(object));
+      if (missing.some((object) => !gone.has(object))) return { unknown: new Set(missing) };
+      const choices = saved.filter(({ object }) => objects.has(object));
       const chosen = await write({ transaction, vote: stored, person, objects, choices });
       const left = stored.per_person - sumOf(chosen);
       const hasReported = await isReported(transaction, vote, person);

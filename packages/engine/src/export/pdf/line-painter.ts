@@ -1,11 +1,11 @@
 import type { GlyphFace } from '@zukumi/design/glyphs';
-import type { InkColor } from '@zukumi/model';
+import type { AnyInk } from '@zukumi/model';
 import type { ColorName, LaidOutText } from '../../kinds/draw-item.ts';
 import { inkWithin } from '../../kinds/ink-name.ts';
 import { graphemes, hasRightToLeft } from '../../text/characters.ts';
 import { textRules } from '../../text/draw.ts';
 import type { TextLine } from '../../text/layout.ts';
-import type { StyledRun } from '../../text/styled.ts';
+import { sizeOfRun, type StyledRun } from '../../text/styled.ts';
 import type { Letter } from './lettering.ts';
 import { decimal } from './pdf-file.ts';
 import { operator, type PdfPicture, type Resources } from './resources.ts';
@@ -14,8 +14,8 @@ import { operator, type PdfPicture, type Resources } from './resources.ts';
 export interface TextSnippet {
   readonly text: string;
   readonly line: TextLine;
+  /** Of characters without a size of their own. */
   readonly fontSize: number;
-  readonly lineHeight: number;
   /** Of the line. */
   readonly width: number;
   readonly color: ColorName;
@@ -117,7 +117,10 @@ export class LinePainter {
   }
 
   #write({ content, look, x }: Piece, { text, baseline }: LinePlace): string[] {
-    return this.writeAt(content, look.face, { x, y: baseline, fontSize: text.layout.fontSize });
+    return this.writeAt(content, look.face, {
+      ...{ x, y: baseline },
+      fontSize: sizeOfRun(look, text.layout.fontSize),
+    });
   }
 
   /** What is missing or too much between two letters, in em. */
@@ -149,13 +152,13 @@ export class LinePainter {
 
   #piecesOf({ text, line }: LinePlace): Piece[] {
     const paragraph = text.paragraphs[line.paragraph] ?? '';
-    const { fontSize } = text.layout;
     const pieces: Piece[] = [];
     let x = line.inset;
     for (const part of line.parts) {
       if (part.start >= line.end) continue;
       // Emoji look the same in every face, and the layout has measured them in the regular one.
       const look: StyledRun = part.isPicture ? { ...part.look, face: 'regular' } : part.look;
+      const fontSize = sizeOfRun(look, text.layout.fontSize);
       const end = Math.min(part.end, line.end);
       let start = part.start;
       let pieceX = x + part.inset;
@@ -202,7 +205,7 @@ export class LinePainter {
     const snippet = { ...line, start, end, next: end, hyphen: false, marker: null, inset: 0 };
     return [
       ...(await this.#paintSnippet({ ...snippet, width, parts: [part], pictures: [] }, x, place)),
-      ...this.#layUnseen(graphemes(content), { x, width, step: 1 }, place),
+      ...this.#layUnseen(graphemes(content), { x, width, step: 1 }, place, look),
     ];
   }
 
@@ -228,17 +231,15 @@ export class LinePainter {
     { text, color, top }: LinePlace,
     width = line.width,
   ): Promise<string[]> {
-    const { fontSize, lineHeight } = text.layout;
     const { picture, margin } = this.#tools.drawSnippet({
       text: text.paragraphs[line.paragraph] ?? '',
-      line: { ...line, paragraph: 0 },
-      fontSize,
-      lineHeight,
+      line: { ...line, paragraph: 0, top: 0 },
+      fontSize: text.layout.fontSize,
       width,
       color,
     });
     const name = await this.#resources.addPicture(picture);
-    const size = { width: width + 2 * margin, height: lineHeight + 2 * margin };
+    const size = { width: width + 2 * margin, height: line.height + 2 * margin };
     return paintPicture(name, { x: x - margin, y: top - margin, ...size });
   }
 
@@ -247,8 +248,9 @@ export class LinePainter {
     pieces: readonly string[],
     { x, width, step }: { x: number; width: number; step: 1 | -1 },
     { text, baseline }: LinePlace,
+    look: Pick<StyledRun, 'share'> = {},
   ): string[] {
-    const { fontSize } = text.layout;
+    const fontSize = sizeOfRun(look, text.layout.fontSize);
     const room = width / pieces.length;
     const first = step === 1 ? x : x - room;
     const operators = pieces.flatMap((piece, index) => {
@@ -282,12 +284,12 @@ function chunksOf(text: string): string[] {
   return chunks;
 }
 
-function colorOf({ color }: { readonly color: InkColor | null }, text: ColorName): ColorName {
+function colorOf({ color }: { readonly color: AnyInk | null }, text: ColorName): ColorName {
   return color === null ? text : inkWithin(text, color);
 }
 
 function rulesOf({ look, x, width }: Piece, { text, baseline }: LinePlace): string[] {
-  const { fontSize } = text.layout;
+  const fontSize = sizeOfRun(look, text.layout.fontSize);
   const { thickness, underline, strike } = textRules;
   return [
     ...(look.underline || look.href !== null ? [underline] : []),

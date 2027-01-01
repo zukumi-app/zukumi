@@ -4,6 +4,7 @@ import {
   leastLaneSize,
   type DocumentView,
   type Id,
+  type MeasuredHeight,
   type ObjectOf,
   type Operation,
 } from '@zukumi/model';
@@ -23,14 +24,17 @@ import {
 import { namedLanes } from './lane-names';
 
 /** Swimlanes, to order, resize, add and remove them without dragging. */
-const { lanes, view, mayProtect, side } = defineProps<{
+const { lanes, view, heightOf, mayProtect, side } = defineProps<{
   lanes: ObjectOf<'lanes'>;
   view: DocumentView;
+  /** As the canvas shows it. */
+  heightOf: MeasuredHeight;
   mayProtect: boolean;
   side: 'top' | 'bottom';
 }>();
 const emit = defineEmits<{ change: [operations: Operation[]] }>();
 const text = useText();
+const board = computed(() => ({ view, heightOf }));
 
 const entries = computed(() => {
   const all = namedLanes(lanes);
@@ -38,18 +42,18 @@ const entries = computed(() => {
     id,
     size,
     name: name === '' ? text('lanes.unnamed', { number: index + 1 }) : name,
-    maySize: isPossible(resizeLane(lanes, id, size + 1, view)),
-    mayGoBack: isPossible(moveLane(lanes, id, -1, view)),
-    mayGoForth: isPossible(moveLane(lanes, id, 1, view)),
-    mayInsert: isPossible(insertLane(lanes, id, newId(), view)),
-    mayRemove: isPossible(removeLane(lanes, id, view)),
+    maySize: isPossible(resizeLane(lanes, id, size + 1, board.value)),
+    mayGoBack: isPossible(moveLane(lanes, id, -1, board.value)),
+    mayGoForth: isPossible(moveLane(lanes, id, 1, board.value)),
+    mayInsert: isPossible(insertLane(lanes, id, newId(), board.value)),
+    mayRemove: isPossible(removeLane(lanes, id, board.value)),
   }));
 });
 const direction = computed(() => lanes.props.direction);
 const directions = computed(() =>
   (['rows', 'columns'] as const).map((value) => ({ value, label: text(`lanes.${value}`) })),
 );
-const turned = computed(() => turnLanes(lanes, view));
+const turned = computed(() => turnLanes(lanes, board.value));
 const newId = () => crypto.randomUUID();
 
 /** A lane that would carry something protected along stays where it is. */
@@ -65,11 +69,11 @@ function change(operations: Operation[]): void {
 const isSize = (value: string): boolean => Number(value) >= 1;
 
 function resize(id: Id, size: string): void {
-  if (isSize(size)) change(resizeLane(lanes, id, Number(size), view));
+  if (isSize(size)) change(resizeLane(lanes, id, Number(size), board.value));
 }
 
 function setLength(length: string): void {
-  if (isSize(length)) change(resizeLanes(lanes, Number(length), view));
+  if (isSize(length)) change(resizeLanes(lanes, Number(length), board.value));
 }
 </script>
 
@@ -115,28 +119,28 @@ function setLength(length: string): void {
           <BarButton
             :label="text(`table.${direction}.back`)"
             :disabled="!entry.mayGoBack"
-            @click="change(moveLane(lanes, entry.id, -1, view))"
+            @click="change(moveLane(lanes, entry.id, -1, board))"
           >
             <AppIcon name="arrow" :class="direction === 'rows' ? '-rotate-90' : 'rotate-180'" />
           </BarButton>
           <BarButton
             :label="text(`table.${direction}.forth`)"
             :disabled="!entry.mayGoForth"
-            @click="change(moveLane(lanes, entry.id, 1, view))"
+            @click="change(moveLane(lanes, entry.id, 1, board))"
           >
             <AppIcon name="arrow" :class="{ 'rotate-90': direction === 'rows' }" />
           </BarButton>
           <BarButton
             :label="text('lanes.insert')"
             :disabled="!entry.mayInsert"
-            @click="change(insertLane(lanes, entry.id, newId(), view))"
+            @click="change(insertLane(lanes, entry.id, newId(), board))"
           >
             <AppIcon name="add" />
           </BarButton>
           <BarButton
             :label="text('lanes.remove')"
             :disabled="!entry.mayRemove"
-            @click="change(removeLane(lanes, entry.id, view))"
+            @click="change(removeLane(lanes, entry.id, board))"
           >
             <AppIcon name="trash" />
           </BarButton>

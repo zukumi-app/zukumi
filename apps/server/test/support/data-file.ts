@@ -4,6 +4,7 @@ import { z } from 'zod';
 export interface DataFile {
   readonly data: Readonly<Record<string, unknown>>;
   readonly withoutAccess: { readonly missing: readonly string[]; readonly askAt: string };
+  readonly whileHidden: { readonly missingIn: readonly string[]; readonly availableOnce: string };
   readonly withheld?: { readonly sections: readonly string[]; readonly availableAt: string };
 }
 
@@ -20,6 +21,7 @@ export interface DataEvent {
 export const dataFileSchema: z.ZodType<DataFile> = z.looseObject({
   data: z.record(z.string(), z.unknown()),
   withoutAccess: z.looseObject({ missing: z.array(z.string()), askAt: z.string() }),
+  whileHidden: z.looseObject({ missingIn: z.array(z.string()), availableOnce: z.string() }),
   withheld: z
     .looseObject({ sections: z.array(z.string()), availableAt: z.string() })
     .exactOptional(),

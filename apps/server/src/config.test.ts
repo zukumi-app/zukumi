@@ -349,3 +349,82 @@ it('with a password for the role that makes backups should read it from its file
 
   expect(rolePasswords).toEqual([['zukumi_backup', 'for backups']]);
 });
+
+const mailPassword = randomUUID();
+
+function mailing(
+  changes: Record<string, string | undefined> = {},
+): Record<string, string | undefined> {
+  const file = join(directory, 'mail-password');
+  writeFileSync(file, `${mailPassword}\n`);
+  return {
+    ...local,
+    MAIL_URL: 'smtps://boards@mail.example.org',
+    MAIL_PASSWORD_FILE: file,
+    MAIL_FROM: 'boards@example.org',
+    ...changes,
+  };
+}
+
+it.each([
+  ['smtps://boards@mail.example.org', { host: 'mail.example.org', port: 465 }],
+  ['smtps://boards@mail.example.org:465/', { host: 'mail.example.org', port: 465 }],
+  ['smtps://boards@[2001:db8::7]', { host: '2001:db8::7', port: 465 }],
+  ['smtp://boards@mail.example.org:587', { host: 'mail.example.org', port: 587 }],
+  ['smtp://boards%40example.org@192.0.2.7', { port: 587, user: 'boards@example.org' }],
+])('with the mail server %s should say how to reach it', (url, server) => {
+  const { mail } = readConfiguration(mailing({ MAIL_URL: url }));
+
+  expect(mail).toMatchObject({
+    server: {
+      ...{ user: 'boards', password: mailPassword, isSecureAtOnce: server.port === 465 },
+      ...server,
+    },
+    from: 'boards@example.org',
+  });
+});
+
+it.each(['MAIL_URL', 'MAIL_PASSWORD_FILE', 'MAIL_FROM'])(
+  'with settings for mail but without %s should refuse to start',
+  (missing) => {
+    const read = () => readConfiguration(mailing({ [missing]: undefined }));
+
+    expect(read).toThrow(`Needed for sending mail: ${missing}`);
+  },
+);
+
+it.each([
+  ['no name', { MAIL_URL: 'smtps://mail.example.org' }],
+  ['a name that cannot be read', { MAIL_URL: 'smtps://hidden-word%E0@mail.example.org' }],
+  ['another protocol', { MAIL_URL: 'https://hidden-word@mail.example.org' }],
+  ['the port for unencrypted mail', { MAIL_URL: 'smtp://hidden-word@mail.example.org:25' }],
+  ['the port of the other protocol', { MAIL_URL: 'smtp://hidden-word@mail.example.org:465' }],
+  ['a path', { MAIL_URL: 'smtps://boards@mail.example.org/hidden-word' }],
+  ['a switch', { MAIL_URL: 'smtps://boards@mail.example.org?hidden-word=1' }],
+  ['a host that is none', { MAIL_URL: 'smtps://boards@hidden_word!' }],
+  ['a sender with a name', { MAIL_FROM: 'hidden-word <boards@example.org>' }],
+  ['a missing password file', { MAIL_PASSWORD_FILE: '/hidden-word' }],
+])('with %s for mail should refuse to start without showing the value', (_case, changes) => {
+  const [refusedKey] = Object.keys(changes);
+  const read = () => readConfiguration(mailing(changes));
+
+  expect(read).toThrow(ConfigurationError);
+  expect(read).toThrow(String(refusedKey));
+  expect(read).not.toThrow(/hidden.word/);
+});
+
+it('with a password in the address for mail should refuse to start without showing it', () => {
+  const url = new URL('smtps://boards@mail.example.org');
+  url.password = mailPassword;
+  const read = () => readConfiguration(mailing({ MAIL_URL: url.href }));
+
+  expect(read).toThrow('The password belongs in MAIL_PASSWORD_FILE: MAIL_URL');
+  expect(read).not.toThrow(mailPassword);
+});
+
+it('with an empty password file for mail should refuse to start', () => {
+  const environment = mailing();
+  writeFileSync(String(environment['MAIL_PASSWORD_FILE']), '\n');
+
+  expect(() => readConfiguration(environment)).toThrow('MAIL_PASSWORD_FILE');
+});

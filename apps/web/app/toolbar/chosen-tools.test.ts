@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import enTexts from '../../i18n/locales/en.json';
 import {
   hasToolNames,
   presetNames,
@@ -12,13 +13,13 @@ import { isSameChoice, moved } from './moving-tools';
 const namesOf = (...given: Parameters<typeof toolsFor>) =>
   toolsFor(...given).map(({ name }) => name);
 
-it('PER-03: with nothing chosen should show the tools of the level', () => {
-  expect(namesOf('simple', null)).not.toContain('hand');
-  expect(namesOf('advanced', null)).toEqual(expect.arrayContaining(['hand', 'frame']));
+it('PER-03: with nothing chosen should show all tools, whatever the level', () => {
+  expect(toolsFor(null)).toEqual(toolCommands);
+  expect(toolCommands.filter(({ level }) => level !== 'simple')).toEqual([]);
 });
 
-it('PER-03: with a choice of tools should show them in their order on every level', () => {
-  expect(namesOf('simple', ['select', 'text', 'hand'])).toEqual(['select', 'text', 'hand']);
+it('PER-03: with a choice of tools should show them in their order', () => {
+  expect(namesOf(['select', 'text', 'hand'])).toEqual(['select', 'text', 'hand']);
 });
 
 it('WRK-02 AK2: with tools given for a phase should show only these and the way back', () => {
@@ -26,11 +27,11 @@ it('WRK-02 AK2: with tools given for a phase should show only these and the way 
 });
 
 it('with a choice without the way back to selecting should add it', () => {
-  expect(namesOf('advanced', ['note'])).toEqual(['select', 'note']);
+  expect(namesOf(['note'])).toEqual(['select', 'note']);
 });
 
 it('PER-07 AK2: with a tool that no longer exists should leave it out', () => {
-  expect(namesOf('advanced', ['select', 'magic_wand'])).toEqual(['select']);
+  expect(namesOf(['select', 'magic_wand'])).toEqual(['select']);
 });
 
 it.each(presetNames)(
@@ -69,4 +70,10 @@ it.each([
 it('PER-04 AK1: with the same tools in another order should count as another choice', () => {
   expect(isSameChoice(['select', 'note'], ['select', 'note'])).toBe(true);
   expect(isSameChoice(['select', 'note'], ['note', 'select'])).toBe(false);
+});
+
+it('PER-03: with any tool in the toolbar should have its name with the first texts of a board', () => {
+  const unnamed = toolCommands.filter(({ name }) => !(name in enTexts.board.commands));
+
+  expect(unnamed).toEqual([]);
 });

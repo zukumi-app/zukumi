@@ -13,3 +13,7 @@ it.each([
 ] as const)('ZUS-05 AK2: with %s should name that as the reason', (_case, cause, key) => {
   expect(keptReason({ cause })).toBe(key);
 });
+
+it('WRK-04 AK15: with a text that was to appear without a name should say that it would show one now', () => {
+  expect(keptReason({ cause: 'deleted', wasUnnamed: true })).toBe('saving.cause.unnamed');
+});

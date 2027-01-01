@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import { captionDirections } from '@zukumi/model';
-import AppIcon from '~/look/AppIcon.vue';
-import ChoiceRow from '~/selection/ChoiceRow.vue';
+import { kinds } from '@zukumi/model';
+import TextSizeChoice from '~/selection/TextSizeChoice.vue';
 import type { CaptionChange } from '~/selection/properties';
+import LevelOption from '~/settings/LevelOption.vue';
 import type { CaptionLook } from './caption-bar';
-import { captionIcons } from './route-icons';
+import DirectionRow from './DirectionRow.vue';
 
 /** How everything written on the selected connectors looks. */
 const { look } = defineProps<{ look: CaptionLook }>();
 const emit = defineEmits<{ change: [change: CaptionChange] }>();
-const text = useText();
 const panel = useTemplateRef<HTMLElement>('panel');
 
 // The popover may already be open when the choices finish loading.
@@ -18,26 +17,19 @@ onMounted(() => {
   (chosen ?? panel.value?.querySelector('button'))?.focus();
 });
 
-const directions = computed(() =>
-  captionDirections.map((value) => ({ value, label: text(`connector.caption.${value}`) })),
-);
-const sizes = [12, 14, 16, 18, 26, 32, 40, 64].map((value) => ({ value, label: String(value) }));
+const usual = kinds.connector.defaults();
 </script>
 
 <template>
-  <div ref="panel" class="flex flex-col gap-3">
-    <ChoiceRow
-      v-slot="{ value }"
-      :label="text('connector.caption.direction')"
-      :items="directions"
-      :chosen="look.textDirection"
-      @choose="emit('change', { textDirection: $event })"
-    >
-      <AppIcon :name="captionIcons[value]" />
-    </ChoiceRow>
-    <ChoiceRow
-      :label="text('text.size')"
-      :items="sizes"
+  <div ref="panel" class="flex flex-col gap-1.5">
+    <LevelOption option="captionDirection" :is-in-use="look.textDirection !== usual.textDirection">
+      <DirectionRow
+        :chosen="look.textDirection"
+        @choose="emit('change', { textDirection: $event })"
+      />
+    </LevelOption>
+    <TextSizeChoice
+      is-panel
       :chosen="look.fontSize"
       @choose="emit('change', { fontSize: $event })"
     />

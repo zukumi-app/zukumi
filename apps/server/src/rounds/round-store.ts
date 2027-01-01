@@ -1,11 +1,20 @@
 import { randomUUID } from 'node:crypto';
-import { kinds, limits, type Id, type Point, type Rect, type RoundArea } from '@zukumi/model';
+import {
+  kinds,
+  limits,
+  noteSize,
+  type Id,
+  type Point,
+  type Rect,
+  type RoundArea,
+} from '@zukumi/model';
 import {
   changeTime,
   endingIn,
   phaseOf,
   readingMs,
   restOf,
+  type HiddenNoteDraft,
   type Incognito,
   type Phase,
   type RoundInfo,
@@ -134,6 +143,21 @@ export async function unnamedAmong(
   return new Set(found.filter((round) => !isTooLate(round, now)).map(({ id }) => id));
 }
 
+/** Notes that become objects with the reveal. Where others see sheets, those take the room already. */
+export async function hiddenWithoutSheet(
+  database: Database,
+  { id, others }: StoredRound,
+): Promise<number> {
+  if (others === 'sheets') return 0;
+  const { count } = await database
+    .selectFrom('hidden_note')
+    .select((note) => note.fn.countAll<number>().as('count'))
+    .where('round_id', '=', id)
+    .where('content', 'is not', null)
+    .executeTakeFirstOrThrow();
+  return count;
+}
+
 export function describeIncognito(mode: IncognitoMode): Incognito {
   const unnaming = unnamedBy(mode);
   return {
@@ -253,6 +277,20 @@ async function writeTime(
 
 export function phaseAt(round: StoredRound, now: Date): Phase {
   return phaseOf(describeRound(round), now.getTime());
+}
+
+/** Moves a note into the area of its round. */
+export function placeWithin(
+  rect: StoredRound['rect'],
+  { place, look }: Pick<HiddenNoteDraft, 'place' | 'look'>,
+): Point {
+  if (rect === null) return place;
+  const { x, y } = place;
+  const { width, height } = noteSize(look);
+  return {
+    x: Math.max(rect.x, Math.min(rect.x + rect.width - width, x)),
+    y: Math.max(rect.y, Math.min(rect.y + rect.height - height, y)),
+  };
 }
 
 export function areaOf({ rect, frame_id: frame, rows_from: from }: StoredRound): RoundArea {

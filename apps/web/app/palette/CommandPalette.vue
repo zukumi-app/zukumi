@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { settingKeys, settings, type SettingKey } from '@zukumi/model/service';
+import { settings, type SettingKey } from '@zukumi/model/service';
 import { commands } from '~/commands';
 import { isAvailable, isIdle, type BoardAction, type CommandContext } from '~/commands/command';
 import { labelKeyOf } from '~/commands/label';
@@ -7,11 +7,12 @@ import type { KeyCap } from '~/look/key-cap';
 import KeyCaps from '~/look/KeyCaps.vue';
 import { showNotice } from '~/notice/notices';
 import { ownHabits } from '~/session/habits';
+import { isPluginOn } from '~/session/plugins';
 import { currentMe } from '~/session/session';
 import { openMySpace } from '~/settings/my-space';
+import { offeredSettings } from '~/settings/setting-list';
 import { presetNames, presets } from '~/toolbar/chosen-tools';
-import { buildingBlocks, type BuildingBlock } from '~/insert/building-blocks';
-import { searchedTools } from '~/insert/searched-tools';
+import { buildingBlocks, isUseful, type BuildingBlock } from '~/insert/building-blocks';
 import { useBlockTexts } from '~/insert/use-block-texts';
 import { findItems, type PaletteItem } from './find-items';
 import { recentItems, rememberItem } from './recent-items';
@@ -50,7 +51,7 @@ const textsOf = useBlockTexts();
 const wordsOf = computed(
   () =>
     new Map<string, string>([
-      ...[...buildingBlocks, ...searchedTools].map(
+      ...buildingBlocks.map(
         ({ name }) => [name === 'stroke' ? 'pen' : name, textsOf(name).words] as const,
       ),
       ['hidden_writing', text('commandWords.hidden_writing')],
@@ -61,7 +62,7 @@ const blockItems = computed<Item[]>(() => {
   if (!context.mayEdit) return [];
   const named = new Set<string>(commands.map(({ name }) => name));
   return buildingBlocks
-    .filter(({ name }) => !named.has(name))
+    .filter(({ name }) => !named.has(name) && isUseful(name, isPluginOn))
     .map(({ name }) => ({
       id: `insert:${name}`,
       ...textsOf(name),
@@ -87,7 +88,7 @@ const commandItems = computed<Item[]>(() =>
       },
     })),
 );
-const settingItems = computed<Item[]>(() => settingKeys.map(settingItem));
+const settingItems = computed<Item[]>(() => offeredSettings(currentMe.value).map(settingItem));
 /** Changes all tools of the toolbar at once. */
 const toolsetItems = computed<Item[]>(() => {
   if (!context.mayEdit) return [];
@@ -144,7 +145,7 @@ function settingItem(key: SettingKey): Item {
       value: textFor(optionKey(key, current)),
       run: () => {
         if (values.length === 2) change(key, next);
-        else open(label);
+        else open(key);
       },
     };
   }
@@ -152,7 +153,7 @@ function settingItem(key: SettingKey): Item {
     ...item,
     value: null,
     run: () => {
-      open(label);
+      open(key);
     },
   };
 }
@@ -161,9 +162,9 @@ function optionKey(key: SettingKey, value: unknown): string {
   return `settings.${key}.options.${String(value)}`;
 }
 
-function open(label: string): void {
+function open(key: SettingKey): void {
   emit('close');
-  openMySpace(label);
+  openMySpace(key);
 }
 
 function change(key: SettingKey, value: unknown): void {

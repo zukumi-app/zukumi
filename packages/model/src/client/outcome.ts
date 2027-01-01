@@ -1,5 +1,5 @@
 import { without } from '../typed-object.ts';
-import type { Id } from '../base.ts';
+import type { Id, Seq } from '../base.ts';
 import type {
   Overruled,
   RejectedResult,
@@ -7,6 +7,7 @@ import type {
   SentTransaction,
   TransactionResult,
 } from '../operations.ts';
+import type { ValuesBefore } from '../values-before.ts';
 import type { OwnText, QueuedTransaction } from './queue.ts';
 
 /** Own text the server did not take over. The person can insert it again. */
@@ -18,6 +19,12 @@ export interface KeptText extends OwnText {
 export interface SettledTransaction {
   transaction: SentTransaction;
   result: TransactionResult;
+  /** The last change of each of its texts before it. Missing if nobody has seen that. */
+  textsBefore?: ReadonlyMap<string, Seq> | undefined;
+  /** Without a value for what is as the person saw it when making the change. */
+  valuesBefore: ValuesBefore;
+  /** Sent with conditions, so that it has left what others had changed. */
+  isLate?: boolean;
 }
 
 /** What a call has changed. Everything the person or the storage of the browser needs to know. */

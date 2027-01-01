@@ -9,9 +9,11 @@ import { usePersonName } from '~/people/use-person-name';
 import {
   askedName,
   bodyOf,
+  caretOf,
   changeText,
   insertMention,
-  matchesName,
+  isAtName,
+  nameMatcher,
   type AskedName,
   type CommentDraft,
 } from './comment-draft';
@@ -45,9 +47,10 @@ const outsider = shallowRef<PersonRef | null>(null);
 const offers = computed(() => {
   const query = asked.value?.query;
   if (query === undefined) return [];
+  const matches = nameMatcher(query);
   const matching = (persons: readonly PersonRef[], hasAccess: boolean) =>
     persons
-      .filter((person) => matchesName(personName(person), query))
+      .filter((person) => matches(personName(person)))
       .map((person) => ({ person, name: personName(person), hasAccess }));
   return [...matching(people.value, true), ...matching(outsiders.value, false)].slice(
     0,
@@ -63,12 +66,19 @@ const room = computed(() =>
 );
 const isSendable = computed(() => body.value !== null && room.value >= 0 && !isBusy);
 
+const caretNow = (): number | null => (field.value === null ? null : caretOf(field.value));
+
 /** Looks for a name before the caret, wherever the person has put it. */
 function look(written = draft.value): void {
-  const caret = field.value?.selectionStart ?? 0;
-  asked.value = askedName(written, caret);
+  asked.value = askedName(written, caretNow());
   active.value = 0;
   outsider.value = null;
+}
+
+/** Whoever takes the caret away from the name no longer looks for it. */
+function leaveName(): void {
+  if (asked.value === null || outsider.value !== null) return;
+  if (!isAtName(asked.value, caretNow())) asked.value = null;
 }
 
 function onInput({ target }: Event): void {
@@ -126,6 +136,7 @@ function onKeydown(event: KeyboardEvent): void {
     send();
     return;
   }
+  leaveName();
   if (isOffering.value) actOnOffers(event);
 }
 
@@ -150,6 +161,14 @@ function leaveOutsider(): void {
   field.value?.focus();
 }
 
+/** Closes only the question, before anything around it hears of the key and takes the text away. */
+function onEscape(event: KeyboardEvent): void {
+  if (outsider.value === null || event.isComposing) return;
+  event.preventDefault();
+  event.stopPropagation();
+  leaveOutsider();
+}
+
 /** Once they have access they can be mentioned like everybody else. */
 watch(people, (known) => {
   const invited = known.find((person) => person.id === outsider.value?.id);
@@ -164,7 +183,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <form class="flex flex-col gap-2" @submit.prevent="send">
+  <form class="flex flex-col gap-2" @submit.prevent="send" @keydown.esc.capture="onEscape">
     <textarea
       ref="field"
       class="max-h-40 min-h-18 w-full resize-none rounded-sm border border-edge bg-raised px-3 py-2 [field-sizing:content]"
@@ -179,6 +198,7 @@ onMounted(() => {
       @input="onInput"
       @click="look()"
       @keydown="onKeydown"
+      @keyup="leaveName"
     />
     <p v-if="room < 200" :id="`${id}-room`" class="text-small" :class="{ 'text-danger': room < 0 }">
       {{
@@ -206,6 +226,7 @@ onMounted(() => {
       >
         <PersonFigure
           :id="offer.person.id"
+          :name="offer.person.name"
           :color="offer.person.color"
           :picture="offer.person.picture"
           class="h-7"

@@ -5,13 +5,13 @@ import { dismissNotice, dismissNotices, notices } from '../notice/notices';
 import { setAnonymousNotes } from '../rounds/anonymous-writing';
 import type * as Renew from './renew';
 import { signInBeside } from './renew';
-import { refreshSessionEnd } from './session';
+import { refreshSession } from './session';
 import { signedIn, somebody } from './test-support';
 import { useSessionWarning } from './use-session-warning';
 
 vi.mock(import('./session'), async () => {
   const { signedIn: currentMe } = await import('./test-support');
-  return { currentMe, refreshSessionEnd: vi.fn(() => Promise.resolve()) };
+  return { currentMe, refreshSession: vi.fn(() => Promise.resolve()) };
 });
 vi.mock(import('./renew'), async (importOriginal) => ({
   ...(await importOriginal<typeof Renew>()),
@@ -77,9 +77,9 @@ it('ZUG-03 AK1: with "Sign in again" should open the second window and then ask 
 
   expect(notices.value[0]?.action?.label).toBe('ended.signIn');
   expect(signInBeside).toHaveBeenCalledOnce();
-  expect(refreshSessionEnd).not.toHaveBeenCalled();
+  expect(refreshSession).not.toHaveBeenCalled();
   vi.mocked(signInBeside).mock.calls[0]?.[0]();
-  expect(refreshSessionEnd).toHaveBeenCalledOnce();
+  expect(refreshSession).toHaveBeenCalledOnce();
 });
 
 it('ZUG-03 AK1: with the warning closed and a setting changed should not warn again', async () => {
@@ -113,7 +113,7 @@ it('ZUG-03 AK1: with the session over should take the warning away and look for 
 
   expect(before).toEqual(['ended.soon']);
   expect(texts()).toEqual([]);
-  expect(refreshSessionEnd).toHaveBeenCalledOnce();
+  expect(refreshSession).toHaveBeenCalledOnce();
 });
 
 it('ZUG-03 AK1: with the person signed out should take the warning away', async () => {

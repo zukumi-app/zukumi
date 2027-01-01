@@ -10,10 +10,10 @@ import { forgetHabits, forgetTabData } from './tab-data';
  */
 export async function leaveAndForget<T>(
   person: Id,
-  end: () => Promise<T>,
+  end: (person: Id) => Promise<T>,
   closeBoard: () => Promise<unknown>,
 ): Promise<{ answer: T; isForgotten: boolean }> {
-  const answer = await end();
+  const answer = await end(person);
   tellOtherTabs(person);
   return { answer, isForgotten: await forgetAndClose(person, closeBoard) };
 }

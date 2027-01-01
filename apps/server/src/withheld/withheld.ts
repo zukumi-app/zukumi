@@ -15,7 +15,7 @@ import {
   type WithheldList,
   type Withholding,
 } from '@zukumi/model';
-import type { PersonRef } from '@zukumi/model/service';
+import { peopleNamedBy, type PersonRef } from '@zukumi/model/service';
 import { BoardAccess } from '../access/board-access.ts';
 import { Bus } from '../bus/bus.ts';
 import type { Clock } from '../clock.ts';
@@ -26,6 +26,7 @@ import { ProblemException } from '../http/problem.ts';
 import { knownPeople } from '../identity/people.ts';
 import type { Session } from '../identity/sessions.ts';
 import { refuseDuringRound } from '../rounds/round-store.ts';
+import { countTalkChange } from '../talk/comment-store.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { isVoteIn } from '../votes/votes.ts';
 import { Moderation } from '../workshop/moderation.ts';
@@ -34,6 +35,7 @@ import { WithheldParts } from './withheld-parts.ts';
 import {
   deletePart,
   insertPart,
+  objectsByPart,
   objectsOf,
   withheldAmong,
   withheldIds,
@@ -149,15 +151,25 @@ export class Withheld {
     );
   }
 
-  /** The only way to the contents. */
+  /** The only way to the contents. Reads them at the same moment as the right to see them. */
   async list(board: Id, session: Session): Promise<WithheldList> {
-    await this.access.require(board, session.person.id, 'view');
-    const stored = await this.parts.for(board, session);
-    const hidden = stored.length === 0 ? new Set<Id>() : await withheldIds(this.database, board);
+    const { stored, hidden, contents } = await this.database
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
+      .execute(async (transaction) => {
+        await this.access.require(board, session.person.id, 'view', transaction);
+        const seen = await this.parts.for(board, session, transaction);
+        const ids = seen.map(({ id }) => id);
+        const objects = await objectsByPart(transaction, board, ids);
+        const isNothing = seen.length === 0;
+        const all = isNothing ? new Set<Id>() : await withheldIds(transaction, board);
+        return { stored: seen, hidden: all, contents: objects };
+      });
     const people = await this.peopleOf(stored);
     const parts: WithheldContents[] = [];
     for (const { id, type, hidden_by: hider } of stored) {
-      const objects = await this.completeObjectsOf(this.database, board, id);
+      const objects = (contents.get(id) ?? []).map(completeObject);
       // Somebody else has hidden the frame around it, and without the frame nothing fits together.
       if (hidden.has(holderOf({ id, type }, objects) ?? '')) continue;
       for (const object of objects) hidden.delete(object.id);
@@ -263,19 +275,15 @@ export class Withheld {
 
   /** The list of people on the board only names those the document knows. */
   private async namesIn(parts: readonly WithheldContents[]): Promise<PersonRef[]> {
-    const ids = parts.flatMap(({ objects }) =>
-      objects.flatMap(({ props }) => [
-        ...('author' in props ? [props.author] : []),
-        ...('assignee' in props ? [props.assignee] : []),
-        ...('person' in props ? [props.person] : []),
-      ]),
-    );
-    const named = new Set(ids.filter((id) => id !== null));
+    const named = new Set(parts.flatMap(({ objects }) => objects.flatMap(peopleNamedBy)));
     const known = await knownPeople(this.database, [...named], this.clock.now());
     return [...known.values()].map(({ ref }) => ref);
   }
 
-  /** Everybody also reads the workshop again, because results name objects. */
+  /**
+   * Everybody also reads the workshop again, because results name objects, and hears how many
+   * notifications are left.
+   */
   private async change(
     board: Id,
     { person }: Session,
@@ -283,7 +291,7 @@ export class Withheld {
   ): Promise<void> {
     // Nobody can make the server load a board they may not see.
     await this.access.require(board, person.id, 'view');
-    const version = await this.documents.change(board, async (state, transaction, isHeld) => {
+    const versions = await this.documents.change(board, async (state, transaction, isHeld) => {
       await this.access.require(board, person.id, 'view', transaction);
       const decision = await decide(state, transaction, isHeld);
       if (decision === null) return { operations: [], result: null };
@@ -291,10 +299,13 @@ export class Withheld {
       if (decision.operations.some((operation) => isHeld(idOf(operation)))) {
         throw new ProblemException('contents_hidden');
       }
-      return { ...decision, result: await countWorkshopChange(transaction, board) };
+      const workshop = await countWorkshopChange(transaction, board);
+      const talk = await countTalkChange(transaction, board);
+      return { ...decision, result: { workshop, talk } };
     });
-    if (version === null) return;
-    this.moderation.announce(board, version);
+    if (versions === null) return;
+    this.moderation.announce(board, versions.workshop);
+    this.bus.tellBoard(board, { type: 'talk', version: versions.talk });
     this.bus.tellBoard(board, { type: 'withheld' });
     await this.documents.renewSnapshot(board);
   }

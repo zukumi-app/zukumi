@@ -1,25 +1,34 @@
+import { assigneesOf, boardObjectSchema, createdObject } from '@zukumi/model';
 import { expect, it, vi } from 'vitest';
+import { arrangementOf } from '../board-file/bring-in';
 import { boardObject, viewOf } from '../board/test-support';
 import { resultSheetOf, type ResultSheet } from './result-sheet';
 import { sheetHtml, sheetText } from './sheet-copy';
 import { sheetArrangement, sheetObjects } from './sheet-objects';
-import { wordsOf, type SheetWords } from './sheet-words';
+import { type NamedPerson, wordsOf, type SheetWords } from './sheet-words';
 
+const ada = {
+  id: crypto.randomUUID(),
+  known: { name: 'Ada', color: 'ocean', picture: 'portrait' },
+} as const;
+const ben = {
+  id: crypto.randomUUID(),
+  known: { name: 'Ben', color: 'berry', picture: null },
+} as const;
 const empty: ResultSheet = {
   ...{ question: null, voters: null, frame: null, notes: 0, chosen: [], moreChosen: 0 },
-  ...{ steps: [], moreSteps: 0, frames: [] },
+  ...{ steps: [], moreSteps: 0, frames: [], moreFrames: 0 },
 };
 const full: ResultSheet = {
   ...empty,
   ...{ question: 'Was zuerst?', voters: 8, notes: 12, frame: { title: 'Ideen', notes: 12 } },
   chosen: [{ id: 'a', text: 'Holz & <Leim>', color: 'mint', votes: 9 }],
   steps: [
-    { id: 'b', text: 'Teile bestellen', assignee: 'p', due: '2027-01-12' },
-    { id: 'c', text: 'Raum anfragen', assignee: null, due: null },
-    { id: 'd', text: 'Tor ölen', assignee: 'unknown', due: null },
+    { id: 'b', text: 'Teile bestellen', assignees: [ada.id], due: '2027-01-12' },
+    { id: 'c', text: 'Raum anfragen', assignees: [], due: null },
+    { id: 'd', text: 'Tor ölen', assignees: ['unknown'], due: null },
   ],
 };
-const ada = { name: 'Ada', color: 'ocean', picture: 'portrait' } as const;
 
 function words(sheet: ResultSheet): SheetWords {
   const text = (key: string, values: Record<string, string | number> = {}): string =>
@@ -27,7 +36,10 @@ function words(sheet: ResultSheet): SheetWords {
   const day = (date: Date): string => date.toISOString().slice(0, 10);
   const occasion = {
     ...{ board: 'Reparaturtag', today: new Date('2026-12-28T12:00:00Z') },
-    people: new Map([['p', ada]]),
+    people: new Map<string, NamedPerson>([
+      [ada.id, ada.known],
+      [ben.id, ben.known],
+    ]),
   };
   return wordsOf(sheet, { text, day }, occasion);
 }
@@ -43,7 +55,7 @@ it('WRK-12 AK2: with a picture of who is in charge should show it in the preview
 
   const outside = [sheetHtml(sheet), JSON.stringify(sheetObjects(sheet, () => true))];
 
-  expect(sheet.steps.items[0]?.person).toEqual({ id: 'p', ...ada });
+  expect(sheet.steps.items[0]?.people).toEqual([{ id: ada.id, ...ada.known }]);
   expect(outside.join(' ')).not.toContain('portrait');
 });
 
@@ -94,7 +106,7 @@ it('WRK-12 AK2: with the sheet put on free space should ask for its size and sel
 
 it('WRK-12 AK2: with much to show should make the frame large enough for everything', () => {
   const steps = Array.from({ length: 20 }, (_, index) => ({
-    ...{ id: String(index), text: '見積もりを確認する'.repeat(12), assignee: null, due: null },
+    ...{ id: String(index), text: '見積もりを確認する'.repeat(12), assignees: [], due: null },
   }));
 
   const [frame, ...pieces] = sheetObjects(words({ ...full, steps, moreSteps: 4 }), () => true);
@@ -105,20 +117,49 @@ it('WRK-12 AK2: with much to show should make the frame large enough for everyth
   expect(frame?.kind === 'frame' && frame.props.height).toBeGreaterThan(Math.max(...ends));
 });
 
-it('WRK-12 AK2: with somebody in charge should put them in charge instead of writing the name', () => {
-  const objects = sheetObjects(words(full), (person) => person === 'p');
+it('WRK-12 AK2: with thousands of frames should say how many are missing and stay a valid object', () => {
+  const objects = Array.from({ length: 2600 }, (_, index) => [
+    boardObject('frame', {}, { id: `f${String(index)}`, text: 'Ideen' }),
+    boardObject('note', { parent: `f${String(index)}` }, { id: `n${String(index)}`, text: 'Holz' }),
+  ]).flat();
 
-  const inCharge = objects.flatMap(({ props }) =>
-    'assignee' in props && props.assignee !== null ? [props.assignee] : [],
-  );
-  expect(inCharge).toEqual(['p']);
+  const sheet = resultSheetOf({ view: viewOf(...objects), vote: null, isHidden: () => false });
+  const [frame] = sheetObjects(words(sheet), () => true);
+
+  expect([sheet.frames.length, sheet.moreFrames]).toEqual([50, 2550]);
+  expect(sheetText(words(sheet))).toContain('moreFrames 2550');
+  expect(boardObjectSchema.safeParse(frame).success).toBe(true);
+});
+
+it('WRK-12 AK2: with somebody in charge should put them in charge instead of writing the name', () => {
+  const objects = sheetObjects(words(full), (person) => person === ada.id);
+
+  expect(objects.flatMap(assigneesOf)).toEqual([ada.id]);
   expect(JSON.stringify(objects)).not.toContain('Ada');
 });
 
 it('WRK-12 AK2: with somebody who has no access any more should leave the place open', () => {
   const objects = sheetObjects(words(full), () => false);
 
-  expect(objects.some(({ props }) => 'assignee' in props && props.assignee !== null)).toBe(false);
+  expect(objects.flatMap(assigneesOf)).toEqual([]);
+});
+
+it('WRK-12 AK2: with an earlier sheet put on free space should not count it as something collected', () => {
+  const pieces = sheetObjects(words(full), () => true);
+  const freePlace = () => ({ x: 512.3, y: -300 });
+  const { operations } = arrangementOf(pieces)({ view: viewOf(), freePlace });
+  const placed = operations
+    .flatMap((operation) => (operation.op === 'create' ? [createdObject(operation)] : []))
+    .map((object, index) => ({ ...object, texts: pieces[index]?.texts ?? {} }));
+
+  const { frames } = resultSheetOf({
+    view: viewOf(...placed),
+    vote: null,
+    isHidden: () => false,
+  });
+
+  expect(placed).toHaveLength(pieces.length);
+  expect(frames).toEqual([]);
 });
 
 it('WRK-12 AK2: with an earlier sheet on the board should not count it as something collected', () => {
@@ -134,4 +175,14 @@ it('WRK-12 AK2: with an earlier sheet on the board should not count it as someth
   });
 
   expect(frames).toEqual([{ id: 'f', title: 'Ideen', texts: 1 }]);
+});
+
+it('WRK-12 AK2: with several people in charge of a step should name all of them and take them over', () => {
+  const steps = [
+    { id: 'b', text: 'Teile bestellen', assignees: [ada.id, 'unknown', ben.id], due: null },
+  ];
+  const sheet = words({ ...empty, steps });
+
+  expect(sheetText(sheet)).toContain('- Teile bestellen (Ada, Ben, noDay)');
+  expect(sheetObjects(sheet, () => true).flatMap(assigneesOf)).toEqual([ada.id, ben.id]);
 });

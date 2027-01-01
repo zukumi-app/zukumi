@@ -9,11 +9,13 @@ import {
   type Paragraph,
   type ShapeProps,
 } from '@zukumi/model';
+import { assigneeProperty } from '@zukumi/model/service';
 import { arrangementOf, type Arrange } from '../board-file/bring-in';
 import { inner, margin, plain, topicLook } from './placed-sheet';
 import type { SheetWords, WordsForStep } from './sheet-words';
 
-type Look = Partial<ShapeProps> & Pick<ShapeProps, 'width' | 'height'>;
+type InCharge = ReturnType<typeof assigneeProperty>;
+type Look = Partial<Omit<ShapeProps, InCharge>> & Pick<ShapeProps, 'width' | 'height' | InCharge>;
 
 /** Always a shape, because a note would name whoever puts the sheet on the board. */
 interface Piece {
@@ -27,7 +29,7 @@ const sheetWidth = inner + 2 * margin;
 const gap = 16;
 const perRow = 3;
 const noteSize = { width: (inner - (perRow - 1) * gap) / perRow, height: 148 } as const;
-/** Two lines of text and a row for the person in charge. */
+/** Two lines of text and a row for the people in charge. */
 const stepHeight = 80;
 /** Room between the outline of a shape and its text, on both sides together. */
 const padding = 16;
@@ -46,7 +48,7 @@ export function sheetArrangement(...sheet: Parameters<typeof sheetObjects>): Arr
 /** Frame and contents, with the upper left corner of the frame at zero. */
 export function sheetObjects(
   words: SheetWords,
-  /** Whether the person can be put in charge. A name is never written as text. */
+  /** Whether a person can be put in charge. A name is never written as text. */
   isAssignable: (person: Id) => boolean,
 ): BoardObject[] {
   const { title, topic, facts, chosen, steps, frames, closing } = words;
@@ -66,6 +68,7 @@ export function sheetObjects(
   if (frames.lines.length > 0) {
     column.heading(frames.heading);
     for (const { line } of frames.lines) column.line(line, { fontSize: 16 });
+    column.line(frames.more, quiet);
   }
   column.line(closing, quiet);
   return framed(title, column);
@@ -110,14 +113,18 @@ class Column {
     this.#end += noteSize.height + gap / 2;
   }
 
-  step({ text, person, nobody, due }: WordsForStep, isAssignable: (person: Id) => boolean): void {
+  step({ text, people, nobody, due }: WordsForStep, isAssignable: (person: Id) => boolean): void {
     const { fontSize } = quiet;
     const task = clipped(text, 90);
     const height = Math.ceil(stepHeight + (linesOf(task, fontSize) - 1) * fontSize * lineHeight);
+    const inCharge = people.filter(({ id }) => isAssignable(id)).map(({ id }) => id);
+    const ranks = orderRun(null, null, inCharge.length);
     const look: Look = {
       ...{ ...plain, width: inner, height, fontSize },
       ...{ variant: 'rounded_rectangle', stroke: 'grey', strokeWidth: 1 },
-      assignee: person !== null && isAssignable(person.id) ? person.id : null,
+      ...Object.fromEntries(
+        ranks.map((rank, index) => [assigneeProperty(inCharge[index] ?? ''), { rank }] as const),
+      ),
     };
     const details = [nobody, due].filter((part) => part !== '').join(' · ');
     this.#put(margin, look, [paragraph(task, true), paragraph(details)]);

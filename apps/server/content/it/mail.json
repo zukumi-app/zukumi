@@ -1,0 +1,7 @@
+{
+  "invited": {
+    "subject": "Invito a una lavagna in Zukumi",
+    "text": "{name} ti ha dato accesso a una lavagna.\n\nApri la lavagna: {board}\n\nQuesta e-mail è stata inviata automaticamente. Puoi disattivare le notifiche sugli inviti nelle impostazioni.\n"
+  },
+  "somebody": "Qualcuno"
+}

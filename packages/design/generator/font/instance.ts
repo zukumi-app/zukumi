@@ -20,16 +20,15 @@ export interface FontInstance {
 const MARGIN_POINTS = 4;
 const NO_SHIFT: Shift = { x: 0, y: 0 };
 
-/** Reads the outlines of a variable font at one weight. */
+/** Reads the outlines of a font at one weight. A font that is not variable has no other. */
 export function readInstance(file: Uint8Array, weight: number): FontInstance {
   const tables = readTables(file);
-  const position = weightPosition(weight, bytesOf(tables, 'fvar'), tables.get('avar')?.bytes);
   const glyphs = tables.get('glyf');
   if (glyphs === undefined) throw new Error('The font has no outlines.');
   const reader = new GlyphReader(
     readOutlines(glyphs),
     readAdvances(tables),
-    new Variations(bytesOf(tables, 'gvar'), position),
+    tables.has('fvar') ? variationsAt(tables, weight) : UNCHANGED,
   );
   return {
     unitsPerEm: new ByteReader(bytesOf(tables, 'head'), 18).uint16(),
@@ -42,12 +41,20 @@ export function readInstance(file: Uint8Array, weight: number): FontInstance {
   };
 }
 
+type Shifting = Pick<Variations, 'shiftsOf'>;
+const UNCHANGED: Shifting = { shiftsOf: () => [] };
+
+function variationsAt(tables: FontTables, weight: number): Variations {
+  const position = weightPosition(weight, bytesOf(tables, 'fvar'), tables.get('avar')?.bytes);
+  return new Variations(bytesOf(tables, 'gvar'), position);
+}
+
 class GlyphReader {
   readonly #outlines: readonly Outline[];
   readonly #advances: readonly number[];
-  readonly #variations: Variations;
+  readonly #variations: Shifting;
 
-  constructor(outlines: readonly Outline[], advances: readonly number[], variations: Variations) {
+  constructor(outlines: readonly Outline[], advances: readonly number[], variations: Shifting) {
     this.#outlines = outlines;
     this.#advances = advances;
     this.#variations = variations;

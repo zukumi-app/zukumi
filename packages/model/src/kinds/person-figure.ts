@@ -19,10 +19,15 @@ export type PersonFigureProps = z.infer<typeof schema>;
 /** Stands for a person nobody has chosen yet. */
 const nobody = '00000000-0000-4000-8000-000000000000';
 
-/** Below the figure: a line for the name and one for whether the person is here. */
-export const figureLabel = { distance: 4, width: 160, height: 48 } as const;
+/** The line for the name below the circle. */
+export const figureLabel = { distance: 4, width: 160, height: 24 } as const;
 
-/** Stands for a person. A board has at most one of each, and it gives them no rights. */
+/** How far the name of a person reaches below the circle, 0 for everything else. */
+export function roomForName(kind: string): number {
+  return kind === 'person_figure' ? figureLabel.distance + figureLabel.height : 0;
+}
+
+/** Stands for a person, as often as somebody puts it on the board. It gives them no rights. */
 export const personFigure: KindDefinition<PersonFigureProps> = {
   schema,
   createSchema: completing(schema, baseDefaults),
@@ -35,5 +40,5 @@ export const personFigure: KindDefinition<PersonFigureProps> = {
   acceptsField: () => false,
   abilities: { turnsAround: null, resizes: 'none', connectable: true, holds: [] },
   defaults: () => ({ ...baseDefaults, person: nobody }),
-  size: () => ({ width: 72, height: 96 }),
+  size: () => ({ width: 72, height: 72 }),
 };

@@ -35,12 +35,21 @@ beforeEach(() => {
 function setUp({
   hasCard = true,
   hasText = true,
+  isRefusing = false,
   openGpu = () => Promise.resolve(null),
-}: Partial<{ hasCard: boolean; hasText: boolean; openGpu: Stage['openGpu'] }> = {}) {
+}: Partial<{
+  hasCard: boolean;
+  hasText: boolean;
+  /** The first context refuses the shaders and does not say why. */
+  isRefusing: boolean;
+  openGpu: Stage['openGpu'];
+}> = {}) {
   const canvases: TestCanvas[] = [];
   const contexts: ReturnType<typeof createTestContext>[] = [];
   const context = (): GraphicsCard => {
     const created = createTestContext();
+    if (isRefusing && contexts.length === 0)
+      Object.assign(created, { isLinked: false, reason: '' });
     contexts.push(created);
     return created.gl;
   };
@@ -125,6 +134,51 @@ describe('losing the graphics card', () => {
     vi.advanceTimersByTime(1000);
 
     expect(canvases).toHaveLength(2);
+  });
+});
+
+describe('shaders refused without a reason', () => {
+  const report = vi.fn<(error: unknown) => void>();
+
+  beforeEach(() => {
+    report.mockClear();
+    vi.stubGlobal('reportError', report);
+    return () => {
+      vi.unstubAllGlobals();
+    };
+  });
+
+  it('with no news of a loss for half a second should say that there is no canvas', () => {
+    const { graphics, onChange } = setUp({ isRefusing: true });
+    vi.advanceTimersByTime(499);
+    const before = graphics.status;
+
+    vi.advanceTimersByTime(1);
+
+    expect([before, graphics.status]).toEqual(['ok', 'unavailable']);
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('with news of a loss should replace the canvas and report nothing', () => {
+    const { graphics, canvases, lose } = setUp({ isRefusing: true });
+    vi.advanceTimersByTime(100);
+    lose();
+
+    vi.advanceTimersByTime(1000);
+
+    expect(graphics.status).toBe('ok');
+    expect(canvases).toHaveLength(3);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('with the board left meanwhile should report nothing', () => {
+    const { graphics } = setUp({ isRefusing: true });
+
+    graphics.destroy();
+    vi.advanceTimersByTime(1000);
+
+    expect(report).not.toHaveBeenCalled();
   });
 });
 

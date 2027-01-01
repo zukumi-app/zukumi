@@ -63,7 +63,7 @@ it('OBJ-01 AK3: with partly bold text marked should make all of it bold, then no
   expect(contentOf(plain.doc)).toEqual(linesOf(['one two']));
 });
 
-it('OBJ-01 AK3: with nothing marked should give the look to the next characters', () => {
+it('OBJ-01 AK3: with nothing marked should give the look to all characters and the next ones', () => {
   const state = run(
     stateOf(linesOf(['one']), 4),
     { type: 'italic' },
@@ -73,11 +73,39 @@ it('OBJ-01 AK3: with nothing marked should give the look to the next characters'
   const typed = state.apply(state.tr.insertText('!'));
 
   expect(lookOf(state)).toMatchObject({ switches: ['italic'], color: 'brick' });
-  expect(contentOf(typed.doc).content[0]?.content?.[1]).toEqual({
-    type: 'text',
-    text: '!',
-    marks: [{ type: 'italic' }, { type: 'color', attrs: { color: 'brick' } }],
-  });
+  expect(contentOf(typed.doc).content[0]?.content).toEqual([
+    {
+      type: 'text',
+      text: 'one!',
+      marks: [{ type: 'italic' }, { type: 'color', attrs: { color: 'brick' } }],
+    },
+  ]);
+});
+
+it('OBJ-01 AK3: with nothing marked should change single characters that look different, too', () => {
+  const partly = run(
+    stateOf(linesOf(['one two'], ['three']), 1, 4),
+    { type: 'bold' },
+    { type: 'color', color: 'brick' },
+  );
+  const caret = partly.apply(partly.tr.setSelection(TextSelection.create(partly.doc, 6)));
+
+  const all = run(caret, { type: 'bold' }, { type: 'color', color: 'blue' });
+  const none = run(all, { type: 'bold' }, { type: 'color', color: null });
+
+  expect(lookOf(caret)).toMatchObject({ switches: [], color: undefined });
+  expect(lookOf(all)).toMatchObject({ switches: ['bold'], color: 'blue' });
+  expect(all.selection.from).toBe(6);
+  expect(contentOf(none.doc)).toEqual(linesOf(['one two'], ['three']));
+});
+
+it('OBJ-01 AK3: with an empty text should give the look to what is written next', () => {
+  const state = run(stateOf(linesOf(['']), 1), { type: 'bold' }, { type: 'share', share: 2 });
+
+  const typed = state.apply(state.tr.insertText('!'));
+
+  expect(lookOf(state)).toMatchObject({ switches: ['bold'], share: 2 });
+  expect(lookOf(typed)).toMatchObject({ switches: ['bold'], share: 2 });
 });
 
 it('OBJ-01 AK3: with the caret inside a link should change or end the whole link', () => {
@@ -237,8 +265,14 @@ it('OBJ-01 AK3: with bold words marked and written over should go on in bold', (
 
   const deleted = after(bold, deleteMarked(bold));
 
+  const typed = deleted.apply(deleted.tr.insertText('three'));
+
   expect(shown(deleted)).toEqual([['one ']]);
-  expect(lookOf(deleted).switches).toEqual(['bold']);
+  expect(contentOf(typed.doc).content[0]?.content?.at(-1)).toEqual({
+    type: 'text',
+    text: 'three',
+    marks: [{ type: 'bold' }],
+  });
 });
 
 it.each([
@@ -266,8 +300,27 @@ it('with a text longer than allowed should leave what is marked to the character
   const [most, more] = [limits.textCharactersWhileWriting, limits.textCharactersWhileWriting + 1];
   const marked = (count: number) => stateOf(linesOf(['x'.repeat(count)]), 1, 2);
 
-  expect(deleteAhead(marked(most))?.docChanged).toBe(true);
-  expect(deleteAhead(marked(more))).toBeNull();
+  expect(deleteAhead(marked(most), 'y')?.docChanged).toBe(true);
+  expect(deleteAhead(marked(more), 'y')).toBeNull();
+});
+
+it.each([
+  ['an input method', 'Process'],
+  ['a dead key', 'Dead'],
+  ['an emoji', '🎉'],
+])(
+  'with a full text and %s about to write should leave what is marked until there is something in its place',
+  (_name, key) => {
+    const full = 'x'.repeat(limits.textCharactersWhileWriting);
+
+    expect(deleteAhead(stateOf(linesOf([full]), 1, 2), key)).toBeNull();
+  },
+);
+
+it('with enough room for an input method should take away what is marked ahead of it', () => {
+  const state = stateOf(linesOf(['one two']), 1, 4);
+
+  expect(shown(after(state, deleteAhead(state, 'Process')))).toEqual([[' two']]);
 });
 
 it('with a direction chosen for several lines should give it to each, and to the next one', () => {
@@ -300,3 +353,39 @@ function docOfDirected(text: string): RichText {
     content: [{ type: 'paragraph', direction: 'ltr', content: [{ type: 'text', text }] }],
   };
 }
+
+it('with a size for marked characters should keep it as a share, and take it away again', () => {
+  const start = stateOf(linesOf(['one two']), 1, 4);
+  const larger = run(start, { type: 'share', share: 1.5 });
+
+  expect(lookOf(larger).share).toBe(1.5);
+  expect(contentOf(larger.doc).content[0]?.content?.[0]?.marks).toEqual([
+    { type: 'size', attrs: { share: 1.5 } },
+  ]);
+  expect(contentOf(run(larger, { type: 'share', share: null }).doc)).toEqual(contentOf(start.doc));
+});
+
+it('with several sizes marked should name none', () => {
+  const mixed = run(stateOf(linesOf(['one two']), 1, 4), { type: 'share', share: 2 });
+  const all = mixed.apply(mixed.tr.setSelection(TextSelection.create(mixed.doc, 1, 8)));
+
+  expect(lookOf(all).share).toBeUndefined();
+});
+
+it('with several sizes should take each to its next one, and back to the one of the text', () => {
+  const mixed = run(stateOf(linesOf(['one two']), 1, 4), { type: 'share', share: 2 });
+  const step = { type: 'step', textSize: 16, largest: 72 } as const;
+
+  const larger = run(mixed, { ...step, by: 1 });
+  const all = larger.apply(larger.tr.setSelection(TextSelection.create(larger.doc, 1, 8)));
+  const smaller = run(all, { ...step, by: -1 });
+
+  expect(contentOf(all.doc).content[0]?.content).toEqual([
+    { type: 'text', text: 'one', marks: [{ type: 'size', attrs: { share: 36 / 16 } }] },
+    { type: 'text', text: ' two' },
+  ]);
+  expect(contentOf(smaller.doc).content[0]?.content).toEqual([
+    { type: 'text', text: 'one', marks: [{ type: 'size', attrs: { share: 2 } }] },
+    { type: 'text', text: ' two', marks: [{ type: 'size', attrs: { share: 14 / 16 } }] },
+  ]);
+});

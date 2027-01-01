@@ -6,13 +6,20 @@ import { isLinkGuest } from '~/joining/link-guest';
 import { signInBeside } from '~/session/renew';
 
 /** Lies over a board that no longer gets news. What has not been saved stays on this device. */
-const { reason, owner, isVisit } = defineProps<{
+const { reason, owner, isVisit, isWorkAtRisk } = defineProps<{
   reason: FinalReason;
   owner: string;
   /** The administration was here for a reason, which counts for an hour. */
   isVisit?: boolean;
+  /** Something is neither on the server nor kept by the browser. */
+  isWorkAtRisk?: boolean;
 }>();
-const emit = defineEmits<{ retry: []; later: [] }>();
+const emit = defineEmits<{
+  /** It has the focus, so what lies behind it no longer needs it. */
+  shown: [];
+  retry: [];
+  later: [];
+}>();
 const text = useText();
 
 const message = useTemplateRef<HTMLElement>('message');
@@ -22,6 +29,7 @@ let focusedBefore: Element | null = null;
 onMounted(() => {
   focusedBefore = document.activeElement;
   message.value?.focus();
+  emit('shown');
 });
 onBeforeUnmount(() => {
   if (focusedBefore instanceof HTMLElement) focusedBefore.focus();
@@ -74,12 +82,12 @@ function reload(): void {
       </template>
       <template v-else-if="reason === 'protocol_unsupported'">
         <h2 id="ended" class="text-title">{{ text('ended.versionTitle') }}</h2>
-        <p>{{ text('ended.versionHint') }}</p>
+        <p>{{ text(isWorkAtRisk ? 'ended.lostHint' : 'ended.versionHint') }}</p>
         <p v-if="hasUnsent">{{ text('ended.unsentHint') }}</p>
         <div class="flex gap-2">
           <UButton :label="text('ended.load')" @click="reload" />
           <UButton
-            v-if="hasUnsent"
+            v-if="hasUnsent || isWorkAtRisk"
             :label="text('common.close')"
             color="neutral"
             variant="outline"

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { kinds, limits, plainText } from '@zukumi/model';
+import { kinds, limits, plainText, type Id } from '@zukumi/model';
 import {
   boardPreviewSchema,
   type HiddenNoteDraft,
@@ -30,7 +30,6 @@ import {
   reveal,
   revealed,
   submit,
-  countRows,
   type Taken,
   byLocked,
   byFrame,
@@ -134,20 +133,19 @@ it('with a round only announced should still save open notes', async () => {
   expect(results).toMatchObject([{ status: 'accepted' }]);
 });
 
-it('WRK-04 AK6: with the hidden note of somebody else should refuse to change it', async () => {
-  const { round, reader, writer } = await runningRound();
-  const note = hiddenNote(round);
-  await save(writer, note);
-
-  const result = await save(reader, { ...note, version: 9, content: null });
-
-  expect(result).toMatchObject({ status: 'forbidden' });
-  expect(await countRows('hidden_note')).toBeGreaterThan(0);
-});
+/** Everything the server keeps of a hidden note. */
+function storedNote(id: Id) {
+  return first.database
+    .selectFrom('hidden_note')
+    .selectAll()
+    .where('id', '=', id)
+    .executeTakeFirstOrThrow();
+}
 
 it.each<[string, Partial<HiddenNoteDraft>]>([
   ['another text', { content: richText('Somebody else') }],
   ['another place', { place: { x: 700, y: 400 } }],
+  ['a deletion', { content: null }],
 ])(
   'WRK-04 AK6: with %s for the hidden note of somebody else should refuse it and keep the note',
   async (...[, change]) => {
@@ -156,13 +154,16 @@ it.each<[string, Partial<HiddenNoteDraft>]>([
     await save(writer, note);
     await reader.next('entries');
     const [sheet] = (await read(board)).objects;
+    const before = await storedNote(note.id);
 
     const result = await save(reader, { ...note, version: 9, ...change });
 
+    const after = await storedNote(note.id);
     await reveal(board, round);
     await revealed(reader);
     const { objects } = await read(board);
     expect(result).toMatchObject({ status: 'forbidden' });
+    expect(after).toEqual(before);
     expect(objects).toMatchObject([{ props: { x: sheet?.props.x, y: sheet?.props.y } }]);
     expect(objects.map((object) => plainText(textOf(object).content))).toEqual(['Only for me']);
   },
@@ -362,6 +363,39 @@ it.each(['count', 'sheets'] as const)(
   },
 );
 
+it.each(['one after the other', 'at once'])(
+  'B8: with room for one more object and a hidden note and an open object sent %s should save only one',
+  async (order) => {
+    const { board, round, reader, writer } = await runningRound({ others: 'count' });
+    const { objects } = await read(board);
+    const limitTo = (board_objects: number) =>
+      first.database.updateTable('organization').set({ board_objects }).execute();
+    await limitTo(objects.length + 1);
+    onTestFinished(async () => {
+      await limitTo(limits.objectsPerBoard);
+    });
+    // Outside the round, where everybody may go on with anything but notes.
+    const place = { x: 50_000, y: 50_000, order: 'V00000' };
+    const props = { ...kinds.shape.defaults(), ...place };
+    const change = transaction({ op: 'create', object: randomUUID(), kind: 'shape', props });
+
+    const hidden = save(writer, hiddenNote(round));
+    if (order === 'one after the other') await hidden;
+    reader.send({ type: 'transactions', transactions: [change] });
+    const { results } = await reader.next('results');
+
+    const [opened] = results;
+    const answers = [
+      (await hidden).status,
+      opened?.status === 'rejected' ? opened.reason : opened?.status,
+    ];
+    expect([
+      ['saved', 'limit_reached'],
+      ['limit_reached', 'accepted'],
+    ]).toContainEqual(answers);
+  },
+);
+
 it('WRK-04 AK7: with the last possible note sent twice at once should not call it one too many', async () => {
   const { round, writer } = await almostFullRound();
   const note = hiddenNote(round);
@@ -399,11 +433,14 @@ it('with a note deleted before it was ever saved should not let an older version
 
 it('ZUG-10 AK4: with the right lowered while a note is being saved should refuse it', async () => {
   const { board, round, writer } = await runningRound({ others: 'count' });
+  // A new note holds the lock of the board, and rights cannot change meanwhile.
+  const note = hiddenNote(round);
+  await save(writer, note);
 
   const { saving } = await first.database.transaction().execute(async (lock) => {
     // The note has passed everything that is asked before the lock.
     await sql`select from round where id = ${round} for update`.execute(lock);
-    const running = save(writer, hiddenNote(round));
+    const running = save(writer, { ...note, version: note.version + 1 });
     await vi.waitUntil(async () => (await countWaiting(lock)) === 1, patience);
     await aylin.share(board, accountOf('jonas'), 'view');
     return { saving: running };

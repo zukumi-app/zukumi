@@ -1,11 +1,12 @@
 import type { BoardObject, Id } from '@zukumi/model';
+import { fullSize } from '@zukumi/model/service';
 import { expect, it } from 'vitest';
 import { Scene } from '../scene/scene.ts';
 import { TestDocument, testMeasure, testObject } from '../test-support.ts';
 import type { DrawItem } from './draw-item.ts';
 
-/** Every letter is 6 units wide in the size of names. */
-const LETTER = 6;
+/** Every letter is 8 units wide in the size of names. */
+const LETTER = 8;
 
 /** The drawing of a note, with names for the people who are known. */
 function draw(
@@ -38,6 +39,15 @@ function namesIn(items: readonly DrawItem[]) {
 const by = (author: Id | null, props: object = {}, text = 'Kasse'): BoardObject =>
   testObject('n', 'note', { author, ...props }, text);
 const long = Array.from({ length: 60 }, () => 'Reparaturcafé').join(' ');
+
+it('NOT-07 AK1: with a board at 100 % should show the name in letters of at least 10 pixels', () => {
+  const sizes = draw(by('p1')).flatMap((item) =>
+    item.type === 'text' && item.isExtra === true ? [item.text.layout.fontSize * item.scale] : [],
+  );
+
+  expect(sizes).toHaveLength(1);
+  expect(Math.min(...sizes) * fullSize).toBeGreaterThanOrEqual(10);
+});
 
 it('SVE-07 AK3: with a note from a file should name the import instead of a person', () => {
   const names = namesIn(draw(by(null, { imported: true }), { import: 'Import' }));

@@ -5,6 +5,8 @@ export type Boards = readonly BoardSummary[];
 
 /** What the person has chosen to see of a long list, page by page. */
 export interface ReadyChoice {
+  /** Further pages that were there before are still on their way. */
+  readonly isGrowing?: boolean;
   readonly state: 'ready';
   readonly boards: Boards;
   /** Position of the next page, `null` if everything is there. */
@@ -20,11 +22,11 @@ export interface ReadyList {
   readonly state: 'ready';
   /** The one visited last comes first. All boards of the place if there are only a few. */
   readonly visited: Boards;
-  /** By name, only for a long list. */
+  /** Those known so far, in no order. The page only shows whether there are any. */
   readonly favorites: Boards;
-  /** `null` if there are only a few boards and the person has not asked to choose from them. */
-  readonly chosen: ChosenBoards | null;
-  readonly isLong: boolean;
+  /** Whether the place has more boards than those visited last. */
+  readonly hasMore: boolean;
+  readonly chosen: ChosenBoards;
   /** Too many for tiles. Stays as it was when the page opened, so that the look does not change. */
   readonly isVast: boolean;
 }
@@ -35,7 +37,7 @@ export type BoardList =
 /** Same rules as on the server, which are neutral between languages. */
 const byName = new Intl.Collator('und', { numeric: true });
 
-function sorted(boards: Boards): Boards {
+export function sorted(boards: Boards): Boards {
   return boards.toSorted((a, b) => byName.compare(a.name, b.name));
 }
 
@@ -50,7 +52,7 @@ function everywhere(list: ReadyList, apply: (boards: Boards) => Boards): ReadyLi
 /** Changes the part the person has chosen, if it is there. */
 function withChosen(list: ReadyList, apply: (boards: Boards) => Boards): ReadyList {
   const { chosen } = list;
-  return chosen?.state === 'ready'
+  return chosen.state === 'ready'
     ? { ...list, chosen: { ...chosen, boards: apply(chosen.boards) } }
     : list;
 }
@@ -71,9 +73,8 @@ export function withFavorite(
   const marked = everywhere(list, (boards) =>
     boards.map((entry) => (entry.id === board.id ? { ...entry, isFavorite } : entry)),
   );
-  if (marked.chosen === null) return marked;
   const others = marked.favorites.filter(({ id }) => id !== board.id);
-  const favorites = sorted(isFavorite ? [...others, { ...board, isFavorite }] : others);
+  const favorites = isFavorite ? [...others, { ...board, isFavorite }] : others;
   const changed = { ...marked, favorites };
   return showsFavorites && !isFavorite
     ? withChosen(changed, (boards) => boards.filter(({ id }) => id !== board.id))
@@ -89,8 +90,7 @@ export function withName(
   const renamed = everywhere(list, (boards) =>
     boards.map((entry) => (entry.id === board.id ? { ...entry, name } : entry)),
   );
-  const changed = { ...renamed, favorites: sorted(renamed.favorites) };
-  return isByName ? withChosen(changed, sorted) : changed;
+  return isByName ? withChosen(renamed, sorted) : renamed;
 }
 
 export function without(list: ReadyList, board: BoardSummary): ReadyList {
@@ -99,6 +99,12 @@ export function without(list: ReadyList, board: BoardSummary): ReadyList {
 
 /** As many pages as the person has asked for stay on the page. */
 export function pagesIn(list: BoardList): number {
-  if (list.state !== 'ready' || list.chosen?.state !== 'ready') return 1;
+  if (list.state !== 'ready' || list.chosen.state !== 'ready') return 1;
   return Math.max(1, Math.ceil(list.chosen.boards.length / limits.itemsPerPage));
+}
+
+/** Whether as many pages are there, or all that exist. */
+export function hasPages(list: BoardList, pages: number): boolean {
+  if (list.state !== 'ready' || list.chosen.state !== 'ready') return false;
+  return list.chosen.next === null || pagesIn(list) >= pages;
 }

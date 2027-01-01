@@ -4,15 +4,22 @@ import {
   frameFinder,
   isSameValue,
   limits,
-  noteSize,
   sheetOperations,
   type BoardState,
   type Id,
   type Point,
   type ServerMessage,
 } from '@zukumi/model';
-import type { HiddenNote, HiddenNoteDraft, HiddenResult } from '@zukumi/model/service';
-import { sql } from 'kysely';
+import {
+  continues,
+  hadVersion,
+  withWriter,
+  type HiddenNote,
+  type HiddenNoteDraft,
+  type HiddenResult,
+  type NoteOrigin,
+} from '@zukumi/model/service';
+import { sql, type Selectable } from 'kysely';
 import { BoardAccess } from '../access/board-access.ts';
 import type { Database } from '../database/database.ts';
 import type { ServerDecision } from '../document/board-copy.ts';
@@ -24,22 +31,32 @@ import { Moderation } from '../workshop/moderation.ts';
 import { countWorkshopChange } from '../workshop/workshop-store.ts';
 import { sentText } from './fresh-text.ts';
 import { ownerIn } from './owner.ts';
-import { areaOf, type StoredRound } from './round-store.ts';
+import { areaOf, placeWithin, type StoredRound } from './round-store.ts';
+import type { RoundTables } from './tables.ts';
 import { Inject } from '../inject.ts';
 
 type RoundProgress = Extract<ServerMessage, { type: 'round_progress' }>;
 
-interface Saving {
+/** Older browsers do not tell where a version comes from. */
+interface Sent {
   readonly draft: HiddenNoteDraft;
+  readonly origin: NoteOrigin | undefined;
+}
+
+interface Saving extends Sent {
   readonly isOnBoard: boolean;
   /** Without the sheets that stand for hidden notes. */
   readonly openObjects: number;
   readonly transaction: Database;
 }
 
+type StoredNote = Selectable<RoundTables['hidden_note']>;
+
 interface Checked {
   readonly round: StoredRound;
   readonly owner: Buffer;
+  /** What the new version replaces. */
+  readonly before: StoredNote | undefined;
 }
 
 /** Notes only their writer may read. Nothing else in the server reads their contents. */
@@ -66,7 +83,12 @@ export class HiddenNotes {
    * Looks at the right and the round before the text is built, because that is the most work somebody
    * can cause.
    */
-  async save(board: Id, session: Session, draft: HiddenNoteDraft): Promise<HiddenResult> {
+  async save(
+    board: Id,
+    session: Session,
+    draft: HiddenNoteDraft,
+    origin?: NoteOrigin,
+  ): Promise<HiddenResult> {
     const [mayWrite, known] = await Promise.all([
       this.mayWrite(board, session.person.id),
       this.compare(board, draft),
@@ -76,37 +98,62 @@ export class HiddenNotes {
     const text = draft.content === null ? null : sentText(draft.id, draft.content);
     if (text !== null && !text.ok) return refused(draft, text.reason);
     const note = { ...draft, content: text === null ? null : text.field.content };
-    const { isNew, concernsBoard } = known;
+    const { isAdded, concernsBoard } = known;
     if (concernsBoard) {
       return this.documents.change(board, (state, transaction) =>
-        this.saveWithSheet(board, session, { draft: note, state, transaction }),
+        this.saveWithSheet(board, session, { draft: note, origin, state, transaction }),
       );
     }
-    const isOnBoard = isNew && (await this.documents.existing(board, [note.id])).has(note.id);
-    // Without sheets every object is an open one.
+    if (isAdded) {
+      // Under the lock of the board, or an open object could take the same last place.
+      return this.documents.change(board, async (state, transaction) => {
+        const isOnBoard = state.objects.has(note.id);
+        const saving = {
+          ...{ draft: note, origin, transaction },
+          ...{ isOnBoard, openObjects: countOpen(state) },
+        };
+        return { operations: [], result: await this.saveAlone(board, session, saving) };
+      });
+    }
     const openObjects = await this.documents.sizeOf(board);
-    return this.database
-      .transaction()
-      .execute((transaction) =>
-        this.saveAlone(board, session, { draft: note, isOnBoard, openObjects, transaction }),
-      );
+    return this.database.transaction().execute((transaction) =>
+      this.saveAlone(board, session, {
+        ...{ draft: note, origin, transaction },
+        ...{ isOnBoard: false, openObjects },
+      }),
+    );
   }
 
-  /** Notes of the round that belong to the session, or in rounds with names to the person. */
-  async ownOf(round: StoredRound, session: Session): Promise<HiddenNote[]> {
-    const rows = await this.database
-      .selectFrom('hidden_note')
-      .selectAll()
-      .where('round_id', '=', round.id)
-      .where('owner', '=', ownerIn(round, session))
-      .where('content', 'is not', null)
-      .execute();
-    if (rows.length === 0) return [];
+  /**
+   * Notes of the round that belong to the session, or in rounds with names to the person. `null` once
+   * the round is revealed, read together with the notes because the reveal takes them away.
+   */
+  async ownOf(round: StoredRound, session: Session): Promise<HiddenNote[] | null> {
+    // Before the notes, so that nothing waits between reading and sending them.
     const frameOf = await this.frameFinder(round);
-    return rows.map(({ id, version, place, look, content }) => ({
-      ...{ round: round.id, id, version, place, look, content },
-      frame: frameOf({ place, look }),
-    }));
+    const rows = await this.database
+      .selectFrom('round')
+      .leftJoin('hidden_note as note', (join) =>
+        join
+          .onRef('note.round_id', '=', 'round.id')
+          .on('note.owner', '=', ownerIn(round, session))
+          .on('note.content', 'is not', null),
+      )
+      .select(['note.id', 'note.version', 'note.place', 'note.look', 'note.content'])
+      .where('round.id', '=', round.id)
+      .where('round.shown_at', 'is', null)
+      .execute();
+    if (rows.length === 0) return null;
+    return rows.flatMap(({ id, version, place, look, content }) =>
+      id === null || version === null || place === null || look === null
+        ? []
+        : [
+            {
+              ...{ round: round.id, id, version, place, look, content },
+              frame: frameOf({ place, look }),
+            },
+          ],
+    );
   }
 
   async isDone(round: StoredRound, { person }: Session): Promise<boolean> {
@@ -170,7 +217,7 @@ export class HiddenNotes {
   private async compare(
     board: Id,
     { round, id, place, look, content }: HiddenNoteDraft,
-  ): Promise<{ readonly isNew: boolean; readonly concernsBoard: boolean } | null> {
+  ): Promise<{ readonly isAdded: boolean; readonly concernsBoard: boolean } | null> {
     const row = await this.database
       .selectFrom('round')
       .leftJoin('hidden_note as note', (join) =>
@@ -182,29 +229,21 @@ export class HiddenNotes {
       .where('round.shown_at', 'is', null)
       .executeTakeFirst();
     if (row === undefined) return null;
-    const isNew = row.id === null;
-    if (row.others !== 'sheets') return { isNew, concernsBoard: false };
+    const isAdded = isOneMore(content, row.id === null ? undefined : row);
+    if (row.others !== 'sheets') return { isAdded, concernsBoard: false };
     const concernsBoard =
       content === null || row.content === null
         ? content !== row.content
         : !isSameValue(row.place, place) || !isSameValue(row.look, look);
-    return { isNew, concernsBoard };
+    return { isAdded, concernsBoard };
   }
 
-  private async saveAlone(
-    board: Id,
-    session: Session,
-    { draft, isOnBoard, openObjects, transaction }: Saving,
-  ): Promise<HiddenResult> {
-    const checked = await this.check(board, session, {
-      draft,
-      isOnBoard,
-      openObjects,
-      transaction,
-    });
+  private async saveAlone(board: Id, session: Session, saving: Saving): Promise<HiddenResult> {
+    const { draft } = saving;
+    const checked = await this.check(board, session, saving);
     if (!('round' in checked)) return checked;
     // Whoever writes sees the open objects and finds a free place, so this only keeps it inside.
-    return store(checked, draft, placeWithin(checked.round.rect, draft), transaction);
+    return store(checked, saving, placeWithin(checked.round.rect, draft));
   }
 
   private async saveWithSheet(
@@ -212,22 +251,17 @@ export class HiddenNotes {
     session: Session,
     {
       draft,
+      origin,
       state,
       transaction,
-    }: {
-      readonly draft: HiddenNoteDraft;
-      readonly state: BoardState;
-      readonly transaction: Database;
-    },
+    }: Sent & { readonly state: BoardState; readonly transaction: Database },
   ): Promise<ServerDecision<HiddenResult>> {
     const { id } = draft;
-    const isOnBoard = state.objects.has(id);
-    const openObjects = countOpen(state);
+    const sent = { draft, origin, transaction };
     const checked = await this.check(board, session, {
-      draft,
-      isOnBoard,
-      openObjects,
-      transaction,
+      ...sent,
+      isOnBoard: state.objects.has(id),
+      openObjects: countOpen(state),
     });
     if (!('round' in checked)) return { operations: [], result: checked };
     const { round } = checked;
@@ -235,7 +269,7 @@ export class HiddenNotes {
       const hasSheet = state.objects.get(id)?.kind === 'hidden_sheet';
       return {
         operations: hasSheet ? [{ op: 'delete', object: id }] : [],
-        result: await store(checked, draft, draft.place, transaction),
+        result: await store(checked, sent, draft.place),
       };
     }
     const { operations, area, place } = sheetOperations(state, areaOf(round), draft);
@@ -249,13 +283,13 @@ export class HiddenNotes {
       const version = await countWorkshopChange(transaction, board);
       return {
         operations,
-        result: await store(checked, draft, place, transaction),
+        result: await store(checked, sent, place),
         onShownHere: () => {
           this.moderation.announce(board, version);
         },
       };
     }
-    return { operations, result: await store(checked, draft, place, transaction) };
+    return { operations, result: await store(checked, sent, place) };
   }
 
   /**
@@ -265,7 +299,7 @@ export class HiddenNotes {
   private async check(
     board: Id,
     session: Session,
-    { draft, isOnBoard, openObjects, transaction }: Saving,
+    { draft, origin, isOnBoard, openObjects, transaction }: Saving,
   ): Promise<Checked | HiddenResult> {
     const round = await transaction
       .selectFrom('round')
@@ -293,23 +327,46 @@ export class HiddenNotes {
       if (isOnBoard || former.has(draft.id)) return refused(draft, 'invalid');
     } else {
       if (!before.owner.equals(owner)) return refused(draft, 'forbidden');
-      if (before.version >= draft.version) return refused(draft, 'outdated');
+      if (isOutdated(before, draft, origin)) return outdated(before, draft, origin);
     }
     if (
-      isAdded(draft, before) &&
+      isOneMore(draft.content, before) &&
       !(await hasRoom(transaction, { round, owner }, draft, openObjects))
     ) {
       return refused(draft, 'limit_reached');
     }
-    return { round, owner };
+    return { round, owner, before };
   }
 }
 
+/** Whether the saved version is newer, or another text the new one knows nothing of. */
+function isOutdated(
+  before: StoredNote,
+  { version }: HiddenNoteDraft,
+  origin: NoteOrigin | undefined,
+): boolean {
+  return before.version >= version || (origin !== undefined && !continues(before, origin));
+}
+
+/** Only for whoever has written the note. */
+function outdated(
+  before: StoredNote,
+  draft: HiddenNoteDraft,
+  origin: NoteOrigin | undefined,
+): HiddenResult {
+  const result = refused(draft, 'outdated');
+  const wasSaved = origin !== undefined && hadVersion(before, origin, draft.version);
+  return wasSaved ? { ...result, wasSaved } : result;
+}
+
 async function store(
-  { round, owner }: Checked,
-  { id, version, place: wanted, look, content }: HiddenNoteDraft,
+  { round, owner, before }: Checked,
+  {
+    draft: { id, version, place: wanted, look, content },
+    origin,
+    transaction,
+  }: Sent & { readonly transaction: Database },
   place: Point,
-  transaction: Database,
 ): Promise<HiddenResult> {
   const isMoved = !isSameValue(place, wanted);
   const result = { id, version, status: 'saved', place: isMoved ? place : null } as const;
@@ -318,6 +375,9 @@ async function store(
     place: JSON.stringify(place),
     look: JSON.stringify(round.look ?? look),
     content: content === null ? null : JSON.stringify(content),
+    ...(origin !== undefined && {
+      writers: JSON.stringify(withWriter(before?.writers ?? [], origin, version)),
+    }),
   };
   const written = await transaction
     .insertInto('hidden_note')
@@ -327,7 +387,12 @@ async function store(
         .columns(['round_id', 'id'])
         .doUpdateSet(values)
         .where('hidden_note.owner', '=', owner)
-        .where('hidden_note.version', '<', version),
+        // One created a moment ago is another text.
+        .where(
+          'hidden_note.version',
+          '<',
+          origin === undefined ? version : (before?.version ?? 0) + 1,
+        ),
     )
     .returning('id')
     .executeTakeFirst();
@@ -336,8 +401,8 @@ async function store(
 }
 
 /** Whether there is one more note than before. A deleted one leaves its row behind. */
-function isAdded(
-  { content }: HiddenNoteDraft,
+function isOneMore(
+  content: HiddenNoteDraft['content'],
   before: { readonly content: unknown } | undefined,
 ): boolean {
   return before === undefined || (before.content === null && content !== null);
@@ -349,7 +414,7 @@ function isAdded(
  */
 async function hasRoom(
   transaction: Database,
-  { round, owner }: Checked,
+  { round, owner }: Pick<Checked, 'round' | 'owner'>,
   { id }: HiddenNoteDraft,
   openObjects: number,
 ): Promise<boolean> {
@@ -381,17 +446,4 @@ export function refused(
   status: Exclude<HiddenResult['status'], 'saved'>,
 ): HiddenResult {
   return { id, version, status, place: null };
-}
-
-function placeWithin(
-  rect: StoredRound['rect'],
-  { place, look }: Pick<HiddenNoteDraft, 'place' | 'look'>,
-): Point {
-  if (rect === null) return place;
-  const { x, y } = place;
-  const { width, height } = noteSize(look);
-  return {
-    x: Math.max(rect.x, Math.min(rect.x + rect.width - width, x)),
-    y: Math.max(rect.y, Math.min(rect.y + rect.height - height, y)),
-  };
 }

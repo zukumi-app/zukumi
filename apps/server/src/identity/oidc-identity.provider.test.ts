@@ -259,6 +259,24 @@ it.each([
   },
 );
 
+it.each([
+  ['the same address', { email: 'mira@example.org', email_verified: true }, 'mira@example.org'],
+  ['another address', { email: 'jonas@example.org', email_verified: true }, null],
+  ['no address', { email_verified: true }, null],
+  ['the same address refuted', { email: 'mira@example.org', email_verified: false }, null],
+  ['no answer', new Error('away'), null],
+])(
+  'ZUG-01 AK5: with an address in the ID token, no group needed and %s from the other answer should count only a verified one',
+  async (_case, said, expected) => {
+    const described = said instanceof Error ? said : { ...known, ...said };
+    const claims = { ...known, email: 'mira@example.org' };
+
+    const identity = await providerWith(claims, null, null, { described }).identify(answer);
+
+    expect(identity?.profile).toMatchObject({ email: expected, admission: 'open' });
+  },
+);
+
 it('VWC-08 AK3: with addresses nobody has verified should give one hint without the address', async () => {
   const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
   const names = { emailVerified: 'is_checked' };

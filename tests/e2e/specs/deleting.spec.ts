@@ -35,8 +35,8 @@ test.describe('deleting notes of others', () => {
     const board = await createBoard(mira, baseURL, 'Many', jonas);
     const theirs = await openBoardPage(jonas, board);
     await theirs.keyboard.press('Escape');
-    await theirs.getByRole('button', { name: 'Insert a list' }).click();
-    const panel = theirs.getByRole('dialog', { name: 'Insert a list' });
+    await theirs.getByRole('button', { name: 'Notes from a list' }).click();
+    const panel = theirs.getByRole('dialog', { name: 'Notes from a list' });
     await panel
       .getByRole('textbox')
       .fill(Array.from({ length: 21 }, (_, index) => `Idea ${String(index)}`).join('\n'));

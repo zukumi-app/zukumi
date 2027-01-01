@@ -1,4 +1,4 @@
-import type { OwnText } from '@zukumi/model';
+import { textOf, type OwnText } from '@zukumi/model';
 import type { StoredText } from '../connection/queue-storage';
 import { isEmpty, type CurrentWriting } from './current-writing';
 import type { WritingPlace } from './writing-document';
@@ -14,12 +14,20 @@ export function keptTextsOf(
   return session.state.keptTexts.filter((kept) => kept.object === object && kept.field === field);
 }
 
-/** Those that have come since the field was opened. */
+/**
+ * Those that have come since the field was opened. A refusal because of a replaced text says nothing
+ * about the one that has taken its place.
+ */
 export function newlyKept(
   session: WrittenSession,
   { document, keptBefore }: Opened,
 ): readonly StoredText[] {
-  return keptTextsOf(session, document.place).filter(({ id }) => !keptBefore.has(id));
+  const { place, generation } = document;
+  const target = session.view.get(place.object);
+  const isCurrent = target !== undefined && textOf(target, place.field)?.generation === generation;
+  return keptTextsOf(session, place).filter(
+    ({ id, cause }) => !keptBefore.has(id) && !(isCurrent && cause === 'text_replaced'),
+  );
 }
 
 /** What has been refused in this field since it was opened is part of the text by now. */

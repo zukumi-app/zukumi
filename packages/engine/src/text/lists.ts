@@ -15,7 +15,7 @@ export interface ListMarker {
 export interface ListPlace {
   /** Distance of the text from the side where the paragraph starts reading. */
   readonly indent: number;
-  /** Null for a paragraph outside of lists. */
+  /** Null for a paragraph outside of lists, and for one that goes on with an item. */
   readonly marker: ListMarker | null;
 }
 
@@ -37,19 +37,20 @@ export function placeLists(
   const step = Math.max(LIST_INDENT, widest / fontSize + MARKER_GAP) * fontSize;
   return paragraphs.map(({ list }, index) => {
     const marker = markers[index] ?? null;
-    if (list === null || marker === null) return { indent: 0, marker: null };
+    if (list === null) return { indent: 0, marker: null };
     const indent = measure.snap((list.level + 1) * step);
+    if (marker === null) return { indent, marker };
     const x = measure.snap(indent - MARKER_GAP * fontSize - marker.width);
     return { indent, marker: { ...marker, x } };
   });
 }
 
 function markerOf(
-  { list, number }: StyledParagraph,
+  { list, number, goesOn }: StyledParagraph,
   fontSize: number,
   measure: TextMeasure,
 ): Omit<ListMarker, 'x'> | null {
-  if (list === null) return null;
+  if (list === null || goesOn === true) return null;
   const { list: type, checked = false } = list;
   if (type === 'check') return { type, text: '', width: CHECK_SIZE * fontSize, checked };
   const text = type === 'bullet' ? BULLET : `${String(number ?? 1)}.`;

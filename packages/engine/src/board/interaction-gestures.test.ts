@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { testObject } from '../test-support.ts';
+import { testMeasure, testObject } from '../test-support.ts';
+import { plainParagraph } from '../text/index.ts';
 import { setUp } from './test-support.ts';
 
 const noteTemplate = {
@@ -163,6 +164,25 @@ it('with a double click should open the text where it was clicked', () => {
 
   expect(intents).toMatchObject([
     { type: 'write', object: { id: 'a' }, caret: { x: 550, y: 350 } },
+  ]);
+});
+
+it('with a double click on words that hide their signs should open the text at the same words', () => {
+  const place = { x: 300, y: 0, sizing: 'fixed', width: 200, fontSize: 20 } as const;
+  const party = testObject('b', 'text', { ...place, readAs: 'markdown' }, '**Party**');
+  const { intents, scene, send } = setUp(party);
+  const { runs, ...paragraph } = plainParagraph('Party');
+  const words = { ...paragraph, runs: runs.map((run) => ({ ...run, written: 2 })) };
+  const reading = { parts: [{ type: 'words', level: 0, paragraphs: [words] }] } as const;
+  scene.setTextTools({ measure: testMeasure, splitWord: () => [] });
+  scene.setCaptionTools({ language: 'en', personName: () => null, readingOf: () => reading });
+
+  // Behind the second letter. All are 10 wide, and the sheet has an edge of 20.
+  for (const type of ['pointerdown', 'pointerup', 'pointerdown', 'pointerup'] as const)
+    send(type, 841, 330);
+
+  expect(intents).toMatchObject([
+    { type: 'write', object: { id: 'b' }, caret: { paragraph: 0, at: 4 } },
   ]);
 });
 

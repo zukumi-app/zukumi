@@ -20,6 +20,7 @@ export class Metrics {
   readonly responses = new Counter('Answers to requests by outcome.');
   readonly failedReveals = new Counter('Rounds whose notes found no place in their area.');
   readonly providerChecks = new Counter('People checked with the identity provider by result.');
+  readonly mails = new Counter('Mails by result.');
 
   private readonly metrics = new Map<string, Metric>([
     ['zukumi_saving_seconds', this.saving],
@@ -33,6 +34,7 @@ export class Metrics {
     ['zukumi_responses_total', this.responses],
     ['zukumi_failed_reveals_total', this.failedReveals],
     ['zukumi_provider_checks_total', this.providerChecks],
+    ['zukumi_mails_total', this.mails],
   ]);
 
   /** Adds a value that is read when somebody asks for it. */

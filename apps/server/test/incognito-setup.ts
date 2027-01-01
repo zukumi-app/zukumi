@@ -1,17 +1,30 @@
 import { randomUUID } from 'node:crypto';
-import { boardDocumentSchema, type BoardObject, type Id, type Presence } from '@zukumi/model';
+import {
+  boardDocumentSchema,
+  type BoardObject,
+  type Id,
+  type Presence,
+  type SentTransaction,
+  type TransactionResult,
+} from '@zukumi/model';
 import {
   readingMs,
   workshopStateSchema,
   type RoundSettings,
   type WorkshopState,
 } from '@zukumi/model/service';
+import { Logger } from '@nestjs/common';
 import { sql } from 'kysely';
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
+import { lockBoard } from '../src/access/board-access.ts';
+import { Bus } from '../src/bus/bus.ts';
+import type { Database } from '../src/database/database.ts';
 import { insertRound } from '../src/rounds/round-store.ts';
+import { Workshops } from '../src/workshop/workshops.ts';
 import { newNote, transaction } from './support/changes.ts';
 import type { Client } from './support/client.ts';
 import { LiveConnection } from './support/live.ts';
+import { countWaiting } from './support/locks.ts';
 import { startRound, wholeView } from './support/rounds.ts';
 import { accountOf, startServer, type TestServer } from './support/server.ts';
 
@@ -84,13 +97,144 @@ export async function showAnother(board: Id, settings: Partial<RoundSettings> = 
 }
 
 /** As if the news of it got lost on the way to every instance. */
-export async function announceUnheard(board: Id): Promise<void> {
-  const { serverTime } = await stateFor(aylin, board);
-  await insertRound(first.database, board, {
+export async function announceUnheard(board: Id, database?: Database): Promise<void> {
+  await insertRound(database ?? first.database, board, {
     settings: { ...wholeView, area: { type: 'board' } },
     place: { rect: null, from: null },
-    now: new Date(serverTime),
+    now: new Date(first.now()),
   });
+}
+
+/** As if the news of any change to the workshop got lost on the way to every instance. */
+export async function changeUnheard(board: Id): Promise<void> {
+  await sql`
+    update board set workshop_version = workshop_version + 1 where id = ${board}
+  `.execute(first.database);
+}
+
+/** Announces a round in time, but saves it only when every instance waits to end the mode before it. */
+export async function announceLate(board: Id, whileWaiting: () => void): Promise<void> {
+  await first.database.transaction().execute(async (starting) => {
+    await lockBoard(starting, board);
+    await announceUnheard(board, starting);
+    advance(readingMs);
+    await vi.waitUntil(async () => (await countWaiting(starting)) === 2, patience);
+    whileWaiting();
+  });
+}
+
+/** Holds up every instance after it has read the rounds, lets time pass, and lets them go on. */
+export async function advanceWhileReading(board: Id, milliseconds: number): Promise<void> {
+  await first.database.transaction().execute(async (holding) => {
+    await sql`lock table vote in access exclusive mode`.execute(holding);
+    await sql`
+      update board set workshop_version = workshop_version + 1 where id = ${board}
+    `.execute(first.database);
+    await vi.waitUntil(async () => {
+      const { rows } = await sql`
+        select from pg_locks
+        where relation = 'vote'::regclass and not granted
+          and database = (select oid from pg_database where datname = current_database())
+      `.execute(holding);
+      return rows.length === 2;
+    }, patience);
+    advance(milliseconds);
+  });
+}
+
+/** What a look at the workshop tells that began before the next round was saved, and goes on afterwards. */
+export async function announceWhileReading(board: Id): Promise<WorkshopState> {
+  const { reading } = await first.database.transaction().execute(async (holding) => {
+    await sql`lock table workshop in access exclusive mode`.execute(holding);
+    // A request would already wait where the right is checked, and then read everything afresh.
+    const started = first.app.get(Workshops).lookAt(board);
+    await vi.waitUntil(async () => (await countWaiting(holding)) === 1, patience);
+    await announceUnheard(board);
+    advance(readingMs);
+    // Wrapped, because the transaction would wait for the promise itself.
+    return { reading: started };
+  });
+  return (await reading).state;
+}
+
+/**
+ * As if the database refused to tell about rounds. The work gets a function that waits until every
+ * instance has tried in vain to read them.
+ */
+export async function withUnreadableRounds<T>(
+  work: (untilTried: () => Promise<void>) => Promise<T>,
+): Promise<T> {
+  const warning = vi.spyOn(Logger.prototype, 'warn');
+  // Every instance has a logger of its own.
+  const failuresOf = (logger: unknown): number =>
+    warning.mock.calls.filter(
+      ([text], index) =>
+        text === 'background task failed' && warning.mock.contexts[index] === logger,
+    ).length;
+  await sql`alter table round rename to unreadable_round`.execute(first.database);
+  try {
+    return await work(async () => {
+      warning.mockClear();
+      // The round and the workshop fail apart from each other, so once would not be enough.
+      await vi.waitUntil(() => {
+        const failing = [...new Set(warning.mock.contexts)].filter((each) => failuresOf(each) >= 2);
+        return failing.length === 2;
+      }, patience);
+    });
+  } finally {
+    await sql`alter table unreadable_round rename to round`.execute(first.database);
+    warning.mockRestore();
+  }
+}
+
+/** Lets every look at the rounds wait until the work is done. */
+export async function withLockedRounds(work: () => Promise<void>): Promise<void> {
+  await first.database.transaction().execute(async (holding) => {
+    await sql`lock table round in access exclusive mode`.execute(holding);
+    await work();
+  });
+}
+
+/**
+ * Lets every instance look at the rounds twice, both times for very long. The work begins when only the
+ * second look still takes.
+ */
+export async function withLaterLookLocked(
+  board: Id,
+  untilLate: () => Promise<void>,
+  work: () => Promise<void>,
+): Promise<void> {
+  const look = (): void => {
+    first.app.get(Bus).tellBoard(board, { type: 'workshop', version: 0 });
+  };
+  await first.database.transaction().execute(async (later) => {
+    let locked: Promise<unknown> = Promise.resolve();
+    await withLockedRounds(async () => {
+      look();
+      await vi.waitUntil(async () => (await countLooks()) === 2, patience);
+      look();
+      await untilLate();
+      // Gets its turn after the first look, and the second one waits behind it.
+      locked = sql`lock table round in access exclusive mode`.execute(later);
+      await vi.waitUntil(async () => (await countWaitingFor('lock table round%')) === 1, patience);
+    });
+    await locked;
+    await vi.waitUntil(async () => (await countLooks()) === 2, patience);
+    await work();
+  });
+}
+
+/** Instances that wait to read their rounds. A look at the workshop waits with another query, for one round. */
+function countLooks(): Promise<number> {
+  return countWaitingFor('select * from "round"%order by "starts_at" desc');
+}
+
+async function countWaitingFor(query: string): Promise<number> {
+  const { rows } = await sql`
+    select from pg_stat_activity
+    where datname = current_database() and wait_event_type = 'Lock' and query like ${query}
+  `.execute(first.database);
+  return rows.length;
 }
 
 /** Nobody would still be signed in if the clock went on that far. */
@@ -134,15 +278,28 @@ export async function untilSentBefore(
   );
 }
 
+/** Sends the change and waits for the answer to exactly this one. */
+export async function submit(
+  connection: LiveConnection,
+  change: SentTransaction,
+): Promise<TransactionResult> {
+  connection.send({ type: 'transactions', transactions: [change] });
+  const { results } = await connection.next('results', (message) =>
+    message.results.some((result) => result.transaction === change.id),
+  );
+  const result = results.find(({ transaction: id }) => id === change.id);
+  if (result === undefined) throw new Error('The answer is about another change');
+  return result;
+}
+
 /** With a round, as a browser does that has made the note during it and sends it later. */
 export async function addOpenNote(connection: LiveConnection, unnamedBy?: Id): Promise<Id> {
   const note = randomUUID();
-  const made = { ...transaction(newNote(note)), ...(unnamedBy !== undefined && { unnamedBy }) };
-  connection.send({ type: 'transactions', transactions: [made] });
-  const { results } = await connection.next('results', (message) =>
-    message.results.some((result) => result.transaction === made.id),
-  );
-  if (results.some(({ status }) => status !== 'accepted')) throw new Error('The note was refused');
+  const { status } = await submit(connection, {
+    ...transaction(newNote(note)),
+    ...(unnamedBy !== undefined && { unnamedBy }),
+  });
+  if (status !== 'accepted') throw new Error('The note was refused');
   return note;
 }
 

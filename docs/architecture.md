@@ -1,12 +1,13 @@
 # Architecture
 
-Zukumi is a pnpm monorepo in TypeScript: a server, a web app and three packages. One image holds the server and the built web app.
+Zukumi is a pnpm monorepo in TypeScript: a server, a web app and four packages. One image holds the server and the built web app.
 
 ```mermaid
 flowchart TD
     web[apps/web<br/>Nuxt, Vue] --> engine[packages/engine<br/>drawing, tools]
     web --> design[packages/design<br/>tokens]
     web --> model[packages/model<br/>objects, rules]
+    web --> plugins[packages/plugins<br/>readers of texts]
     engine --> model
     engine --> design
     model --> design
@@ -15,13 +16,14 @@ flowchart TD
 
 The arrows are the only dependencies `pnpm check` allows. Packages use each other only through their public interface.
 
-| Part              | Does                                                                   | Never                         |
-| ----------------- | ---------------------------------------------------------------------- | ----------------------------- |
-| `packages/model`  | schemas of all objects, operations, permissions, protocol types        | input and output, DOM         |
-| `packages/engine` | camera, layout, drawing, tools, export, object tree for screen readers | Vue, HTTP                     |
-| `packages/design` | tokens, generated from [DESIGN.md](DESIGN.md)                          | values of its own             |
-| `apps/web`        | pages, panels, connection, offline queue, translations                 | work for every picture        |
-| `apps/server`     | HTTP, WebSocket, permissions, storage, retention                       | visible texts, it sends codes |
+| Part               | Does                                                                   | Never                         |
+| ------------------ | ---------------------------------------------------------------------- | ----------------------------- |
+| `packages/model`   | schemas of all objects, operations, permissions, protocol types        | input and output, DOM         |
+| `packages/engine`  | camera, layout, drawing, tools, export, object tree for screen readers | Vue, HTTP                     |
+| `packages/design`  | tokens, generated from [DESIGN.md](DESIGN.md)                          | values of its own             |
+| `packages/plugins` | readers that say what the signs in a text mean                         | browser, other packages       |
+| `apps/web`         | pages, panels, connection, offline queue, translations                 | work for every picture        |
+| `apps/server`      | HTTP, WebSocket, permissions, storage, retention                       | visible texts, it sends codes |
 
 A new kind of object is a module in each package plus its registration.
 
@@ -42,11 +44,13 @@ Changes made without a connection wait in the browser. Each one names the state 
 
 The engine draws the board with WebGL 2, or with WebGPU for people who have switched on this beta. If WebGPU fails, WebGL 2 takes over. The engine turns objects into one list of shapes, and screen, PNG, SVG and PDF all come from that list. Text is measured and broken into lines by the engine as well, so it looks the same everywhere.
 
-Screen readers cannot see a canvas. Next to it, the engine keeps a tree of elements with the kind, text and state of each object.
+A document is a text on a sheet. If its signs have a meaning, such as in Markdown or a program, they stay in the text. A plugin says where its headings, lists, tables, quotes and code are, or what each word of a program is, and the engine draws the text accordingly. Every word keeps its place in the text, so a search frames it and a double click goes on writing there. While somebody writes, and wherever no plugin has an answer, people see the signs.
+
+Screen readers cannot see a canvas. Next to it, the engine keeps a tree of elements with the kind, text and state of each object. A selected document also has its headings, lists, tables, quotes and code there.
 
 ## Long work
 
-Exports, printed sheets, board files and large clipboards are made in a worker, so the board goes on answering. Each job has a worker of its own that ends with it. If the browser cannot start one, the page does the same work itself.
+Exports, printed sheets, board files and large clipboards are made in a worker, so the board goes on answering. Each job has a worker of its own that ends with it. If the browser cannot start one, the page does the same work itself. Only a plugin never runs on the page, because the worker is what keeps it away from the board and the network.
 
 The content policy lets a worker load nothing. The page hands over all it needs, such as fonts and pictures, and every worker is a single file. Long lists go over in parts.
 

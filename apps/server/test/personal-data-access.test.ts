@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { boardDocumentSchema, idSchema, type Id, type Operation, without } from '@zukumi/model';
+import {
+  boardDocumentSchema,
+  idSchema,
+  type Id,
+  type Operation,
+  type Ranked,
+  without,
+} from '@zukumi/model';
 import { accessRequestsSchema } from '@zukumi/model/service';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -186,6 +193,17 @@ it('ZUG-13 AK1, VWC-04 AK2: with access declined should say the same as about a 
   expect([closed, nowhere].map((id) => words.split(id).length - 1)).toEqual([1, 1]);
 });
 
+it('VWC-04 AK2: with a board deleted for good should still give the request for it', async () => {
+  const gone = await owner.createBoard();
+  await askForAccess(gone);
+  await own.database.deleteFrom('board').where('id', '=', gone).execute();
+
+  const { data } = await fileOf(reader);
+
+  const asked = requestsSchema.parse(data['accessRequests']);
+  expect(asked.map(({ askedFor }) => askedFor)).toContain(gone);
+});
+
 it('VWC-04 AK2: with somebody who has left the team should only count the notes on its boards', async () => {
   const team = await createTeam();
   const member = `/api/teams/${team}/members/${accountOf('aylin')}`;
@@ -249,5 +267,40 @@ it('VWC-04 AK2: with changes newer than the snapshot should give every note once
       { board, id: added, isDeleted: false, text: 'Just written' },
     ]),
   );
-  expect(assigned).toEqual([{ board, id: added, kind: 'note', isDeleted: false }]);
+  expect(assigned).toEqual([
+    { board, id: added, kind: 'note', isRemoved: false, isDeleted: false },
+  ]);
+});
+
+it('VWC-04 AK2: with a person among several in charge should give the objects, deleted ones as well, and say where they were taken off', async () => {
+  const board = await reader.createBoard();
+  const [kept, gone, given] = [randomUUID(), randomUUID(), randomUUID()];
+  const entry = `assignees/${accountOf('aylin')}`;
+  const inCharge: Record<`assignees/${string}`, Ranked> = { [entry]: { rank: 'V00000' } };
+  await submit(
+    board,
+    'aylin',
+    newNote(kept, inCharge),
+    newNote(gone, inCharge),
+    newNote(given, inCharge),
+  );
+
+  await submit(
+    board,
+    'aylin',
+    { op: 'delete', object: gone },
+    { op: 'set', object: given, props: { [entry]: null } },
+  );
+  await submitOnly(board, 'aylin', { op: 'set', object: kept, props: { x: 8 } });
+
+  const { data } = await fileOf(reader);
+  const assigned = objectsSchema.parse(data['assignments']).filter((each) => each.board === board);
+  expect(assigned).toHaveLength(3);
+  expect(assigned).toEqual(
+    expect.arrayContaining([
+      { board, id: kept, kind: 'note', isRemoved: false, isDeleted: false },
+      { board, id: gone, kind: 'note', isRemoved: false, isDeleted: true },
+      { board, id: given, kind: 'note', isRemoved: true, isDeleted: false },
+    ]),
+  );
 });

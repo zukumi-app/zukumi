@@ -10,8 +10,10 @@ import {
   standaloneCopies,
   withContent,
   withoutHidden,
+  withoutPeople,
   type BoardObject,
   type Id,
+  type Role,
 } from '@zukumi/model';
 import type {
   AgendaStep,
@@ -39,7 +41,7 @@ import { hasAnonymous } from '../object-info/record-marks.ts';
 import { refuseDuringRound } from '../rounds/round-store.ts';
 import { CLOCK, DATABASE } from '../tokens.ts';
 import { hiddenFor } from '../withheld/withheld-store.ts';
-import { stepsOf } from '../workshop/workshop-store.ts';
+import { openStepsOf } from '../workshop/withheld-steps.ts';
 import { TemplateInsertion } from './template-insertion.ts';
 import { needsOf } from '../needs.ts';
 
@@ -167,7 +169,6 @@ export class OwnTemplates {
             objects: JSON.stringify(copy.objects),
             preview: JSON.stringify(preview),
             steps: JSON.stringify(copiedAgenda(steps, copy.ids)),
-            allows_assigning: await allowsAssigning(transaction, board),
             has_anonymous: await hasAnonymous(transaction, board, objects),
           })
           .onConflict((conflict) => conflict.columns(['created_by', 'creation_key']).doNothing())
@@ -185,12 +186,13 @@ export class OwnTemplates {
   }
 
   async delete(session: Session, template: Id): Promise<void> {
-    const row = await this.visibleTo(session)
-      .where('template.id', '=', template)
-      .executeTakeFirst();
-    if (row === undefined) throw new ProblemException('not_found');
-    if (!mayDelete(row, session)) throw new ProblemException('forbidden');
     await this.database.transaction().execute(async (transaction) => {
+      const current = { ...session, role: await currentRole(transaction, session) };
+      const row = await this.visibleTo(current, transaction)
+        .where('template.id', '=', template)
+        .executeTakeFirst();
+      if (row === undefined) throw new ProblemException('not_found');
+      if (!mayDelete(row, current)) throw new ProblemException('forbidden');
       const gone = await transaction
         .deleteFrom('template')
         .where('id', '=', template)
@@ -215,19 +217,13 @@ export class OwnTemplates {
     await this.access.require(board, session.person.id, 'edit_objects');
     if (isGuest(session.role)) throw new ProblemException('forbidden');
     const row = await this.visibleTo(session)
-      .select([
-        'template.objects',
-        'template.steps',
-        'template.allows_assigning',
-        'template.has_anonymous',
-      ])
+      .select(['template.objects', 'template.steps', 'template.has_anonymous'])
       .where('template.id', '=', template)
       .executeTakeFirst();
     if (row === undefined) throw new ProblemException('not_found');
     const content = {
       objects: row.objects.map(completeObject),
       steps: row.steps,
-      allowsAssigning: row.allows_assigning,
       hasAnonymous: row.has_anonymous,
     };
     return this.insertion.insert(board, session, {
@@ -242,7 +238,7 @@ export class OwnTemplates {
     // Asked after reading, so that nothing is taken along that was hidden in between.
     await refuseDuringRound(this.database, board, this.clock.now());
     const visible = withoutHidden(all, await hiddenFor(this.database, board, all));
-    const steps = await stepsOf(this.database, board);
+    const steps = await openStepsOf(this.database, board);
     if (frame === null) return { objects: visible, steps };
     if (visible.find(({ id }) => id === frame)?.kind !== 'frame') {
       throw new ProblemException('not_found');
@@ -288,8 +284,8 @@ export class OwnTemplates {
     return row === undefined ? null : describe(row, session);
   }
 
-  private visibleTo({ person, role, organization }: Session) {
-    return this.database
+  private visibleTo({ person, role, organization }: Session, database: Database = this.database) {
+    return database
       .selectFrom('template')
       .leftJoin('team', 'team.id', 'template.team_id')
       .leftJoin('team_member as member', (join) =>
@@ -318,17 +314,26 @@ function previewOf(objects: readonly BoardObject[]): BoardObject[] {
   return standaloneCopies(shown, (object) => known.get(object));
 }
 
-/** Whether the person may give templates to these people right now, whatever the session says. */
-async function requireSayOver(
-  database: Database,
-  { person }: Session,
-  audience: TemplateAudience,
-): Promise<void> {
-  const { role } = await database
+/** The role right now, whatever the session says. */
+async function currentRole(database: Database, { person }: Session): Promise<Role> {
+  const account = await database
     .selectFrom('account')
     .select('role')
     .where('id', '=', person.id)
-    .executeTakeFirstOrThrow();
+    .where('blocked_at', 'is', null)
+    .executeTakeFirst();
+  if (account === undefined) throw new ProblemException('forbidden');
+  return account.role;
+}
+
+/** Whether the person may give templates to these people right now, whatever the session says. */
+async function requireSayOver(
+  database: Database,
+  session: Session,
+  audience: TemplateAudience,
+): Promise<void> {
+  const { person } = session;
+  const role = await currentRole(database, session);
   const isRefused = audience.type === 'organization' ? !isAdministrator(role) : isGuest(role);
   if (isRefused) throw new ProblemException('forbidden');
   if (audience.type !== 'team') return;
@@ -343,15 +348,6 @@ async function requireSayOver(
     .executeTakeFirst();
   if (member === undefined) throw new ProblemException('not_found');
   if (member.role === 'guest') throw new ProblemException('forbidden');
-}
-
-async function allowsAssigning(database: Database, board: Id): Promise<boolean> {
-  const { allows_assigning: isAllowed } = await database
-    .selectFrom('board')
-    .select('allows_assigning')
-    .where('id', '=', board)
-    .executeTakeFirstOrThrow();
-  return isAllowed;
 }
 
 type VisibleTables = Tables & {
@@ -388,7 +384,7 @@ function describe(row: VisibleTemplate, session: Session): OwnTemplate {
         ? { type: row.owner === null ? 'organization' : 'personal' }
         : { type: 'team', name: row.team },
     mayDelete: mayDelete(row, session),
-    objects: row.preview.map(completeObject),
+    objects: row.preview.map((object) => withoutPeople(completeObject(object))),
   };
 }
 

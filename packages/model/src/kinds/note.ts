@@ -1,8 +1,9 @@
 import { tokens } from '@zukumi/design';
 import { z } from 'zod';
 import { idSchema, lineSchema, type Id } from '../base.ts';
-import { paperColors, type PaperColor } from '../colors.ts';
+import { anyPaperSchema, type AnyPaper } from '../colors.ts';
 import { limits } from '../limits.ts';
+import { assigneeEntries, type AssignedProps } from './assignees.ts';
 import {
   baseDefaults,
   baseShape,
@@ -20,24 +21,24 @@ const { note: normal, noteWide: wide } = tokens.components;
 const sizes = { normal, wide } as const;
 
 export const noteScale = { min: 0.3, max: 4 } as const;
+/** Notes fit their text up to this font size, at scale 1. */
+export const mostNoteFontSize = 72;
 /** Scales a note snaps to. */
 export const noteScaleSteps = { S: 0.7, M: 1, L: 1.4 } as const;
 
-export interface NoteProps extends BaseProps {
+export interface NoteProps extends BaseProps, AssignedProps {
   rotation: number;
   format: 'normal' | 'wide';
   scale: number;
-  color: PaperColor;
+  color: AnyPaper;
   author: Id | null;
   /** Came from a file, so nobody here is the author. */
   imported?: true;
   /** Greatest font size at scale 1, to give several notes the same one. */
   fontSizeLimit: number | null;
-  /** Who takes care of it. */
-  assignee: Id | null;
   /** Place in a stack, the lowest on top. Only counts while a stack holds the note. */
   rank: string | null;
-  /** The pad it was taken from, so that nobody takes more than allowed. */
+  /** The pad it was taken from, so that nobody takes one from the pad of somebody else. */
   pad: Id | null;
   [label: `labels/${string}`]: string | null;
 }
@@ -47,7 +48,7 @@ const schema = z.strictObject({
   ...turnableShape,
   format: z.enum(['normal', 'wide']),
   scale: z.number().min(noteScale.min).max(noteScale.max),
-  color: z.enum(paperColors),
+  color: anyPaperSchema,
   author: idSchema.nullable(),
   imported: z.literal(true).exactOptional(),
   fontSizeLimit: z.number().min(1).max(400).nullable(),
@@ -58,6 +59,7 @@ const schema = z.strictObject({
 const changeable = schema.omit({ author: true, imported: true });
 const collections = {
   labels: { entry: lineSchema(limits.labelCharacters).min(1), most: 10 },
+  ...assigneeEntries,
 };
 const complete: z.ZodType<NoteProps> = withEntries(schema, collections);
 const stored: z.ZodType<NoteProps> = withStoredEntries(schema, collections);

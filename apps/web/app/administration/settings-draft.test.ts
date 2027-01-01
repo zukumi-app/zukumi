@@ -17,6 +17,8 @@ function organization(more: Partial<Organization> = {}): Organization {
     allowsGuests: true,
     longestLinkDays: 90,
     highestLinkRight: 'edit',
+    allowsHidingPointer: true,
+    plugins: { markdown: false, code: false },
     retention: { trashDays: 30, deletedObjectDays: 30, automaticVersionDays: 30 },
     quotas: { boardObjects: 20_000, boardMegabytes: 500, organizationMegabytes: 20_480 },
     version: 3,
@@ -38,6 +40,15 @@ it('VWC-02 AK1: with some settings changed should send only those', () => {
   expect(readDraft(base, draft)).toEqual({
     type: 'patch',
     patch: { allowsGuests: false, retention: { trashDays: 7 } },
+  });
+});
+
+it('with hidden pointers no longer allowed should send only that', () => {
+  const base = organization();
+
+  expect(readDraft(base, { ...draftOf(base), allowsHidingPointer: false })).toEqual({
+    type: 'patch',
+    patch: { allowsHidingPointer: false },
   });
 });
 

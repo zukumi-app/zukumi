@@ -4,9 +4,19 @@ const threshold = 5;
 /** What a drag needs to know of an event. */
 export interface DragOutEvent extends Pick<
   PointerEvent,
-  'button' | 'clientX' | 'clientY' | 'pointerId'
+  'button' | 'clientX' | 'clientY' | 'pointerId' | 'pointerType'
 > {
   readonly target: unknown;
+}
+
+/** The direction in which the list around an item scrolls. */
+export type ScrollAxis = 'x' | 'y';
+
+interface Press<Item> {
+  readonly item: Item;
+  readonly x: number;
+  readonly y: number;
+  readonly scrolls: ScrollAxis | undefined;
 }
 
 type CapturingElement = Pick<Element, 'setPointerCapture' | 'releasePointerCapture'> & {
@@ -23,7 +33,7 @@ export interface DragOutListeners<Sent extends DragOutEvent = PointerEvent> {
 /** Tells a click on a tool from a drag that takes an object out of the toolbar. */
 export class DragOut<Item, Sent extends DragOutEvent = PointerEvent> {
   readonly #begin: (item: Item, event: Sent) => void;
-  #pressed: { readonly item: Item; readonly x: number; readonly y: number } | null = null;
+  #pressed: Press<Item> | null = null;
   #hasDragged = false;
 
   constructor(begin: (item: Item, event: Sent) => void) {
@@ -35,7 +45,8 @@ export class DragOut<Item, Sent extends DragOutEvent = PointerEvent> {
     return this.#hasDragged;
   }
 
-  listenersFor(item: Item): DragOutListeners<Sent> {
+  /** In a list that scrolls, a finger or a pen moved along it scrolls and takes nothing out. */
+  listenersFor(item: Item, scrolls?: ScrollAxis): DragOutListeners<Sent> {
     const release = (): void => {
       this.#pressed = null;
     };
@@ -43,7 +54,7 @@ export class DragOut<Item, Sent extends DragOutEvent = PointerEvent> {
       onPointerdown: (event) => {
         this.#hasDragged = false;
         if (event.button !== 0) return;
-        this.#pressed = { item, x: event.clientX, y: event.clientY };
+        this.#pressed = { item, x: event.clientX, y: event.clientY, scrolls };
         // A quick drag leaves the button before it hears of the first movement.
         elementOf(event).setPointerCapture(event.pointerId);
       },
@@ -58,9 +69,10 @@ export class DragOut<Item, Sent extends DragOutEvent = PointerEvent> {
   #move(event: Sent): void {
     const pressed = this.#pressed;
     if (pressed === null) return;
-    const distance = Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y);
-    if (distance < threshold) return;
+    const way = { x: Math.abs(event.clientX - pressed.x), y: Math.abs(event.clientY - pressed.y) };
+    if (Math.hypot(way.x, way.y) < threshold) return;
     this.#pressed = null;
+    if (event.pointerType !== 'mouse' && isAlong(pressed.scrolls, way)) return;
     this.#hasDragged = true;
     const element = elementOf(event);
     element.releasePointerCapture(event.pointerId);
@@ -81,6 +93,11 @@ export class DragOut<Item, Sent extends DragOutEvent = PointerEvent> {
       document.addEventListener(type, end, { capture: true, signal: waiting.signal });
     }
   }
+}
+
+function isAlong(axis: ScrollAxis | undefined, { x, y }: Record<ScrollAxis, number>): boolean {
+  if (axis === undefined) return false;
+  return axis === 'x' ? x >= y : y >= x;
 }
 
 function elementOf({ target }: DragOutEvent): CapturingElement {

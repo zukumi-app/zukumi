@@ -1,11 +1,14 @@
 import type { Id } from '@zukumi/model';
+import { onScopeDispose } from 'vue';
 import type { CommentBody, PersonRef } from '@zukumi/model/service';
+import { failureCode } from '~/api/request';
 import { useLocks } from '~/api/use-locks';
 import { showNotice } from '~/notice/notices';
 import { copyWhenReady } from '~/sharing/clipboard';
 import { useAttempt } from '~/workshop/use-attempt';
 import { useExplanations, type ChosenThreads, type Explanations } from './chosen-threads';
 import { commentPath } from './thread-link';
+import { emptyDraft } from './comment-draft';
 import type { CommentedBoard, Opened, OpenedThread } from './opened-thread';
 import type { Comments } from './use-comments';
 import { newKey, type Drafts } from './use-drafts';
@@ -34,20 +37,18 @@ export function useCommentChanges(
   const text = useText();
   const explanations = useExplanations();
   const { isLocked, attempt } = useLockedAttempt();
-
-  /** Whoever has gone on writing meanwhile keeps that. */
-  async function sendDraft(key: string, isSent: () => Promise<boolean>): Promise<void> {
-    const sent = drafts.all.value.get(key);
-    if ((await isSent()) && drafts.all.value.get(key) === sent) drafts.keep(key, null);
-  }
+  const { sendDraft, startedAs } = useDraftSending(drafts, { opened });
+  const change = changeWith(comments, drafts);
 
   function sendFirst(begun: Extract<Opened, { type: 'new' }>, body: CommentBody): Promise<boolean> {
     const place = placeFor(begun.anchor);
     const gone = text(place.type === 'object' ? 'comments.placeGone' : 'problem.not_found');
     const start = async (): Promise<void> => {
-      const thread = await comments.start(place, body);
+      const thread = await comments.start(place, body, drafts.attempt(newKey, [place, body]));
       // Meanwhile the person may have opened something else.
-      if (opened.value === begun) opened.value = { type: 'thread', thread };
+      if (opened.value !== begun) return;
+      opened.value = { type: 'thread', thread };
+      startedAs(begun, thread);
     };
     return attempt(newKey, start, explanations(gone));
   }
@@ -59,15 +60,19 @@ export function useCommentChanges(
       if (value === null) return;
       await sendDraft(draftKey.value, () =>
         value.type === 'thread'
-          ? attempt(value.thread, () => comments.reply(value.thread, body), explanations())
+          ? attempt(
+              value.thread,
+              () => comments.reply(value.thread, body, drafts.attempt(value.thread, body)),
+              explanations(),
+            )
           : sendFirst(value, body),
       );
     },
     edit: async (comment, body) => {
       const thread = openedThread.value?.id;
       if (thread === undefined) return;
-      const change = (): Promise<void> => comments.edit(thread, comment, body);
-      await sendDraft(comment, () => attempt(comment, change, explanations()));
+      const words = { ...explanations(), version_mismatch: text('comments.changedElsewhere') };
+      await attempt(comment, () => change(thread, comment, body), words);
     },
     invite: async (person) => {
       await attempt(person.id, () => mentionable.invite(person), {
@@ -75,6 +80,35 @@ export function useCommentChanges(
         rate_limited: text('comments.tooManyInvited'),
       });
     },
+  };
+}
+
+/** Fails if the comment has been changed elsewhere since the person began. */
+function changeWith(
+  { threads, edit }: Pick<Comments, 'threads' | 'edit'>,
+  drafts: Drafts,
+): (thread: Id, comment: Id, body: CommentBody) => Promise<void> {
+  /** Whoever saves again after the warning means it. */
+  function goOnFromLatest(thread: Id, comment: Id): void {
+    const { body } = threads.value?.get(thread)?.comments.find(({ id }) => id === comment) ?? {};
+    const draft = drafts.all.value.get(comment);
+    if (draft === undefined || body === undefined || body === null) return;
+    drafts.keep(comment, { ...draft, from: body });
+  }
+
+  return async (thread, comment, body) => {
+    const sent = drafts.all.value.get(comment) ?? emptyDraft;
+    const { from } = sent;
+    try {
+      await edit(thread, comment, { body, ...(from !== undefined && { from }) });
+    } catch (error) {
+      if (failureCode(error) === 'version_mismatch') goOnFromLatest(thread, comment);
+      throw error;
+    }
+    // A change of a comment is always its whole text.
+    drafts.settle(comment, sent, null);
+    const goesOn = drafts.all.value.get(comment);
+    if (goesOn !== undefined) drafts.keep(comment, { ...goesOn, from: body });
   };
 }
 
@@ -113,20 +147,12 @@ export function useCommentActions(
   { opened, openedThread, close }: OpenedThread,
 ): CommentActions {
   const text = useText();
+  const offerUndo = useUndo(chosen);
 
   return {
     remove: async (comment, thread = openedThread.value?.id) => {
       if (thread === undefined) return;
-      if (!(await chosen.remove(comment, { thread, isRemoved: true }))) return;
-      showNotice({
-        text: text('comments.deleted'),
-        action: {
-          label: text('common.undo'),
-          run: () => void chosen.remove(comment, { thread, isRemoved: false }),
-        },
-        // There is no other way to bring a comment back.
-        stays: true,
-      });
+      if (await chosen.remove(comment, { thread, isRemoved: true })) offerUndo(comment, thread);
     },
     resolve: async (isResolved) => {
       const thread = openedThread.value?.id;
@@ -152,6 +178,59 @@ export function useCommentActions(
         stays: !isCopied,
         topic: 'address',
       });
+    },
+  };
+}
+
+/** Offers to bring a removed comment back, and offers it again if that fails. */
+function useUndo(chosen: ChosenThreads): (comment: Id, thread: Id) => void {
+  const text = useText();
+  let hasLeft = false;
+  onScopeDispose(() => {
+    hasLeft = true;
+  }, true);
+
+  function offerUndo(comment: Id, thread: Id): void {
+    showNotice({
+      text: text('comments.deleted'),
+      action: {
+        label: text('common.undo'),
+        run: () => void restore(comment, thread),
+      },
+      // There is no other way to bring a comment back.
+      stays: true,
+      about: comment,
+    });
+  }
+
+  async function restore(comment: Id, thread: Id): Promise<void> {
+    const isBack = await chosen.remove(comment, { thread, isRemoved: false });
+    if (!isBack && !hasLeft) offerUndo(comment, thread);
+  }
+
+  return offerUndo;
+}
+
+interface DraftSending {
+  sendDraft: (key: string, isSent: () => Promise<boolean>) => Promise<void>;
+  /** The thread has opened in the place of the new comment. */
+  startedAs: (begun: Opened, thread: Id) => void;
+}
+
+/** Empties the field of what the server has, and leaves what was typed meanwhile. */
+function useDraftSending(drafts: Drafts, { opened }: Pick<OpenedThread, 'opened'>): DraftSending {
+  const started = new WeakMap<Opened, Id>();
+  return {
+    sendDraft: async (key, isSent) => {
+      const sent = drafts.all.value.get(key) ?? emptyDraft;
+      const begun = opened.value;
+      if (!(await isSent())) return;
+      // All new comments share one field. Outside of its card, the text belongs to the next one.
+      const next = begun?.type === 'new' ? (started.get(begun) ?? null) : key;
+      drafts.settle(key, sent, next);
+    },
+    startedAs: (begun, thread) => {
+      started.set(begun, thread);
     },
   };
 }

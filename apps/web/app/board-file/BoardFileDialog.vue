@@ -16,7 +16,7 @@ import {
   type FileContents,
   type OpenedFile,
 } from './bring-in';
-import { boardFileBlob, fileName } from './take-out';
+import { boardFileBlob, fileName, withoutLost } from './take-out';
 
 /** Takes the whole board out as a file, or puts the objects of such a file on it. */
 const {
@@ -24,6 +24,7 @@ const {
   objects,
   unreadable,
   mayEdit,
+  maySave,
   insert: insertOnBoard,
 } = defineProps<{
   board: Pick<BoardDetails, 'id' | 'name' | 'language'>;
@@ -31,6 +32,8 @@ const {
   /** Objects of the board that are missing here. */
   unreadable: number;
   mayEdit: boolean;
+  /** Asked once more when the file is ready. */
+  maySave: () => boolean;
   /** Settles once the objects are on the board. Until then it counts as not saved. */
   insert: (arranging: Promise<Arrange>) => Promise<void>;
 }>();
@@ -80,7 +83,10 @@ async function attempt(action: () => Promise<void>): Promise<void> {
 function takeOut(): Promise<void> {
   return attempt(async () => {
     const load = (media: Id) => requestFile(picturePath(board.id, media), stop.signal);
-    const file = await boardFileBlob(board, objects(), load, stop.signal);
+    const file = await withoutLost(objects, (taken) =>
+      boardFileBlob(board, taken, load, stop.signal),
+    );
+    if (!maySave()) return;
     if (file === 'too_large') problem.value = text('boardFile.tooLargeToSave');
     else if (file === 'too_many_objects') problem.value = text('boardFile.tooManyToSave');
     else saveFile(file, fileName(board.name));

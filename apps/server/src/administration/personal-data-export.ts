@@ -22,6 +22,11 @@ export interface PersonalDataFile {
    * same for everybody, so that it tells nothing.
    */
   readonly withoutAccess: { readonly missing: readonly string[]; readonly askAt: string };
+  /**
+   * Sections without what is hidden on a board, and when it appears in them. The same for everybody,
+   * so that it does not tell whether there is anything.
+   */
+  readonly whileHidden: { readonly missingIn: readonly string[]; readonly availableOnce: string };
   /** Kinds of data that only the person gets, and the address where they get them. */
   readonly withheld?: { readonly sections: readonly string[]; readonly availableAt: string };
 }
@@ -128,6 +133,10 @@ export class PersonalDataExport {
           ...['accessRequestAnswers', 'accessRequestNotifications'],
         ],
         askAt: 'administration',
+      },
+      whileHidden: {
+        missingIn: ['writtenNotes', 'objectInfo', 'assignments'],
+        availableOnce: 'shown',
       },
     };
   }

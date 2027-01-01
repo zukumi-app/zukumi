@@ -3,7 +3,9 @@ import { effectScope, nextTick, shallowRef, type EffectScope } from 'vue';
 import { findBoard } from '../api/routes';
 import { dismissNotices, notices } from '../notice/notices';
 import { signedIn, somebody, boardDetailsOf } from '../session/test-support';
+import { useCutOff } from './cut-off';
 import { expireKeptWork } from './kept-work';
+import type { ConnectionState } from './live-connection';
 import { useExpiry } from './use-expiry';
 
 vi.mock(import('../session/session'), async () => {
@@ -60,6 +62,37 @@ it('Q-08: with the page just opened should leave it in peace before it looks for
   await vi.dynamicImportSettled();
 
   expect(expireKeptWork).toHaveBeenCalledExactlyOnceWith('mira', start + 10_000);
+});
+
+it('ZUS-06 AK1: with the board cut off should wait for the connection before it loads anything', async () => {
+  const connection = shallowRef<ConnectionState['type']>('waiting');
+  scope.run(() => {
+    useCutOff(() => connection.value);
+  });
+  await open();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(expireKeptWork).not.toHaveBeenCalled();
+
+  connection.value = 'live';
+  await nextTick();
+  await vi.dynamicImportSettled();
+
+  expect(expireKeptWork).toHaveBeenCalledOnce();
+});
+
+it('ZUS-06 AK1: with the board left while it was cut off should wait no longer', async () => {
+  const board = effectScope();
+  board.run(() => {
+    useCutOff(() => 'waiting');
+  });
+  await open();
+  expect(expireKeptWork).not.toHaveBeenCalled();
+
+  board.stop();
+  await nextTick();
+  await vi.dynamicImportSettled();
+
+  expect(expireKeptWork).toHaveBeenCalledOnce();
 });
 
 it('ZUG-03: with nobody signed in should touch nothing', async () => {

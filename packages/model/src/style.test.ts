@@ -29,10 +29,11 @@ it.each(creatableKinds)(
   (kind) => {
     const look = ['fill', 'stroke', 'strokeWidth', 'strokeStyle', 'opacity'];
     const writing = ['ink', 'fontSize', 'align', 'verticalAlign'];
+    const outline = ['corners', 'cornersAt', 'edgeTop', 'edgeRight', 'edgeBottom', 'edgeLeft'];
 
     const parts = Object.keys(styleOf(objectOf(kind, from)));
 
-    expect(parts.filter((part) => ![...look, ...writing].includes(part))).toEqual([]);
+    expect(parts.filter((part) => ![...look, ...writing, ...outline].includes(part))).toEqual([]);
   },
 );
 
@@ -61,7 +62,21 @@ it.each([
 it('ZFL-08 AK4: with a yellow marker should not make a border yellow', () => {
   const marker = objectOf('stroke', from, { tool: 'marker', color: 'yellow', width: 16 });
 
-  expect(applyStyle(shapeObject(to), styleOf(marker))).toEqual({ strokeWidth: 16 });
+  expect(applyStyle(shapeObject(to), styleOf(marker))).toEqual({});
+});
+
+it('ZFL-08 AK4: with the style of a pen should leave a marker as it is', () => {
+  const pen = objectOf('stroke', from, { tool: 'pen', color: 'green', width: 8 });
+  const marker = objectOf('stroke', to, { tool: 'marker', color: 'yellow', width: 16 });
+
+  expect(applyStyle(marker, styleOf(pen))).toEqual({});
+});
+
+it('ZFL-08 AK4: with the style of a marker should give another one its colour and width', () => {
+  const blue = objectOf('stroke', from, { tool: 'marker', color: 'blue', width: 24 });
+  const marker = objectOf('stroke', to, { tool: 'marker', color: 'yellow', width: 16 });
+
+  expect(applyStyle(marker, styleOf(blue))).toEqual({ color: 'blue', width: 24 });
 });
 
 it.each(creatableKinds)(

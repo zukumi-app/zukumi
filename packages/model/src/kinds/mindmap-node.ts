@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { idSchema } from '../base.ts';
-import { inkColors } from '../colors.ts';
+import { anyInkSchema } from '../colors.ts';
 import { orderBetween } from '../order.ts';
+import { plainText } from '../rich-text.ts';
 import { densitySchema, silentDensity, storedDensity } from './density.ts';
 import {
   baseDefaults,
@@ -15,10 +16,10 @@ import {
   type ReferenceDefinition,
 } from './definition.ts';
 
-/** Room around the text of a topic, and what it needs even without one. */
+/** Letters of a topic, the room around them, and what it needs even without any. */
 export const mindmapTopic = {
-  compact: { padding: { x: 16, y: 10 }, leastText: 40, leastHeight: 44 },
-  regular: { padding: { x: 16, y: 14 }, leastText: 64, leastHeight: 62 },
+  compact: { fontSize: 16, padding: { x: 16, y: 10 }, leastText: 40, leastHeight: 44 },
+  regular: { fontSize: 26, padding: { x: 16, y: 14 }, leastText: 64, leastHeight: 62 },
 } as const;
 
 const schema = z.strictObject({
@@ -30,7 +31,7 @@ const schema = z.strictObject({
   /** Only counts right next to the root. Everything further out follows its branch. */
   side: z.enum(['left', 'right']),
   collapsed: z.boolean(),
-  color: z.enum(inkColors),
+  color: anyInkSchema,
   /** Of its text, measured while writing. */
   width: lengthSchema,
 });
@@ -67,8 +68,10 @@ export const mindmapNode: KindDefinition<MindmapNodeProps> = {
     color: 'ink',
     width: 184,
   }),
-  size: ({ density, width }) => ({
-    width: width + 2 * mindmapTopic[density].padding.x,
-    height: 'content',
-  }),
+  size: ({ density, width }, texts) => {
+    const { padding, leastText } = mindmapTopic[density];
+    const text = texts?.['text'];
+    const isEmpty = text !== undefined && plainText(text.content) === '';
+    return { width: Math.max(leastText, isEmpty ? 0 : width) + 2 * padding.x, height: 'content' };
+  },
 };

@@ -1,6 +1,7 @@
 import { rm, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { backupSets, namesIn, placesIn, readManifest, type BackupSet } from './backup-set.ts';
+import { exists } from './dump-request.ts';
 
 const dayMs = 24 * 60 * 60_000;
 /** The copy on another machine may take five more days to notice, which makes 35. */
@@ -18,11 +19,13 @@ export interface Expired {
 /**
  * Deletes what is older than promised. The newest set stays in any case, because an old backup is
  * better than none. Pictures go with the last set that names them. Nothing may be written meanwhile.
+ * While an update has not ended, every backup stays for the whole time, because one is needed to go back.
  */
 export async function expireBackups(directory: string, now: Date): Promise<Expired> {
   const places = placesIn(directory);
   const sets = await backupSets(directory);
-  const old = expired(sets, now);
+  const isUpdating = await exists(join(directory, '.update', 'state'));
+  const old = expired(sets, now, isUpdating);
   for (const { name } of old) await rm(join(places.sets, name), { recursive: true });
 
   const needed = new Set<string>();
@@ -42,14 +45,14 @@ export async function expireBackups(directory: string, now: Date): Promise<Expir
 }
 
 /** From old to new, like the sets given. */
-function expired(sets: readonly BackupSet[], now: Date): BackupSet[] {
+function expired(sets: readonly BackupSet[], now: Date, isUpdating: boolean): BackupSet[] {
   const dayOf = ({ startedAt }: BackupSet): string => startedAt.toISOString().slice(0, 10);
   const lastOfDay = new Set(new Map(sets.map((set) => [dayOf(set), set])).values());
   const newest = sets.at(-1);
   return sets.filter((set) => {
     const age = now.getTime() - set.startedAt.getTime();
     if (set === newest || age <= everyBackupKeptMs) return false;
-    return age > backupsKeptMs || !lastOfDay.has(set);
+    return age > backupsKeptMs || !(isUpdating || lastOfDay.has(set));
   });
 }
 

@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import {
   centerOf,
   holdChanges,
@@ -6,6 +6,7 @@ import {
   objectOn,
   openBoardPage,
   showBoard,
+  untilCaughtUp,
   writeNotes,
 } from '../board-page.ts';
 import { expectAccessible } from '../fixtures.ts';
@@ -69,7 +70,8 @@ if (needsServer) {
     const mira = await signIn('mira');
     const page = await mira.newPage();
     const network = await networkOf(page);
-    await showBoard(page, await createBoard(mira, baseURL, 'Tool wall'));
+    const board = await createBoard(mira, baseURL, 'Tool wall');
+    await Promise.all([untilCaughtUp(page), showBoard(page, board)]);
     network.cut();
     await writeNotes(page, 'Repair corner');
     await page.keyboard.press('c');
@@ -222,6 +224,37 @@ if (needsServer) {
     await expect(card(page).getByRole('log')).toContainText('(edited)');
   });
 
+  for (const { ending, end } of [
+    { ending: 'given up with Escape', end: (page: Page) => page.keyboard.press('Escape') },
+    {
+      ending: 'saved',
+      end: (page: Page) => card(page).getByRole('button', { name: 'Save' }).click(),
+    },
+  ]) {
+    test(`ZUS-07 AK3: with the change of a comment ${ending} should keep "Delete" from the selected note`, async ({
+      signIn,
+      baseURL,
+    }) => {
+      const mira = await signIn('mira');
+      const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Tool wall'));
+      await writeNotes(page, 'Repair corner');
+      await page.keyboard.press('c');
+      await page.keyboard.type('Who has the key?');
+      await card(page).getByRole('button', { name: 'Send' }).click();
+      const options = card(page).getByRole('button', { name: /^Options for the comment/ });
+      await options.click();
+      await page.getByRole('menuitem', { name: 'Edit' }).click();
+      await expect(card(page).getByRole('textbox', { name: 'Edit' })).toBeFocused();
+
+      await end(page);
+      await expect(options).toBeFocused();
+      await page.keyboard.press('Delete');
+
+      await expect(card(page)).toBeVisible();
+      await expect(objectOn(page, /Repair corner/)).toHaveCount(1);
+    });
+  }
+
   test('ZUS-07 AK3: with a link to a comment should open the board at the thread', async ({
     signIn,
     baseURL,
@@ -276,7 +309,7 @@ if (needsServer) {
     await expect(card(page)).toHaveCount(0);
     await expect(pins(page)).toHaveCount(0);
     letFail(undefined);
-    await expect(page.getByText('There is no connection to the server.')).toBeVisible();
+    await expect(page.getByText('No connection to the server.')).toBeVisible();
     await expect(card(page).getByRole('log')).toContainText('Is Saturday fine?');
   });
 
@@ -311,6 +344,31 @@ if (needsServer) {
     await expect(card(page).getByRole('log')).toContainText('Can you help, @Aylin Torun please?');
   });
 
+  for (const [place, keys, written] of [
+    ['at the name', [], 'Please, @Aylin Torun '],
+    ['taken out of it', Array.from('@ayl', () => 'ArrowLeft'), 'Please, @ayl'],
+    ['marking a letter of it', ['Shift+ArrowLeft'], 'Please, @ayl'],
+  ] as const) {
+    test(`ZUS-08 AK1: with Tab and the caret ${place} should only mention who is asked for there`, async ({
+      signIn,
+      baseURL,
+    }) => {
+      const [mira, aylin] = [await signIn('mira'), await signIn('aylin')];
+      const board = await createBoard(mira, baseURL, 'Tool wall', aylin);
+      const page = await openBoardPage(mira, board);
+      await commentOnNote(page, 'Look here');
+      const field = card(page).getByRole('textbox', { name: 'Write a reply' });
+      await field.fill('Please, @ayl');
+      await expect(page.getByRole('option', { name: /Aylin Torun/ })).toBeVisible();
+      for (const key of keys) await page.keyboard.press(key);
+
+      await page.keyboard.press('Tab');
+
+      await expect(page.getByRole('option')).toHaveCount(0);
+      await expect(field).toHaveValue(written);
+    });
+  }
+
   test('ZUS-08 AK1: with somebody without access should offer to give it', async ({
     signIn,
     baseURL,
@@ -326,6 +384,31 @@ if (needsServer) {
     await expect(card(page).getByRole('textbox', { name: 'Write a reply' })).toHaveValue(
       '@Jonas Perlich ',
     );
+  });
+
+  test('ZUS-08 AK1: with Escape in the question about access should go on with the changed comment', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const mira = await signIn('mira');
+    const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Tool wall'));
+    await commentOnNote(page, 'Look here');
+    await card(page)
+      .getByRole('button', { name: /^Options for the comment/ })
+      .click();
+    await page.getByRole('menuitem', { name: 'Edit' }).click();
+    const field = card(page).getByRole('textbox', { name: 'Edit' });
+    await field.fill('Look over there @jon');
+    await page.getByRole('option', { name: /Jonas Perlich.*No access/ }).click();
+    await card(page).getByRole('button', { name: 'Give access' }).focus();
+
+    await page.keyboard.press('Escape');
+
+    await expect(card(page).getByRole('button', { name: 'Give access' })).toHaveCount(0);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('Look over there @jon');
+    await page.keyboard.press('Escape');
+    await expect(field).toHaveCount(0);
   });
 
   test('ZUG-10 AK4: with the right to comment only should comment without the other tools', async ({

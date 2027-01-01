@@ -51,7 +51,7 @@ function setUp(isMeant?: () => boolean, title = new FakeElement(true)) {
     await Promise.resolve();
     await nextTick();
   };
-  return { canvas, keys, open, press };
+  return { canvas, keys, open, press, waiting };
 }
 
 it('OBJ-10 AK1: with Escape before the title is open should close it as soon as it is there', async () => {
@@ -90,6 +90,23 @@ it('OBJ-10 AK1: with another field focused before the title is there should not 
 
   expect(insertText).not.toHaveBeenCalled();
 });
+
+it.each(['Escape', 'another place'])(
+  'ZUS-07 AK1: with the field left by %s should be closed and give back what was typed',
+  async (way) => {
+    const { canvas, open, press, waiting } = setUp();
+    page.activeElement.value = 'Sprint';
+    expect(waiting.isOpen()).toBe(true);
+
+    if (way === 'Escape') press('Escape');
+    else canvas.focus();
+
+    expect(waiting.isOpen()).toBe(false);
+    expect(waiting.takeBack()).toBe('Sprint');
+    await open();
+    expect(insertText).not.toHaveBeenCalled();
+  },
+);
 
 it('OBJ-10 AK1: with a field open that belongs to another object should not write into it', async () => {
   const { open } = setUp(() => false);
@@ -204,4 +221,30 @@ it('PER-11 AK1: with the caret moved before a search is open should put it there
 
   expect(search.setSelectionRange).toHaveBeenCalledExactlyOnceWith(3, 3, 'none');
   expect(keys).toEqual(['ArrowDown']);
+});
+
+it('PER-11 AK1: with Enter before the field of a form is open should send the form with what was typed', async () => {
+  const address = new FakeInput();
+  const { open } = setUp(undefined, address);
+  page.activeElement.value = 'https://example.org\n';
+
+  await open();
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(insertText).toHaveBeenCalledExactlyOnceWith('https://example.org');
+  expect(address.send).toHaveBeenCalledOnce();
+});
+
+it('PER-11 AK1: with Enter used by the field itself should not send its form as well', async () => {
+  const address = new FakeInput();
+  address.addEventListener('keydown', (event) => {
+    event.preventDefault();
+  });
+  const { open } = setUp(undefined, address);
+  page.activeElement.value = 'note\n';
+
+  await open();
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(address.send).not.toHaveBeenCalled();
 });

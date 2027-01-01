@@ -18,7 +18,7 @@ export type Offer = Extract<Intent, { type: 'offer_target' }>;
 type Writing = Extract<Intent, { type: 'write' }>;
 
 export interface ConnectingDesk extends Pick<Desk, 'perform'> {
-  readonly engine: Pick<Engine, 'bounds' | 'run' | 'setDraft' | 'startConnecting'>;
+  readonly engine: Pick<Engine, 'bounds' | 'run' | 'setDraft' | 'sizeOf' | 'startConnecting'>;
   readonly session: { readonly view: DocumentView } | null;
 }
 

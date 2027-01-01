@@ -240,6 +240,31 @@ if (needsServer) {
     await expect(asking.getByRole('heading', { name })).toBeVisible({ timeout: 15_000 });
   });
 
+  test('ZUG-13 AK2: with access given by somebody else meanwhile should say so and show what they have given', async ({
+    signIn,
+    baseURL,
+  }) => {
+    const [aylin, emil] = [await signIn('aylin'), await signIn('emil')];
+    const name = unique('Recipes');
+    const board = await createBoard(aylin, baseURL, name);
+    const asked = await emil.request.post('/api/access-requests', {
+      data: { board },
+      headers: { origin: baseURL ?? '' },
+    });
+    expect(asked.status()).toBe(202);
+    const page = await openOverview(aylin, baseURL, board);
+    await onCard(page, `Share ${name}`).click();
+    await expect(page.getByText('Emil Brandstetter asks for access.')).toBeVisible();
+    await giveRight(aylin, { baseURL, board, person: await idOf(emil), right: 'comment' });
+
+    await page.getByRole('button', { name: 'Allow', exact: true }).click();
+
+    await expect(page.getByText('Somebody else has already answered this request.')).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Access for Emil Brandstetter' })).toHaveText(
+      'Can comment',
+    );
+  });
+
   test('VWC-02 AK1, VWC-01 AK2: with a setting changed should save it and record who did it', async ({
     signIn,
   }) => {

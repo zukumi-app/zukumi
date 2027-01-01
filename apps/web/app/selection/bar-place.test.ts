@@ -217,14 +217,28 @@ it.each([
   ],
 ])('OBJ-04 AK5: with a line and %s', (_case, line, place) => {
   expect(
-    placeBarAtLine({ ...line, isUpright: false }, bar, { canvas, obstacles: [toolbar] }),
+    placeBarAtLine({ ...line, outline: line.middle, isUpright: false }, bar, {
+      canvas,
+      obstacles: [toolbar],
+    }),
   ).toEqual(place);
 });
 
 it('OBJ-04 AK5: with a line from top to bottom should stand beside it', () => {
-  const line = { middle: point(400, 300), ends: [], isUpright: true };
+  const middle = point(400, 300);
+  const line = { middle, outline: middle, ends: [], isUpright: true };
 
   expect(placeBarAtLine(line, bar, { canvas, obstacles: [toolbar] })).toEqual({ x: 412, y: 276 });
+});
+
+it.each([
+  ['below a line that hangs down', { x: 300, y: 200, width: 400, height: 200 }, 400, 412],
+  ['above a line that arches up', { x: 300, y: 300, width: 400, height: 200 }, 300, 240],
+  ['next to its middle without room outside', { x: 300, y: 10, width: 400, height: 680 }, 400, 340],
+])('OBJ-04 AK5: should stand %s', (_case, outline, middle, y) => {
+  const line = { middle: point(500, middle), outline, ends: [], isUpright: false };
+
+  expect(placeBarAtLine(line, bar, { canvas, obstacles: [toolbar] })).toEqual({ x: 350, y });
 });
 
 it('ZUS-02 AK2: with the name of somebody else above the selection should leave it free', () => {
@@ -239,7 +253,8 @@ it('ZUS-02 AK2: with the name of somebody else above the selection should leave 
 });
 
 it('OBJ-04 AK5: with a line clicked where the bar would stand should put it on the other side', () => {
-  const line = { middle: point(500, 300), ends: [], isUpright: false };
+  const middle = point(500, 300);
+  const line = { middle, outline: middle, ends: [], isUpright: false };
 
   const place = placeBarAtLine(line, bar, {
     canvas,
@@ -271,7 +286,7 @@ it.each([
     x: (index % 101) * 10,
     y: Math.floor(index / 101) * 10,
   }));
-  const line = { middle: selection, ends: [], isUpright: false };
+  const line = { middle: selection, outline: selection, ends: [], isUpright: false };
 
   const covered = clicks.filter((click) =>
     [

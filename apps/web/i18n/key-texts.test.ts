@@ -38,11 +38,21 @@ it('ZUG-13 AK1: with a board nobody may see should say so in the agreed words', 
 });
 
 it.each([
-  ['English', enBoardParts, 'Make room', 'Make room, exact size …'],
-  ['German', deBoardParts, 'Platz schaffen', 'Platz schaffen, genaue Größe …'],
+  [
+    'English',
+    { ...enBoard.commands, ...enBoardParts.commands },
+    'Make room',
+    'Make room, exact size …',
+  ],
+  [
+    'German',
+    { ...deBoard.commands, ...deBoardParts.commands },
+    'Platz schaffen',
+    'Platz schaffen, genaue Größe …',
+  ],
 ])(
   'ZFL-14 AK7: with %s should give the tool and the entry of a number the same name',
-  (_, { commands }, tool, entry) => {
+  (_, commands, tool, entry) => {
     expect(commands.room).toBe(tool);
     expect(commands.make_room).toBe(entry);
   },

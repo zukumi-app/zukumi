@@ -153,6 +153,32 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+test('BAR-01 AK5, BAR-04 AK3: with the object in focus deleted should keep the focus on the board and go on to the next object', async ({
+  page,
+}) => {
+  await openPlayground(page);
+  const run = (type: 'focus_next' | 'toggle_focused' | 'delete') =>
+    page.evaluate((command) => {
+      window.playground.engine.run({ type: command });
+    }, type);
+  const names = await page
+    .locator(objects)
+    .evaluateAll((elements) => elements.map((element) => element.getAttribute('data-object')));
+  const gone = names[1] ?? '';
+  await run('focus_next');
+  await run('focus_next');
+  // The page hears of the focus one frame later.
+  await expect.poll(async () => (await state(page))?.focus).toBe(gone);
+  await run('toggle_focused');
+
+  await run('delete');
+
+  await expect(page.locator(`[data-object="${gone}"]`)).toHaveCount(0);
+  await expect(page.getByRole('application', { name: 'Board' })).toBeFocused();
+  await run('focus_next');
+  await expect.poll(async () => (await state(page))?.focus).toBe(names[2]);
+});
+
 test('BAR-01 AK2: with the focus set by a screen reader should follow it', async ({ page }) => {
   await openPlayground(page);
   await page.evaluate(() => {

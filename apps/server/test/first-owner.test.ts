@@ -6,22 +6,19 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { AuditLog } from '../src/audit/audit-log.ts';
 import { createClock } from '../src/clock.ts';
 import { connect, type Database } from '../src/database/database.ts';
-import { migrations } from '../src/database/migrations.ts';
-import { migrate } from '../src/database/migrator.ts';
 import { admitAccount } from '../src/identity/admit-account.ts';
 import type { AccountProfile } from '../src/identity/identity-provider.ts';
 import { makeFirstOwner, possibleOwners } from '../src/identity/first-owner.ts';
 import { prepareOrganization } from '../src/identity/prepare-organization.ts';
-import { createDatabase } from './database.ts';
+import { createMigratedDatabase } from './database.ts';
 
 const auditLog = new AuditLog(createClock());
 let database: Database;
 let databaseUrl: string;
 
 beforeEach(async () => {
-  databaseUrl = await createDatabase();
+  databaseUrl = await createMigratedDatabase();
   database = connect(databaseUrl);
-  await migrate(database, migrations);
   await prepareOrganization(database, 'mira@example.org');
 });
 

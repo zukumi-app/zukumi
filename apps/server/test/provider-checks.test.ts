@@ -2,11 +2,9 @@ import { accountPageSchema } from '@zukumi/model/service';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { connect, type Database } from '../src/database/database.ts';
-import { migrations } from '../src/database/migrations.ts';
-import { migrate } from '../src/database/migrator.ts';
 import { usualClaims } from '../src/identity/claim-names.ts';
 import { prepareOrganization } from '../src/identity/prepare-organization.ts';
-import { createDatabase } from './database.ts';
+import { createMigratedDatabase } from './database.ts';
 import { Client } from './support/client.ts';
 import { claimsOf, FakeProvider } from './support/fake-provider.ts';
 import { startServer, type TestServer } from './support/server.ts';
@@ -19,9 +17,8 @@ let database: Database;
 let provider: FakeProvider;
 
 beforeEach(async () => {
-  const databaseUrl = await createDatabase();
+  const databaseUrl = await createMigratedDatabase();
   database = connect(databaseUrl);
-  await migrate(database, migrations);
   await prepareOrganization(database, null);
   provider = new FakeProvider();
   provider.claims = jonas;
@@ -199,7 +196,8 @@ it('VWC-08 AK2: with no ID token and the person taken out of the group should en
   const client = await signIn();
   provider.leavesOutClaims = true;
   server.advanceTime(hourMs);
-  await expect.poll(() => provider.renewals.length).toBe(1);
+  // Only after the answer counts, or it would be dated an hour later.
+  await expect.poll(nextCheck).toBeGreaterThan(Date.now() + hourMs + 10 * 60_000);
   const before = await statusOf(client);
   provider.claims = { ...jonas, groups: [] };
 

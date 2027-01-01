@@ -55,7 +55,8 @@ if (needsServer) {
       const last = await field.getByText('End', { exact: true }).boundingBox();
       const done = page.getByRole('button', { name: 'Done', exact: true });
       const lowest = touch === null ? 720 : (await boxOf(done)).y;
-      expect((last?.y ?? Number.NaN) + (last?.height ?? 0)).toBeLessThanOrEqual(lowest);
+      // The sum of two rounded numbers can miss the edge by less than a thousandth of a pixel.
+      expect((last?.y ?? Number.NaN) + (last?.height ?? 0)).toBeLessThan(lowest + 0.001);
       await context.close();
     });
   }
@@ -184,7 +185,7 @@ if (needsServer) {
       Object.defineProperty(viewport, 'height', { configurable: true, value: 500 });
       viewport.dispatchEvent(new Event('resize'));
     });
-    for (const name of ['Next note', 'Mint', 'Done']) {
+    for (const name of ['Next note', 'Colour', 'Done']) {
       const lowerEdge = async () => {
         const box = await page.getByRole('button', { name, exact: true }).boundingBox();
         return box === null ? Number.NaN : box.y + box.height;
@@ -192,6 +193,7 @@ if (needsServer) {
       await expect.poll(lowerEdge).toBeLessThanOrEqual(500);
     }
 
+    await page.getByRole('button', { name: 'Colour', exact: true }).tap();
     await page.getByRole('button', { name: 'Mint' }).tap();
     await expect(writingField(page)).toBeFocused();
     await page.getByRole('button', { name: 'Next note' }).tap();

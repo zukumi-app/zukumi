@@ -1,18 +1,21 @@
 import { randomUUID } from 'node:crypto';
-import { limits, plainText, type Id } from '@zukumi/model';
+import { kinds, limits, plainText, type Id, type Ranked } from '@zukumi/model';
 import {
   boardVersionSchema,
   insertedTemplateSchema,
+  ownTemplatePageSchema,
   problemSchema,
   voteInfoSchema,
   type TemplateAudience,
 } from '@zukumi/model/service';
+import { newTextField } from '@zukumi/model/text';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { StorageUsage } from '../src/media/storage-usage.ts';
 import { Documents } from '../src/document/documents.ts';
+import { Sessions } from '../src/identity/sessions.ts';
 import { insertPart } from '../src/withheld/withheld-store.ts';
-import { textOf } from './support/changes.ts';
+import { richText, textOf } from './support/changes.ts';
 import { idIn } from './support/client.ts';
 import { tablesWith } from './support/keeper.ts';
 import { beginRound } from './support/running-round.ts';
@@ -69,10 +72,33 @@ it('BRD-06 AK3: with only a frame saved should take what is in it and nothing el
   expect(await textsOn(other)).toEqual(['', 'Inside']);
 });
 
+it('BRD-06 AK3: with a text in Markdown should keep its form and all of its signs', async () => {
+  const board = await aylin.createBoard();
+  const id = randomUUID();
+  const form = { readAs: 'markdown', sizing: 'fixed', width: 640 } as const;
+  const props = { ...kinds.text.defaults(), ...form, x: 0, y: 0, order: 'V00001' };
+  const lines = ['# Party', '', '- [ ] **Bread**', '| Who | What |', '| --- | --- |'];
+  const paragraphs = lines.flatMap((line) => richText(line).content);
+  const content = { type: 'doc' as const, content: paragraphs };
+  await put(board, { id, kind: 'text', props, texts: { text: newTextField(id, content) } });
+  const template = await saved(aylin, board);
+  const other = await aylin.createBoard();
+
+  await insert(aylin, other, template.id);
+
+  const [inserted] = await objectsOn(other);
+  expect(inserted).toMatchObject({ kind: 'text', props: form });
+  expect(textOf(inserted).content).toEqual(content);
+  expect(template.objects).toMatchObject([{ kind: 'text', props: form }]);
+});
+
 it('BRD-06 AK4: with notes of somebody should keep neither who has written nor who is assigned', async () => {
   const board = await aylin.createBoard();
   const id = randomUUID();
-  await put(board, note(id, 'Wood', { assignee: accountOf('emil') }));
+  const others: Record<`assignees/${string}`, Ranked> = {
+    [`assignees/${accountOf('emil')}`]: { rank: 'V00000' },
+  };
+  await put(board, note(id, 'Wood', { assignee: accountOf('emil'), ...others }));
 
   const { id: template } = await saved(aylin, board);
 
@@ -84,6 +110,21 @@ it('BRD-06 AK4: with notes of somebody should keep neither who has written nor w
   expect(JSON.stringify(row)).not.toContain(accountOf('aylin'));
   expect(JSON.stringify(row)).not.toContain(accountOf('emil'));
   expect(JSON.stringify(row)).not.toContain(id);
+});
+
+it('BRD-06 AK3: with a template saved earlier should show it like the objects it inserts', async () => {
+  const { id: template } = await saved(aylin, await boardWith('Wood'));
+  const [emils, aylins] = [accountOf('emil'), accountOf('aylin')];
+  const props = { assignee: aylins, [`assignees/${emils}`]: { rank: 'V00000' } };
+  await sql`update template
+    set preview = jsonb_set(preview::jsonb, '{0,props}', (preview::jsonb #> '{0,props}') || ${JSON.stringify(props)}::jsonb)
+    where id = ${template}`.execute(server.database);
+
+  const { items } = await aylin.get('/api/own-templates', ownTemplatePageSchema);
+
+  const [shown] = items.find(({ id }) => id === template)?.objects ?? [];
+  expect(shown?.props).toMatchObject({ assignee: null });
+  expect(JSON.stringify(shown)).not.toContain(emils);
 });
 
 it('BRD-06 AK4: with comments and votes on the board should take neither along', async () => {
@@ -115,6 +156,27 @@ it('BRD-06 AK4: with comments and votes on the board should take neither along',
   expect(await tablesWith(server.database, 'Wurzelbold')).toContain('vote');
   expect(await tablesWith(server.database, 'Wurzelbold')).not.toContain('template');
 });
+
+it.each([
+  ['full', true],
+  ['edit', false],
+] as const)(
+  'BRD-06 AK5, ZFL-09 AK2: with the right to %s should add what a template protects as protected: %s',
+  async (right, isProtected) => {
+    const [board, other] = [await aylin.createBoard(), await aylin.createBoard()];
+    await put(board, note(randomUUID(), 'Rules', { locked: true, protected: true }));
+    const audience = { type: 'team', team: await createTeam('emil') } as const;
+    const template = await saved(aylin, board, { audience });
+    await aylin.share(other, accountOf('emil'), right);
+
+    const { status } = await insert(emil, other, template.id);
+
+    expect(status).toBe(201);
+    expect((await objectsOn(other)).map(({ props }) => [props.locked, props.protected])).toEqual([
+      [true, isProtected],
+    ]);
+  },
+);
 
 it('BRD-06 AK4: with something deleted or hidden should not take it along', async () => {
   const board = await boardWith('Open');
@@ -392,4 +454,21 @@ it('with a board without pictures should neither copy nor save it with a sum of 
   expect([template.status, copy.status]).toEqual([201, 201]);
   expect(summing).not.toHaveBeenCalled();
   summing.mockRestore();
+});
+
+it('BRD-06 AK3: with the role of the administration taken away since should not delete a template', async () => {
+  const [board, name] = [await mira.createBoard(), randomUUID()];
+  await put(board, note(randomUUID(), 'Wood'));
+  const { id } = await saved(mira, board, { name, audience: { type: 'organization' } });
+  const sessions = server.app.get(Sessions);
+  const resolve = sessions.resolve.bind(sessions);
+  vi.spyOn(sessions, 'resolve').mockImplementationOnce(async (token) => {
+    const session = await resolve(token);
+    return session === null ? null : { ...session, role: 'admin' };
+  });
+
+  const { status } = await emil.request('DELETE', `/api/own-templates/${id}`);
+
+  expect(status).toBe(403);
+  expect(await namesFor(aylin)).toContain(name);
 });

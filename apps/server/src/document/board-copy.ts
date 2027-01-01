@@ -23,11 +23,14 @@ import type { Clock } from '../clock.ts';
 import type { Database } from '../database/database.ts';
 import { describeError } from '../log.ts';
 import type { Metrics } from '../metrics/metrics.ts';
+import { commentersOf } from '../talk/comment-store.ts';
 import {
   applySubmissions,
   idsGettingEntries,
   idsNamedAs,
+  peopleGivenWork,
   idsNeedingDeletedObjects,
+  idsUnlessDiscussed,
   type AppliedSubmissions,
   type Submission,
 } from './apply-submissions.ts';
@@ -99,7 +102,8 @@ export interface BoardContents {
 interface Written extends Pick<ServerDecision<unknown>, 'onSaved' | 'onShownHere'> {
   readonly state: BoardState;
   readonly changes: BoardChanges;
-  readonly actors?: ReadonlyMap<Seq, Id>;
+  readonly actors: ReadonlyMap<Seq, Id>;
+  readonly unnamed: ReadonlySet<Seq>;
 }
 
 /** The search has to find new contents within a minute, which includes the wait for the next look. */
@@ -224,7 +228,8 @@ export class BoardCopy {
       const { result } = await this.save(async (state, transaction) => {
         const now = this.context.clock.now();
         const decision = await decide(state, transaction, (object) => this.held.holds(object, now));
-        return { ...decision, ...changeOf(state, decision) };
+        const written = { ...decision, ...changeOf(state, decision) };
+        return { ...written, actors: new Map<Seq, Id>(), unnamed: new Set<Seq>() };
       });
       return result;
     });
@@ -335,20 +340,22 @@ export class BoardCopy {
     // Hidden ones as well, but without telling anything about them.
     const keepIdsFree: TransactionRule = ({ object }) =>
       former.has(object) && !deleted.has(object) ? 'id_taken' : null;
-    const named = [...idsNamedAs('assignee', submissions), ...idsNamedAs('person', submissions)];
+    const named = [...peopleGivenWork(submissions), ...idsNamedAs('person', submissions)];
     const rights = await access.rightsOf(this.board, [...actors, ...named], transaction);
     const withAccess = [...rights].filter(([, { right }]) => right !== 'none');
     const knowledge = {
       rights: new Map([...rights].map(([actor, { right }]) => [actor, right])),
       saved: await savedTransactions(transaction, this.board, ids),
-      deleted,
+      deleted: new Map([...deleted].map(([id, { object }]) => [id, object])),
+      deletedSeqs: new Map([...deleted].map(([id, { seq }]) => [id, seq])),
       rulesFor: (actor: Id) => [heldRule, keepIdsFree, ...rules.rulesFor(actor)],
       isUnnamed: rules.isUnnamed,
       unnamedRounds: rules.unnamedRounds,
       media: await picturesOf(transaction, this.board, idsNamedAs('media', submissions)),
       accounts: new Set(withAccess.map(([person]) => person)),
       removedTexts: await removedTextsOf(transaction, this.board, idsGettingEntries(submissions)),
-      objectLimit: await objectLimitOf(transaction, this.board),
+      commenters: await commentersOf(transaction, this.board, idsUnlessDiscussed(submissions)),
+      objectLimit: (await objectLimitOf(transaction, this.board)) - rules.reservedObjects,
     };
     const endsAt = performance.now() + longestStepMs;
     const applied = applySubmissions(
@@ -384,8 +391,8 @@ export class BoardCopy {
       if (written.changes.saved.length > 0) {
         await saveChanges(transaction, this.board, written.changes, clock.now());
         const entries = written.changes.saved.map(({ entry }) => entry);
-        const actors = written.actors ?? new Map<Seq, Id>();
-        const saved = { board: this.board, entries, before, actors };
+        const { actors, unnamed } = written;
+        const saved = { board: this.board, entries, before, actors, unnamed };
         for (const observer of observers) {
           const followUp = await observer.saved(saved, transaction);
           if (followUp !== null) followUps.push(followUp);
@@ -421,7 +428,7 @@ export class BoardCopy {
 function changeOf(
   state: BoardState,
   { operations, shownAt, transaction = randomUUID(), withheld }: ServerDecision<unknown>,
-): Written {
+): Pick<Written, 'state' | 'changes'> {
   if (operations.length === 0) {
     return {
       state,

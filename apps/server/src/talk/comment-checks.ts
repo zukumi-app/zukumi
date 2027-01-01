@@ -1,5 +1,6 @@
 import { type Id, limits } from '@zukumi/model';
 import type { Database } from '../database/database.ts';
+import { formerIds } from '../document/document-store.ts';
 import { ProblemException } from '../http/problem.ts';
 import { sizeOfTalk, type StoredComment } from './comment-store.ts';
 
@@ -39,6 +40,17 @@ export async function requireNewThread(
     .where('board_id', '=', board)
     .executeTakeFirstOrThrow();
   if (threads >= limits.threadsPerBoard) throw new ProblemException('quota_exceeded');
+}
+
+/** Needs the lock of the board. The object may have gone while the request waited for it. */
+export async function requireStillThere(
+  transaction: Database,
+  board: Id,
+  object: Id | null,
+): Promise<void> {
+  if (object === null) return;
+  const former = await formerIds(transaction, board, [object]);
+  if (former.has(object)) throw new ProblemException('not_found');
 }
 
 /** Comes after the change, which is undone if there is too much now. */

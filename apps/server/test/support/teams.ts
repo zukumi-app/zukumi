@@ -148,7 +148,7 @@ export async function tryToMove(client: Client, board: Id, place: PlaceChange): 
 
 /** Holds back everybody who refers to the row, or wants to change it. */
 export function holding(
-  table: 'account' | 'board' | 'organization' | 'project',
+  table: 'account' | 'board' | 'organization' | 'project' | 'team',
   id: Id,
 ): (lock: Database) => Promise<unknown> {
   return (lock) => lock.selectFrom(table).select('id').where('id', '=', id).forUpdate().execute();

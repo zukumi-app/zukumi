@@ -31,14 +31,15 @@ import type { ConnectorEndGrip, LineGrip, PointerInput, Scalable } from '../tool
 import type { ChosenCaption } from './captions.ts';
 import type { ChosenEnd } from './connector-ends.ts';
 import type { Hand } from './hand.ts';
+import { withoutSnapping, type BoardSnapping } from './late-snapping.ts';
 import type { LaterPart } from './later-part.ts';
 import type { ChosenLine } from './chosen-lines.ts';
+import type { ChosenPoint } from './line-points.ts';
 import type { LaterWork } from './load-later-work.ts';
 import type { Previews } from './previews.ts';
-import { withHolders } from './saving.ts';
+import { onlyMoved, withHolders } from './saving.ts';
 import { SelectionSummary } from './selection-summary.ts';
 import type { Selection } from './selection.ts';
-import { Neighbourhood } from './snapping.ts';
 import type { Viewport } from './viewport.ts';
 
 /** What a person acts on. */
@@ -90,9 +91,11 @@ export class Acting {
   /** The end of a connector as a person leads it right now. */
   led: ConnectorEnd | null = null;
   /** What of a connector or a table the keyboard moves. */
-  chosenPart: ChosenEnd | ChosenCaption | ChosenLine | null = null;
+  chosenPart: ChosenEnd | ChosenPoint | ChosenCaption | ChosenLine | null = null;
   /** The line of a table that a press would drag, or that is being dragged. */
   lineBelow: { readonly object: Id; readonly grip: LineGrip } | null = null;
+  /** What a figure in the hand would be dropped on. */
+  aimedAt: Id | null = null;
   isSnappingOff = false;
   /** Lines that show why something has snapped. */
   guides: readonly Guide[] = [];
@@ -100,7 +103,8 @@ export class Acting {
   picks = false;
   handHeld = false;
   roomHeld = false;
-  penInUse = false;
+  /** A pen has touched the board since somebody chose the tool. */
+  hasMetPen = false;
   lastInput: PointerInput | null = null;
   readonly gestures = new GestureRunner();
   readonly root: PointerRoot;
@@ -112,10 +116,10 @@ export class Acting {
   readonly selection: Selection;
   readonly hand: Hand;
   readonly previews: Previews;
-  readonly snapping: Neighbourhood;
   readonly selected: SelectionSummary;
   readonly laterWork: LaterPart<LaterWork>;
   readonly #options: Pick<EngineOptions, 'newId' | 'onIntent'>;
+  #snapping: BoardSnapping | null = null;
 
   constructor(
     root: PointerRoot,
@@ -135,8 +139,22 @@ export class Acting {
     this.laterWork = things.laterWork;
     this.selected = new SelectionSummary(scene, selection);
     this.open = new OpenScene(scene, () => this.apart);
+  }
+
+  /** Fingers then only move the view. A hand would leave marks with a tool that draws or wipes. */
+  get penInUse(): boolean {
+    if (this.hasMetPen && (this.tool === 'stroke' || this.tool === 'eraser')) return true;
+    return this.lastInput !== null && this.gestures.isPenInUse(this.lastInput.time);
+  }
+
+  /** Lines things up with their neighbours and the grid. */
+  get snapping(): BoardSnapping {
+    const { ready } = this.laterWork;
+    if (ready === null) return withoutSnapping;
     const sceneFor = (ids: readonly Id[], kind?: ObjectKind): SceneView => this.sceneFor(ids, kind);
-    this.snapping = new Neighbourhood({ sceneFor, viewport, hand, previews }, board);
+    const { viewport, hand, previews } = this;
+    this.#snapping ??= new ready.Neighbourhood({ sceneFor, viewport, hand, previews }, this.board);
+    return this.#snapping;
   }
 
   get apart(): Apart | null {
@@ -198,9 +216,19 @@ export class Acting {
 
   /** The one selected object that can be resized right now. */
   get resizable(): SceneObject | null {
+    const alone = this.#alone;
+    return alone === null || this.scene.isFixed(alone.object) ? null : alone;
+  }
+
+  /** The one selected object whose texts can be changed right now. */
+  get #writable(): SceneObject | null {
+    const alone = this.#alone;
+    return alone === null || this.scene.isTextFixed(alone.object) ? null : alone;
+  }
+
+  get #alone(): SceneObject | null {
     const only = this.mayReshape ? this.onlySelected : null;
-    const entry = only === null ? undefined : this.scene.get(only);
-    return entry === undefined || this.scene.isFixed(entry.object) ? null : entry;
+    return only === null ? null : (this.scene.get(only) ?? null);
   }
 
   /** Several selected objects that can be made larger or smaller together right now. */
@@ -221,6 +249,15 @@ export class Acting {
     return this.resizable?.object.id === chosen.object ? chosen.end : null;
   }
 
+  /** The number of the point that the keyboard moves, as long as its connector is selected alone. */
+  get chosenPoint(): number | null {
+    const chosen = this.chosenPart;
+    const connector = this.resizable?.object;
+    if (chosen === null || !('point' in chosen) || connector?.id !== chosen.object) return null;
+    const count = this.scene.lineGripsOf(connector)?.points.length ?? 0;
+    return chosen.point < count ? chosen.point : null;
+  }
+
   /** The text that the keyboard moves, as long as its connector is selected alone. */
   get chosenCaption(): string | null {
     const chosen = this.chosenPart;
@@ -231,10 +268,10 @@ export class Acting {
     return connector.id === object && isThere ? caption : null;
   }
 
-  /** The row or column that the keyboard moves, as long as its table is selected alone. */
+  /** The row or column that is meant, as long as its table is selected alone. */
   get chosenLine(): LineName | null {
     const chosen = this.chosenPart;
-    const table = this.resizable?.object;
+    const table = this.#writable?.object;
     if (chosen === null || !('line' in chosen) || table?.kind !== 'table') return null;
     const isThere = table.id === chosen.object && Boolean(propsOf(table)[chosen.line]);
     return isThere ? chosen.line : null;
@@ -242,14 +279,15 @@ export class Acting {
 
   /** Whether keys mean only a part of the selected object. */
   get hasChosenPart(): boolean {
-    return [this.chosenEnd, this.chosenCaption, this.chosenLine].some((part) => part !== null);
+    const { chosenEnd, chosenPoint, chosenCaption, chosenLine } = this;
+    return [chosenEnd, chosenPoint, chosenCaption, chosenLine].some((part) => part !== null);
   }
 
   /** Whether somebody else has removed the part of the selected object that keys were to mean. */
   get hasLostPart(): boolean {
-    const { chosenPart, resizable } = this;
+    const { chosenPart } = this;
     if (chosenPart === null || this.hasChosenPart) return false;
-    return resizable?.object.id === chosenPart.object;
+    return this.#writable?.object.id === chosenPart.object;
   }
 
   /** How far the hand has moved, as it is shown and saved. */
@@ -283,6 +321,15 @@ export class Acting {
     return this.scene.get(id)?.box.height;
   }
 
+  /** The scene still shows the object as it was, and texts break differently in another width. */
+  #heightAfter(id: Id, after: BoardObject | undefined): number | undefined {
+    if (after === undefined) return this.heightOf(id);
+    const shown = this.scene.get(id);
+    return shown !== undefined && onlyMoved(shown.object, after)
+      ? shown.box.height
+      : this.scene.sizeOf(after).height;
+  }
+
   newId(): Id {
     return this.#options.newId();
   }
@@ -296,7 +343,9 @@ export class Acting {
     select: readonly Id[],
     texts: readonly OwnText[] = [],
   ): void {
-    const completed = withHolders(operations, this.board.document, (id) => this.heightOf(id));
+    const completed = withHolders(operations, this.board.document, (id, after) =>
+      this.#heightAfter(id, after),
+    );
     this.save(completed, select, texts);
   }
 

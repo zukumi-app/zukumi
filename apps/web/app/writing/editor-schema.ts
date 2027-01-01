@@ -1,6 +1,8 @@
 import {
   inkColors,
+  isFreeColor,
   textDirections,
+  type AnyInk,
   type Mark as TextMark,
   type Paragraph,
   type ParagraphAttrs,
@@ -41,13 +43,26 @@ export const editorSchema = new Schema({
       attrs: { color: {} },
       toDOM: ({ attrs }) => {
         const ink = String(attrs['color']);
-        return [
-          'span',
-          { 'data-ink': ink, style: `color: var(--ink-${ink}, var(--zk-color-line-${ink}))` },
-          0,
-        ];
+        // The canvas can ask for letters nobody sees, also of a colour that is the same on every ground.
+        const color = isFreeColor(ink)
+          ? `var(--ink-free, ${ink})`
+          : `var(--ink-${ink}, var(--zk-color-line-${ink}))`;
+        return ['span', { 'data-ink': ink, style: `color: ${color}` }, 0];
       },
       parseDOM: [{ tag: 'span[data-ink]', getAttrs: ({ dataset }) => ({ color: dataset['ink'] }) }],
+    },
+    size: {
+      attrs: { share: {} },
+      toDOM: ({ attrs }) => {
+        const share = String(attrs['share']);
+        return ['span', { 'data-share': share, style: `font-size: ${share}em` }, 0];
+      },
+      parseDOM: [
+        {
+          tag: 'span[data-share]',
+          getAttrs: ({ dataset }) => ({ share: Number(dataset['share']) }),
+        },
+      ],
     },
     link: {
       attrs: { href: {} },
@@ -100,10 +115,17 @@ function textMarkOf({ type, attrs }: Mark): TextMark {
   const plain = plainMarks.find((name) => name === type.name);
   if (plain !== undefined) return { type: plain };
   if (type.name === 'link') return { type: 'link', attrs: { href: String(attrs['href']) } };
-  const color = inkColors.find((ink) => ink === attrs['color']);
+  if (type.name === 'size') return { type: 'size', attrs: { share: Number(attrs['share']) } };
+  const color = inkFrom(attrs['color']);
   // The schema has exactly the marks of the stored text.
-  if (color === undefined) throw new Error(`The editor has no such mark: ${type.name}`);
+  if (color === null) throw new Error(`The editor has no such mark: ${type.name}`);
   return { type: 'color', attrs: { color } };
+}
+
+/** `null` for something that is no colour of a text. */
+export function inkFrom(value: unknown): AnyInk | null {
+  if (typeof value === 'string' && isFreeColor(value)) return value;
+  return inkColors.find((ink) => ink === value) ?? null;
 }
 
 export function docFrom({ content }: RichText): Node {

@@ -81,9 +81,10 @@ const directions = convertible.flatMap((from) =>
 it.each(directions)(
   'OBJ-14 AK12: with a %s turned into a %s should keep who takes care of it',
   (from, to) => {
-    const object = objectOf(from, id, { assignee: alice });
+    const people = { assignee: alice, [`assignees/${bob}`]: { rank: 'V00000' } };
+    const object = withProps(objectOf(from, id), people);
 
-    expect(converted(object, to).props).toMatchObject({ assignee: alice });
+    expect(converted(object, to).props).toMatchObject(people);
   },
 );
 

@@ -3,10 +3,12 @@ import {
   clickObject,
   objectOn,
   openBoardPage,
+  showBoard,
   showUnitsAsPixels,
   writeNotes,
 } from '../board-page.ts';
 import { expectAccessible } from '../fixtures.ts';
+import { ownPreferences } from '../preferences.ts';
 import { createBoard, test } from '../real-server.ts';
 
 const [first, second] = ['Note, Straw: One', 'Note, Straw: Two'];
@@ -25,11 +27,11 @@ async function gapOf(page: Page): Promise<{ x: number; y: number }> {
   return { x: (left.x + left.width + right.x) / 2, y: left.y + 20 };
 }
 
-/** Finds the tool under "Insert more", where people look for it. */
 async function chooseTool(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Insert more' }).click();
-  await page.getByRole('searchbox', { name: 'Search' }).fill('gap');
-  await page.getByRole('button', { name: 'Make room', exact: true }).click();
+  await page
+    .getByRole('toolbar', { name: 'Tools' })
+    .getByRole('button', { name: 'Make room', exact: true })
+    .click();
 }
 
 test('ZFL-14 AK5, AK7: with the tool found under "More" should say how it works', async ({
@@ -37,10 +39,14 @@ test('ZFL-14 AK5, AK7: with the tool found under "More" should say how it works'
   baseURL,
 }) => {
   const mira = await signIn('mira');
-  const page = await openBoardPage(mira, await createBoard(mira, baseURL, 'Found'));
+  const page = await mira.newPage();
+  await ownPreferences(page, { tools: ['select', 'note'] });
+  await showBoard(page, await createBoard(mira, baseURL, 'Found'));
   await writeNotes(page, 'One', 'Two');
 
-  await chooseTool(page);
+  await page.getByRole('button', { name: 'Insert more' }).click();
+  await page.getByRole('searchbox', { name: 'Search' }).fill('gap');
+  await page.getByRole('button', { name: 'Make room', exact: true }).click();
 
   await expect(page.getByText('Drag in the direction where you want room.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Insert more' })).toHaveAttribute(

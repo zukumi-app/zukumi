@@ -24,6 +24,10 @@ if (needsServer) {
     await writeNotes(page, 'One');
     const bar = page.getByRole('toolbar', { name: 'Selected objects' });
     const buttons = bar.getByRole('button');
+    // These load later than the others and would come after the count.
+    for (const name of [/^Text size/, 'Text style']) {
+      await expect(bar.getByRole('button', { name })).toBeAttached();
+    }
     await buttons.first().focus();
     const seen: string[] = [];
 
@@ -35,7 +39,7 @@ if (needsServer) {
       await page.keyboard.press('ArrowRight');
     }
 
-    expect(seen).toEqual(expect.arrayContaining(['Straw', 'Lock', 'Delete', 'More']));
+    expect(seen).toEqual(expect.arrayContaining(['Colour', 'Lock', 'Delete', 'More']));
   });
 
   test('BAR-06 AK3: with a double click where the button to delete appears should write instead of deleting', async ({

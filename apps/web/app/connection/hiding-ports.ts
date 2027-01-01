@@ -1,4 +1,4 @@
-import type { BoardClient } from '@zukumi/model';
+import type { BoardClient, Id } from '@zukumi/model';
 import type { HiddenWriting } from '../rounds/hidden-writing';
 import type { LateNotes } from './late-notes';
 import type { LiveConnection } from './live-connection';
@@ -36,10 +36,13 @@ export function hidingPorts({
 }: HidingSurroundings): HidingPorts {
   return {
     board: client,
-    clock,
-    newId,
-    send: (note) => {
-      connection.send({ type: 'hidden_note', note });
+    ...{ clock, newId, isWriting: (note: Id) => presence.isWriting(note) },
+    send: ({ draft, origin }) => {
+      connection.send({
+        type: 'hidden_note',
+        note: draft,
+        ...(origin === undefined ? {} : { origin }),
+      });
     },
     store: (change) => {
       keeping.storeHidden(change);

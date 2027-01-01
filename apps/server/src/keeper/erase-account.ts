@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { Id } from '@zukumi/model';
 import { sql } from 'kysely';
 import { AuditLog } from '../audit/audit-log.ts';
@@ -113,19 +112,12 @@ async function orderErasure(
   boards: readonly Id[],
   now: Date,
 ): Promise<void> {
-  if (boards.length === 0) return;
-  await transaction
-    .insertInto('deletion_order')
-    .values(
-      boards.map((id) => ({
-        id: randomUUID(),
-        kind: 'board' as const,
-        target: id,
-        board_id: id,
-        ordered_at: now,
-      })),
-    )
-    .execute();
+  // One parameter for all boards, because a statement can only have a limited number.
+  await sql`
+    insert into deletion_order (id, kind, target, board_id, ordered_at)
+    select gen_random_uuid(), 'board', board, board, ${now}::timestamptz
+    from unnest(${boards}::uuid[]) as board
+  `.execute(transaction);
 }
 
 /** The server has checked this with the order, but the other owners may have left the team since. */

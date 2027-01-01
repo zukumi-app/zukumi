@@ -12,7 +12,7 @@ import {
 import { expectAccessible } from '../fixtures.ts';
 import { shows } from '../pixels.ts';
 import { ownPreferences } from '../preferences.ts';
-import { createAssigningBoard, createBoard, test } from '../real-server.ts';
+import { createBoard, test } from '../real-server.ts';
 import { needsServer } from '../stack.ts';
 import {
   strip,
@@ -26,12 +26,14 @@ import {
   writeHidden,
   pointersOn,
   nameOnCanvas,
+  signOnCanvas,
   writingSignOf,
   colorOf,
   exportAs,
   reveal,
   untilEnded,
 } from '../support/rounds.ts';
+import { toggleInView } from '../support/view-menu.ts';
 
 if (needsServer) {
   test('WRK-05 AK1, AK4, AK5: with an anonymous round should say what is stored before it starts', async ({
@@ -150,7 +152,7 @@ if (needsServer) {
     // The account would keep the choice, also for the same case in the next browser.
     await ownPreferences(second, { showOtherPointers: true });
     await showBoard(second, board);
-    await second.getByRole('button', { name: 'Hide the pointers of others' }).click();
+    await second.getByRole('button', { name: 'Show the pointers of others' }).click();
 
     await begin(first);
 
@@ -211,7 +213,7 @@ if (needsServer) {
   }) => {
     test.slow();
     const [mira, jonas] = [await signIn('mira'), await signIn('jonas')];
-    const board = await createAssigningBoard(mira, baseURL, 'Names', jonas);
+    const board = await createBoard(mira, baseURL, 'Names', jonas);
     const page = await openBoardPage(mira, board);
     await writeNotes(page, 'Paint', 'Brush');
     const other = await openBoardPage(jonas, board);
@@ -231,14 +233,14 @@ if (needsServer) {
     await begin(page);
 
     await expect(named).toHaveCount(0);
-    await expect(objectOn(page, 'Figure without a name')).toHaveCount(1);
+    await expect(objectOn(page, 'Person without a name')).toHaveCount(1);
     await expect(nameOnCanvas(page, '❤️ 1')).toBeVisible();
     // The bar of the figure lies over the card.
     await page.mouse.click(60, 600);
     await expect(page.getByRole('toolbar', { name: 'Selected objects' })).toHaveCount(0);
-    await clickObject(page, /^Card: Buy seeds/);
-    await page.getByRole('button', { name: 'Due date and labels' }).click();
-    await expect(page.getByLabel('Due date', { exact: true })).toBeVisible();
+    await clickObject(page, /^Card, White: Buy seeds/);
+    await page.getByRole('button', { name: 'Due date' }).click();
+    await expect(page.getByRole('dialog').getByLabel('Due date', { exact: true })).toBeVisible();
     await expect(page.getByLabel('Assigned to')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await clickObject(page, /: Paint\b/);
@@ -252,13 +254,45 @@ if (needsServer) {
     await expect(named).toHaveCount(4);
   });
 
+  test('WRK-04 AK13, NOT-08 AK4: with a note somebody takes care of should show neither circle nor name until Incognito has ended', async ({
+    signIn,
+    baseURL,
+  }) => {
+    test.slow();
+    const [mira, jonas] = [await signIn('mira'), await signIn('jonas')];
+    const board = await createBoard(mira, baseURL, 'In charge', jonas);
+    const page = await openBoardPage(mira, board);
+    await writeNotes(page, 'Paint');
+    await openBoardPage(jonas, board);
+    const color = await colorOf(jonas, page);
+    const note = objectOn(page, /: Paint\b/);
+    await clickObject(page, /: Paint\b/);
+    await page.getByRole('button', { name: '2 people here, show all' }).click();
+    await page.getByRole('button', { name: 'More for Jonas Perlich' }).click();
+    await page.getByRole('menuitem', { name: 'Assign “Paint” to this person' }).click();
+    await clickObject(page, /: Paint\b/);
+    await expect(signOnCanvas(page, 'Jonas Perlich')).toBeVisible();
+    await expect.poll(() => shows(note, color)).toBe(true);
+
+    await begin(page);
+
+    await clickObject(page, /: Paint\b/);
+    await expect(signOnCanvas(page, 'Jonas Perlich')).toBeHidden();
+    await expect.poll(() => shows(note, color)).toBe(false);
+    await reveal(page);
+    await untilEnded(page);
+    await clickObject(page, /: Paint\b/);
+    await expect(signOnCanvas(page, 'Jonas Perlich')).toBeVisible();
+    await expect.poll(() => shows(note, color)).toBe(true);
+  });
+
   test('WRK-04 AK13: with a card somebody takes care of should name nobody in files and in the summary', async ({
     signIn,
     baseURL,
   }) => {
     test.slow();
     const [mira, jonas] = [await signIn('mira'), await signIn('jonas')];
-    const board = await createAssigningBoard(mira, baseURL, 'Files', jonas);
+    const board = await createBoard(mira, baseURL, 'Files', jonas);
     const page = await openBoardPage(mira, board);
     await writeNotes(page, 'Paint');
     await openBoardPage(jonas, board);
@@ -298,10 +332,10 @@ if (needsServer) {
     await people.click();
     await page.getByRole('button', { name: 'More for Jonas Perlich' }).click();
     await page.getByRole('menuitem', { name: 'Put on the board' }).click();
-    await expect(objectOn(page, /^Figure of Jonas/)).toHaveCount(1);
+    await expect(objectOn(page, /^Person: Jonas/)).toHaveCount(1);
     await people.click();
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Overview map' }).click();
+    await toggleInView(page, 'Overview map');
     const map = page.getByRole('img', { name: /^Overview map/ });
     const color = await colorOf(jonas, page);
     await clickObject(other, /: Paint\b/);
@@ -320,7 +354,7 @@ if (needsServer) {
     await reveal(page);
     await expect(objectOn(page, new RegExp(secret))).toHaveCount(1, longWait);
     await untilEnded(page);
-    await expect.poll(() => shows(objectOn(page, /^Figure of Jonas/), color), longWait).toBe(true);
+    await expect.poll(() => shows(objectOn(page, /^Person: Jonas/), color), longWait).toBe(true);
     // The map only knows where they point once they move.
     await other.mouse.move(500, 500, { steps: 5 });
     await expect.poll(() => shows(map, color)).toBe(true);

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { besideContent, outerArea, placeBeside } from './template.ts';
+import { besideContent, outerArea, placeBeside, withoutProtection } from './template.ts';
 import { boardState, noteObject, objectOf, testId } from './test-support/factories.ts';
 
 const [frame, inside, line] = [testId(1), testId(2), testId(3)];
@@ -67,4 +67,18 @@ it('with content on the board should find room to the right of it', () => {
 
   expect(besideContent(objects)).toEqual({ x: 500, y: -40 });
   expect(besideContent([])).toBeNull();
+});
+
+it('BRD-06 AK5: with an own template of somebody without full access should only lock what is protected', () => {
+  const objects = [
+    noteObject(testId(1), { locked: true, protected: true }),
+    noteObject(testId(2), { locked: false, protected: false }),
+  ];
+
+  const placed = withoutProtection(objects);
+
+  expect(placed.map(({ props }) => [props.locked, props.protected])).toEqual([
+    [true, false],
+    [false, false],
+  ]);
 });

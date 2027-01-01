@@ -68,7 +68,7 @@ export function useGathering(ports: GatheringPorts): Gathering {
       view: presence.view ?? null,
     })),
   );
-  const following = useFollowing(others, show);
+  const following = useFollowing(others, { view: () => board()?.view() ?? null, show });
   const arrival = useArrival(others, ports);
   const stop = (): void => {
     arrival.stopWaiting();

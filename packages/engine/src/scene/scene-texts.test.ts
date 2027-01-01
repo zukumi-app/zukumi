@@ -208,3 +208,16 @@ it('OBJ-08: with the pointer over a full table should look at every cell only a 
 
   expect(read.mock.calls.length).toBeLessThanOrEqual(2 * cells.length);
 });
+
+it('OBJ-05 AK5: with an older frame title of several lines should draw all of it in one line', () => {
+  const frames = ['Wood\nGlue', 'Wood Glue'].map((title) =>
+    sceneOf(new TestDocument(testObject('a', 'frame', { width: 600 }, title))),
+  );
+
+  const [older, usual] = frames.map((scene) => {
+    scene.layOut(entryIn(scene, 'a'));
+    return scene.groupOf(entryIn(scene, 'a'));
+  });
+
+  expect(older).toEqual(usual);
+});

@@ -38,7 +38,7 @@ function open(): void {
   <button
     v-tip="{ text: text('people.here') }"
     type="button"
-    class="flex min-h-10 items-start rounded-sm px-1 hover:bg-hover pointer-coarse:min-h-11"
+    class="flex min-h-10 items-start justify-center rounded-sm px-1 hover:bg-hover pointer-coarse:min-h-11 pointer-coarse:min-w-11"
     :aria-label="
       rest > 0
         ? text('people.openMany', { rest, count: persons.length })
@@ -48,12 +48,18 @@ function open(): void {
     @click="open"
   >
     <span
-      v-for="{ id, color, picture } in shown"
+      v-for="{ id, name, color, picture } in shown"
       :key="id"
-      class="relative -ms-1.5 flex touch-none flex-col items-center select-none first:ms-0"
+      class="relative -ms-2.5 flex touch-none flex-col items-center select-none first:ms-0"
       v-bind="dragOut.listenersFor(id)"
     >
-      <PersonFigure :id="id" :color="color" :picture="picture" class="pointer-events-none h-9" />
+      <PersonFigure
+        :id="id"
+        :name="name"
+        :color="color"
+        :picture="picture"
+        class="pointer-events-none h-8"
+      />
       <span
         v-if="id === own"
         class="pointer-events-none relative z-1 -mt-3 h-4 rounded-sm bg-raised px-1 text-tiny leading-4 text-ink"

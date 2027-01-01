@@ -1,15 +1,19 @@
+import type { Section, SettingKey } from '@zukumi/model/service';
 import { readonly, shallowRef } from 'vue';
 
+/** A setting or a group of them. As a code it leads to the same place in every language. */
+export type SettingsPlace = Section | SettingKey;
+
 const isOpen = shallowRef(false);
-const search = shallowRef('');
+const place = shallowRef<SettingsPlace | null>(null);
 
 /** Lies above every page, so that a board stays open below it. */
 export const isMySpaceOpen = readonly(isOpen);
-export const firstSearch = readonly(search);
+export const firstPlace = readonly(place);
 
-/** With words to search for it opens at the setting they lead to. */
-export function openMySpace(words = ''): void {
-  search.value = words;
+/** With a place it shows only the settings there. */
+export function openMySpace(at: SettingsPlace | null = null): void {
+  place.value = at;
   isOpen.value = true;
 }
 
